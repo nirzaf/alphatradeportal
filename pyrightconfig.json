@@ -1,0 +1,29 @@
+{
+  "include": ["backend/app", "scripts"],
+  "exclude": ["**/__pycache__", "backend/tests"],
+  "executionEnvironments": [
+    {
+      "root": "backend",
+      "extraPaths": ["backend"]
+    },
+    {
+      "root": "scripts",
+      "extraPaths": ["backend"]
+    }
+  ],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic",
+  "reportMissingTypeStubs": "none",
+  "reportArgumentType": "warning",
+  "reportAssignmentType": "warning",
+  "reportAttributeAccessIssue": "warning",
+  "reportCallIssue": "warning",
+  "reportGeneralTypeIssues": "warning",
+  "reportInvalidTypeForm": "warning",
+  "reportMissingImports": "warning",
+  "reportOptionalIterable": "warning",
+  "reportOptionalMemberAccess": "warning",
+  "reportOptionalOperand": "warning",
+  "reportReturnType": "warning",
+  "reportUnsupportedDunderAll": "warning"
+}

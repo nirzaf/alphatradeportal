@@ -16,8 +16,29 @@ function AccessDeniedScreen({ onLogout }: { onLogout: () => void }) {
   const { t } = useLanguage();
   const [loggingOut, setLoggingOut] = useState(false);
   return (
-    <AdminAuthShell eyebrow={t("adminConsole")} title={t("adminAccessOnly")} description={t("adminAccessOnlyDesc")} footer={<AsyncButton className="w-full min-h-[44px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors" type="button" pending={loggingOut} pendingLabel={t("submitting")} onClick={() => { if (loggingOut) return; setLoggingOut(true); void Promise.resolve(onLogout()).finally(() => setLoggingOut(false)); }}>{t("logout")}</AsyncButton>}>
-      <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-medium">{t("adminAccessOnlyHint")}</div>
+    <AdminAuthShell
+      eyebrow={t("adminConsole")}
+      title={t("adminAccessOnly")}
+      description={t("adminAccessOnlyDesc")}
+      footer={
+        <AsyncButton
+          className="w-full min-h-[44px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors"
+          type="button"
+          pending={loggingOut}
+          pendingLabel={t("submitting")}
+          onClick={() => {
+            if (loggingOut) return;
+            setLoggingOut(true);
+            void Promise.resolve(onLogout()).finally(() => setLoggingOut(false));
+          }}
+        >
+          {t("logout")}
+        </AsyncButton>
+      }
+    >
+      <div className="p-4 rounded-xl border border-amber-200 bg-amber-50 text-amber-800 text-xs font-medium">
+        {t("adminAccessOnlyHint")}
+      </div>
     </AdminAuthShell>
   );
 }
@@ -31,17 +52,33 @@ function AppContent() {
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
   const [adminNavOpen, setAdminNavOpen] = useState(false);
-  const [adminNavCollapsed, setAdminNavCollapsed] = useState(() => window.localStorage.getItem("atc.admin.navCollapsed") === "1");
+  const [adminNavCollapsed, setAdminNavCollapsed] = useState(
+    () => window.localStorage.getItem("atc.admin.navCollapsed") === "1",
+  );
 
   if (location.pathname === "/reset-password") return <ResetPasswordScreen />;
-  if (authLoading) return <main className="min-h-dvh grid place-items-center bg-slate-50 text-slate-500 font-bold text-sm" aria-live="polite">{t("loadingPortal")}</main>;
+  if (authLoading)
+    return (
+      <main
+        className="min-h-dvh grid place-items-center bg-slate-50 text-slate-500 font-bold text-sm"
+        aria-live="polite"
+      >
+        {t("loadingPortal")}
+      </main>
+    );
   if (!user) return <LoginScreen />;
-  if (user.role !== "admin" && user.role !== "super_admin") return <AccessDeniedScreen onLogout={() => void logout()} />;
+  if (user.role !== "admin" && user.role !== "super_admin")
+    return <AccessDeniedScreen onLogout={() => void logout()} />;
   if (!user.email) return <AccessDeniedScreen onLogout={() => void logout()} />;
   if (user.role === "admin" && !mfaEnabled) return <AdminEmailOtpScreen email={user.email} />;
   return (
     <>
-      <a className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-white focus:text-ink focus:shadow-lg focus:rounded-lg focus:border focus:border-slate-300" href="#main-content">{t("skipToContent")}</a>
+      <a
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-white focus:text-ink focus:shadow-lg focus:rounded-lg focus:border focus:border-slate-300"
+        href="#main-content"
+      >
+        {t("skipToContent")}
+      </a>
       <AdminHeader
         user={user}
         portalData={portalData}
@@ -49,11 +86,15 @@ function AppContent() {
         onProfile={() => setShowProfileModal(true)}
         onFeedback={() => setShowFeedbackDialog(true)}
         onPortalRefresh={refetch}
-          navOpen={adminNavOpen}
-          onMenu={() => setAdminNavOpen(value => !value)}
+        navOpen={adminNavOpen}
+        onMenu={() => setAdminNavOpen((value) => !value)}
       />
 
-      <main id="main-content" data-feedback-capture-root className="min-h-[calc(100dvh-73px)] bg-slate-100/60">
+      <main
+        id="main-content"
+        data-feedback-capture-root
+        className="min-h-[calc(100dvh-73px)] bg-slate-100/60"
+      >
         <AdminDashboard
           portalData={portalData}
           isFetching={isFetching}
@@ -61,7 +102,13 @@ function AppContent() {
           navOpen={adminNavOpen}
           onCloseNav={() => setAdminNavOpen(false)}
           navCollapsed={adminNavCollapsed}
-          onToggleNavCollapsed={() => setAdminNavCollapsed(value => { const next = !value; window.localStorage.setItem("atc.admin.navCollapsed", next ? "1" : "0"); return next; })}
+          onToggleNavCollapsed={() =>
+            setAdminNavCollapsed((value) => {
+              const next = !value;
+              window.localStorage.setItem("atc.admin.navCollapsed", next ? "1" : "0");
+              return next;
+            })
+          }
         />
       </main>
 
@@ -77,11 +124,22 @@ function AppContent() {
         </Suspense>
       )}
       {toast && <Toast message={toast} />}
-      {error && <div className="m-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold" role="alert">{t(error)}</div>}
+      {error && (
+        <div
+          className="m-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"
+          role="alert"
+        >
+          {t(error)}
+        </div>
+      )}
     </>
   );
 }
 
 export default function App() {
-  return <BrowserRouter><AppContent /></BrowserRouter>;
+  return (
+    <BrowserRouter>
+      <AppContent />
+    </BrowserRouter>
+  );
 }

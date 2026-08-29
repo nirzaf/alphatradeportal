@@ -107,10 +107,10 @@ when confirming process startup and restart behavior.
 
 Canonical backend health routes:
 
-| Route | Meaning |
-| --- | --- |
-| `/api/v1/health` | FastAPI process and release metadata |
-| `/api/v1/health/live` | FastAPI process liveness |
+| Route                  | Meaning                                                     |
+| ---------------------- | ----------------------------------------------------------- |
+| `/api/v1/health`       | FastAPI process and release metadata                        |
+| `/api/v1/health/live`  | FastAPI process liveness                                    |
 | `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service `/health` request |
 
 Auth-service `/health` proves process availability and release metadata only.
@@ -146,27 +146,27 @@ test.
 
 ## Focused triage
 
-| Symptom | First evidence | Distinguishing check |
-| --- | --- | --- |
-| Public 502/redirect loop | Public and origin readiness | Confirm tunnel target is `127.0.0.1:8081`; include forwarded-protocol header locally |
-| API ready but login fails | Auth process metadata and request ID | Exercise JWKS/session path; auth `/health` alone is insufficient |
-| Database unavailable | Readiness `checks.database` and DB container state | Run bounded `SELECT 1`; inspect connection/pool errors |
-| Migration mismatch | Expected and live head | Stop release work; do not infer a downgrade |
-| Duplicate/missing order | Order number and idempotency metadata | Check order/idempotency rows and transaction result without exposing session data |
-| Buyer remains logged in after restriction | Current `portal_users.status`, request ID, and auth cleanup log | Portal API denial is authoritative; distinguish expected stale browser cookie from failed post-commit session revocation |
-| Invoice link unexpectedly unavailable | Order status, `invoice_version`, `invoice_revoked_at`, asset status | Compare token version without logging the token; cancelled/rejected invoices must stay unavailable |
-| Revoked invoice object still present | Archived `media_assets` invoice row and invoice-cleanup worker logs | Verify business revocation first, then retryable object cleanup; never reactivate the invoice |
-| Feedback screenshot/diagnostics missing | `feedback_entries.artifact_status`, attachment rows, and feedback worker summary | Verify the private bucket and attachment reference first; do not infer a missing object from a failed cleanup scan |
-| Feedback artifact cleanup reports a listing failure | Worker summary/error classification and storage service health | Treat incomplete pagination as fail-closed; rerun after storage availability is restored and do not delete manually |
-| Inventory drift | Runtime effective `enable_inventory`, order lines, product stock/reserved values | Confirm one lifecycle path and full reservation semantics; do not infer behavior from static env alone |
-| Email/SMS delayed | Outbox status, attempt, due time, safe provider code | Distinguish queued, claimed, failed, and provider-accepted states |
-| Image/media/invoice cleanup job stuck | Job/asset status, attempt or archive timestamps | Check direct worker logs and stale-lease/archived-object recovery |
-| Enhancement shows `IMAGE_EXECUTION_SPEC_INVALID` | Job execution-spec hash, requested model/provider, claim generation, and dispatch status | Confirm the immutable claim reached the hardened processor; never rebuild the claim with an empty execution spec |
-| Enhancement dispatch is uncertain | `dispatch_status`, provider timestamps, and job generation | Do not retry; preserve the row and escalate for Super Admin review to avoid a duplicate paid request |
-| Worker appears up but no progress | Process state, restart count, and `worker_heartbeats` | Inspect all three direct worker logs and queue/lease timestamps; no Docker healthcheck exists |
-| Logs missing from Loki | Vector container allowlist | Worker, RustFS, and Grafana require direct Compose logs |
-| Release unhealthy | Deployment stage and `.deployed-commit` | Determine pre- or post-activation failure and automatic rollback result |
-| Data missing after source rollback | Migration and storage evidence | Source rollback does not restore PostgreSQL or RustFS |
+| Symptom                                             | First evidence                                                                           | Distinguishing check                                                                                                     |
+| --------------------------------------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Public 502/redirect loop                            | Public and origin readiness                                                              | Confirm tunnel target is `127.0.0.1:8081`; include forwarded-protocol header locally                                     |
+| API ready but login fails                           | Auth process metadata and request ID                                                     | Exercise JWKS/session path; auth `/health` alone is insufficient                                                         |
+| Database unavailable                                | Readiness `checks.database` and DB container state                                       | Run bounded `SELECT 1`; inspect connection/pool errors                                                                   |
+| Migration mismatch                                  | Expected and live head                                                                   | Stop release work; do not infer a downgrade                                                                              |
+| Duplicate/missing order                             | Order number and idempotency metadata                                                    | Check order/idempotency rows and transaction result without exposing session data                                        |
+| Buyer remains logged in after restriction           | Current `portal_users.status`, request ID, and auth cleanup log                          | Portal API denial is authoritative; distinguish expected stale browser cookie from failed post-commit session revocation |
+| Invoice link unexpectedly unavailable               | Order status, `invoice_version`, `invoice_revoked_at`, asset status                      | Compare token version without logging the token; cancelled/rejected invoices must stay unavailable                       |
+| Revoked invoice object still present                | Archived `media_assets` invoice row and invoice-cleanup worker logs                      | Verify business revocation first, then retryable object cleanup; never reactivate the invoice                            |
+| Feedback screenshot/diagnostics missing             | `feedback_entries.artifact_status`, attachment rows, and feedback worker summary         | Verify the private bucket and attachment reference first; do not infer a missing object from a failed cleanup scan       |
+| Feedback artifact cleanup reports a listing failure | Worker summary/error classification and storage service health                           | Treat incomplete pagination as fail-closed; rerun after storage availability is restored and do not delete manually      |
+| Inventory drift                                     | Runtime effective `enable_inventory`, order lines, product stock/reserved values         | Confirm one lifecycle path and full reservation semantics; do not infer behavior from static env alone                   |
+| Email/SMS delayed                                   | Outbox status, attempt, due time, safe provider code                                     | Distinguish queued, claimed, failed, and provider-accepted states                                                        |
+| Image/media/invoice cleanup job stuck               | Job/asset status, attempt or archive timestamps                                          | Check direct worker logs and stale-lease/archived-object recovery                                                        |
+| Enhancement shows `IMAGE_EXECUTION_SPEC_INVALID`    | Job execution-spec hash, requested model/provider, claim generation, and dispatch status | Confirm the immutable claim reached the hardened processor; never rebuild the claim with an empty execution spec         |
+| Enhancement dispatch is uncertain                   | `dispatch_status`, provider timestamps, and job generation                               | Do not retry; preserve the row and escalate for Super Admin review to avoid a duplicate paid request                     |
+| Worker appears up but no progress                   | Process state, restart count, and `worker_heartbeats`                                    | Inspect all three direct worker logs and queue/lease timestamps; no Docker healthcheck exists                            |
+| Logs missing from Loki                              | Vector container allowlist                                                               | Worker, RustFS, and Grafana require direct Compose logs                                                                  |
+| Release unhealthy                                   | Deployment stage and `.deployed-commit`                                                  | Determine pre- or post-activation failure and automatic rollback result                                                  |
+| Data missing after source rollback                  | Migration and storage evidence                                                           | Source rollback does not restore PostgreSQL or RustFS                                                                    |
 
 ### Inventory reservation invariant
 

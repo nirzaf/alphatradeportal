@@ -4,9 +4,9 @@ from fastapi import Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.database.database import get_db
-from app.platform.auth.dependencies import CurrentUser, get_current_portal_user
 from app.modules.buyers.models import User
+from app.platform.auth.dependencies import CurrentUser, get_current_portal_user
+from app.platform.database.database import get_db
 
 
 async def load_user_for_auth(auth_user_id: str, db: AsyncSession) -> User | None:

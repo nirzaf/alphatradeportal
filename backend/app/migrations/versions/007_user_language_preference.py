@@ -4,9 +4,8 @@ Revision ID: 007_user_language_preference
 Revises: 006_image_enhancement
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "007_user_language_preference"
 down_revision = "006_image_enhancement"
@@ -24,5 +23,7 @@ def upgrade() -> None:
             server_default="en",
         ),
     )
+
+
 def downgrade() -> None:
     op.drop_column("portal_users", "language_preference")

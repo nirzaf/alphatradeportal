@@ -18,7 +18,8 @@ export default defineConfig({
           if (id.includes("packages/shared/src/diagnostics")) return "feedback-tools";
           if (id.includes("lucide-react")) return "icons";
           if (id.includes("better-auth")) return "auth-vendor";
-          if (id.includes("react-dom") || id.includes("react-router") || id.includes("/react/")) return "react-vendor";
+          if (id.includes("react-dom") || id.includes("react-router") || id.includes("/react/"))
+            return "react-vendor";
           if (id.includes("node_modules")) return "vendor";
         },
       },

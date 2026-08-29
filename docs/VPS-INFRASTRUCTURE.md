@@ -15,10 +15,10 @@ file.
 
 Two production projects share the VPS:
 
-| Project | Repository-owned path | Host-port ownership | Operator rule |
-| --- | --- | --- | --- |
-| AlphaTrade / `ckc` | `/opt/ckc` | Nginx loopback 8081/8443; FastAPI currently 8000 | In scope for this repository |
-| `l4l` | Outside `/opt/ckc` | Public 80/443 through its Caddy service | Out of scope; do not mutate or deeply inspect |
+| Project            | Repository-owned path | Host-port ownership                              | Operator rule                                 |
+| ------------------ | --------------------- | ------------------------------------------------ | --------------------------------------------- |
+| AlphaTrade / `ckc` | `/opt/ckc`            | Nginx loopback 8081/8443; FastAPI currently 8000 | In scope for this repository                  |
+| `l4l`              | Outside `/opt/ckc`    | Public 80/443 through its Caddy service          | Out of scope; do not mutate or deeply inspect |
 
 Never use AlphaTrade release commands against the L4L project. Never restart
 L4L, enter its containers, inspect its logs/files/configuration, or alter its
@@ -35,14 +35,14 @@ for the AlphaTrade change.
 
 ## Network and ports
 
-| Host binding | Owner | Purpose and exposure |
-| --- | --- | --- |
-| `80`, `443`, `443/udp` | L4L Caddy | Existing public L4L ingress; unavailable to AlphaTrade |
-| `127.0.0.1:8081→80` | `alphatrade-nginx` | Cloudflare Tunnel target for AlphaTrade |
-| `127.0.0.1:8443→443` TCP/UDP | `alphatrade-nginx` | Loopback HTTPS and SSH-tunnel diagnostics, not the configured Cloudflare target |
-| `0.0.0.0:8000→8000` | `alphatrade-app` | Inherited base binding; known risk, not approved ingress |
-| `127.0.0.1:3001→3000` | `alphatrade-grafana` | Private operator UI |
-| `127.0.0.1:3100→3100` | `alphatrade-loki` | Private log API |
+| Host binding                 | Owner                | Purpose and exposure                                                            |
+| ---------------------------- | -------------------- | ------------------------------------------------------------------------------- |
+| `80`, `443`, `443/udp`       | L4L Caddy            | Existing public L4L ingress; unavailable to AlphaTrade                          |
+| `127.0.0.1:8081→80`          | `alphatrade-nginx`   | Cloudflare Tunnel target for AlphaTrade                                         |
+| `127.0.0.1:8443→443` TCP/UDP | `alphatrade-nginx`   | Loopback HTTPS and SSH-tunnel diagnostics, not the configured Cloudflare target |
+| `0.0.0.0:8000→8000`          | `alphatrade-app`     | Inherited base binding; known risk, not approved ingress                        |
+| `127.0.0.1:3001→3000`        | `alphatrade-grafana` | Private operator UI                                                             |
+| `127.0.0.1:3100→3100`        | `alphatrade-loki`    | Private log API                                                                 |
 
 PostgreSQL, auth-service, worker, and RustFS are internal-only in production.
 The app port 8000 should be removed by a future production override; until then
@@ -79,23 +79,23 @@ without that header are redirected.
 
 ## AlphaTrade containers
 
-| Compose service | Expected container | Lifecycle |
-| --- | --- | --- |
-| `db` | `alphatrade-db` | Long-running, healthcheck enabled |
-| `auth-migrate` | `ckc-auth-migrate-1` | Successful one-shot migration |
-| `migrate` | `ckc-migrate-1` | Successful one-shot migration |
-| `auth-service` | `alphatrade-auth` | Long-running, process healthcheck |
-| `app` | `alphatrade-app` | Long-running, readiness healthcheck |
-| `worker` | `ckc-worker-1` | Long-running, no Docker healthcheck |
-| `worker-media` | `ckc-worker-media-1` | Long-running media/PDF work, no Docker healthcheck |
-| `worker-maintenance` | `ckc-worker-maintenance-1` | Long-running cleanup/lifecycle work, no Docker healthcheck |
-| `rustfs` | `alphatrade-rustfs` | Long-running, healthcheck enabled |
-| `nginx` | `alphatrade-nginx` | Long-running, no Docker healthcheck |
-| `loki-init` | `alphatrade-loki-init` | Successful one-shot ownership setup |
-| `loki` | `alphatrade-loki` | Long-running when observability profile is active |
-| `vector` | `alphatrade-vector` | Long-running when observability profile is active |
-| `health-monitor` | `alphatrade-health-monitor` | Long-running five-minute health probes when observability profile is active |
-| `grafana` | `alphatrade-grafana` | Long-running when observability profile is active |
+| Compose service      | Expected container          | Lifecycle                                                                   |
+| -------------------- | --------------------------- | --------------------------------------------------------------------------- |
+| `db`                 | `alphatrade-db`             | Long-running, healthcheck enabled                                           |
+| `auth-migrate`       | `ckc-auth-migrate-1`        | Successful one-shot migration                                               |
+| `migrate`            | `ckc-migrate-1`             | Successful one-shot migration                                               |
+| `auth-service`       | `alphatrade-auth`           | Long-running, process healthcheck                                           |
+| `app`                | `alphatrade-app`            | Long-running, readiness healthcheck                                         |
+| `worker`             | `ckc-worker-1`              | Long-running, no Docker healthcheck                                         |
+| `worker-media`       | `ckc-worker-media-1`        | Long-running media/PDF work, no Docker healthcheck                          |
+| `worker-maintenance` | `ckc-worker-maintenance-1`  | Long-running cleanup/lifecycle work, no Docker healthcheck                  |
+| `rustfs`             | `alphatrade-rustfs`         | Long-running, healthcheck enabled                                           |
+| `nginx`              | `alphatrade-nginx`          | Long-running, no Docker healthcheck                                         |
+| `loki-init`          | `alphatrade-loki-init`      | Successful one-shot ownership setup                                         |
+| `loki`               | `alphatrade-loki`           | Long-running when observability profile is active                           |
+| `vector`             | `alphatrade-vector`         | Long-running when observability profile is active                           |
+| `health-monitor`     | `alphatrade-health-monitor` | Long-running five-minute health probes when observability profile is active |
+| `grafana`            | `alphatrade-grafana`        | Long-running when observability profile is active                           |
 
 Service state is authoritative only when observed:
 
@@ -125,15 +125,15 @@ Do not assign a synthetic health status to the worker.
 
 Expected persistent paths under `/opt/ckc`:
 
-| Path | Purpose | Release behavior |
-| --- | --- | --- |
-| `.env` | Root-only production secrets, mode `0600` | Preserved; never archived or replaced |
-| `.release.env` | Non-secret release SHA/version/time metadata | Written by staged release and activated |
-| `.deployed-commit` | Deployed exact SHA | Written on activation; use instead of `git rev-parse` |
-| `deploy-backups/` | Same-host source rollback snapshots | Preserved; not a DB or RustFS backup |
-| `backups/` | Approved local DB dump staging | Preserved; must also be copied off-host |
-| `nginx/ssl/`, `nginx/acme/`, `nginx/cache/`, `nginx/letsencrypt/` | TLS/runtime material | Preserved |
-| `db-data/`, `rustfs-data/` | Bind-data compatibility paths when present | Preserved |
+| Path                                                              | Purpose                                      | Release behavior                                      |
+| ----------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------- |
+| `.env`                                                            | Root-only production secrets, mode `0600`    | Preserved; never archived or replaced                 |
+| `.release.env`                                                    | Non-secret release SHA/version/time metadata | Written by staged release and activated               |
+| `.deployed-commit`                                                | Deployed exact SHA                           | Written on activation; use instead of `git rev-parse` |
+| `deploy-backups/`                                                 | Same-host source rollback snapshots          | Preserved; not a DB or RustFS backup                  |
+| `backups/`                                                        | Approved local DB dump staging               | Preserved; must also be copied off-host               |
+| `nginx/ssl/`, `nginx/acme/`, `nginx/cache/`, `nginx/letsencrypt/` | TLS/runtime material                         | Preserved                                             |
+| `db-data/`, `rustfs-data/`                                        | Bind-data compatibility paths when present   | Preserved                                             |
 
 Production source is delivered from `git archive` and synchronized with
 protected `rsync --delete`. `.git`, build caches, test artifacts, and unrelated
@@ -237,11 +237,11 @@ authenticated and canonical under `/api/v1/super-admin/logs`.
 
 There are four distinct mechanisms:
 
-| Mechanism | What it protects | Limitation |
-| --- | --- | --- |
-| `deploy-backups/pre-<sha>.tar.gz` | Previous application source | Same host; excludes DB, RustFS, secrets, and certificates |
-| Approved `pg_dump -Fc` | PostgreSQL and Better Auth tables in the shared database | Must be copied off-host and restore-tested; not automatic in CD |
-| `scripts/backup-to-neon.sh` | Fail-closed destructive logical mirror to one Neon target | Not retained history; historical recovery comes from the encrypted archive |
+| Mechanism                                                                       | What it protects                                                                                                                                                                                                                                                 | Limitation                                                                                                                                                                                                                             |
+| ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deploy-backups/pre-<sha>.tar.gz`                                               | Previous application source                                                                                                                                                                                                                                      | Same host; excludes DB, RustFS, secrets, and certificates                                                                                                                                                                              |
+| Approved `pg_dump -Fc`                                                          | PostgreSQL and Better Auth tables in the shared database                                                                                                                                                                                                         | Must be copied off-host and restore-tested; not automatic in CD                                                                                                                                                                        |
+| `scripts/backup-to-neon.sh`                                                     | Fail-closed destructive logical mirror to one Neon target                                                                                                                                                                                                        | Not retained history; historical recovery comes from the encrypted archive                                                                                                                                                             |
 | `scripts/backup-rustfs-to-sharepoint.sh` + `scripts/backup-postgres-archive.sh` | Append-preserving product-media and private-feedback-artifact copies (15-min recent with `--max-age 48h --no-traverse` + nightly full reconcile) and encrypted historical DB archives (`age` + SHA-256, hourly/daily/weekly/monthly promotion via `rclone copy`) | Requires `/etc/ckc-backup.env`, root-only `rclone.conf`, `RCLONE_SOURCE`/`RCLONE_DEST`, `RCLONE_FEEDBACK_SOURCE`/`RCLONE_FEEDBACK_DEST`, and `AGE_RECIPIENT`; SharePoint version history and tenant provisioning remain operator-owned |
 
 The Neon script is now fail-closed (`set -Eeuo pipefail`, target
@@ -274,10 +274,10 @@ point that cannot be staged.
 
 Storage accumulation prevention uses two additional root-owned timers:
 
-| Unit | Cadence | Scope |
-| --- | --- | --- |
+| Unit                                   | Cadence                                  | Scope                                                                                                                       |
+| -------------------------------------- | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | `alphatrade-storage-maintenance.timer` | Daily at 03:45 UTC with randomized delay | Dedicated `ci-dind` images/build cache older than 24 hours and AlphaTrade deployment source archives beyond the newest five |
-| `alphatrade-storage-health.timer` | Every 15 minutes | Root filesystem usage and dedicated CI cache size; writes bounded metadata and sends state-transition/recovery email alerts |
+| `alphatrade-storage-health.timer`      | Every 15 minutes                         | Root filesystem usage and dedicated CI cache size; writes bounded metadata and sends state-transition/recovery email alerts |
 
 Root disk thresholds are warning at 70%, critical at 80%, and emergency at
 90%. Dedicated CI cache thresholds are 20, 30, and 40 GiB. Fresh storage

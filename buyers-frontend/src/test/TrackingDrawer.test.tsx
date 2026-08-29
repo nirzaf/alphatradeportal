@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LanguageProvider } from "@alphatrade/shared";
+import { LanguageProvider, QueryProvider } from "@alphatrade/shared";
+import type { ReactNode } from "react";
 import TrackingDrawer from "@/components/common/TrackingDrawer";
 
 const { getOrderDetail, cancelMyOrder } = vi.hoisted(() => ({
@@ -9,6 +10,14 @@ const { getOrderDetail, cancelMyOrder } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/api/orders", () => ({ getOrderDetail, cancelMyOrder }));
+
+function Providers({ children }: { children: ReactNode }) {
+  return (
+    <LanguageProvider>
+      <QueryProvider>{children}</QueryProvider>
+    </LanguageProvider>
+  );
+}
 
 afterEach(() => {
   cleanup();
@@ -20,16 +29,14 @@ describe("TrackingDrawer", () => {
   it("renders safely when opened from a notification before order details load", () => {
     getOrderDetail.mockReturnValue(new Promise(() => undefined));
 
-    render(
-      <LanguageProvider>
-        <TrackingDrawer order={{ id: "AT-213B5049BC" }} onClose={vi.fn()} />
-      </LanguageProvider>,
-    );
+    render(<TrackingDrawer order={{ id: "AT-213B5049BC" }} onClose={vi.fn()} />, {
+      wrapper: Providers,
+    });
 
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(screen.getByText("Tracking #AT-213B5049BC")).toBeTruthy();
     expect(screen.getByRole("status")).toBeTruthy();
-    expect(getOrderDetail).toHaveBeenCalledWith("AT-213B5049BC");
+    expect(getOrderDetail).toHaveBeenCalledWith("AT-213B5049BC", expect.any(AbortSignal));
   });
 
   it("shows the cancellation reason field for cancellable orders", async () => {
@@ -37,15 +44,23 @@ describe("TrackingDrawer", () => {
       order_number: "AT-213B5049BC",
       status: "submitted",
       total: 100,
-      items: [{ id: 1, name: "Tea", sku: "TEA", quantity: 1, fulfilled: 0, unit_price: 100, line_total: 100 }],
+      items: [
+        {
+          id: 1,
+          name: "Tea",
+          sku: "TEA",
+          quantity: 1,
+          fulfilled: 0,
+          unit_price: 100,
+          line_total: 100,
+        },
+      ],
       history: [],
     });
 
-    render(
-      <LanguageProvider>
-        <TrackingDrawer order={{ id: "AT-213B5049BC" }} onClose={vi.fn()} />
-      </LanguageProvider>,
-    );
+    render(<TrackingDrawer order={{ id: "AT-213B5049BC" }} onClose={vi.fn()} />, {
+      wrapper: Providers,
+    });
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel Order" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Cancel Order" }));

@@ -5,6 +5,7 @@ happy-path worker tests need.  These tests exercise those branches with small
 in-memory ORM objects so the lease, provenance, and cleanup invariants remain
 covered without contacting a provider or object storage.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -12,7 +13,6 @@ from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
-
 from app.modules.catalog import image_enhancement as product_queue
 from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
 from app.modules.media import media_enhancement as media_queue
@@ -150,7 +150,13 @@ def media_job(*, status="queued", generation=1, spec=None, asset=None):
     return job, asset
 
 
-def execution_spec(*, source_hash=None, generation=1, model="gemini-3.1-flash-lite-image", source_url="https://cdn.test/source.jpg"):
+def execution_spec(
+    *,
+    source_hash=None,
+    generation=1,
+    model="gemini-3.1-flash-lite-image",
+    source_url="https://cdn.test/source.jpg",
+):
     return build_image_execution_spec(
         model=model,
         provider="google-gemini" if model.startswith("gemini") else "azure-mai",
@@ -221,9 +227,7 @@ async def test_product_claim_fences_missing_deleted_uncertain_and_malformed_jobs
     assert malformed.last_error == "IMAGE_EXECUTION_SPEC_INVALID"
     assert malformed_enhancement.status == product_queue.STATUS_FAILED
 
-    stale, _stale_enhancement, _image = product_job(
-        generation=2, spec=execution_spec(generation=1)
-    )
+    stale, _stale_enhancement, _image = product_job(generation=2, spec=execution_spec(generation=1))
     stale_session = WorkerSession([FakeResult(stale)])
     claim = await product_queue._claim_product_image_job(
         stale_session, values=values, worker_id="product-image:test"
@@ -287,11 +291,16 @@ async def test_product_lease_helpers_fence_lost_source_and_finalize_safely(monke
 
     bad_job, bad_enhancement, _image = product_job(spec=execution_spec(source_hash="a" * 64))
     bad_job.claim_token = claim.claim_token
+
     async def bad_current(*_args, **_kwargs):
         return bad_job
+
     monkeypatch.setattr(product_queue, "_load_claimed_product_job", bad_current)
     assert not await product_queue._persist_claimed_product_source(
-        session, claim=claim, source_url=bad_job.enhancement.product_image.url, source_sha256="b" * 64
+        session,
+        claim=claim,
+        source_url=bad_job.enhancement.product_image.url,
+        source_sha256="b" * 64,
     )
     assert bad_job.last_error == "IMAGE_SOURCE_CHANGED"
     assert bad_enhancement.status == product_queue.STATUS_FAILED
@@ -299,6 +308,7 @@ async def test_product_lease_helpers_fence_lost_source_and_finalize_safely(monke
     # Lost claims are a no-op and must not publish a candidate.
     async def no_current(*_args, **_kwargs):
         return None
+
     monkeypatch.setattr(product_queue, "_load_claimed_product_job", no_current)
     assert not await product_queue._mark_product_dispatching(
         session, job_id=13, claim_token=claim.claim_token, generation=1
@@ -322,7 +332,9 @@ async def test_product_lease_helpers_fence_lost_source_and_finalize_safely(monke
 
 
 @pytest.mark.asyncio
-async def test_product_finalize_handles_target_generation_hash_and_provenance_conflicts(monkeypatch):
+async def test_product_finalize_handles_target_generation_hash_and_provenance_conflicts(
+    monkeypatch,
+):
     claim_spec = execution_spec()
     claim = product_queue.ProductImageJobClaim(13, "claim-token", 1, claim_spec)
     session = WorkerSession()
@@ -334,9 +346,15 @@ async def test_product_finalize_handles_target_generation_hash_and_provenance_co
         return job
 
     monkeypatch.setattr(product_queue, "_load_claimed_product_job", current_job)
-    monkeypatch.setattr(product_queue, "enqueue_derived_asset_cleanup", lambda *_args, **_kwargs: resolved(True))
-    monkeypatch.setattr(product_queue, "mark_derived_asset_attached", lambda *_args, **_kwargs: resolved(True))
-    monkeypatch.setattr(product_queue, "publish_image_enhancement_ready", lambda *_args, **_kwargs: resolved(None))
+    monkeypatch.setattr(
+        product_queue, "enqueue_derived_asset_cleanup", lambda *_args, **_kwargs: resolved(True)
+    )
+    monkeypatch.setattr(
+        product_queue, "mark_derived_asset_attached", lambda *_args, **_kwargs: resolved(True)
+    )
+    monkeypatch.setattr(
+        product_queue, "publish_image_enhancement_ready", lambda *_args, **_kwargs: resolved(None)
+    )
 
     image.deleted_at = datetime.now(timezone.utc)
     finalized, previous = await product_queue._finalize_claimed_product_job(
@@ -392,7 +410,9 @@ async def test_product_finalize_handles_target_generation_hash_and_provenance_co
     job, enhancement, image = product_job(spec=execution_spec(source_hash="b" * 64))
     job.claim_token = claim.claim_token
     job.status = product_queue.STATUS_PROCESSING
-    monkeypatch.setattr(product_queue, "_load_claimed_product_job", lambda *_args, **_kwargs: resolved(job))
+    monkeypatch.setattr(
+        product_queue, "_load_claimed_product_job", lambda *_args, **_kwargs: resolved(job)
+    )
     finalized, _ = await product_queue._finalize_claimed_product_job(
         session,
         job_id=13,
@@ -412,7 +432,9 @@ async def test_product_finalize_handles_target_generation_hash_and_provenance_co
     job, enhancement, image = product_job(spec=claim_spec)
     job.claim_token = claim.claim_token
     job.status = product_queue.STATUS_PROCESSING
-    monkeypatch.setattr(product_queue, "_load_claimed_product_job", lambda *_args, **_kwargs: resolved(job))
+    monkeypatch.setattr(
+        product_queue, "_load_claimed_product_job", lambda *_args, **_kwargs: resolved(job)
+    )
     mismatch = ImageGenerationEvidence(
         provider="azure-mai",
         executed_model="mai-image-2-5-flash",
@@ -444,7 +466,9 @@ async def test_product_finalize_reschedule_and_failure_paths(monkeypatch):
     job.claim_token = claim.claim_token
     job.status = product_queue.STATUS_PROCESSING
 
-    monkeypatch.setattr(product_queue, "_load_claimed_product_job", lambda *_args, **_kwargs: resolved(job))
+    monkeypatch.setattr(
+        product_queue, "_load_claimed_product_job", lambda *_args, **_kwargs: resolved(job)
+    )
     assert await product_queue._reschedule_claimed_product_job(
         session,
         claim=claim,
@@ -471,7 +495,9 @@ async def test_product_finalize_reschedule_and_failure_paths(monkeypatch):
     job.status = product_queue.STATUS_PROCESSING
     job.dispatch_status = product_queue.DISPATCHING
     job.attempts = 1
-    monkeypatch.setattr(product_queue, "_load_claimed_product_job", lambda *_args, **_kwargs: resolved(job))
+    monkeypatch.setattr(
+        product_queue, "_load_claimed_product_job", lambda *_args, **_kwargs: resolved(job)
+    )
     assert await product_queue._persist_claimed_product_failure(
         session, claim=claim, error_code="GEMINI_RATE_LIMITED", max_attempts=3
     )
@@ -483,7 +509,9 @@ async def test_product_finalize_reschedule_and_failure_paths(monkeypatch):
     job.claim_token = claim.claim_token
     job.status = product_queue.STATUS_PROCESSING
     enhancement.product_image = None
-    monkeypatch.setattr(product_queue, "_load_claimed_product_job", lambda *_args, **_kwargs: resolved(job))
+    monkeypatch.setattr(
+        product_queue, "_load_claimed_product_job", lambda *_args, **_kwargs: resolved(job)
+    )
     assert await product_queue._persist_claimed_product_failure(
         session, claim=claim, error_code="MODEL_UNAVAILABLE", max_attempts=3
     )
@@ -507,7 +535,9 @@ async def test_product_heartbeat_updates_and_stops_after_claim_loss(monkeypatch)
 
     healthy_session = WorkerSession([FakeResult(None)])
     healthy_session.results[0].rowcount = 1
-    monkeypatch.setattr(product_queue, "async_session", lambda: AsyncSessionContext(healthy_session))
+    monkeypatch.setattr(
+        product_queue, "async_session", lambda: AsyncSessionContext(healthy_session)
+    )
     sleeps = 0
 
     async def cancel_after_one(_seconds):
@@ -578,7 +608,9 @@ async def test_media_claim_fences_missing_deleted_uncertain_and_malformed_jobs()
     assert malformed.last_error == "IMAGE_EXECUTION_SPEC_INVALID"
     assert malformed_asset.enhancement_status == "failed"
 
-    stale, _stale_asset = media_job(generation=2, spec=execution_spec(generation=1, source_url="https://cdn.test/source.png"))
+    stale, _stale_asset = media_job(
+        generation=2, spec=execution_spec(generation=1, source_url="https://cdn.test/source.png")
+    )
     stale_session = WorkerSession([FakeResult(stale)])
     claim = await media_queue._claim_media_job(
         stale_session, values=values, worker_id="media-asset:test"
@@ -608,12 +640,15 @@ async def test_media_claim_hydrates_missing_asset_and_claims_valid_job():
 async def test_media_enqueue_handles_missing_asset_legacy_replay_and_fresh_attempt(monkeypatch):
     asset = media_job()[1]
     missing_session = WorkerSession([FakeResult(None)])
-    assert await media_queue.enqueue_media_asset(
-        missing_session,
-        asset,
-        model="gemini-3.1-flash-lite-image",
-        execution_values=media_values(),
-    ) is None
+    assert (
+        await media_queue.enqueue_media_asset(
+            missing_session,
+            asset,
+            model="gemini-3.1-flash-lite-image",
+            execution_values=media_values(),
+        )
+        is None
+    )
 
     previous_job, asset = media_job(status="failed")
     previous_job.id = 41
@@ -641,9 +676,7 @@ async def test_media_enqueue_handles_missing_asset_legacy_replay_and_fresh_attem
 
     uncertain_job, uncertain_asset = media_job(status="failed")
     uncertain_job.dispatch_status = media_queue.DISPATCH_UNCERTAIN
-    uncertain_session = WorkerSession(
-        [FakeResult(uncertain_asset), FakeResult(uncertain_job)]
-    )
+    uncertain_session = WorkerSession([FakeResult(uncertain_asset), FakeResult(uncertain_job)])
     with pytest.raises(ImageEnhancementError, match="IMAGE_DISPATCH_UNCERTAIN"):
         await media_queue.enqueue_media_asset(
             uncertain_session,
@@ -672,7 +705,9 @@ async def test_media_lease_helpers_cover_lost_source_reschedule_and_finalize(mon
     job.status = "processing"
     session = WorkerSession()
 
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(job))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(job)
+    )
     assert await media_queue._mark_media_dispatching(
         session, job_id=22, claim_token=claim.claim_token, generation=1
     )
@@ -701,14 +736,18 @@ async def test_media_lease_helpers_cover_lost_source_reschedule_and_finalize(mon
         spec=execution_spec(source_hash="a" * 64, source_url=bad_asset_url)
     )
     bad_job.claim_token = claim.claim_token
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(bad_job))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(bad_job)
+    )
     assert not await media_queue._persist_claimed_media_source(
         session, claim=claim, source_url=bad_asset_url, source_sha256="b" * 64
     )
     assert bad_job.last_error == "IMAGE_SOURCE_CHANGED"
     assert bad_asset.enhancement_status == "failed"
 
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(job))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(job)
+    )
     assert await media_queue._reschedule_claimed_media_job(
         session,
         claim=claim,
@@ -720,7 +759,9 @@ async def test_media_lease_helpers_cover_lost_source_reschedule_and_finalize(mon
     assert job.status == media_queue.JOB_PROVIDER_PENDING
     assert asset.enhancement_status == "processing"
 
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(None))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(None)
+    )
     assert not await media_queue._mark_media_dispatching(
         session, job_id=22, claim_token=claim.claim_token, generation=1
     )
@@ -749,10 +790,18 @@ async def test_media_finalize_and_failure_paths_preserve_approved_projection(mon
     asset.candidate_url = "https://cdn.test/old-candidate.webp"
     asset.approved_url = "https://cdn.test/approved.webp"
     asset.enhancement_status = "ready"
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(job))
-    monkeypatch.setattr(media_queue, "enqueue_derived_asset_cleanup", lambda *_args, **_kwargs: resolved(True))
-    monkeypatch.setattr(media_queue, "mark_derived_asset_attached", lambda *_args, **_kwargs: resolved(True))
-    monkeypatch.setattr(media_queue, "publish_image_enhancement_ready", lambda *_args, **_kwargs: resolved(None))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(job)
+    )
+    monkeypatch.setattr(
+        media_queue, "enqueue_derived_asset_cleanup", lambda *_args, **_kwargs: resolved(True)
+    )
+    monkeypatch.setattr(
+        media_queue, "mark_derived_asset_attached", lambda *_args, **_kwargs: resolved(True)
+    )
+    monkeypatch.setattr(
+        media_queue, "publish_image_enhancement_ready", lambda *_args, **_kwargs: resolved(None)
+    )
 
     finalized, previous = await media_queue._finalize_claimed_media_job(
         session,
@@ -780,64 +829,82 @@ async def test_media_finalize_and_failure_paths_preserve_approved_projection(mon
     missing_asset_job.claim_token = claim.claim_token
     missing_asset_job.status = "processing"
     missing_asset_job.asset = None
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(missing_asset_job))
-    assert not (await media_queue._finalize_claimed_media_job(
-        session,
-        claim=claim,
-        source_url=spec["sourceUrl"],
-        source_sha256="a" * 64,
-        uploaded_url="https://cdn.test/result.webp",
-        evidence=None,
-        requested_model=spec["model"],
-    ))[0]
+    monkeypatch.setattr(
+        media_queue,
+        "_load_claimed_media_job",
+        lambda *_args, **_kwargs: resolved(missing_asset_job),
+    )
+    assert not (
+        await media_queue._finalize_claimed_media_job(
+            session,
+            claim=claim,
+            source_url=spec["sourceUrl"],
+            source_sha256="a" * 64,
+            uploaded_url="https://cdn.test/result.webp",
+            evidence=None,
+            requested_model=spec["model"],
+        )
+    )[0]
 
     mismatch_job, mismatch_asset = media_job(spec=spec)
     mismatch_job.claim_token = claim.claim_token
     mismatch_job.status = "processing"
     mismatch_asset.generation = 2
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(mismatch_job))
-    assert not (await media_queue._finalize_claimed_media_job(
-        session,
-        claim=claim,
-        source_url=spec["sourceUrl"],
-        source_sha256="a" * 64,
-        uploaded_url="https://cdn.test/result.webp",
-        evidence=None,
-        requested_model=spec["model"],
-    ))[0]
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(mismatch_job)
+    )
+    assert not (
+        await media_queue._finalize_claimed_media_job(
+            session,
+            claim=claim,
+            source_url=spec["sourceUrl"],
+            source_sha256="a" * 64,
+            uploaded_url="https://cdn.test/result.webp",
+            evidence=None,
+            requested_model=spec["model"],
+        )
+    )[0]
 
     missing_hash_job, missing_hash_asset = media_job(spec=spec)
     missing_hash_job.claim_token = claim.claim_token
     missing_hash_job.status = "processing"
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(missing_hash_job))
-    assert not (await media_queue._finalize_claimed_media_job(
-        session,
-        claim=claim,
-        source_url=missing_hash_asset.public_url,
-        source_sha256="",
-        uploaded_url="https://cdn.test/result.webp",
-        evidence=None,
-        requested_model=spec["model"],
-    ))[0]
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(missing_hash_job)
+    )
+    assert not (
+        await media_queue._finalize_claimed_media_job(
+            session,
+            claim=claim,
+            source_url=missing_hash_asset.public_url,
+            source_sha256="",
+            uploaded_url="https://cdn.test/result.webp",
+            evidence=None,
+            requested_model=spec["model"],
+        )
+    )[0]
     assert missing_hash_job.last_error == "IMAGE_SOURCE_CHECKSUM_MISSING"
 
     provenance_job, provenance_asset = media_job(spec=spec)
     provenance_job.claim_token = claim.claim_token
     provenance_job.status = "processing"
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(provenance_job))
-    assert not (await media_queue._finalize_claimed_media_job(
-        session,
-        claim=claim,
-        source_url=provenance_asset.public_url,
-        source_sha256="a" * 64,
-        uploaded_url="https://cdn.test/result.webp",
-        evidence=ImageGenerationEvidence(
-            provider="azure-mai",
-            executed_model="mai-image-2-5-flash",
-            provider_model="mai-image-2-5-flash",
-        ),
-        requested_model=spec["model"],
-    ))[0]
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(provenance_job)
+    )
+    assert not (
+        await media_queue._finalize_claimed_media_job(
+            session,
+            claim=claim,
+            source_url=provenance_asset.public_url,
+            source_sha256="a" * 64,
+            uploaded_url="https://cdn.test/result.webp",
+            evidence=ImageGenerationEvidence(
+                provider="azure-mai",
+                executed_model="mai-image-2-5-flash",
+                provider_model="mai-image-2-5-flash",
+            ),
+            requested_model=spec["model"],
+        )
+    )[0]
     assert provenance_job.last_error == "IMAGE_MODEL_PROVENANCE_MISMATCH"
 
 
@@ -851,7 +918,9 @@ async def test_media_failure_paths_classify_uncertain_retry_batch_and_superseded
     uncertain_job.claim_token = claim.claim_token
     uncertain_job.status = "processing"
     uncertain_job.dispatch_status = media_queue.DISPATCHING
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(uncertain_job))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(uncertain_job)
+    )
     assert await media_queue._persist_claimed_media_failure(
         session, claim=claim, error_code="MODEL_UNAVAILABLE", max_attempts=3
     )
@@ -864,7 +933,9 @@ async def test_media_failure_paths_classify_uncertain_retry_batch_and_superseded
     retry_job.status = "processing"
     retry_job.dispatch_status = media_queue.DISPATCHING
     retry_job.attempts = 1
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(retry_job))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(retry_job)
+    )
     assert await media_queue._persist_claimed_media_failure(
         session, claim=claim, error_code="GEMINI_RATE_LIMITED", max_attempts=3
     )
@@ -877,7 +948,9 @@ async def test_media_failure_paths_classify_uncertain_retry_batch_and_superseded
     batch_job.status = "processing"
     batch_job.provider_batch_name = "batches/stale"
     batch_job.provider_batch_submitted_at = datetime.now(timezone.utc)
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(batch_job))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(batch_job)
+    )
     assert await media_queue._persist_claimed_media_failure(
         session, claim=claim, error_code="GEMINI_BATCH_FAILED", max_attempts=3
     )
@@ -890,7 +963,9 @@ async def test_media_failure_paths_classify_uncertain_retry_batch_and_superseded
     pending_job.status = "processing"
     pending_job.provider_batch_name = "batches/pending"
     pending_job.provider_batch_submitted_at = datetime.now(timezone.utc).replace(tzinfo=None)
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(pending_job))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(pending_job)
+    )
     assert await media_queue._persist_claimed_media_failure(
         session, claim=claim, error_code="GEMINI_PROVIDER_UNAVAILABLE", max_attempts=3
     )
@@ -901,13 +976,17 @@ async def test_media_failure_paths_classify_uncertain_retry_batch_and_superseded
     dead_job.claim_token = claim.claim_token
     dead_job.status = "processing"
     dead_job.asset = None
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(dead_job))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(dead_job)
+    )
     assert await media_queue._persist_claimed_media_failure(
         session, claim=claim, error_code="MODEL_UNAVAILABLE", max_attempts=3
     )
     assert dead_job.status == media_queue.JOB_SUPERSEDED
 
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(None))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(None)
+    )
     assert not await media_queue._persist_claimed_media_failure(
         session, claim=claim, error_code="MODEL_UNAVAILABLE", max_attempts=3
     )
@@ -922,18 +1001,34 @@ async def test_hardened_media_processing_covers_direct_and_batch_paths(monkeypat
     job.claim_token = claim.claim_token
     job.status = "processing"
     monkeypatch.setattr(media_queue, "get_values", lambda _db: resolved(media_values()))
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(job))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(job)
+    )
     monkeypatch.setattr(media_queue, "get_image_provider_api_key", lambda *_args: resolved("key"))
-    monkeypatch.setattr(media_queue, "_download_original", lambda _url: resolved((b"source", "image/png")))
-    monkeypatch.setattr(media_queue, "_prepare_provider_input", lambda data, _size, _model: (data, "image/png"))
-    monkeypatch.setattr(media_queue, "run_cpu_bound", lambda function, *args: resolved(function(*args)))
+    monkeypatch.setattr(
+        media_queue, "_download_original", lambda _url: resolved((b"source", "image/png"))
+    )
+    monkeypatch.setattr(
+        media_queue, "_prepare_provider_input", lambda data, _size, _model: (data, "image/png")
+    )
+    monkeypatch.setattr(
+        media_queue, "run_cpu_bound", lambda function, *args: resolved(function(*args))
+    )
     monkeypatch.setattr(media_queue, "reserve_image_provider_slot", lambda *_args: resolved(None))
-    monkeypatch.setattr(media_queue, "_mark_media_dispatching", lambda *_args, **_kwargs: resolved(True))
+    monkeypatch.setattr(
+        media_queue, "_mark_media_dispatching", lambda *_args, **_kwargs: resolved(True)
+    )
     monkeypatch.setattr(media_queue, "clear_image_generation_evidence", lambda: None)
     monkeypatch.setattr(media_queue, "_generate_image", lambda *_args: resolved(b"generated"))
     monkeypatch.setattr(media_queue, "_prepare_web_image", lambda *_args: (b"webp", 1024, 1024))
-    monkeypatch.setattr(media_queue, "_upload_optimized", lambda *_args, **_kwargs: resolved("https://cdn.test/result.webp"))
-    monkeypatch.setattr(media_queue, "_finalize_claimed_media_job", lambda *_args, **_kwargs: resolved((True, None)))
+    monkeypatch.setattr(
+        media_queue,
+        "_upload_optimized",
+        lambda *_args, **_kwargs: resolved("https://cdn.test/result.webp"),
+    )
+    monkeypatch.setattr(
+        media_queue, "_finalize_claimed_media_job", lambda *_args, **_kwargs: resolved((True, None))
+    )
 
     await media_queue._process_media_job_hardened(session, claim=claim)
     assert asset.public_url == spec["sourceUrl"]
@@ -943,7 +1038,9 @@ async def test_hardened_media_processing_covers_direct_and_batch_paths(monkeypat
     pending_job.claim_token = claim.claim_token
     pending_job.execution_spec_hash = execution_spec_hash(pending_spec)
     pending_job.provider_batch_name = "batches/pending"
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(pending_job))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(pending_job)
+    )
     monkeypatch.setattr(
         media_queue,
         "poll_gemini_batch",
@@ -958,11 +1055,21 @@ async def test_hardened_media_processing_covers_direct_and_batch_paths(monkeypat
     batch_job, batch_asset = media_job(spec=pending_spec)
     batch_job.claim_token = claim.claim_token
     batch_job.execution_spec_hash = execution_spec_hash(pending_spec)
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(batch_job))
-    monkeypatch.setattr(media_queue, "_download_original", lambda _url: resolved((b"source", "image/png")))
-    monkeypatch.setattr(media_queue, "submit_gemini_batch", lambda *_args, **_kwargs: resolved("batches/new"))
-    monkeypatch.setattr(media_queue, "_persist_claimed_media_source", lambda *_args, **_kwargs: resolved(True))
-    monkeypatch.setattr(media_queue, "_mark_media_dispatching", lambda *_args, **_kwargs: resolved(True))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(batch_job)
+    )
+    monkeypatch.setattr(
+        media_queue, "_download_original", lambda _url: resolved((b"source", "image/png"))
+    )
+    monkeypatch.setattr(
+        media_queue, "submit_gemini_batch", lambda *_args, **_kwargs: resolved("batches/new")
+    )
+    monkeypatch.setattr(
+        media_queue, "_persist_claimed_media_source", lambda *_args, **_kwargs: resolved(True)
+    )
+    monkeypatch.setattr(
+        media_queue, "_mark_media_dispatching", lambda *_args, **_kwargs: resolved(True)
+    )
     await media_queue._process_media_job_hardened(
         session,
         claim=media_queue.MediaAssetJobClaim(22, claim.claim_token, 1, pending_spec),
@@ -987,14 +1094,26 @@ async def test_valid_mai_claim_reaches_provider_adapter_with_exact_contract(monk
     provider_calls = []
 
     monkeypatch.setattr(media_queue, "get_values", lambda _db: resolved(media_values()))
-    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(job))
+    monkeypatch.setattr(
+        media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(job)
+    )
     monkeypatch.setattr(media_queue, "get_image_provider_api_key", lambda *_args: resolved("key"))
-    monkeypatch.setattr(media_queue, "_download_original", lambda _url: resolved((b"source", "image/png")))
-    monkeypatch.setattr(media_queue, "_persist_claimed_media_source", lambda *_args, **_kwargs: resolved(True))
-    monkeypatch.setattr(media_queue, "_prepare_provider_input", lambda data, _size, _model: (data, "image/png"))
-    monkeypatch.setattr(media_queue, "run_cpu_bound", lambda function, *args: resolved(function(*args)))
+    monkeypatch.setattr(
+        media_queue, "_download_original", lambda _url: resolved((b"source", "image/png"))
+    )
+    monkeypatch.setattr(
+        media_queue, "_persist_claimed_media_source", lambda *_args, **_kwargs: resolved(True)
+    )
+    monkeypatch.setattr(
+        media_queue, "_prepare_provider_input", lambda data, _size, _model: (data, "image/png")
+    )
+    monkeypatch.setattr(
+        media_queue, "run_cpu_bound", lambda function, *args: resolved(function(*args))
+    )
     monkeypatch.setattr(media_queue, "reserve_image_provider_slot", lambda *_args: resolved(None))
-    monkeypatch.setattr(media_queue, "_mark_media_dispatching", lambda *_args, **_kwargs: resolved(True))
+    monkeypatch.setattr(
+        media_queue, "_mark_media_dispatching", lambda *_args, **_kwargs: resolved(True)
+    )
     monkeypatch.setattr(media_queue, "clear_image_generation_evidence", lambda: None)
 
     async def generate(*args):
@@ -1004,8 +1123,14 @@ async def test_valid_mai_claim_reaches_provider_adapter_with_exact_contract(monk
     monkeypatch.setattr(media_queue, "_generate_image", generate)
     monkeypatch.setattr(media_queue, "get_image_generation_evidence", lambda: None)
     monkeypatch.setattr(media_queue, "_prepare_web_image", lambda *_args: (b"webp", 1024, 1024))
-    monkeypatch.setattr(media_queue, "_upload_optimized", lambda *_args, **_kwargs: resolved("https://cdn.test/result.webp"))
-    monkeypatch.setattr(media_queue, "_finalize_claimed_media_job", lambda *_args, **_kwargs: resolved((True, None)))
+    monkeypatch.setattr(
+        media_queue,
+        "_upload_optimized",
+        lambda *_args, **_kwargs: resolved("https://cdn.test/result.webp"),
+    )
+    monkeypatch.setattr(
+        media_queue, "_finalize_claimed_media_job", lambda *_args, **_kwargs: resolved((True, None))
+    )
 
     await media_queue._process_media_job_hardened(session, claim=claim)
 
@@ -1016,7 +1141,9 @@ async def test_valid_mai_claim_reaches_provider_adapter_with_exact_contract(monk
 
 @pytest.mark.asyncio
 async def test_media_heartbeat_and_worker_entrypoint_are_bounded(monkeypatch):
-    claim = media_queue.MediaAssetJobClaim(22, "claim-token", 1, execution_spec(source_url="https://cdn.test/source.png"))
+    claim = media_queue.MediaAssetJobClaim(
+        22, "claim-token", 1, execution_spec(source_url="https://cdn.test/source.png")
+    )
     lost_result = FakeResult(None)
     lost_result.rowcount = 0
     lost_session = WorkerSession([lost_result])
@@ -1035,7 +1162,9 @@ async def test_media_heartbeat_and_worker_entrypoint_are_bounded(monkeypatch):
     monkeypatch.setattr(media_queue, "_claim_media_job", lambda *_args, **_kwargs: resolved(None))
     assert await media_queue.process_one_available_media_job() is False
 
-    claim = media_queue.MediaAssetJobClaim(22, "claim-token", 1, execution_spec(source_url="https://cdn.test/source.png"))
+    claim = media_queue.MediaAssetJobClaim(
+        22, "claim-token", 1, execution_spec(source_url="https://cdn.test/source.png")
+    )
     monkeypatch.setattr(media_queue, "_claim_media_job", lambda *_args, **_kwargs: resolved(claim))
     processed_claims = []
 
@@ -1054,9 +1183,7 @@ async def test_worker_heartbeat_owned_session_commits_a_durable_upsert(monkeypat
     session = WorkerSession([FakeResult()])
     monkeypatch.setattr(worker_heartbeat, "async_session", lambda: AsyncSessionContext(session))
 
-    await worker_heartbeat.touch_worker_heartbeat(
-        "media", worker_name="mobile-test-worker"
-    )
+    await worker_heartbeat.touch_worker_heartbeat("media", worker_name="mobile-test-worker")
 
     assert session.commits == 1
     assert len(session.statements) == 1

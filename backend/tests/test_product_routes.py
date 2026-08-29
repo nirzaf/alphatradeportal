@@ -2,12 +2,14 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-from fastapi import HTTPException
-from starlette.requests import Request
-
 from app.config import settings
-from app.modules.catalog.models import Product, ProductCategory, ProductImage, ProductImageEnhancement
 from app.modules.catalog import products_router as products
+from app.modules.catalog.models import (
+    Product,
+    ProductCategory,
+    ProductImage,
+    ProductImageEnhancement,
+)
 from app.modules.catalog.products_router import (
     BulkProductsRequest,
     CategoryCreate,
@@ -19,25 +21,35 @@ from app.modules.catalog.products_router import (
     _product_row,
     bulk_upsert,
     catalog_detail,
-    create_product,
     create_category,
-    list_catalog,
+    create_product,
     list_admin_products,
+    list_catalog,
     patch_category,
     patch_product,
     sku_availability,
     update_product_status,
 )
-from app.modules.catalog.service import require_active_category
+from fastapi import HTTPException
+from starlette.requests import Request
 
 from .conftest import FakeResult, FakeSession, make_user
 
 
 def make_product(sku="SKU-1"):
     product = Product(
-        id=1, sku=sku, name="Ceylon Tea", category="Beverages", pack="12 boxes",
-        price=Decimal("100.00"), old_price=Decimal("120.00"), stock=10,
-        reserved_stock=2, minimum_order=1, order_increment=1, active=True,
+        id=1,
+        sku=sku,
+        name="Ceylon Tea",
+        category="Beverages",
+        pack="12 boxes",
+        price=Decimal("100.00"),
+        old_price=Decimal("120.00"),
+        stock=10,
+        reserved_stock=2,
+        minimum_order=1,
+        order_increment=1,
+        active=True,
     )
     product.images = []
     return product
@@ -45,8 +57,13 @@ def make_product(sku="SKU-1"):
 
 def product_body(sku):
     return ProductCreate(
-        sku=sku, name=f"Product {sku}", category="Beverages", pack="case",
-        price=Decimal("50.00"), image_urls=[f"https://cdn.test/{sku}.jpg"], stock=5,
+        sku=sku,
+        name=f"Product {sku}",
+        category="Beverages",
+        pack="case",
+        price=Decimal("50.00"),
+        image_urls=[f"https://cdn.test/{sku}.jpg"],
+        stock=5,
     )
 
 
@@ -61,9 +78,15 @@ def test_product_output_serializes_both_enhancement_states_and_fallback(monkeypa
     original = ProductImage(id=1, product_id=1, url="https://cdn.test/original.jpg", position=0)
     enhanced = ProductImage(id=2, product_id=1, url="https://cdn.test/second.jpg", position=1)
     enhanced.enhancement = ProductImageEnhancement(
-        product_image_id=2, source_sha256="a" * 64, status="pending_approval",
-        optimized_url="https://cdn.test/approved.webp", candidate_url="https://cdn.test/candidate.webp",
-        model="test", prompt_version="v1", attempts=2, last_error="previous failure",
+        product_image_id=2,
+        source_sha256="a" * 64,
+        status="pending_approval",
+        optimized_url="https://cdn.test/approved.webp",
+        candidate_url="https://cdn.test/candidate.webp",
+        model="test",
+        prompt_version="v1",
+        attempts=2,
+        last_error="previous failure",
         reviewed_by=9,
     )
     product.images = [original, enhanced]
@@ -86,22 +109,33 @@ def test_product_output_serializes_both_enhancement_states_and_fallback(monkeypa
     assert _product_row(product)["stock"] is None
     product.show_stock_to_buyers = True
     assert _product_row(product, enable_inventory=False)["stock"] == 10
-    assert _product_row(product, enable_inventory=True)["stock"] == 8  # available = stock - reserved
+    assert (
+        _product_row(product, enable_inventory=True)["stock"] == 8
+    )  # available = stock - reserved
 
 
 @pytest.mark.asyncio
 async def test_catalog_filters_sorting_pagination_and_empty_page(monkeypatch):
     product = make_product()
     monkeypatch.setattr(settings, "enable_inventory", True)
-    filtered = FakeSession([
-        FakeResult(value=3),
-        FakeResult(rows=[product]),
-        FakeResult(rows=[]),
-        FakeResult(rows=[]),
-    ])
+    filtered = FakeSession(
+        [
+            FakeResult(value=3),
+            FakeResult(rows=[product]),
+            FakeResult(rows=[]),
+            FakeResult(rows=[]),
+        ]
+    )
     result = await list_catalog(
-        filtered, make_user(), page=1, limit=2, search="tea", category="Beverages",
-        on_offer=True, in_stock=True, sort="-price",
+        filtered,
+        make_user(),
+        page=1,
+        limit=2,
+        search="tea",
+        category="Beverages",
+        on_offer=True,
+        in_stock=True,
+        sort="-price",
     )
     assert result["nextPage"] == 2
     assert result["items"][0]["name"] == "Ceylon Tea"
@@ -117,7 +151,9 @@ async def test_catalog_filters_sorting_pagination_and_empty_page(monkeypatch):
 @pytest.mark.asyncio
 async def test_catalog_detail_returns_product_or_not_found():
     product = make_product()
-    detail = await catalog_detail(1, FakeSession([FakeResult(product), FakeResult(rows=[]), FakeResult(rows=[])]), make_user())
+    detail = await catalog_detail(
+        1, FakeSession([FakeResult(product), FakeResult(rows=[]), FakeResult(rows=[])]), make_user()
+    )
     assert detail["name"] == product.name
     assert detail["sku"] == product.sku
     with pytest.raises(HTTPException, match="Product not found"):
@@ -138,14 +174,20 @@ async def test_category_create_and_patch_cover_conflicts_and_all_updates():
     admin = make_user(role="admin")
     existing = ProductCategory(id=1, name="Existing", sort_order=1, active=True)
     with pytest.raises(HTTPException, match="CATEGORY_ALREADY_EXISTS"):
-        await create_category(CategoryCreate(name=" Existing "), FakeSession([FakeResult(existing)]), admin)
+        await create_category(
+            CategoryCreate(name=" Existing "), FakeSession([FakeResult(existing)]), admin
+        )
 
     created_session = FakeSession([FakeResult(None)])
-    result = await create_category(CategoryCreate(name=" New ", sort_order=3), created_session, admin)
+    result = await create_category(
+        CategoryCreate(name=" New ", sort_order=3), created_session, admin
+    )
     assert result["category"]["name"] == "New"
 
     with pytest.raises(HTTPException, match="Category not found"):
-        await patch_category(1, CategoryPatch(active=False), CategorySession([FakeResult(None)], None), admin)
+        await patch_category(
+            1, CategoryPatch(active=False), CategorySession([FakeResult(None)], None), admin
+        )
 
     category = ProductCategory(id=1, name="Old", sort_order=1, active=True)
     conflict = ProductCategory(id=2, name="New", sort_order=2, active=True)
@@ -158,13 +200,20 @@ async def test_category_create_and_patch_cover_conflicts_and_all_updates():
         )
 
     category = ProductCategory(id=1, name="Old", sort_order=1, active=True)
-    session = CategorySession([
-        FakeResult(category),
-        FakeResult(None),
-        FakeResult(),
-        FakeResult(None),
-    ], category)
-    assert (await patch_category(1, CategoryPatch(name="New", sort_order=5, active=False), session, admin))["ok"]
+    session = CategorySession(
+        [
+            FakeResult(category),
+            FakeResult(None),
+            FakeResult(),
+            FakeResult(None),
+        ],
+        category,
+    )
+    assert (
+        await patch_category(
+            1, CategoryPatch(name="New", sort_order=5, active=False), session, admin
+        )
+    )["ok"]
     assert (category.name, category.sort_order, category.active) == ("New", 5, False)
 
 
@@ -257,7 +306,9 @@ async def test_bulk_upsert_rejects_duplicates_then_creates_and_updates_atomicall
     session = FakeSession([FakeResult(rows=[existing]), FakeResult(rows=[active_category])])
     result = await bulk_upsert(
         BulkProductsRequest(products=[product_body("EXISTING"), product_body("NEW")]),
-        request(), session, admin,
+        request(),
+        session,
+        admin,
     )
     assert result == {"ok": True, "created": 1, "updated": 1}
     assert existing.name == "Product EXISTING"
@@ -270,8 +321,14 @@ async def test_admin_product_list_returns_server_pagination_and_inactive_product
     product.active = False
     session = FakeSession([FakeResult(value=11), FakeResult(rows=[product])])
     result = await list_admin_products(
-        session, make_user(role="admin"), page=2, limit=10, search="SKU",
-        category="Beverages", in_stock=True, activity="all",
+        session,
+        make_user(role="admin"),
+        page=2,
+        limit=10,
+        search="SKU",
+        category="Beverages",
+        in_stock=True,
+        activity="all",
     )
     assert result["page"] == 2
     assert result["totalCount"] == 11
@@ -280,22 +337,42 @@ async def test_admin_product_list_returns_server_pagination_and_inactive_product
 
 
 def test_product_validation_trims_required_values_and_rejects_zero_price():
-    body = ProductCreate(sku=" SKU ", name=" Tea ", description=" Product description ", category=" Beverages ", pack=" case ", price=1, stock=0)
+    body = ProductCreate(
+        sku=" SKU ",
+        name=" Tea ",
+        description=" Product description ",
+        category=" Beverages ",
+        pack=" case ",
+        price=1,
+        stock=0,
+    )
     assert (body.sku, body.name, body.category, body.pack) == ("SKU", "Tea", "Beverages", "case")
     assert body.description == "Product description"
-    assert ProductCreate(sku="SKU-OPTIONAL-PACK", name="Tea", category="Beverages", price=1, stock=0).pack == ""
+    assert (
+        ProductCreate(
+            sku="SKU-OPTIONAL-PACK", name="Tea", category="Beverages", price=1, stock=0
+        ).pack
+        == ""
+    )
     assert ProductPatch(pack="").pack == ""
     with pytest.raises(Exception):
         ProductCreate(sku=" ", name="Tea", category="Beverages", pack="case", price=1, stock=0)
     with pytest.raises(Exception):
         ProductCreate(sku="SKU", name="Tea", category="Beverages", pack="case", price=0, stock=0)
     with pytest.raises(Exception):
-        ProductPatch(image_urls=[f"https://cdn.test/{index}.png" for index in range(12)], staged_upload_ids=["new"])
+        ProductPatch(
+            image_urls=[f"https://cdn.test/{index}.png" for index in range(12)],
+            staged_upload_ids=["new"],
+        )
     with pytest.raises(Exception):
         CategoryCreate(name="   ")
     with pytest.raises(Exception, match="no more than 12"):
         ProductCreate(
-            sku="SKU", name="Tea", category="Beverages", pack="case", price=1,
+            sku="SKU",
+            name="Tea",
+            category="Beverages",
+            pack="case",
+            price=1,
             image_url="https://cdn.test/cover.png",
             image_urls=[f"https://cdn.test/{index}.png" for index in range(12)],
         )
@@ -348,8 +425,12 @@ async def test_product_patch_rejects_a_stale_editor_before_applying_changes():
 @pytest.mark.asyncio
 async def test_sku_availability_trims_input_and_reports_existing_records():
     admin = make_user(role="admin")
-    assert await sku_availability(" NEW-SKU ", FakeSession([FakeResult(None)]), admin) == {"available": True}
-    assert await sku_availability("EXISTING", FakeSession([FakeResult(1)]), admin) == {"available": False}
+    assert await sku_availability(" NEW-SKU ", FakeSession([FakeResult(None)]), admin) == {
+        "available": True
+    }
+    assert await sku_availability("EXISTING", FakeSession([FakeResult(1)]), admin) == {
+        "available": False
+    }
     with pytest.raises(HTTPException, match="SKU_REQUIRED"):
         await sku_availability("   ", FakeSession([]), admin)
 
@@ -358,7 +439,11 @@ async def test_sku_availability_trims_input_and_reports_existing_records():
 async def test_product_patch_rejects_an_empty_mutation():
     with pytest.raises(HTTPException, match="No fields provided"):
         await patch_product(
-            1, ProductPatch(), request(), FakeSession([FakeResult(make_product())]), make_user(role="admin"),
+            1,
+            ProductPatch(),
+            request(),
+            FakeSession([FakeResult(make_product())]),
+            make_user(role="admin"),
         )
 
 
@@ -371,8 +456,11 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
     admin = make_user(role="admin")
     product = make_product()
     archived = await update_product_status(
-        1, products.ProductStatusUpdate(active=False, reason="Discontinued"), request(),
-        FakeSession([FakeResult(product)]), admin,
+        1,
+        products.ProductStatusUpdate(active=False, reason="Discontinued"),
+        request(),
+        FakeSession([FakeResult(product)]),
+        admin,
     )
     assert archived["product"]["active"] is False
 
@@ -381,14 +469,20 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
     optional_pack_product.pack = ""
     optional_pack_product.active = False
     restored = await update_product_status(
-        1, products.ProductStatusUpdate(active=True), request(),
-        FakeSession([FakeResult(optional_pack_product), FakeResult(active_category)]), admin,
+        1,
+        products.ProductStatusUpdate(active=True),
+        request(),
+        FakeSession([FakeResult(optional_pack_product), FakeResult(active_category)]),
+        admin,
     )
     assert restored["product"]["active"] is True
 
     product.price = Decimal("0")
     with pytest.raises(HTTPException, match="PRODUCT_NOT_READY_FOR_RESTORE"):
         await update_product_status(
-            1, products.ProductStatusUpdate(active=True), request(),
-            FakeSession([FakeResult(product), FakeResult(active_category)]), admin,
+            1,
+            products.ProductStatusUpdate(active=True),
+            request(),
+            FakeSession([FakeResult(product), FakeResult(active_category)]),
+            admin,
         )

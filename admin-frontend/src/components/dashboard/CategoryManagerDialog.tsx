@@ -15,7 +15,11 @@ type Props = {
   onLocalizedChange?: (language: Language, value: string) => void;
   onCreate: (event: React.SubmitEvent<HTMLFormElement>) => void;
   onToggle: (category: ProductCategory) => void;
-  onRename?: (category: ProductCategory, newName: string, localized: LocalizedCategoryValues) => Promise<void> | void;
+  onRename?: (
+    category: ProductCategory,
+    newName: string,
+    localized: LocalizedCategoryValues,
+  ) => Promise<void> | void;
   onClose: () => void;
 };
 
@@ -100,7 +104,11 @@ export default function CategoryManagerDialog({
               className="w-full h-10 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none transition-colors"
             />
           </label>
-          <button type="submit" disabled={!newCategoryName.trim() || saving} className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
+          <button
+            type="submit"
+            disabled={!newCategoryName.trim() || saving}
+            className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+          >
             {saving ? (
               t("saving")
             ) : (
@@ -113,16 +121,44 @@ export default function CategoryManagerDialog({
         </form>
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
           <div className="flex flex-wrap gap-2" aria-label={t("language")}>
-            {(["en", "si", "ta"] as Language[]).map(language => <button key={language} type="button" aria-pressed={editorLanguage === language} onClick={() => setEditorLanguage(language)} className={`min-h-11 rounded-xl px-3.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}>{t(language === "en" ? "english" : language === "si" ? "sinhala" : "tamil")}</button>)}
+            {(["en", "si", "ta"] as Language[]).map((language) => (
+              <button
+                key={language}
+                type="button"
+                aria-pressed={editorLanguage === language}
+                onClick={() => setEditorLanguage(language)}
+                className={`min-h-11 rounded-xl px-3.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand text-white" : "bg-white border border-slate-200 text-slate-600 hover:bg-slate-50"}`}
+              >
+                {t(language === "en" ? "english" : language === "si" ? "sinhala" : "tamil")}
+              </button>
+            ))}
           </div>
           <label className="block text-xs font-bold text-slate-700 space-y-1">
             <span>{t("category")}</span>
-            <input name={`localized-category-${editorLanguage}`} autoComplete="off" value={editorLanguage === "en" ? newCategoryName : categoryLocalized[editorLanguage] ?? ""} onChange={event => editorLanguage === "en" ? onNameChange(event.target.value) : onLocalizedChange?.(editorLanguage, event.target.value)} className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" />
+            <input
+              name={`localized-category-${editorLanguage}`}
+              autoComplete="off"
+              value={
+                editorLanguage === "en"
+                  ? newCategoryName
+                  : (categoryLocalized[editorLanguage] ?? "")
+              }
+              onChange={(event) =>
+                editorLanguage === "en"
+                  ? onNameChange(event.target.value)
+                  : onLocalizedChange?.(editorLanguage, event.target.value)
+              }
+              className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            />
           </label>
         </div>
 
         {loading && (
-          <div className="py-6 text-center text-xs text-slate-500 animate-pulse" role="status" aria-live="polite">
+          <div
+            className="py-6 text-center text-xs text-slate-500 animate-pulse"
+            role="status"
+            aria-live="polite"
+          >
             {t("loadingPortal")}
           </div>
         )}
@@ -183,13 +219,21 @@ export default function CategoryManagerDialog({
                         <X size={14} aria-hidden="true" />
                       </button>
                     </div>
-                    {renameError && <small className="block text-xs text-red-600 font-semibold">{renameError}</small>}
+                    {renameError && (
+                      <small className="block text-xs text-red-600 font-semibold">
+                        {renameError}
+                      </small>
+                    )}
                   </form>
                 ) : (
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="flex items-center gap-2 truncate">
-                      <strong className="text-xs font-bold text-ink truncate">{category.name}</strong>
-                      <small className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${category.active ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}>
+                      <strong className="text-xs font-bold text-ink truncate">
+                        {category.name}
+                      </strong>
+                      <small
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${category.active ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}
+                      >
                         {category.active ? t("active") : t("disabled")}
                       </small>
                     </span>
@@ -217,15 +261,15 @@ export default function CategoryManagerDialog({
                       actionId === category.id
                         ? t("saving")
                         : category.active
-                        ? t("disable")
-                        : t("reactivate")
+                          ? t("disable")
+                          : t("reactivate")
                     }
                     aria-label={
                       actionId === category.id
                         ? t("saving")
                         : category.active
-                        ? t("disable")
-                        : t("reactivate")
+                          ? t("disable")
+                          : t("reactivate")
                     }
                   >
                     {actionId === category.id ? (
@@ -239,8 +283,8 @@ export default function CategoryManagerDialog({
                       {actionId === category.id
                         ? t("saving")
                         : category.active
-                        ? t("disable")
-                        : t("reactivate")}
+                          ? t("disable")
+                          : t("reactivate")}
                     </span>
                   </button>
                 </div>

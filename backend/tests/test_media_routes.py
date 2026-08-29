@@ -1,17 +1,14 @@
 import io
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock
-import pytest
-from fastapi import BackgroundTasks, HTTPException, UploadFile
-from PIL import Image
-from starlette.requests import Request
 
-from app.modules.media.public import MediaAsset
+import pytest
 from app.modules.catalog.models import Product, ProductImage
 from app.modules.media import router as media
+from app.modules.media.public import MediaAsset
 from app.modules.media.router import (
-    MediaUpdateRequest,
     MediaEnhanceReviewRequest,
+    MediaUpdateRequest,
     _format_media_out,
     _inspect_image,
     delete_media_asset,
@@ -19,9 +16,13 @@ from app.modules.media.router import (
     get_media_asset,
     list_media_assets,
     review_media_enhancement,
-    upload_media_assets,
     update_media_asset,
+    upload_media_assets,
 )
+from fastapi import BackgroundTasks, HTTPException, UploadFile
+from PIL import Image
+from starlette.requests import Request
+
 from .conftest import FakeResult, FakeSession, make_user
 
 
@@ -117,11 +118,13 @@ def test_format_media_out():
 
 @pytest.mark.asyncio
 async def test_list_media_assets_queries_images_only():
-    db = RecordingMediaSession([
-        FakeResult(value=1),
-        FakeResult(rows=[make_media_asset(id=10)]),
-        FakeResult(rows=[]),
-    ])
+    db = RecordingMediaSession(
+        [
+            FakeResult(value=1),
+            FakeResult(rows=[make_media_asset(id=10)]),
+            FakeResult(rows=[]),
+        ]
+    )
     admin = make_user(role="admin")
 
     result = await list_media_assets(db, admin, 1, 24, None, None, "newest")
@@ -150,7 +153,9 @@ async def test_update_media_asset():
     admin = make_user(role="admin")
     req = Request({"type": "http", "method": "PATCH", "path": "/api/admin/media/1", "headers": []})
 
-    updated = await update_media_asset(1, MediaUpdateRequest(title="New Title", alt_text="New Alt"), req, db, admin)
+    updated = await update_media_asset(
+        1, MediaUpdateRequest(title="New Title", alt_text="New Alt"), req, db, admin
+    )
 
     assert updated.title == "New Title"
     assert updated.altText == "New Alt"
@@ -168,8 +173,12 @@ async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
     db.refresh = AsyncMock()
     events = []
     admin = make_user(role="admin")
-    request = Request({"type": "http", "method": "POST", "path": "/api/admin/media/4/enhance", "headers": []})
-    monkeypatch.setattr(media, "get_values", AsyncMock(return_value={"image_enhancement_enabled": True}))
+    request = Request(
+        {"type": "http", "method": "POST", "path": "/api/admin/media/4/enhance", "headers": []}
+    )
+    monkeypatch.setattr(
+        media, "get_values", AsyncMock(return_value={"image_enhancement_enabled": True})
+    )
     monkeypatch.setattr(media, "get_gemini_api_key", AsyncMock(return_value="configured"))
 
     async def fake_enqueue(_db, queued_asset, **_kwargs):
@@ -205,7 +214,9 @@ async def test_enhance_media_asset_allows_mai_entra_authentication_without_api_k
     asset = make_media_asset(id=6)
     db = FakeSession([FakeResult(asset)])
     admin = make_user(role="admin")
-    request = Request({"type": "http", "method": "POST", "path": "/api/admin/media/6/enhance", "headers": []})
+    request = Request(
+        {"type": "http", "method": "POST", "path": "/api/admin/media/6/enhance", "headers": []}
+    )
     monkeypatch.setattr(
         media,
         "get_values",
@@ -237,8 +248,12 @@ async def test_enhance_media_asset_rejects_uncertain_dispatch_retry(monkeypatch)
     asset.enhancement_error = "IMAGE_DISPATCH_UNCERTAIN"
     db = FakeSession([FakeResult(asset)])
     admin = make_user(role="admin")
-    request = Request({"type": "http", "method": "POST", "path": "/api/admin/media/7/enhance", "headers": []})
-    monkeypatch.setattr(media, "get_values", AsyncMock(return_value={"image_enhancement_enabled": True}))
+    request = Request(
+        {"type": "http", "method": "POST", "path": "/api/admin/media/7/enhance", "headers": []}
+    )
+    monkeypatch.setattr(
+        media, "get_values", AsyncMock(return_value={"image_enhancement_enabled": True})
+    )
     monkeypatch.setattr(media, "get_gemini_api_key", AsyncMock(return_value="configured"))
     monkeypatch.setattr(
         media,
@@ -260,7 +275,14 @@ async def test_review_media_enhancement_formats_response_before_commit(monkeypat
     asset.enhancement_status = "ready"
     db = FakeSession([FakeResult(asset)])
     events: list[str] = []
-    request = Request({"type": "http", "method": "POST", "path": "/api/admin/media/5/enhance/apply", "headers": []})
+    request = Request(
+        {
+            "type": "http",
+            "method": "POST",
+            "path": "/api/admin/media/5/enhance/apply",
+            "headers": [],
+        }
+    )
     monkeypatch.setattr(media, "record_audit_event", AsyncMock())
     original_format = media._format_media_out
 
@@ -293,14 +315,18 @@ async def test_review_media_enhancement_formats_response_before_commit(monkeypat
 @pytest.mark.asyncio
 async def test_delete_media_asset_checks_usage_and_job_state(monkeypatch):
     asset = make_media_asset(id=7)
-    db = FakeSession([
-        FakeResult(asset),
-        FakeResult(rows=[]),
-        FakeResult(rows=[]),
-        FakeResult(rows=[]),
-    ])
+    db = FakeSession(
+        [
+            FakeResult(asset),
+            FakeResult(rows=[]),
+            FakeResult(rows=[]),
+            FakeResult(rows=[]),
+        ]
+    )
     admin = make_user(role="admin")
-    request = Request({"type": "http", "method": "DELETE", "path": "/api/admin/media/7", "headers": []})
+    request = Request(
+        {"type": "http", "method": "DELETE", "path": "/api/admin/media/7", "headers": []}
+    )
     monkeypatch.setattr(media, "record_audit_event", AsyncMock())
 
     result = await delete_media_asset(7, request, BackgroundTasks(), db, admin)
@@ -326,7 +352,9 @@ class UploadMediaSession(FakeSession):
 @pytest.mark.asyncio
 async def test_upload_media_assets_persists_original_reservation_before_storage(monkeypatch):
     db = UploadMediaSession([])
-    request = Request({"type": "http", "method": "POST", "path": "/api/v1/admin/media/upload", "headers": []})
+    request = Request(
+        {"type": "http", "method": "POST", "path": "/api/v1/admin/media/upload", "headers": []}
+    )
     uploaded_objects = []
 
     class FakeStorageClient:
@@ -343,7 +371,13 @@ async def test_upload_media_assets_persists_original_reservation_before_storage(
     monkeypatch.setattr(media, "record_audit_event", AsyncMock())
 
     result = await upload_media_assets(
-        [UploadFile(io.BytesIO(make_valid_png_bytes(300, 300)), filename="cup.png", headers={"content-type": "image/png"})],
+        [
+            UploadFile(
+                io.BytesIO(make_valid_png_bytes(300, 300)),
+                filename="cup.png",
+                headers={"content-type": "image/png"},
+            )
+        ],
         request,
         db,
         make_user(user_id=7, role="admin"),
@@ -354,7 +388,10 @@ async def test_upload_media_assets_persists_original_reservation_before_storage(
     assert result.items[0].objectKey.startswith("media/7/")
     assert uploaded_objects[0][0] == "reservation"
     assert uploaded_objects[0][2] == {"object_kind": "original", "status": "reserved"}
-    assert any(isinstance(item, dict) and item["Key"] == result.items[0].objectKey for item in uploaded_objects)
+    assert any(
+        isinstance(item, dict) and item["Key"] == result.items[0].objectKey
+        for item in uploaded_objects
+    )
 
 
 @pytest.mark.asyncio
@@ -385,12 +422,16 @@ async def test_catalog_media_sync_query_count_is_constant(image_count):
         urls.append(image.url)
 
     existing = urls[::2]
-    session = SyncMediaSession([
-        FakeResult(rows=rows),
-        FakeResult(rows=[]),
-        FakeResult(rows=existing),
-    ])
-    request = Request({"type": "http", "method": "POST", "path": "/api/v1/admin/media/sync", "headers": []})
+    session = SyncMediaSession(
+        [
+            FakeResult(rows=rows),
+            FakeResult(rows=[]),
+            FakeResult(rows=existing),
+        ]
+    )
+    request = Request(
+        {"type": "http", "method": "POST", "path": "/api/v1/admin/media/sync", "headers": []}
+    )
 
     result = await media.sync_catalog_media(request, session, make_user(role="admin"))
 

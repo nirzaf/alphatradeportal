@@ -4,6 +4,7 @@
 This is intentionally read-only. It checks direct object keys first, then
 derives keys from the public URL format used by the application.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -58,7 +59,11 @@ async def collect_references(session: AsyncSession) -> list[dict[str, str]]:
 
 async def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--status-file", default=os.getenv("BACKUP_STATUS_DIR", "/var/lib/ckc-backup") + "/media-reference-last-success.json")
+    parser.add_argument(
+        "--status-file",
+        default=os.getenv("BACKUP_STATUS_DIR", "/var/lib/ckc-backup")
+        + "/media-reference-last-success.json",
+    )
     args = parser.parse_args()
     database_url = os.environ["DATABASE_URL"]
     bucket = os.getenv("RUSTFS_BUCKET", "products")
@@ -70,7 +75,9 @@ async def main() -> int:
     )
     engine = create_async_engine(database_url)
     try:
-        async with async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)() as session:
+        async with async_sessionmaker(
+            engine, class_=AsyncSession, expire_on_commit=False
+        )() as session:
             references = await collect_references(session)
     finally:
         await engine.dispose()
@@ -108,7 +115,12 @@ async def main() -> int:
         recovery_script = Path(__file__).with_name("record-recovery-point.py")
         import subprocess
 
-        subprocess.run(["python3", str(recovery_script)], check=False, capture_output=True, text=True)
+        subprocess.run(
+            ["python3", str(recovery_script)],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
     print(json.dumps(report, indent=2))
     return 0 if report["status"] == "success" else 1
 

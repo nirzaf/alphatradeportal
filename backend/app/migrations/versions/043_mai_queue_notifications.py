@@ -3,6 +3,7 @@
 Revision ID: 043_mai_queue_notifications
 Revises: 042_gemini_batch_cost_controls
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -31,7 +32,9 @@ def upgrade() -> None:
         "image_provider_rate_limits",
         sa.Column("provider", sa.String(length=40), primary_key=True),
         sa.Column("next_request_at", sa.DateTime(timezone=True), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
     )
 
 

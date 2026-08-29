@@ -1,15 +1,16 @@
 """Bounded reconciliation for private feedback objects."""
+
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timedelta, timezone
 import heapq
+from datetime import datetime, timedelta, timezone
 from time import monotonic
 
 from sqlalchemy import delete, func, select, update
 
-from app.platform.database.database import async_session
 from app.modules.feedback.models import FeedbackAttachment, FeedbackEntry
+from app.platform.database.database import async_session
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 from app.platform.storage.object_storage import delete_storage_object, list_storage_objects_page
@@ -48,20 +49,33 @@ def _offer_orphan(
         heapq.heapreplace(heap, candidate)
 
 
-def _orphan_candidates(objects: list[dict], referenced: set[str], cutoff: datetime, batch_size: int) -> list[str]:
+def _orphan_candidates(
+    objects: list[dict], referenced: set[str], cutoff: datetime, batch_size: int
+) -> list[str]:
     heap: list[tuple[float, str, datetime]] = []
     for item in objects:
         key = item.get("Key")
         last_modified = _valid_last_modified(item.get("LastModified"))
-        if not isinstance(key, str) or not key or key in referenced or last_modified is None or last_modified >= cutoff:
+        if (
+            not isinstance(key, str)
+            or not key
+            or key in referenced
+            or last_modified is None
+            or last_modified >= cutoff
+        ):
             continue
         _offer_orphan(heap, key=key, last_modified=last_modified, batch_size=batch_size)
-    return [key for _sort_value, key, _last_modified in sorted(heap, key=lambda entry: (entry[2], entry[1]))]
+    return [
+        key
+        for _sort_value, key, _last_modified in sorted(heap, key=lambda entry: (entry[2], entry[1]))
+    ]
 
 
 async def reconcile_feedback_artifacts() -> None:
     started = monotonic()
-    cutoff = datetime.now(timezone.utc) - timedelta(hours=settings.feedback_artifact_orphan_age_hours)
+    cutoff = datetime.now(timezone.utc) - timedelta(
+        hours=settings.feedback_artifact_orphan_age_hours
+    )
     async with async_session() as db:
         rows = (await db.execute(select(FeedbackAttachment.object_key))).scalars().all()
     referenced = set(rows)
@@ -83,7 +97,13 @@ async def reconcile_feedback_artifacts() -> None:
             objects_scanned += 1
             key = item.get("Key")
             last_modified = _valid_last_modified(item.get("LastModified"))
-            if not isinstance(key, str) or not key or key in referenced or last_modified is None or last_modified >= cutoff:
+            if (
+                not isinstance(key, str)
+                or not key
+                or key in referenced
+                or last_modified is None
+                or last_modified >= cutoff
+            ):
                 continue
             eligible_orphans += 1
             _offer_orphan(
@@ -100,13 +120,20 @@ async def reconcile_feedback_artifacts() -> None:
         seen_continuation_tokens.add(next_token)
         continuation_token = next_token
 
-    candidates = [key for _sort_value, key, _last_modified in sorted(candidate_heap, key=lambda entry: (entry[2], entry[1]))]
+    candidates = [
+        key
+        for _sort_value, key, _last_modified in sorted(
+            candidate_heap, key=lambda entry: (entry[2], entry[1])
+        )
+    ]
     deleted = 0
     delete_attempts = 0
     for key in candidates:
         delete_attempts += 1
         try:
-            deleted_successfully = await delete_storage_object(key, settings.feedback_storage_bucket)
+            deleted_successfully = await delete_storage_object(
+                key, settings.feedback_storage_bucket
+            )
         except Exception:
             deleted_successfully = False
         if deleted_successfully:
@@ -135,29 +162,43 @@ async def expire_feedback_artifacts() -> None:
     affected_feedback_ids: set[int] = set()
     async with async_session() as db:
         rows = (
-            await db.execute(
-                select(FeedbackAttachment)
-                .where(FeedbackAttachment.created_at <= cutoff)
-                .order_by(FeedbackAttachment.created_at, FeedbackAttachment.id)
-                .limit(settings.feedback_artifact_cleanup_batch_size)
+            (
+                await db.execute(
+                    select(FeedbackAttachment)
+                    .where(FeedbackAttachment.created_at <= cutoff)
+                    .order_by(FeedbackAttachment.created_at, FeedbackAttachment.id)
+                    .limit(settings.feedback_artifact_cleanup_batch_size)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         for attachment in rows:
             delete_attempts += 1
             try:
-                deleted_successfully = await delete_storage_object(attachment.object_key, attachment.bucket_name)
+                deleted_successfully = await delete_storage_object(
+                    attachment.object_key, attachment.bucket_name
+                )
             except Exception:
                 deleted_successfully = False
             if not deleted_successfully:
                 continue
-            await db.execute(delete(FeedbackAttachment).where(FeedbackAttachment.id == attachment.id))
+            await db.execute(
+                delete(FeedbackAttachment).where(FeedbackAttachment.id == attachment.id)
+            )
             affected_feedback_ids.add(attachment.feedback_id)
             deleted_count += 1
 
         for feedback_id in affected_feedback_ids:
-            remaining = int((await db.execute(
-                select(func.count()).select_from(FeedbackAttachment).where(FeedbackAttachment.feedback_id == feedback_id)
-            )).scalar_one())
+            remaining = int(
+                (
+                    await db.execute(
+                        select(func.count())
+                        .select_from(FeedbackAttachment)
+                        .where(FeedbackAttachment.feedback_id == feedback_id)
+                    )
+                ).scalar_one()
+            )
             if remaining == 0:
                 await db.execute(
                     update(FeedbackEntry)
@@ -187,8 +228,21 @@ async def feedback_artifact_cleanup_loop() -> None:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            log_event(action="feedback.artifact_reconciliation_failed", status=503, level="WARN", component="feedback_worker", bucket=settings.feedback_storage_bucket, error_type=type(exc).__name__, message="Feedback artifact reconciliation failed")
+            log_event(
+                action="feedback.artifact_reconciliation_failed",
+                status=503,
+                level="WARN",
+                component="feedback_worker",
+                bucket=settings.feedback_storage_bucket,
+                error_type=type(exc).__name__,
+                message="Feedback artifact reconciliation failed",
+            )
         await asyncio.sleep(settings.feedback_artifact_cleanup_interval_seconds)
 
 
-__all__ = ["feedback_artifact_cleanup_loop", "expire_feedback_artifacts", "reconcile_feedback_artifacts", "_orphan_candidates"]
+__all__ = [
+    "feedback_artifact_cleanup_loop",
+    "expire_feedback_artifacts",
+    "reconcile_feedback_artifacts",
+    "_orphan_candidates",
+]

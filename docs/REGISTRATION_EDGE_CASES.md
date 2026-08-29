@@ -17,12 +17,12 @@ is a FastAPI business flow under canonical `/api/v1` paths. See
 
 `POST /api/auth/buyer/register` accepts:
 
-| Field | Requirement | Current validation |
-|---|---|---|
-| `name` | Required | Trimmed, 1–120 characters |
-| `phoneNumber` | Required | Normalized and validated as a supported Sri Lankan mobile number |
-| `password` | Required | 8–20 characters |
-| `email` | Optional | Trimmed, lowercased, and syntax-validated when supplied |
+| Field         | Requirement | Current validation                                               |
+| ------------- | ----------- | ---------------------------------------------------------------- |
+| `name`        | Required    | Trimmed, 1–120 characters                                        |
+| `phoneNumber` | Required    | Normalized and validated as a supported Sri Lankan mobile number |
+| `password`    | Required    | 8–20 characters                                                  |
+| `email`       | Optional    | Trimmed, lowercased, and syntax-validated when supplied          |
 
 When email is omitted, the auth service creates an internal deterministic
 synthetic email solely to satisfy the auth identity schema. That value is not a
@@ -97,16 +97,16 @@ After phone verification, `GET /api/v1/onboarding/status` returns
 `profile_required` when no linked portal profile exists. The buyer then submits
 `POST /api/v1/onboarding/profile`.
 
-| Field | API requirement | Behavior |
-|---|---|---|
-| `business_name` | Required | Trimmed, non-empty, maximum 160 characters |
-| `contact_name` | Required | Trimmed, non-empty, maximum 120 characters |
-| `district` | Required | Must be one of the recognized Sri Lankan districts |
-| `city` | Required | Must belong to the supplied district |
-| `province` | Optional | Inferred from district when omitted; validated when supplied |
-| `street_address` | Optional | Trimmed when supplied, maximum 255 characters |
-| `business_type` | Optional | Maximum 80 characters |
-| `language_preference` | Optional | `en`, `ta`, or `si`; defaults to `en` |
+| Field                 | API requirement | Behavior                                                     |
+| --------------------- | --------------- | ------------------------------------------------------------ |
+| `business_name`       | Required        | Trimmed, non-empty, maximum 160 characters                   |
+| `contact_name`        | Required        | Trimmed, non-empty, maximum 120 characters                   |
+| `district`            | Required        | Must be one of the recognized Sri Lankan districts           |
+| `city`                | Required        | Must belong to the supplied district                         |
+| `province`            | Optional        | Inferred from district when omitted; validated when supplied |
+| `street_address`      | Optional        | Trimmed when supplied, maximum 255 characters                |
+| `business_type`       | Optional        | Maximum 80 characters                                        |
+| `language_preference` | Optional        | `en`, `ta`, or `si`; defaults to `en`                        |
 
 The API creates the profile with `pending_approval`. Existing profiles are not
 overwritten by a repeat onboarding request.
@@ -131,25 +131,25 @@ Authoritative sources:
 
 ## 5. Edge-case matrix
 
-| ID | Scenario | Current behavior | Classification |
-|---|---|---|---|
-| R1 | National, `+94`, `94`, or `0094` mobile input with common separators | Shared normalization produces canonical `+94…` when the number and operator prefix are valid | Handled |
-| R2 | Malformed, unsupported, landline, short, or foreign number | Registration returns `422 INVALID_REGISTRATION` | Handled |
-| R3 | Existing phone with different registration details | Returns `409 ACCOUNT_ALREADY_EXISTS`; no overwrite or silent login | Handled |
-| R4 | Existing email with different case | Email is lowercased and compared case-insensitively; returns the same conflict | Handled |
-| R5 | Two concurrent registrations for the same identity | Database uniqueness rejects the losing insert; confirmed collision maps to the same conflict | Handled |
-| R6 | Optional email omitted | Synthetic internal email is used; SMS verification still proceeds | Handled |
-| R7 | SMS fails but optional email succeeds | Registration fails and cleanup is attempted because SMS is mandatory | Handled |
-| R8 | Email OTP copy or verification-link delivery fails after SMS succeeds | Registration remains in the phone-verification flow; the email channel is supplemental | Handled with channel caveat |
-| R9 | Wrong OTP repeatedly submitted | Three-attempt phone OTP limit and five-minute expiry apply | Handled |
-| R10 | Verified phone but onboarding abandoned | Status returns `profile_required` on the next authenticated visit | Handled |
-| R11 | Client forges phone/email in profile data | Profile identity is derived from JWT claims, not those client fields | Handled |
-| R12 | Two onboarding submissions race | Unique collision is rolled back and the same identity's existing profile is returned | Handled |
-| R13 | Province conflicts with district | Profile request returns `422` | Handled |
-| R14 | City does not belong to district | Profile request returns `422` | Handled |
-| R15 | Phone number is later recycled by the telecom provider | OTP-to-SIM treats the current SIM holder as the phone owner; stronger identity proof requires an external eKYC policy | Accepted domain limitation |
-| R16 | Admin approves a phone-verified Buyer whose real email is unverified | Business status becomes `active`; email remains unverified until the explicit email-verification flow succeeds | Handled |
-| R17 | Restrictive Buyer transition while auth service is unavailable | Portal status commits and blocks APIs; session-revocation failure is logged for defense-in-depth follow-up | Handled |
+| ID  | Scenario                                                              | Current behavior                                                                                                      | Classification              |
+| --- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| R1  | National, `+94`, `94`, or `0094` mobile input with common separators  | Shared normalization produces canonical `+94…` when the number and operator prefix are valid                          | Handled                     |
+| R2  | Malformed, unsupported, landline, short, or foreign number            | Registration returns `422 INVALID_REGISTRATION`                                                                       | Handled                     |
+| R3  | Existing phone with different registration details                    | Returns `409 ACCOUNT_ALREADY_EXISTS`; no overwrite or silent login                                                    | Handled                     |
+| R4  | Existing email with different case                                    | Email is lowercased and compared case-insensitively; returns the same conflict                                        | Handled                     |
+| R5  | Two concurrent registrations for the same identity                    | Database uniqueness rejects the losing insert; confirmed collision maps to the same conflict                          | Handled                     |
+| R6  | Optional email omitted                                                | Synthetic internal email is used; SMS verification still proceeds                                                     | Handled                     |
+| R7  | SMS fails but optional email succeeds                                 | Registration fails and cleanup is attempted because SMS is mandatory                                                  | Handled                     |
+| R8  | Email OTP copy or verification-link delivery fails after SMS succeeds | Registration remains in the phone-verification flow; the email channel is supplemental                                | Handled with channel caveat |
+| R9  | Wrong OTP repeatedly submitted                                        | Three-attempt phone OTP limit and five-minute expiry apply                                                            | Handled                     |
+| R10 | Verified phone but onboarding abandoned                               | Status returns `profile_required` on the next authenticated visit                                                     | Handled                     |
+| R11 | Client forges phone/email in profile data                             | Profile identity is derived from JWT claims, not those client fields                                                  | Handled                     |
+| R12 | Two onboarding submissions race                                       | Unique collision is rolled back and the same identity's existing profile is returned                                  | Handled                     |
+| R13 | Province conflicts with district                                      | Profile request returns `422`                                                                                         | Handled                     |
+| R14 | City does not belong to district                                      | Profile request returns `422`                                                                                         | Handled                     |
+| R15 | Phone number is later recycled by the telecom provider                | OTP-to-SIM treats the current SIM holder as the phone owner; stronger identity proof requires an external eKYC policy | Accepted domain limitation  |
+| R16 | Admin approves a phone-verified Buyer whose real email is unverified  | Business status becomes `active`; email remains unverified until the explicit email-verification flow succeeds        | Handled                     |
+| R17 | Restrictive Buyer transition while auth service is unavailable        | Portal status commits and blocks APIs; session-revocation failure is logged for defense-in-depth follow-up            | Handled                     |
 
 ## 6. Related authentication policies
 

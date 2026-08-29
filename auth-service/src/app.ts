@@ -4,13 +4,22 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import type { config as productionConfig } from "./config.js";
 import { isMailTemplate } from "./templates.js";
-import { isSyntheticPhoneEmail, maskPhoneNumber, normalizeSriLankanMobile, syntheticEmailForPhone } from "./phone.js";
+import {
+  isSyntheticPhoneEmail,
+  maskPhoneNumber,
+  normalizeSriLankanMobile,
+  syntheticEmailForPhone,
+} from "./phone.js";
 import type { SmsGateway } from "./sms.js";
 import { OtpDeliveryUnavailableError } from "./otp-delivery.js";
 import { traceTestOtp } from "./otp-trace.js";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy.js";
 import { syncPortalIdentity, syncPortalIdentityWithRetry } from "./identity-sync.js";
-import type { DeliveryContext, TrackedMailSender, TrackedSmsGateway } from "./communication-metrics.js";
+import type {
+  DeliveryContext,
+  TrackedMailSender,
+  TrackedSmsGateway,
+} from "./communication-metrics.js";
 import { communicationAlreadyAccepted } from "./delivery-ledger.js";
 import { SUPER_ADMIN_ELEVATION_TTL_SECONDS } from "./auth-policy.js";
 
@@ -21,13 +30,19 @@ type CorrelationContext = {
 
 type AuthAppDependencies = {
   auth: any;
-  database: { query: <T = any>(text: string, values?: any[]) => Promise<{ rows: T[]; rowCount: number | null; [key: string]: any }> };
+  database: {
+    query: <T = any>(
+      text: string,
+      values?: any[],
+    ) => Promise<{ rows: T[]; rowCount: number | null; [key: string]: any }>;
+  };
   config: typeof productionConfig;
   sendTemplateMail: TrackedMailSender;
   smsGateway: SmsGateway | TrackedSmsGateway;
 };
 
-const SENSITIVE_KEY = /(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp|credential|mfa)/i;
+const SENSITIVE_KEY =
+  /(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp|credential|mfa)/i;
 // Accept gateway/client correlation IDs while preventing header/log injection.
 // UUIDs remain valid, as do safe opaque IDs such as corr-a1b2c3d4.
 const CORRELATION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$/;
@@ -49,7 +64,10 @@ function sanitizeDeliveryKey(raw: string | undefined): string | null {
 }
 
 function getCorrelationContext(c: Context): CorrelationContext {
-  const requestId = sanitizeCorrelationId(c.req.header("x-correlation-id")) || sanitizeCorrelationId(c.req.header("x-request-id")) || randomUUID();
+  const requestId =
+    sanitizeCorrelationId(c.req.header("x-correlation-id")) ||
+    sanitizeCorrelationId(c.req.header("x-request-id")) ||
+    randomUUID();
   return {
     requestId,
     parentCorrelationId: sanitizeCorrelationId(c.req.header("x-parent-correlation-id")),
@@ -92,7 +110,10 @@ function setCorrelationHeaders(c: Context, requestContext: CorrelationContext): 
 function redactString(value: string, configuredSecrets: string[] = []): string {
   let cleaned = value
     .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]")
-    .replace(/(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp[_-]?password)(["']?\s*[:=]\s*["']?)([^\s,;&}\]"']+)/gi, "$1$2[redacted]")
+    .replace(
+      /(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key|smtp[_-]?password)(["']?\s*[:=]\s*["']?)([^\s,;&}\]"']+)/gi,
+      "$1$2[redacted]",
+    )
     .replace(URL_CREDENTIAL_RE, "$1:[redacted]@")
     .replace(EMAIL_RE, "[redacted-email]")
     .replace(PHONE_RE, "[redacted-phone]");
@@ -105,10 +126,12 @@ function redactString(value: string, configuredSecrets: string[] = []): string {
 function redactSensitive(value: unknown, configuredSecrets: string[] = []): unknown {
   if (Array.isArray(value)) return value.map((item) => redactSensitive(item, configuredSecrets));
   if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([key, item]) => [
-      key,
-      SENSITIVE_KEY.test(key) ? "[redacted]" : redactSensitive(item, configuredSecrets),
-    ]));
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([key, item]) => [
+        key,
+        SENSITIVE_KEY.test(key) ? "[redacted]" : redactSensitive(item, configuredSecrets),
+      ]),
+    );
   }
   return typeof value === "string" ? redactString(value, configuredSecrets) : value;
 }
@@ -178,7 +201,13 @@ function logAuthFlow(
   );
 }
 
-export function createAuthApp({ auth, database, config, sendTemplateMail, smsGateway }: AuthAppDependencies) {
+export function createAuthApp({
+  auth,
+  database,
+  config,
+  sendTemplateMail,
+  smsGateway,
+}: AuthAppDependencies) {
   const app = new Hono();
   const configuredSecrets = [
     config.secret,
@@ -189,266 +218,274 @@ export function createAuthApp({ auth, database, config, sendTemplateMail, smsGat
     config.sms?.textLkApiToken,
   ].filter((value): value is string => typeof value === "string" && value.length >= 4);
 
-const trustedOrigins = new Set(config.trustedOrigins.map((origin) => new URL(origin).origin));
+  const trustedOrigins = new Set(config.trustedOrigins.map((origin) => new URL(origin).origin));
 
-function requestOrigin(c: Context): string | null {
-  const origin = c.req.header("origin");
-  if (origin) {
-    try { return new URL(origin).origin; } catch { return null; }
+  function requestOrigin(c: Context): string | null {
+    const origin = c.req.header("origin");
+    if (origin) {
+      try {
+        return new URL(origin).origin;
+      } catch {
+        return null;
+      }
+    }
+    const referer = c.req.header("referer");
+    if (referer) {
+      try {
+        return new URL(referer).origin;
+      } catch {
+        return null;
+      }
+    }
+    return null;
   }
-  const referer = c.req.header("referer");
-  if (referer) {
-    try { return new URL(referer).origin; } catch { return null; }
-  }
-  return null;
-}
 
-app.use("*", async (c, next) => {
-  const startedAt = performance.now();
-  const requestContext = getCorrelationContext(c);
-  (c as any).set("requestContext", requestContext);
-  await next();
-  const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
-  const statusCode = (c.res as Response).status;
-  setCorrelationHeaders(c, requestContext);
-  const outcome = statusCode < 400 ? "success" : "failure";
+  app.use("*", async (c, next) => {
+    const startedAt = performance.now();
+    const requestContext = getCorrelationContext(c);
+    (c as any).set("requestContext", requestContext);
+    await next();
+    const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
+    const statusCode = (c.res as Response).status;
+    setCorrelationHeaders(c, requestContext);
+    const outcome = statusCode < 400 ? "success" : "failure";
     logAuthFlow(
-    c,
-    requestContext,
-    config.environment,
-    actionFromPath(new URL(c.req.url).pathname),
-    outcome,
-    statusCode,
-    {
-      user_agent: c.req.header("user-agent"),
-      duration_ms: durationMs,
-    },
-  );
-});
-
-app.onError((error, c) => {
-  const requestContext = resolveRequestContext(c);
-  const statusCode = 500;
-  logAuthFlow(
-    c,
-    requestContext,
-    config.environment,
-    actionFromPath(new URL(c.req.url).pathname),
-    "failure",
-    statusCode,
-    { error_type: error instanceof Error ? error.name : "UnknownError" },
-  );
-  c.header("x-correlation-id", requestContext.requestId);
-  c.header("x-request-id", requestContext.requestId);
-  if (requestContext.parentCorrelationId) {
-    c.header("x-parent-correlation-id", requestContext.parentCorrelationId);
-  }
-  return c.json({
-    error: "Internal server error",
-    code: "INTERNAL_SERVER_ERROR",
-    message: "The service could not complete the request. Please try again.",
-    request_id: requestContext.requestId,
-  }, statusCode);
-});
-
-app.get("/health", (c) => c.json({
-  status: "ok",
-  service: "auth-service",
-  version: config.appVersion || "unknown",
-  release: config.releaseSha || "unknown",
-  deployed_at: config.deployedAt || "unknown",
-}));
-
-function codeHash(sessionId: string, code: string): string {
-  return createHmac("sha256", config.secret).update(`${sessionId}:${code}`).digest("hex");
-}
-
-function emailTokenHash(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
-}
-
-function trustedBuyerCallback(raw: unknown): string {
-  if (typeof raw !== "string" || !raw) return config.buyerBaseUrl;
-  try {
-    const candidate = new URL(raw);
-    return config.trustedOrigins.includes(candidate.origin) ? candidate.toString() : config.buyerBaseUrl;
-  } catch {
-    return config.buyerBaseUrl;
-  }
-}
-
-function emailLooksValid(value: string): boolean {
-  return value.length <= 190 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
-}
-
-function internalAuthorized(token: string | undefined): boolean {
-  if (!token) return false;
-  const received = Buffer.from(token);
-  const expected = Buffer.from(config.internalAuthAdminToken);
-  return received.length === expected.length && timingSafeEqual(received, expected);
-}
-
-async function currentSession(c: Context, database: AuthAppDependencies["database"]): Promise<any | null> {
-  const result = await (auth.api as any).getSession({ headers: c.req.raw.headers });
-  if (result?.user?.id) {
-    await syncPortalIdentityWithRetry(
-      database,
-      { id: result.user.id, email: result.user.email, phoneNumber: result.user.phoneNumber },
-      (error, attempt) => {
-        console.error(JSON.stringify({
-          action: "auth.identity_sync",
-          outcome: "failure",
-          attempt,
-          auth_user_id: result.user.id,
-          error_type: error instanceof Error ? error.name : "UnknownError",
-        }));
+      c,
+      requestContext,
+      config.environment,
+      actionFromPath(new URL(c.req.url).pathname),
+      outcome,
+      statusCode,
+      {
+        user_agent: c.req.header("user-agent"),
+        duration_ms: durationMs,
       },
     );
-  }
-  return result?.session && result?.user ? result : null;
-}
+  });
 
-async function auditAuthEvent(userId: string | null, eventType: string, outcome: "success" | "failure", metadata: Record<string, unknown> = {}): Promise<void> {
-  await database.query(
-    "INSERT INTO auth_audit_logs (auth_user_id, event_type, outcome, metadata, created_at) VALUES ($1,$2,$3,$4,NOW())",
-    [userId, eventType, outcome, redactSensitive(metadata, configuredSecrets)],
-  ).catch(() => undefined);
-}
+  app.onError((error, c) => {
+    const requestContext = resolveRequestContext(c);
+    const statusCode = 500;
+    logAuthFlow(
+      c,
+      requestContext,
+      config.environment,
+      actionFromPath(new URL(c.req.url).pathname),
+      "failure",
+      statusCode,
+      { error_type: error instanceof Error ? error.name : "UnknownError" },
+    );
+    c.header("x-correlation-id", requestContext.requestId);
+    c.header("x-request-id", requestContext.requestId);
+    if (requestContext.parentCorrelationId) {
+      c.header("x-parent-correlation-id", requestContext.parentCorrelationId);
+    }
+    return c.json(
+      {
+        error: "Internal server error",
+        code: "INTERNAL_SERVER_ERROR",
+        message: "The service could not complete the request. Please try again.",
+        request_id: requestContext.requestId,
+      },
+      statusCode,
+    );
+  });
 
-async function rollbackNewBuyerRegistration(authUserId: string, phoneNumber: string): Promise<void> {
-  const context = await auth.$context;
-  const cleanupResults = await Promise.allSettled([
-    context.internalAdapter.deleteVerificationByIdentifier(phoneNumber),
-    context.internalAdapter.deleteUser(authUserId),
-  ]);
-  if (cleanupResults.some((result) => result.status === "rejected")) {
-    throw new Error("REGISTRATION_ROLLBACK_FAILED");
-  }
-}
-
-// Better Auth does not answer CORS preflights itself, so the Hono CORS
-// middleware serves OPTIONS and stamps headers on trusted-origin responses.
-app.use(
-  "/api/auth/*",
-  cors({
-    origin: config.trustedOrigins,
-    credentials: true,
-    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-Correlation-ID", "X-Request-ID", "X-Parent-Correlation-ID"],
-    maxAge: 86400,
-  }),
-);
-
-app.use("/api/auth/*", async (c, next) => {
-  const isStateChangingRequest = new Set(["POST", "PUT", "PATCH", "DELETE"]).has(c.req.method.toUpperCase());
-  if (!isStateChangingRequest) return next();
-
-  const browserRequest = Boolean(
-    c.req.header("origin")
-    || c.req.header("referer")
-    || c.req.header("sec-fetch-site")
-    || c.req.header("cookie"),
+  app.get("/health", (c) =>
+    c.json({
+      status: "ok",
+      service: "auth-service",
+      version: config.appVersion || "unknown",
+      release: config.releaseSha || "unknown",
+      deployed_at: config.deployedAt || "unknown",
+    }),
   );
-  if (!browserRequest) return next();
 
-  const origin = requestOrigin(c);
-  if (!origin || !trustedOrigins.has(origin)) {
-    const requestId = (c as any).get("requestContext")?.requestId || (c as any).get("requestId") || randomUUID();
-    return c.json({
-      detail: "AUTH_ORIGIN_REJECTED",
-      message: "The request origin is not permitted.",
-      request_id: requestId,
-    }, 403);
+  function codeHash(sessionId: string, code: string): string {
+    return createHmac("sha256", config.secret).update(`${sessionId}:${code}`).digest("hex");
   }
-  return next();
-});
 
-app.post("/api/auth/buyer/register", async (c) => {
-  const body = await c.req.json().catch(() => null) as {
-    name?: unknown;
-    phoneNumber?: unknown;
-    password?: unknown;
-    email?: unknown;
-  } | null;
-  const name = typeof body?.name === "string" ? body.name.trim() : "";
-  const password = typeof body?.password === "string" ? body.password : "";
-  const phone = typeof body?.phoneNumber === "string" ? normalizeSriLankanMobile(body.phoneNumber) : null;
-  const suppliedEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-  const emailIsValid = !suppliedEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(suppliedEmail);
-  if (!name || name.length > 120 || !phone || !emailIsValid || password.length < PASSWORD_MIN_LENGTH || password.length > PASSWORD_MAX_LENGTH) {
-    return c.json({ error: "INVALID_REGISTRATION" }, 422);
+  function emailTokenHash(token: string): string {
+    return createHash("sha256").update(token).digest("hex");
   }
-  if (!suppliedEmail && !smsGateway.available) {
-    return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
+
+  function trustedBuyerCallback(raw: unknown): string {
+    if (typeof raw !== "string" || !raw) return config.buyerBaseUrl;
+    try {
+      const candidate = new URL(raw);
+      return config.trustedOrigins.includes(candidate.origin)
+        ? candidate.toString()
+        : config.buyerBaseUrl;
+    } catch {
+      return config.buyerBaseUrl;
+    }
   }
-  const existing = await database.query(
-    "SELECT 1 FROM auth_users WHERE phone_number=$1 OR lower(email)=lower($2) LIMIT 1",
-    [phone, suppliedEmail || syntheticEmailForPhone(phone, config.secret)],
+
+  function emailLooksValid(value: string): boolean {
+    return value.length <= 190 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+  }
+
+  function internalAuthorized(token: string | undefined): boolean {
+    if (!token) return false;
+    const received = Buffer.from(token);
+    const expected = Buffer.from(config.internalAuthAdminToken);
+    return received.length === expected.length && timingSafeEqual(received, expected);
+  }
+
+  async function currentSession(
+    c: Context,
+    database: AuthAppDependencies["database"],
+  ): Promise<any | null> {
+    const result = await (auth.api as any).getSession({ headers: c.req.raw.headers });
+    if (result?.user?.id) {
+      await syncPortalIdentityWithRetry(
+        database,
+        { id: result.user.id, email: result.user.email, phoneNumber: result.user.phoneNumber },
+        (error, attempt) => {
+          console.error(
+            JSON.stringify({
+              action: "auth.identity_sync",
+              outcome: "failure",
+              attempt,
+              auth_user_id: result.user.id,
+              error_type: error instanceof Error ? error.name : "UnknownError",
+            }),
+          );
+        },
+      );
+    }
+    return result?.session && result?.user ? result : null;
+  }
+
+  async function auditAuthEvent(
+    userId: string | null,
+    eventType: string,
+    outcome: "success" | "failure",
+    metadata: Record<string, unknown> = {},
+  ): Promise<void> {
+    await database
+      .query(
+        "INSERT INTO auth_audit_logs (auth_user_id, event_type, outcome, metadata, created_at) VALUES ($1,$2,$3,$4,NOW())",
+        [userId, eventType, outcome, redactSensitive(metadata, configuredSecrets)],
+      )
+      .catch(() => undefined);
+  }
+
+  async function rollbackNewBuyerRegistration(
+    authUserId: string,
+    phoneNumber: string,
+  ): Promise<void> {
+    const context = await auth.$context;
+    const cleanupResults = await Promise.allSettled([
+      context.internalAdapter.deleteVerificationByIdentifier(phoneNumber),
+      context.internalAdapter.deleteUser(authUserId),
+    ]);
+    if (cleanupResults.some((result) => result.status === "rejected")) {
+      throw new Error("REGISTRATION_ROLLBACK_FAILED");
+    }
+  }
+
+  // Better Auth does not answer CORS preflights itself, so the Hono CORS
+  // middleware serves OPTIONS and stamps headers on trusted-origin responses.
+  app.use(
+    "/api/auth/*",
+    cors({
+      origin: config.trustedOrigins,
+      credentials: true,
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+      allowHeaders: [
+        "Content-Type",
+        "Authorization",
+        "Idempotency-Key",
+        "X-Correlation-ID",
+        "X-Request-ID",
+        "X-Parent-Correlation-ID",
+      ],
+      maxAge: 86400,
+    }),
   );
-  if (existing.rowCount) return c.json({ error: "ACCOUNT_ALREADY_EXISTS" }, 409);
 
-  const email = suppliedEmail || syntheticEmailForPhone(phone, config.secret);
-  let registration: any;
-  try {
-    registration = await (auth.api as any).signUpEmail({
-      body: { name, email, password, phoneNumber: phone, callbackURL: config.buyerBaseUrl },
-      headers: c.req.raw.headers,
-    });
-  } catch (error) {
-    const concurrentUser = await database.query(
+  app.use("/api/auth/*", async (c, next) => {
+    const isStateChangingRequest = new Set(["POST", "PUT", "PATCH", "DELETE"]).has(
+      c.req.method.toUpperCase(),
+    );
+    if (!isStateChangingRequest) return next();
+
+    const browserRequest = Boolean(
+      c.req.header("origin") ||
+      c.req.header("referer") ||
+      c.req.header("sec-fetch-site") ||
+      c.req.header("cookie"),
+    );
+    if (!browserRequest) return next();
+
+    const origin = requestOrigin(c);
+    if (!origin || !trustedOrigins.has(origin)) {
+      const requestId =
+        (c as any).get("requestContext")?.requestId || (c as any).get("requestId") || randomUUID();
+      return c.json(
+        {
+          detail: "AUTH_ORIGIN_REJECTED",
+          message: "The request origin is not permitted.",
+          request_id: requestId,
+        },
+        403,
+      );
+    }
+    return next();
+  });
+
+  app.post("/api/auth/buyer/register", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as {
+      name?: unknown;
+      phoneNumber?: unknown;
+      password?: unknown;
+      email?: unknown;
+    } | null;
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const password = typeof body?.password === "string" ? body.password : "";
+    const phone =
+      typeof body?.phoneNumber === "string" ? normalizeSriLankanMobile(body.phoneNumber) : null;
+    const suppliedEmail = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const emailIsValid = !suppliedEmail || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(suppliedEmail);
+    if (
+      !name ||
+      name.length > 120 ||
+      !phone ||
+      !emailIsValid ||
+      password.length < PASSWORD_MIN_LENGTH ||
+      password.length > PASSWORD_MAX_LENGTH
+    ) {
+      return c.json({ error: "INVALID_REGISTRATION" }, 422);
+    }
+    if (!suppliedEmail && !smsGateway.available) {
+      return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
+    }
+    const existing = await database.query(
       "SELECT 1 FROM auth_users WHERE phone_number=$1 OR lower(email)=lower($2) LIMIT 1",
       [phone, suppliedEmail || syntheticEmailForPhone(phone, config.secret)],
-    ).catch(() => ({ rowCount: 0 }));
-
-    if (concurrentUser.rowCount) {
-      return c.json({ error: "ACCOUNT_ALREADY_EXISTS" }, 409);
-    }
-
-    safeLog(
-      "error",
-      c,
-      resolveRequestContext(c),
-      config.environment,
-      "failure",
-      "auth.buyer.register",
-      400,
-      "Buyer identity creation failed",
-      { error_type: error instanceof Error ? error.name : "UnknownError", reason: "identity_creation_failed" },
-      configuredSecrets,
     );
-    return c.json({ error: "REGISTRATION_FAILED" }, 400);
-  }
+    if (existing.rowCount) return c.json({ error: "ACCOUNT_ALREADY_EXISTS" }, 409);
 
-  const authUserId = registration?.user?.id;
-  if (typeof authUserId !== "string") {
-    safeLog(
-      "error",
-      c,
-      resolveRequestContext(c),
-      config.environment,
-      "failure",
-      "auth.buyer.register",
-      400,
-      "Buyer identity creation did not return a user id",
-      { reason: "missing_auth_user_id" },
-      configuredSecrets,
-    );
-    return c.json({ error: "REGISTRATION_FAILED" }, 400);
-  }
-
-  try {
-    await (auth.api as any).sendPhoneNumberOTP({
-      body: { phoneNumber: phone },
-      headers: c.req.raw.headers,
-    });
-  } catch (error) {
+    const email = suppliedEmail || syntheticEmailForPhone(phone, config.secret);
+    let registration: any;
     try {
-      await rollbackNewBuyerRegistration(authUserId, phone);
-      await auditAuthEvent(authUserId, "buyer_phone_registration_rolled_back", "failure", {
-        phone: maskPhoneNumber(phone),
-        reason: error instanceof OtpDeliveryUnavailableError ? "delivery_unavailable" : "otp_send_failed",
+      registration = await (auth.api as any).signUpEmail({
+        body: { name, email, password, phoneNumber: phone, callbackURL: config.buyerBaseUrl },
+        headers: c.req.raw.headers,
       });
-    } catch (rollbackError) {
+    } catch (error) {
+      const concurrentUser = await database
+        .query("SELECT 1 FROM auth_users WHERE phone_number=$1 OR lower(email)=lower($2) LIMIT 1", [
+          phone,
+          suppliedEmail || syntheticEmailForPhone(phone, config.secret),
+        ])
+        .catch(() => ({ rowCount: 0 }));
+
+      if (concurrentUser.rowCount) {
+        return c.json({ error: "ACCOUNT_ALREADY_EXISTS" }, 409);
+      }
+
       safeLog(
         "error",
         c,
@@ -456,460 +493,696 @@ app.post("/api/auth/buyer/register", async (c) => {
         config.environment,
         "failure",
         "auth.buyer.register",
-        500,
-        "Buyer registration rollback failed",
+        400,
+        "Buyer identity creation failed",
         {
-          reason: "rollback_failed",
-          phone: maskPhoneNumber(phone),
-          error_type: rollbackError instanceof Error ? rollbackError.name : "UnknownError",
+          error_type: error instanceof Error ? error.name : "UnknownError",
+          reason: "identity_creation_failed",
         },
         configuredSecrets,
       );
-      await auditAuthEvent(authUserId, "buyer_phone_registration_rollback_failed", "failure", {
-        phone: maskPhoneNumber(phone),
-      });
+      return c.json({ error: "REGISTRATION_FAILED" }, 400);
     }
-    return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
-  }
 
-  if (suppliedEmail) {
-    await (auth.api as any).sendVerificationEmail({
-      body: { email: suppliedEmail, callbackURL: config.buyerBaseUrl },
-      headers: c.req.raw.headers,
-    }).catch((error: unknown) => {
+    const authUserId = registration?.user?.id;
+    if (typeof authUserId !== "string") {
       safeLog(
-        "warn",
+        "error",
         c,
         resolveRequestContext(c),
         config.environment,
         "failure",
         "auth.buyer.register",
-        200,
-        "Buyer email verification link delivery failed",
-        {
-          reason: "email_delivery_failed",
-          phone: maskPhoneNumber(phone),
-          email: suppliedEmail,
-          error_type: error instanceof Error ? error.name : "UnknownError",
-        },
+        400,
+        "Buyer identity creation did not return a user id",
+        { reason: "missing_auth_user_id" },
         configuredSecrets,
       );
-    });
-  }
-  await auditAuthEvent(authUserId, "buyer_phone_registration_started", "success", { phone: maskPhoneNumber(phone) });
-  return c.json({ otpRequired: true, maskedPhoneNumber: maskPhoneNumber(phone), expiresIn: 300 }, 201);
-});
-
-app.post("/api/auth/request-password-reset", async (c) => {
-  const body = await c.req.json().catch(() => null) as { email?: unknown; redirectTo?: unknown } | null;
-  const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
-  const redirectTo = typeof body?.redirectTo === "string" ? body.redirectTo : undefined;
-  const genericResponse = {
-    status: true,
-    message: "If this email exists in our system, check your email for the reset link",
-  };
-  if (!email || isSyntheticPhoneEmail(email)) return c.json(genericResponse);
-  const user = await database.query<{ email_verified: boolean }>(
-    "SELECT email_verified FROM auth_users WHERE lower(email)=lower($1) LIMIT 1",
-    [email],
-  );
-  if (user.rows[0]?.email_verified !== true) return c.json(genericResponse);
-  const result = await auth.api.requestPasswordReset({
-    body: { email, redirectTo },
-    headers: c.req.raw.headers,
-  });
-  return c.json(result);
-});
-
-app.post("/api/auth/buyer/add-email", async (c) => {
-  const sessionResult = await currentSession(c, database);
-  if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
-  const { user } = sessionResult;
-  const profile = await database.query<{ role: string; status: string }>(
-    "SELECT role, status FROM portal_users WHERE auth_user_id=$1",
-    [user.id],
-  );
-  if (profile.rows[0]?.role !== "buyer" || profile.rows[0]?.status !== "active" || user.phoneNumberVerified !== true || !isSyntheticPhoneEmail(user.email)) {
-    return c.json({ error: "PHONE_VERIFIED_BUYER_SESSION_REQUIRED" }, 403);
-  }
-  const body = await c.req.json().catch(() => ({})) as { email?: unknown; callbackURL?: unknown };
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
-  if (!emailLooksValid(email) || isSyntheticPhoneEmail(email)) return c.json({ error: "INVALID_EMAIL" }, 422);
-  const taken = await database.query(
-    `SELECT 1 FROM auth_users WHERE lower(email)=lower($1)
-     UNION ALL SELECT 1 FROM portal_users WHERE lower(email)=lower($1) LIMIT 1`,
-    [email],
-  );
-  if (taken.rows.length) return c.json({ error: "EMAIL_ALREADY_IN_USE" }, 409);
-
-  const token = randomBytes(32).toString("base64url");
-  const identifier = `buyer-email:${user.id}:${email}`;
-  await database.query("DELETE FROM auth_verifications WHERE identifier LIKE $1", [`buyer-email:${user.id}:%`]);
-  await database.query(
-    "INSERT INTO auth_verifications (id, identifier, value, expires_at, created_at, updated_at) VALUES ($1,$2,$3,NOW() + INTERVAL '24 hours',NOW(),NOW())",
-    [randomUUID(), identifier, emailTokenHash(token)],
-  );
-  const callbackURL = trustedBuyerCallback(body.callbackURL);
-  const verificationURL = `${config.buyerBaseUrl}/api/auth/verify-email?token=${encodeURIComponent(token)}&callbackURL=${encodeURIComponent(callbackURL)}`;
-  try {
-    await sendTemplateMail("verify-email", email, { name: user.name, url: verificationURL });
-  } catch {
-    await database.query("DELETE FROM auth_verifications WHERE identifier=$1", [identifier]);
-    return c.json({ error: "EMAIL_DELIVERY_UNAVAILABLE" }, 503);
-  }
-  await auditAuthEvent(user.id, "buyer_email_verification_requested", "success");
-  return c.json({ ok: true, email, expiresIn: 86400 });
-});
-
-app.post("/api/auth/admin/request-otp", async (c) => {
-  const sessionResult = await currentSession(c, database);
-  if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
-  const { session, user } = sessionResult;
-  const profile = await database.query<{ role: string; status: string; contact_name: string | null }>(
-    "SELECT role, status, contact_name FROM portal_users WHERE auth_user_id = $1", [user.id],
-  );
-  if (profile.rows[0]?.role !== "admin" || profile.rows[0]?.status !== "active") {
-    await auditAuthEvent(user.id, "admin_email_otp_requested", "failure");
-    return c.json({ error: "Administrator verification is unavailable" }, 403);
-  }
-  const previous = await database.query<{ last_sent_at: Date }>(
-    "SELECT last_sent_at FROM auth_super_admin_challenges WHERE session_id = $1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1", [session.id],
-  );
-  if (previous.rows[0] && Date.now() - new Date(previous.rows[0].last_sent_at).getTime() < 60_000) {
-    return c.json({ error: "Please wait before requesting another code" }, 429);
-  }
-  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  traceTestOtp(
-    { environment: config.environment, enabled: config.otpTraceEnabled },
-    { purpose: "admin-email-verification", recipient: user.email, code },
-  );
-  await database.query(
-    "INSERT INTO auth_super_admin_challenges (id,user_id,session_id,code_hash,expires_at,last_sent_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '5 minutes',NOW())",
-    [crypto.randomUUID(), user.id, session.id, codeHash(session.id, code)],
-  );
-  const challengeId = (await database.query<{ id: string }>(
-    "SELECT id FROM auth_super_admin_challenges WHERE user_id=$1 AND session_id=$2 ORDER BY created_at DESC LIMIT 1",
-    [user.id, session.id],
-  )).rows[0]?.id;
-  try {
-    await sendTemplateMail("admin-otp", user.email, { name: profile.rows[0]?.contact_name ?? user.name, code });
-  } catch {
-    if (challengeId) {
-      await database.query("DELETE FROM auth_super_admin_challenges WHERE id=$1", [challengeId]);
+      return c.json({ error: "REGISTRATION_FAILED" }, 400);
     }
-    await auditAuthEvent(user.id, "admin_email_otp_requested", "failure", { reason: "delivery_unavailable" });
-    return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
-  }
-  await auditAuthEvent(user.id, "admin_email_otp_requested", "success");
-  return c.json({ ok: true, expiresIn: 300 });
-});
 
-app.post("/api/auth/admin/verify-otp", async (c) => {
-  const sessionResult = await currentSession(c, database);
-  if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
-  const code = String((await c.req.json().catch(() => ({})) as { code?: unknown }).code ?? "");
-  if (!/^\d{6}$/.test(code)) return c.json({ error: "Invalid verification code" }, 422);
-  const { session, user } = sessionResult;
-  const challenge = await database.query<{ id: string; code_hash: string; attempts: number }>(
-    "SELECT id, code_hash, attempts FROM auth_super_admin_challenges WHERE user_id=$1 AND session_id=$2 AND consumed_at IS NULL AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1", [user.id, session.id],
-  );
-  const current = challenge.rows[0];
-  const suppliedHash = codeHash(session.id, code);
-  const valid = current && current.attempts < 5 && timingSafeEqual(Buffer.from(current.code_hash), Buffer.from(suppliedHash));
-  if (!valid) {
-    if (current) await database.query("UPDATE auth_super_admin_challenges SET attempts = attempts + 1 WHERE id=$1", [current.id]);
-    await auditAuthEvent(user.id, "admin_email_otp_verified", "failure");
-    return c.json({ error: "Invalid verification code" }, 403);
-  }
-  await database.query("UPDATE auth_super_admin_challenges SET consumed_at=NOW() WHERE id=$1", [current.id]);
-  await database.query('UPDATE auth_sessions SET "mfaVerifiedAt"=NOW() WHERE id=$1', [session.id]);
-  await auditAuthEvent(user.id, "admin_email_otp_verified", "success");
-  return c.json({ ok: true });
-});
+    try {
+      await (auth.api as any).sendPhoneNumberOTP({
+        body: { phoneNumber: phone },
+        headers: c.req.raw.headers,
+      });
+    } catch (error) {
+      try {
+        await rollbackNewBuyerRegistration(authUserId, phone);
+        await auditAuthEvent(authUserId, "buyer_phone_registration_rolled_back", "failure", {
+          phone: maskPhoneNumber(phone),
+          reason:
+            error instanceof OtpDeliveryUnavailableError
+              ? "delivery_unavailable"
+              : "otp_send_failed",
+        });
+      } catch (rollbackError) {
+        safeLog(
+          "error",
+          c,
+          resolveRequestContext(c),
+          config.environment,
+          "failure",
+          "auth.buyer.register",
+          500,
+          "Buyer registration rollback failed",
+          {
+            reason: "rollback_failed",
+            phone: maskPhoneNumber(phone),
+            error_type: rollbackError instanceof Error ? rollbackError.name : "UnknownError",
+          },
+          configuredSecrets,
+        );
+        await auditAuthEvent(authUserId, "buyer_phone_registration_rollback_failed", "failure", {
+          phone: maskPhoneNumber(phone),
+        });
+      }
+      return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
+    }
 
-app.post("/api/auth/super-admin/request-otp", async (c) => {
-  const sessionResult = await currentSession(c, database);
-  if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
-  const { session, user } = sessionResult;
-  const profile = await database.query<{ role: string; status: string; contact_name: string | null }>(
-    "SELECT role, status, contact_name FROM portal_users WHERE auth_user_id = $1",
-    [user.id],
-  );
-  if (profile.rows[0]?.role !== "super_admin" || profile.rows[0]?.status !== "active") {
-    await auditAuthEvent(user.id, "super_admin_otp_requested", "failure");
-    return c.json({ error: "Super Admin verification is unavailable" }, 403);
-  }
-  const previous = await database.query<{ last_sent_at: Date }>(
-    "SELECT last_sent_at FROM auth_super_admin_challenges WHERE session_id = $1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1",
-    [session.id],
-  );
-  if (previous.rows[0] && Date.now() - new Date(previous.rows[0].last_sent_at).getTime() < 60_000) {
-    return c.json({ error: "Please wait before requesting another code" }, 429);
-  }
-  const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-  traceTestOtp(
-    { environment: config.environment, enabled: config.otpTraceEnabled },
-    { purpose: "super-admin-email-verification", recipient: user.email, code },
-  );
-  const id = crypto.randomUUID();
-  await database.query(
-    "INSERT INTO auth_super_admin_challenges (id,user_id,session_id,code_hash,expires_at,last_sent_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '5 minutes',NOW())",
-    [id, user.id, session.id, codeHash(session.id, code)],
-  );
-  try {
-    await sendTemplateMail("super-admin-otp", user.email, { name: profile.rows[0]?.contact_name ?? user.name, code });
-  } catch {
-    await database.query("DELETE FROM auth_super_admin_challenges WHERE id=$1", [id]);
-    await auditAuthEvent(user.id, "super_admin_otp_requested", "failure", { reason: "delivery_unavailable" });
-    return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
-  }
-  await auditAuthEvent(user.id, "super_admin_otp_requested", "success");
-  return c.json({ ok: true, expiresIn: 300 });
-});
+    if (suppliedEmail) {
+      await (auth.api as any)
+        .sendVerificationEmail({
+          body: { email: suppliedEmail, callbackURL: config.buyerBaseUrl },
+          headers: c.req.raw.headers,
+        })
+        .catch((error: unknown) => {
+          safeLog(
+            "warn",
+            c,
+            resolveRequestContext(c),
+            config.environment,
+            "failure",
+            "auth.buyer.register",
+            200,
+            "Buyer email verification link delivery failed",
+            {
+              reason: "email_delivery_failed",
+              phone: maskPhoneNumber(phone),
+              email: suppliedEmail,
+              error_type: error instanceof Error ? error.name : "UnknownError",
+            },
+            configuredSecrets,
+          );
+        });
+    }
+    await auditAuthEvent(authUserId, "buyer_phone_registration_started", "success", {
+      phone: maskPhoneNumber(phone),
+    });
+    return c.json(
+      { otpRequired: true, maskedPhoneNumber: maskPhoneNumber(phone), expiresIn: 300 },
+      201,
+    );
+  });
 
-app.post("/api/auth/super-admin/verify-otp", async (c) => {
-  const sessionResult = await currentSession(c, database);
-  if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
-  const code = String((await c.req.json().catch(() => ({})) as { code?: unknown }).code ?? "");
-  if (!/^\d{6}$/.test(code)) return c.json({ error: "Invalid verification code" }, 422);
-  const { session, user } = sessionResult;
-  const challenge = await database.query<{ id: string; code_hash: string; attempts: number }>(
-    "SELECT id, code_hash, attempts FROM auth_super_admin_challenges WHERE user_id=$1 AND session_id=$2 AND consumed_at IS NULL AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1",
-    [user.id, session.id],
-  );
-  const current = challenge.rows[0];
-  const suppliedHash = codeHash(session.id, code);
-  const valid = current && current.attempts < 5 && timingSafeEqual(Buffer.from(current.code_hash), Buffer.from(suppliedHash));
-  if (!valid) {
-    if (current) await database.query("UPDATE auth_super_admin_challenges SET attempts = attempts + 1 WHERE id=$1", [current.id]);
-    await auditAuthEvent(user.id, "super_admin_otp_verified", "failure");
-    return c.json({ error: "Invalid verification code" }, 403);
-  }
-  await database.query("UPDATE auth_super_admin_challenges SET consumed_at=NOW() WHERE id=$1", [current.id]);
-  await database.query('UPDATE auth_sessions SET "superAdminVerifiedAt"=NOW() WHERE id=$1', [session.id]);
-  await auditAuthEvent(user.id, "super_admin_otp_verified", "success");
-  return c.json({ ok: true, elevatedUntil: Math.floor(Date.now() / 1000) + SUPER_ADMIN_ELEVATION_TTL_SECONDS });
-});
+  app.post("/api/auth/request-password-reset", async (c) => {
+    const body = (await c.req.json().catch(() => null)) as {
+      email?: unknown;
+      redirectTo?: unknown;
+    } | null;
+    const email = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+    const redirectTo = typeof body?.redirectTo === "string" ? body.redirectTo : undefined;
+    const genericResponse = {
+      status: true,
+      message: "If this email exists in our system, check your email for the reset link",
+    };
+    if (!email || isSyntheticPhoneEmail(email)) return c.json(genericResponse);
+    const user = await database.query<{ email_verified: boolean }>(
+      "SELECT email_verified FROM auth_users WHERE lower(email)=lower($1) LIMIT 1",
+      [email],
+    );
+    if (user.rows[0]?.email_verified !== true) return c.json(genericResponse);
+    const result = await auth.api.requestPasswordReset({
+      body: { email, redirectTo },
+      headers: c.req.raw.headers,
+    });
+    return c.json(result);
+  });
 
-app.post("/internal/auth/users/:authUserId/revoke-sessions", async (c) => {
-  if (!internalAuthorized(c.req.header("x-internal-auth-admin-token"))) return c.json({ error: "Unauthorized" }, 401);
-  const authUserId = c.req.param("authUserId");
-  await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
-  await auditAuthEvent(authUserId, "sessions_revoked", "success");
-  return c.json({ ok: true });
-});
+  app.post("/api/auth/buyer/add-email", async (c) => {
+    const sessionResult = await currentSession(c, database);
+    if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
+    const { user } = sessionResult;
+    const profile = await database.query<{ role: string; status: string }>(
+      "SELECT role, status FROM portal_users WHERE auth_user_id=$1",
+      [user.id],
+    );
+    if (
+      profile.rows[0]?.role !== "buyer" ||
+      profile.rows[0]?.status !== "active" ||
+      user.phoneNumberVerified !== true ||
+      !isSyntheticPhoneEmail(user.email)
+    ) {
+      return c.json({ error: "PHONE_VERIFIED_BUYER_SESSION_REQUIRED" }, 403);
+    }
+    const body = (await c.req.json().catch(() => ({}))) as {
+      email?: unknown;
+      callbackURL?: unknown;
+    };
+    const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+    if (!emailLooksValid(email) || isSyntheticPhoneEmail(email))
+      return c.json({ error: "INVALID_EMAIL" }, 422);
+    const taken = await database.query(
+      `SELECT 1 FROM auth_users WHERE lower(email)=lower($1)
+     UNION ALL SELECT 1 FROM portal_users WHERE lower(email)=lower($1) LIMIT 1`,
+      [email],
+    );
+    if (taken.rows.length) return c.json({ error: "EMAIL_ALREADY_IN_USE" }, 409);
 
-app.post("/internal/auth/users/:authUserId/verify-email", async (c) => {
-  if (!internalAuthorized(c.req.header("x-internal-auth-admin-token"))) return c.json({ error: "Unauthorized" }, 401);
-  const authUserId = c.req.param("authUserId");
-  const identity = await database.query<{ email: string }>("SELECT email FROM auth_users WHERE id=$1", [authUserId]);
-  if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
-  await database.query("UPDATE auth_users SET email_verified=true, updated_at=NOW() WHERE id=$1", [authUserId]);
-  await syncPortalIdentity(database, { id: authUserId, email: identity.rows[0].email });
-  await database.query("DELETE FROM auth_verifications WHERE identifier=$1", [identity.rows[0].email]);
-  await auditAuthEvent(authUserId, "email_verified_by_admin", "success", { source: "buyer_approval" });
-  return c.json({ ok: true });
-});
+    const token = randomBytes(32).toString("base64url");
+    const identifier = `buyer-email:${user.id}:${email}`;
+    await database.query("DELETE FROM auth_verifications WHERE identifier LIKE $1", [
+      `buyer-email:${user.id}:%`,
+    ]);
+    await database.query(
+      "INSERT INTO auth_verifications (id, identifier, value, expires_at, created_at, updated_at) VALUES ($1,$2,$3,NOW() + INTERVAL '24 hours',NOW(),NOW())",
+      [randomUUID(), identifier, emailTokenHash(token)],
+    );
+    const callbackURL = trustedBuyerCallback(body.callbackURL);
+    const verificationURL = `${config.buyerBaseUrl}/api/auth/verify-email?token=${encodeURIComponent(token)}&callbackURL=${encodeURIComponent(callbackURL)}`;
+    try {
+      await sendTemplateMail("verify-email", email, { name: user.name, url: verificationURL });
+    } catch {
+      await database.query("DELETE FROM auth_verifications WHERE identifier=$1", [identifier]);
+      return c.json({ error: "EMAIL_DELIVERY_UNAVAILABLE" }, 503);
+    }
+    await auditAuthEvent(user.id, "buyer_email_verification_requested", "success");
+    return c.json({ ok: true, email, expiresIn: 86400 });
+  });
 
-app.post("/internal/auth/users/revoke-sessions", async (c) => {
-  if (!internalAuthorized(c.req.header("x-internal-auth-admin-token"))) return c.json({ error: "Unauthorized" }, 401);
-  const body = await c.req.json().catch(() => ({})) as { authUserIds?: unknown };
-  const authUserIds = Array.isArray(body.authUserIds)
-    ? [...new Set(body.authUserIds.filter((value): value is string => typeof value === "string" && value.length > 0))]
-    : [];
-  if (authUserIds.length === 0 || authUserIds.length > 100) return c.json({ error: "Invalid user list" }, 422);
-  await database.query(
-    `WITH requested(auth_user_id) AS (SELECT unnest($1::text[])),
+  app.post("/api/auth/admin/request-otp", async (c) => {
+    const sessionResult = await currentSession(c, database);
+    if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
+    const { session, user } = sessionResult;
+    const profile = await database.query<{
+      role: string;
+      status: string;
+      contact_name: string | null;
+    }>("SELECT role, status, contact_name FROM portal_users WHERE auth_user_id = $1", [user.id]);
+    if (profile.rows[0]?.role !== "admin" || profile.rows[0]?.status !== "active") {
+      await auditAuthEvent(user.id, "admin_email_otp_requested", "failure");
+      return c.json({ error: "Administrator verification is unavailable" }, 403);
+    }
+    const previous = await database.query<{ last_sent_at: Date }>(
+      "SELECT last_sent_at FROM auth_super_admin_challenges WHERE session_id = $1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1",
+      [session.id],
+    );
+    if (
+      previous.rows[0] &&
+      Date.now() - new Date(previous.rows[0].last_sent_at).getTime() < 60_000
+    ) {
+      return c.json({ error: "Please wait before requesting another code" }, 429);
+    }
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    traceTestOtp(
+      { environment: config.environment, enabled: config.otpTraceEnabled },
+      { purpose: "admin-email-verification", recipient: user.email, code },
+    );
+    await database.query(
+      "INSERT INTO auth_super_admin_challenges (id,user_id,session_id,code_hash,expires_at,last_sent_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '5 minutes',NOW())",
+      [crypto.randomUUID(), user.id, session.id, codeHash(session.id, code)],
+    );
+    const challengeId = (
+      await database.query<{ id: string }>(
+        "SELECT id FROM auth_super_admin_challenges WHERE user_id=$1 AND session_id=$2 ORDER BY created_at DESC LIMIT 1",
+        [user.id, session.id],
+      )
+    ).rows[0]?.id;
+    try {
+      await sendTemplateMail("admin-otp", user.email, {
+        name: profile.rows[0]?.contact_name ?? user.name,
+        code,
+      });
+    } catch {
+      if (challengeId) {
+        await database.query("DELETE FROM auth_super_admin_challenges WHERE id=$1", [challengeId]);
+      }
+      await auditAuthEvent(user.id, "admin_email_otp_requested", "failure", {
+        reason: "delivery_unavailable",
+      });
+      return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
+    }
+    await auditAuthEvent(user.id, "admin_email_otp_requested", "success");
+    return c.json({ ok: true, expiresIn: 300 });
+  });
+
+  app.post("/api/auth/admin/verify-otp", async (c) => {
+    const sessionResult = await currentSession(c, database);
+    if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
+    const code = String(((await c.req.json().catch(() => ({}))) as { code?: unknown }).code ?? "");
+    if (!/^\d{6}$/.test(code)) return c.json({ error: "Invalid verification code" }, 422);
+    const { session, user } = sessionResult;
+    const challenge = await database.query<{ id: string; code_hash: string; attempts: number }>(
+      "SELECT id, code_hash, attempts FROM auth_super_admin_challenges WHERE user_id=$1 AND session_id=$2 AND consumed_at IS NULL AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1",
+      [user.id, session.id],
+    );
+    const current = challenge.rows[0];
+    const suppliedHash = codeHash(session.id, code);
+    const valid =
+      current &&
+      current.attempts < 5 &&
+      timingSafeEqual(Buffer.from(current.code_hash), Buffer.from(suppliedHash));
+    if (!valid) {
+      if (current)
+        await database.query(
+          "UPDATE auth_super_admin_challenges SET attempts = attempts + 1 WHERE id=$1",
+          [current.id],
+        );
+      await auditAuthEvent(user.id, "admin_email_otp_verified", "failure");
+      return c.json({ error: "Invalid verification code" }, 403);
+    }
+    await database.query("UPDATE auth_super_admin_challenges SET consumed_at=NOW() WHERE id=$1", [
+      current.id,
+    ]);
+    await database.query('UPDATE auth_sessions SET "mfaVerifiedAt"=NOW() WHERE id=$1', [
+      session.id,
+    ]);
+    await auditAuthEvent(user.id, "admin_email_otp_verified", "success");
+    return c.json({ ok: true });
+  });
+
+  app.post("/api/auth/super-admin/request-otp", async (c) => {
+    const sessionResult = await currentSession(c, database);
+    if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
+    const { session, user } = sessionResult;
+    const profile = await database.query<{
+      role: string;
+      status: string;
+      contact_name: string | null;
+    }>("SELECT role, status, contact_name FROM portal_users WHERE auth_user_id = $1", [user.id]);
+    if (profile.rows[0]?.role !== "super_admin" || profile.rows[0]?.status !== "active") {
+      await auditAuthEvent(user.id, "super_admin_otp_requested", "failure");
+      return c.json({ error: "Super Admin verification is unavailable" }, 403);
+    }
+    const previous = await database.query<{ last_sent_at: Date }>(
+      "SELECT last_sent_at FROM auth_super_admin_challenges WHERE session_id = $1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1",
+      [session.id],
+    );
+    if (
+      previous.rows[0] &&
+      Date.now() - new Date(previous.rows[0].last_sent_at).getTime() < 60_000
+    ) {
+      return c.json({ error: "Please wait before requesting another code" }, 429);
+    }
+    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
+    traceTestOtp(
+      { environment: config.environment, enabled: config.otpTraceEnabled },
+      { purpose: "super-admin-email-verification", recipient: user.email, code },
+    );
+    const id = crypto.randomUUID();
+    await database.query(
+      "INSERT INTO auth_super_admin_challenges (id,user_id,session_id,code_hash,expires_at,last_sent_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '5 minutes',NOW())",
+      [id, user.id, session.id, codeHash(session.id, code)],
+    );
+    try {
+      await sendTemplateMail("super-admin-otp", user.email, {
+        name: profile.rows[0]?.contact_name ?? user.name,
+        code,
+      });
+    } catch {
+      await database.query("DELETE FROM auth_super_admin_challenges WHERE id=$1", [id]);
+      await auditAuthEvent(user.id, "super_admin_otp_requested", "failure", {
+        reason: "delivery_unavailable",
+      });
+      return c.json({ error: "OTP_DELIVERY_UNAVAILABLE" }, 503);
+    }
+    await auditAuthEvent(user.id, "super_admin_otp_requested", "success");
+    return c.json({ ok: true, expiresIn: 300 });
+  });
+
+  app.post("/api/auth/super-admin/verify-otp", async (c) => {
+    const sessionResult = await currentSession(c, database);
+    if (!sessionResult) return c.json({ error: "Unauthorized" }, 401);
+    const code = String(((await c.req.json().catch(() => ({}))) as { code?: unknown }).code ?? "");
+    if (!/^\d{6}$/.test(code)) return c.json({ error: "Invalid verification code" }, 422);
+    const { session, user } = sessionResult;
+    const challenge = await database.query<{ id: string; code_hash: string; attempts: number }>(
+      "SELECT id, code_hash, attempts FROM auth_super_admin_challenges WHERE user_id=$1 AND session_id=$2 AND consumed_at IS NULL AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1",
+      [user.id, session.id],
+    );
+    const current = challenge.rows[0];
+    const suppliedHash = codeHash(session.id, code);
+    const valid =
+      current &&
+      current.attempts < 5 &&
+      timingSafeEqual(Buffer.from(current.code_hash), Buffer.from(suppliedHash));
+    if (!valid) {
+      if (current)
+        await database.query(
+          "UPDATE auth_super_admin_challenges SET attempts = attempts + 1 WHERE id=$1",
+          [current.id],
+        );
+      await auditAuthEvent(user.id, "super_admin_otp_verified", "failure");
+      return c.json({ error: "Invalid verification code" }, 403);
+    }
+    await database.query("UPDATE auth_super_admin_challenges SET consumed_at=NOW() WHERE id=$1", [
+      current.id,
+    ]);
+    await database.query('UPDATE auth_sessions SET "superAdminVerifiedAt"=NOW() WHERE id=$1', [
+      session.id,
+    ]);
+    await auditAuthEvent(user.id, "super_admin_otp_verified", "success");
+    return c.json({
+      ok: true,
+      elevatedUntil: Math.floor(Date.now() / 1000) + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
+    });
+  });
+
+  app.post("/internal/auth/users/:authUserId/revoke-sessions", async (c) => {
+    if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
+      return c.json({ error: "Unauthorized" }, 401);
+    const authUserId = c.req.param("authUserId");
+    await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
+    await auditAuthEvent(authUserId, "sessions_revoked", "success");
+    return c.json({ ok: true });
+  });
+
+  app.post("/internal/auth/users/:authUserId/verify-email", async (c) => {
+    if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
+      return c.json({ error: "Unauthorized" }, 401);
+    const authUserId = c.req.param("authUserId");
+    const identity = await database.query<{ email: string }>(
+      "SELECT email FROM auth_users WHERE id=$1",
+      [authUserId],
+    );
+    if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
+    await database.query(
+      "UPDATE auth_users SET email_verified=true, updated_at=NOW() WHERE id=$1",
+      [authUserId],
+    );
+    await syncPortalIdentity(database, { id: authUserId, email: identity.rows[0].email });
+    await database.query("DELETE FROM auth_verifications WHERE identifier=$1", [
+      identity.rows[0].email,
+    ]);
+    await auditAuthEvent(authUserId, "email_verified_by_admin", "success", {
+      source: "buyer_approval",
+    });
+    return c.json({ ok: true });
+  });
+
+  app.post("/internal/auth/users/revoke-sessions", async (c) => {
+    if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
+      return c.json({ error: "Unauthorized" }, 401);
+    const body = (await c.req.json().catch(() => ({}))) as { authUserIds?: unknown };
+    const authUserIds = Array.isArray(body.authUserIds)
+      ? [
+          ...new Set(
+            body.authUserIds.filter(
+              (value): value is string => typeof value === "string" && value.length > 0,
+            ),
+          ),
+        ]
+      : [];
+    if (authUserIds.length === 0 || authUserIds.length > 100)
+      return c.json({ error: "Invalid user list" }, 422);
+    await database.query(
+      `WITH requested(auth_user_id) AS (SELECT unnest($1::text[])),
           deleted AS (DELETE FROM auth_sessions WHERE user_id IN (SELECT auth_user_id FROM requested))
      INSERT INTO auth_audit_logs (auth_user_id,event_type,outcome,created_at)
      SELECT auth_user_id,'sessions_revoked','success',NOW() FROM requested`,
-    [authUserIds],
-  );
-  return c.json({ ok: true, revoked: authUserIds.length });
-});
+      [authUserIds],
+    );
+    return c.json({ ok: true, revoked: authUserIds.length });
+  });
 
-app.post("/internal/auth/users/:authUserId/reset-mfa", async (c) => {
-  if (!internalAuthorized(c.req.header("x-internal-auth-admin-token"))) return c.json({ error: "Unauthorized" }, 401);
-  const authUserId = c.req.param("authUserId");
-  const identity = await database.query<{ email: string; name: string }>("SELECT email,name FROM auth_users WHERE id=$1", [authUserId]);
-  if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
-  await database.query('DELETE FROM auth_two_factor WHERE "userId"=$1', [authUserId]);
-  await database.query('UPDATE auth_users SET "twoFactorEnabled"=false, updated_at=NOW() WHERE id=$1', [authUserId]);
-  await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
-  if (!isSyntheticPhoneEmail(identity.rows[0].email)) {
-    await sendTemplateMail("mfa-reset", identity.rows[0].email, { name: identity.rows[0].name });
-  }
-  await auditAuthEvent(authUserId, "mfa_reset", "success");
-  return c.json({ ok: true });
-});
-
-async function verifyBuyerEmailToken(c: Context, token: string, callbackURL: unknown, redirect: boolean, fallbackToBetterAuth = false): Promise<Response> {
-  if (!token || token.length > 256) {
-    return fallbackToBetterAuth ? auth.handler(c.req.raw) : c.json({ error: "INVALID_VERIFICATION_TOKEN" }, 400);
-  }
-  const verification = await database.query<{ identifier: string }>(
-    "SELECT identifier FROM auth_verifications WHERE value=$1 AND identifier LIKE 'buyer-email:%' AND expires_at > NOW() LIMIT 1",
-    [emailTokenHash(token)],
-  );
-  const identifier = verification.rows[0]?.identifier;
-  if (!identifier) {
-    return fallbackToBetterAuth ? auth.handler(c.req.raw) : c.json({ error: "INVALID_OR_EXPIRED_VERIFICATION_TOKEN" }, 400);
-  }
-  const [, authUserId, email] = identifier.match(/^buyer-email:([^:]+):(.+)$/) ?? [];
-  if (!authUserId || !email || !emailLooksValid(email)) return c.json({ error: "INVALID_VERIFICATION_TOKEN" }, 400);
-  const conflict = await database.query(
-    "SELECT 1 FROM auth_users WHERE lower(email)=lower($1) AND id<>$2 LIMIT 1",
-    [email, authUserId],
-  );
-  if (conflict.rows.length) return c.json({ error: "EMAIL_ALREADY_IN_USE" }, 409);
-  try {
+  app.post("/internal/auth/users/:authUserId/reset-mfa", async (c) => {
+    if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
+      return c.json({ error: "Unauthorized" }, 401);
+    const authUserId = c.req.param("authUserId");
+    const identity = await database.query<{ email: string; name: string }>(
+      "SELECT email,name FROM auth_users WHERE id=$1",
+      [authUserId],
+    );
+    if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
+    await database.query('DELETE FROM auth_two_factor WHERE "userId"=$1', [authUserId]);
     await database.query(
-      "UPDATE auth_users SET email=$1, email_verified=true, updated_at=NOW() WHERE id=$2 AND email_verified=false",
+      'UPDATE auth_users SET "twoFactorEnabled"=false, updated_at=NOW() WHERE id=$1',
+      [authUserId],
+    );
+    await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
+    if (!isSyntheticPhoneEmail(identity.rows[0].email)) {
+      await sendTemplateMail("mfa-reset", identity.rows[0].email, { name: identity.rows[0].name });
+    }
+    await auditAuthEvent(authUserId, "mfa_reset", "success");
+    return c.json({ ok: true });
+  });
+
+  async function verifyBuyerEmailToken(
+    c: Context,
+    token: string,
+    callbackURL: unknown,
+    redirect: boolean,
+    fallbackToBetterAuth = false,
+  ): Promise<Response> {
+    if (!token || token.length > 256) {
+      return fallbackToBetterAuth
+        ? auth.handler(c.req.raw)
+        : c.json({ error: "INVALID_VERIFICATION_TOKEN" }, 400);
+    }
+    const verification = await database.query<{ identifier: string }>(
+      "SELECT identifier FROM auth_verifications WHERE value=$1 AND identifier LIKE 'buyer-email:%' AND expires_at > NOW() LIMIT 1",
+      [emailTokenHash(token)],
+    );
+    const identifier = verification.rows[0]?.identifier;
+    if (!identifier) {
+      return fallbackToBetterAuth
+        ? auth.handler(c.req.raw)
+        : c.json({ error: "INVALID_OR_EXPIRED_VERIFICATION_TOKEN" }, 400);
+    }
+    const [, authUserId, email] = identifier.match(/^buyer-email:([^:]+):(.+)$/) ?? [];
+    if (!authUserId || !email || !emailLooksValid(email))
+      return c.json({ error: "INVALID_VERIFICATION_TOKEN" }, 400);
+    const conflict = await database.query(
+      "SELECT 1 FROM auth_users WHERE lower(email)=lower($1) AND id<>$2 LIMIT 1",
       [email, authUserId],
     );
-  } catch (error: any) {
-    if (error?.code === "23505") return c.json({ error: "EMAIL_ALREADY_IN_USE" }, 409);
-    throw error;
-  }
-  const updatedIdentity = await database.query<{ id: string; email: string; phone_number: string | null }>("SELECT id,email,phone_number FROM auth_users WHERE id=$1", [authUserId]);
-  if (updatedIdentity.rows[0]) await syncPortalIdentity(database, { id: updatedIdentity.rows[0].id, email: updatedIdentity.rows[0].email, phoneNumber: updatedIdentity.rows[0].phone_number });
-  await database.query("DELETE FROM auth_verifications WHERE identifier=$1", [identifier]);
-  await auditAuthEvent(authUserId, "buyer_email_verified", "success");
-  if (redirect) {
-    const destination = new URL(trustedBuyerCallback(callbackURL));
-    destination.searchParams.set("email_verified", "1");
-    return c.redirect(destination.toString(), 302);
-  }
-  return c.json({ ok: true, email });
-}
-
-app.post("/api/auth/verify-email", async (c) => {
-  const body = await c.req.json().catch(() => ({})) as { token?: unknown; callbackURL?: unknown };
-  return verifyBuyerEmailToken(c, typeof body.token === "string" ? body.token : "", body.callbackURL, false);
-});
-
-app.get("/api/auth/verify-email", async (c) => {
-  const token = c.req.query("token");
-  return verifyBuyerEmailToken(c, token ?? "", c.req.query("callbackURL"), true, true);
-});
-
-app.post("/internal/auth/users/:authUserId/password-reset", async (c) => {
-  if (!internalAuthorized(c.req.header("x-internal-auth-admin-token"))) return c.json({ error: "Unauthorized" }, 401);
-  const authUserId = c.req.param("authUserId");
-  const identity = await database.query<{ email: string; phone_number: string | null }>("SELECT email,phone_number FROM auth_users WHERE id=$1", [authUserId]);
-  if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
-  const profile = await database.query<{ role: string }>("SELECT role FROM portal_users WHERE auth_user_id=$1", [authUserId]);
-  const role = profile.rows[0]?.role;
-  const portalBaseUrl = role === "super_admin"
-    ? config.superAdminBaseUrl
-    : role === "admin" ? config.adminBaseUrl : config.buyerBaseUrl;
-  if (isSyntheticPhoneEmail(identity.rows[0].email)) {
-    if (!identity.rows[0].phone_number) return c.json({ error: "Recovery unavailable" }, 409);
-    await (auth.api as any).requestPasswordResetPhoneNumber({ body: { phoneNumber: identity.rows[0].phone_number } });
-  } else {
-    await (auth.api as any).requestPasswordReset({ body: { email: identity.rows[0].email, redirectTo: `${portalBaseUrl}/reset-password` } });
-  }
-  await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
-  await auditAuthEvent(authUserId, "emergency_password_reset", "success");
-  return c.json({ ok: true });
-});
-
-// OPTIONS included so non-preflight requests still reach Better Auth.
-app.on(["GET", "POST", "OPTIONS"], "/api/auth/*", async (c) => {
-  const path = new URL(c.req.url).pathname;
-  const isMfaVerification = path.endsWith("/two-factor/verify-totp") || path.endsWith("/two-factor/verify-backup-code");
-  // Enrollment verification uses the already-authenticated request session,
-  // while sign-in verification can create a new session in the response.
-  const requestSession = isMfaVerification ? await currentSession(c, database).catch(() => null) : null;
-  const response = await auth.handler(c.req.raw);
-  if (response.ok && isMfaVerification) {
-    const body = await response.clone().json().catch(() => null) as any;
-    let sessionId = requestSession?.session?.id ?? body?.session?.id;
-    if (!sessionId && typeof body?.token === "string") {
-      sessionId = (await database.query<{ id: string }>("SELECT id FROM auth_sessions WHERE token=$1", [body.token])).rows[0]?.id;
+    if (conflict.rows.length) return c.json({ error: "EMAIL_ALREADY_IN_USE" }, 409);
+    try {
+      await database.query(
+        "UPDATE auth_users SET email=$1, email_verified=true, updated_at=NOW() WHERE id=$2 AND email_verified=false",
+        [email, authUserId],
+      );
+    } catch (error: any) {
+      if (error?.code === "23505") return c.json({ error: "EMAIL_ALREADY_IN_USE" }, 409);
+      throw error;
     }
-    if (sessionId) await database.query('UPDATE auth_sessions SET "mfaVerifiedAt"=NOW() WHERE id=$1', [sessionId]);
+    const updatedIdentity = await database.query<{
+      id: string;
+      email: string;
+      phone_number: string | null;
+    }>("SELECT id,email,phone_number FROM auth_users WHERE id=$1", [authUserId]);
+    if (updatedIdentity.rows[0])
+      await syncPortalIdentity(database, {
+        id: updatedIdentity.rows[0].id,
+        email: updatedIdentity.rows[0].email,
+        phoneNumber: updatedIdentity.rows[0].phone_number,
+      });
+    await database.query("DELETE FROM auth_verifications WHERE identifier=$1", [identifier]);
+    await auditAuthEvent(authUserId, "buyer_email_verified", "success");
+    if (redirect) {
+      const destination = new URL(trustedBuyerCallback(callbackURL));
+      destination.searchParams.set("email_verified", "1");
+      return c.redirect(destination.toString(), 302);
+    }
+    return c.json({ ok: true, email });
   }
-  return response;
-});
 
-app.post("/internal/mail/send", async (c) => {
-  if (c.req.header("x-internal-mail-token") !== config.internalMailToken) {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
-  const body = await c.req.json().catch(() => null) as {
-    template?: unknown;
-    to?: unknown;
-    data?: Record<string, string | number | undefined>;
-    attachments?: unknown;
-  } | null;
-  if (!body || !isMailTemplate(body.template) || typeof body.to !== "string" || !body.to.includes("@")) {
-    return c.json({ error: "Invalid mail request" }, 422);
-  }
-  let attachments: Array<{ filename: string; contentType: "application/json"; content: Buffer }> = [];
-  if (body.attachments !== undefined) {
-    if (!Array.isArray(body.attachments) || body.attachments.length > 1) {
+  app.post("/api/auth/verify-email", async (c) => {
+    const body = (await c.req.json().catch(() => ({}))) as {
+      token?: unknown;
+      callbackURL?: unknown;
+    };
+    return verifyBuyerEmailToken(
+      c,
+      typeof body.token === "string" ? body.token : "",
+      body.callbackURL,
+      false,
+    );
+  });
+
+  app.get("/api/auth/verify-email", async (c) => {
+    const token = c.req.query("token");
+    return verifyBuyerEmailToken(c, token ?? "", c.req.query("callbackURL"), true, true);
+  });
+
+  app.post("/internal/auth/users/:authUserId/password-reset", async (c) => {
+    if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
+      return c.json({ error: "Unauthorized" }, 401);
+    const authUserId = c.req.param("authUserId");
+    const identity = await database.query<{ email: string; phone_number: string | null }>(
+      "SELECT email,phone_number FROM auth_users WHERE id=$1",
+      [authUserId],
+    );
+    if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
+    const profile = await database.query<{ role: string }>(
+      "SELECT role FROM portal_users WHERE auth_user_id=$1",
+      [authUserId],
+    );
+    const role = profile.rows[0]?.role;
+    const portalBaseUrl =
+      role === "super_admin"
+        ? config.superAdminBaseUrl
+        : role === "admin"
+          ? config.adminBaseUrl
+          : config.buyerBaseUrl;
+    if (isSyntheticPhoneEmail(identity.rows[0].email)) {
+      if (!identity.rows[0].phone_number) return c.json({ error: "Recovery unavailable" }, 409);
+      await (auth.api as any).requestPasswordResetPhoneNumber({
+        body: { phoneNumber: identity.rows[0].phone_number },
+      });
+    } else {
+      await (auth.api as any).requestPasswordReset({
+        body: { email: identity.rows[0].email, redirectTo: `${portalBaseUrl}/reset-password` },
+      });
+    }
+    await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
+    await auditAuthEvent(authUserId, "emergency_password_reset", "success");
+    return c.json({ ok: true });
+  });
+
+  // OPTIONS included so non-preflight requests still reach Better Auth.
+  app.on(["GET", "POST", "OPTIONS"], "/api/auth/*", async (c) => {
+    const path = new URL(c.req.url).pathname;
+    const isMfaVerification =
+      path.endsWith("/two-factor/verify-totp") || path.endsWith("/two-factor/verify-backup-code");
+    // Enrollment verification uses the already-authenticated request session,
+    // while sign-in verification can create a new session in the response.
+    const requestSession = isMfaVerification
+      ? await currentSession(c, database).catch(() => null)
+      : null;
+    const response = await auth.handler(c.req.raw);
+    if (response.ok && isMfaVerification) {
+      const body = (await response
+        .clone()
+        .json()
+        .catch(() => null)) as any;
+      let sessionId = requestSession?.session?.id ?? body?.session?.id;
+      if (!sessionId && typeof body?.token === "string") {
+        sessionId = (
+          await database.query<{ id: string }>("SELECT id FROM auth_sessions WHERE token=$1", [
+            body.token,
+          ])
+        ).rows[0]?.id;
+      }
+      if (sessionId)
+        await database.query('UPDATE auth_sessions SET "mfaVerifiedAt"=NOW() WHERE id=$1', [
+          sessionId,
+        ]);
+    }
+    return response;
+  });
+
+  app.post("/internal/mail/send", async (c) => {
+    if (c.req.header("x-internal-mail-token") !== config.internalMailToken) {
+      return c.json({ error: "Unauthorized" }, 401);
+    }
+    const body = (await c.req.json().catch(() => null)) as {
+      template?: unknown;
+      to?: unknown;
+      data?: Record<string, string | number | undefined>;
+      attachments?: unknown;
+    } | null;
+    if (
+      !body ||
+      !isMailTemplate(body.template) ||
+      typeof body.to !== "string" ||
+      !body.to.includes("@")
+    ) {
       return c.json({ error: "Invalid mail request" }, 422);
     }
-    for (const attachment of body.attachments) {
-      if (!attachment || typeof attachment !== "object") return c.json({ error: "Invalid mail request" }, 422);
-      const candidate = attachment as Record<string, unknown>;
-      if (
-        typeof candidate.filename !== "string"
-        || !MAIL_ATTACHMENT_FILENAME_RE.test(candidate.filename)
-        || candidate.contentType !== "application/json"
-        || typeof candidate.contentBase64 !== "string"
-      ) return c.json({ error: "Invalid mail request" }, 422);
-      const content = Buffer.from(candidate.contentBase64, "base64");
-      if (
-        content.length === 0
-        || content.length > MAX_MAIL_ATTACHMENT_BYTES
-        || content.toString("base64") !== candidate.contentBase64
-      ) return c.json({ error: "Invalid mail request" }, 422);
-      attachments.push({ filename: candidate.filename, contentType: "application/json", content });
+    const attachments: Array<{
+      filename: string;
+      contentType: "application/json";
+      content: Buffer;
+    }> = [];
+    if (body.attachments !== undefined) {
+      if (!Array.isArray(body.attachments) || body.attachments.length > 1) {
+        return c.json({ error: "Invalid mail request" }, 422);
+      }
+      for (const attachment of body.attachments) {
+        if (!attachment || typeof attachment !== "object")
+          return c.json({ error: "Invalid mail request" }, 422);
+        const candidate = attachment as Record<string, unknown>;
+        if (
+          typeof candidate.filename !== "string" ||
+          !MAIL_ATTACHMENT_FILENAME_RE.test(candidate.filename) ||
+          candidate.contentType !== "application/json" ||
+          typeof candidate.contentBase64 !== "string"
+        )
+          return c.json({ error: "Invalid mail request" }, 422);
+        const content = Buffer.from(candidate.contentBase64, "base64");
+        if (
+          content.length === 0 ||
+          content.length > MAX_MAIL_ATTACHMENT_BYTES ||
+          content.toString("base64") !== candidate.contentBase64
+        )
+          return c.json({ error: "Invalid mail request" }, 422);
+        attachments.push({
+          filename: candidate.filename,
+          contentType: "application/json",
+          content,
+        });
+      }
     }
-  }
-  const context: DeliveryContext = {
-    deliveryKey: sanitizeDeliveryKey(c.req.header("x-delivery-key")) ?? undefined,
-    correlationId: sanitizeCorrelationId(c.req.header("x-correlation-id")) ?? sanitizeCorrelationId(c.req.header("x-request-id")),
-    source: "backend",
-    ...(attachments.length ? { attachments } : {}),
-  };
-  if (context.deliveryKey && await communicationAlreadyAccepted(database, context.deliveryKey)) {
-    return c.json({ ok: true, replayed: true });
-  }
-  await sendTemplateMail(body.template, body.to, body.data ?? {}, context);
-  return c.json({ ok: true });
-});
+    const context: DeliveryContext = {
+      deliveryKey: sanitizeDeliveryKey(c.req.header("x-delivery-key")) ?? undefined,
+      correlationId:
+        sanitizeCorrelationId(c.req.header("x-correlation-id")) ??
+        sanitizeCorrelationId(c.req.header("x-request-id")),
+      source: "backend",
+      ...(attachments.length ? { attachments } : {}),
+    };
+    if (
+      context.deliveryKey &&
+      (await communicationAlreadyAccepted(database, context.deliveryKey))
+    ) {
+      return c.json({ ok: true, replayed: true });
+    }
+    await sendTemplateMail(body.template, body.to, body.data ?? {}, context);
+    return c.json({ ok: true });
+  });
 
-app.post("/internal/sms/send", async (c) => {
-  if (c.req.header("x-internal-mail-token") !== config.internalMailToken) {
-    return c.json({ error: "Unauthorized" }, 401);
-  }
-  const body = await c.req.json().catch(() => null) as {
-    to?: unknown;
-    message?: unknown;
-    purpose?: unknown;
-  } | null;
-  if (!body || typeof body.to !== "string" || typeof body.message !== "string" || !body.message.trim()) {
-    return c.json({ error: "Invalid sms request" }, 422);
-  }
-  const purpose = typeof body.purpose === "string" ? body.purpose : "order-notification";
-  const context: DeliveryContext = {
-    deliveryKey: sanitizeDeliveryKey(c.req.header("x-delivery-key")) ?? undefined,
-    correlationId: sanitizeCorrelationId(c.req.header("x-correlation-id")) ?? sanitizeCorrelationId(c.req.header("x-request-id")),
-    source: "backend",
-  };
-  if (context.deliveryKey && await communicationAlreadyAccepted(database, context.deliveryKey)) {
-    return c.json({ ok: true, replayed: true });
-  }
-  if ("sendMessageWithContext" in smsGateway && typeof smsGateway.sendMessageWithContext === "function") {
-    await smsGateway.sendMessageWithContext(body.to, body.message.trim(), purpose, context);
-  } else {
-    await smsGateway.sendMessage(body.to, body.message.trim(), purpose);
-  }
-  return c.json({ ok: true });
-});
+  app.post("/internal/sms/send", async (c) => {
+    if (c.req.header("x-internal-mail-token") !== config.internalMailToken) {
+      return c.json({ error: "Unauthorized" }, 401);
+    }
+    const body = (await c.req.json().catch(() => null)) as {
+      to?: unknown;
+      message?: unknown;
+      purpose?: unknown;
+    } | null;
+    if (
+      !body ||
+      typeof body.to !== "string" ||
+      typeof body.message !== "string" ||
+      !body.message.trim()
+    ) {
+      return c.json({ error: "Invalid sms request" }, 422);
+    }
+    const purpose = typeof body.purpose === "string" ? body.purpose : "order-notification";
+    const context: DeliveryContext = {
+      deliveryKey: sanitizeDeliveryKey(c.req.header("x-delivery-key")) ?? undefined,
+      correlationId:
+        sanitizeCorrelationId(c.req.header("x-correlation-id")) ??
+        sanitizeCorrelationId(c.req.header("x-request-id")),
+      source: "backend",
+    };
+    if (
+      context.deliveryKey &&
+      (await communicationAlreadyAccepted(database, context.deliveryKey))
+    ) {
+      return c.json({ ok: true, replayed: true });
+    }
+    if (
+      "sendMessageWithContext" in smsGateway &&
+      typeof smsGateway.sendMessageWithContext === "function"
+    ) {
+      await smsGateway.sendMessageWithContext(body.to, body.message.trim(), purpose, context);
+    } else {
+      await smsGateway.sendMessage(body.to, body.message.trim(), purpose);
+    }
+    return c.json({ ok: true });
+  });
 
-return app;
+  return app;
 }

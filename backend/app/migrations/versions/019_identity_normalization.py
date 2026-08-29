@@ -1,4 +1,5 @@
 """Normalize portal identity fields and enforce nullable uniqueness."""
+
 from typing import Sequence, Union
 
 from alembic import op
@@ -58,12 +59,13 @@ def upgrade() -> None:
         "ON portal_users (lower(email)) WHERE email IS NOT NULL"
     )
     op.execute(
-        "CREATE UNIQUE INDEX ix_portal_users_phone "
-        "ON portal_users (phone) WHERE phone IS NOT NULL"
+        "CREATE UNIQUE INDEX ix_portal_users_phone ON portal_users (phone) WHERE phone IS NOT NULL"
     )
 
 
 def downgrade() -> None:
     op.execute("DROP INDEX IF EXISTS ix_portal_users_phone")
     op.execute("DROP INDEX IF EXISTS ix_portal_users_email_lower")
-    op.execute("CREATE UNIQUE INDEX ix_portal_users_email ON portal_users (email) WHERE email IS NOT NULL")
+    op.execute(
+        "CREATE UNIQUE INDEX ix_portal_users_email ON portal_users (email) WHERE email IS NOT NULL"
+    )

@@ -10,18 +10,13 @@ export interface FilterChipProps {
   className?: string;
 }
 
-export function FilterChip({
-  label,
-  onRemove,
-  removeAriaLabel,
-  className,
-}: FilterChipProps) {
+export function FilterChip({ label, onRemove, removeAriaLabel, className }: FilterChipProps) {
   const { t } = useLanguage();
   return (
     <span
       className={cn(
         "inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 text-xs font-bold text-brand-dark bg-brand-soft border border-brand/20 rounded-full select-none",
-        className
+        className,
       )}
     >
       <span>{label}</span>

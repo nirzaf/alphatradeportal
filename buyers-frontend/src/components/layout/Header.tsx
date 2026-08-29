@@ -1,11 +1,21 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AsyncButton, BrandLogo, IconButton, LanguageSwitcher, Tooltip, useLanguage } from "@alphatrade/shared";
+import { AsyncButton, BrandLogo, LanguageSwitcher, Tooltip, useLanguage } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { BusinessContent, PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import {
-  Bell, ChevronDown, Headphones, Heart, LayoutDashboard, ShoppingBag,
-  Sparkles, LogOut, ShoppingCart, Store, User as UserIcon, MessageSquare,
+  Bell,
+  ChevronDown,
+  Headphones,
+  Heart,
+  LayoutDashboard,
+  ShoppingBag,
+  Sparkles,
+  LogOut,
+  ShoppingCart,
+  Store,
+  User as UserIcon,
+  MessageSquare,
 } from "lucide-react";
 
 type Props = {
@@ -82,10 +92,13 @@ export default function Header({
   }, [accountMenuOpen]);
 
   function handleAccountMenuKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    const items = Array.from(accountMenuItemsRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []);
+    const items = Array.from(
+      accountMenuItemsRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [],
+    );
     if (!items.length) return;
     const index = items.indexOf(document.activeElement as HTMLElement);
-    const focusItem = (nextIndex: number) => items[(nextIndex + items.length) % items.length]?.focus();
+    const focusItem = (nextIndex: number) =>
+      items[(nextIndex + items.length) % items.length]?.focus();
     if (event.key === "ArrowDown") {
       event.preventDefault();
       focusItem(index < 0 ? 0 : index + 1);
@@ -117,7 +130,10 @@ export default function Header({
           <Headphones size={14} className="shrink-0 text-slate-300" aria-hidden="true" />
           {businessContent.support_mobile_enabled && (
             <span>
-              {t("needHelp")} <strong className="font-bold text-white tracking-wide">{businessContent.support_mobile_number}</strong>
+              {t("needHelp")}{" "}
+              <strong className="font-bold text-white tracking-wide">
+                {businessContent.support_mobile_number}
+              </strong>
             </span>
           )}
         </span>
@@ -167,8 +183,14 @@ export default function Header({
             >
               <Bell size={19} aria-hidden="true" />
               {(portalData.unreadNotifications ?? 0) > 0 && !notificationsOpen && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in duration-200" aria-live="polite" aria-atomic="true">
-                  {(portalData.unreadNotifications ?? 0) > 9 ? "9+" : portalData.unreadNotifications}
+                <span
+                  className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in duration-200"
+                  aria-live="polite"
+                  aria-atomic="true"
+                >
+                  {(portalData.unreadNotifications ?? 0) > 9
+                    ? "9+"
+                    : portalData.unreadNotifications}
                 </span>
               )}
             </button>
@@ -211,8 +233,12 @@ export default function Header({
                       {initials}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-xs font-bold text-slate-900 truncate leading-tight">{user.name}</p>
-                      <p className="text-[10px] text-slate-500 truncate leading-tight mt-0.5">{user.email}</p>
+                      <p className="text-xs font-bold text-slate-900 truncate leading-tight">
+                        {user.name}
+                      </p>
+                      <p className="text-[10px] text-slate-500 truncate leading-tight mt-0.5">
+                        {user.email}
+                      </p>
                     </div>
                   </div>
                 </div>
@@ -226,7 +252,11 @@ export default function Header({
                   }}
                   className="w-full min-h-11 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
-                  <LayoutDashboard size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
+                  <LayoutDashboard
+                    size={15}
+                    className="text-slate-400 shrink-0"
+                    aria-hidden="true"
+                  />
                   <span>{t("overview")}</span>
                 </button>
 

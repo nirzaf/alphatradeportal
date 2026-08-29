@@ -58,31 +58,31 @@
 
 ## Current disposition of snapshot findings
 
-| Snapshot item | Current disposition |
-|---|---|
-| B1 Vitest environment failure | **Resolved** — aggregate frontend Vitest/typecheck workflows are present and were green in the latest verification run; rerun `npm run test` for fresh evidence. |
-| B2/L3 missing mail-template allowlist entries | **Resolved** — `order-confirmation` and `order-status-update` are accepted templates. |
-| B3/S2/S3 pending/reject UI defects | **Resolved** — both pending statuses are recognized and rejection is a reason-confirmed `rejected` transition. |
-| M1 idempotency CORS mismatch | **Resolved** — auth CORS allows `Idempotency-Key`. |
-| S1 dormant outbox | **Resolved after this snapshot** — the dedicated `backend/app/worker.py` process supervises `outbox_flush_loop`; failures remain durable with bounded retries. |
-| S5 request correlation | **Resolved** — one request ID is reused in headers and structured logs, with outcome derived from final status. |
-| S6 inaccessible older order history | **Superseded by later list work** — repeating management lists use bounded server pagination; buyer catalog V2 intentionally uses cursor pagination. Verify each screen's current client contract before changing it. |
-| S4 price-warning request data | **Still requires a dedicated current review** — the historical observation is retained below and is not marked fixed by this documentation refresh. |
+| Snapshot item                                           | Current disposition                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1 Vitest environment failure                           | **Resolved** — aggregate frontend Vitest/typecheck workflows are present and were green in the latest verification run; rerun `npm run test` for fresh evidence.                                                                                                                                                                                               |
+| B2/L3 missing mail-template allowlist entries           | **Resolved** — `order-confirmation` and `order-status-update` are accepted templates.                                                                                                                                                                                                                                                                          |
+| B3/S2/S3 pending/reject UI defects                      | **Resolved** — both pending statuses are recognized and rejection is a reason-confirmed `rejected` transition.                                                                                                                                                                                                                                                 |
+| M1 idempotency CORS mismatch                            | **Resolved** — auth CORS allows `Idempotency-Key`.                                                                                                                                                                                                                                                                                                             |
+| S1 dormant outbox                                       | **Resolved after this snapshot** — the dedicated `backend/app/worker.py` process supervises `outbox_flush_loop`; failures remain durable with bounded retries.                                                                                                                                                                                                 |
+| S5 request correlation                                  | **Resolved** — one request ID is reused in headers and structured logs, with outcome derived from final status.                                                                                                                                                                                                                                                |
+| S6 inaccessible older order history                     | **Superseded by later list work** — repeating management lists use bounded server pagination; buyer catalog V2 intentionally uses cursor pagination. Verify each screen's current client contract before changing it.                                                                                                                                          |
+| S4 price-warning request data                           | **Still requires a dedicated current review** — the historical observation is retained below and is not marked fixed by this documentation refresh.                                                                                                                                                                                                            |
 | S8/L5 reservation expiry and S9 stock-adjustment writer | **Resolved for reservation expiry** — `backend/app/modules/orders/reservation_expiry.py` implements `SKIP LOCKED` batch cancellation and release of expired unapproved order reservations, supervised by the dedicated worker and verified by `backend/tests/test_reservation_expiry.py`. Manual stock adjustments remained planned in this dated disposition. |
-| Historical observability/admin-tooling coverage | **Superseded** — the current Super Admin portal exposes audited read-only database inspection and sanitized Loki operations; PostgreSQL 18.4 and `pg_stat_statements` are part of the runtime baseline. |
+| Historical observability/admin-tooling coverage         | **Superseded** — the current Super Admin portal exposes audited read-only database inspection and sanitized Loki operations; PostgreSQL 18.4 and `pg_stat_statements` are part of the runtime baseline.                                                                                                                                                        |
 
 ---
 
 ## 1. Verification Run
 
-| Check | Result |
-|-------|--------|
-| Backend pytest (`backend/tests`) | Snapshot result: **26 passed** |
-| Buyer frontend typecheck + build | Pass |
-| Admin frontend typecheck + build | Pass |
-| Auth-service typecheck | Pass |
-| Admin Vitest (`admin-frontend`) | Snapshot result: **1 failed / 3 passed** — see Blocker B1 |
-| Docker compose configs | Validated statically only (docker CLI unavailable on review machine) |
+| Check                            | Result                                                               |
+| -------------------------------- | -------------------------------------------------------------------- |
+| Backend pytest (`backend/tests`) | Snapshot result: **26 passed**                                       |
+| Buyer frontend typecheck + build | Pass                                                                 |
+| Admin frontend typecheck + build | Pass                                                                 |
+| Auth-service typecheck           | Pass                                                                 |
+| Admin Vitest (`admin-frontend`)  | Snapshot result: **1 failed / 3 passed** — see Blocker B1            |
+| Docker compose configs           | Validated statically only (docker CLI unavailable on review machine) |
 
 ---
 
@@ -109,18 +109,21 @@
 ### Blockers (must fix before release)
 
 **B1 — HIGH: `npm run test` fails (admin Vitest, Toast render test)**
+
 - Symptom: `TypeError: React.act is not a function` in `admin-frontend/src/test/admin.test.tsx`.
 - Root cause: vitest resolves `react@19.2.8` to the **production** CJS build, where `exports.act` is missing (`NODE_ENV=production` → `react.act === undefined`; `NODE_ENV=development` → `function`). `@testing-library/react@16.3.2` requires `React.act`.
 - Verified: forcing `NODE_ENV=development` makes all 4 tests pass.
 - Fix: force dev mode in the vitest script/config (`vitest.config.ts` `test.env.NODE_ENV = "development"` or a `cross-env NODE_ENV=development vitest run`), or pin a react/@testing-library/react pair that exposes `act` in production builds.
 
 **B2 — HIGH: order confirmation and status-update emails silently never send**
+
 - `backend/app/modules/orders/router.py` dispatches `order-confirmation` via the notifications facade, and `backend/app/modules/orders/admin_router.py` dispatches `order-status-update`. Both flow through `POST /internal/mail/send`.
 - However, `auth-service/src/templates.ts` `isMailTemplate()` allowlist **omits** `order-confirmation` and `order-status-update`. The internal mail API returns 422 for these templates.
 - The outbox retries 5 times, then marks as "failed" — so order emails silently never send.
 - Spec §11.1 requires these emails. Fix: add both templates to the `isMailTemplate` allowlist (they already exist in the `MailTemplate` union and `subjects`/`messages` maps).
 
 **B3 — MED: admin "reject" button actually suspends (not rejects)**
+
 - In `AdminDashboard.tsx` overview panel, the reject button calls `handleBuyerStatus(b.id, "suspended")` instead of `"rejected"`. The handler type only accepts `"active" | "suspended"` — `"rejected"` is not even a valid status value.
 - Rejecting a pending buyer via the dashboard suspends them instead of rejecting the application. The buyers-table approve path is correct; the overview reject path is semantically wrong.
 - Fix: add `"rejected"` to the handler status union and update the button to call `handleBuyerStatus(b.id, "rejected")`. The backend already supports the `"rejected"` status and sends the correct `application-rejected` email template.
@@ -128,9 +131,11 @@
 ### Medium
 
 **M1 — auth-service CORS header mismatch**
+
 - `auth-service/src/server.ts` allows `X-Idempotency-Key`; the frontend sends `Idempotency-Key`. FastAPI allows `Idempotency-Key` but not `X-Idempotency-Key`. Cross-origin auth calls carrying the idempotency header would be preflight-blocked. Align both sides on `Idempotency-Key`.
 
 **M2 — buyer account-status emails fail for some statuses**
+
 - `backend/app/modules/buyers/admin_router.py` dispatches `application-approved`, `account-suspended`, `account-reactivated` templates via `send_business_mail()` → `POST /internal/mail/send`.
 - The `isMailTemplate` allowlist **does** include these three templates, so they are accepted by the auth-service.
 - However, the `send_business_mail()` function wraps the call in `except Exception: pass`, so any transient SMTP failure is silently swallowed. This is a reliability concern, not a blockage.
@@ -139,19 +144,24 @@
 ### Low
 
 **L1 — `bulk-upsert` validation errors break the error envelope**
+
 - Pydantic `Field` validation failures return `422 {"detail": [...]}` (a list), not the spec's `{"detail": "ERROR_CODE", "message", "request_id"}` envelope. The frontend `request()` throws `err.detail` (an array), which renders as `[object Object]`.
 
 **L2 — duplicate list key**
+
 - Admin orders list returns both `orders` and `items`; spec §13.4 mandates `{"items": [...]}`. Retire the legacy duplicate key.
 
 **L3 — `isMailTemplate` allowlist drift**
+
 - `order-confirmation` and `order-status-update` are in the `MailTemplate` union but **not** in the allowlist, so the internal mail API cannot dispatch them (the outbox uses `mail_service` directly, so order emails work — but the endpoint is inconsistent with its own union).
 - Note: this is the same issue as B2; documented here for the allowlist inconsistency specifically.
 
 **L4 — default nginx `_` server**
+
 - The catch-all server in `nginx.conf` includes both `api.conf` and `static.conf`, serving the buyer SPA on any unknown Host plus proxying `/api/*`. Minor info-leak/confusion risk; consider a bare 444 or minimal response for unknown hosts.
 
 **L5 — `reservation_expiry_days` config is unused**
+
 - `backend/app/platform/settings/config.py` defines it but no auto-release job exists; reserved stock is only released on reject/cancel. Spec §7.2 marks reservation expiry as Planned — document or implement.
 
 ---
@@ -190,13 +200,13 @@ review as the allowlists evolve.
 
 ## 6. Score
 
-| Dimension | Score |
-|-----------|-------|
-| Architecture & conventions | 4/5 |
-| Correctness | 3/5 |
-| Security | 4/5 |
-| Test coverage | 3/5 |
-| Production readiness | 3/5 |
+| Dimension                  | Score |
+| -------------------------- | ----- |
+| Architecture & conventions | 4/5   |
+| Correctness                | 3/5   |
+| Security                   | 4/5   |
+| Test coverage              | 3/5   |
+| Production readiness       | 3/5   |
 
 **Historical verdict: 3/5 — mergeable for staging, not yet production-ready at
 the 2026-08-06 snapshot. This rating is superseded and was not recalculated by

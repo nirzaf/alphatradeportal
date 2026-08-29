@@ -1,6 +1,15 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Integer, String, Text, func
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.platform.database.database import Base
@@ -9,7 +18,9 @@ from app.platform.database.database import Base
 class CampaignJob(Base):
     __tablename__ = "campaign_jobs"
     __table_args__ = (
-        CheckConstraint("status IN ('queued','processing','completed','failed')", name="valid_status"),
+        CheckConstraint(
+            "status IN ('queued','processing','completed','failed')", name="valid_status"
+        ),
         CheckConstraint("processed_count >= 0", name="processed_nonnegative"),
     )
 
@@ -25,13 +36,21 @@ class CampaignJob(Base):
     sms_queued: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     emails_queued: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    next_attempt_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     lock_token: Mapped[str | None] = mapped_column(String(36), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
-    created_by: Mapped[int] = mapped_column(BigInteger, ForeignKey("portal_users.id", ondelete="RESTRICT"), nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now())
+    created_by: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -44,7 +63,9 @@ class CampaignRecipient(Base):
     buyer_id: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("portal_users.id", ondelete="CASCADE"), primary_key=True
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 __all__ = ["CampaignJob", "CampaignRecipient"]

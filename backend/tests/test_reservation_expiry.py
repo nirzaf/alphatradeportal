@@ -1,18 +1,17 @@
+import asyncio
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
-from sqlalchemy.dialects import postgresql
-
+from app.modules.catalog.models import Product
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import Notification
 from app.modules.notifications.sms_outbox import SmsOutbox
-from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
-from app.modules.catalog.models import Product
 from app.modules.orders import reservation_expiry
+from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
 from app.platform.observability.audit import AuditEvent
+from sqlalchemy.dialects import postgresql
 
 from .conftest import FakeResult, FakeSession, make_user
 
@@ -55,14 +54,23 @@ async def test_owned_reservation_expires_after_runtime_inventory_is_disabled(mon
         created_at=now - timedelta(days=8),
         phone="+94770000002",
     )
-    item = OrderItem(id=2, order_id=1, product_id=10, quantity=5, fulfilled_quantity=1, unit_price=Decimal("10.00"))
+    item = OrderItem(
+        id=2,
+        order_id=1,
+        product_id=10,
+        quantity=5,
+        fulfilled_quantity=1,
+        unit_price=Decimal("10.00"),
+    )
     product = make_product()
-    session = RecordingSession([
-        FakeResult(rows=[order]),
-        FakeResult(rows=[item]),
-        FakeResult(rows=[product]),
-        FakeResult(make_user(user_id=2)),
-    ])
+    session = RecordingSession(
+        [
+            FakeResult(rows=[order]),
+            FakeResult(rows=[item]),
+            FakeResult(rows=[product]),
+            FakeResult(make_user(user_id=2)),
+        ]
+    )
 
     async def inventory_disabled(_db):
         return {"enable_inventory": False}
@@ -99,7 +107,9 @@ async def test_owned_reservation_expires_after_runtime_inventory_is_disabled(mon
 
 
 @pytest.mark.asyncio
-async def test_order_without_reservation_is_not_expired_when_runtime_inventory_is_enabled(monkeypatch):
+async def test_order_without_reservation_is_not_expired_when_runtime_inventory_is_enabled(
+    monkeypatch,
+):
     session = RecordingSession([FakeResult(rows=[])])
 
     async def inventory_enabled(_db):

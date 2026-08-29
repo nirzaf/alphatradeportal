@@ -18,7 +18,7 @@ import { resolveLocalizedText } from "../src/types/businessContent";
 const languages: Language[] = ["en", "ta", "si"];
 
 function placeholders(value: string): string[] {
-  return [...value.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
+  return [...value.matchAll(/\{(\w+)\}/g)].map((match) => match[1]).sort();
 }
 
 describe("translation contract", () => {
@@ -33,21 +33,46 @@ describe("translation contract", () => {
     for (const key of Object.keys(translationDictionaries.en) as TranslationKey[]) {
       const expected = placeholders(translationDictionaries.en[key]);
       for (const language of languages) {
-        expect(placeholders(translationDictionaries[language][key]), `${language}:${key}`).toEqual(expected);
+        expect(placeholders(translationDictionaries[language][key]), `${language}:${key}`).toEqual(
+          expected,
+        );
       }
     }
   });
 
   it("keeps runtime dictionaries Unicode-safe and free of known literal terminology", () => {
     const malformed = ["ප්ර", "ක්ර", "ව්යා", "විද්ය", "සත්යා", "ශ්රී", "අවශ්ය", "මූල්ය", "ද්ර"];
-    const forbidden = ["කරත්තය", "සාප්පු කරත්තය", "නැව්ගත කර ඇත", "ප්‍රවාහන නැව්ගත කිරීම", "විකාශය කරන්න", "විද්‍යුත් තැපැල් පිටත පෙට්ටිය", "කපාහැරීමක්", "வெளிப்பெட்டி", "ஒளிபரப்பு"];
+    const forbidden = [
+      "කරත්තය",
+      "සාප්පු කරත්තය",
+      "නැව්ගත කර ඇත",
+      "ප්‍රවාහන නැව්ගත කිරීම",
+      "විකාශය කරන්න",
+      "විද්‍යුත් තැපැල් පිටත පෙට්ටිය",
+      "කපාහැරීමක්",
+      "வெளிப்பெட்டி",
+      "ஒளிபரப்பு",
+    ];
     for (const language of ["ta", "si"] as const) {
       for (const [key, value] of Object.entries(translationDictionaries[language])) {
         expect(value, `${language}:${key}`).toBe(value.normalize("NFC"));
         expect(value, `${language}:${key}`).not.toContain("�");
-        expect(value, `${language}:${key}`).not.toMatch(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/);
+        expect(
+          Array.from(value).some((character) => {
+            const codePoint = character.charCodeAt(0);
+            return (
+              codePoint <= 0x08 ||
+              codePoint === 0x0b ||
+              codePoint === 0x0c ||
+              (codePoint >= 0x0e && codePoint <= 0x1f) ||
+              codePoint === 0x7f
+            );
+          }),
+          `${language}:${key}`,
+        ).toBe(false);
         if (language === "si") {
-          for (const sequence of malformed) expect(value, `${language}:${key}`).not.toContain(sequence);
+          for (const sequence of malformed)
+            expect(value, `${language}:${key}`).not.toContain(sequence);
         }
         for (const phrase of forbidden) expect(value, `${language}:${key}`).not.toContain(phrase);
       }
@@ -103,11 +128,16 @@ describe("translation contract", () => {
 
   it("formats currency, numbers, and dates consistently for every locale", () => {
     const date = new Date("2026-08-14T00:00:00.000Z");
-    const formatted = Object.fromEntries(languages.map(language => [language, {
-      currency: formatCurrencyForLanguage(language, 1234567.5),
-      number: formatNumberForLanguage(language, 1234567.5),
-      date: formatDateForLanguage(language, date),
-    }]));
+    const formatted = Object.fromEntries(
+      languages.map((language) => [
+        language,
+        {
+          currency: formatCurrencyForLanguage(language, 1234567.5),
+          number: formatNumberForLanguage(language, 1234567.5),
+          date: formatDateForLanguage(language, date),
+        },
+      ]),
+    );
 
     expect(formatted.si.date).toMatch(/^2026 (?:නිකිණි|අගෝ) 14$/);
     expect({
@@ -117,10 +147,7 @@ describe("translation contract", () => {
   });
 
   it("formats timestamps with both date and time", () => {
-    const formatted = formatDateTimeForLanguage(
-      "en",
-      new Date(2026, 7, 14, 9, 7, 5),
-    );
+    const formatted = formatDateTimeForLanguage("en", new Date(2026, 7, 14, 9, 7, 5));
 
     expect(formatted).toContain("2026");
     expect(formatted).toMatch(/\d{1,2}:\d{2}:\d{2}/);

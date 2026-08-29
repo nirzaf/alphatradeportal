@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OrderDetail } from "@alphatrade/shared";
 import {
   alterOrder,
@@ -18,7 +18,10 @@ type Props = {
   onMutated: () => void;
 };
 
-const STATUS_OPTIONS: Record<string, Array<"processing" | "dispatched" | "delivered" | "cancelled">> = {
+const STATUS_OPTIONS: Record<
+  string,
+  Array<"processing" | "dispatched" | "delivered" | "cancelled">
+> = {
   approved: ["processing", "cancelled"],
   processing: ["dispatched", "cancelled"],
   dispatched: ["delivered"],
@@ -41,6 +44,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   const [error, setError] = useState("");
   const [loadingDetail, setLoadingDetail] = useState(true);
   const [busy, setBusy] = useState(false);
+  const detailRequestSequence = useRef(0);
 
   // Line item modifications state
   const [editedQuantities, setEditedQuantities] = useState<Record<number, number>>({});
@@ -57,25 +61,34 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   const [cancelReason, setCancelReason] = useState("");
   const [fulfillment, setFulfillment] = useState<Record<number, number>>({});
   const [shipment, setShipment] = useState({ carrier: "", tracking_reference: "" });
-  const [pendingAction, setPendingAction] = useState<{ label: string; action: () => Promise<unknown> } | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    label: string;
+    action: () => Promise<unknown>;
+  } | null>(null);
 
   const loadDetail = useCallback(async () => {
+    const requestSequence = ++detailRequestSequence.current;
     setLoadingDetail(true);
     try {
       setError("");
       const data = await getAdminOrder(orderId);
+      if (requestSequence !== detailRequestSequence.current) return;
       setDetail(data);
       setEditedQuantities(Object.fromEntries(data.items.map((item) => [item.id, item.quantity])));
       setFulfillment(Object.fromEntries(data.items.map((item) => [item.id, item.fulfilled])));
-      setShipment({ carrier: data.carrier ?? "", tracking_reference: data.tracking_reference ?? "" });
+      setShipment({
+        carrier: data.carrier ?? "",
+        tracking_reference: data.tracking_reference ?? "",
+      });
       setNextStatus("");
       setModifyCustomReason("");
       setRejectCustomReason("");
       setRejectLegacyReason("");
     } catch (err) {
+      if (requestSequence !== detailRequestSequence.current) return;
       setError(err instanceof Error ? err.message : t("unableLoad"));
     } finally {
-      setLoadingDetail(false);
+      if (requestSequence === detailRequestSequence.current) setLoadingDetail(false);
     }
   }, [orderId, t]);
 
@@ -111,7 +124,9 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   // Calculate if items have been modified and new totals
   const isItemsModified = useMemo(() => {
     if (!detail) return false;
-    return detail.items.some((item) => (editedQuantities[item.id] ?? item.quantity) !== item.quantity);
+    return detail.items.some(
+      (item) => (editedQuantities[item.id] ?? item.quantity) !== item.quantity,
+    );
   }, [detail, editedQuantities]);
 
   const newTotals = useMemo(() => {
@@ -137,7 +152,11 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   if (!detail) {
     return (
       <Dialog kicker={t("orderDetail")} title="…" closeLabel={t("close")} onClose={onClose}>
-        <div className="py-8 text-center text-xs text-slate-500" role={error ? "alert" : "status"} aria-live="polite">
+        <div
+          className="py-8 text-center text-xs text-slate-500"
+          role={error ? "alert" : "status"}
+          aria-live="polite"
+        >
           {error || t("loadingOrders")}
         </div>
       </Dialog>
@@ -147,10 +166,9 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   const status = detail.status;
   const modifiable = status === "submitted";
   const fulfillmentEditable = status === "approved" || status === "processing";
-  const fulfillmentVisible = fulfillmentEditable || status === "dispatched" || status === "delivered";
+  const fulfillmentVisible =
+    fulfillmentEditable || status === "dispatched" || status === "delivered";
   const options = STATUS_OPTIONS[status] ?? [];
-  const fulfillmentDirty = detail.items.some((item) => fulfillment[item.id] !== item.fulfilled);
-
   function handleSaveAlterations() {
     if (!detail || !isItemsModified) return;
     const payloadItems = detail.items.map((item) => ({
@@ -167,7 +185,10 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   }
 
   function handleRejectOrder() {
-    const reasonText = rejectLegacyReason.trim() || rejectCustomReason.trim() || t(MODIFICATION_REASONS.find(r => r.code === rejectReasonCode)?.labelKey as any);
+    const reasonText =
+      rejectLegacyReason.trim() ||
+      rejectCustomReason.trim() ||
+      t(MODIFICATION_REASONS.find((r) => r.code === rejectReasonCode)?.labelKey as any);
     const action = () =>
       rejectOrder(orderId, reasonText, {
         reason_code: rejectReasonCode,
@@ -186,12 +207,19 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
       >
         <div className="space-y-5">
           {loadingDetail && (
-            <div className="py-4 text-center text-xs text-slate-500 animate-pulse" role="status" aria-live="polite">
+            <div
+              className="py-4 text-center text-xs text-slate-500 animate-pulse"
+              role="status"
+              aria-live="polite"
+            >
               {t("loadingOrders")}
             </div>
           )}
           {error && (
-            <div className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs" role="alert">
+            <div
+              className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
+              role="alert"
+            >
               {error}
             </div>
           )}
@@ -199,8 +227,8 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
           {/* Order Metadata Snapshot */}
           <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1.5 text-xs text-slate-600">
             <div>
-              <b className="text-ink">{t("business")}:</b> {detail.business ?? "—"} · {detail.contact ?? "—"}{" "}
-              {detail.phone ? `(${detail.phone})` : ""}
+              <b className="text-ink">{t("business")}:</b> {detail.business ?? "—"} ·{" "}
+              {detail.contact ?? "—"} {detail.phone ? `(${detail.phone})` : ""}
             </div>
             <div>
               <b className="text-ink">{t("date")}:</b> {formatDate(detail.created_at)} ·{" "}
@@ -258,12 +286,28 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                 <caption className="sr-only">{t("orderDetail")}</caption>
                 <thead>
                   <tr className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
-                    <th scope="col" className="p-3">{t("productName")}</th>
-                    <th scope="col" className="p-3">{t("quantity")}</th>
-                    <th scope="col" className="p-3">{t("price")}</th>
-                    <th scope="col" className="p-3">{t("amount")}</th>
-                    {fulfillmentVisible && <th scope="col" className="p-3">{t("fulfilled")}</th>}
-                    {modifiable && <th scope="col" className="p-3 text-right">{t("actions")}</th>}
+                    <th scope="col" className="p-3">
+                      {t("productName")}
+                    </th>
+                    <th scope="col" className="p-3">
+                      {t("quantity")}
+                    </th>
+                    <th scope="col" className="p-3">
+                      {t("price")}
+                    </th>
+                    <th scope="col" className="p-3">
+                      {t("amount")}
+                    </th>
+                    {fulfillmentVisible && (
+                      <th scope="col" className="p-3">
+                        {t("fulfilled")}
+                      </th>
+                    )}
+                    {modifiable && (
+                      <th scope="col" className="p-3 text-right">
+                        {t("actions")}
+                      </th>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -280,13 +324,15 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                           isRemoved
                             ? "bg-red-50/40 text-slate-400"
                             : isReduced
-                            ? "bg-amber-50/40"
-                            : "hover:bg-slate-50/50"
+                              ? "bg-amber-50/40"
+                              : "hover:bg-slate-50/50"
                         }`}
                       >
                         <td className="p-3" data-label={t("productName")}>
                           <div className="flex flex-col gap-0.5">
-                            <span className={`font-bold ${isRemoved ? "line-through text-slate-400" : "text-ink"}`}>
+                            <span
+                              className={`font-bold ${isRemoved ? "line-through text-slate-400" : "text-ink"}`}
+                            >
                               {item.name ?? item.sku}
                             </span>
                             {item.pack && (
@@ -300,7 +346,10 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                             )}
                             {isReduced && (
                               <span className="text-[10px] font-bold text-amber-700">
-                                {t("reducedFrom", { from: String(item.quantity), to: String(currentQty) })}
+                                {t("reducedFrom", {
+                                  from: String(item.quantity),
+                                  to: String(currentQty),
+                                })}
                               </span>
                             )}
                           </div>
@@ -316,7 +365,10 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                                 value={currentQty}
                                 disabled={busy}
                                 onChange={(e) => {
-                                  const val = Math.max(0, Math.min(item.quantity, +e.target.value || 0));
+                                  const val = Math.max(
+                                    0,
+                                    Math.min(item.quantity, +e.target.value || 0),
+                                  );
                                   setEditedQuantities((prev) => ({ ...prev, [item.id]: val }));
                                 }}
                                 name={`quantity-${item.id}`}
@@ -325,8 +377,8 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                                   isRemoved
                                     ? "border-red-300 bg-red-50 text-red-700"
                                     : isReduced
-                                    ? "border-amber-300 bg-amber-50 text-amber-800"
-                                    : "border-slate-300 bg-white text-ink focus-visible:border-brand"
+                                      ? "border-amber-300 bg-amber-50 text-amber-800"
+                                      : "border-slate-300 bg-white text-ink focus-visible:border-brand"
                                 }`}
                               />
                               <span className="text-[10px] text-slate-400">/ {item.quantity}</span>
@@ -348,22 +400,31 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
 
                         {fulfillmentVisible && (
                           <td className="p-3" data-label={t("fulfilled")}>
-                            {fulfillmentEditable ? <input
-                              type="number"
-                              min={0}
-                              max={currentQty}
-                              value={fulfillment[item.id] ?? 0}
-                              disabled={!fulfillmentEditable || busy}
-                              name={`fulfilled-${item.id}`}
-                              aria-label={`${t("fulfilled")} ${item.name ?? item.sku}`}
-                              onChange={(e) =>
-                                setFulfillment((current) => ({
-                                  ...current,
-                                  [item.id]: Math.max(0, Math.min(currentQty, +e.target.value || 0)),
-                                }))
-                              }
-                              className="w-16 h-11 rounded-lg border border-slate-300 bg-white px-2 text-xs text-center font-bold disabled:bg-slate-100 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                            /> : <span className="font-bold tabular-nums">{formatNumber(item.fulfilled)}</span>}
+                            {fulfillmentEditable ? (
+                              <input
+                                type="number"
+                                min={0}
+                                max={currentQty}
+                                value={fulfillment[item.id] ?? 0}
+                                disabled={!fulfillmentEditable || busy}
+                                name={`fulfilled-${item.id}`}
+                                aria-label={`${t("fulfilled")} ${item.name ?? item.sku}`}
+                                onChange={(e) =>
+                                  setFulfillment((current) => ({
+                                    ...current,
+                                    [item.id]: Math.max(
+                                      0,
+                                      Math.min(currentQty, +e.target.value || 0),
+                                    ),
+                                  }))
+                                }
+                                className="w-16 h-11 rounded-lg border border-slate-300 bg-white px-2 text-xs text-center font-bold disabled:bg-slate-100 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                              />
+                            ) : (
+                              <span className="font-bold tabular-nums">
+                                {formatNumber(item.fulfilled)}
+                              </span>
+                            )}
                           </td>
                         )}
 
@@ -375,7 +436,10 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                                 title={t("restoreItem")}
                                 aria-label={`${t("restoreItem")} ${item.name ?? item.sku}`}
                                 onClick={() =>
-                                  setEditedQuantities((prev) => ({ ...prev, [item.id]: item.quantity }))
+                                  setEditedQuantities((prev) => ({
+                                    ...prev,
+                                    [item.id]: item.quantity,
+                                  }))
                                 }
                                 className="inline-flex size-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 hover:text-ink cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                               >
@@ -386,7 +450,9 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                                 type="button"
                                 title={t("removeItem")}
                                 aria-label={`${t("removeItem")} ${item.name ?? item.sku}`}
-                                onClick={() => setEditedQuantities((prev) => ({ ...prev, [item.id]: 0 }))}
+                                onClick={() =>
+                                  setEditedQuantities((prev) => ({ ...prev, [item.id]: 0 }))
+                                }
                                 className="inline-flex size-11 items-center justify-center rounded-lg border border-red-200 bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-700 cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                               >
                                 <Trash2 size={13} aria-hidden="true" />
@@ -412,12 +478,16 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                     {t("modifyOrder")}
                   </span>
                   <p className="text-[11px] text-amber-800" role="status" aria-live="polite">
-                    {newTotals.removedCount > 0 && t("itemsRemovedNotice", { count: newTotals.removedCount }) + " "}
-                    {newTotals.reducedCount > 0 && t("itemsReducedNotice", { count: newTotals.reducedCount })}
+                    {newTotals.removedCount > 0 &&
+                      t("itemsRemovedNotice", { count: newTotals.removedCount }) + " "}
+                    {newTotals.reducedCount > 0 &&
+                      t("itemsReducedNotice", { count: newTotals.reducedCount })}
                   </p>
                 </div>
                 <div className="text-right">
-                  <span className="text-[10px] uppercase font-bold text-amber-700 block">{t("newOrderTotal")}</span>
+                  <span className="text-[10px] uppercase font-bold text-amber-700 block">
+                    {t("newOrderTotal")}
+                  </span>
                   <b className="text-sm font-extrabold text-ink tabular-nums">
                     {formatCurrency(newTotals.total)}
                   </b>{" "}
@@ -447,7 +517,9 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   </label>
 
                   <label className="block text-xs font-bold text-amber-950 space-y-1">
-                    <span>{t("notes")} {modifyReasonCode === "other" && "*"}</span>
+                    <span>
+                      {t("notes")} {modifyReasonCode === "other" && "*"}
+                    </span>
                     <input
                       type="text"
                       name="modification-notes"
@@ -465,7 +537,9 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                     type="button"
                     className="min-h-11 px-4 rounded-xl border border-amber-400 bg-white hover:bg-amber-100/50 text-amber-900 font-bold text-xs cursor-pointer transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-500"
                     onClick={() => {
-                      setEditedQuantities(Object.fromEntries(detail.items.map((i) => [i.id, i.quantity])));
+                      setEditedQuantities(
+                        Object.fromEntries(detail.items.map((i) => [i.id, i.quantity])),
+                      );
                       setModifyCustomReason("");
                     }}
                   >
@@ -474,7 +548,9 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   <button
                     type="button"
                     className="min-h-11 px-4 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
-                    disabled={busy || (modifyReasonCode === "other" && modifyCustomReason.trim().length < 3)}
+                    disabled={
+                      busy || (modifyReasonCode === "other" && modifyCustomReason.trim().length < 3)
+                    }
                     onClick={handleSaveAlterations}
                   >
                     <Check size={14} aria-hidden="true" /> {t("applyModifications")}
@@ -551,7 +627,9 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   </label>
 
                   <label className="block text-xs font-bold text-slate-700 space-y-1">
-                    <span>{t("notes")} {rejectReasonCode === "other" && "*"}</span>
+                    <span>
+                      {t("notes")} {rejectReasonCode === "other" && "*"}
+                    </span>
                     <input
                       type="text"
                       name="reject-reason"
@@ -571,7 +649,11 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   <button
                     type="button"
                     className="min-h-11 px-4 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                    disabled={busy || (rejectReasonCode === "other" && (rejectCustomReason || rejectLegacyReason).trim().length < 3)}
+                    disabled={
+                      busy ||
+                      (rejectReasonCode === "other" &&
+                        (rejectCustomReason || rejectLegacyReason).trim().length < 3)
+                    }
                     onClick={handleRejectOrder}
                   >
                     <X size={14} aria-hidden="true" /> {t("reject")}
@@ -617,7 +699,9 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                 <button
                   type="button"
                   className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors shadow-2xs"
-                  disabled={busy || !nextStatus || (nextStatus === "cancelled" && !cancelReason.trim())}
+                  disabled={
+                    busy || !nextStatus || (nextStatus === "cancelled" && !cancelReason.trim())
+                  }
                   onClick={() => {
                     const action = () =>
                       updateOrderStatus(
@@ -669,7 +753,9 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                     name="tracking-reference"
                     maxLength={120}
                     value={shipment.tracking_reference}
-                    onChange={(e) => setShipment((s) => ({ ...s, tracking_reference: e.target.value }))}
+                    onChange={(e) =>
+                      setShipment((s) => ({ ...s, tracking_reference: e.target.value }))
+                    }
                     className="w-full h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   />
                 </label>
@@ -697,13 +783,23 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   <div key={index} className="flex items-start gap-1.5 flex-wrap">
                     <b className="text-ink">{localizeStatus(entry.to_status, language)}</b>
                     {entry.from_status && entry.from_status !== entry.to_status ? (
-                      <span className="text-slate-400">({localizeStatus(entry.from_status, language)} →)</span>
+                      <span className="text-slate-400">
+                        ({localizeStatus(entry.from_status, language)} →)
+                      </span>
                     ) : null}
                     <span className="text-slate-400">·</span>
-                    <span className="text-slate-500 tabular-nums">{formatDate(entry.created_at)}</span>
+                    <span className="text-slate-500 tabular-nums">
+                      {formatDate(entry.created_at)}
+                    </span>
                     {entry.actor_role && (
                       <span className="px-1.5 py-0.5 rounded-md bg-slate-200/80 text-[10px] font-bold text-slate-700 uppercase">
-                        {entry.actor_role === "super_admin" ? t("systemAdministrator") : entry.actor_role === "admin" ? t("administrator") : entry.actor_role === "buyer" ? t("buyer") : entry.actor_role}
+                        {entry.actor_role === "super_admin"
+                          ? t("systemAdministrator")
+                          : entry.actor_role === "admin"
+                            ? t("administrator")
+                            : entry.actor_role === "buyer"
+                              ? t("buyer")
+                              : entry.actor_role}
                       </span>
                     )}
                     {entry.reason && <p className="w-full text-slate-600 mt-0.5">{entry.reason}</p>}

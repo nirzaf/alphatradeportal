@@ -4,10 +4,11 @@ Revision ID: 023_feature_improvements
 Revises: 022_buyer_billing_address
 Create Date: 2026-08-19
 """
+
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision: str = "023_feature_improvements"
 down_revision: Union[str, None] = "022_buyer_billing_address"
@@ -19,7 +20,9 @@ def upgrade() -> None:
     # 1. Product stock visibility flag for buyers
     op.add_column(
         "products",
-        sa.Column("show_stock_to_buyers", sa.Boolean(), nullable=False, server_default=sa.text("false")),
+        sa.Column(
+            "show_stock_to_buyers", sa.Boolean(), nullable=False, server_default=sa.text("false")
+        ),
     )
 
     # 2. Append-only PO line item adjustments audit table
@@ -37,14 +40,20 @@ def upgrade() -> None:
         sa.Column("reason_code", sa.String(60), nullable=False),
         sa.Column("custom_reason", sa.Text(), nullable=True),
         sa.Column("actor_id", sa.BigInteger(), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.ForeignKeyConstraint(["actor_id"], ["portal_users.id"], ondelete="SET NULL"),
         sa.ForeignKeyConstraint(["order_id"], ["orders.id"], ondelete="CASCADE"),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index("ix_order_item_adjustments_order_id", "order_item_adjustments", ["order_id"])
-    op.create_index("ix_order_item_adjustments_order_item_id", "order_item_adjustments", ["order_item_id"])
-    op.create_index("ix_order_item_adjustments_product_id", "order_item_adjustments", ["product_id"])
+    op.create_index(
+        "ix_order_item_adjustments_order_item_id", "order_item_adjustments", ["order_item_id"]
+    )
+    op.create_index(
+        "ix_order_item_adjustments_product_id", "order_item_adjustments", ["product_id"]
+    )
 
     # 3. PostgreSQL pg_trgm substring search index
     bind = op.get_bind()

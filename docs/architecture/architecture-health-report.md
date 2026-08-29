@@ -59,18 +59,18 @@ routing, outbox, audit, retention, and deployment topology. See
 
 ## 2. Findings — stale or unverified claims (corrected)
 
-| # | Claim in model | Verdict | Evidence |
-|---|---|---|---|
-| S1 | "auth-signup writes email_outbox row" (`business-flow.dot` edge) | **STALE — corrected** | auth-service sends verification/reset mail directly through the selected provider; it has no `email_outbox` access. Only FastAPI writes the outbox. |
-| S2 | "verification email (outbox → flusher → SMTP)" node label | **STALE — corrected** | verification mail bypasses the app outbox and uses Resend HTTPS or SMTP according to `MAIL_PROVIDER` |
-| S3 | "Outbox flusher drains `email_outbox` → SMTP" (summary/understanding) | **STALE — corrected again** | flusher → `send_business_mail` → authenticated `/internal/mail/send` → auth-service provider selector → Resend HTTPS or SMTP fallback |
-| S4 | Buyer approval mail path missing | **GAP — added** | `backend/app/modules/buyers/admin_router.py` calls `send_business_mail` **directly** on status change (templates `application-approved`/`application-rejected`) — a third mail path, not outbox-queued |
-| S5 | "Exact admin approval flow unknown (U1)" | **RESOLVED (partially)** | `PATCH /api/buyers/{id}/status` confirmed with `VALID_BUYER_STATUSES` + `REASON_REQUIRED_STATUSES`; mail templates confirmed; only the exact admin UI interaction remains unverified |
-| S6 | "Outbox retry/backoff unknown (U2)" | **RESOLVED (partially)** | `MAX_ATTEMPTS`, retry state, and scheduling were confirmed in the notifications outbox; the current implementation additionally has bounded exponential backoff and stale-claim recovery |
-| S7 | "enable_inventory unknown (U3)" | **RESOLVED (partially)** | the code default was confirmed as disabled; only a deployed environment override remained unverified |
-| S8 | Retention: "writer/cadence" | **NEW GAP** | `backend/app/modules/reporting/portal_router.py` reads `RetentionSnapshot` for KPIs, but no runtime producer/scheduler was found — snapshot writer unknown |
-| S9 | PostgreSQL runtime/migration baseline | **SUPERSEDED** | Runtime is PostgreSQL 18.4; migration 012 enables `pg_stat_statements`; production Compose defines explicit memory, I/O, WAL, autovacuum, and statement-observability settings |
-| S10 | Super Admin database/log access absent from model | **RESOLVED — added** | database inspection is entity/field allowlisted, read-only, timeout-bounded, redacted, paginated, and audited; Loki queries are bounded, sanitized, auditable, and exportable without exposing raw LogQL |
+| #   | Claim in model                                                        | Verdict                     | Evidence                                                                                                                                                                                                 |
+| --- | --------------------------------------------------------------------- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| S1  | "auth-signup writes email_outbox row" (`business-flow.dot` edge)      | **STALE — corrected**       | auth-service sends verification/reset mail directly through the selected provider; it has no `email_outbox` access. Only FastAPI writes the outbox.                                                      |
+| S2  | "verification email (outbox → flusher → SMTP)" node label             | **STALE — corrected**       | verification mail bypasses the app outbox and uses Resend HTTPS or SMTP according to `MAIL_PROVIDER`                                                                                                     |
+| S3  | "Outbox flusher drains `email_outbox` → SMTP" (summary/understanding) | **STALE — corrected again** | flusher → `send_business_mail` → authenticated `/internal/mail/send` → auth-service provider selector → Resend HTTPS or SMTP fallback                                                                    |
+| S4  | Buyer approval mail path missing                                      | **GAP — added**             | `backend/app/modules/buyers/admin_router.py` calls `send_business_mail` **directly** on status change (templates `application-approved`/`application-rejected`) — a third mail path, not outbox-queued   |
+| S5  | "Exact admin approval flow unknown (U1)"                              | **RESOLVED (partially)**    | `PATCH /api/buyers/{id}/status` confirmed with `VALID_BUYER_STATUSES` + `REASON_REQUIRED_STATUSES`; mail templates confirmed; only the exact admin UI interaction remains unverified                     |
+| S6  | "Outbox retry/backoff unknown (U2)"                                   | **RESOLVED (partially)**    | `MAX_ATTEMPTS`, retry state, and scheduling were confirmed in the notifications outbox; the current implementation additionally has bounded exponential backoff and stale-claim recovery                 |
+| S7  | "enable_inventory unknown (U3)"                                       | **RESOLVED (partially)**    | the code default was confirmed as disabled; only a deployed environment override remained unverified                                                                                                     |
+| S8  | Retention: "writer/cadence"                                           | **NEW GAP**                 | `backend/app/modules/reporting/portal_router.py` reads `RetentionSnapshot` for KPIs, but no runtime producer/scheduler was found — snapshot writer unknown                                               |
+| S9  | PostgreSQL runtime/migration baseline                                 | **SUPERSEDED**              | Runtime is PostgreSQL 18.4; migration 012 enables `pg_stat_statements`; production Compose defines explicit memory, I/O, WAL, autovacuum, and statement-observability settings                           |
+| S10 | Super Admin database/log access absent from model                     | **RESOLVED — added**        | database inspection is entity/field allowlisted, read-only, timeout-bounded, redacted, paginated, and audited; Loki queries are bounded, sanitized, auditable, and exportable without exposing raw LogQL |
 
 ## 3. What the 2026-08-19 refresh treated as trusted
 
@@ -111,13 +111,13 @@ outside this audit's allowed file list and therefore were not regenerated.
 
 ## 5. Remaining unknowns (validation tasks)
 
-| ID | Unknown | Validation |
-|---|---|---|
-| U1 | Exact admin UI interaction for buyer status changes | admin-frontend buyer screens; E2E |
-| U3 | Production `enable_inventory` override | VPS `/opt/ckc/.env` |
-| U4 | Notification delivery surface (which events mail vs in-app) | notifications router + templates |
-| U5 | Suspended/disabled side effects | users/buyers routers + tests |
-| U6 | Retention snapshot **writer/cadence** — reader exists, producer not found | grep repo for `RetentionSnapshot` writers; cron/CI evidence |
+| ID  | Unknown                                                                   | Validation                                                  |
+| --- | ------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| U1  | Exact admin UI interaction for buyer status changes                       | admin-frontend buyer screens; E2E                           |
+| U3  | Production `enable_inventory` override                                    | VPS `/opt/ckc/.env`                                         |
+| U4  | Notification delivery surface (which events mail vs in-app)               | notifications router + templates                            |
+| U5  | Suspended/disabled side effects                                           | users/buyers routers + tests                                |
+| U6  | Retention snapshot **writer/cadence** — reader exists, producer not found | grep repo for `RetentionSnapshot` writers; cron/CI evidence |
 
 ## 6. Trust level
 
@@ -131,10 +131,10 @@ next permitted diagram regeneration.
 
 ## 7. Artifacts produced
 
-| File | Purpose |
-|---|---|
-| `architecture-health-report.md` | This report |
-| `living-architecture-checks.md` | CI/periodic checks to keep the model aligned |
-| `regeneration-summary.md` | How to refresh the model safely |
-| `system-model.evidence.md` (updated) | Corrected evidence index |
-| `business-flow.dot`, `system-context.dot` (updated) | Corrected diagrams |
+| File                                                | Purpose                                      |
+| --------------------------------------------------- | -------------------------------------------- |
+| `architecture-health-report.md`                     | This report                                  |
+| `living-architecture-checks.md`                     | CI/periodic checks to keep the model aligned |
+| `regeneration-summary.md`                           | How to refresh the model safely              |
+| `system-model.evidence.md` (updated)                | Corrected evidence index                     |
+| `business-flow.dot`, `system-context.dot` (updated) | Corrected diagrams                           |

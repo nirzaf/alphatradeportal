@@ -3,8 +3,8 @@
 Revision ID: 011_catalog_performance_indexes
 Revises: 010_super_admin_history_role
 """
-from alembic import op
 
+from alembic import op
 
 revision = "011_catalog_performance_indexes"
 down_revision = "010_super_admin_history_role"

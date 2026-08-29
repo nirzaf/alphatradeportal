@@ -12,7 +12,14 @@ import { LanguageProvider } from "../src/i18n";
 
 afterEach(cleanup);
 
-const response = { id: 42, sourcePortal: "buyer" as const, category: "general" as const, subject: "Subject", status: "new" as const, createdAt: "2026-08-23T00:00:00Z" };
+const response = {
+  id: 42,
+  sourcePortal: "buyer" as const,
+  category: "general" as const,
+  subject: "Subject",
+  status: "new" as const,
+  createdAt: "2026-08-23T00:00:00Z",
+};
 
 function renderCaptureDialog() {
   const onClose = vi.fn();

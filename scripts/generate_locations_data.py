@@ -14,14 +14,20 @@ TARGET = REPO_ROOT / "backend/app/modules/buyers/location_data.json"
 
 
 def _extract_array(source_text: str, name: str) -> list[dict]:
-    match = re.search(rf"export const {name}:\s*[^=]+=\s*(?P<body>\[.*?\]);", source_text, re.DOTALL)
+    match = re.search(
+        rf"export const {name}:\s*[^=]+=\s*(?P<body>\[.*?\]);", source_text, re.DOTALL
+    )
     if not match:
         raise SystemExit(f"Could not extract '{name}' from {SOURCE}")
     return json.loads(match.group("body"))
 
 
 def _extract_parsed_array(source_text: str, name: str) -> list[dict]:
-    match = re.search(rf'export const {name}:\s*[^=]+=\s*JSON\.parse\("(?P<body>.*?)"\)', source_text, re.DOTALL)
+    match = re.search(
+        rf'export const {name}:\s*[^=]+=\s*JSON\.parse\("(?P<body>.*?)"\)',
+        source_text,
+        re.DOTALL,
+    )
     if not match:
         raise SystemExit(f"Could not extract '{name}' from {SOURCE}")
     return json.loads(json.loads(f'"{match.group("body")}"'))
@@ -34,8 +40,6 @@ def main() -> None:
     cities = _extract_parsed_array(source_text, "CITIES")
 
     province_by_id = {p["id"]: p for p in provinces}
-    district_by_id = {d["id"]: d for d in districts}
-
     cities_by_district: dict[str, list[str]] = {}
     for city in cities:
         cities_by_district.setdefault(city["district_id"], []).append(city["name_en"])
@@ -44,7 +48,12 @@ def main() -> None:
 
     data = {
         "provinces": {
-            p["name_en"]: {"id": p["id"], "name_en": p["name_en"], "name_si": p["name_si"], "name_ta": p["name_ta"]}
+            p["name_en"]: {
+                "id": p["id"],
+                "name_en": p["name_en"],
+                "name_si": p["name_si"],
+                "name_ta": p["name_ta"],
+            }
             for p in provinces
         },
         "districts": {
@@ -59,13 +68,18 @@ def main() -> None:
             for d in districts
         },
         "cities_by_district": {
-            district_id: names for district_id, names in sorted(cities_by_district.items())
+            district_id: names
+            for district_id, names in sorted(cities_by_district.items())
         },
     }
     TARGET.parent.mkdir(parents=True, exist_ok=True)
-    TARGET.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    TARGET.write_text(
+        json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     total_cities = sum(len(names) for names in cities_by_district.values())
-    print(f"Wrote {TARGET} ({len(provinces)} provinces, {len(districts)} districts, {total_cities} cities)")
+    print(
+        f"Wrote {TARGET} ({len(provinces)} provinces, {len(districts)} districts, {total_cities} cities)"
+    )
 
 
 if __name__ == "__main__":

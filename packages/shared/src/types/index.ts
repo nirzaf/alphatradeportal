@@ -93,7 +93,15 @@ export type ProductImageAsset = {
   originalUrl: string;
   optimizedUrl?: string | null;
   candidateUrl?: string | null;
-  status: "not_started" | "queued" | "processing" | "pending_approval" | "approved" | "rejected" | "failed" | "paused";
+  status:
+    | "not_started"
+    | "queued"
+    | "processing"
+    | "pending_approval"
+    | "approved"
+    | "rejected"
+    | "failed"
+    | "paused";
   model?: string | null;
   attempts: number;
   lastError?: string | null;

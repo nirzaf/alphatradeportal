@@ -1,7 +1,8 @@
-from datetime import datetime, timezone
 from decimal import Decimal
-import pytest
 
+import pytest
+from app.modules.buyers.public import User
+from app.modules.orders.admin_router import alter_order, update_fulfillment
 from app.modules.orders.models import Order, OrderItem, OrderItemAdjustment
 from app.modules.orders.schemas import (
     FulfillmentItem,
@@ -9,14 +10,15 @@ from app.modules.orders.schemas import (
     OrderAlterationRequest,
     OrderItemAlteration,
 )
-from app.modules.orders.admin_router import alter_order, update_fulfillment, _build_detail
-from app.modules.buyers.public import User
-from .conftest import FakeResult, FakeSession, make_user
+
+from .conftest import FakeResult, FakeSession
 
 
 @pytest.mark.asyncio
 async def test_order_item_adjustment_records_audit_on_alteration():
-    admin = User(id=99, email="admin@alphatrade.com", role="admin", status="active", contact_name="Admin")
+    admin = User(
+        id=99, email="admin@alphatrade.com", role="admin", status="active", contact_name="Admin"
+    )
     order = Order(
         id=1,
         order_number="AT-2026-0001",
@@ -152,7 +154,9 @@ def make_item(item_id=101, product_id=5, quantity=6, price="100.00"):
 
 
 def make_admin():
-    return User(id=99, email="admin@alphatrade.com", role="admin", status="active", contact_name="Admin")
+    return User(
+        id=99, email="admin@alphatrade.com", role="admin", status="active", contact_name="Admin"
+    )
 
 
 class MockRequest:
@@ -194,7 +198,12 @@ async def test_per_item_reason_overrides_request_reason():
 
     body = OrderAlterationRequest(
         items=[
-            OrderItemAlteration(item_id=101, quantity=3, reason_code="insufficient_stock", custom_reason="Only 3 left"),
+            OrderItemAlteration(
+                item_id=101,
+                quantity=3,
+                reason_code="insufficient_stock",
+                custom_reason="Only 3 left",
+            ),
             OrderItemAlteration(item_id=102, quantity=0),
         ],
         reason_code="customer_request",
@@ -227,6 +236,7 @@ async def test_other_reason_requires_custom_explanation():
 
     mock_db = AlterMockDB(order, [item1])
     from fastapi import HTTPException
+
     with pytest.raises(HTTPException) as exc:
         await alter_order(order_id=1, body=body, request=MockRequest(), db=mock_db, admin=admin)
     assert exc.value.status_code == 422
@@ -246,6 +256,7 @@ async def test_unknown_reason_code_rejected():
 
     mock_db = AlterMockDB(order, [item1])
     from fastapi import HTTPException
+
     with pytest.raises(HTTPException) as exc:
         await alter_order(order_id=1, body=body, request=MockRequest(), db=mock_db, admin=admin)
     assert exc.value.status_code == 422
@@ -264,6 +275,7 @@ async def test_processing_order_cannot_be_altered():
 
     mock_db = AlterMockDB(order, [])
     from fastapi import HTTPException
+
     with pytest.raises(HTTPException) as exc:
         await alter_order(order_id=1, body=body, request=MockRequest(), db=mock_db, admin=admin)
     assert exc.value.status_code == 409
@@ -293,6 +305,7 @@ async def test_approved_order_commercial_state_and_invoice_remain_frozen():
     mock_db = AlterMockDB(order, [item])
 
     from fastapi import HTTPException
+
     with pytest.raises(HTTPException) as exc:
         await alter_order(order_id=1, body=body, request=MockRequest(), db=mock_db, admin=admin)
 
@@ -315,9 +328,7 @@ async def test_approved_order_fulfillment_remains_editable_and_uses_row_locks():
     order = make_order(status="approved")
     item = make_item(quantity=6)
     mock_db = AlterMockDB(order, [item])
-    body = FulfillmentUpdate(
-        items=[FulfillmentItem(item_id=item.id, fulfilled_quantity=4)]
-    )
+    body = FulfillmentUpdate(items=[FulfillmentItem(item_id=item.id, fulfilled_quantity=4)])
 
     result = await update_fulfillment(
         order_id=order.id,
@@ -382,7 +393,8 @@ async def test_all_items_removed_records_audit_before_rejection():
     assert len(adjustments) == 2
 
     audit_events = [
-        item for item in mock_db.added
+        item
+        for item in mock_db.added
         if getattr(item, "__class__", None).__name__ == "AuditEvent"
         and getattr(item, "event_type", None) == "order_items_altered"
     ]
@@ -412,7 +424,8 @@ async def test_alter_records_adjustment_without_fake_status_history():
     adjustments = [item for item in mock_db.added if isinstance(item, OrderItemAdjustment)]
     assert len(adjustments) == 1
     history_entries = [
-        item for item in mock_db.added
+        item
+        for item in mock_db.added
         if getattr(item, "__class__", None).__name__ == "OrderStatusHistory"
     ]
     assert history_entries == []
@@ -427,7 +440,8 @@ async def test_invalid_later_line_does_not_partially_mutate_earlier_lines():
 
     admin = make_admin()
     order = make_order()
-    item1 = make_item(item_id=101, quantity=6)    body = OrderAlterationRequest(
+    item1 = make_item(item_id=101, quantity=6)
+    body = OrderAlterationRequest(
         items=[
             OrderItemAlteration(item_id=101, quantity=3),
             OrderItemAlteration(item_id=999, quantity=1),

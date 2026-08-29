@@ -1,13 +1,11 @@
 import pytest
-from sqlalchemy import func, select, text
-
 from app.database import async_session, engine
 from app.modules.administration import campaigns
 from app.modules.administration.campaign_models import CampaignJob, CampaignRecipient
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import Notification
 from app.modules.notifications.sms_outbox import SmsOutbox
-
+from sqlalchemy import func, select, text
 
 pytestmark = pytest.mark.integration
 
@@ -36,7 +34,9 @@ async def test_campaign_fanout_is_resumable_and_deduplicates_recipients(monkeypa
         )
 
     async with async_session() as session, session.begin():
-        admin_id = await session.scalar(select(text("id")).select_from(text("portal_users")).where(text("role = 'admin'")))
+        admin_id = await session.scalar(
+            select(text("id")).select_from(text("portal_users")).where(text("role = 'admin'"))
+        )
         job = await campaigns.create_campaign_job(
             session,
             campaign_type="new_products",
@@ -65,22 +65,40 @@ async def test_campaign_fanout_is_resumable_and_deduplicates_recipients(monkeypa
         assert completed.notifications_queued == 25
         assert completed.emails_queued == 25
         assert completed.sms_queued == 24
-        assert await session.scalar(
-            select(func.count()).select_from(CampaignRecipient).where(CampaignRecipient.campaign_job_id == job_id)
-        ) == 25
-        assert await session.scalar(
-            select(func.count()).select_from(Notification).where(Notification.entity_id == job_id)
-        ) == 25
-        assert await session.scalar(
-            select(func.count()).select_from(EmailOutbox).where(EmailOutbox.entity_id == job_id)
-        ) == 25
-        assert await session.scalar(
-            select(func.count()).select_from(SmsOutbox).where(SmsOutbox.entity_id == job_id)
-        ) == 24
+        assert (
+            await session.scalar(
+                select(func.count())
+                .select_from(CampaignRecipient)
+                .where(CampaignRecipient.campaign_job_id == job_id)
+            )
+            == 25
+        )
+        assert (
+            await session.scalar(
+                select(func.count())
+                .select_from(Notification)
+                .where(Notification.entity_id == job_id)
+            )
+            == 25
+        )
+        assert (
+            await session.scalar(
+                select(func.count()).select_from(EmailOutbox).where(EmailOutbox.entity_id == job_id)
+            )
+            == 25
+        )
+        assert (
+            await session.scalar(
+                select(func.count()).select_from(SmsOutbox).where(SmsOutbox.entity_id == job_id)
+            )
+            == 24
+        )
 
     # A replay with the same key returns the original durable job.
     async with async_session() as session, session.begin():
-        admin_id = await session.scalar(select(text("id")).select_from(text("portal_users")).where(text("role = 'admin'")))
+        admin_id = await session.scalar(
+            select(text("id")).select_from(text("portal_users")).where(text("role = 'admin'"))
+        )
         replay = await campaigns.create_campaign_job(
             session,
             campaign_type="new_products",

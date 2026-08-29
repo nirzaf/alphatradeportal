@@ -1,24 +1,29 @@
 """Lifecycle operations for staged product image objects."""
+
 from __future__ import annotations
 
 import asyncio
 import time
 from datetime import datetime, timezone
 
-from botocore.exceptions import BotoCoreError, ClientError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from starlette.concurrency import run_in_threadpool
 
-from app.platform.settings.config import settings
-from app.platform.database.database import async_session
 from app.modules.catalog.models import Product, StagedProductUpload
-from app.platform.observability.observability import context as observability_context, get_context, new_correlation_id
+from app.platform.database.database import async_session
+from app.platform.observability.observability import context as observability_context
+from app.platform.observability.observability import get_context, log_event, new_correlation_id
+from app.platform.settings.config import settings
 from app.platform.storage.object_storage import delete_storage_object
-from app.platform.observability.observability import log_event
 
 
-async def delete_object(object_key: str, *, job_id: str | None = None, job_type: str = "product_upload_cleanup", attempt: int | None = None) -> bool:
+async def delete_object(
+    object_key: str,
+    *,
+    job_id: str | None = None,
+    job_type: str = "product_upload_cleanup",
+    attempt: int | None = None,
+) -> bool:
     started = time.perf_counter()
     active_job_id = job_id or get_context().correlation_id
     success = await delete_storage_object(object_key)
@@ -65,23 +70,32 @@ async def claim_uploads(
         return []
     now = datetime.now(timezone.utc)
     records = (
-        await db.execute(
-            select(StagedProductUpload)
-            .where(
-                StagedProductUpload.id.in_(unique_ids),
-                StagedProductUpload.actor_user_id == actor_user_id,
-                StagedProductUpload.status == "pending",
+        (
+            await db.execute(
+                select(StagedProductUpload)
+                .where(
+                    StagedProductUpload.id.in_(unique_ids),
+                    StagedProductUpload.actor_user_id == actor_user_id,
+                    StagedProductUpload.status == "pending",
+                )
+                .with_for_update()
             )
-            .with_for_update()
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     by_id = {record.id: record for record in records}
     if len(by_id) != len(unique_ids):
         from fastapi import HTTPException
 
         raise HTTPException(status_code=422, detail="INVALID_PRODUCT_UPLOAD")
     if any(
-        (record.expires_at if record.expires_at.tzinfo else record.expires_at.replace(tzinfo=timezone.utc)) <= now
+        (
+            record.expires_at
+            if record.expires_at.tzinfo
+            else record.expires_at.replace(tzinfo=timezone.utc)
+        )
+        <= now
         for record in records
     ):
         from fastapi import HTTPException
@@ -118,19 +132,25 @@ async def claim_uploads(
     return [by_id[upload_id].public_url for upload_id in unique_ids]
 
 
-async def release_pending_uploads(db: AsyncSession, actor_user_id: int, upload_ids: list[str]) -> int:
+async def release_pending_uploads(
+    db: AsyncSession, actor_user_id: int, upload_ids: list[str]
+) -> int:
     unique_ids = list(dict.fromkeys(upload_ids))
     if not unique_ids:
         return 0
     records = (
-        await db.execute(
-            select(StagedProductUpload).where(
-                StagedProductUpload.id.in_(unique_ids),
-                StagedProductUpload.actor_user_id == actor_user_id,
-                StagedProductUpload.status == "pending",
+        (
+            await db.execute(
+                select(StagedProductUpload).where(
+                    StagedProductUpload.id.in_(unique_ids),
+                    StagedProductUpload.actor_user_id == actor_user_id,
+                    StagedProductUpload.status == "pending",
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     released = 0
     log_event(
         action="product.upload.release_started",
@@ -169,17 +189,21 @@ async def cleanup_expired_uploads(
 ) -> int:
     cleanup_id = job_id or get_context().correlation_id
     records = (
-        await db.execute(
-            select(StagedProductUpload)
-            .where(
-                StagedProductUpload.status == "pending",
-                StagedProductUpload.expires_at <= datetime.now(timezone.utc),
+        (
+            await db.execute(
+                select(StagedProductUpload)
+                .where(
+                    StagedProductUpload.status == "pending",
+                    StagedProductUpload.expires_at <= datetime.now(timezone.utc),
+                )
+                .order_by(StagedProductUpload.expires_at)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
             )
-            .order_by(StagedProductUpload.expires_at)
-            .limit(limit)
-            .with_for_update(skip_locked=True)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     deleted = 0
     log_event(
         action="product.upload.cleanup_started",
@@ -194,7 +218,9 @@ async def cleanup_expired_uploads(
         limit=limit,
     )
     for record in records:
-        if await delete_object(record.object_key, job_id=job_id, job_type=job_type, attempt=attempt):
+        if await delete_object(
+            record.object_key, job_id=job_id, job_type=job_type, attempt=attempt
+        ):
             await db.delete(record)
             deleted += 1
     if deleted:
@@ -249,7 +275,9 @@ async def worker_loop() -> None:
                     attempt=attempt,
                 )
                 async with async_session() as session:
-                    deleted = await cleanup_expired_uploads(session, job_id=job_id, job_type="product_upload_cleanup", attempt=attempt)
+                    deleted = await cleanup_expired_uploads(
+                        session, job_id=job_id, job_type="product_upload_cleanup", attempt=attempt
+                    )
                     await session.commit()
                 log_event(
                     action="product.upload.cleanup_cycle_completed",

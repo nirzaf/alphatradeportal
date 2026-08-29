@@ -20,7 +20,11 @@ describe("LanguageSwitcher", () => {
     const select = screen.getByRole("combobox", { name: "Language: English" });
 
     expect(select.className).toContain("w-[3.25rem]");
-    expect(Array.from((select as HTMLSelectElement).options).map(option => option.text)).toEqual(["EN", "த", "සි"]);
+    expect(Array.from((select as HTMLSelectElement).options).map((option) => option.text)).toEqual([
+      "EN",
+      "த",
+      "සි",
+    ]);
 
     fireEvent.change(select, { target: { value: "ta" } });
 

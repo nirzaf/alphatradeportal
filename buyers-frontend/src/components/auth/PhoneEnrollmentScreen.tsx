@@ -49,24 +49,22 @@ export default function PhoneEnrollmentScreen() {
             className="flex items-start gap-0 m-0 mb-[30px] p-0 list-none"
             aria-label={t("buyerAuthProgress")}
           >
-            {[
-              t("buyerAuthStepSignIn"),
-              t("buyerAuthStepVerify"),
-              t("buyerAuthStepComplete"),
-            ].map((step, index) => (
-              <li
-                key={step}
-                className={`relative flex-1 grid gap-1.5 text-[11px] font-extrabold text-center ${index <= (sent ? 1 : 0) ? "text-brand-dark" : "text-ink-muted"} not-last:after:content-[''] not-last:after:absolute not-last:after:top-[14px] not-last:after:left-[calc(50%+18px)] not-last:after:w-[calc(100%-36px)] not-last:after:h-0.5 not-last:after:bg-border ${index <= (sent ? 1 : 0) && index < 2 ? "not-last:after:bg-[linear-gradient(90deg,var(--color-brand),var(--color-border))]" : ""}`}
-                aria-current={index === (sent ? 1 : 0) ? "step" : undefined}
-              >
-                <i
-                  className={`relative z-10 size-[30px] mx-auto border rounded-full bg-white grid place-items-center not-italic ${index <= (sent ? 1 : 0) ? "border-brand bg-brand text-white shadow-[0_0_0_4px_var(--color-brand-soft)]" : "border-border text-ink-muted"}`}
+            {[t("buyerAuthStepSignIn"), t("buyerAuthStepVerify"), t("buyerAuthStepComplete")].map(
+              (step, index) => (
+                <li
+                  key={step}
+                  className={`relative flex-1 grid gap-1.5 text-[11px] font-extrabold text-center ${index <= (sent ? 1 : 0) ? "text-brand-dark" : "text-ink-muted"} not-last:after:content-[''] not-last:after:absolute not-last:after:top-[14px] not-last:after:left-[calc(50%+18px)] not-last:after:w-[calc(100%-36px)] not-last:after:h-0.5 not-last:after:bg-border ${index <= (sent ? 1 : 0) && index < 2 ? "not-last:after:bg-[linear-gradient(90deg,var(--color-brand),var(--color-border))]" : ""}`}
+                  aria-current={index === (sent ? 1 : 0) ? "step" : undefined}
                 >
-                  {index + 1}
-                </i>
-                <span className="text-[10px]">{step}</span>
-              </li>
-            ))}
+                  <i
+                    className={`relative z-10 size-[30px] mx-auto border rounded-full bg-white grid place-items-center not-italic ${index <= (sent ? 1 : 0) ? "border-brand bg-brand text-white shadow-[0_0_0_4px_var(--color-brand-soft)]" : "border-border text-ink-muted"}`}
+                  >
+                    {index + 1}
+                  </i>
+                  <span className="text-[10px]">{step}</span>
+                </li>
+              ),
+            )}
           </ol>
           <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
             {t("mobileVerification")}

@@ -5,24 +5,24 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.platform.database.database import get_db
-from app.platform.auth.access import ActiveUser, require_role
-from app.platform.auth.identity import AuthenticatedUser
-from app.platform.settings.runtime_values import get_runtime_values
-from app.modules.notifications.public import Notification
 from app.modules.catalog.public import Product, ProductCategory, ProductImage
+from app.modules.notifications.public import Notification
 from app.modules.reporting.models import RetentionSnapshot
-from app.platform.observability.observability import log_event
 from app.modules.reporting.schemas import (
-    OrderRow,
     AdminRetentionResponse,
     BuyerDashboardResponse,
+    OrderRow,
     PortalResponse,
     PortalStats,
     ProductRow,
     RetentionRow,
     UserRetentionRow,
 )
+from app.platform.auth.access import ActiveUser, require_role
+from app.platform.auth.identity import AuthenticatedUser
+from app.platform.database.database import get_db
+from app.platform.observability.observability import log_event
+from app.platform.settings.runtime_values import get_runtime_values
 
 router = APIRouter(prefix="/api/v1", tags=["portal"])
 
@@ -38,24 +38,34 @@ async def _build_portal_data(
     enable_inventory = bool(runtime_values.get("enable_inventory", False))
     # Staff catalog management is server-paginated. Avoid transferring the old
     # 1,000-row bootstrap payload to the Admin SPA on every portal refresh.
-    product_records = [] if is_admin or not include_products else (
-        await db.execute(
-            select(Product)
-            .options(selectinload(Product.images).selectinload(ProductImage.enhancement))
-            .where(
-                Product.active.is_(True),
-                select(ProductCategory.id).where(
-                    ProductCategory.name == Product.category,
-                    ProductCategory.active.is_(True),
-                ).exists(),
+    product_records = (
+        []
+        if is_admin or not include_products
+        else (
+            await db.execute(
+                select(Product)
+                .options(selectinload(Product.images).selectinload(ProductImage.enhancement))
+                .where(
+                    Product.active.is_(True),
+                    select(ProductCategory.id)
+                    .where(
+                        ProductCategory.name == Product.category,
+                        ProductCategory.active.is_(True),
+                    )
+                    .exists(),
+                )
+                .order_by(Product.featured_rank, Product.id)
+                .limit(1000)
             )
-            .order_by(Product.featured_rank, Product.id)
-            .limit(1000)
         )
-    ).scalars().all()
-    category_records = list((await db.execute(
-        select(ProductCategory).where(ProductCategory.active.is_(True))
-    )).scalars().all())
+        .scalars()
+        .all()
+    )
+    category_records = list(
+        (await db.execute(select(ProductCategory).where(ProductCategory.active.is_(True))))
+        .scalars()
+        .all()
+    )
     category_localized = {
         category.name: category.localized
         for category in category_records
@@ -65,7 +75,11 @@ async def _build_portal_data(
     for product in product_records:
         images = product.preferred_image_urls
         show_stock = bool(getattr(product, "show_stock_to_buyers", False))
-        is_in_stock = (product.available_stock > 0) if enable_inventory else (product.stock > 0 if product.stock is not None else True)
+        is_in_stock = (
+            (product.available_stock > 0)
+            if enable_inventory
+            else (product.stock > 0 if product.stock is not None else True)
+        )
         values = {
             "id": product.id,
             "sku": product.sku,
@@ -77,7 +91,9 @@ async def _build_portal_data(
             "pack": product.pack,
             "price": product.price,
             "oldPrice": product.old_price,
-            "stock": (product.available_stock if enable_inventory else product.stock) if show_stock else None,
+            "stock": (product.available_stock if enable_inventory else product.stock)
+            if show_stock
+            else None,
             "inStock": is_in_stock,
             "availability": "in_stock" if is_in_stock else "out_of_stock",
             "showStockToBuyers": show_stock,
@@ -91,7 +107,9 @@ async def _build_portal_data(
         values["images"] = images
         products.append(ProductRow(**values))
 
-    categories = [category.name if hasattr(category, "name") else category for category in category_records]
+    categories = [
+        category.name if hasattr(category, "name") else category for category in category_records
+    ]
 
     unread_result = await db.execute(
         select(func.count())
@@ -150,7 +168,8 @@ async def _build_portal_data(
 
     stats = None
     if is_admin:
-        stats_result = await db.execute(text("""
+        stats_result = await db.execute(
+            text("""
             SELECT
                 (SELECT COUNT(*) FROM portal_users WHERE role='buyer' AND status='active') AS "activeBuyers",
                 (SELECT COUNT(*) FROM portal_users WHERE role='buyer' AND status IN ('email_unverified', 'pending', 'pending_approval')) AS "pendingBuyers",
@@ -163,7 +182,9 @@ async def _build_portal_data(
                              THEN stock - reserved_stock > 0
                              ELSE stock > 0
                         END) AS "inStockProducts"
-        """), {"enable_inventory": enable_inventory})
+        """),
+            {"enable_inventory": enable_inventory},
+        )
         row = stats_result.first()
         if row:
             stats = PortalStats(
@@ -217,9 +238,7 @@ async def get_admin_retention(
 
     total = int(
         (
-            await db.execute(
-                text("SELECT COUNT(*) FROM portal_users WHERE role = 'buyer'")
-            )
+            await db.execute(text("SELECT COUNT(*) FROM portal_users WHERE role = 'buyer'"))
         ).scalar_one()
     )
     rows = (

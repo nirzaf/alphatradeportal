@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Report catalog data-quality issues without exposing credentials or URLs."""
+
 from __future__ import annotations
 
 import argparse
@@ -13,7 +14,9 @@ from typing import Any
 import asyncpg
 
 
-SUSPICIOUS_NAME = re.compile(r"(?:^|\s)(?:test|testing|fixture|demo|staging)(?:$|\s)|pure coconut oil", re.I)
+SUSPICIOUS_NAME = re.compile(
+    r"(?:^|\s)(?:test|testing|fixture|demo|staging)(?:$|\s)|pure coconut oil", re.I
+)
 
 
 def database_url() -> str:
@@ -28,7 +31,10 @@ async def rows(conn: asyncpg.Connection, query: str) -> list[dict[str, Any]]:
 
 
 def compact(items: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [{key: value for key, value in item.items() if value is not None} for item in items]
+    return [
+        {key: value for key, value in item.items() if value is not None}
+        for item in items
+    ]
 
 
 async def collect(conn: asyncpg.Connection) -> dict[str, Any]:
@@ -47,7 +53,9 @@ async def collect(conn: asyncpg.Connection) -> dict[str, Any]:
         ),
         "suspiciousNames": [
             item
-            for item in await rows(conn, "SELECT id, sku, name, category, active FROM products ORDER BY id")
+            for item in await rows(
+                conn, "SELECT id, sku, name, category, active FROM products ORDER BY id"
+            )
             if SUSPICIOUS_NAME.search(str(item.get("name", "")))
         ],
         "missingImages": await rows(
@@ -105,8 +113,12 @@ async def collect(conn: asyncpg.Connection) -> dict[str, Any]:
 
 async def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--json", action="store_true", help="Emit machine-readable JSON")
-    parser.add_argument("--strict", action="store_true", help="Return nonzero when any issue is found")
+    parser.add_argument(
+        "--json", action="store_true", help="Emit machine-readable JSON"
+    )
+    parser.add_argument(
+        "--strict", action="store_true", help="Return nonzero when any issue is found"
+    )
     args = parser.parse_args()
     conn = await asyncpg.connect(database_url())
     try:
@@ -121,7 +133,11 @@ async def main() -> int:
         "issueCount": issue_count,
         "checks": checks,
     }
-    print(json.dumps(report, indent=2, default=str) if args.json else json.dumps(report, indent=2, default=str))
+    print(
+        json.dumps(report, indent=2, default=str)
+        if args.json
+        else json.dumps(report, indent=2, default=str)
+    )
     return 1 if args.strict and issue_count else 0
 
 

@@ -1,19 +1,18 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Database, Search } from "lucide-react";
 import { AsyncButton, Pagination, useLanguage } from "@alphatrade/shared";
 import * as api from "@/api/superAdmin";
+import {
+  useSuperAdminDatabaseEntities,
+  useSuperAdminDatabaseRecords,
+} from "@/hooks/useSuperAdminData";
 
 type Props = {
   baseDomain: string;
-  onNavigate: (
-    section: "users" | "orders" | "health" | "enhancement" | "settings",
-  ) => void;
+  onNavigate: (section: "users" | "orders" | "health" | "enhancement" | "settings") => void;
 };
 
-const entityTranslationKeys: Record<
-  string,
-  Parameters<ReturnType<typeof useLanguage>["t"]>[0]
-> = {
+const entityTranslationKeys: Record<string, Parameters<ReturnType<typeof useLanguage>["t"]>[0]> = {
   users: "databaseUsers",
   products: "databaseProducts",
   product_categories: "databaseCategories",
@@ -40,10 +39,7 @@ function displayValue(value: unknown): string {
 
 export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
   const { t } = useLanguage();
-  const [entities, setEntities] = useState<api.DatabaseEntity[]>([]);
   const [selectedKey, setSelectedKey] = useState("");
-  const [records, setRecords] = useState<api.DatabaseRecord[]>([]);
-  const [totalCount, setTotalCount] = useState(0);
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [filterField, setFilterField] = useState("");
@@ -57,26 +53,17 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
     sort: "",
     direction: "desc",
   });
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const entitiesQuery = useSuperAdminDatabaseEntities();
+  const entityData = entitiesQuery.data?.entities;
+  const entities = useMemo(() => entityData ?? [], [entityData]);
   const selected = useMemo(
     () => entities.find((entity) => entity.key === selectedKey),
     [entities, selectedKey],
   );
 
   useEffect(() => {
-    void api
-      .databaseEntities()
-      .then((result) => {
-        setEntities(result.entities);
-        setSelectedKey((current) => current || result.entities[0]?.key || "");
-      })
-      .catch((cause) =>
-        setError(
-          cause instanceof Error ? cause.message : t("databaseLoadFailed"),
-        ),
-      );
-  }, [t]);
+    setSelectedKey((current) => current || entities[0]?.key || "");
+  }, [entities]);
 
   useEffect(() => {
     if (!selected) return;
@@ -95,33 +82,27 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
     setPage(1);
   }, [selectedKey, selected]);
 
-  const load = useCallback(async () => {
-    if (!selected) return;
-    setLoading(true);
-    setError("");
-    try {
-      const result = await api.databaseRecords(selected.key, {
-        page,
-        search: applied.search || undefined,
-        filter_field: applied.filterField || undefined,
-        filter_value: applied.filterField ? applied.filterValue : undefined,
-        sort: applied.sort || selected.defaultSort,
-        direction: applied.direction,
-      });
-      setRecords(result.items);
-      setTotalCount(result.totalCount);
-    } catch (cause) {
-      setError(
-        cause instanceof Error ? cause.message : t("databaseLoadFailed"),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [selected, page, applied, t]);
-  useEffect(() => {
-    void load();
-  }, [load]);
-
+  const recordFilters = useMemo<Record<string, string | number>>(
+    () => ({
+      page,
+      search: applied.search,
+      filter_field: applied.filterField,
+      filter_value: applied.filterField ? applied.filterValue : "",
+      sort: applied.sort || selected?.defaultSort || "",
+      direction: applied.direction,
+    }),
+    [applied, page, selected?.defaultSort],
+  );
+  const recordsQuery = useSuperAdminDatabaseRecords(
+    selected?.key ?? "",
+    recordFilters,
+    Boolean(selected),
+  );
+  const records = recordsQuery.data?.items ?? [];
+  const totalCount = recordsQuery.data?.totalCount ?? 0;
+  const loading = entitiesQuery.isFetching || recordsQuery.isFetching;
+  const queryError = entitiesQuery.error ?? recordsQuery.error;
+  const displayError = queryError instanceof Error ? queryError.message : "";
   const applyFilters = () => {
     setPage(1);
     setApplied({
@@ -274,25 +255,20 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
             {t("applyFilters")}
           </AsyncButton>
         </form>
-        {error && (
+        {displayError && (
           <div
             className="m-0 px-4 py-3 rounded-lg border border-error/20 bg-error-soft text-error-text text-xs"
             role="alert"
           >
-            {error}
+            {displayError}
           </div>
         )}
         <div className="min-h-[180px] p-3 grid gap-2" aria-live="polite">
           {!loading && records.length === 0 && (
-            <p className="m-0 text-ink-muted text-xs py-8 text-center">
-              {t("noDatabaseRecords")}
-            </p>
+            <p className="m-0 text-ink-muted text-xs py-8 text-center">{t("noDatabaseRecords")}</p>
           )}
           {records.map((record) => (
-            <details
-              className="rounded-lg border border-border bg-white"
-              key={record.id}
-            >
+            <details className="rounded-lg border border-border bg-white" key={record.id}>
               <summary className="flex items-center gap-3 min-h-12 px-3.5 py-2.5 cursor-pointer">
                 <b className="text-brand-dark font-display font-extrabold text-[11px]">
                   #{record.id}
@@ -306,10 +282,7 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
               </summary>
               <dl className="m-0 px-3.5 pb-3.5 pt-1 grid grid-cols-1 md:grid-cols-2 gap-2">
                 {Object.entries(record.values).map(([field, value]) => (
-                  <div
-                    key={field}
-                    className="min-w-0 p-2.5 rounded-md bg-surface-subtle"
-                  >
+                  <div key={field} className="min-w-0 p-2.5 rounded-md bg-surface-subtle">
                     <dt className="mb-1.5 text-ink-muted text-[9px] font-black uppercase flex items-center gap-1">
                       {field}
                       {record.redactedFields.includes(field) && (

@@ -3,6 +3,7 @@
 Original product images remain the source of truth. Gemini output is stored as
 an independent candidate and is selected for buyers only after admin approval.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -11,19 +12,19 @@ import binascii
 import hashlib
 import io
 import json
+import time
 import uuid
 import warnings
-from datetime import datetime, timedelta, timezone
-import time
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
-import httpx
 from botocore.exceptions import BotoCoreError, ClientError
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 try:
     import pillow_heif
+
     pillow_heif.register_heif_opener()
 except Exception:
     pass
@@ -31,11 +32,18 @@ from sqlalchemy import and_, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 from starlette.concurrency import run_in_threadpool
+
+from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
 from app.platform.concurrency import run_cpu_bound
+from app.platform.database.database import async_session
+from app.platform.http.client import get_http_client
+from app.platform.notification_hooks import publish_image_enhancement_ready
+from app.platform.observability.observability import context as observability_context
+from app.platform.observability.observability import log_event, new_correlation_id
 from app.platform.queueing import (
+    DISPATCH_CONFIRMED_NOT_SENT_CODES,
     bind_source_content_hash,
     build_image_execution_spec,
-    DISPATCH_CONFIRMED_NOT_SENT_CODES,
     execution_spec_hash,
     new_claim_token,
     record_job_failure,
@@ -44,13 +52,20 @@ from app.platform.queueing import (
     source_content_hash_matches,
     worker_identity,
 )
-
 from app.platform.settings.config import settings
+from app.platform.settings.runtime_values import (
+    get_gemini_api_key,
+    get_image_provider_api_key,
+    image_provider_auth_configured,
+)
+from app.platform.settings.runtime_values import (
+    get_runtime_values as get_values,
+)
 from app.platform.storage.image_processing import (
-    ImageEnhancementError,
     MAX_ANIMATED_FRAMES,
     MAX_DECODED_PIXELS,
     NON_RETRYABLE_ERROR_CODES,
+    ImageEnhancementError,
     clear_image_generation_evidence,
     derived_object_key,
     enqueue_derived_asset_cleanup,
@@ -64,11 +79,10 @@ from app.platform.storage.image_processing import (
     prepare_image_provider_input,
     submit_gemini_batch,
 )
-from app.platform.storage.image_provider_registry import supports_batch_image
 from app.platform.storage.image_provenance import (
-    ImageGenerationEvidence,
     MODEL_VERIFICATION_MISMATCH,
     MODEL_VERIFICATION_PENDING,
+    ImageGenerationEvidence,
     ModelProvenanceError,
     apply_model_provenance,
     execution_spec_matches_provider,
@@ -76,18 +90,8 @@ from app.platform.storage.image_provenance import (
     verification_methods_for_job,
 )
 from app.platform.storage.image_provider_rate_limit import reserve_image_provider_slot
+from app.platform.storage.image_provider_registry import supports_batch_image
 from app.platform.storage.object_storage import get_s3_client
-from app.platform.database.database import async_session
-from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
-from app.platform.notification_hooks import publish_image_enhancement_ready
-from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
-from app.platform.settings.runtime_values import (
-    get_gemini_api_key,
-    get_image_provider_api_key,
-    get_runtime_values as get_values,
-    image_provider_auth_configured,
-)
-from app.platform.http.client import get_http_client
 
 STATUS_QUEUED = "queued"
 STATUS_PROCESSING = "processing"
@@ -159,8 +163,9 @@ async def _claim_product_image_job(
     result = await db.execute(
         select(ProductImageJob)
         .options(
-            joinedload(ProductImageJob.enhancement)
-            .joinedload(ProductImageEnhancement.product_image)
+            joinedload(ProductImageJob.enhancement).joinedload(
+                ProductImageEnhancement.product_image
+            )
         )
         .where(
             ProductImageJob.available_at <= now,
@@ -226,13 +231,18 @@ async def _claim_product_image_job(
         record_job_failure(job, now, terminal=True)
         await db.commit()
         return ProductImageJobClaim(
-            job_id=int(job.id), claim_token="", generation=generation,
-            execution_spec={}, terminal=True
+            job_id=int(job.id),
+            claim_token="",
+            generation=generation,
+            execution_spec={},
+            terminal=True,
         )
 
     spec = job.execution_spec
     if spec is None:
-        requested_model = (job.model or enhancement.model or str(values.get("image_enhancement_model") or "")).strip()
+        requested_model = (
+            job.model or enhancement.model or str(values.get("image_enhancement_model") or "")
+        ).strip()
         if not requested_model:
             job.status = JOB_FAILED
             job.last_error = "IMAGE_MODEL_PROVENANCE_UNAVAILABLE"
@@ -245,7 +255,11 @@ async def _claim_product_image_job(
             record_job_failure(job, now, terminal=True)
             await db.commit()
             return ProductImageJobClaim(
-                job_id=int(job.id), claim_token="", generation=generation, execution_spec={}, terminal=True
+                job_id=int(job.id),
+                claim_token="",
+                generation=generation,
+                execution_spec={},
+                terminal=True,
             )
         spec = _build_execution_spec(image, values, model=requested_model, generation=generation)
         job.execution_spec = spec
@@ -253,14 +267,11 @@ async def _claim_product_image_job(
         job.model = requested_model
         job.provider = provider_id_for_model(requested_model)
         job.model_verification_status = MODEL_VERIFICATION_PENDING
-    if (
-        not execution_spec_matches_provider(
-            spec,
-            persisted_model=job.model,
-            persisted_provider=job.provider,
-        )
-        or job.execution_spec_hash != execution_spec_hash(spec)
-    ):
+    if not execution_spec_matches_provider(
+        spec,
+        persisted_model=job.model,
+        persisted_provider=job.provider,
+    ) or job.execution_spec_hash != execution_spec_hash(spec):
         job.status = JOB_FAILED
         job.last_error = "IMAGE_EXECUTION_SPEC_INVALID"
         job.claim_token = None
@@ -272,10 +283,16 @@ async def _claim_product_image_job(
         record_job_failure(job, now, terminal=True)
         await db.commit()
         return ProductImageJobClaim(
-            job_id=int(job.id), claim_token="", generation=generation, execution_spec={}, terminal=True
+            job_id=int(job.id),
+            claim_token="",
+            generation=generation,
+            execution_spec={},
+            terminal=True,
         )
 
-    if int(spec.get("generation", generation)) != generation or generation != int(enhancement.generation or 1):
+    if int(spec.get("generation", generation)) != generation or generation != int(
+        enhancement.generation or 1
+    ):
         job.status = JOB_SUPERSEDED
         job.claim_token = None
         job.claimed_by = None
@@ -285,7 +302,11 @@ async def _claim_product_image_job(
         record_job_terminal(job, now)
         await db.commit()
         return ProductImageJobClaim(
-            job_id=int(job.id), claim_token="", generation=generation, execution_spec={}, terminal=True
+            job_id=int(job.id),
+            claim_token="",
+            generation=generation,
+            execution_spec={},
+            terminal=True,
         )
 
     claim_token = new_claim_token()
@@ -397,7 +418,9 @@ async def _persist_claimed_product_source(
         db, job_id=claim.job_id, claim_token=claim.claim_token, generation=claim.generation
     )
     if current is None:
-        _log_product_claim_lost(operation="source_checksum", job_id=claim.job_id, generation=claim.generation)
+        _log_product_claim_lost(
+            operation="source_checksum", job_id=claim.job_id, generation=claim.generation
+        )
         return False
     if (
         current.enhancement is None
@@ -490,12 +513,13 @@ async def _finalize_claimed_product_job(
         await db.commit()
         return False, None
 
-    if (
-        not source_sha256
-        or not source_content_hash_matches(current.execution_spec or {}, source_sha256)
+    if not source_sha256 or not source_content_hash_matches(
+        current.execution_spec or {}, source_sha256
     ):
         current.status = JOB_FAILED
-        current.last_error = "IMAGE_SOURCE_CHANGED" if source_sha256 else "IMAGE_SOURCE_CHECKSUM_MISSING"
+        current.last_error = (
+            "IMAGE_SOURCE_CHANGED" if source_sha256 else "IMAGE_SOURCE_CHECKSUM_MISSING"
+        )
         current.claim_token = None
         current.claimed_by = None
         current.claimed_at = None
@@ -581,14 +605,20 @@ async def _reschedule_claimed_product_job(
         db, job_id=claim.job_id, claim_token=claim.claim_token, generation=claim.generation
     )
     if current is None:
-        _log_product_claim_lost(operation="reschedule", job_id=claim.job_id, generation=claim.generation)
+        _log_product_claim_lost(
+            operation="reschedule", job_id=claim.job_id, generation=claim.generation
+        )
         return False
     enhancement = current.enhancement
     if attempts_delta:
         current.attempts = max(0, int(current.attempts or 0) + attempts_delta)
         if enhancement is not None:
             enhancement.attempts = current.attempts
-    current.status = JOB_PROVIDER_PENDING if provider_batch_name or current.provider_batch_name else STATUS_QUEUED
+    current.status = (
+        JOB_PROVIDER_PENDING
+        if provider_batch_name or current.provider_batch_name
+        else STATUS_QUEUED
+    )
     if provider_batch_name is not None:
         current.provider_batch_name = provider_batch_name
         current.provider_batch_submitted_at = provider_batch_submitted_at
@@ -601,7 +631,9 @@ async def _reschedule_claimed_product_job(
     current.heartbeat_at = None
     if enhancement is not None:
         enhancement.leased_until = None
-        enhancement.status = STATUS_PROCESSING if current.status == JOB_PROVIDER_PENDING else STATUS_QUEUED
+        enhancement.status = (
+            STATUS_PROCESSING if current.status == JOB_PROVIDER_PENDING else STATUS_QUEUED
+        )
     await db.commit()
     return True
 
@@ -617,10 +649,16 @@ async def _persist_claimed_product_failure(
         db, job_id=claim.job_id, claim_token=claim.claim_token, generation=claim.generation
     )
     if current is None:
-        _log_product_claim_lost(operation="failure", job_id=claim.job_id, generation=claim.generation)
+        _log_product_claim_lost(
+            operation="failure", job_id=claim.job_id, generation=claim.generation
+        )
         return False
     enhancement = current.enhancement
-    if enhancement is None or enhancement.product_image is None or enhancement.product_image.deleted_at is not None:
+    if (
+        enhancement is None
+        or enhancement.product_image is None
+        or enhancement.product_image.deleted_at is not None
+    ):
         current.status = JOB_SUPERSEDED
         current.claim_token = None
         current.claimed_by = None
@@ -662,9 +700,7 @@ async def _persist_claimed_product_failure(
             enhancement.status = STATUS_FAILED
         else:
             current.status = STATUS_QUEUED
-            current.available_at = _utcnow() + timedelta(
-                seconds=retry_delay_seconds(attempts)
-            )
+            current.available_at = _utcnow() + timedelta(seconds=retry_delay_seconds(attempts))
             enhancement.status = STATUS_QUEUED
     else:
         current.status = JOB_FAILED
@@ -674,6 +710,8 @@ async def _persist_claimed_product_failure(
         record_job_failure(current, _utcnow(), terminal=True)
     await db.commit()
     return True
+
+
 def _prompt_version(prompt: str) -> str:
     return hashlib.sha256(prompt.encode("utf-8")).hexdigest()[:16]
 
@@ -707,7 +745,9 @@ def _idempotency_key(image: ProductImage, values: dict[str, Any], *, generation:
             "inputMaxDimension": int(values["image_enhancement_input_max_dimension"]),
             "outputSize": int(values["image_enhancement_output_size"]),
             "quality": int(values["image_enhancement_quality"]),
-            "batch": bool(values["image_enhancement_batch_enabled"] and supports_batch_image(model)),
+            "batch": bool(
+                values["image_enhancement_batch_enabled"] and supports_batch_image(model)
+            ),
             "generation": int(generation),
         },
         sort_keys=True,
@@ -733,7 +773,9 @@ def _build_execution_spec(
         input_max_dimension=int(values["image_enhancement_input_max_dimension"]),
         output_size=int(values["image_enhancement_output_size"]),
         quality=int(values["image_enhancement_quality"]),
-        batch_enabled=bool(values["image_enhancement_batch_enabled"] and supports_batch_image(model)),
+        batch_enabled=bool(
+            values["image_enhancement_batch_enabled"] and supports_batch_image(model)
+        ),
         generation=generation,
     )
 
@@ -797,7 +839,8 @@ async def enqueue_product_images(
                 None,
             )
             if not force and (
-                enhancement.status in {STATUS_QUEUED, STATUS_PROCESSING, STATUS_PENDING_APPROVAL, STATUS_APPROVED}
+                enhancement.status
+                in {STATUS_QUEUED, STATUS_PROCESSING, STATUS_PENDING_APPROVAL, STATUS_APPROVED}
                 or active_job is not None
             ):
                 continue
@@ -819,26 +862,32 @@ async def enqueue_product_images(
         generation = max(1, int(enhancement.generation or 1))
         spec = _build_execution_spec(image, values, model=model, generation=generation)
         key = _idempotency_key(image, values, generation=generation)
-        existing_job = (await db.execute(select(ProductImageJob).where(ProductImageJob.idempotency_key == key))).scalar_one_or_none()
+        existing_job = (
+            await db.execute(select(ProductImageJob).where(ProductImageJob.idempotency_key == key))
+        ).scalar_one_or_none()
         if existing_job is None:
-            db.add(ProductImageJob(
-                enhancement_id=enhancement.id,
-                idempotency_key=key,
-                model=model,
-                provider=provider_id_for_model(model),
-                model_verification_status=MODEL_VERIFICATION_PENDING,
-                status=STATUS_QUEUED,
-                generation=generation,
-                execution_spec=spec,
-                execution_spec_hash=execution_spec_hash(spec),
-                dispatch_status=DISPATCH_NOT_SENT,
-                replay_of_job_id=(
-                    max((item.id or 0 for item in current_jobs), default=0) or None
-                ),
-                requested_by=requested_by,
-            ))
+            db.add(
+                ProductImageJob(
+                    enhancement_id=enhancement.id,
+                    idempotency_key=key,
+                    model=model,
+                    provider=provider_id_for_model(model),
+                    model_verification_status=MODEL_VERIFICATION_PENDING,
+                    status=STATUS_QUEUED,
+                    generation=generation,
+                    execution_spec=spec,
+                    execution_spec_hash=execution_spec_hash(spec),
+                    dispatch_status=DISPATCH_NOT_SENT,
+                    replay_of_job_id=(
+                        max((item.id or 0 for item in current_jobs), default=0) or None
+                    ),
+                    requested_by=requested_by,
+                )
+            )
             queued += 1
-        elif existing_job.status in {STATUS_FAILED, STATUS_PAUSED, JOB_DONE, JOB_SUPERSEDED} or force:
+        elif (
+            existing_job.status in {STATUS_FAILED, STATUS_PAUSED, JOB_DONE, JOB_SUPERSEDED} or force
+        ):
             # Replay gets a new generation/key and is linked to the prior
             # attempt; the active worker is never reset in place.
             replay_generation = max(
@@ -848,20 +897,22 @@ async def enqueue_product_images(
             enhancement.generation = replay_generation
             spec = _build_execution_spec(image, values, model=model, generation=replay_generation)
             replay_key = _idempotency_key(image, values, generation=replay_generation)
-            db.add(ProductImageJob(
-                enhancement_id=enhancement.id,
-                idempotency_key=replay_key,
-                model=model,
-                provider=provider_id_for_model(model),
-                model_verification_status=MODEL_VERIFICATION_PENDING,
-                status=STATUS_QUEUED,
-                generation=replay_generation,
-                execution_spec=spec,
-                execution_spec_hash=execution_spec_hash(spec),
-                dispatch_status=DISPATCH_NOT_SENT,
-                replay_of_job_id=existing_job.id,
-                requested_by=requested_by,
-            ))
+            db.add(
+                ProductImageJob(
+                    enhancement_id=enhancement.id,
+                    idempotency_key=replay_key,
+                    model=model,
+                    provider=provider_id_for_model(model),
+                    model_verification_status=MODEL_VERIFICATION_PENDING,
+                    status=STATUS_QUEUED,
+                    generation=replay_generation,
+                    execution_spec=spec,
+                    execution_spec_hash=execution_spec_hash(spec),
+                    dispatch_status=DISPATCH_NOT_SENT,
+                    replay_of_job_id=existing_job.id,
+                    requested_by=requested_by,
+                )
+            )
             enhancement.attempts = 0
             queued += 1
     return queued
@@ -869,13 +920,21 @@ async def enqueue_product_images(
 
 async def enhancement_status(db: AsyncSession, product_id: int) -> list[dict[str, Any]]:
     images = (
-        await db.execute(
-            select(ProductImage)
-            .options(selectinload(ProductImage.enhancement).selectinload(ProductImageEnhancement.jobs))
-            .where(ProductImage.product_id == product_id, ProductImage.deleted_at.is_(None))
-            .order_by(ProductImage.position, ProductImage.id)
+        (
+            await db.execute(
+                select(ProductImage)
+                .options(
+                    selectinload(ProductImage.enhancement).selectinload(
+                        ProductImageEnhancement.jobs
+                    )
+                )
+                .where(ProductImage.product_id == product_id, ProductImage.deleted_at.is_(None))
+                .order_by(ProductImage.position, ProductImage.id)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     result: list[dict[str, Any]] = []
     now = _utcnow()
     for image in images:
@@ -886,42 +945,60 @@ async def enhancement_status(db: AsyncSession, product_id: int) -> list[dict[str
             key=lambda job: (int(job.generation or 1), int(job.id or 0)),
             default=None,
         )
-        lease = current_job.locked_until if current_job else enhancement.leased_until if enhancement else None
+        lease = (
+            current_job.locked_until
+            if current_job
+            else enhancement.leased_until
+            if enhancement
+            else None
+        )
         if lease and lease.tzinfo is None:
             lease = lease.replace(tzinfo=timezone.utc)
-        stale = bool(enhancement and enhancement.status == STATUS_PROCESSING and lease and lease < now)
-        result.append({
-            "imageId": image.id,
-            "position": image.position,
-            "originalUrl": image.url,
-            "optimizedUrl": enhancement.optimized_url if enhancement else None,
-            "candidateUrl": enhancement.candidate_url if enhancement else None,
-            "status": enhancement.status if enhancement else "not_started",
-            "model": enhancement.model if enhancement else None,
-            "requestedModel": current_job.model if current_job else enhancement.model if enhancement else None,
-            "executedModel": current_job.executed_model if current_job else None,
-            "providerModel": current_job.provider_model if current_job else None,
-            "provider": current_job.provider if current_job else None,
-            "modelVerificationStatus": current_job.model_verification_status if current_job else "unverified",
-            "modelVerificationMethods": verification_methods_for_job(current_job) if current_job else [],
-            "attempts": enhancement.attempts if enhancement else 0,
-            "lastError": enhancement.last_error if enhancement else None,
-            "processedAt": enhancement.processed_at if enhancement else None,
-            "reviewedAt": enhancement.reviewed_at if enhancement else None,
-            "reviewedBy": enhancement.reviewed_by if enhancement else None,
-            "jobStatus": current_job.status if current_job else None,
-            "generation": (
-                int(enhancement.generation or 1)
-                if enhancement is not None
-                else int(current_job.generation or 1)
-                if current_job is not None
-                else 1
-            ),
-            "jobId": current_job.id if current_job else None,
-            "leasedUntil": lease,
-            "nextAttemptAt": current_job.available_at if current_job else None,
-            "stale": stale,
-        })
+        stale = bool(
+            enhancement and enhancement.status == STATUS_PROCESSING and lease and lease < now
+        )
+        result.append(
+            {
+                "imageId": image.id,
+                "position": image.position,
+                "originalUrl": image.url,
+                "optimizedUrl": enhancement.optimized_url if enhancement else None,
+                "candidateUrl": enhancement.candidate_url if enhancement else None,
+                "status": enhancement.status if enhancement else "not_started",
+                "model": enhancement.model if enhancement else None,
+                "requestedModel": current_job.model
+                if current_job
+                else enhancement.model
+                if enhancement
+                else None,
+                "executedModel": current_job.executed_model if current_job else None,
+                "providerModel": current_job.provider_model if current_job else None,
+                "provider": current_job.provider if current_job else None,
+                "modelVerificationStatus": current_job.model_verification_status
+                if current_job
+                else "unverified",
+                "modelVerificationMethods": verification_methods_for_job(current_job)
+                if current_job
+                else [],
+                "attempts": enhancement.attempts if enhancement else 0,
+                "lastError": enhancement.last_error if enhancement else None,
+                "processedAt": enhancement.processed_at if enhancement else None,
+                "reviewedAt": enhancement.reviewed_at if enhancement else None,
+                "reviewedBy": enhancement.reviewed_by if enhancement else None,
+                "jobStatus": current_job.status if current_job else None,
+                "generation": (
+                    int(enhancement.generation or 1)
+                    if enhancement is not None
+                    else int(current_job.generation or 1)
+                    if current_job is not None
+                    else 1
+                ),
+                "jobId": current_job.id if current_job else None,
+                "leasedUntil": lease,
+                "nextAttemptAt": current_job.available_at if current_job else None,
+                "stale": stale,
+            }
+        )
     return result
 
 
@@ -954,7 +1031,14 @@ def _detect_image_format(data: bytes) -> str:
                     raise ImageEnhancementError("SOURCE_IMAGE_FRAME_LIMIT_EXCEEDED")
                 image.load()
                 return (image.format or "").upper()
-    except (ImageEnhancementError, UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning, OSError, ValueError) as exc:
+    except (
+        ImageEnhancementError,
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        OSError,
+        ValueError,
+    ) as exc:
         raise ImageEnhancementError("SOURCE_IMAGE_INVALID") from exc
 
 
@@ -966,7 +1050,9 @@ def _extract_generated_image(response: Any) -> bytes:
             data = getattr(inline_data, "data", None) if inline_data else None
             if data:
                 try:
-                    generated = base64.b64decode(data, validate=True) if isinstance(data, str) else data
+                    generated = (
+                        base64.b64decode(data, validate=True) if isinstance(data, str) else data
+                    )
                 except (binascii.Error, TypeError, ValueError) as exc:
                     raise ImageEnhancementError("MODEL_RETURNED_INVALID_IMAGE") from exc
                 if not generated or len(generated) > MAX_MODEL_BYTES:
@@ -986,7 +1072,14 @@ def _prepare_web_image(data: bytes, output_size: int, quality: int) -> tuple[byt
                     raise ImageEnhancementError("MODEL_IMAGE_FRAME_LIMIT_EXCEEDED")
                 image.load()
                 rgb_image = image.convert("RGBA")
-    except (ImageEnhancementError, UnidentifiedImageError, Image.DecompressionBombError, Image.DecompressionBombWarning, OSError, ValueError) as exc:
+    except (
+        ImageEnhancementError,
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        OSError,
+        ValueError,
+    ) as exc:
         raise ImageEnhancementError("MODEL_RETURNED_INVALID_IMAGE") from exc
 
     background = Image.new("RGBA", rgb_image.size, (255, 255, 255, 255))
@@ -994,7 +1087,9 @@ def _prepare_web_image(data: bytes, output_size: int, quality: int) -> tuple[byt
         background.alpha_composite(rgb_image)
     else:
         background.paste(rgb_image)
-    square = ImageOps.contain(background.convert("RGB"), (output_size, output_size), Image.Resampling.LANCZOS)
+    square = ImageOps.contain(
+        background.convert("RGB"), (output_size, output_size), Image.Resampling.LANCZOS
+    )
     canvas = Image.new("RGB", (output_size, output_size), "white")
     canvas.paste(square, ((output_size - square.width) // 2, (output_size - square.height) // 2))
     output = io.BytesIO()
@@ -1025,11 +1120,15 @@ async def _upload_optimized(data: bytes, object_key: str | None = None) -> str:
 
 async def delete_derived_asset(url: str) -> None:
     """Best-effort cleanup for a superseded or rejected generated object."""
-    key = derived_object_key(url, allowed_prefixes=("products/optimized/", "media/optimized/", "products/variants/"))
+    key = derived_object_key(
+        url, allowed_prefixes=("products/optimized/", "media/optimized/", "products/variants/")
+    )
     if key is None:
         return
     try:
-        await run_in_threadpool(_get_s3_client().delete_object, Bucket=settings.rustfs_bucket, Key=key)
+        await run_in_threadpool(
+            _get_s3_client().delete_object, Bucket=settings.rustfs_bucket, Key=key
+        )
     except Exception as exc:  # noqa: BLE001 - cleanup must never fail the review or worker
         log_event(
             action="storage.derived_asset.delete_failed",
@@ -1045,7 +1144,9 @@ async def delete_derived_asset(url: str) -> None:
         return
 
 
-async def _generate_image(data: bytes, mime_type: str, model: str, api_key: str, prompt: str) -> bytes:
+async def _generate_image(
+    data: bytes, mime_type: str, model: str, api_key: str, prompt: str
+) -> bytes:
     return await generate_gemini_image(data, mime_type, model, api_key, prompt)
 
 
@@ -1127,14 +1228,15 @@ async def _process_job(
             requested_model = (job.model or enhancement.model or "").strip()
             if not requested_model:
                 raise ImageEnhancementError("IMAGE_MODEL_PROVENANCE_UNAVAILABLE")
-            spec = _build_execution_spec(image, values, model=requested_model, generation=expected_generation)
+            spec = _build_execution_spec(
+                image, values, model=requested_model, generation=expected_generation
+            )
         if not execution_spec_matches_provider(
             spec,
             persisted_model=job.model,
             persisted_provider=job.provider,
         ) or (
-            job.execution_spec is not None
-            and execution_spec_hash(spec) != job.execution_spec_hash
+            job.execution_spec is not None and execution_spec_hash(spec) != job.execution_spec_hash
         ):
             raise ImageEnhancementError("IMAGE_EXECUTION_SPEC_INVALID")
         if expected_token and (
@@ -1210,7 +1312,9 @@ async def _process_job(
                     raise ImageEnhancementError("MODEL_RETURNED_NO_IMAGE")
                 try:
                     evidence = ImageGenerationEvidence(
-                        provider=job_provider or provider_id_for_model(requested_model) or "unknown",
+                        provider=job_provider
+                        or provider_id_for_model(requested_model)
+                        or "unknown",
                         executed_model=job_executed_model or requested_model,
                         provider_model=getattr(poll, "provider_model", None),
                     )
@@ -1226,7 +1330,9 @@ async def _process_job(
             else:
                 original, mime_type = await _download_original(source_url)
                 source_sha256 = hashlib.sha256(original).hexdigest()
-                if persisted_execution_spec and not source_content_hash_matches(spec, source_sha256):
+                if persisted_execution_spec and not source_content_hash_matches(
+                    spec, source_sha256
+                ):
                     raise ImageEnhancementError("IMAGE_SOURCE_CHANGED")
                 if claim:
                     if not await _persist_claimed_product_source(
@@ -1468,7 +1574,11 @@ async def _process_job(
         elif uploaded_url:
             await delete_derived_asset(uploaded_url)
         if claim:
-            safe_error = str(exc)[:240] if isinstance(exc, ImageEnhancementError) else "IMAGE_ENHANCEMENT_FAILED"
+            safe_error = (
+                str(exc)[:240]
+                if isinstance(exc, ImageEnhancementError)
+                else "IMAGE_ENHANCEMENT_FAILED"
+            )
             await _persist_claimed_product_failure(
                 db,
                 claim=claim,
@@ -1494,10 +1604,18 @@ async def _process_job(
         try:
             job = await db.get(ProductImageJob, job_id)
             enhancement_id = job.enhancement_id if job is not None else None
-            enhancement = await db.get(ProductImageEnhancement, enhancement_id) if enhancement_id is not None else None
+            enhancement = (
+                await db.get(ProductImageEnhancement, enhancement_id)
+                if enhancement_id is not None
+                else None
+            )
             attempts = job.attempts if job else 0
             max_attempts = int(values["image_enhancement_max_attempts"])
-            safe_error = str(exc)[:240] if isinstance(exc, ImageEnhancementError) else "IMAGE_ENHANCEMENT_FAILED"
+            safe_error = (
+                str(exc)[:240]
+                if isinstance(exc, ImageEnhancementError)
+                else "IMAGE_ENHANCEMENT_FAILED"
+            )
             if job and enhancement:
                 job.locked_until = None
                 enhancement.leased_until = None
@@ -1515,10 +1633,17 @@ async def _process_job(
                 if safe_error == ModelProvenanceError.code:
                     job.model_verification_status = MODEL_VERIFICATION_MISMATCH
                     job.model_verified_at = None
-                provider_batch_active = bool(job.provider_batch_name) and safe_error in {
-                    "GEMINI_PROVIDER_UNAVAILABLE",
-                    "GEMINI_RATE_LIMITED",
-                } and not _batch_is_expired(job, int(values["image_enhancement_batch_max_age_hours"]))
+                provider_batch_active = (
+                    bool(job.provider_batch_name)
+                    and safe_error
+                    in {
+                        "GEMINI_PROVIDER_UNAVAILABLE",
+                        "GEMINI_RATE_LIMITED",
+                    }
+                    and not _batch_is_expired(
+                        job, int(values["image_enhancement_batch_max_age_hours"])
+                    )
+                )
                 if provider_batch_active:
                     job.status = JOB_PROVIDER_PENDING
                     job.available_at = _utcnow() + timedelta(
@@ -1592,7 +1717,9 @@ async def _process_job(
                 )
 
 
-async def process_one_available_job(db: AsyncSession, *, worker_cycle_id: str | None = None, cycle_attempt: int | None = None) -> bool:
+async def process_one_available_job(
+    db: AsyncSession, *, worker_cycle_id: str | None = None, cycle_attempt: int | None = None
+) -> bool:
     values = await get_values(db)
     if not values["image_enhancement_enabled"] or not values["image_enhancement_worker_enabled"]:
         return False
@@ -1721,7 +1848,8 @@ async def review_product_images(
                 if isinstance(source, dict) and isinstance(source.get("objectKey"), str)
             ]
             valid_old_keys = [
-                key for key in old_keys
+                key
+                for key in old_keys
                 if key.startswith("products/variants/") and ".." not in key.split("/")
             ]
             if valid_old_keys:
@@ -1760,7 +1888,9 @@ async def worker_loop() -> None:
         try:
             with observability_context(correlation_id=cycle_id):
                 async with async_session() as db:
-                    processed = await process_one_available_job(db, worker_cycle_id=cycle_id, cycle_attempt=attempt)
+                    processed = await process_one_available_job(
+                        db, worker_cycle_id=cycle_id, cycle_attempt=attempt
+                    )
                 if processed:
                     log_event(
                         action="product.image.worker_cycle.completed",

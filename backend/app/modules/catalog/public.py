@@ -1,9 +1,10 @@
 """Public façade for the catalog module."""
+
 from app.modules.catalog.image_enhancement import (
     ImageEnhancementError,
     delete_derived_asset,
-    enqueue_product_images,
     enhancement_status,
+    enqueue_product_images,
     review_product_images,
 )
 from app.modules.catalog.models import (

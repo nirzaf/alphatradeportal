@@ -1,4 +1,5 @@
 """Domain-neutral authenticated user context and identity models for platform auth."""
+
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -6,6 +7,7 @@ from datetime import datetime
 @dataclass
 class AuthenticatedUser:
     """Security identity context resolved for the currently authenticated caller."""
+
     id: int
     business_name: str
     contact_name: str

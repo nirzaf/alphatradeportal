@@ -23,28 +23,115 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
   "new-session": { name: "Buyer" },
   "application-received": { name: "Buyer", businessName: "Buyer Stores" },
   "application-approved": { name: "Buyer", businessName: "Buyer Stores" },
-  "application-rejected": { name: "Buyer", businessName: "Buyer Stores", reason: "Registration details need review." },
-  "account-suspended": { name: "Buyer", businessName: "Buyer Stores", reason: "Security review required." },
-  "account-disabled": { name: "Buyer", businessName: "Buyer Stores", reason: "Account closed by operations." },
+  "application-rejected": {
+    name: "Buyer",
+    businessName: "Buyer Stores",
+    reason: "Registration details need review.",
+  },
+  "account-suspended": {
+    name: "Buyer",
+    businessName: "Buyer Stores",
+    reason: "Security review required.",
+  },
+  "account-disabled": {
+    name: "Buyer",
+    businessName: "Buyer Stores",
+    reason: "Account closed by operations.",
+  },
   "account-reactivated": { name: "Buyer", businessName: "Buyer Stores" },
-  "order-confirmation": { name: "Buyer", businessName: "Buyer Stores", orderNumber: "AT-100", status: "submitted" },
-  "order-status-update": { name: "Buyer", businessName: "Buyer Stores", orderNumber: "AT-100", status: "dispatched", reason: "Handed to the carrier." },
-  "admin-order-submitted": { name: "Admin", businessName: "Buyer Stores", orderNumber: "AT-100", totalAmount: "15000.00", itemCount: "3", contactName: "Perera" },
-  "admin-order-cancelled": { name: "Admin", businessName: "Buyer Stores", orderNumber: "AT-100", totalAmount: "15000.00", reason: "Customer requested cancellation" },
+  "order-confirmation": {
+    name: "Buyer",
+    businessName: "Buyer Stores",
+    orderNumber: "AT-100",
+    status: "submitted",
+  },
+  "order-status-update": {
+    name: "Buyer",
+    businessName: "Buyer Stores",
+    orderNumber: "AT-100",
+    status: "dispatched",
+    reason: "Handed to the carrier.",
+  },
+  "admin-order-submitted": {
+    name: "Admin",
+    businessName: "Buyer Stores",
+    orderNumber: "AT-100",
+    totalAmount: "15000.00",
+    itemCount: "3",
+    contactName: "Perera",
+  },
+  "admin-order-cancelled": {
+    name: "Admin",
+    businessName: "Buyer Stores",
+    orderNumber: "AT-100",
+    totalAmount: "15000.00",
+    reason: "Customer requested cancellation",
+  },
   "super-admin-otp": { name: "Super Admin", code: "654321" },
   "admin-otp": { name: "Admin", code: "654321" },
   "mfa-reset": { name: "Admin" },
-  "promo-new-products": { name: "Buyer", buyerName: "Buyer", businessName: "Buyer Stores", bannerUrl: "https://alphatradecentre.com/banner.jpg", linkUrl: "https://alphatradecentre.com", portalUrl: "https://alphatradecentre.com" },
-  "promo-promotional-offers": { name: "Buyer", buyerName: "Buyer", businessName: "Buyer Stores", bannerUrl: "https://alphatradecentre.com/promo.jpg", linkUrl: "https://alphatradecentre.com", portalUrl: "https://alphatradecentre.com" },
-  "feedback-notification": { name: "Buyer", feedbackId: "42", sourcePortal: "buyer", category: "bug", subject: "Search issue", message: "The catalogue search does not show matching products.", submitterName: "Buyer", submitterEmail: "buyer@example.com", submitterRole: "buyer", businessName: "Buyer Stores", pagePath: "/catalog", url: "https://superadmin.alphatradecentre.com/?section=feedback&feedbackId=42" },
-  "image-enhancement-ready": { name: "Admin", label: "Roasted Cashew Nuts", originalImageUrl: "https://cdn.alphatradecentre.com/original.webp", enhancedImageUrl: "https://cdn.alphatradecentre.com/enhanced.webp", approveUrl: "https://admin.alphatradecentre.com/?section=catalog&productId=7&reviewIntent=approve", rejectUrl: "https://admin.alphatradecentre.com/?section=catalog&productId=7&reviewIntent=reject", url: "https://admin.alphatradecentre.com/?section=catalog&productId=7" },
-  "system-alert": { name: "Operations Team", severity: "critical", rootDiskUsage: "82.4%", diskAvailable: "28.5 GiB", ciCacheUsage: "31.2 GiB", checkedAt: "2026-08-23T12:00:00Z", recommendedAction: "Review host storage maintenance.", url: "https://superadmin.alphatradecentre.com/?section=recovery" },
+  "promo-new-products": {
+    name: "Buyer",
+    buyerName: "Buyer",
+    businessName: "Buyer Stores",
+    bannerUrl: "https://alphatradecentre.com/banner.jpg",
+    linkUrl: "https://alphatradecentre.com",
+    portalUrl: "https://alphatradecentre.com",
+  },
+  "promo-promotional-offers": {
+    name: "Buyer",
+    buyerName: "Buyer",
+    businessName: "Buyer Stores",
+    bannerUrl: "https://alphatradecentre.com/promo.jpg",
+    linkUrl: "https://alphatradecentre.com",
+    portalUrl: "https://alphatradecentre.com",
+  },
+  "feedback-notification": {
+    name: "Buyer",
+    feedbackId: "42",
+    sourcePortal: "buyer",
+    category: "bug",
+    subject: "Search issue",
+    message: "The catalogue search does not show matching products.",
+    submitterName: "Buyer",
+    submitterEmail: "buyer@example.com",
+    submitterRole: "buyer",
+    businessName: "Buyer Stores",
+    pagePath: "/catalog",
+    url: "https://superadmin.alphatradecentre.com/?section=feedback&feedbackId=42",
+  },
+  "image-enhancement-ready": {
+    name: "Admin",
+    label: "Roasted Cashew Nuts",
+    originalImageUrl: "https://cdn.alphatradecentre.com/original.webp",
+    enhancedImageUrl: "https://cdn.alphatradecentre.com/enhanced.webp",
+    approveUrl:
+      "https://admin.alphatradecentre.com/?section=catalog&productId=7&reviewIntent=approve",
+    rejectUrl:
+      "https://admin.alphatradecentre.com/?section=catalog&productId=7&reviewIntent=reject",
+    url: "https://admin.alphatradecentre.com/?section=catalog&productId=7",
+  },
+  "system-alert": {
+    name: "Operations Team",
+    severity: "critical",
+    rootDiskUsage: "82.4%",
+    diskAvailable: "28.5 GiB",
+    ciCacheUsage: "31.2 GiB",
+    checkedAt: "2026-08-23T12:00:00Z",
+    recommendedAction: "Review host storage maintenance.",
+    url: "https://superadmin.alphatradecentre.com/?section=recovery",
+  },
 };
 
 test("all mail templates use the complete official branded shell", () => {
   assert.equal(MAIL_TEMPLATE_NAMES.length, 23);
   for (const template of MAIL_TEMPLATE_NAMES) {
-    const rendered = renderTemplate(template, "recipient@example.com", sampleData[template], brandContext);
+    const rendered = renderTemplate(
+      template,
+      "recipient@example.com",
+      sampleData[template],
+      brandContext,
+    );
 
     assert.match(rendered.html, /<!doctype html>/i, template);
     assert.match(rendered.html, new RegExp(`cid:${MAIL_LOGO_CID}`), template);
@@ -66,33 +153,47 @@ test("all mail templates use the complete official branded shell", () => {
 
 test("null-like mail data is normalized without leaking literal values", () => {
   for (const template of MAIL_TEMPLATE_NAMES) {
-    const rendered = renderTemplate(template, "recipient@example.com", {
-      name: null,
-      buyerName: null,
-      businessName: null,
-      orderNumber: null,
-      status: null,
-      reason: null,
-      totalAmount: null,
-      itemCount: null,
-      contactName: null,
-      deliveryAddress: null,
-      code: null,
-      url: null,
-      bannerUrl: null,
-      linkUrl: null,
-      portalUrl: null,
-    }, brandContext);
+    const rendered = renderTemplate(
+      template,
+      "recipient@example.com",
+      {
+        name: null,
+        buyerName: null,
+        businessName: null,
+        orderNumber: null,
+        status: null,
+        reason: null,
+        totalAmount: null,
+        itemCount: null,
+        contactName: null,
+        deliveryAddress: null,
+        code: null,
+        url: null,
+        bannerUrl: null,
+        linkUrl: null,
+        portalUrl: null,
+      },
+      brandContext,
+    );
 
     for (const output of [rendered.subject, rendered.html, rendered.text]) {
-      assert.doesNotMatch(output, /\b(?:null|undefined)\b/i, `${template} leaked a null-like value`);
+      assert.doesNotMatch(
+        output,
+        /\b(?:null|undefined)\b/i,
+        `${template} leaked a null-like value`,
+      );
     }
   }
 });
 
 test("OTP templates present the code, expiry, and security warning", () => {
   for (const template of ["buyer-verification-otp", "admin-otp", "super-admin-otp"] as const) {
-    const rendered = renderTemplate(template, "recipient@example.com", { name: "User", code: "123456" }, brandContext);
+    const rendered = renderTemplate(
+      template,
+      "recipient@example.com",
+      { name: "User", code: "123456" },
+      brandContext,
+    );
     assert.match(rendered.html, />123456</);
     assert.match(rendered.html, /Verification code/);
     assert.match(rendered.text, /Verification code: 123456/);
@@ -100,35 +201,60 @@ test("OTP templates present the code, expiry, and security warning", () => {
     assert.match(rendered.text, /never share/i);
   }
 
-  const buyerOtp = renderTemplate("buyer-verification-otp", "buyer@example.com", { code: "123456" }, brandContext);
+  const buyerOtp = renderTemplate(
+    "buyer-verification-otp",
+    "buyer@example.com",
+    { code: "123456" },
+    brandContext,
+  );
   assert.match(buyerOtp.text, /separate email verification link/i);
 });
 
 test("secure actions use specific labels and include a plain URL fallback", () => {
   const verificationUrl = "https://alphatradecentre.com/verify?token=a%20b";
-  const verification = renderTemplate("verify-email", "buyer@example.com", { name: "Buyer", url: verificationUrl }, brandContext);
+  const verification = renderTemplate(
+    "verify-email",
+    "buyer@example.com",
+    { name: "Buyer", url: verificationUrl },
+    brandContext,
+  );
   assert.match(verification.html, /Verify email address/);
   assert.match(verification.html, /copy and paste this link/i);
   assert.ok(verification.text.includes(`Verify email address: ${verificationUrl}`));
 
-  const approved = renderTemplate("application-approved", "buyer@example.com", { name: "Buyer" }, brandContext);
+  const approved = renderTemplate(
+    "application-approved",
+    "buyer@example.com",
+    { name: "Buyer" },
+    brandContext,
+  );
   assert.match(approved.html, /Open buyer portal/);
   assert.match(approved.text, /Open buyer portal: https:\/\/alphatradecentre\.com\/?/);
 
-  const order = renderTemplate("order-confirmation", "buyer@example.com", { name: "Buyer", orderNumber: "AT-100" }, brandContext);
+  const order = renderTemplate(
+    "order-confirmation",
+    "buyer@example.com",
+    { name: "Buyer", orderNumber: "AT-100" },
+    brandContext,
+  );
   assert.match(order.html, /View order history/);
   assert.match(order.text, /view=buyer/);
   assert.match(order.text, /section=orders/);
 });
 
 test("order and account details appear in HTML, text, and dynamic subjects", () => {
-  const order = renderTemplate("order-status-update", "buyer@example.com", {
-    name: "Buyer",
-    businessName: "Buyer Stores",
-    orderNumber: "AT-100",
-    status: "out_for_delivery",
-    reason: "Carrier collected the order.",
-  }, brandContext);
+  const order = renderTemplate(
+    "order-status-update",
+    "buyer@example.com",
+    {
+      name: "Buyer",
+      businessName: "Buyer Stores",
+      orderNumber: "AT-100",
+      status: "out_for_delivery",
+      reason: "Carrier collected the order.",
+    },
+    brandContext,
+  );
 
   assert.equal(order.subject, "Order #AT-100: Out For Delivery | ALPHA TRADE CENTRE");
   assert.match(order.html, /Business account/);
@@ -138,20 +264,30 @@ test("order and account details appear in HTML, text, and dynamic subjects", () 
   assert.match(order.text, /Order reference: #AT-100/);
   assert.match(order.text, /Current status: Out For Delivery/);
 
-  const rejected = renderTemplate("application-rejected", "buyer@example.com", {
-    name: "Buyer",
-    reason: "Documents could not be verified.",
-  }, brandContext);
+  const rejected = renderTemplate(
+    "application-rejected",
+    "buyer@example.com",
+    {
+      name: "Buyer",
+      reason: "Documents could not be verified.",
+    },
+    brandContext,
+  );
   assert.match(rejected.html, /Reason \/ update/);
   assert.match(rejected.text, /Reason \/ update: Documents could not be verified\./);
 });
 
 test("dynamic HTML is escaped and unsafe action URLs are omitted", () => {
-  const rendered = renderTemplate("reset-password", "buyer@example.com", {
-    name: "<script>alert('name')</script>",
-    url: "javascript:alert(1)",
-    reason: "<img src=x onerror=alert(1)>",
-  }, brandContext);
+  const rendered = renderTemplate(
+    "reset-password",
+    "buyer@example.com",
+    {
+      name: "<script>alert('name')</script>",
+      url: "javascript:alert(1)",
+      reason: "<img src=x onerror=alert(1)>",
+    },
+    brandContext,
+  );
 
   assert.doesNotMatch(rendered.html, /<script>/i);
   assert.match(rendered.html, /&lt;script&gt;/);
@@ -160,69 +296,107 @@ test("dynamic HTML is escaped and unsafe action URLs are omitted", () => {
 });
 
 test("contextual fallbacks preserve useful order and account updates", () => {
-  const order = renderTemplate("order-status-update", "buyer@example.com", {
-    name: "Buyer",
-    orderNumber: "AT-100",
-    status: null,
-    reason: "",
-  }, brandContext);
+  const order = renderTemplate(
+    "order-status-update",
+    "buyer@example.com",
+    {
+      name: "Buyer",
+      orderNumber: "AT-100",
+      status: null,
+      reason: "",
+    },
+    brandContext,
+  );
   assert.match(order.subject, /Status update available/);
   assert.match(order.text, /Current status: Status Update Available/);
   assert.match(order.text, /Reason \/ update: No additional update was provided\./);
 
-  const rejected = renderTemplate("application-rejected", "buyer@example.com", {
-    name: "Buyer",
-    businessName: null,
-    reason: null,
-  }, brandContext);
+  const rejected = renderTemplate(
+    "application-rejected",
+    "buyer@example.com",
+    {
+      name: "Buyer",
+      businessName: null,
+      reason: null,
+    },
+    brandContext,
+  );
   assert.match(rejected.text, /Business account: Your business account/);
-  assert.match(rejected.text, /Reason \/ update: Please contact Alpha Trade Centre for more information\./);
+  assert.match(
+    rejected.text,
+    /Reason \/ update: Please contact Alpha Trade Centre for more information\./,
+  );
 
-  const cancelled = renderTemplate("admin-order-cancelled", "admin@example.com", {
-    name: "Admin",
-    orderNumber: "AT-100",
-    reason: null,
-  }, brandContext);
+  const cancelled = renderTemplate(
+    "admin-order-cancelled",
+    "admin@example.com",
+    {
+      name: "Admin",
+      orderNumber: "AT-100",
+      reason: null,
+    },
+    brandContext,
+  );
   assert.match(cancelled.text, /Buyer account/);
   assert.match(cancelled.text, /Cancellation reason: Cancelled by buyer/);
 });
 
 test("missing promotional and security values fail safely", () => {
-  const promo = renderTemplate("promo-new-products", "buyer@example.com", {
-    buyerName: null,
-    businessName: null,
-    bannerUrl: null,
-    linkUrl: null,
-  }, brandContext);
+  const promo = renderTemplate(
+    "promo-new-products",
+    "buyer@example.com",
+    {
+      buyerName: null,
+      businessName: null,
+      bannerUrl: null,
+      linkUrl: null,
+    },
+    brandContext,
+  );
   assert.match(promo.text, /Hello there,/);
   assert.match(promo.text, /https:\/\/alphatradecentre\.com/);
   assert.doesNotMatch(promo.html, /banner\.jpg/);
 
-  const otp = renderTemplate("admin-otp", "admin@example.com", { name: "Admin", code: null }, brandContext);
+  const otp = renderTemplate(
+    "admin-otp",
+    "admin@example.com",
+    { name: "Admin", code: null },
+    brandContext,
+  );
   assert.match(otp.text, /verification code is unavailable/i);
   assert.doesNotMatch(otp.html, />0{6}</);
 
-  const reset = renderTemplate("reset-password", "admin@example.com", { name: "Admin", url: null }, brandContext);
+  const reset = renderTemplate(
+    "reset-password",
+    "admin@example.com",
+    { name: "Admin", url: null },
+    brandContext,
+  );
   assert.match(reset.text, /secure link is unavailable/i);
   assert.doesNotMatch(reset.html, /Reset password<\/a>/);
 });
 
 test("feedback notifications use a safe dynamic subject and escaped details", () => {
-  const rendered = renderTemplate("feedback-notification", "ops@example.com", {
-    sourcePortal: "buyer",
-    category: "bug",
-    feedbackId: "42",
-    subject: "<Search issue>",
-    message: "The search result needs attention.",
-    submitterName: "Buyer",
-    status: "in_review",
-    submitterUserId: "7",
-    screenshotStatus: "captured",
-    diagnosticsStatus: "captured",
-    diagnosticEventCount: "3",
-    clientReleaseSha: "release-abc",
-    url: "https://superadmin.alphatradecentre.com/?section=feedback&feedbackId=42",
-  }, brandContext);
+  const rendered = renderTemplate(
+    "feedback-notification",
+    "ops@example.com",
+    {
+      sourcePortal: "buyer",
+      category: "bug",
+      feedbackId: "42",
+      subject: "<Search issue>",
+      message: "The search result needs attention.",
+      submitterName: "Buyer",
+      status: "in_review",
+      submitterUserId: "7",
+      screenshotStatus: "captured",
+      diagnosticsStatus: "captured",
+      diagnosticEventCount: "3",
+      clientReleaseSha: "release-abc",
+      url: "https://superadmin.alphatradecentre.com/?section=feedback&feedbackId=42",
+    },
+    brandContext,
+  );
 
   assert.equal(rendered.subject, "[AlphaTradeCentre Feedback] Buyer Portal · Bug · <Search issue>");
   assert.match(rendered.html, /&lt;Search issue&gt;/);
@@ -232,12 +406,20 @@ test("feedback notifications use a safe dynamic subject and escaped details", ()
   assert.match(rendered.text, /Submitter portal user ID: 7/);
   assert.match(rendered.text, /Screenshot: captured/);
   assert.match(rendered.text, /Diagnostic events: 3/);
-  assert.match(rendered.text, /https:\/\/superadmin\.alphatradecentre\.com\/?\?section=feedback&feedbackId=42/);
+  assert.match(
+    rendered.text,
+    /https:\/\/superadmin\.alphatradecentre\.com\/?\?section=feedback&feedbackId=42/,
+  );
   assert.doesNotMatch(rendered.text, /feedback-private|object-key|base64/);
 });
 
 test("system alerts include bounded storage context and a safe dynamic subject", () => {
-  const rendered = renderTemplate("system-alert", "ops@example.com", sampleData["system-alert"], brandContext);
+  const rendered = renderTemplate(
+    "system-alert",
+    "ops@example.com",
+    sampleData["system-alert"],
+    brandContext,
+  );
   assert.equal(rendered.subject, "[AlphaTradeCentre System] Storage Critical");
   assert.match(rendered.text, /Root disk usage: 82\.4%/);
   assert.match(rendered.text, /CI cache usage: 31\.2 GiB/);

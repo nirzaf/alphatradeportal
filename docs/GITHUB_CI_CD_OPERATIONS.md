@@ -1,7 +1,7 @@
 # GitHub CI and production CD operations
 
 > **Status:** Current GitHub self-hosted release-operations guide
-> **Last code audit:** 2026-08-28
+> **Last code audit:** 2026-08-29
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Canonical release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -35,12 +35,12 @@ Pull-request CI never deploys. The runner trust boundary is documented separatel
 
 ## Gate ownership
 
-| Layer | What it proves | What it does not prove |
-| --- | --- | --- |
-| Fast GitHub CI | Pull-request unit tests/typechecks, docs/API contract, builds, and Compose configuration | Docker-backed coverage, PostgreSQL integration, browser E2E, restore drill, live providers |
-| `Release Gate` / local `npm run test:ci` | Push-to-main documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E in independent blocking jobs | Production state and restore drill |
-| Local `npm run test:operational` | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available | Production backup, Neon, SharePoint credentials, provider recovery |
-| Production CD | Exact-source validation, staged build, activation, migration/startup, and bounded health gates | Automatic database backup/downgrade, worker progress, complete business smoke test |
+| Layer                                    | What it proves                                                                                                                              | What it does not prove                                                                     |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Fast GitHub CI                           | Pull-request unit tests/typechecks, docs/API contract, builds, and Compose configuration                                                    | Docker-backed coverage, PostgreSQL integration, browser E2E, restore drill, live providers |
+| `Release Gate` / local `npm run test:ci` | Push-to-main documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E in independent blocking jobs | Production state and restore drill                                                         |
+| Local `npm run test:operational`         | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available                          | Production backup, Neon, SharePoint credentials, provider recovery                         |
+| Production CD                            | Exact-source validation, staged build, activation, migration/startup, and bounded health gates                                              | Automatic database backup/downgrade, worker progress, complete business smoke test         |
 
 The release gate is mandatory before pushing a production candidate:
 
@@ -67,6 +67,7 @@ candidate SHA.
 
 The fast workflow runs:
 
+- `npm run check:phase` for the repository-owned agent quality gate;
 - backend non-integration tests;
 - shared, Buyer, Admin, Super Admin, and auth-service checks;
 - `npm run check:docs` and `npm run check:api-contract`;
@@ -79,6 +80,12 @@ are separate blocking jobs and all must succeed before the workflow can trigger
 CD. Quarantine E2E runs from `quarantine.yml` on a schedule or manual dispatch
 and is warn-only. The operational restore drill is also manual and cannot
 authorize deployment.
+
+The Release Gate quality job runs the same `npm run check:phase` command before
+its documentation, contract, and build checks. This keeps toolchain failures
+visible on pull requests and on the exact SHA that can trigger production CD;
+the gate does not rely on a developer's global ESLint, Ruff, Pyright, or
+formatter installation.
 
 ## Release Gate parallelism
 
@@ -188,7 +195,7 @@ release model above. AWS ingestion and recovery closure are documented in
 
 - A workflow rerun must retain the same reviewed event SHA.
 - Manual CD recovery requires `gh workflow run cd.yml --ref main -f
-  release_sha=<exact-sha>` after `gh workflow run release-gate.yml --ref main`
+release_sha=<exact-sha>` after `gh workflow run release-gate.yml --ref main`
   completes successfully for that SHA. It cannot deploy a SHA without a
   successful matching Release Gate record.
 - If source changes are required, create a new commit, rerun the local release

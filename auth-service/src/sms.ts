@@ -2,7 +2,12 @@ import { config } from "./config.js";
 import { maskPhoneNumber } from "./phone.js";
 import { APIError } from "better-auth";
 
-export type SmsPurpose = "phone-verification" | "password-reset" | "order-approval" | "order-notification" | "transactional";
+export type SmsPurpose =
+  | "phone-verification"
+  | "password-reset"
+  | "order-approval"
+  | "order-notification"
+  | "transactional";
 
 export class SmsUnavailableError extends APIError {
   constructor() {
@@ -27,8 +32,14 @@ type TextLkResponse = {
 type SmsLogLevel = "info" | "warn";
 type SmsLogger = Pick<Console, "info" | "warn">;
 
-function emitSmsLog(level: SmsLogLevel, action: string, details: Record<string, unknown> = {}, logger: SmsLogger = console): void {
-  const statusCode = typeof details.status_code === "number" ? details.status_code : level === "info" ? 200 : 503;
+function emitSmsLog(
+  level: SmsLogLevel,
+  action: string,
+  details: Record<string, unknown> = {},
+  logger: SmsLogger = console,
+): void {
+  const statusCode =
+    typeof details.status_code === "number" ? details.status_code : level === "info" ? 200 : 503;
   const payload = {
     timestamp: new Date().toISOString(),
     level: level.toUpperCase(),
@@ -79,7 +90,11 @@ class ConsoleSmsGateway implements SmsGateway {
     });
   }
 
-  async sendMessage(phoneNumber: string, message: string, purpose: string = "order-notification"): Promise<void> {
+  async sendMessage(
+    phoneNumber: string,
+    message: string,
+    purpose: string = "order-notification",
+  ): Promise<void> {
     emitSmsLog("info", "sms.delivery.accepted", {
       provider: "console",
       purpose,
@@ -111,9 +126,15 @@ export class TextLkSmsGateway implements SmsGateway {
   ) {
     if (!apiToken || !senderId) throw new Error("Text.lk SMS credentials are not configured");
     if (!/^[A-Za-z0-9_-]{3,11}$/.test(senderId)) {
-      throw new Error("TEXTLK_SENDER_ID must be an approved sender ID of 3 to 11 letters, numbers, hyphens, or underscores without spaces");
+      throw new Error(
+        "TEXTLK_SENDER_ID must be an approved sender ID of 3 to 11 letters, numbers, hyphens, or underscores without spaces",
+      );
     }
-    if (!Number.isFinite(requestTimeoutMs) || requestTimeoutMs < 1_000 || requestTimeoutMs > 30_000) {
+    if (
+      !Number.isFinite(requestTimeoutMs) ||
+      requestTimeoutMs < 1_000 ||
+      requestTimeoutMs > 30_000
+    ) {
       throw new Error("SMS_REQUEST_TIMEOUT_MS must be between 1000 and 30000");
     }
   }
@@ -122,7 +143,11 @@ export class TextLkSmsGateway implements SmsGateway {
     return this.sendMessage(phoneNumber, otpMessage(code, purpose), purpose);
   }
 
-  async sendMessage(phoneNumber: string, message: string, purpose: string = "order-notification"): Promise<void> {
+  async sendMessage(
+    phoneNumber: string,
+    message: string,
+    purpose: string = "order-notification",
+  ): Promise<void> {
     const recipient = phoneNumber.replace(/^\+/, "");
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), this.requestTimeoutMs);
@@ -143,7 +168,7 @@ export class TextLkSmsGateway implements SmsGateway {
         }),
         signal: controller.signal,
       });
-      const payload = await response.json().catch(() => null) as TextLkResponse | null;
+      const payload = (await response.json().catch(() => null)) as TextLkResponse | null;
       const accepted = payload?.status === true || payload?.status === "success";
       const diagnostic = {
         action: accepted ? "sms.delivery.accepted" : "sms.delivery.rejected",
@@ -163,17 +188,26 @@ export class TextLkSmsGateway implements SmsGateway {
       emitSmsLog("info", "sms.delivery.accepted", diagnostic, this.logger);
     } catch (error) {
       if (error instanceof SmsUnavailableError) throw error;
-      emitSmsLog("warn", "sms.delivery.transport_failure", {
-        action: "sms.delivery.transport_failure",
-        provider: "textlk",
-        purpose,
-        recipient: maskPhoneNumber(phoneNumber),
-        failure: error instanceof DOMException && error.name === "AbortError" ? "timeout" : "transport",
-        error_type: error instanceof DOMException && error.name === "AbortError" ? "TimeoutError" : "TransportError",
-        status_code: 503,
-        status: 503,
-        message: "SMS delivery transport failure",
-      }, this.logger);
+      emitSmsLog(
+        "warn",
+        "sms.delivery.transport_failure",
+        {
+          action: "sms.delivery.transport_failure",
+          provider: "textlk",
+          purpose,
+          recipient: maskPhoneNumber(phoneNumber),
+          failure:
+            error instanceof DOMException && error.name === "AbortError" ? "timeout" : "transport",
+          error_type:
+            error instanceof DOMException && error.name === "AbortError"
+              ? "TimeoutError"
+              : "TransportError",
+          status_code: 503,
+          status: 503,
+          message: "SMS delivery transport failure",
+        },
+        this.logger,
+      );
       throw new SmsUnavailableError();
     } finally {
       clearTimeout(timeout);

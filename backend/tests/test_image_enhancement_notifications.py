@@ -1,5 +1,4 @@
 import pytest
-
 from app.modules.notifications import image_enhancement_ready
 
 
@@ -25,15 +24,29 @@ class _Session:
 @pytest.mark.asyncio
 async def test_completion_fanout_skips_missing_requester(monkeypatch):
     calls = []
-    monkeypatch.setattr(image_enhancement_ready, "create_notification", lambda *_args, **_kwargs: calls.append("notification"))
+    monkeypatch.setattr(
+        image_enhancement_ready,
+        "create_notification",
+        lambda *_args, **_kwargs: calls.append("notification"),
+    )
 
     await image_enhancement_ready.notify_image_enhancement_ready(
-        _Session(None), requested_by=None, entity_type="media_asset", entity_id=4,
-        original_url="https://cdn.test/original.jpg", enhanced_url="https://cdn.test/enhanced.webp", label="Asset",
+        _Session(None),
+        requested_by=None,
+        entity_type="media_asset",
+        entity_id=4,
+        original_url="https://cdn.test/original.jpg",
+        enhanced_url="https://cdn.test/enhanced.webp",
+        label="Asset",
     )
     await image_enhancement_ready.notify_image_enhancement_ready(
-        _Session(None), requested_by=9, entity_type="media_asset", entity_id=4,
-        original_url="https://cdn.test/original.jpg", enhanced_url="https://cdn.test/enhanced.webp", label="Asset",
+        _Session(None),
+        requested_by=9,
+        entity_type="media_asset",
+        entity_id=4,
+        original_url="https://cdn.test/original.jpg",
+        enhanced_url="https://cdn.test/enhanced.webp",
+        label="Asset",
     )
     assert calls == []
 
@@ -69,9 +82,15 @@ async def test_completion_fanout_queues_notification_and_review_email(
     }
 
     await image_enhancement_ready.notify_image_enhancement_ready(
-        _Session(requester), requested_by=9, entity_type=entity_type, entity_id=entity_id,
-        product_id=product_id, image_id=image_id,
-        original_url="https://cdn.test/original.jpg", enhanced_url="https://cdn.test/enhanced.webp", label="Test image",
+        _Session(requester),
+        requested_by=9,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        product_id=product_id,
+        image_id=image_id,
+        original_url="https://cdn.test/original.jpg",
+        enhanced_url="https://cdn.test/enhanced.webp",
+        label="Test image",
     )
 
     assert notifications[0]["user_id"] == 9

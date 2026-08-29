@@ -12,7 +12,7 @@ describe("PromoBanner component", () => {
     const { container } = render(
       <LanguageProvider>
         <PromoBanner imageUrl="" />
-      </LanguageProvider>
+      </LanguageProvider>,
     );
     expect(container.firstChild).toBeNull();
   });
@@ -27,7 +27,7 @@ describe("PromoBanner component", () => {
           linkUrl="https://alphatrade.lk/offers"
           ctaText="Explore Deals"
         />
-      </LanguageProvider>
+      </LanguageProvider>,
     );
 
     const bannerRegion = screen.getByRole("region", { name: "Grand Seasonal Sale" });
@@ -46,7 +46,7 @@ describe("PromoBanner component", () => {
     render(
       <LanguageProvider>
         <PromoBanner imageUrl="https://cdn.alphatrade.lk/banners/simple-banner.jpg" />
-      </LanguageProvider>
+      </LanguageProvider>,
     );
 
     const bannerImage = screen.getByRole("img");

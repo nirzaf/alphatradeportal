@@ -1,15 +1,15 @@
 from datetime import datetime, timezone
 
+import pytest
 from app.platform.queueing import (
     bind_source_content_hash,
     build_image_execution_spec,
-    retry_delay_seconds,
     record_job_failure,
     record_job_terminal,
+    retry_delay_seconds,
     source_content_hash_matches,
     valid_execution_spec,
 )
-import pytest
 
 
 def _spec(source_hash: str | None = None) -> dict:

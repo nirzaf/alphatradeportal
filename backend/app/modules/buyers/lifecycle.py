@@ -13,10 +13,10 @@ from app.modules.notifications.public import (
     queue_email,
     queue_sms,
 )
-from app.platform.auth.admin_client import AuthAuditLog, invoke as auth_invoke
+from app.platform.auth.admin_client import AuthAuditLog
+from app.platform.auth.admin_client import invoke as auth_invoke
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
-
 
 BUYER_STATUSES = {
     "email_unverified",
@@ -222,9 +222,7 @@ async def transition_buyer_account(
         ip_address=ip_address,
     )
 
-    message = _message_metadata(
-        previous_status, to_status
-    )
+    message = _message_metadata(previous_status, to_status)
     variables = {
         "businessName": buyer.business_name or "Buyer",
         "reason": normalized_reason or "",
@@ -242,13 +240,17 @@ async def transition_buyer_account(
         entity_id=str(buyer.id),
     )
     administrators = (
-        await db.execute(
-            select(User).where(
-                User.role.in_(["admin", "super_admin"]),
-                User.status == "active",
+        (
+            await db.execute(
+                select(User).where(
+                    User.role.in_(["admin", "super_admin"]),
+                    User.status == "active",
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     for recipient in administrators:
         await create_notification(
             db,
@@ -263,7 +265,9 @@ async def transition_buyer_account(
             entity_id=str(buyer.id),
         )
 
-    language = buyer.language_preference if buyer.language_preference in {"en", "si", "ta"} else "en"
+    language = (
+        buyer.language_preference if buyer.language_preference in {"en", "si", "ta"} else "en"
+    )
     await queue_email(
         db,
         message.email_template,

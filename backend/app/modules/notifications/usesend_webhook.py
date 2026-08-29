@@ -14,7 +14,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.notifications.models import MailTransactionEvent
 from app.modules.notifications.webhook_schemas import UseSendWebhookEnvelope
 
-
 EMAIL_EVENT_TYPES = frozenset(
     {
         "email.queued",
@@ -41,29 +40,45 @@ def verify_usesend_signature(
     *, raw_body: bytes, signature: str | None, timestamp: str | None, secret: str, now_ms: int
 ) -> None:
     if not secret:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="WEBHOOK_NOT_CONFIGURED")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="WEBHOOK_NOT_CONFIGURED"
+        )
     if not signature or not timestamp:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="WEBHOOK_SIGNATURE_REQUIRED")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="WEBHOOK_SIGNATURE_REQUIRED"
+        )
     try:
         timestamp_ms = int(timestamp)
     except ValueError as error:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="WEBHOOK_TIMESTAMP_INVALID") from error
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="WEBHOOK_TIMESTAMP_INVALID"
+        ) from error
     if abs(now_ms - timestamp_ms) > WEBHOOK_TOLERANCE_MS:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="WEBHOOK_TIMESTAMP_EXPIRED")
-    digest = hmac.new(secret.encode("utf-8"), timestamp.encode("ascii") + b"." + raw_body, hashlib.sha256).hexdigest()
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="WEBHOOK_TIMESTAMP_EXPIRED"
+        )
+    digest = hmac.new(
+        secret.encode("utf-8"), timestamp.encode("ascii") + b"." + raw_body, hashlib.sha256
+    ).hexdigest()
     expected = f"v1={digest}"
     if not hmac.compare_digest(expected, signature):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="WEBHOOK_SIGNATURE_INVALID")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="WEBHOOK_SIGNATURE_INVALID"
+        )
 
 
 def parse_usesend_event(raw_body: bytes) -> UseSendWebhookEnvelope:
     if len(raw_body) > MAX_WEBHOOK_BODY_BYTES:
-        raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="WEBHOOK_PAYLOAD_TOO_LARGE")
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="WEBHOOK_PAYLOAD_TOO_LARGE"
+        )
     try:
         payload = json.loads(raw_body)
         return UseSendWebhookEnvelope.model_validate(payload)
     except (json.JSONDecodeError, ValueError) as error:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="WEBHOOK_PAYLOAD_INVALID") from error
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail="WEBHOOK_PAYLOAD_INVALID"
+        ) from error
 
 
 def _safe_text(value: Any, maximum: int) -> str | None:
@@ -112,7 +127,9 @@ def _safe_details(event_type: str, data: dict[str, Any]) -> dict[str, str] | Non
         source, allowed = data["open"], ("platform",)
     if source is None:
         return None
-    result = {key: value for key in allowed if (value := _safe_text(source.get(key), 500)) is not None}
+    result = {
+        key: value for key in allowed if (value := _safe_text(source.get(key), 500)) is not None
+    }
     return result or None
 
 
@@ -120,7 +137,9 @@ async def store_usesend_email_event(db: AsyncSession, envelope: UseSendWebhookEn
     data = envelope.data
     provider_email_id = _safe_text(data.get("id"), 160)
     if envelope.type not in EMAIL_EVENT_TYPES or not provider_email_id:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="WEBHOOK_EVENT_UNSUPPORTED")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="WEBHOOK_EVENT_UNSUPPORTED"
+        )
     recipients = data.get("to") if isinstance(data.get("to"), list) else []
     safe_recipients = [value for item in recipients if (value := _safe_text(item, 320))]
     metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}
@@ -131,7 +150,8 @@ async def store_usesend_email_event(db: AsyncSession, envelope: UseSendWebhookEn
             provider_email_id=provider_email_id,
             provider="usesend",
             event_type=envelope.type,
-            status=_safe_text(data.get("status"), 40) or envelope.type.removeprefix("email.").upper(),
+            status=_safe_text(data.get("status"), 40)
+            or envelope.type.removeprefix("email.").upper(),
             sender=_safe_text(data.get("from"), 320),
             recipient=safe_recipients[0] if safe_recipients else None,
             recipient_count=len(safe_recipients),

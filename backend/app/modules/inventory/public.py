@@ -1,4 +1,5 @@
 """Public façade for the inventory module."""
+
 from app.modules.inventory.models import StockAdjustment
 from app.modules.inventory.services import (
     InventoryError,

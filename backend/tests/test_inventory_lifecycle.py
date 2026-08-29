@@ -2,8 +2,6 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
-
 from app.modules.catalog.models import Product
 from app.modules.catalog.service import catalog_product_row
 from app.modules.inventory.services import (
@@ -12,9 +10,10 @@ from app.modules.inventory.services import (
     lock_and_validate_products_for_order,
     reserve_stock_for_items,
 )
-from app.modules.orders.state_machine import is_valid_transition
 from app.modules.orders.models import OrderItem
+from app.modules.orders.state_machine import is_valid_transition
 from app.platform.settings.config import settings
+from fastapi import HTTPException
 
 from .conftest import FakeResult, FakeSession
 
@@ -48,11 +47,15 @@ def item(*, quantity=10, fulfilled=0):
 
 def test_submission_reserves_without_deducting_stock_and_flag_is_explicit():
     stocked = product(reserved=0)
-    reserve_stock_for_items({1: stocked}, [{"product_id": 1, "quantity": 10}], enable_inventory=True)
+    reserve_stock_for_items(
+        {1: stocked}, [{"product_id": 1, "quantity": 10}], enable_inventory=True
+    )
     assert (stocked.stock, stocked.reserved_stock) == (100, 10)
 
     disabled = product(reserved=0)
-    reserve_stock_for_items({1: disabled}, [{"product_id": 1, "quantity": 10}], enable_inventory=False)
+    reserve_stock_for_items(
+        {1: disabled}, [{"product_id": 1, "quantity": 10}], enable_inventory=False
+    )
     assert (disabled.stock, disabled.reserved_stock) == (100, 0)
 
 
@@ -61,7 +64,9 @@ def test_submission_reserves_without_deducting_stock_and_flag_is_explicit():
     ("fulfilled", "expected_stock", "expected_fulfilled"),
     [(0, 90, 10), (8, 92, 8)],
 )
-async def test_dispatch_deducts_shipped_and_clears_full_reservation(fulfilled, expected_stock, expected_fulfilled):
+async def test_dispatch_deducts_shipped_and_clears_full_reservation(
+    fulfilled, expected_stock, expected_fulfilled
+):
     stocked = product()
     order_item = item(fulfilled=fulfilled)
     await apply_transition_stock_effects(
@@ -114,9 +119,7 @@ def test_super_admin_override_cannot_fall_through_to_normal_transitions():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("runtime_enabled", [False, True])
-async def test_effective_runtime_flag_wins_over_opposite_static_value(
-    monkeypatch, runtime_enabled
-):
+async def test_effective_runtime_flag_wins_over_opposite_static_value(monkeypatch, runtime_enabled):
     monkeypatch.setattr(settings, "enable_inventory", not runtime_enabled)
     runtime_values = {"enable_inventory": runtime_enabled}
 

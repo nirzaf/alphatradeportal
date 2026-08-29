@@ -34,7 +34,11 @@ vi.mock("@alphatrade/shared", async () => {
   return {
     BrandLogo: () => React.createElement("span", null, "logo"),
     LanguageSwitcher: () => React.createElement("span", null, "language"),
-    PasswordField: ({ label, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: React.ReactNode }) => React.createElement("label", null, label, React.createElement("input", props)),
+    PasswordField: ({
+      label,
+      ...props
+    }: React.InputHTMLAttributes<HTMLInputElement> & { label: React.ReactNode }) =>
+      React.createElement("label", null, label, React.createElement("input", props)),
     useLanguage: () => ({
       t: (key: string, values?: Record<string, string | number>) => {
         const template = key === "otpSentTo" ? "otpSentTo:{destination}" : key;
@@ -67,7 +71,9 @@ function submitRegistration() {
   fireEvent.click(screen.getByRole("button", { name: "createBuyerAccount" }));
   fireEvent.change(screen.getByLabelText("contactName"), { target: { value: "Buyer One" } });
   fireEvent.change(screen.getByLabelText("mobileNumber"), { target: { value: "0771234567" } });
-  fireEvent.change(screen.getByLabelText("optionalEmail"), { target: { value: "buyer@example.com" } });
+  fireEvent.change(screen.getByLabelText("optionalEmail"), {
+    target: { value: "buyer@example.com" },
+  });
   fireEvent.change(screen.getByLabelText("password"), { target: { value: "StrongPassword12!" } });
   fireEvent.click(screen.getByRole("button", { name: "sendVerificationCode" }));
 }
@@ -116,10 +122,12 @@ describe("buyer phone verification", () => {
   });
 
   it("reports mandatory SMS delivery failure without opening OTP entry", async () => {
-    authMocks.registerBuyer.mockRejectedValue(Object.assign(new Error("OTP_DELIVERY_UNAVAILABLE"), {
-      status: 503,
-      code: "OTP_DELIVERY_UNAVAILABLE",
-    }));
+    authMocks.registerBuyer.mockRejectedValue(
+      Object.assign(new Error("OTP_DELIVERY_UNAVAILABLE"), {
+        status: 503,
+        code: "OTP_DELIVERY_UNAVAILABLE",
+      }),
+    );
     render(<LoginScreen />);
 
     submitRegistration();

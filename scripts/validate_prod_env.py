@@ -9,7 +9,6 @@ before deployment steps run.
 
 from __future__ import annotations
 
-import os
 import re
 import sys
 from pathlib import Path
@@ -29,7 +28,9 @@ def parse_env_file(path: Path) -> dict[str, str]:
                 key, val = stripped.split("=", 1)
                 key = key.strip()
                 val = val.strip()
-                if (val.startswith('"') and val.endswith('"')) or (val.startswith("'") and val.endswith("'")):
+                if (val.startswith('"') and val.endswith('"')) or (
+                    val.startswith("'") and val.endswith("'")
+                ):
                     val = val[1:-1]
                 env_vars[key] = val
     return env_vars
@@ -45,12 +46,8 @@ def validate_production_env(env_path: Path) -> list[str]:
 
     # 1. Check for editor swap files (.env.swp, .env.swo, ..env.swp)
     parent_dir = env_path.parent
-    swap_files = [
-        f for f in parent_dir.glob("*.sw*")
-        if ".env" in f.name
-    ] + [
-        f for f in parent_dir.glob(".*.sw*")
-        if ".env" in f.name
+    swap_files = [f for f in parent_dir.glob("*.sw*") if ".env" in f.name] + [
+        f for f in parent_dir.glob(".*.sw*") if ".env" in f.name
     ]
     if swap_files:
         errors.append(
@@ -67,7 +64,9 @@ def validate_production_env(env_path: Path) -> list[str]:
     is_production = environment in ("production", "prod")
 
     if not is_production:
-        print(f"[WARN] ENVIRONMENT is set to '{environment}', not 'production'. Skipping strict production checks.")
+        print(
+            f"[WARN] ENVIRONMENT is set to '{environment}', not 'production'. Skipping strict production checks."
+        )
         return errors
 
     # 2. Required Core Secrets & Non-Placeholder Values
@@ -86,15 +85,24 @@ def validate_production_env(env_path: Path) -> list[str]:
     for key in required_variables:
         val = env.get(key, "").strip()
         if is_placeholder(val):
-            errors.append(f"Required variable '{key}' is missing or contains an unconfigured placeholder: '{val}'")
+            errors.append(
+                f"Required variable '{key}' is missing or contains an unconfigured placeholder: '{val}'"
+            )
 
     feedback_recipient = env.get("FEEDBACK_NOTIFICATION_EMAIL", "").strip()
-    if feedback_recipient and not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", feedback_recipient):
+    if feedback_recipient and not re.match(
+        r"^[^@\s]+@[^@\s]+\.[^@\s]+$", feedback_recipient
+    ):
         errors.append("FEEDBACK_NOTIFICATION_EMAIL must be a valid email address.")
     feedback_bucket = env.get("FEEDBACK_STORAGE_BUCKET", "feedback-private").strip()
     rustfs_bucket = env.get("RUSTFS_BUCKET", "products").strip()
-    if feedback_bucket and (not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", feedback_bucket) or feedback_bucket == rustfs_bucket):
-        errors.append("FEEDBACK_STORAGE_BUCKET must be a valid bucket distinct from RUSTFS_BUCKET.")
+    if feedback_bucket and (
+        not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", feedback_bucket)
+        or feedback_bucket == rustfs_bucket
+    ):
+        errors.append(
+            "FEEDBACK_STORAGE_BUCKET must be a valid bucket distinct from RUSTFS_BUCKET."
+        )
     for key, minimum, maximum in (
         ("FEEDBACK_SCREENSHOT_UPLOAD_MAX_BYTES", 1, 8 * 1024 * 1024),
         ("FEEDBACK_SCREENSHOT_STORED_MAX_BYTES", 1, 4 * 1024 * 1024),
@@ -105,35 +113,58 @@ def validate_production_env(env_path: Path) -> list[str]:
             try:
                 value = int(env[key].strip())
             except ValueError:
-                errors.append(f"{key} must be an integer between {minimum} and {maximum}.")
+                errors.append(
+                    f"{key} must be an integer between {minimum} and {maximum}."
+                )
             else:
                 if not minimum <= value <= maximum:
-                    errors.append(f"{key} must be an integer between {minimum} and {maximum}.")
+                    errors.append(
+                        f"{key} must be an integer between {minimum} and {maximum}."
+                    )
 
     invoice_signing_secret = env.get("INVOICE_SIGNING_SECRET", "").strip()
     if invoice_signing_secret and len(invoice_signing_secret) < 32:
-        errors.append("INVOICE_SIGNING_SECRET must be at least 32 characters and dedicated to invoice signing.")
+        errors.append(
+            "INVOICE_SIGNING_SECRET must be at least 32 characters and dedicated to invoice signing."
+        )
 
     if env.get("BETTER_AUTH_SECRET", "").strip() == "local-only-change-me":
-        errors.append("BETTER_AUTH_SECRET must be a unique production secret, not 'local-only-change-me'.")
+        errors.append(
+            "BETTER_AUTH_SECRET must be a unique production secret, not 'local-only-change-me'."
+        )
 
     if env.get("INTERNAL_MAIL_TOKEN", "").strip() == "local-mail-token":
-        errors.append("INTERNAL_MAIL_TOKEN must be a unique production secret, not 'local-mail-token'.")
+        errors.append(
+            "INTERNAL_MAIL_TOKEN must be a unique production secret, not 'local-mail-token'."
+        )
 
     if env.get("INTERNAL_AUTH_ADMIN_TOKEN", "").strip() == "local-auth-admin-token":
-        errors.append("INTERNAL_AUTH_ADMIN_TOKEN must be a unique production secret, not 'local-auth-admin-token'.")
+        errors.append(
+            "INTERNAL_AUTH_ADMIN_TOKEN must be a unique production secret, not 'local-auth-admin-token'."
+        )
 
     # 3. Base Domain & Security Invariants
     base_domain = env.get("BASE_DOMAIN", "").strip()
     if base_domain and not re.match(r"^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$", base_domain):
-        errors.append(f"BASE_DOMAIN '{base_domain}' does not appear to be a valid domain name.")
+        errors.append(
+            f"BASE_DOMAIN '{base_domain}' does not appear to be a valid domain name."
+        )
 
     if env.get("OTP_TRACE_ENABLED", "").lower() in ("true", "1", "yes"):
         errors.append("OTP_TRACE_ENABLED is forbidden in production environments.")
 
     # 4. Local monitoring plus optional off-host CloudWatch validation.
     health_monitor_public = env.get("HEALTH_MONITOR_PUBLIC", "false").lower().strip()
-    if health_monitor_public not in {"true", "false", "1", "0", "yes", "no", "on", "off"}:
+    if health_monitor_public not in {
+        "true",
+        "false",
+        "1",
+        "0",
+        "yes",
+        "no",
+        "on",
+        "off",
+    }:
         errors.append("HEALTH_MONITOR_PUBLIC must be a boolean value.")
 
     for key, minimum, maximum in (
@@ -145,7 +176,11 @@ def validate_production_env(env_path: Path) -> list[str]:
         if not raw_value:
             continue
         try:
-            numeric_value = float(raw_value) if key != "HEALTH_MONITOR_MAX_ATTEMPTS" else int(raw_value)
+            numeric_value = (
+                float(raw_value)
+                if key != "HEALTH_MONITOR_MAX_ATTEMPTS"
+                else int(raw_value)
+            )
         except ValueError:
             errors.append(f"{key} must be numeric.")
             continue
@@ -159,10 +194,14 @@ def validate_production_env(env_path: Path) -> list[str]:
     elif aws_cloudwatch_enabled in {"true", "1", "yes", "on"}:
         aws_region = env.get("AWS_DEFAULT_REGION", "").strip()
         if not re.match(r"^[a-z]{2}-[a-z]+-[0-9]+$", aws_region):
-            errors.append("AWS_DEFAULT_REGION must be a valid AWS region when CloudWatch forwarding is enabled.")
+            errors.append(
+                "AWS_DEFAULT_REGION must be a valid AWS region when CloudWatch forwarding is enabled."
+            )
         log_group = env.get("AWS_CLOUDWATCH_LOG_GROUP", "").strip()
         if not log_group.startswith("/"):
-            errors.append("AWS_CLOUDWATCH_LOG_GROUP must be an absolute CloudWatch log-group name.")
+            errors.append(
+                "AWS_CLOUDWATCH_LOG_GROUP must be an absolute CloudWatch log-group name."
+            )
         for key in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"):
             if is_placeholder(env.get(key, "")):
                 errors.append(f"{key} is required when AWS_CLOUDWATCH_ENABLED=true.")
@@ -174,7 +213,9 @@ def validate_production_env(env_path: Path) -> list[str]:
     elif sms_provider == "textlk":
         textlk_token = env.get("TEXTLK_API_TOKEN", "").strip()
         if is_placeholder(textlk_token):
-            errors.append("TEXTLK_API_TOKEN is required and must not be a placeholder when SMS_PROVIDER=textlk.")
+            errors.append(
+                "TEXTLK_API_TOKEN is required and must not be a placeholder when SMS_PROVIDER=textlk."
+            )
 
         textlk_sender_id = env.get("TEXTLK_SENDER_ID", "").strip()
         if is_placeholder(textlk_sender_id) or textlk_sender_id == "YourSender":
@@ -187,11 +228,17 @@ def validate_production_env(env_path: Path) -> list[str]:
 
         textlk_base_url = env.get("TEXTLK_API_BASE_URL", "").strip()
         if textlk_base_url and not textlk_base_url.startswith("https://"):
-            errors.append(f"TEXTLK_API_BASE_URL '{textlk_base_url}' must use HTTPS in production.")
+            errors.append(
+                f"TEXTLK_API_BASE_URL '{textlk_base_url}' must use HTTPS in production."
+            )
     elif sms_provider == "disabled":
-        print("[WARN] SMS_PROVIDER is set to 'disabled'. Buyer mobile OTP verification will be inactive.")
+        print(
+            "[WARN] SMS_PROVIDER is set to 'disabled'. Buyer mobile OTP verification will be inactive."
+        )
     else:
-        errors.append(f"Unsupported SMS_PROVIDER '{sms_provider}'. Must be 'textlk' or 'disabled' in production.")
+        errors.append(
+            f"Unsupported SMS_PROVIDER '{sms_provider}'. Must be 'textlk' or 'disabled' in production."
+        )
 
     # 6. Mail Provider Validation
     mail_provider = env.get("MAIL_PROVIDER", "smtp").lower().strip()
@@ -205,26 +252,40 @@ def validate_production_env(env_path: Path) -> list[str]:
             errors.append("USESEND_API_KEY is required when MAIL_PROVIDER=usesend.")
         usesend_base_url = env.get("USESEND_API_BASE_URL", "").strip()
         if not usesend_base_url or is_placeholder(usesend_base_url):
-            errors.append("USESEND_API_BASE_URL is required when MAIL_PROVIDER=usesend.")
+            errors.append(
+                "USESEND_API_BASE_URL is required when MAIL_PROVIDER=usesend."
+            )
         elif not usesend_base_url.startswith("https://"):
-            errors.append("USESEND_API_BASE_URL must use HTTPS when MAIL_PROVIDER=usesend.")
+            errors.append(
+                "USESEND_API_BASE_URL must use HTTPS when MAIL_PROVIDER=usesend."
+            )
         usesend_from = env.get("USESEND_FROM", "mail@alphatradecentre.com").strip()
         if not re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", usesend_from):
-            errors.append("USESEND_FROM must be a valid mailbox or alias when MAIL_PROVIDER=usesend.")
+            errors.append(
+                "USESEND_FROM must be a valid mailbox or alias when MAIL_PROVIDER=usesend."
+            )
         usesend_webhook_secret = env.get("USESEND_WEBHOOK_SECRET", "").strip()
         if len(usesend_webhook_secret) < 32 or is_placeholder(usesend_webhook_secret):
-            errors.append("USESEND_WEBHOOK_SECRET must be a dedicated secret of at least 32 characters when MAIL_PROVIDER=usesend.")
+            errors.append(
+                "USESEND_WEBHOOK_SECRET must be a dedicated secret of at least 32 characters when MAIL_PROVIDER=usesend."
+            )
     elif mail_provider == "smtp":
         smtp_password = env.get("SMTP_PASSWORD", "").strip()
         if is_placeholder(smtp_password):
             errors.append("SMTP_PASSWORD is required when MAIL_PROVIDER=smtp.")
     else:
-        errors.append(f"Unsupported MAIL_PROVIDER '{mail_provider}'. Must be 'usesend', 'resend', or 'smtp' in production.")
+        errors.append(
+            f"Unsupported MAIL_PROVIDER '{mail_provider}'. Must be 'usesend', 'resend', or 'smtp' in production."
+        )
 
     fallback_provider = env.get("MAIL_FALLBACK_PROVIDER", "smtp").lower().strip()
     if fallback_provider not in ("disabled", "smtp", "resend"):
-        errors.append("MAIL_FALLBACK_PROVIDER must be 'disabled', 'smtp', or 'resend' in production.")
-    elif fallback_provider == "resend" and is_placeholder(env.get("RESEND_API_KEY", "").strip()):
+        errors.append(
+            "MAIL_FALLBACK_PROVIDER must be 'disabled', 'smtp', or 'resend' in production."
+        )
+    elif fallback_provider == "resend" and is_placeholder(
+        env.get("RESEND_API_KEY", "").strip()
+    ):
         errors.append("RESEND_API_KEY is required when MAIL_FALLBACK_PROVIDER=resend.")
 
     return errors
@@ -235,7 +296,10 @@ def main() -> None:
     if not target_path.is_file():
         target_path = Path(".env")
         if not target_path.is_file():
-            print(f"Error: Target environment file '{target_path}' does not exist.", file=sys.stderr)
+            print(
+                f"Error: Target environment file '{target_path}' does not exist.",
+                file=sys.stderr,
+            )
             sys.exit(1)
 
     print(f"Running production environment pre-flight validation on: {target_path}")
@@ -248,7 +312,10 @@ def main() -> None:
         for i, err in enumerate(errors, 1):
             print(f"[{i}] {err}", file=sys.stderr)
         print("=" * 70, file=sys.stderr)
-        print("Please correct the above issues in .env before proceeding with deployment.\n", file=sys.stderr)
+        print(
+            "Please correct the above issues in .env before proceeding with deployment.\n",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     print("Production environment validation PASSED.")

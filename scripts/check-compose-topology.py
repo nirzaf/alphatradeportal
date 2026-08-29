@@ -14,7 +14,14 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def compose_config(*files: str) -> dict:
     result = subprocess.run(
-        ["docker", "compose", *sum((["-f", file] for file in files), []), "config", "--format", "json"],
+        [
+            "docker",
+            "compose",
+            *sum((["-f", file] for file in files), []),
+            "config",
+            "--format",
+            "json",
+        ],
         cwd=ROOT,
         check=False,
         capture_output=True,
@@ -35,7 +42,9 @@ def service(config: dict, name: str) -> dict:
 def assert_no_host_ports(config: dict, name: str) -> None:
     ports = service(config, name).get("ports") or []
     if ports:
-        raise AssertionError(f"production service {name} publishes host ports: {ports!r}")
+        raise AssertionError(
+            f"production service {name} publishes host ports: {ports!r}"
+        )
 
 
 def assert_healthcheck_disabled(config: dict, name: str) -> None:
@@ -90,7 +99,9 @@ def main() -> int:
     }
     actual_nginx_ports = normalized_ports(nginx_ports)
     if not expected_nginx_ports.issubset(actual_nginx_ports):
-        raise AssertionError(f"production Nginx ports are not loopback-only: {actual_nginx_ports!r}")
+        raise AssertionError(
+            f"production Nginx ports are not loopback-only: {actual_nginx_ports!r}"
+        )
 
     worker_environment = service(production, "worker").get("environment", {})
     required_worker_settings = {
@@ -106,15 +117,22 @@ def main() -> int:
     }
     missing = required_worker_settings - worker_environment.keys()
     if missing:
-        raise AssertionError(f"production worker is missing mail cleanup settings: {sorted(missing)}")
+        raise AssertionError(
+            f"production worker is missing mail cleanup settings: {sorted(missing)}"
+        )
     if worker_environment.get("WORKER_GROUP") != "notification":
         raise AssertionError("production worker must run the notification worker group")
-    if str(worker_environment.get("DATABASE_POOL_SIZE")) != "2" or str(
-        worker_environment.get("DATABASE_MAX_OVERFLOW")
-    ) != "1":
-        raise AssertionError("production notification worker pool must be capped at 2 + 1")
+    if (
+        str(worker_environment.get("DATABASE_POOL_SIZE")) != "2"
+        or str(worker_environment.get("DATABASE_MAX_OVERFLOW")) != "1"
+    ):
+        raise AssertionError(
+            "production notification worker pool must be capped at 2 + 1"
+        )
 
-    media_worker_environment = service(production, "worker-media").get("environment", {})
+    media_worker_environment = service(production, "worker-media").get(
+        "environment", {}
+    )
     missing = required_worker_settings - media_worker_environment.keys()
     if missing:
         raise AssertionError(
@@ -123,9 +141,13 @@ def main() -> int:
     if media_worker_environment.get("WORKER_GROUP") != "media":
         raise AssertionError("production worker-media must run the media worker group")
     if str(media_worker_environment.get("DATABASE_POOL_SIZE")) != "2":
-        raise AssertionError("production worker-media database pool must be capped at 2")
+        raise AssertionError(
+            "production worker-media database pool must be capped at 2"
+        )
 
-    maintenance_worker_environment = service(production, "worker-maintenance").get("environment", {})
+    maintenance_worker_environment = service(production, "worker-maintenance").get(
+        "environment", {}
+    )
     missing = required_worker_settings - maintenance_worker_environment.keys()
     if missing:
         raise AssertionError(
@@ -133,11 +155,16 @@ def main() -> int:
             f"{sorted(missing)}"
         )
     if maintenance_worker_environment.get("WORKER_GROUP") != "maintenance":
-        raise AssertionError("production worker-maintenance must run the maintenance worker group")
-    if str(maintenance_worker_environment.get("DATABASE_POOL_SIZE")) != "2" or str(
-        maintenance_worker_environment.get("DATABASE_MAX_OVERFLOW")
-    ) != "1":
-        raise AssertionError("production maintenance worker pool must be capped at 2 + 1")
+        raise AssertionError(
+            "production worker-maintenance must run the maintenance worker group"
+        )
+    if (
+        str(maintenance_worker_environment.get("DATABASE_POOL_SIZE")) != "2"
+        or str(maintenance_worker_environment.get("DATABASE_MAX_OVERFLOW")) != "1"
+    ):
+        raise AssertionError(
+            "production maintenance worker pool must be capped at 2 + 1"
+        )
 
     for worker_name in ("worker", "worker-media", "worker-maintenance"):
         assert_healthcheck_disabled(production, worker_name)
@@ -145,9 +172,14 @@ def main() -> int:
     app_environment = service(production, "app").get("environment", {})
     auth_environment = service(production, "auth-service").get("environment", {})
     configured_ceiling = (
-        4 * (int(app_environment["DATABASE_POOL_SIZE"]) + int(app_environment["DATABASE_MAX_OVERFLOW"]))
+        4
+        * (
+            int(app_environment["DATABASE_POOL_SIZE"])
+            + int(app_environment["DATABASE_MAX_OVERFLOW"])
+        )
         + sum(
-            int(environment["DATABASE_POOL_SIZE"]) + int(environment["DATABASE_MAX_OVERFLOW"])
+            int(environment["DATABASE_POOL_SIZE"])
+            + int(environment["DATABASE_MAX_OVERFLOW"])
             for environment in (
                 worker_environment,
                 media_worker_environment,
@@ -162,7 +194,9 @@ def main() -> int:
         )
 
     local_app_ports = service(local, "app").get("ports") or []
-    if "0.0.0.0:8000:8000" not in normalized_ports(local_app_ports) and "8000:8000" not in normalized_ports(local_app_ports):
+    if "0.0.0.0:8000:8000" not in normalized_ports(
+        local_app_ports
+    ) and "8000:8000" not in normalized_ports(local_app_ports):
         raise AssertionError("local development app must keep its published 8000 port")
 
     print(

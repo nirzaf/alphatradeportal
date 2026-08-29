@@ -71,15 +71,22 @@ export function getMyOrders() {
   }));
 }
 
-export function getOrderDetail(orderNumber: string) {
-  return request<OrderDetailWire>(`/orders/${orderNumber}`).then(toOrderDetail);
+export function getOrderDetail(orderNumber: string, signal?: AbortSignal) {
+  const path = `/orders/${orderNumber}`;
+  const response = signal
+    ? request<OrderDetailWire>(path, { signal })
+    : request<OrderDetailWire>(path);
+  return response.then(toOrderDetail);
 }
 
 export function cancelMyOrder(orderNumber: string, reason?: string) {
-  return request<{ ok: boolean; order_number: string; status: string; reason: string }>(`/orders/${orderNumber}/cancel`, {
-    method: "POST",
-    body: JSON.stringify({ reason: reason || "Cancelled by buyer" }),
-  });
+  return request<{ ok: boolean; order_number: string; status: string; reason: string }>(
+    `/orders/${orderNumber}/cancel`,
+    {
+      method: "POST",
+      body: JSON.stringify({ reason: reason || "Cancelled by buyer" }),
+    },
+  );
 }
 
 export function getInvoicePdf(orderNumber: string) {

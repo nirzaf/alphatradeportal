@@ -43,16 +43,16 @@ facade so the dependency graph is an exact, enforced, cycle-free DAG.
 
 ## 3. Final module map and ownership
 
-| Module | Owns | Routers |
-| --- | --- | --- |
-| `administration` | `SuperAdmin`, `SystemSetting` (runtime settings), `audit_events`, `auth_audit_logs`, `retention_snapshots` read access, enhancement prompt defaults, database inspector, Loki-backed logs | `router.py` (super admin), `system_logs_router.py`, `business_content_router.py` |
-| `buyers` | `User` (`portal_users`), buyer onboarding/approval/users flows, buyer list/status schemas | `admin_router.py`, `onboarding_router.py`, `users_router.py` |
-| `catalog` | `Product`, `ProductCategory`, `ProductImage`, `ProductImageEnhancement`, `ProductImageJob`, `StagedProductUpload`, catalog V2, staged uploads, Gemini image enhancement | `products_router.py`, `router.py` (catalog), `uploads_router.py` |
-| `inventory` | `StockAdjustment`, reservation/deduction/release under `enable_inventory` flag | (services only; no router) |
-| `media` | `MediaAsset`, `MediaAssetJob`, invoice-cache asset persistence, media asset enhancement | `router.py` |
-| `notifications` | `Notification`, `EmailOutbox`, `SmsOutbox`, provider-accepted `CommunicationDeliveryEvent` ledger, transactional outbox flush | `router.py` |
-| `orders` | `Order`, `OrderItem`, `OrderStatusHistory`, `IdempotencyKey`, state machine, decision overrides | `router.py`, `admin_router.py` |
-| `reporting` | Buyer retention/portal analytics and the read-only Super Admin cockpit summary (no business writes) | `portal_router.py`, `admin_buyers_router.py`, `cockpit_router.py`, `cockpit_service.py` |
+| Module           | Owns                                                                                                                                                                                      | Routers                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `administration` | `SuperAdmin`, `SystemSetting` (runtime settings), `audit_events`, `auth_audit_logs`, `retention_snapshots` read access, enhancement prompt defaults, database inspector, Loki-backed logs | `router.py` (super admin), `system_logs_router.py`, `business_content_router.py`        |
+| `buyers`         | `User` (`portal_users`), buyer onboarding/approval/users flows, buyer list/status schemas                                                                                                 | `admin_router.py`, `onboarding_router.py`, `users_router.py`                            |
+| `catalog`        | `Product`, `ProductCategory`, `ProductImage`, `ProductImageEnhancement`, `ProductImageJob`, `StagedProductUpload`, catalog V2, staged uploads, Gemini image enhancement                   | `products_router.py`, `router.py` (catalog), `uploads_router.py`                        |
+| `inventory`      | `StockAdjustment`, reservation/deduction/release under `enable_inventory` flag                                                                                                            | (services only; no router)                                                              |
+| `media`          | `MediaAsset`, `MediaAssetJob`, invoice-cache asset persistence, media asset enhancement                                                                                                   | `router.py`                                                                             |
+| `notifications`  | `Notification`, `EmailOutbox`, `SmsOutbox`, provider-accepted `CommunicationDeliveryEvent` ledger, transactional outbox flush                                                             | `router.py`                                                                             |
+| `orders`         | `Order`, `OrderItem`, `OrderStatusHistory`, `IdempotencyKey`, state machine, decision overrides                                                                                           | `router.py`, `admin_router.py`                                                          |
+| `reporting`      | Buyer retention/portal analytics and the read-only Super Admin cockpit summary (no business writes)                                                                                       | `portal_router.py`, `admin_buyers_router.py`, `cockpit_router.py`, `cockpit_service.py` |
 
 ## 4. Final dependency DAG (enforced, exact)
 
@@ -118,14 +118,14 @@ Cross-module ORM reads remain legal through the public facade (consistent with
 the refactor's task-allowed exceptions and the read-model/analytics needs).
 Justification per symbol:
 
-| Export | Facade | Consumers | Justification |
-| --- | --- | --- | --- |
-| `Product`, `ProductCategory`, `ProductImage` | `catalog/public.py` | `reporting/portal_router.py` | Read-model needs catalog dimensions for analytics |
-| `Product`, `ProductImage`, `ProductImageEnhancement` | `catalog/public.py` | `media/router.py` | Media enhancement must correlate media assets with catalog images |
-| `Product` | `catalog/public.py` | `inventory/services.py` | Stock adjustments join products during order lifecycle |
-| `Product`, `ProductImageEnhancement`, `ProductImageJob` | `catalog/public.py` | `administration/router.py` | Super Admin enhancement management panel |
-| `Order`, `OrderItem`, `OrderStatusHistory` | `orders/public.py` | `administration/database_inspector.py` | Super Admin allowlisted read-only DB inspection |
-| `IdempotencyKey`, `Order`, `OrderItem`, `OrderStatusHistory`, `PriceWarning`, `OrderOverrideError`, `override_decision` | `orders/public.py` | `administration` (overrides), `reporting` | Decision overrides and analytics operate on order state |
+| Export                                                                                                                  | Facade              | Consumers                                 | Justification                                                     |
+| ----------------------------------------------------------------------------------------------------------------------- | ------------------- | ----------------------------------------- | ----------------------------------------------------------------- |
+| `Product`, `ProductCategory`, `ProductImage`                                                                            | `catalog/public.py` | `reporting/portal_router.py`              | Read-model needs catalog dimensions for analytics                 |
+| `Product`, `ProductImage`, `ProductImageEnhancement`                                                                    | `catalog/public.py` | `media/router.py`                         | Media enhancement must correlate media assets with catalog images |
+| `Product`                                                                                                               | `catalog/public.py` | `inventory/services.py`                   | Stock adjustments join products during order lifecycle            |
+| `Product`, `ProductImageEnhancement`, `ProductImageJob`                                                                 | `catalog/public.py` | `administration/router.py`                | Super Admin enhancement management panel                          |
+| `Order`, `OrderItem`, `OrderStatusHistory`                                                                              | `orders/public.py`  | `administration/database_inspector.py`    | Super Admin allowlisted read-only DB inspection                   |
+| `IdempotencyKey`, `Order`, `OrderItem`, `OrderStatusHistory`, `PriceWarning`, `OrderOverrideError`, `override_decision` | `orders/public.py`  | `administration` (overrides), `reporting` | Decision overrides and analytics operate on order state           |
 
 `catalog/public.py` additionally exposes functional symbols (`enqueue_product_images`,
 `claim_uploads`, `cleanup_expired_uploads`, `release_pending_uploads`,
@@ -187,34 +187,34 @@ file under `app/modules/` and `app/platform/` is reachable from
 
 ## 15. Test suite status
 
-| Suite | Result |
-| --- | --- |
-| `backend/tests/test_architecture.py` | 16 passed |
-| Backend pytest (`npm run test:backend`) | 287 passed, 30 deselected |
-| Shared Vitest | 30 passed |
-| Buyers-frontend (typecheck + Vitest) | typecheck ✓, 32 passed |
-| Admin-frontend Vitest | 41 passed |
-| Super-admin-frontend Vitest | 13 passed |
-| Auth-service (typecheck + Vitest) | 45 passed |
-| `npm run check:api-contract` | 0 diff |
-| `npm run build` | full pass |
-| Integration / E2E | not executed in this session (no Docker on the verifying host) |
+| Suite                                   | Result                                                         |
+| --------------------------------------- | -------------------------------------------------------------- |
+| `backend/tests/test_architecture.py`    | 16 passed                                                      |
+| Backend pytest (`npm run test:backend`) | 287 passed, 30 deselected                                      |
+| Shared Vitest                           | 30 passed                                                      |
+| Buyers-frontend (typecheck + Vitest)    | typecheck ✓, 32 passed                                         |
+| Admin-frontend Vitest                   | 41 passed                                                      |
+| Super-admin-frontend Vitest             | 13 passed                                                      |
+| Auth-service (typecheck + Vitest)       | 45 passed                                                      |
+| `npm run check:api-contract`            | 0 diff                                                         |
+| `npm run build`                         | full pass                                                      |
+| Integration / E2E                       | not executed in this session (no Docker on the verifying host) |
 
 ## 16. Enforcement recap (what keeps this from regressing)
 
-| Guard | Test |
-| --- | --- |
-| Exact module DAG | `test_feature_dependencies_match_expected_dag` |
-| No cycles | `test_no_circular_feature_dependencies` |
-| Facade-only cross-module imports | `test_cross_module_imports_strictly_use_public_facade` |
-| Public symbol contracts | `test_public_facades_expose_only_documented_symbols` |
-| Main as composition root | `test_root_main_is_clean_composition_root` |
-| Worker as composition root | `test_root_worker_is_clean_composition_root` |
-| Platform never imports modules | `test_platform_never_imports_modules` |
-| Reporting read-only | `test_reporting_does_not_perform_business_writes` |
-| Aliases inert + unused | `test_root_compat_aliases_are_not_active_dependencies` |
-| Legacy packages removed | `test_legacy_horizontal_packages_are_removed`, `test_active_modules_do_not_import_legacy_horizontal_packages` |
-| Model ownership | `test_domain_models_are_owned_by_feature_modules`, `test_model_registry_contains_all_mapped_tables` |
+| Guard                            | Test                                                                                                          |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Exact module DAG                 | `test_feature_dependencies_match_expected_dag`                                                                |
+| No cycles                        | `test_no_circular_feature_dependencies`                                                                       |
+| Facade-only cross-module imports | `test_cross_module_imports_strictly_use_public_facade`                                                        |
+| Public symbol contracts          | `test_public_facades_expose_only_documented_symbols`                                                          |
+| Main as composition root         | `test_root_main_is_clean_composition_root`                                                                    |
+| Worker as composition root       | `test_root_worker_is_clean_composition_root`                                                                  |
+| Platform never imports modules   | `test_platform_never_imports_modules`                                                                         |
+| Reporting read-only              | `test_reporting_does_not_perform_business_writes`                                                             |
+| Aliases inert + unused           | `test_root_compat_aliases_are_not_active_dependencies`                                                        |
+| Legacy packages removed          | `test_legacy_horizontal_packages_are_removed`, `test_active_modules_do_not_import_legacy_horizontal_packages` |
+| Model ownership                  | `test_domain_models_are_owned_by_feature_modules`, `test_model_registry_contains_all_mapped_tables`           |
 
 ## 17. Git history
 

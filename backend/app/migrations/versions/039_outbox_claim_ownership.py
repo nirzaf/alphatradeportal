@@ -3,6 +3,7 @@
 Revision ID: 039_outbox_claim_ownership
 Revises: 038_performance_hot_path_indexes
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa

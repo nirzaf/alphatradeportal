@@ -1,49 +1,71 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PortalData } from "../types";
 import { getAdminRetention, getBuyerDashboard, getPortalData } from "../api/portal";
 import type { TranslationKey } from "../i18n";
+import { queryKeys } from "../query/keys";
+
+const EMPTY_PORTAL_DATA: PortalData = {
+  products: [],
+  categories: [],
+  retention: [],
+  userRetention: [],
+  orders: [],
+  stats: null,
+};
+
+function normalizePortalData(data: Partial<PortalData> | undefined): PortalData {
+  return {
+    products: [],
+    categories: Array.isArray(data?.categories) ? data.categories : [],
+    retention: Array.isArray(data?.retention) ? data.retention : [],
+    userRetention: Array.isArray(data?.userRetention) ? data.userRetention : [],
+    orders: Array.isArray(data?.orders) ? data.orders : [],
+    stats: data?.stats ?? null,
+    unreadNotifications: Number(data?.unreadNotifications ?? 0),
+  };
+}
 
 export function usePortalData(authenticated: boolean, staff = false) {
-  const [portalData, setPortalData] = useState<PortalData>({
-    products: [], categories: [],
-    retention: [], userRetention: [], orders: [], stats: null,
+  const queryClient = useQueryClient();
+  const query = useQuery({
+    queryKey: queryKeys.portalData(staff ? "staff" : "buyer"),
+    enabled: authenticated,
+    staleTime: 5_000,
+    retry: 0,
+    queryFn: async ({ signal }) => {
+      if (!staff) return getBuyerDashboard(signal);
+      const [portal, reporting] = await Promise.all([
+        getPortalData(signal),
+        getAdminRetention(signal),
+      ]);
+      return {
+        ...portal,
+        retention: reporting.retention,
+        userRetention: reporting.users,
+      };
+    },
   });
-  const [isFetching, setIsFetching] = useState(false);
-  const [error, setError] = useState<TranslationKey | "">("");
-  const requestId = useRef(0);
+  const { refetch: refetchQuery } = query;
 
-  const fetchPortalData = useCallback(() => {
-    if (!authenticated) return Promise.resolve();
-    const currentRequest = ++requestId.current;
-    setIsFetching(true);
-    setError("");
-    const request = staff
-      ? Promise.all([getPortalData(), getAdminRetention()]).then(([portal, reporting]) => ({
-          ...portal,
-          retention: reporting.retention,
-          userRetention: reporting.users,
-        }))
-      : getBuyerDashboard();
-    return request.then(data => {
-        if (currentRequest !== requestId.current) return;
-        setPortalData({
-          products: [],
-          categories: Array.isArray(data.categories) ? data.categories : [],
-          retention: Array.isArray(data.retention) ? data.retention : [],
-          userRetention: Array.isArray(data.userRetention) ? data.userRetention : [],
-          orders: Array.isArray(data.orders) ? data.orders : [],
-          stats: data.stats ?? null,
-          unreadNotifications: Number(data.unreadNotifications ?? 0),
-        });
-      })
-      .catch(() => { if (currentRequest === requestId.current) setError("unableLoad"); })
-      .finally(() => { if (currentRequest === requestId.current) setIsFetching(false); });
-  }, [authenticated, staff]);
+  const refetch = useCallback(async () => {
+    if (!authenticated) return;
+    await refetchQuery().catch(() => undefined);
+  }, [authenticated, refetchQuery]);
 
   useEffect(() => {
-    fetchPortalData();
-    return () => { requestId.current += 1; };
-  }, [fetchPortalData]);
+    if (!authenticated) {
+      queryClient.removeQueries({ queryKey: queryKeys.portalData(staff ? "staff" : "buyer") });
+    }
+  }, [authenticated, queryClient, staff]);
 
-  return { portalData, isFetching, error, refetch: fetchPortalData };
+  const portalData = authenticated ? normalizePortalData(query.data) : EMPTY_PORTAL_DATA;
+  const error: TranslationKey | "" = query.error ? "unableLoad" : "";
+
+  return {
+    portalData,
+    isFetching: query.isFetching,
+    error,
+    refetch,
+  };
 }

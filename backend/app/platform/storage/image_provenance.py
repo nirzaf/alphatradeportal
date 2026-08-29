@@ -6,12 +6,13 @@ boundary.  Keeping these small value objects separate from ORM models makes it
 possible to verify the model without exposing prompts, credentials, or
 provider payloads.
 """
+
 from __future__ import annotations
 
-from dataclasses import dataclass
-from datetime import datetime
 import re
 from collections.abc import Mapping
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from app.platform.queueing import valid_execution_spec

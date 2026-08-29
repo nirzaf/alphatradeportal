@@ -1,8 +1,9 @@
 """Add province, city, and street_address columns to portal_users."""
+
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision: str = "022_buyer_billing_address"
 down_revision: Union[str, None] = "021_invoices_and_sms_outbox"

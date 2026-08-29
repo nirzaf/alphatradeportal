@@ -10,7 +10,9 @@ pytestmark = pytest.mark.integration
 
 @pytest.mark.asyncio
 async def test_invalid_correlation_id_rejected(api_client):
-    response = await api_client.get("/api/v1/system/logs/short", headers={"Authorization": "Bearer super-token"})
+    response = await api_client.get(
+        "/api/v1/system/logs/short", headers={"Authorization": "Bearer super-token"}
+    )
     assert response.status_code == 422
     assert response.json()["detail"] == "INVALID_CORRELATION_ID"
 
@@ -70,8 +72,12 @@ async def test_trace_query_returns_events_for_correlation_id(api_client, monkeyp
             called["has_correlation"] = "correlation_id" in str(params)
             return FakeResponse()
 
-    monkeypatch.setattr("app.modules.administration.system_logs_router.httpx.AsyncClient", FakeClient)
-    response = await api_client.get(f"/api/v1/system/logs/{sample_correlation}", headers={"Authorization": "Bearer super-token"})
+    monkeypatch.setattr(
+        "app.modules.administration.system_logs_router.httpx.AsyncClient", FakeClient
+    )
+    response = await api_client.get(
+        f"/api/v1/system/logs/{sample_correlation}", headers={"Authorization": "Bearer super-token"}
+    )
     assert response.status_code == 200
     payload = response.json()
     assert payload["correlation_id"] == sample_correlation
@@ -109,7 +115,9 @@ async def test_system_logs_direction_and_service_filters(api_client, monkeypatch
             called["params"] = params
             return FakeResponse()
 
-    monkeypatch.setattr("app.modules.administration.system_logs_router.httpx.AsyncClient", FakeClient)
+    monkeypatch.setattr(
+        "app.modules.administration.system_logs_router.httpx.AsyncClient", FakeClient
+    )
     response = await api_client.get(
         "/api/v1/system/logs/a1b2c3d4e5f6a7b8?service=alphatrade-app&direction=FORWARD",
         headers={"Authorization": "Bearer super-token"},

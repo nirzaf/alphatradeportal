@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import MfaSetupScreen from "@/components/auth/MfaSetupScreen";
 
@@ -17,25 +18,47 @@ vi.mock("@alphatrade/shared/auth", () => ({
   useAuth: () => ({ refreshUser: authMocks.refreshUser, logout: authMocks.logout }),
 }));
 vi.mock("@alphatrade/shared", async () => {
-  const React = await import("react");
   return {
-    AsyncButton: ({ children, pending: _pending, pendingLabel: _pendingLabel, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { pending?: boolean; pendingLabel?: string }) => <button {...props}>{children}</button>,
+    AsyncButton: ({
+      children,
+      pending: _pending,
+      pendingLabel: _pendingLabel,
+      ...props
+    }: ButtonHTMLAttributes<HTMLButtonElement> & {
+      pending?: boolean;
+      pendingLabel?: string;
+    }) => <button {...props}>{children}</button>,
     BrandLogo: () => <span>logo</span>,
     LanguageSwitcher: () => <span>language</span>,
-    PasswordField: ({ label, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: React.ReactNode }) => <label>{label}<input {...props} /></label>,
+    PasswordField: ({
+      label,
+      ...props
+    }: InputHTMLAttributes<HTMLInputElement> & { label: ReactNode }) => (
+      <label>
+        {label}
+        <input {...props} />
+      </label>
+    ),
     useLanguage: () => ({ t: (key: string) => key }),
   };
 });
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+});
 
 describe("admin MFA setup", () => {
   it("shows the extracted manual setup key and verifies the authenticator code", async () => {
-    authMocks.enable.mockResolvedValue({ data: { totpURI: "otpauth://totp/Alpha?secret=SAFEKEY", backupCodes: ["backup-one"] } });
+    authMocks.enable.mockResolvedValue({
+      data: { totpURI: "otpauth://totp/Alpha?secret=SAFEKEY", backupCodes: ["backup-one"] },
+    });
     authMocks.verifyTotp.mockResolvedValue({ data: {}, error: null });
     render(<MfaSetupScreen />);
 
-    fireEvent.change(screen.getByLabelText("currentPassword"), { target: { value: "CurrentPassword12!" } });
+    fireEvent.change(screen.getByLabelText("currentPassword"), {
+      target: { value: "CurrentPassword12!" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "generateSetupCode" }));
     await screen.findByLabelText("mfaQrLabel");
     fireEvent.click(screen.getByRole("button", { name: "manualSetupKey" }));
@@ -52,7 +75,9 @@ describe("admin MFA setup", () => {
   it("renders a localized error when MFA setup is rejected", async () => {
     authMocks.enable.mockResolvedValue({ error: { message: "The password was rejected" } });
     render(<MfaSetupScreen />);
-    fireEvent.change(screen.getByLabelText("currentPassword"), { target: { value: "CurrentPassword12!" } });
+    fireEvent.change(screen.getByLabelText("currentPassword"), {
+      target: { value: "CurrentPassword12!" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "generateSetupCode" }));
     expect((await screen.findByRole("alert")).textContent).toContain("The password was rejected");
   });

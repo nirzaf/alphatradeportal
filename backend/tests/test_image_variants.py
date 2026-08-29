@@ -1,13 +1,10 @@
 import asyncio
-from datetime import datetime, timezone
 import io
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from PIL import Image
-from sqlalchemy.dialects import postgresql
-
 from app.modules.catalog import image_variants
 from app.modules.catalog.image_variants import (
     VARIANT_WIDTHS,
@@ -17,6 +14,8 @@ from app.modules.catalog.image_variants import (
 )
 from app.modules.catalog.models import DerivedAssetCleanupJob, ProductImage
 from app.platform.storage.image_processing import is_safe_storage_object_key
+from PIL import Image
+from sqlalchemy.dialects import postgresql
 
 
 class Result:
@@ -155,7 +154,9 @@ async def test_generate_variant_batch_uploads_and_persists_sources(monkeypatch):
     select_session = Session([Result(rows=[image])])
     update_session = Session([Result(value=image)])
     install_sessions(monkeypatch, select_session, update_session)
-    monkeypatch.setattr(image_variants, "download_original_image", AsyncMock(return_value=(b"source", "image/png")))
+    monkeypatch.setattr(
+        image_variants, "download_original_image", AsyncMock(return_value=(b"source", "image/png"))
+    )
     monkeypatch.setattr(
         image_variants,
         "run_cpu_bound",
@@ -172,7 +173,9 @@ async def test_generate_variant_batch_uploads_and_persists_sources(monkeypatch):
         await put_object(**kwargs)
 
     monkeypatch.setattr(image_variants, "run_in_threadpool", run_threadpool)
-    monkeypatch.setattr(image_variants, "get_s3_client", lambda: SimpleNamespace(put_object=object()))
+    monkeypatch.setattr(
+        image_variants, "get_s3_client", lambda: SimpleNamespace(put_object=object())
+    )
 
     assert await image_variants.generate_variant_batch() == 1
     assert put_object.await_count == 2
@@ -208,7 +211,9 @@ async def test_generate_variant_batch_skips_changed_source_and_records_failure(m
     select_session = Session([Result(rows=[snapshot])])
     changed_session = Session([Result(value=changed)])
     install_sessions(monkeypatch, select_session, changed_session)
-    monkeypatch.setattr(image_variants, "download_original_image", AsyncMock(return_value=(b"source", "image/png")))
+    monkeypatch.setattr(
+        image_variants, "download_original_image", AsyncMock(return_value=(b"source", "image/png"))
+    )
     monkeypatch.setattr(image_variants, "run_cpu_bound", AsyncMock(return_value=[]))
 
     assert await image_variants.generate_variant_batch() == 0
@@ -226,7 +231,9 @@ async def test_generate_variant_batch_skips_changed_source_and_records_failure(m
     failure_select = Session([Result(rows=[failed])])
     failure_update = Session(objects={(ProductImage, failed.id): failed})
     install_sessions(monkeypatch, failure_select, failure_update)
-    monkeypatch.setattr(image_variants, "download_original_image", AsyncMock(side_effect=OSError("offline")))
+    monkeypatch.setattr(
+        image_variants, "download_original_image", AsyncMock(side_effect=OSError("offline"))
+    )
     monkeypatch.setattr(image_variants, "log_event", lambda **_kwargs: None)
 
     assert await image_variants.generate_variant_batch() == 0
@@ -256,8 +263,12 @@ async def test_generate_variant_batch_cleans_derivatives_when_source_changes(mon
         responsive_attempts=0,
         responsive_next_attempt_at=datetime.now(timezone.utc),
     )
-    install_sessions(monkeypatch, Session([Result(rows=[snapshot])]), Session([Result(value=changed)]))
-    monkeypatch.setattr(image_variants, "download_original_image", AsyncMock(return_value=(b"source", "image/png")))
+    install_sessions(
+        monkeypatch, Session([Result(rows=[snapshot])]), Session([Result(value=changed)])
+    )
+    monkeypatch.setattr(
+        image_variants, "download_original_image", AsyncMock(return_value=(b"source", "image/png"))
+    )
     monkeypatch.setattr(
         image_variants,
         "run_cpu_bound",
@@ -303,9 +314,13 @@ async def test_cleanup_variant_batch_does_not_count_a_lost_claim_as_deleted(monk
     claim = Session([Result(rows=[job])])
     delete_row = Session([Result(rows=[]), Result(rows=[]), Result(rowcount=0)])
     install_sessions(monkeypatch, claim, delete_row)
-    monkeypatch.setattr(image_variants, "storage_object_is_referenced", AsyncMock(return_value=False))
+    monkeypatch.setattr(
+        image_variants, "storage_object_is_referenced", AsyncMock(return_value=False)
+    )
     monkeypatch.setattr(image_variants, "run_in_threadpool", AsyncMock())
-    monkeypatch.setattr(image_variants, "get_s3_client", lambda: SimpleNamespace(delete_object=object()))
+    monkeypatch.setattr(
+        image_variants, "get_s3_client", lambda: SimpleNamespace(delete_object=object())
+    )
 
     assert await image_variants.cleanup_variant_batch() == 0
     assert job.status == "processing"
@@ -330,7 +345,9 @@ async def test_cleanup_variant_batch_deletes_and_retries_failed_objects(monkeypa
         return None
 
     monkeypatch.setattr(image_variants, "run_in_threadpool", successful_threadpool)
-    monkeypatch.setattr(image_variants, "get_s3_client", lambda: SimpleNamespace(delete_object=object()))
+    monkeypatch.setattr(
+        image_variants, "get_s3_client", lambda: SimpleNamespace(delete_object=object())
+    )
 
     assert await image_variants.cleanup_variant_batch() == 1
     assert success.status == "deleted"
@@ -378,7 +395,9 @@ async def test_cleanup_variant_batch_releases_claim_when_cancelled(monkeypatch):
         raise asyncio.CancelledError
 
     monkeypatch.setattr(image_variants, "run_in_threadpool", cancel_threadpool)
-    monkeypatch.setattr(image_variants, "get_s3_client", lambda: SimpleNamespace(delete_object=object()))
+    monkeypatch.setattr(
+        image_variants, "get_s3_client", lambda: SimpleNamespace(delete_object=object())
+    )
 
     with pytest.raises(asyncio.CancelledError):
         await image_variants.cleanup_variant_batch()

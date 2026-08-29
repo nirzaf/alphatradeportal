@@ -6,6 +6,7 @@ point is written only when the database archive, media copy, and both
 verification reports are successful.  The controller exposes the resulting
 metadata, never the backup files themselves.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -37,7 +38,9 @@ def read_json(path: Path) -> dict[str, Any] | None:
 
 
 def checksum(value: object) -> str:
-    encoded = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode()
+    encoded = json.dumps(
+        value, sort_keys=True, separators=(",", ":"), ensure_ascii=True
+    ).encode()
     return hashlib.sha256(encoded).hexdigest()
 
 
@@ -45,7 +48,9 @@ def timestamp(value: object) -> datetime | None:
     if not isinstance(value, str):
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(timezone.utc)
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(
+            timezone.utc
+        )
     except ValueError:
         return None
 
@@ -55,14 +60,26 @@ def main() -> int:
     recovery_dir = status_dir / "recovery-points"
     recovery_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
     reports = {name: read_json(status_dir / name) for name in STATUS_NAMES}
-    if any(not report or report.get("status") != "success" for report in reports.values()):
-        print(json.dumps({"status": "not_ready", "reason": "required_backup_reports_missing"}))
+    if any(
+        not report or report.get("status") != "success" for report in reports.values()
+    ):
+        print(
+            json.dumps(
+                {"status": "not_ready", "reason": "required_backup_reports_missing"}
+            )
+        )
         return 2
 
-    completed = [timestamp(report.get("completedAt")) for report in reports.values() if report]
+    completed = [
+        timestamp(report.get("completedAt")) for report in reports.values() if report
+    ]
     completed = [value for value in completed if value is not None]
     if len(completed) != len(STATUS_NAMES):
-        print(json.dumps({"status": "not_ready", "reason": "invalid_completion_timestamp"}))
+        print(
+            json.dumps(
+                {"status": "not_ready", "reason": "invalid_completion_timestamp"}
+            )
+        )
         return 2
 
     latest = max(completed)
@@ -91,7 +108,8 @@ def main() -> int:
         "database": {
             "completedAt": postgres.get("completedAt"),
             "checksum": postgres.get("sha256"),
-            "archiveAvailable": postgres.get("archiveAvailable") is True or bool(postgres.get("archive")),
+            "archiveAvailable": postgres.get("archiveAvailable") is True
+            or bool(postgres.get("archive")),
             "migrationHead": postgres.get("migrationHead"),
         },
         "media": {
@@ -116,11 +134,15 @@ def main() -> int:
     }
     if not payload["database"]["checksum"] or not payload["media"]["manifestChecksum"]:
         payload["status"] = "incomplete"
-        payload["verification"]["reason"] = "database_or_media_manifest_checksum_missing"
+        payload["verification"]["reason"] = (
+            "database_or_media_manifest_checksum_missing"
+        )
 
     output = recovery_dir / f"{recovery_id}.json"
     temporary = output.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temporary.write_text(
+        json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+    )
     temporary.chmod(0o600)
     temporary.replace(output)
     print(json.dumps({"status": payload["status"], "recoveryPointId": recovery_id}))

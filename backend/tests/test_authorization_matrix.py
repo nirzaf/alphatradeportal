@@ -4,7 +4,6 @@ import pytest
 
 from .conftest import FakeSession, queue_session
 
-
 VALID_DIAGNOSTICS = b'{"schemaVersion":1,"generatedAt":"2026-08-23T00:00:00Z","pagePath":"/catalog","client":{"releaseSha":"test-release","appVersion":"test","language":"en"},"capture":{"screenshotStatus":"not_available","diagnosticsStatus":"captured"},"events":[]}'
 
 
@@ -38,7 +37,9 @@ PROTECTED_ROLE_ROUTES = [
     ProtectedRouteCase("admin", "POST", "/api/v1/admin/feedback", _submission_kwargs()),
     ProtectedRouteCase("super-admin", "GET", "/api/v1/super-admin/feedback", {}),
     ProtectedRouteCase("super-admin", "GET", "/api/v1/super-admin/feedback/1", {}),
-    ProtectedRouteCase("super-admin", "PATCH", "/api/v1/super-admin/feedback/1", {"json": {"status": "resolved"}}),
+    ProtectedRouteCase(
+        "super-admin", "PATCH", "/api/v1/super-admin/feedback/1", {"json": {"status": "resolved"}}
+    ),
     ProtectedRouteCase("super-admin", "GET", "/api/v1/super-admin/feedback/1/attachments/1", {}),
 ]
 
@@ -48,8 +49,12 @@ def test_protected_route_matrix_requires_authenticated_identity(client, case):
     queue_session(client, FakeSession([]))
     response = client.request(case.method, case.path, **case.request_kwargs)
 
-    assert response.status_code == 401, f"{case.method} {case.path} ({case.role}) accepted an anonymous request"
-    assert response.status_code != 422, f"{case.method} {case.path} ({case.role}) failed body validation before auth"
+    assert response.status_code == 401, (
+        f"{case.method} {case.path} ({case.role}) accepted an anonymous request"
+    )
+    assert response.status_code != 422, (
+        f"{case.method} {case.path} ({case.role}) failed body validation before auth"
+    )
 
 
 @pytest.mark.parametrize("authorization", ["Bearer", "Bearer not-a-jwt", "Basic not-a-bearer"])

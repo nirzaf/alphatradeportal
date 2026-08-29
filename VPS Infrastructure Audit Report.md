@@ -15,35 +15,35 @@ The most urgent reliability issue is backup execution: both AlphaTrade SharePoin
 
 ## 2. Server Overview
 
-| Item | Observed value |
-|---|---|
-| OS / kernel | Ubuntu 24.04.4 LTS; Linux 6.8.0-138-generic |
-| Virtualization | KVM on QEMU; x86_64 |
-| CPU | 4 vCPUs, AMD EPYC 9355P |
-| Memory / swap | 15 GiB RAM; 4 GiB swap, 500 MiB used |
-| Root filesystem | ext4, 193 GiB total, 102 GiB used, 92 GiB free (53%) |
-| Inodes | 10% used on root filesystem |
-| Uptime | 3 days 6 hours at collection; last boot 2026-08-23 15:18 UTC |
-| Network | Public IPv4 and IPv6 assigned to `eth0`; Docker bridge networks present |
-| Load | 0.35 / 0.35 / 0.35 on 4 vCPUs |
-| Time sync | UTC; NTP synchronized |
+| Item            | Observed value                                                          |
+| --------------- | ----------------------------------------------------------------------- |
+| OS / kernel     | Ubuntu 24.04.4 LTS; Linux 6.8.0-138-generic                             |
+| Virtualization  | KVM on QEMU; x86_64                                                     |
+| CPU             | 4 vCPUs, AMD EPYC 9355P                                                 |
+| Memory / swap   | 15 GiB RAM; 4 GiB swap, 500 MiB used                                    |
+| Root filesystem | ext4, 193 GiB total, 102 GiB used, 92 GiB free (53%)                    |
+| Inodes          | 10% used on root filesystem                                             |
+| Uptime          | 3 days 6 hours at collection; last boot 2026-08-23 15:18 UTC            |
+| Network         | Public IPv4 and IPv6 assigned to `eth0`; Docker bridge networks present |
+| Load            | 0.35 / 0.35 / 0.35 on 4 vCPUs                                           |
+| Time sync       | UTC; NTP synchronized                                                   |
 
 ## 3. Audit Scorecard
 
-| Area | Status | Evidence |
-|---|---|---|
-| OS health | PASS | Current boot stable; no reboot-required marker; AppArmor loaded |
-| CPU / memory | PASS | Low load; 10 GiB available memory; moderate swap use |
-| Disk capacity | PASS | Root at 53%; inodes at 10% |
-| SSH hardening | FAIL | Root and password login enabled; forwarding/X11 enabled |
-| Host firewall | FAIL | UFW inactive; IPv4 INPUT and OUTPUT policies ACCEPT |
-| Brute-force controls | WARN | Fail2ban active with 1 SSH jail, 11 historical bans |
-| Service state | FAIL | Two media backup units failed repeatedly |
-| AlphaTrade runtime | PASS | App/auth/db/RustFS/Loki/Vector healthy; worker running without synthetic health label |
-| Public availability | PASS/WARN | Buyer/admin/super-admin/API/JWKS HTTP 200; CDN root returns expected 403 |
-| Backups | FAIL | No `/opt/ckc/backups` files observed; media backup execution broken |
-| Patch state | WARN | 27 packages simulated as upgrade candidates, including Docker components and OpenSSL |
-| Logging | WARN | Journal integrity mostly passes but reports unused journal data; 87.8 MiB retained |
+| Area                 | Status    | Evidence                                                                              |
+| -------------------- | --------- | ------------------------------------------------------------------------------------- |
+| OS health            | PASS      | Current boot stable; no reboot-required marker; AppArmor loaded                       |
+| CPU / memory         | PASS      | Low load; 10 GiB available memory; moderate swap use                                  |
+| Disk capacity        | PASS      | Root at 53%; inodes at 10%                                                            |
+| SSH hardening        | FAIL      | Root and password login enabled; forwarding/X11 enabled                               |
+| Host firewall        | FAIL      | UFW inactive; IPv4 INPUT and OUTPUT policies ACCEPT                                   |
+| Brute-force controls | WARN      | Fail2ban active with 1 SSH jail, 11 historical bans                                   |
+| Service state        | FAIL      | Two media backup units failed repeatedly                                              |
+| AlphaTrade runtime   | PASS      | App/auth/db/RustFS/Loki/Vector healthy; worker running without synthetic health label |
+| Public availability  | PASS/WARN | Buyer/admin/super-admin/API/JWKS HTTP 200; CDN root returns expected 403              |
+| Backups              | FAIL      | No `/opt/ckc/backups` files observed; media backup execution broken                   |
+| Patch state          | WARN      | 27 packages simulated as upgrade candidates, including Docker components and OpenSSL  |
+| Logging              | WARN      | Journal integrity mostly passes but reports unused journal data; 87.8 MiB retained    |
 
 ## 4. Critical Findings
 

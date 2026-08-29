@@ -4,6 +4,7 @@ The application queues non-urgent image edits, so Batch API is the default.
 Provider batch names are persisted by the owning domain job before polling.
 This module never logs provider responses or credentials.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -160,7 +161,9 @@ async def generate_image_with_evidence(
         raise
     except Exception as error:  # noqa: BLE001 - map provider SDK failures to safe codes
         raise GeminiImageProviderError(_provider_error_code(error)) from error
-    return ImageProviderResult(image=_extract_image(response), provider_model=_response_model(response))
+    return ImageProviderResult(
+        image=_extract_image(response), provider_model=_response_model(response)
+    )
 
 
 async def submit_batch_image(
@@ -234,8 +237,12 @@ async def poll_batch_image(batch_name: str, api_key: str) -> BatchImagePoll:
     response = getattr(responses[0], "response", None)
     if response is None:
         raise GeminiImageProviderError("MODEL_RETURNED_NO_IMAGE")
-    provider_model = _response_model(response) or safe_provider_model(getattr(batch_job, "model", None))
-    return BatchImagePoll(state=state, image=_extract_image(response), provider_model=provider_model)
+    provider_model = _response_model(response) or safe_provider_model(
+        getattr(batch_job, "model", None)
+    )
+    return BatchImagePoll(
+        state=state, image=_extract_image(response), provider_model=provider_model
+    )
 
 
 __all__ = [

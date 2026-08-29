@@ -6,9 +6,8 @@ Revises: 029_localized_search_indexes
 
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = "030_business_lifecycle"
 down_revision: str | None = "029_localized_search_indexes"
@@ -58,7 +57,9 @@ def upgrade() -> None:
         "SET status_changed_at = COALESCE(last_active_at, created_at, NOW()) "
         "WHERE status_changed_at IS NULL"
     )
-    op.alter_column("portal_users", "status_changed_at", nullable=False, server_default=sa.func.now())
+    op.alter_column(
+        "portal_users", "status_changed_at", nullable=False, server_default=sa.func.now()
+    )
     op.create_check_constraint(
         "valid_status",
         "portal_users",
@@ -78,7 +79,9 @@ def upgrade() -> None:
             server_default=sa.false(),
         ),
     )
-    op.add_column("orders", sa.Column("invoice_revoked_at", sa.DateTime(timezone=True), nullable=True))
+    op.add_column(
+        "orders", sa.Column("invoice_revoked_at", sa.DateTime(timezone=True), nullable=True)
+    )
     op.execute(
         "UPDATE orders SET invoice_version = 1 "
         "WHERE invoice_generated_at IS NOT NULL OR invoice_asset_id IS NOT NULL"

@@ -1,8 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LanguageProvider } from "@alphatrade/shared";
+import type { ReactNode } from "react";
+import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
 import MediaSection from "@/components/dashboard/MediaSection";
 import BusinessContentSection from "@/components/dashboard/BusinessContentSection";
+
+function LanguageProvider({ children }: { children: ReactNode }) {
+  return (
+    <BaseLanguageProvider>
+      <QueryProvider>{children}</QueryProvider>
+    </BaseLanguageProvider>
+  );
+}
 
 const mediaMocks = vi.hoisted(() => ({
   listMediaAssets: vi.fn(),
@@ -91,9 +100,19 @@ afterEach(() => {
 
 describe("admin UI release coverage", () => {
   it("renders the media gallery grid, list, and inspector metadata", async () => {
-    mediaMocks.listMediaAssets.mockResolvedValue({ items: [asset], page: 1, limit: 28, totalCount: 1, nextPage: null });
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [asset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
     mediaMocks.updateMediaAsset.mockResolvedValue(asset);
-    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
 
     expect(await screen.findByRole("button", { name: "Promotion banner" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Promotion banner" }));
@@ -106,7 +125,12 @@ describe("admin UI release coverage", () => {
     expect(previewDialog).toBeTruthy();
     fireEvent.click(within(previewDialog).getByRole("button", { name: /Close/i }));
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
-    await waitFor(() => expect(mediaMocks.updateMediaAsset).toHaveBeenCalledWith(asset.id, { title: "Promotion banner", alt_text: "New promotion" }));
+    await waitFor(() =>
+      expect(mediaMocks.updateMediaAsset).toHaveBeenCalledWith(asset.id, {
+        title: "Promotion banner",
+        alt_text: "New promotion",
+      }),
+    );
     expect(screen.queryByLabelText("Media Details")).toBeNull();
     expect(screen.getByRole("status").textContent).toContain("Media details saved successfully.");
     fireEvent.click(screen.getByRole("button", { name: /List view/i }));
@@ -114,9 +138,19 @@ describe("admin UI release coverage", () => {
   });
 
   it("shows an error toast and closes the inspector when saving details fails", async () => {
-    mediaMocks.listMediaAssets.mockResolvedValue({ items: [asset], page: 1, limit: 28, totalCount: 1, nextPage: null });
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [asset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
     mediaMocks.updateMediaAsset.mockRejectedValue(new Error("Unable to save"));
-    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
 
     fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
@@ -126,17 +160,32 @@ describe("admin UI release coverage", () => {
   });
 
   it("shows subtle queued and processing indicators on media cards", async () => {
-    mediaMocks.listMediaAssets.mockResolvedValue({ items: [processingAsset, queuedAsset], page: 1, limit: 28, totalCount: 2, nextPage: null });
-    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [processingAsset, queuedAsset],
+      page: 1,
+      limit: 28,
+      totalCount: 2,
+      nextPage: null,
+    });
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
 
-    const processingCard = await screen.findByRole("button", { name: "Processing image, Processing" });
+    const processingCard = await screen.findByRole("button", {
+      name: "Processing image, Processing",
+    });
     const queuedCard = screen.getByRole("button", { name: "Queued image, Queued" });
     expect(processingCard.getAttribute("aria-busy")).toBe("true");
     expect(queuedCard.getAttribute("aria-busy")).toBe("true");
 
     const indicators = screen.getAllByTestId("media-enhancement-progress");
     expect(indicators).toHaveLength(2);
-    expect(indicators.map((indicator) => indicator.getAttribute("data-status"))).toEqual(["processing", "queued"]);
+    expect(indicators.map((indicator) => indicator.getAttribute("data-status"))).toEqual([
+      "processing",
+      "queued",
+    ]);
   });
 
   it("shows a localized persisted failure and safely queues a fresh retry", async () => {
@@ -148,13 +197,23 @@ describe("admin UI release coverage", () => {
       enhancementStatus: "failed" as const,
       enhancementError: "IMAGE_EXECUTION_SPEC_INVALID",
     };
-    mediaMocks.listMediaAssets.mockResolvedValue({ items: [failedAsset], page: 1, limit: 28, totalCount: 1, nextPage: null });
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [failedAsset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
     mediaMocks.enhanceMediaAsset.mockResolvedValue({
       ...failedAsset,
       enhancementStatus: "queued",
       enhancementError: null,
     });
-    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
 
     fireEvent.click(await screen.findByRole("button", { name: "Failed image" }));
     expect(screen.getByRole("alert").textContent).toContain("could not be validated");
@@ -174,8 +233,18 @@ describe("admin UI release coverage", () => {
       enhancementStatus: "failed" as const,
       enhancementError: "IMAGE_DISPATCH_UNCERTAIN",
     };
-    mediaMocks.listMediaAssets.mockResolvedValue({ items: [uncertainAsset], page: 1, limit: 28, totalCount: 1, nextPage: null });
-    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [uncertainAsset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
 
     fireEvent.click(await screen.findByRole("button", { name: "Uncertain image" }));
     expect(screen.getByRole("alert").textContent).toContain("duplicate paid generation");
@@ -188,26 +257,41 @@ describe("admin UI release coverage", () => {
       generation: 2,
       jobId: 17,
     };
-    mediaMocks.listMediaAssets.mockResolvedValue({ items: [reviewable], page: 1, limit: 28, totalCount: 1, nextPage: null });
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [reviewable],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
     mediaMocks.reviewMediaEnhancement.mockResolvedValue({
       ...reviewable,
       enhancementStatus: "approved",
     });
-    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
 
     fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
     fireEvent.click(screen.getByRole("button", { name: "Apply enhancement" }));
 
-    await waitFor(() => expect(mediaMocks.reviewMediaEnhancement).toHaveBeenCalledWith(
-      reviewable.id,
-      "approve",
-      { generation: 2, job_id: 17 },
-    ));
+    await waitFor(() =>
+      expect(mediaMocks.reviewMediaEnhancement).toHaveBeenCalledWith(reviewable.id, "approve", {
+        generation: 2,
+        job_id: 17,
+      }),
+    );
   });
 
   it("renders banner editing and broadcast controls", async () => {
     contentMocks.getBusinessContent.mockResolvedValue({ values, defaults: values });
-    render(<LanguageProvider><BusinessContentSection /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <BusinessContentSection />
+      </LanguageProvider>,
+    );
     const bannerUrl = await screen.findByLabelText(/Promotional Banner Image URL/i);
     const bannerLink = screen.getByLabelText(/Banner Landing Page URL/i);
     const campaignType = screen.getByLabelText(/Campaign type/i);
@@ -219,9 +303,19 @@ describe("admin UI release coverage", () => {
   });
 
   it("requires an in-app confirmation before deleting one or more media assets", async () => {
-    mediaMocks.listMediaAssets.mockResolvedValue({ items: [asset], page: 1, limit: 28, totalCount: 1, nextPage: null });
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [asset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
     mediaMocks.deleteMediaAsset.mockResolvedValue({ ok: true, id: asset.id });
-    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
 
     fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
     fireEvent.click(screen.getByRole("button", { name: "Delete permanently" }));

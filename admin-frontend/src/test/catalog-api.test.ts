@@ -33,7 +33,14 @@ describe("admin catalog API client", () => {
   });
 
   it("sends strict product create, bulk import, patch, and status requests", async () => {
-    const product = { sku: "TEA-1", name: "Tea", category: "Beverages", pack: "12 boxes", price: 1250, stock: 8 };
+    const product = {
+      sku: "TEA-1",
+      name: "Tea",
+      category: "Beverages",
+      pack: "12 boxes",
+      price: 1250,
+      stock: 8,
+    };
     await upsertProduct({ ...product, staged_upload_ids: ["upload-1"] });
     await bulkImportProducts([product]);
     await patchProduct(42, { name: "Premium Tea", expected_updated_at: "2026-08-14T00:00:00Z" });
@@ -75,8 +82,12 @@ describe("admin catalog API client", () => {
     const multiForm = vi.mocked(requestFormData).mock.calls[1][1] as FormData;
     expect(singleForm.get("file")).toBe(first);
     expect(multiForm.getAll("files")).toEqual([first, second]);
-    expect(requestFormData).toHaveBeenNthCalledWith(1, "/admin/upload/product-image", singleForm, { signal });
-    expect(requestFormData).toHaveBeenNthCalledWith(2, "/admin/upload/product-images", multiForm, { signal });
+    expect(requestFormData).toHaveBeenNthCalledWith(1, "/admin/upload/product-image", singleForm, {
+      signal,
+    });
+    expect(requestFormData).toHaveBeenNthCalledWith(2, "/admin/upload/product-images", multiForm, {
+      signal,
+    });
     expect(request).toHaveBeenCalledWith("/admin/upload/product-images/release", {
       method: "POST",
       body: JSON.stringify({ upload_ids: ["upload-1", "upload-2"] }),
@@ -85,15 +96,28 @@ describe("admin catalog API client", () => {
 
   it("builds paginated product filters and detail requests", async () => {
     const signal = new AbortController().signal;
-    await listAdminProducts({ page: 3, search: "green tea", category: "Tea & Coffee", inStock: true, activity: "all" }, signal);
+    await listAdminProducts(
+      { page: 3, search: "green tea", category: "Tea & Coffee", inStock: true, activity: "all" },
+      signal,
+    );
     await listAdminProducts({}, signal);
     await getProductDetail(7, signal);
     await checkSkuAvailability("TEA / 7", signal);
 
-    expect(request).toHaveBeenNthCalledWith(1, "/admin/products?page=3&limit=10&activity=all&search=green+tea&category=Tea+%26+Coffee&in_stock=true", { signal });
-    expect(request).toHaveBeenNthCalledWith(2, "/admin/products?page=1&limit=10&activity=active", { signal });
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      "/admin/products?page=3&limit=10&activity=all&search=green+tea&category=Tea+%26+Coffee&in_stock=true",
+      { signal },
+    );
+    expect(request).toHaveBeenNthCalledWith(2, "/admin/products?page=1&limit=10&activity=active", {
+      signal,
+    });
     expect(request).toHaveBeenNthCalledWith(3, "/admin/products/7", { signal });
-    expect(request).toHaveBeenNthCalledWith(4, "/admin/products/sku-availability?sku=TEA%20%2F%207", { signal });
+    expect(request).toHaveBeenNthCalledWith(
+      4,
+      "/admin/products/sku-availability?sku=TEA%20%2F%207",
+      { signal },
+    );
   });
 
   it("sends image enhancement and category management requests", async () => {

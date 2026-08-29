@@ -30,10 +30,22 @@ vi.mock("@alphatrade/shared/auth", () => ({
 vi.mock("@alphatrade/shared", async () => {
   const React = await import("react");
   return {
-    AsyncButton: ({ children, pending: _pending, pendingLabel: _pendingLabel, ...props }: React.ButtonHTMLAttributes<HTMLButtonElement> & { pending?: boolean; pendingLabel?: string }) => React.createElement("button", props, children),
+    AsyncButton: ({
+      children,
+      pending: _pending,
+      pendingLabel: _pendingLabel,
+      ...props
+    }: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+      pending?: boolean;
+      pendingLabel?: string;
+    }) => React.createElement("button", props, children),
     BrandLogo: () => React.createElement("span", null, "logo"),
     LanguageSwitcher: () => React.createElement("span", null, "language"),
-    PasswordField: ({ label, ...props }: React.InputHTMLAttributes<HTMLInputElement> & { label: React.ReactNode }) => React.createElement("label", null, label, React.createElement("input", props)),
+    PasswordField: ({
+      label,
+      ...props
+    }: React.InputHTMLAttributes<HTMLInputElement> & { label: React.ReactNode }) =>
+      React.createElement("label", null, label, React.createElement("input", props)),
     useLanguage: () => ({ t: (key: string) => key }),
   };
 });
@@ -56,11 +68,15 @@ describe("admin password recovery", () => {
     expect(screen.getByRole("heading", { name: "welcomeBack" })).toBeTruthy();
     expect(screen.getByLabelText("businessEmail")).toBeTruthy();
     expect(screen.getByLabelText("password")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("businessEmail"), { target: { value: "admin@example.com" } });
+    fireEvent.change(screen.getByLabelText("businessEmail"), {
+      target: { value: "admin@example.com" },
+    });
     fireEvent.change(screen.getByLabelText("password"), { target: { value: "wrong-password" } });
     fireEvent.click(screen.getByRole("button", { name: "signInToPortal" }));
 
-    await waitFor(() => expect(authMocks.login).toHaveBeenCalledWith("admin@example.com", "wrong-password"));
+    await waitFor(() =>
+      expect(authMocks.login).toHaveBeenCalledWith("admin@example.com", "wrong-password"),
+    );
     expect(screen.getByRole("alert").textContent).toContain("Unable to sign in");
   });
 
@@ -88,10 +104,12 @@ describe("admin password recovery", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "forgotPassword" }));
 
-    await waitFor(() => expect(authMocks.requestPasswordReset).toHaveBeenCalledWith({
-      email: "admin@alphatradecentre.com",
-      redirectTo: `${window.location.origin}/reset-password`,
-    }));
+    await waitFor(() =>
+      expect(authMocks.requestPasswordReset).toHaveBeenCalledWith({
+        email: "admin@alphatradecentre.com",
+        redirectTo: `${window.location.origin}/reset-password`,
+      }),
+    );
     expect(screen.getByText("passwordResetSentNotice")).toBeTruthy();
   });
 
@@ -108,17 +126,23 @@ describe("admin password recovery", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "updatePassword" }));
 
-    await waitFor(() => expect(authMocks.resetPassword).toHaveBeenCalledWith({
-      newPassword: "ReplacementPassword12!",
-      token: "reset-token",
-    }));
+    await waitFor(() =>
+      expect(authMocks.resetPassword).toHaveBeenCalledWith({
+        newPassword: "ReplacementPassword12!",
+        token: "reset-token",
+      }),
+    );
     expect(screen.getByText("passwordChangedSuccess")).toBeTruthy();
   });
 
   it("keeps the reset request safe when the link token is missing or passwords differ", async () => {
     render(<ResetPasswordScreen />);
-    fireEvent.change(screen.getByLabelText("newPassword"), { target: { value: "ReplacementPassword12!" } });
-    fireEvent.change(screen.getByLabelText("confirmPassword"), { target: { value: "DifferentPassword12!" } });
+    fireEvent.change(screen.getByLabelText("newPassword"), {
+      target: { value: "ReplacementPassword12!" },
+    });
+    fireEvent.change(screen.getByLabelText("confirmPassword"), {
+      target: { value: "DifferentPassword12!" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "updatePassword" }));
     expect(screen.getByRole("alert").textContent).toContain("resetLinkMissingToken");
     expect(authMocks.resetPassword).not.toHaveBeenCalled();
@@ -126,10 +150,16 @@ describe("admin password recovery", () => {
     window.history.replaceState({}, "", "/reset-password?token=reset-token");
     cleanup();
     render(<ResetPasswordScreen />);
-    fireEvent.change(screen.getByLabelText("newPassword"), { target: { value: "ReplacementPassword12!" } });
-    fireEvent.change(screen.getByLabelText("confirmPassword"), { target: { value: "DifferentPassword12!" } });
+    fireEvent.change(screen.getByLabelText("newPassword"), {
+      target: { value: "ReplacementPassword12!" },
+    });
+    fireEvent.change(screen.getByLabelText("confirmPassword"), {
+      target: { value: "DifferentPassword12!" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "updatePassword" }));
     expect(screen.getByRole("alert").textContent).toContain("passwordsDoNotMatch");
-    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText("confirmPassword")));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText("confirmPassword")),
+    );
   });
 });

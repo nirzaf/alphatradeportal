@@ -33,8 +33,7 @@ export default function ResponsiveTable<Row>({
 }: ResponsiveTableProps<Row>) {
   function isInteractiveTarget(target: EventTarget | null) {
     return (
-      target instanceof HTMLElement &&
-      Boolean(target.closest("button,a,input,select,textarea"))
+      target instanceof HTMLElement && Boolean(target.closest("button,a,input,select,textarea"))
     );
   }
 
@@ -95,8 +94,7 @@ export default function ResponsiveTable<Row>({
                 tabIndex={onRowActivate ? 0 : undefined}
                 aria-label={onRowActivate ? getRowLabel?.(row) : undefined}
                 onClick={(event) => {
-                  if (onRowActivate && !isInteractiveTarget(event.target))
-                    onRowActivate(row);
+                  if (onRowActivate && !isInteractiveTarget(event.target)) onRowActivate(row);
                 }}
                 onKeyDown={(event) => {
                   if (
@@ -129,9 +127,7 @@ export default function ResponsiveTable<Row>({
                 colSpan={columns.length}
                 className="p-0 border-b-0 max-tablet:block max-tablet:before:hidden"
               >
-                <div className="min-h-[120px] flex items-center justify-center">
-                  {empty}
-                </div>
+                <div className="min-h-[120px] flex items-center justify-center">{empty}</div>
               </td>
             </tr>
           )}

@@ -1,4 +1,5 @@
 """Validated, administrator-owned staging for product images."""
+
 from __future__ import annotations
 
 import io
@@ -14,18 +15,19 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app.platform.settings.config import settings
-from app.platform.database.database import get_db
 from app.modules.catalog.models import StagedProductUpload
+from app.modules.catalog.uploads import delete_object, release_pending_uploads
 from app.platform.auth.access import require_role
 from app.platform.auth.identity import AuthenticatedUser
-from app.platform.observability.observability import log_event
+from app.platform.database.database import get_db
 from app.platform.observability.audit import record_event as record_audit_event
+from app.platform.observability.observability import log_event
+from app.platform.settings.config import settings
 from app.platform.storage.object_storage import get_s3_client
-from app.modules.catalog.uploads import delete_object, release_pending_uploads
 
 try:
     import pillow_heif
+
     pillow_heif.register_heif_opener()
 except Exception:
     pass
@@ -119,7 +121,7 @@ def _detect_image(content: bytes, declared_mime_type: str | None) -> tuple[str, 
 
 async def _stage_image(
     file: UploadFile,
-    admin: User,
+    admin: AuthenticatedUser,
     db: AsyncSession,
     *,
     maximum_bytes: int = MAX_SIZE,
@@ -224,12 +226,22 @@ async def upload_product_image(
         request_id=request_id,
     )
     await record_audit_event(
-        db, event_type="product_image_staged", actor_id=admin.id,
-        target_type="product_upload", target_id=upload.id,
-        new={"count": 1, "keys": [upload.object_key], "size": upload.size_bytes, "mime_type": upload.mime_type},
+        db,
+        event_type="product_image_staged",
+        actor_id=admin.id,
+        target_type="product_upload",
+        target_id=upload.id,
+        new={
+            "count": 1,
+            "keys": [upload.object_key],
+            "size": upload.size_bytes,
+            "mime_type": upload.mime_type,
+        },
         request_id=request_id,
     )
-    item = StagedUploadOut(id=upload.id, url=upload.public_url, mimeType=upload.mime_type, size=upload.size_bytes)
+    item = StagedUploadOut(
+        id=upload.id, url=upload.public_url, mimeType=upload.mime_type, size=upload.size_bytes
+    )
     return UploadResponse(url=upload.public_url, urls=[upload.public_url], uploads=[item])
 
 
@@ -265,7 +277,7 @@ async def upload_product_images(
             uploads.append(upload)
             aggregate_size += upload.size_bytes
         await db.commit()
-    except HTTPException as error:
+    except HTTPException:
         for upload in uploads:
             if await delete_object(upload.object_key):
                 await db.delete(upload)
@@ -309,12 +321,19 @@ async def upload_product_images(
         request_id=request_id,
     )
     await record_audit_event(
-        db, event_type="product_images_staged", actor_id=admin.id,
+        db,
+        event_type="product_images_staged",
+        actor_id=admin.id,
         target_type="product_upload",
         new={"count": len(uploads), "keys": [upload.object_key for upload in uploads]},
         request_id=request_id,
     )
-    items = [StagedUploadOut(id=item.id, url=item.public_url, mimeType=item.mime_type, size=item.size_bytes) for item in uploads]
+    items = [
+        StagedUploadOut(
+            id=item.id, url=item.public_url, mimeType=item.mime_type, size=item.size_bytes
+        )
+        for item in uploads
+    ]
     return UploadResponse(urls=[item.url for item in items], uploads=items)
 
 
@@ -350,8 +369,11 @@ async def release_product_images(
         released=released,
     )
     await record_audit_event(
-        db, event_type="product_images_released", actor_id=admin.id,
-        target_type="product_upload", new={"count": released},
+        db,
+        event_type="product_images_released",
+        actor_id=admin.id,
+        target_type="product_upload",
+        new={"count": released},
         request_id=request_id,
     )
     return {"ok": True, "released": released}

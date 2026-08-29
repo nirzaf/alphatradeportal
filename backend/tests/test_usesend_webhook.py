@@ -5,6 +5,7 @@ import time
 
 from app.platform.settings.config import settings
 from sqlalchemy.dialects import postgresql
+
 from .conftest import FakeResult, FakeSession, queue_session
 
 

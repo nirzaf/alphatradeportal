@@ -3,13 +3,12 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
-from pydantic import ValidationError
-
 from app.modules.analytics.retention import cleanup_catalog_analytics_batch
 from app.modules.analytics.schemas import CatalogAnalyticsBatch
 from app.modules.catalog.service import best_seller_ids, discount_percent, is_new_product
+from pydantic import ValidationError
 
-from .conftest import FakeResult, FakeSession, FakeRow
+from .conftest import FakeResult, FakeRow, FakeSession
 
 
 def event_payload(**overrides):

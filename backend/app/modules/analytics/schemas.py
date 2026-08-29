@@ -1,11 +1,10 @@
 from __future__ import annotations
 
+import re
 from typing import Literal
 from uuid import UUID
-import re
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-
 
 EventType = Literal[
     "catalog_view",

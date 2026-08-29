@@ -3,6 +3,7 @@
 Revision ID: 015_add_outbox_ctx
 Revises: 014_product_optimistic_lock
 """
+
 from alembic import op
 
 revision = "015_add_outbox_ctx"

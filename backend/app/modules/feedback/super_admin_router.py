@@ -3,14 +3,14 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.feedback.models import FeedbackAttachment, FeedbackEntry
 from app.modules.feedback.schemas import (
-    FeedbackCategory,
     FeedbackAttachmentOut,
+    FeedbackCategory,
     FeedbackDetail,
     FeedbackListItem,
     FeedbackListOut,
@@ -42,7 +42,9 @@ def _list_item(entry: FeedbackEntry) -> FeedbackListItem:
     )
 
 
-def _detail(entry: FeedbackEntry, attachments: list[FeedbackAttachment] | None = None) -> FeedbackDetail:
+def _detail(
+    entry: FeedbackEntry, attachments: list[FeedbackAttachment] | None = None
+) -> FeedbackDetail:
     item = _list_item(entry)
     return FeedbackDetail(
         **item.model_dump(),
@@ -60,7 +62,20 @@ def _detail(entry: FeedbackEntry, attachments: list[FeedbackAttachment] | None =
         diagnosticEventCount=getattr(entry, "diagnostic_event_count", 0) or 0,
         diagnosticErrorCount=getattr(entry, "diagnostic_error_count", 0) or 0,
         diagnosticsSchemaVersion=getattr(entry, "diagnostics_schema_version", None),
-        attachments=[FeedbackAttachmentOut(id=item.id, kind=item.kind, filename=item.filename, mimeType=item.mime_type, sizeBytes=item.size_bytes, sha256=item.sha256, width=item.width, height=item.height, createdAt=item.created_at) for item in (attachments or [])],
+        attachments=[
+            FeedbackAttachmentOut(
+                id=item.id,
+                kind=item.kind,
+                filename=item.filename,
+                mimeType=item.mime_type,
+                sizeBytes=item.size_bytes,
+                sha256=item.sha256,
+                width=item.width,
+                height=item.height,
+                createdAt=item.created_at,
+            )
+            for item in (attachments or [])
+        ],
     )
 
 
@@ -86,26 +101,38 @@ async def list_feedback(
         filters.append(FeedbackEntry.category == category)
     if search and search.strip():
         term = f"%{search.strip()}%"
-        filters.append(or_(
-            FeedbackEntry.subject.ilike(term),
-            FeedbackEntry.message.ilike(term),
-            FeedbackEntry.submitter_name_snapshot.ilike(term),
-            FeedbackEntry.submitter_email_snapshot.ilike(term),
-            FeedbackEntry.submitter_business_name_snapshot.ilike(term),
-        ))
+        filters.append(
+            or_(
+                FeedbackEntry.subject.ilike(term),
+                FeedbackEntry.message.ilike(term),
+                FeedbackEntry.submitter_name_snapshot.ilike(term),
+                FeedbackEntry.submitter_email_snapshot.ilike(term),
+                FeedbackEntry.submitter_business_name_snapshot.ilike(term),
+            )
+        )
     if date_from:
         filters.append(FeedbackEntry.created_at >= date_from)
     if date_to:
         filters.append(FeedbackEntry.created_at <= date_to)
     where = tuple(filters)
-    total = int((await db.execute(select(func.count()).select_from(FeedbackEntry).where(*where))).scalar_one())
-    rows = (await db.execute(
-        select(FeedbackEntry)
-        .where(*where)
-        .order_by(FeedbackEntry.created_at.desc(), FeedbackEntry.id.desc())
-        .offset((page - 1) * limit)
-        .limit(limit)
-    )).scalars().all()
+    total = int(
+        (
+            await db.execute(select(func.count()).select_from(FeedbackEntry).where(*where))
+        ).scalar_one()
+    )
+    rows = (
+        (
+            await db.execute(
+                select(FeedbackEntry)
+                .where(*where)
+                .order_by(FeedbackEntry.created_at.desc(), FeedbackEntry.id.desc())
+                .offset((page - 1) * limit)
+                .limit(limit)
+            )
+        )
+        .scalars()
+        .all()
+    )
     return FeedbackListOut(
         items=[_list_item(row) for row in rows],
         page=page,
@@ -124,7 +151,17 @@ async def get_feedback(
     entry = await db.get(FeedbackEntry, feedback_id)
     if not entry:
         raise HTTPException(status_code=404, detail="FEEDBACK_NOT_FOUND")
-    attachments = (await db.execute(select(FeedbackAttachment).where(FeedbackAttachment.feedback_id == feedback_id).order_by(FeedbackAttachment.id))).scalars().all()
+    attachments = (
+        (
+            await db.execute(
+                select(FeedbackAttachment)
+                .where(FeedbackAttachment.feedback_id == feedback_id)
+                .order_by(FeedbackAttachment.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
     return _detail(entry, list(attachments))
 
 
@@ -136,9 +173,11 @@ async def update_feedback(
     db: Annotated[AsyncSession, Depends(get_db)],
     super_admin: RecentSuperAdmin,
 ) -> FeedbackDetail:
-    entry = (await db.execute(
-        select(FeedbackEntry).where(FeedbackEntry.id == feedback_id).with_for_update()
-    )).scalar_one_or_none()
+    entry = (
+        await db.execute(
+            select(FeedbackEntry).where(FeedbackEntry.id == feedback_id).with_for_update()
+        )
+    ).scalar_one_or_none()
     if not entry:
         raise HTTPException(status_code=404, detail="FEEDBACK_NOT_FOUND")
     previous_status = entry.status
@@ -160,14 +199,30 @@ async def update_feedback(
         actor_id=super_admin.id,
         target_type="feedback",
         target_id=str(entry.id),
-        previous={"status": previous_status, "internal_notes": "present" if previous_notes_present else "absent"},
-        new={"status": entry.status, "internal_notes": "present" if entry.internal_notes else "absent"},
+        previous={
+            "status": previous_status,
+            "internal_notes": "present" if previous_notes_present else "absent",
+        },
+        new={
+            "status": entry.status,
+            "internal_notes": "present" if entry.internal_notes else "absent",
+        },
         reason="Super Admin updated feedback",
         request_id=request.headers.get("x-correlation-id") or request.headers.get("x-request-id"),
         ip_address=request.client.host if request.client else None,
-            user_agent=None,
+        user_agent=None,
+    )
+    attachments = (
+        (
+            await db.execute(
+                select(FeedbackAttachment)
+                .where(FeedbackAttachment.feedback_id == feedback_id)
+                .order_by(FeedbackAttachment.id)
+            )
         )
-    attachments = (await db.execute(select(FeedbackAttachment).where(FeedbackAttachment.feedback_id == feedback_id).order_by(FeedbackAttachment.id))).scalars().all()
+        .scalars()
+        .all()
+    )
     return _detail(entry, list(attachments))
 
 
@@ -179,16 +234,48 @@ async def get_feedback_attachment(
     db: Annotated[AsyncSession, Depends(get_db)],
     super_admin: SuperAdmin,
 ) -> Response:
-    attachment = (await db.execute(select(FeedbackAttachment).where(FeedbackAttachment.id == attachment_id, FeedbackAttachment.feedback_id == feedback_id))).scalar_one_or_none()
+    attachment = (
+        await db.execute(
+            select(FeedbackAttachment).where(
+                FeedbackAttachment.id == attachment_id,
+                FeedbackAttachment.feedback_id == feedback_id,
+            )
+        )
+    ).scalar_one_or_none()
     if attachment is None:
         raise HTTPException(status_code=404, detail="FEEDBACK_ATTACHMENT_NOT_FOUND")
     try:
-        content, _ = await read_storage_object(attachment.object_key, bucket=attachment.bucket_name, max_bytes=settings.feedback_screenshot_stored_max_bytes if attachment.kind == "screenshot" else settings.feedback_diagnostics_max_bytes)
+        content, _ = await read_storage_object(
+            attachment.object_key,
+            bucket=attachment.bucket_name,
+            max_bytes=settings.feedback_screenshot_stored_max_bytes
+            if attachment.kind == "screenshot"
+            else settings.feedback_diagnostics_max_bytes,
+        )
     except Exception as exc:
         raise HTTPException(status_code=404, detail="FEEDBACK_ATTACHMENT_UNAVAILABLE") from exc
-    await audit_service.record_event(db, event_type="super_admin_feedback_attachment_accessed", actor_id=super_admin.id, target_type="feedback", target_id=feedback_id, new={"attachment_kind": attachment.kind}, request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id"), user_agent=None)
+    await audit_service.record_event(
+        db,
+        event_type="super_admin_feedback_attachment_accessed",
+        actor_id=super_admin.id,
+        target_type="feedback",
+        target_id=feedback_id,
+        new={"attachment_kind": attachment.kind},
+        request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id"),
+        user_agent=None,
+    )
     filename = f"feedback-{feedback_id}-{'screenshot.webp' if attachment.kind == 'screenshot' else 'diagnostics.json'}"
     disposition = "inline" if attachment.kind == "screenshot" else "attachment"
-    content_type = attachment.mime_type if attachment.kind == "screenshot" else "application/json; charset=utf-8"
-    headers = {"Cache-Control": "private, no-store", "Pragma": "no-cache", "X-Content-Type-Options": "nosniff", "Content-Disposition": f'{disposition}; filename="{filename}"', "Content-Type": content_type}
+    content_type = (
+        attachment.mime_type
+        if attachment.kind == "screenshot"
+        else "application/json; charset=utf-8"
+    )
+    headers = {
+        "Cache-Control": "private, no-store",
+        "Pragma": "no-cache",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": f'{disposition}; filename="{filename}"',
+        "Content-Type": content_type,
+    }
     return Response(content=content, headers=headers)

@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -22,7 +21,7 @@ def test_incident_workflow_never_interpolates_issue_text_into_commands():
     assert "github.event.issue.body" not in workflow
     assert "github.event.issue.title" not in workflow
     assert "/opt/ckc/scripts/diagnose.py" in workflow
-    assert "--incident-id \"github-issue:${ISSUE_NUMBER}\"" in workflow
+    assert '--incident-id "github-issue:${ISSUE_NUMBER}"' in workflow
     assert "retention-days: 3" in workflow
     assert "permissions:\n  contents: read\n  issues: write" in workflow
     assert "cancel-in-progress: false" in workflow

@@ -30,18 +30,38 @@ function lifecycleHarness() {
     scheduleTimeout: (callback, delayMs) => {
       assert.equal(delayMs, 25);
       timeoutCallback = callback;
-      return { cancel: () => { cancelled = true; } };
+      return {
+        cancel: () => {
+          cancelled = true;
+        },
+      };
     },
-    terminate: (code) => { forcedExitCodes.push(code); },
-    setExitCode: (code) => { exitCodes.push(code); },
-    logInfo: (message) => { infoLogs.push(message); },
-    logError: (message) => { errorLogs.push(message); },
+    terminate: (code) => {
+      forcedExitCodes.push(code);
+    },
+    setExitCode: (code) => {
+      exitCodes.push(code);
+    },
+    logInfo: (message) => {
+      infoLogs.push(message);
+    },
+    logError: (message) => {
+      errorLogs.push(message);
+    },
   });
   return {
     shutdown,
     close: (error?: Error) => closeCallback?.(error),
     timeout: () => timeoutCallback?.(),
-    state: () => ({ closeCalls, databaseEnds, cancelled, exitCodes, forcedExitCodes, infoLogs, errorLogs }),
+    state: () => ({
+      closeCalls,
+      databaseEnds,
+      cancelled,
+      exitCodes,
+      forcedExitCodes,
+      infoLogs,
+      errorLogs,
+    }),
   };
 }
 
@@ -71,8 +91,8 @@ test("graceful shutdown reports close errors without skipping pool cleanup", asy
   const state = harness.state();
   assert.equal(state.databaseEnds, 1);
   assert.deepEqual(state.exitCodes, [1]);
-  assert.match(state.infoLogs[1], /\"outcome\":\"failure\"/);
-  assert.match(state.infoLogs[1], /\"error_type\":\"Error\"/);
+  assert.match(state.infoLogs[1], /"outcome":"failure"/);
+  assert.match(state.infoLogs[1], /"error_type":"Error"/);
 });
 
 test("graceful shutdown forces a bounded exit when close hangs", () => {

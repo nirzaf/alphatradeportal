@@ -47,11 +47,11 @@ production releases.
 Create a restricted context named `alphatrade-production` for the deploy job.
 It must contain only these non-secret connection values:
 
-| Variable | Value policy |
-| --- | --- |
-| `DEPLOY_HOST` | Reviewed production VPS host or address |
-| `DEPLOY_USER` | Reviewed deployment account, currently `root` for the existing wrapper |
-| `DEPLOY_BASE_DOMAIN` | Production `BASE_DOMAIN` value |
+| Variable             | Value policy                                                           |
+| -------------------- | ---------------------------------------------------------------------- |
+| `DEPLOY_HOST`        | Reviewed production VPS host or address                                |
+| `DEPLOY_USER`        | Reviewed deployment account, currently `root` for the existing wrapper |
+| `DEPLOY_BASE_DOMAIN` | Production `BASE_DOMAIN` value                                         |
 
 In Project Settings → SSH Keys → Additional SSH Keys, add exactly one
 passphrase-free deployment key whose public half is authorized on the

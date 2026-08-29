@@ -4,13 +4,26 @@ from decimal import Decimal
 from unittest.mock import AsyncMock
 
 import pytest
+from app.modules.catalog import products_router as products
+from app.modules.catalog import router as catalog
+from app.modules.catalog import service as catalog_service
+from app.modules.catalog.models import (
+    Product,
+    ProductCategory,
+    ProductImage,
+    ProductImageEnhancement,
+    ProductImageJob,
+)
+from app.modules.catalog.schemas import ProductBulkImport
+from app.modules.catalog.schemas import ProductCreate as LegacyProductCreate
+from app.modules.catalog.service import (
+    _build_filter_conditions,
+    list_catalog_products,
+    require_active_category,
+    sync_product_images,
+)
 
 from .conftest import FakeResult, FakeRow, FakeSession, make_user
-from app.modules.catalog.models import Product, ProductCategory, ProductImage, ProductImageEnhancement, ProductImageJob
-from app.modules.catalog import router as catalog, products_router as products
-from app.modules.catalog.schemas import ProductCreate as LegacyProductCreate, ProductBulkImport
-from app.modules.catalog import service as catalog_service
-from app.modules.catalog.service import _build_filter_conditions, list_catalog_products, require_active_category, sync_product_images
 
 
 def test_catalog_filters_require_an_active_category_and_apply_optional_inventory_filters():
@@ -57,7 +70,9 @@ async def test_sync_product_images_preserves_identity_and_enhancement_when_reord
         model="gemini-3.1-flash-image",
         prompt_version="test",
     )
-    product = Product(id=7, sku="SKU-7", name="Product", category="Other", pack="", price=1, stock=1)
+    product = Product(
+        id=7, sku="SKU-7", name="Product", category="Other", pack="", price=1, stock=1
+    )
     product.images = [front, back]
     session = FakeSession([FakeResult(rows=[front, back])])
 
@@ -74,7 +89,9 @@ async def test_sync_product_images_preserves_identity_and_enhancement_when_reord
 async def test_sync_product_images_deletes_only_removed_images():
     retained = ProductImage(id=11, product_id=7, url="https://cdn.example/front.jpg", position=0)
     removed = ProductImage(id=12, product_id=7, url="https://cdn.example/back.jpg", position=1)
-    product = Product(id=7, sku="SKU-7", name="Product", category="Other", pack="", price=1, stock=1)
+    product = Product(
+        id=7, sku="SKU-7", name="Product", category="Other", pack="", price=1, stock=1
+    )
     product.images = [retained, removed]
     session = FakeSession([FakeResult(rows=[retained, removed])])
 
@@ -86,7 +103,9 @@ async def test_sync_product_images_deletes_only_removed_images():
 
 
 @pytest.mark.asyncio
-async def test_sync_product_images_tombstones_queued_sources_and_cleans_derived_objects(monkeypatch):
+async def test_sync_product_images_tombstones_queued_sources_and_cleans_derived_objects(
+    monkeypatch,
+):
     removed = ProductImage(
         id=12,
         product_id=7,
@@ -115,7 +134,9 @@ async def test_sync_product_images_tombstones_queued_sources_and_cleans_derived_
     )
     removed.enhancement = enhancement
     enhancement.jobs = [active_job]
-    product = Product(id=7, sku="SKU-7", name="Product", category="Other", pack="", price=1, stock=1)
+    product = Product(
+        id=7, sku="SKU-7", name="Product", category="Other", pack="", price=1, stock=1
+    )
     product.images = [removed]
     session = FakeSession([FakeResult(rows=[removed])])
     derived_cleanup = AsyncMock(return_value=True)
@@ -136,9 +157,13 @@ async def test_sync_product_images_tombstones_queued_sources_and_cleans_derived_
 
 @pytest.mark.asyncio
 async def test_sync_product_images_enforces_the_defensive_twelve_image_cap():
-    product = Product(id=7, sku="SKU-7", name="Product", category="Other", pack="case", price=1, stock=1)
+    product = Product(
+        id=7, sku="SKU-7", name="Product", category="Other", pack="case", price=1, stock=1
+    )
     with pytest.raises(Exception) as error:
-        await sync_product_images(FakeSession([]), product, [f"https://cdn.example/{index}.jpg" for index in range(13)])
+        await sync_product_images(
+            FakeSession([]), product, [f"https://cdn.example/{index}.jpg" for index in range(13)]
+        )
     assert error.value.status_code == 422
 
 
@@ -152,7 +177,9 @@ async def test_category_requirement_rejects_missing_and_inactive_but_retains_cur
         await require_active_category(FakeSession([FakeResult(inactive)]), "Archived")
 
     retained = await require_active_category(
-        FakeSession([FakeResult(inactive)]), " Archived ", allow_existing_name="archived",
+        FakeSession([FakeResult(inactive)]),
+        " Archived ",
+        allow_existing_name="archived",
     )
     assert retained is inactive
 
@@ -161,7 +188,12 @@ async def test_category_requirement_rejects_missing_and_inactive_but_retains_cur
 async def test_legacy_catalog_create_is_strict_and_delegates_bulk_requests(monkeypatch):
     admin = make_user(role="admin")
     body = LegacyProductCreate(
-        sku="LEGACY-1", name="Legacy", category="Beverages", pack="case", price=1, stock=0,
+        sku="LEGACY-1",
+        name="Legacy",
+        category="Beverages",
+        pack="case",
+        price=1,
+        stock=0,
         image_url=" https://cdn.example/front.jpg ",
         image_urls=["https://cdn.example/front.jpg", "https://cdn.example/back.jpg"],
     )
@@ -190,7 +222,10 @@ async def test_legacy_catalog_create_is_strict_and_delegates_bulk_requests(monke
 
     monkeypatch.setattr(catalog, "bulk_upsert", bulk_stub)
     result = await catalog.bulk_upsert_products(
-        ProductBulkImport(products=[body]), object(), FakeSession([]), admin,
+        ProductBulkImport(products=[body]),
+        object(),
+        FakeSession([]),
+        admin,
     )
     assert result.count == 3
 
@@ -198,7 +233,11 @@ async def test_legacy_catalog_create_is_strict_and_delegates_bulk_requests(monke
 def test_legacy_product_schema_rejects_thirteen_unique_images():
     with pytest.raises(Exception, match="no more than 12"):
         LegacyProductCreate(
-            sku="LEGACY-13", name="Legacy", category="Beverages", pack="case", price=1,
+            sku="LEGACY-13",
+            name="Legacy",
+            category="Beverages",
+            pack="case",
+            price=1,
             image_url="https://cdn.example/cover.jpg",
             image_urls=[f"https://cdn.example/{index}.jpg" for index in range(12)],
         )

@@ -1,4 +1,5 @@
 """HTTP middleware for correlation tracing, request logging, and CORS."""
+
 import re
 import time
 from typing import Any
@@ -9,6 +10,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.platform.observability.observability import (
     context as observability_context,
+)
+from app.platform.observability.observability import (
     log_request,
     new_correlation_id,
 )
@@ -24,7 +27,9 @@ def get_correlation_context(request: Request) -> tuple[str, str | None]:
     incoming = request.headers.get("x-correlation-id") or request.headers.get("x-request-id")
     if incoming and _CORRELATION_ID_RE.fullmatch(incoming.strip()):
         parent = request.headers.get("x-parent-correlation-id")
-        return incoming.strip(), parent.strip() if parent and _CORRELATION_ID_RE.fullmatch(parent.strip()) else None
+        return incoming.strip(), parent.strip() if parent and _CORRELATION_ID_RE.fullmatch(
+            parent.strip()
+        ) else None
     request_id = request.headers.get("x-request-id")
     if request_id and _CORRELATION_ID_RE.fullmatch(request_id.strip()):
         return request_id.strip(), None
@@ -48,7 +53,9 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
         # Keep existing clients working while /api/v1 becomes canonical. Auth
         # traffic is owned by auth-service and is intentionally excluded.
-        if request.scope["path"].startswith("/api/") and not request.scope["path"].startswith(("/api/v1/", "/api/auth/")):
+        if request.scope["path"].startswith("/api/") and not request.scope["path"].startswith(
+            ("/api/v1/", "/api/auth/")
+        ):
             request.scope["path"] = "/api/v1" + request.scope["path"][4:]
             request.scope["raw_path"] = request.scope["path"].encode()
         request_id, parent_correlation_id = get_correlation_context(request)
@@ -58,9 +65,17 @@ class RequestLoggingMiddleware(BaseHTTPMiddleware):
         response: Any | None = None
         status_code = 500
         suppress_request_log = request.url.path.startswith("/api/v1/health")
-        feedback_path = request.url.path.startswith("/api/v1/feedback") or request.url.path.startswith("/api/v1/admin/feedback") or request.url.path.startswith("/api/v1/super-admin/feedback")
+        feedback_path = (
+            request.url.path.startswith("/api/v1/feedback")
+            or request.url.path.startswith("/api/v1/admin/feedback")
+            or request.url.path.startswith("/api/v1/super-admin/feedback")
+        )
         try:
-            with observability_context(correlation_id=request_id, request_id=request_id, parent_correlation_id=parent_correlation_id):
+            with observability_context(
+                correlation_id=request_id,
+                request_id=request_id,
+                parent_correlation_id=parent_correlation_id,
+            ):
                 response = await call_next(request)
                 status_code = response.status_code
                 if request.url.path.startswith("/api/") and "cache-control" not in response.headers:

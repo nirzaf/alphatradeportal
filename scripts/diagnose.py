@@ -32,32 +32,82 @@ COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 EMAIL_RE = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
 PHONE_RE = re.compile(r"(?<!\d)(?:\+?94|0)7\d{8}(?!\d)")
 BEARER_RE = re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+")
-URL_CREDENTIAL_RE = re.compile(r"([a-z][a-z0-9+.-]*://[^\s:/?#]+):[^\s@/?#]+@", re.IGNORECASE)
+URL_CREDENTIAL_RE = re.compile(
+    r"([a-z][a-z0-9+.-]*://[^\s:/?#]+):[^\s@/?#]+@", re.IGNORECASE
+)
 INLINE_SECRET_RE = re.compile(
     r"(?i)(password|passwd|token|otp|secret|authorization|cookie|api[_-]?key)"
     r"([\"']?\s*[:=]\s*[\"']?)([^\s,;&}\]\"']+)",
 )
 SENSITIVE_KEYS = {
-    "authorization", "cookie", "set-cookie", "password", "token", "otp", "secret",
-    "recipient", "email", "phone", "phone_number", "template_recipient", "business",
-    "user_agent", "client_host", "ip_address", "message_body", "data", "payload",
+    "authorization",
+    "cookie",
+    "set-cookie",
+    "password",
+    "token",
+    "otp",
+    "secret",
+    "recipient",
+    "email",
+    "phone",
+    "phone_number",
+    "template_recipient",
+    "business",
+    "user_agent",
+    "client_host",
+    "ip_address",
+    "message_body",
+    "data",
+    "payload",
 }
 INCIDENT_SCHEMA_VERSION = 1
 INCIDENT_EVENT_LIMIT = 100
 INCIDENT_DOCUMENT_LIMIT = 256 * 1024
-INCIDENT_SERVICES = frozenset({
-    "app", "auth-service", "worker", "worker-media", "worker-maintenance", "nginx", "db", "rustfs", "loki", "vector",
-})
-INCIDENT_LOG_SERVICES = frozenset({
-    "alphatrade-app", "alphatrade-auth", "alphatrade-nginx", "alphatrade-db",
-    "alphatrade-loki", "alphatrade-vector", "alphatrade-health-monitor", "ckc-worker-1",
-    "ckc-worker-media-1", "ckc-worker-maintenance-1", "backend", "auth-service", "worker", "worker-media",
-    "worker-maintenance", "nginx", "health-monitor",
-})
+INCIDENT_SERVICES = frozenset(
+    {
+        "app",
+        "auth-service",
+        "worker",
+        "worker-media",
+        "worker-maintenance",
+        "nginx",
+        "db",
+        "rustfs",
+        "loki",
+        "vector",
+    }
+)
+INCIDENT_LOG_SERVICES = frozenset(
+    {
+        "alphatrade-app",
+        "alphatrade-auth",
+        "alphatrade-nginx",
+        "alphatrade-db",
+        "alphatrade-loki",
+        "alphatrade-vector",
+        "alphatrade-health-monitor",
+        "ckc-worker-1",
+        "ckc-worker-media-1",
+        "ckc-worker-maintenance-1",
+        "backend",
+        "auth-service",
+        "worker",
+        "worker-media",
+        "worker-maintenance",
+        "nginx",
+        "health-monitor",
+    }
+)
 INCIDENT_READINESS_CHECKS = frozenset({"database", "auth_service", "auth-service"})
 INCIDENT_EVENT_FIELDS = (
-    "service", "action", "level", "error_type", "status_code", "correlation_id",
-    "component", "outcome",
+    "service",
+    "action",
+    "level",
+    "error_type",
+    "status_code",
+    "correlation_id",
+    "component",
+    "outcome",
 )
 LOKI_QUERY = '{environment="production",level=~"warning|error|critical"}'
 
@@ -69,7 +119,9 @@ def section(title: str) -> None:
 def sanitize_text(value: str) -> str:
     value = BEARER_RE.sub("Bearer [redacted]", value)
     value = URL_CREDENTIAL_RE.sub(r"\1:[redacted]@", value)
-    value = INLINE_SECRET_RE.sub(lambda match: f"{match.group(1)}{match.group(2)}[redacted]", value)
+    value = INLINE_SECRET_RE.sub(
+        lambda match: f"{match.group(1)}{match.group(2)}[redacted]", value
+    )
     value = EMAIL_RE.sub("[redacted-email]", value)
     return PHONE_RE.sub("[redacted-phone]", value)
 
@@ -77,7 +129,9 @@ def sanitize_text(value: str) -> str:
 def sanitize(value: Any) -> Any:
     if isinstance(value, dict):
         return {
-            str(key): "[redacted]" if str(key).casefold() in SENSITIVE_KEYS else sanitize(item)
+            str(key): "[redacted]"
+            if str(key).casefold() in SENSITIVE_KEYS
+            else sanitize(item)
             for key, item in value.items()
         }
     if isinstance(value, list):
@@ -87,12 +141,16 @@ def sanitize(value: Any) -> Any:
 
 def safe_line(line: str) -> str:
     try:
-        return json.dumps(sanitize(json.loads(line)), ensure_ascii=False, sort_keys=True)
+        return json.dumps(
+            sanitize(json.loads(line)), ensure_ascii=False, sort_keys=True
+        )
     except (json.JSONDecodeError, TypeError):
         return sanitize_text(line)
 
 
-def run(command: list[str], *, timeout: int = 20) -> subprocess.CompletedProcess[str] | None:
+def run(
+    command: list[str], *, timeout: int = 20
+) -> subprocess.CompletedProcess[str] | None:
     try:
         return subprocess.run(
             command,
@@ -121,18 +179,31 @@ def print_health() -> bool:
         "http://127.0.0.1:8000/api/health/ready",
     ):
         try:
-            with urlopen(Request(url, headers={"User-Agent": "alphatrade-diagnose/1"}), timeout=5) as response:
+            with urlopen(
+                Request(url, headers={"User-Agent": "alphatrade-diagnose/1"}), timeout=5
+            ) as response:
                 payload = json.loads(response.read(100_000))
-                allowed = {key: payload.get(key) for key in (
-                    "status", "checks", "service", "version", "release", "deployed_at"
-                ) if key in payload}
+                allowed = {
+                    key: payload.get(key)
+                    for key in (
+                        "status",
+                        "checks",
+                        "service",
+                        "version",
+                        "release",
+                        "deployed_at",
+                    )
+                    if key in payload
+                }
                 print(f"url={url}")
                 print(json.dumps(sanitize(allowed), ensure_ascii=False, sort_keys=True))
                 return payload.get("status") == "ready"
         except HTTPError as exc:
             try:
                 payload = json.loads(exc.read(100_000))
-                print(f"url={url} status={exc.code} body={json.dumps(sanitize(payload), sort_keys=True)}")
+                print(
+                    f"url={url} status={exc.code} body={json.dumps(sanitize(payload), sort_keys=True)}"
+                )
             except (json.JSONDecodeError, OSError):
                 print(f"url={url} status={exc.code}")
             return False
@@ -152,28 +223,59 @@ def print_compose_snapshot(compose: list[str]) -> None:
     for line in result.stdout.splitlines():
         try:
             row = json.loads(line)
-            safe = {key: row.get(key) for key in ("Service", "Name", "State", "Health", "Status") if row.get(key)}
+            safe = {
+                key: row.get(key)
+                for key in ("Service", "Name", "State", "Health", "Status")
+                if row.get(key)
+            }
             print(json.dumps(safe, sort_keys=True))
         except json.JSONDecodeError:
             print(safe_line(line))
 
 
 def psql(compose: list[str], query: str) -> list[str]:
-    result = run([
-        *compose, "exec", "-T", "db", "psql", "-U", "alphatrade", "-d", "alphatrade",
-        "-X", "-v", "ON_ERROR_STOP=1", "-At", "-F", "|", "-c", query,
-    ])
+    result = run(
+        [
+            *compose,
+            "exec",
+            "-T",
+            "db",
+            "psql",
+            "-U",
+            "alphatrade",
+            "-d",
+            "alphatrade",
+            "-X",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-At",
+            "-F",
+            "|",
+            "-c",
+            query,
+        ]
+    )
     if result is None or result.returncode != 0:
-        print(sanitize_text((result.stderr if result else "database diagnostic unavailable").strip()))
+        print(
+            sanitize_text(
+                (result.stderr if result else "database diagnostic unavailable").strip()
+            )
+        )
         return []
     return [sanitize_text(line) for line in result.stdout.splitlines() if line.strip()]
 
 
-def print_database_snapshot(compose: list[str], order_id: str | None, job_id: str | None) -> None:
-    for line in psql(compose, "SELECT 'alembic_head', version_num FROM alembic_version;"):
+def print_database_snapshot(
+    compose: list[str], order_id: str | None, job_id: str | None
+) -> None:
+    for line in psql(
+        compose, "SELECT 'alembic_head', version_num FROM alembic_version;"
+    ):
         print(line)
     if order_id:
-        predicate = f"id={order_id}" if order_id.isdigit() else f"order_number='{order_id}'"
+        predicate = (
+            f"id={order_id}" if order_id.isdigit() else f"order_number='{order_id}'"
+        )
         queries = (
             "SELECT 'order',id,order_number,status,item_count,created_at,"
             f"(invoice_generated_at IS NOT NULL) FROM orders WHERE {predicate};",
@@ -223,7 +325,9 @@ def print_focused_logs(compose: list[str], focus: str, lines: int) -> None:
         print(line)
 
 
-def run_quiet(command: list[str], *, timeout: int = 20) -> subprocess.CompletedProcess[str] | None:
+def run_quiet(
+    command: list[str], *, timeout: int = 20
+) -> subprocess.CompletedProcess[str] | None:
     """Run a fixed command without writing diagnostics to stdout."""
 
     try:
@@ -260,11 +364,15 @@ def collect_release() -> str:
 def _readiness_summary(payload: Any, fallback_status: str) -> dict[str, Any]:
     if not isinstance(payload, dict):
         return {"status": fallback_status, "failed_checks": []}
-    detail = payload.get("detail") if isinstance(payload.get("detail"), dict) else payload
+    detail = (
+        payload.get("detail") if isinstance(payload.get("detail"), dict) else payload
+    )
     checks = detail.get("checks") if isinstance(detail.get("checks"), dict) else {}
     failed_checks = [
-        key for key, value in checks.items()
-        if key in INCIDENT_READINESS_CHECKS and value not in (True, "ready", "healthy", "ok")
+        key
+        for key, value in checks.items()
+        if key in INCIDENT_READINESS_CHECKS
+        and value not in (True, "ready", "healthy", "ok")
     ][:20]
     status = safe_token(detail.get("status"), maximum=32) or fallback_status
     return {"status": status, "failed_checks": sorted(failed_checks)}
@@ -277,7 +385,10 @@ def collect_readiness() -> tuple[dict[str, Any], str]:
         "http://127.0.0.1:8000/api/v1/health/ready",
     ):
         try:
-            with urlopen(Request(url, headers={"User-Agent": "alphatrade-incident-diagnose/1"}), timeout=5) as response:
+            with urlopen(
+                Request(url, headers={"User-Agent": "alphatrade-incident-diagnose/1"}),
+                timeout=5,
+            ) as response:
                 payload = json.loads(response.read(100_000))
                 return _readiness_summary(payload, "unknown"), "ok"
         except HTTPError as exc:
@@ -312,28 +423,59 @@ def collect_compose(compose: list[str]) -> tuple[list[dict[str, Any]], str]:
         }
         container_name = safe_token(row.get("Name"), maximum=128)
         if container_name:
-            inspected = run_quiet([
-                "docker", "inspect", "--format", "{{.RestartCount}}", container_name,
-            ], timeout=5)
-            if inspected and inspected.returncode == 0 and inspected.stdout.strip().isdigit():
+            inspected = run_quiet(
+                [
+                    "docker",
+                    "inspect",
+                    "--format",
+                    "{{.RestartCount}}",
+                    container_name,
+                ],
+                timeout=5,
+            )
+            if (
+                inspected
+                and inspected.returncode == 0
+                and inspected.stdout.strip().isdigit()
+            ):
                 item["restart_count"] = min(int(inspected.stdout.strip()), 1_000_000)
         services.append(item)
     return sorted(services, key=lambda item: item["name"]), "ok"
 
 
 def collect_migration(compose: list[str]) -> tuple[dict[str, str], str]:
-    expected_result = run_quiet([sys.executable, str(ROOT / "scripts/migration_head.py")], timeout=5)
-    current_result = run_quiet([
-        *compose, "exec", "-T", "db", "psql", "-U", "alphatrade", "-d", "alphatrade",
-        "-X", "-At", "-v", "ON_ERROR_STOP=1", "-c", "SELECT version_num FROM alembic_version;",
-    ], timeout=10)
+    expected_result = run_quiet(
+        [sys.executable, str(ROOT / "scripts/migration_head.py")], timeout=5
+    )
+    current_result = run_quiet(
+        [
+            *compose,
+            "exec",
+            "-T",
+            "db",
+            "psql",
+            "-U",
+            "alphatrade",
+            "-d",
+            "alphatrade",
+            "-X",
+            "-At",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-c",
+            "SELECT version_num FROM alembic_version;",
+        ],
+        timeout=10,
+    )
     expected = (
         safe_token(expected_result.stdout.strip(), maximum=128)
-        if expected_result and expected_result.returncode == 0 else None
+        if expected_result and expected_result.returncode == 0
+        else None
     )
     current = (
         safe_token(current_result.stdout.strip(), maximum=128)
-        if current_result and current_result.returncode == 0 else None
+        if current_result and current_result.returncode == 0
+        else None
     )
     status = "match" if expected and current and expected == current else "mismatch"
     if not expected or not current:
@@ -355,14 +497,19 @@ def _event_from_log(stream: dict[str, Any], raw_line: str) -> dict[str, Any] | N
         return None
     stream_service = safe_token(stream.get("service"), maximum=128)
     payload_service = safe_token(payload.get("service"), maximum=128)
-    service = payload_service if payload_service in INCIDENT_LOG_SERVICES else (
-        stream_service if stream_service in INCIDENT_LOG_SERVICES else None
+    service = (
+        payload_service
+        if payload_service in INCIDENT_LOG_SERVICES
+        else (stream_service if stream_service in INCIDENT_LOG_SERVICES else None)
     )
     candidate = {"service": service, "level": stream.get("level")}
-    candidate.update({
-        field: payload.get(field) for field in INCIDENT_EVENT_FIELDS
-        if field != "service" and field in payload
-    })
+    candidate.update(
+        {
+            field: payload.get(field)
+            for field in INCIDENT_EVENT_FIELDS
+            if field != "service" and field in payload
+        }
+    )
     event: dict[str, Any] = {}
     for field in INCIDENT_EVENT_FIELDS:
         value = candidate.get(field)
@@ -379,13 +526,15 @@ def _event_from_log(stream: dict[str, Any], raw_line: str) -> dict[str, Any] | N
 def collect_loki(since_seconds: int) -> tuple[list[dict[str, Any]], str, bool]:
     end_ns = time.time_ns()
     start_ns = end_ns - (since_seconds * 1_000_000_000)
-    query = urlencode({
-        "query": LOKI_QUERY,
-        "start": str(start_ns),
-        "end": str(end_ns),
-        "limit": str(INCIDENT_EVENT_LIMIT),
-        "direction": "backward",
-    })
+    query = urlencode(
+        {
+            "query": LOKI_QUERY,
+            "start": str(start_ns),
+            "end": str(end_ns),
+            "limit": str(INCIDENT_EVENT_LIMIT),
+            "direction": "backward",
+        }
+    )
     request = Request(
         f"http://127.0.0.1:3100/loki/api/v1/query_range?{query}",
         headers={"User-Agent": "alphatrade-incident-diagnose/1"},
@@ -396,7 +545,9 @@ def collect_loki(since_seconds: int) -> tuple[list[dict[str, Any]], str, bool]:
     except (HTTPError, URLError, TimeoutError, json.JSONDecodeError, OSError):
         return [], "unavailable", False
     events: list[dict[str, Any]] = []
-    results = payload.get("data", {}).get("result", []) if isinstance(payload, dict) else []
+    results = (
+        payload.get("data", {}).get("result", []) if isinstance(payload, dict) else []
+    )
     if not isinstance(results, list):
         return [], "unavailable", False
     for result in results:
@@ -415,7 +566,9 @@ def collect_loki(since_seconds: int) -> tuple[list[dict[str, Any]], str, bool]:
     return events, "ok", False
 
 
-def build_incident_document(incident_id: str, since_seconds: int, production: bool) -> dict[str, Any]:
+def build_incident_document(
+    incident_id: str, since_seconds: int, production: bool
+) -> dict[str, Any]:
     compose = compose_command(production)
     readiness, readiness_source = collect_readiness()
     services, compose_source = collect_compose(compose)
@@ -432,7 +585,9 @@ def build_incident_document(incident_id: str, since_seconds: int, production: bo
         "incident_id": incident_id,
         "observed_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
         "deployed_commit": collect_release(),
-        "collection_status": "complete" if all(value == "ok" for value in sources.values()) else "partial",
+        "collection_status": "complete"
+        if all(value == "ok" for value in sources.values())
+        else "partial",
         "readiness": readiness,
         "migration": migration,
         "services": services,
@@ -443,11 +598,15 @@ def build_incident_document(incident_id: str, since_seconds: int, production: bo
 
 
 def encode_bounded_incident(document: dict[str, Any]) -> bytes:
-    encoded = json.dumps(document, ensure_ascii=True, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    encoded = json.dumps(
+        document, ensure_ascii=True, separators=(",", ":"), sort_keys=True
+    ).encode("utf-8")
     while len(encoded) > INCIDENT_DOCUMENT_LIMIT and document.get("events"):
         document["events"].pop()
         document["truncated"] = True
-        encoded = json.dumps(document, ensure_ascii=True, separators=(",", ":"), sort_keys=True).encode("utf-8")
+        encoded = json.dumps(
+            document, ensure_ascii=True, separators=(",", ":"), sort_keys=True
+        ).encode("utf-8")
     if len(encoded) > INCIDENT_DOCUMENT_LIMIT:
         raise ValueError("incident document exceeds the 256 KiB limit")
     return encoded
@@ -456,15 +615,23 @@ def encode_bounded_incident(document: dict[str, Any]) -> bytes:
 def write_incident_document(output_file: str, document: dict[str, Any]) -> None:
     destination = Path(output_file)
     if not destination.is_absolute() or destination.name != "incident.json":
-        raise ValueError("--output-file must be an absolute path ending in incident.json")
+        raise ValueError(
+            "--output-file must be an absolute path ending in incident.json"
+        )
     if destination.exists() or destination.is_symlink():
         raise ValueError("--output-file must not already exist or be a symlink")
     parent = destination.parent
     if parent.is_symlink():
         raise ValueError("--output-file parent must not be a symlink")
     parent_stat = parent.stat()
-    if not stat.S_ISDIR(parent_stat.st_mode) or parent_stat.st_uid != os.getuid() or parent_stat.st_mode & 0o077:
-        raise ValueError("--output-file parent must be an owner-only directory owned by the current user")
+    if (
+        not stat.S_ISDIR(parent_stat.st_mode)
+        or parent_stat.st_uid != os.getuid()
+        or parent_stat.st_mode & 0o077
+    ):
+        raise ValueError(
+            "--output-file parent must be an owner-only directory owned by the current user"
+        )
     encoded = encode_bounded_incident(document)
     descriptor, temporary_name = tempfile.mkstemp(prefix=".incident.", dir=parent)
     try:
@@ -484,13 +651,21 @@ def write_incident_document(output_file: str, document: dict[str, Any]) -> None:
 
 
 def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Read-only sanitized AlphaTrade diagnostics")
+    parser = argparse.ArgumentParser(
+        description="Read-only sanitized AlphaTrade diagnostics"
+    )
     parser.add_argument("--correlation-id")
     parser.add_argument("--order-id")
     parser.add_argument("--job-id")
     parser.add_argument("--lines", type=int, default=2000)
-    parser.add_argument("--production", action="store_true", help="Use the production Compose override")
-    parser.add_argument("--incident-json", action="store_true", help="Write a bounded machine-readable incident artifact")
+    parser.add_argument(
+        "--production", action="store_true", help="Use the production Compose override"
+    )
+    parser.add_argument(
+        "--incident-json",
+        action="store_true",
+        help="Write a bounded machine-readable incident artifact",
+    )
     parser.add_argument("--incident-id")
     parser.add_argument("--since-seconds", type=int, default=900)
     parser.add_argument("--output-file")
@@ -513,7 +688,9 @@ def parse_args() -> argparse.Namespace:
         if any((args.correlation_id, args.order_id, args.job_id)):
             parser.error("incident mode does not accept entity or correlation filters")
     elif args.incident_id or args.output_file or args.since_seconds != 900:
-        parser.error("--incident-id, --since-seconds, and --output-file require --incident-json")
+        parser.error(
+            "--incident-id, --since-seconds, and --output-file require --incident-json"
+        )
     if not 60 <= args.since_seconds <= 1800:
         parser.error("--since-seconds must be between 60 and 1800")
     return args
@@ -523,18 +700,33 @@ def main() -> int:
     args = parse_args()
     if args.incident_json:
         try:
-            document = build_incident_document(args.incident_id, args.since_seconds, args.production)
+            document = build_incident_document(
+                args.incident_id, args.since_seconds, args.production
+            )
             write_incident_document(args.output_file, document)
         except (OSError, ValueError) as exc:
-            print(f"incident diagnostic failed: {sanitize_text(str(exc))}", file=sys.stderr)
+            print(
+                f"incident diagnostic failed: {sanitize_text(str(exc))}",
+                file=sys.stderr,
+            )
             return 2
         return 0
     compose = compose_command(args.production)
     section("release")
     deployed_commit = ROOT / ".deployed-commit"
-    print(f"deployed_commit={sanitize_text(deployed_commit.read_text().strip())}" if deployed_commit.exists() else "deployed_commit=not-recorded")
-    migration_result = run([sys.executable, str(ROOT / "scripts/migration_head.py")], timeout=5)
-    expected_migration = migration_result.stdout.strip() if migration_result and migration_result.returncode == 0 else "unavailable"
+    print(
+        f"deployed_commit={sanitize_text(deployed_commit.read_text().strip())}"
+        if deployed_commit.exists()
+        else "deployed_commit=not-recorded"
+    )
+    migration_result = run(
+        [sys.executable, str(ROOT / "scripts/migration_head.py")], timeout=5
+    )
+    expected_migration = (
+        migration_result.stdout.strip()
+        if migration_result and migration_result.returncode == 0
+        else "unavailable"
+    )
     print(f"expected_migration={sanitize_text(expected_migration)}")
     section("readiness")
     ready = print_health()
@@ -547,7 +739,9 @@ def main() -> int:
         section("focused logs")
         print_focused_logs(compose, focus, args.lines)
     else:
-        print("\nAdd --correlation-id, --order-id, or --job-id for sanitized focused logs.")
+        print(
+            "\nAdd --correlation-id, --order-id, or --job-id for sanitized focused logs."
+        )
     return 0 if ready else 1
 
 

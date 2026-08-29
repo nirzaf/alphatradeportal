@@ -1,6 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AuthProvider, PhoneVerificationRequiredError, SessionEstablishmentError, useAuth } from "../../../packages/shared/src/contexts/AuthContext";
+import {
+  AuthProvider,
+  PhoneVerificationRequiredError,
+  SessionEstablishmentError,
+  useAuth,
+} from "../../../packages/shared/src/contexts/AuthContext";
 
 const authMocks = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -46,12 +51,16 @@ function LoginHarness() {
       <output aria-label="loading-state">{String(loading)}</output>
       <button
         type="button"
-        onClick={() => void login("0772049123", "StrongPassword12!").catch(error => {
-          const message = error instanceof PhoneVerificationRequiredError || error instanceof SessionEstablishmentError
-            ? error.message
-            : "unexpected";
-          document.body.dataset.loginError = message;
-        })}
+        onClick={() =>
+          void login("0772049123", "StrongPassword12!").catch((error) => {
+            const message =
+              error instanceof PhoneVerificationRequiredError ||
+              error instanceof SessionEstablishmentError
+                ? error.message
+                : "unexpected";
+            document.body.dataset.loginError = message;
+          })
+        }
       >
         Sign in
       </button>
@@ -76,54 +85,83 @@ describe("AuthProvider mobile login", () => {
 
   it("keeps the login screen mounted while an unverified-phone response is pending", async () => {
     let resolveSignIn: (result: unknown) => void = () => undefined;
-    authMocks.signInPhone.mockReturnValue(new Promise(resolve => {
-      resolveSignIn = resolve;
-    }));
-    render(<AuthProvider><LoginHarness /></AuthProvider>);
+    authMocks.signInPhone.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSignIn = resolve;
+      }),
+    );
+    render(
+      <AuthProvider>
+        <LoginHarness />
+      </AuthProvider>,
+    );
 
     await waitFor(() => expect(screen.getByLabelText("loading-state").textContent).toBe("false"));
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
     expect(screen.getByLabelText("loading-state").textContent).toBe("false");
-    await act(async () => resolveSignIn({
-      error: { code: "PHONE_NUMBER_NOT_VERIFIED", message: "Phone number is not verified" },
-    }));
+    await act(async () =>
+      resolveSignIn({
+        error: { code: "PHONE_NUMBER_NOT_VERIFIED", message: "Phone number is not verified" },
+      }),
+    );
     await waitFor(() => expect(document.body.dataset.loginError).toBe("PHONE_NUMBER_NOT_VERIFIED"));
   });
 
   it("reports an explicit error when sign-in succeeds but the session is immediately missing", async () => {
-    authMocks.signInPhone.mockResolvedValue({ data: { token: "header.payload.signature" }, error: null });
+    authMocks.signInPhone.mockResolvedValue({
+      data: { token: "header.payload.signature" },
+      error: null,
+    });
     authMocks.getSession
       .mockResolvedValueOnce({ data: null })
       .mockResolvedValueOnce({ data: null });
 
-    render(<AuthProvider><LoginHarness /></AuthProvider>);
+    render(
+      <AuthProvider>
+        <LoginHarness />
+      </AuthProvider>,
+    );
     await waitFor(() => expect(screen.getByLabelText("loading-state").textContent).toBe("false"));
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
-    await waitFor(() => expect(document.body.dataset.loginError).toBe("SESSION_ESTABLISHMENT_FAILED"));
+    await waitFor(() =>
+      expect(document.body.dataset.loginError).toBe("SESSION_ESTABLISHMENT_FAILED"),
+    );
     expect(authMocks.getSession).toHaveBeenCalledTimes(2);
   });
 
   it("reports the same explicit error when the JWT exchange is missing", async () => {
-    authMocks.signInPhone.mockResolvedValue({ data: { token: "header.payload.signature" }, error: null });
-    authMocks.getSession
-      .mockResolvedValueOnce({ data: null })
-      .mockResolvedValueOnce({ data: { user: { id: "user-1", email: "buyer@example.com", name: "Buyer" } } });
+    authMocks.signInPhone.mockResolvedValue({
+      data: { token: "header.payload.signature" },
+      error: null,
+    });
+    authMocks.getSession.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({
+      data: { user: { id: "user-1", email: "buyer@example.com", name: "Buyer" } },
+    });
     tokenMocks.getAccessToken.mockResolvedValue(null);
 
-    render(<AuthProvider><LoginHarness /></AuthProvider>);
+    render(
+      <AuthProvider>
+        <LoginHarness />
+      </AuthProvider>,
+    );
     await waitFor(() => expect(screen.getByLabelText("loading-state").textContent).toBe("false"));
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 
-    await waitFor(() => expect(document.body.dataset.loginError).toBe("SESSION_ESTABLISHMENT_FAILED"));
+    await waitFor(() =>
+      expect(document.body.dataset.loginError).toBe("SESSION_ESTABLISHMENT_FAILED"),
+    );
   });
 
   it("authenticates after a successful sign-in session round trip", async () => {
-    authMocks.signInPhone.mockResolvedValue({ data: { token: "header.payload.signature" }, error: null });
-    authMocks.getSession
-      .mockResolvedValueOnce({ data: null })
-      .mockResolvedValueOnce({ data: { user: { id: "user-1", email: "buyer@example.com", name: "Buyer" } } });
+    authMocks.signInPhone.mockResolvedValue({
+      data: { token: "header.payload.signature" },
+      error: null,
+    });
+    authMocks.getSession.mockResolvedValueOnce({ data: null }).mockResolvedValueOnce({
+      data: { user: { id: "user-1", email: "buyer@example.com", name: "Buyer" } },
+    });
     tokenMocks.getAccessToken.mockResolvedValue("header.payload.signature");
     apiMocks.getMe.mockResolvedValue({
       id: 1,
@@ -141,7 +179,11 @@ describe("AuthProvider mobile login", () => {
       language_preference: "en",
     });
 
-    render(<AuthProvider><LoginHarness /></AuthProvider>);
+    render(
+      <AuthProvider>
+        <LoginHarness />
+      </AuthProvider>,
+    );
     await waitFor(() => expect(screen.getByLabelText("loading-state").textContent).toBe("false"));
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 

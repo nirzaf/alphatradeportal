@@ -1,23 +1,21 @@
-from datetime import datetime, timezone
 import json
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from starlette.requests import Request
-
 from app.main import app
 from app.modules.buyers.models import User
+from app.modules.feedback import super_admin_router
 from app.modules.feedback.diagnostics import canonicalize_diagnostics
 from app.modules.feedback.schemas import FeedbackSubmissionIn
 from app.modules.feedback.service import create_feedback
-from app.modules.feedback import super_admin_router
 from app.platform.auth.dependencies import get_current_portal_user
 from app.platform.auth.jwt_verifier import get_current_identity
 from app.platform.settings.config import settings
+from starlette.requests import Request
 
 from .conftest import FakeResult, FakeSession
-
 
 FIXED_CREATED_AT = datetime(2026, 8, 23, tzinfo=timezone.utc)
 
@@ -141,7 +139,9 @@ async def test_configured_limit_below_256k_rejects_canonical_output_before_stora
             FeedbackSession(),
             _user(),
             "buyer",
-            FeedbackSubmissionIn(category="bug", subject="Limit", message="Testing configured limit."),
+            FeedbackSubmissionIn(
+                category="bug", subject="Limit", message="Testing configured limit."
+            ),
             _settings(feedback_diagnostics_max_bytes=configured_limit),
             diagnostics_raw=raw,
             screenshot_raw=None,
@@ -181,7 +181,9 @@ async def test_configured_limit_above_256k_allows_large_canonical_document(monke
         session,
         _user(),
         "buyer",
-        FeedbackSubmissionIn(category="bug", subject="Large diagnostic", message="Testing large configured limit."),
+        FeedbackSubmissionIn(
+            category="bug", subject="Large diagnostic", message="Testing large configured limit."
+        ),
         _settings(feedback_diagnostics_max_bytes=configured_limit),
         diagnostics_raw=raw,
         screenshot_raw=None,
@@ -191,7 +193,9 @@ async def test_configured_limit_above_256k_allows_large_canonical_document(monke
     )
 
     assert entry.id == 42
-    diagnostic_attachment = next(item for item in session.added if getattr(item, "kind", None) == "diagnostics")
+    diagnostic_attachment = next(
+        item for item in session.added if getattr(item, "kind", None) == "diagnostics"
+    )
     assert diagnostic_attachment.size_bytes == len(canonical)
     put.assert_awaited_once()
     queued.assert_awaited_once()
@@ -206,14 +210,18 @@ async def test_service_passes_configured_limit_to_canonicalizer(monkeypatch):
         return b"{}", SimpleNamespace(schemaVersion=1), 0, 0
 
     monkeypatch.setattr("app.modules.feedback.service.canonicalize_diagnostics", fake_canonicalize)
-    monkeypatch.setattr("app.modules.feedback.service.put_storage_object", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        "app.modules.feedback.service.put_storage_object", AsyncMock(return_value=True)
+    )
     monkeypatch.setattr("app.modules.feedback.service.queue_email", AsyncMock())
 
     await create_feedback(
         FeedbackSession(),
         _user(),
         "buyer",
-        FeedbackSubmissionIn(category="general", subject="Propagation", message="Testing limit propagation."),
+        FeedbackSubmissionIn(
+            category="general", subject="Propagation", message="Testing limit propagation."
+        ),
         _settings(feedback_diagnostics_max_bytes=12345),
         diagnostics_raw=b"{}",
         screenshot_raw=None,
@@ -243,10 +251,14 @@ async def test_protected_download_uses_configured_diagnostics_limit(monkeypatch)
     monkeypatch.setattr(settings, "feedback_diagnostics_max_bytes", 345678)
 
     request = Request({"type": "http", "headers": [], "client": ("127.0.0.1", 8000)})
-    response = await super_admin_router.get_feedback_attachment(42, 9, request, db, SimpleNamespace(id=99))
+    response = await super_admin_router.get_feedback_attachment(
+        42, 9, request, db, SimpleNamespace(id=99)
+    )
 
     assert response.status_code == 200
-    reader.assert_awaited_once_with("feedback/42/diagnostics.json", bucket="feedback-private", max_bytes=345678)
+    reader.assert_awaited_once_with(
+        "feedback/42/diagnostics.json", bucket="feedback-private", max_bytes=345678
+    )
 
 
 def _valid_submission_request(diagnostics: bytes):
@@ -262,7 +274,9 @@ def _valid_submission_request(diagnostics: bytes):
     }
 
 
-def test_actual_multipart_upload_over_configured_limit_is_rejected_without_storage(monkeypatch, client):
+def test_actual_multipart_upload_over_configured_limit_is_rejected_without_storage(
+    monkeypatch, client
+):
     user = _user()
     previous_identity = app.dependency_overrides.get(get_current_identity)
     previous_user = app.dependency_overrides.get(get_current_portal_user)

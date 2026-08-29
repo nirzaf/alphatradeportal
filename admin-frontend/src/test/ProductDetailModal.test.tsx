@@ -1,8 +1,17 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { LanguageProvider } from "@alphatrade/shared";
+import type { ReactNode } from "react";
+import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
 import ProductDetailModal from "@/components/dashboard/ProductDetailModal";
 import { getProductDetail } from "@/api/catalog";
+
+function LanguageProvider({ children }: { children: ReactNode }) {
+  return (
+    <BaseLanguageProvider>
+      <QueryProvider>{children}</QueryProvider>
+    </BaseLanguageProvider>
+  );
+}
 
 vi.mock("@/api/catalog", () => ({
   getProductDetail: vi.fn(),
@@ -47,7 +56,7 @@ describe("ProductDetailModal", () => {
     render(
       <LanguageProvider>
         <ProductDetailModal productId={42} onClose={onClose} onEdit={onEdit} />
-      </LanguageProvider>
+      </LanguageProvider>,
     );
 
     expect(screen.getByRole("status")).toBeTruthy();
@@ -64,7 +73,9 @@ describe("ProductDetailModal", () => {
     expect(screen.getAllByText("Active").length).toBeGreaterThan(0);
 
     // Check description
-    expect(screen.getByText("Premium single-origin Ceylon black tea bags in wholesale cartons.")).toBeTruthy();
+    expect(
+      screen.getByText("Premium single-origin Ceylon black tea bags in wholesale cartons."),
+    ).toBeTruthy();
 
     // Check inventory breakdown (Available = 124 - 14 = 110)
     expect(screen.getAllByText("110").length).toBeGreaterThanOrEqual(1);
@@ -95,7 +106,7 @@ describe("ProductDetailModal", () => {
     render(
       <LanguageProvider>
         <ProductDetailModal productId={42} onClose={onClose} onEdit={onEdit} />
-      </LanguageProvider>
+      </LanguageProvider>,
     );
 
     await waitFor(() => {
@@ -120,7 +131,7 @@ describe("ProductDetailModal", () => {
     render(
       <LanguageProvider>
         <ProductDetailModal productId={999} onClose={onClose} onEdit={onEdit} />
-      </LanguageProvider>
+      </LanguageProvider>,
     );
 
     await waitFor(() => {

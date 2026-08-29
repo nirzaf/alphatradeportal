@@ -3,6 +3,7 @@
 Revision ID: 041_responsive_image_derivatives
 Revises: 040_campaign_fanout_jobs
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -16,13 +17,33 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    op.add_column("product_images", sa.Column("responsive_sources", postgresql.JSONB(), nullable=True))
+    op.add_column(
+        "product_images", sa.Column("responsive_sources", postgresql.JSONB(), nullable=True)
+    )
     op.add_column("product_images", sa.Column("responsive_source_url", sa.Text(), nullable=True))
-    op.add_column("product_images", sa.Column("responsive_source_sha256", sa.String(length=64), nullable=True))
-    op.add_column("product_images", sa.Column("responsive_last_error", sa.String(length=200), nullable=True))
-    op.add_column("product_images", sa.Column("responsive_attempts", sa.Integer(), nullable=False, server_default="0"))
-    op.add_column("product_images", sa.Column("responsive_next_attempt_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()))
-    op.add_column("product_images", sa.Column("responsive_updated_at", sa.DateTime(timezone=True), nullable=True))
+    op.add_column(
+        "product_images", sa.Column("responsive_source_sha256", sa.String(length=64), nullable=True)
+    )
+    op.add_column(
+        "product_images", sa.Column("responsive_last_error", sa.String(length=200), nullable=True)
+    )
+    op.add_column(
+        "product_images",
+        sa.Column("responsive_attempts", sa.Integer(), nullable=False, server_default="0"),
+    )
+    op.add_column(
+        "product_images",
+        sa.Column(
+            "responsive_next_attempt_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
+    )
+    op.add_column(
+        "product_images",
+        sa.Column("responsive_updated_at", sa.DateTime(timezone=True), nullable=True),
+    )
     op.create_index(
         "ix_product_images_responsive_pending",
         "product_images",
@@ -35,10 +56,14 @@ def upgrade() -> None:
         sa.Column("object_key", sa.String(length=255), nullable=False, unique=True),
         sa.Column("status", sa.String(length=20), nullable=False, server_default="pending"),
         sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("available_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "available_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.Column("claimed_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_error", sa.String(length=500), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.CheckConstraint("status IN ('pending','processing')", name="ck_derived_cleanup_status"),
     )
     op.create_index(

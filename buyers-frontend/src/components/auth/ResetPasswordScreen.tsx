@@ -1,9 +1,5 @@
 import { useState } from "react";
-import {
-  authClient,
-  PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH,
-} from "@alphatrade/shared/auth";
+import { authClient, PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@alphatrade/shared/auth";
 import {
   AsyncButton,
   BrandLogo,

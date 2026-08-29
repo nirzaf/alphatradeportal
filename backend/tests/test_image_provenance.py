@@ -2,12 +2,12 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
-
+from app.platform.queueing import build_image_execution_spec, execution_spec_hash
 from app.platform.storage.image_provenance import (
-    ImageGenerationEvidence,
     MODEL_VERIFICATION_MISMATCH,
     MODEL_VERIFICATION_UNVERIFIED,
     MODEL_VERIFICATION_VERIFIED,
+    ImageGenerationEvidence,
     ModelProvenanceError,
     apply_model_provenance,
     execution_spec_matches_provider,
@@ -16,7 +16,6 @@ from app.platform.storage.image_provenance import (
     safe_provider_model,
     verification_methods_for_job,
 )
-from app.platform.queueing import build_image_execution_spec, execution_spec_hash
 
 
 def test_provider_model_values_are_bounded_and_provider_identity_is_registry_backed():

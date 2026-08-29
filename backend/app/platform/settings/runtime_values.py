@@ -1,6 +1,7 @@
 """Domain-agnostic dynamic runtime settings provider hook for platform infrastructure."""
-from typing import Any, Awaitable, Callable
+
 import json
+from typing import Any, Awaitable, Callable
 
 from sqlalchemy import String, column, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,7 +38,8 @@ async def get_runtime_values(db: AsyncSession) -> dict[str, Any]:
         "enable_inventory": settings.enable_inventory,
         "idempotency_ttl_hours": settings.idempotency_ttl_hours,
         "buyer_maintenance_mode": False,
-        "image_enhancement_enabled": image_provider_configured(settings.gemini_model) and settings.gemini_worker_enabled,
+        "image_enhancement_enabled": image_provider_configured(settings.gemini_model)
+        and settings.gemini_worker_enabled,
         "image_enhancement_model": settings.gemini_model,
         "image_enhancement_batch_enabled": settings.gemini_batch_enabled,
         "image_enhancement_batch_poll_interval_seconds": settings.gemini_batch_poll_interval_seconds,
@@ -51,7 +53,13 @@ async def get_runtime_values(db: AsyncSession) -> dict[str, Any]:
     for row in rows:
         key = row["key"]
         val = row["value"]
-        if isinstance(val, str) and (val.startswith("{") or val.startswith("[") or val.startswith('"') or val in ("true", "false", "null") or val.isdigit()):
+        if isinstance(val, str) and (
+            val.startswith("{")
+            or val.startswith("[")
+            or val.startswith('"')
+            or val in ("true", "false", "null")
+            or val.isdigit()
+        ):
             try:
                 val = json.loads(val)
             except Exception:
@@ -67,7 +75,9 @@ async def get_runtime_values(db: AsyncSession) -> dict[str, Any]:
             settings.azure_mai_api_key or settings.azure_mai_use_entra_id or decrypted_secret
         )
     elif secret_val:
-        values["image_enhancement_api_key_configured"] = bool(settings.gemini_api_key or decrypted_secret)
+        values["image_enhancement_api_key_configured"] = bool(
+            settings.gemini_api_key or decrypted_secret
+        )
     return values
 
 
@@ -79,7 +89,9 @@ async def get_gemini_api_key(db: AsyncSession) -> str:
 
 async def _get_stored_image_enhancement_secret(db: AsyncSession) -> str | None:
     """Read the encrypted active image-provider credential without exposing it."""
-    stmt = select(_system_settings_table.c.value).where(_system_settings_table.c.key == "image_enhancement_api_key")
+    stmt = select(_system_settings_table.c.value).where(
+        _system_settings_table.c.key == "image_enhancement_api_key"
+    )
     result = await db.execute(stmt)
     secret = result.scalar_one_or_none()
     if secret:

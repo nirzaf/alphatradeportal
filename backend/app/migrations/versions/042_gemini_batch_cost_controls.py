@@ -3,6 +3,7 @@
 Revision ID: 042_gemini_batch_cost_controls
 Revises: 041_responsive_image_derivatives
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -16,7 +17,9 @@ depends_on: str | Sequence[str] | None = None
 
 def upgrade() -> None:
     for table_name in ("product_image_jobs", "media_asset_jobs"):
-        op.add_column(table_name, sa.Column("provider_batch_name", sa.String(length=255), nullable=True))
+        op.add_column(
+            table_name, sa.Column("provider_batch_name", sa.String(length=255), nullable=True)
+        )
         op.add_column(
             table_name,
             sa.Column("provider_batch_submitted_at", sa.DateTime(timezone=True), nullable=True),

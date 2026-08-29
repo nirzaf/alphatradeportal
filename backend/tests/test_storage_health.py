@@ -30,12 +30,20 @@ def test_storage_health_writes_metadata_and_suppresses_initial_healthy_alert(tmp
     storage = load_script()
     status_path = tmp_path / "storage-health.json"
     monkeypatch.setattr(storage, "STATUS_PATH", status_path)
-    monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: SimpleNamespace(total=100, used=40, free=60))
-    docker_df = "\n".join((
-        json.dumps({"Type": "Images", "Size": "2GB"}),
-        json.dumps({"Type": "Build Cache", "Size": "3GB"}),
-    ))
-    monkeypatch.setattr(storage.subprocess, "run", lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=docker_df))
+    monkeypatch.setattr(
+        storage.shutil, "disk_usage", lambda _: SimpleNamespace(total=100, used=40, free=60)
+    )
+    docker_df = "\n".join(
+        (
+            json.dumps({"Type": "Images", "Size": "2GB"}),
+            json.dumps({"Type": "Build Cache", "Size": "3GB"}),
+        )
+    )
+    monkeypatch.setattr(
+        storage.subprocess,
+        "run",
+        lambda *args, **kwargs: SimpleNamespace(returncode=0, stdout=docker_df),
+    )
 
     assert storage.main() == 0
     written = json.loads(status_path.read_text(encoding="utf-8"))
@@ -50,8 +58,12 @@ def test_storage_health_alerts_on_critical_transition(tmp_path, monkeypatch):
     status_path = tmp_path / "storage-health.json"
     status_path.write_text(json.dumps({"lastNotifiedLevel": "healthy"}), encoding="utf-8")
     monkeypatch.setattr(storage, "STATUS_PATH", status_path)
-    monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: SimpleNamespace(total=100, used=82, free=18))
-    monkeypatch.setattr(storage, "ci_cache", lambda: {"status": "healthy", "level": "healthy", "sizeBytes": 0})
+    monkeypatch.setattr(
+        storage.shutil, "disk_usage", lambda _: SimpleNamespace(total=100, used=82, free=18)
+    )
+    monkeypatch.setattr(
+        storage, "ci_cache", lambda: {"status": "healthy", "level": "healthy", "sizeBytes": 0}
+    )
     sent: list[dict[str, str]] = []
     monkeypatch.setattr(storage, "send_alert", lambda payload: sent.append(payload) or True)
 

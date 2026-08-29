@@ -4,9 +4,25 @@ import type { Language, LocalizedProductValues, ProductImageAsset } from "@alpha
 import type { ProductCategory } from "@/api/catalog";
 import { Image as ImageIcon, Upload, X } from "lucide-react";
 
-export type ProductFormState = { sku: string; name: string; description: string; category: string; pack: string; price: string; stock: string; show_stock_to_buyers: boolean; image_urls: string[]; localized?: LocalizedProductValues | null };
-export type ProductFormErrors = Partial<Record<"sku" | "name" | "category" | "pack" | "price" | "stock" | "images", string>>;
-export type ProductFormField = Exclude<keyof ProductFormState, "image_urls" | "show_stock_to_buyers" | "localized">;
+export type ProductFormState = {
+  sku: string;
+  name: string;
+  description: string;
+  category: string;
+  pack: string;
+  price: string;
+  stock: string;
+  show_stock_to_buyers: boolean;
+  image_urls: string[];
+  localized?: LocalizedProductValues | null;
+};
+export type ProductFormErrors = Partial<
+  Record<"sku" | "name" | "category" | "pack" | "price" | "stock" | "images", string>
+>;
+export type ProductFormField = Exclude<
+  keyof ProductFormState,
+  "image_urls" | "show_stock_to_buyers" | "localized"
+>;
 
 type Props = {
   value: ProductFormState;
@@ -20,7 +36,11 @@ type Props = {
   pendingPreviews: string[];
   imageAssets?: ProductImageAsset[];
   onFieldChange: (field: ProductFormField, value: string) => void;
-  onLocalizedFieldChange?: (language: Language, field: "name" | "description" | "pack", value: string) => void;
+  onLocalizedFieldChange?: (
+    language: Language,
+    field: "name" | "description" | "pack",
+    value: string,
+  ) => void;
   onToggleShowStock?: (show: boolean) => void;
   onImageUpload: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onRemoveImage: (url: string) => void;
@@ -47,9 +67,13 @@ export default function ProductFormFields({
 }: Props) {
   const { t } = useLanguage();
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
-  const currentCategoryIsInactive = categories.some(category => category.name === value.category && !category.active);
+  const currentCategoryIsInactive = categories.some(
+    (category) => category.name === value.category && !category.active,
+  );
   const localizedValues = value.localized?.[editorLanguage];
-  const localizedMissing = (["name", "description", "pack"] as const).filter(field => !value.localized?.[editorLanguage]?.[field]).length;
+  const localizedMissing = (["name", "description", "pack"] as const).filter(
+    (field) => !value.localized?.[editorLanguage]?.[field],
+  ).length;
 
   function localizedField(field: "name" | "description" | "pack") {
     if (editorLanguage === "en") return value[field];
@@ -71,58 +95,92 @@ export default function ProductFormFields({
           name="sku"
           spellCheck={false}
           value={value.sku}
-          onChange={event => onFieldChange("sku", event.target.value)}
+          onChange={(event) => onFieldChange("sku", event.target.value)}
           aria-invalid={Boolean(errors.sku) || skuAvailable === false}
           required
           readOnly={!skuEditable}
           className={`w-full rounded-xl border ${errors.sku || skuAvailable === false ? "border-red-300" : "border-slate-300"} ${!skuEditable ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "bg-white text-ink"} px-3.5 py-2.5 text-xs placeholder:text-slate-400 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/20 focus-visible:outline-none transition-colors`}
         />
-        {errors.sku && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.sku}</small>}
-        {skuEditable && skuAvailable === false && <small className="block text-xs font-semibold text-red-600 mt-1">{t("skuAlreadyExists")}</small>}
-        {skuEditable && skuAvailable === true && <small className="block text-xs font-semibold text-emerald-600 mt-1">{t("skuAvailable")}</small>}
+        {errors.sku && (
+          <small className="block text-xs font-semibold text-red-600 mt-1">{errors.sku}</small>
+        )}
+        {skuEditable && skuAvailable === false && (
+          <small className="block text-xs font-semibold text-red-600 mt-1">
+            {t("skuAlreadyExists")}
+          </small>
+        )}
+        {skuEditable && skuAvailable === true && (
+          <small className="block text-xs font-semibold text-emerald-600 mt-1">
+            {t("skuAvailable")}
+          </small>
+        )}
       </label>
 
       <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-bold text-slate-700">{t("productName")} / {t("productDescription")}</span>
-          <span className="text-[11px] font-semibold text-slate-500">{editorLanguage !== "en" && localizedMissing > 0 ? t("businessContentTranslationsHint") : ""}</span>
+          <span className="text-xs font-bold text-slate-700">
+            {t("productName")} / {t("productDescription")}
+          </span>
+          <span className="text-[11px] font-semibold text-slate-500">
+            {editorLanguage !== "en" && localizedMissing > 0
+              ? t("businessContentTranslationsHint")
+              : ""}
+          </span>
         </div>
         <div className="flex flex-wrap gap-2" aria-label={t("language")}>
-          {(["en", "si", "ta"] as Language[]).map(language => (
-            <button key={language} type="button" aria-pressed={editorLanguage === language} onClick={() => setEditorLanguage(language)} className={`min-h-11 rounded-xl px-3.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`}>
+          {(["en", "si", "ta"] as Language[]).map((language) => (
+            <button
+              key={language}
+              type="button"
+              aria-pressed={editorLanguage === language}
+              onClick={() => setEditorLanguage(language)}
+              className={`min-h-11 rounded-xl px-3.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand text-white" : "bg-white text-slate-600 border border-slate-200 hover:bg-slate-50"}`}
+            >
               {t(language === "en" ? "english" : language === "si" ? "sinhala" : "tamil")}
             </button>
           ))}
         </div>
-      <label className="block text-xs font-bold text-slate-700 space-y-1.5">
-        <span>{t("productName")}</span>
-        <input
-          name="product-name"
-          value={localizedField("name")}
-          onChange={event => updateLocalized("name", event.target.value)}
-          aria-invalid={Boolean(errors.name)}
-          required
-          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
-        />
-        {editorLanguage === "en" && errors.name && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.name}</small>}
-      </label>
+        <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+          <span>{t("productName")}</span>
+          <input
+            name="product-name"
+            value={localizedField("name")}
+            onChange={(event) => updateLocalized("name", event.target.value)}
+            aria-invalid={Boolean(errors.name)}
+            required
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+          />
+          {editorLanguage === "en" && errors.name && (
+            <small className="block text-xs font-semibold text-red-600 mt-1">{errors.name}</small>
+          )}
+        </label>
 
-      <label className="block text-xs font-bold text-slate-700 space-y-1.5">
-        <span>{t("productDescription")}</span>
-        <textarea
-          name="product-description"
-          value={localizedField("description")}
-          onChange={event => updateLocalized("description", event.target.value)}
-          rows={3}
-          aria-describedby="product-description-hint"
-          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors resize-y"
-        />
-        <small id="product-description-hint" className="block text-[11px] font-medium text-slate-500 mt-1">{t("productDescriptionHint")}</small>
-      </label>
-      <label className="block text-xs font-bold text-slate-700 space-y-1.5">
-        <span>{t("packSize")}</span>
-        <input name="localized-pack" value={localizedField("pack")} onChange={event => updateLocalized("pack", event.target.value)} className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink" />
-      </label>
+        <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+          <span>{t("productDescription")}</span>
+          <textarea
+            name="product-description"
+            value={localizedField("description")}
+            onChange={(event) => updateLocalized("description", event.target.value)}
+            rows={3}
+            aria-describedby="product-description-hint"
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors resize-y"
+          />
+          <small
+            id="product-description-hint"
+            className="block text-[11px] font-medium text-slate-500 mt-1"
+          >
+            {t("productDescriptionHint")}
+          </small>
+        </label>
+        <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+          <span>{t("packSize")}</span>
+          <input
+            name="localized-pack"
+            value={localizedField("pack")}
+            onChange={(event) => updateLocalized("pack", event.target.value)}
+            className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink"
+          />
+        </label>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -132,29 +190,47 @@ export default function ProductFormFields({
             name="category"
             value={value.category}
             aria-invalid={Boolean(errors.category)}
-            onChange={event => onFieldChange("category", event.target.value)}
+            onChange={(event) => onFieldChange("category", event.target.value)}
             required
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           >
-            <option value="" disabled>{t("selectCategory")}</option>
-            {categories.filter(category => category.active).map(category => (
-              <option key={category.id} value={category.name}>{category.name}</option>
-            ))}
-            {currentCategoryIsInactive && <option value={value.category} disabled>{value.category} ({t("disabled")})</option>}
+            <option value="" disabled>
+              {t("selectCategory")}
+            </option>
+            {categories
+              .filter((category) => category.active)
+              .map((category) => (
+                <option key={category.id} value={category.name}>
+                  {category.name}
+                </option>
+              ))}
+            {currentCategoryIsInactive && (
+              <option value={value.category} disabled>
+                {value.category} ({t("disabled")})
+              </option>
+            )}
           </select>
-          {errors.category && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.category}</small>}
+          {errors.category && (
+            <small className="block text-xs font-semibold text-red-600 mt-1">
+              {errors.category}
+            </small>
+          )}
         </label>
 
         <label className="block text-xs font-bold text-slate-700 space-y-1.5">
-          <span>{t("packSize")} <span className="text-slate-400 font-normal">({t("optional")})</span></span>
+          <span>
+            {t("packSize")} <span className="text-slate-400 font-normal">({t("optional")})</span>
+          </span>
           <input
             name="pack"
             value={value.pack}
-            onChange={event => onFieldChange("pack", event.target.value)}
+            onChange={(event) => onFieldChange("pack", event.target.value)}
             aria-invalid={Boolean(errors.pack)}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           />
-          {errors.pack && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.pack}</small>}
+          {errors.pack && (
+            <small className="block text-xs font-semibold text-red-600 mt-1">{errors.pack}</small>
+          )}
         </label>
       </div>
 
@@ -168,16 +244,20 @@ export default function ProductFormFields({
             step="0.01"
             inputMode="decimal"
             value={value.price}
-            onChange={event => onFieldChange("price", event.target.value)}
+            onChange={(event) => onFieldChange("price", event.target.value)}
             aria-invalid={Boolean(errors.price)}
             required
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           />
-          {errors.price && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.price}</small>}
+          {errors.price && (
+            <small className="block text-xs font-semibold text-red-600 mt-1">{errors.price}</small>
+          )}
         </label>
 
         <label className="block text-xs font-bold text-slate-700 space-y-1.5">
-          <span>{t("stock")} <span className="text-slate-400 font-normal">({t("optional")})</span></span>
+          <span>
+            {t("stock")} <span className="text-slate-400 font-normal">({t("optional")})</span>
+          </span>
           <input
             name="stock"
             type="number"
@@ -186,11 +266,13 @@ export default function ProductFormFields({
             inputMode="numeric"
             value={value.stock}
             placeholder="0"
-            onChange={event => onFieldChange("stock", event.target.value)}
+            onChange={(event) => onFieldChange("stock", event.target.value)}
             aria-invalid={Boolean(errors.stock)}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           />
-          {errors.stock && <small className="block text-xs font-semibold text-red-600 mt-1">{errors.stock}</small>}
+          {errors.stock && (
+            <small className="block text-xs font-semibold text-red-600 mt-1">{errors.stock}</small>
+          )}
         </label>
       </div>
 
@@ -200,12 +282,14 @@ export default function ProductFormFields({
             type="checkbox"
             name="show_stock_to_buyers"
             checked={value.show_stock_to_buyers}
-            onChange={event => onToggleShowStock?.(event.target.checked)}
+            onChange={(event) => onToggleShowStock?.(event.target.checked)}
             className="mt-0.5 size-4 rounded border-slate-300 text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           />
           <div className="space-y-0.5">
             <span className="block text-xs font-bold text-slate-800">{t("showStockToBuyers")}</span>
-            <span className="block text-[11px] text-slate-500 font-normal">{t("showStockToBuyersHint")}</span>
+            <span className="block text-[11px] text-slate-500 font-normal">
+              {t("showStockToBuyersHint")}
+            </span>
           </div>
         </label>
       </div>
@@ -213,16 +297,32 @@ export default function ProductFormFields({
       <div className="pt-2 border-t border-slate-100">
         <div className="flex items-center justify-between mb-1">
           <span className="block text-xs font-bold text-slate-700">{t("productImages")}</span>
-          <small className="text-[11px] font-semibold text-slate-500" aria-live="polite">{imagesLoading ? t("loadingProductImages") : t("attachedImageCount", { count: value.image_urls.length })}</small>
+          <small className="text-[11px] font-semibold text-slate-500" aria-live="polite">
+            {imagesLoading
+              ? t("loadingProductImages")
+              : t("attachedImageCount", { count: value.image_urls.length })}
+          </small>
         </div>
         <small className="block text-[11px] text-slate-500 mb-3">{t("productImagesHint")}</small>
-        {errors.images && <small className="block text-xs font-semibold text-red-600 mb-3" role="alert">{errors.images}</small>}
+        {errors.images && (
+          <small className="block text-xs font-semibold text-red-600 mb-3" role="alert">
+            {errors.images}
+          </small>
+        )}
 
         <div className="flex flex-wrap items-center gap-2.5 mb-3">
           <label className="inline-flex items-center gap-2 min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-bold transition-colors cursor-pointer relative overflow-hidden focus-within:ring-2 focus-within:ring-brand">
             <Upload size={14} aria-hidden="true" />
             {imageUploading ? t("uploading") : t("uploadImages")}
-            <input type="file" name={skuEditable ? "product-images" : "edit-product-images"} accept="image/jpeg,image/png,image/webp,image/avif" multiple onChange={onImageUpload} disabled={imageUploading} className="sr-only" />
+            <input
+              type="file"
+              name={skuEditable ? "product-images" : "edit-product-images"}
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              multiple
+              onChange={onImageUpload}
+              disabled={imageUploading}
+              className="sr-only"
+            />
           </label>
 
           {onOpenMediaPicker && (
@@ -237,23 +337,66 @@ export default function ProductFormFields({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3" aria-label={t("productImages")} aria-busy={imagesLoading}>
-          {pendingPreviews.map(url => (
-            <div className="relative size-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 flex items-center justify-center animate-pulse" key={url}>
-              <img src={url} alt={t("uploading")} className="size-full object-cover opacity-60" width={64} height={64} loading="lazy" />
-              <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-[10px] font-bold text-white uppercase">{t("uploading")}</span>
+        <div
+          className="flex flex-wrap items-center gap-3"
+          aria-label={t("productImages")}
+          aria-busy={imagesLoading}
+        >
+          {pendingPreviews.map((url) => (
+            <div
+              className="relative size-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 flex items-center justify-center animate-pulse"
+              key={url}
+            >
+              <img
+                src={url}
+                alt={t("uploading")}
+                className="size-full object-cover opacity-60"
+                width={64}
+                height={64}
+                loading="lazy"
+              />
+              <span className="absolute inset-0 flex items-center justify-center bg-black/40 text-[10px] font-bold text-white uppercase">
+                {t("uploading")}
+              </span>
             </div>
           ))}
           {value.image_urls.map((url, index) => {
-            const asset = imageAssets.find(item => item.originalUrl === url);
-            const previewUrl = asset?.status === "approved" && asset.optimizedUrl ? asset.optimizedUrl : url;
+            const asset = imageAssets.find((item) => item.originalUrl === url);
+            const previewUrl =
+              asset?.status === "approved" && asset.optimizedUrl ? asset.optimizedUrl : url;
             return (
-              <div className="relative size-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center group" key={url}>
-                <img src={previewUrl} alt={t("productImageNumber", { number: index + 1 })} className="size-full object-cover" width={64} height={64} loading="lazy" />
-                {index === 0 && <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-md bg-slate-900/80 text-white text-[9px] font-bold uppercase">{t("primaryImage")}</span>}
-                {asset?.status === "approved" && <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-emerald-700/80 text-white text-[9px] font-bold">{t("enhancementApproved")}</span>}
+              <div
+                className="relative size-20 rounded-xl overflow-hidden border border-slate-200 bg-slate-50 flex items-center justify-center group"
+                key={url}
+              >
+                <img
+                  src={previewUrl}
+                  alt={t("productImageNumber", { number: index + 1 })}
+                  className="size-full object-cover"
+                  width={64}
+                  height={64}
+                  loading="lazy"
+                />
+                {index === 0 && (
+                  <span className="absolute top-1 left-1 px-1.5 py-0.5 rounded-md bg-slate-900/80 text-white text-[9px] font-bold uppercase">
+                    {t("primaryImage")}
+                  </span>
+                )}
+                {asset?.status === "approved" && (
+                  <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded-md bg-emerald-700/80 text-white text-[9px] font-bold">
+                    {t("enhancementApproved")}
+                  </span>
+                )}
                 <div className="absolute top-1 right-1 opacity-90 group-hover:opacity-100">
-                  <IconButton className="size-11 rounded-md bg-white/90 shadow-2xs" variant="danger" label={t("removeProductImageAction", { number: index + 1 })} tooltip={t("removeProductImageAction", { number: index + 1 })} icon={<X size={14} />} disabled={imageUploading} onClick={() => onRemoveImage(url)} />
+                  <IconButton
+                    className="size-11 rounded-md bg-white/90 shadow-2xs"
+                    variant="danger"
+                    label={t("removeProductImageAction", { number: index + 1 })}
+                    tooltip={t("removeProductImageAction", { number: index + 1 })}
+                    icon={<X size={14} />}
+                    disabled={imageUploading}
+                    onClick={() => onRemoveImage(url)}
+                  />
                 </div>
               </div>
             );

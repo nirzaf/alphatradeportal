@@ -4,9 +4,18 @@ import { syncPortalIdentity, syncPortalIdentityWithRetry } from "../src/identity
 
 test("syncPortalIdentity updates verified email and phone for the linked buyer", async () => {
   const queries: Array<{ text: string; values: unknown[] }> = [];
-  const database = { query: async (text: string, values: unknown[] = []) => { queries.push({ text, values }); return { rowCount: 1 }; } };
+  const database = {
+    query: async (text: string, values: unknown[] = []) => {
+      queries.push({ text, values });
+      return { rowCount: 1 };
+    },
+  };
 
-  await syncPortalIdentity(database, { id: "auth-1", email: " Buyer@Example.COM ", phoneNumber: "0712345678" });
+  await syncPortalIdentity(database, {
+    id: "auth-1",
+    email: " Buyer@Example.COM ",
+    phoneNumber: "0712345678",
+  });
 
   assert.equal(queries.length, 2);
   assert.deepEqual(queries[0].values, ["buyer@example.com", "auth-1"]);
@@ -17,7 +26,12 @@ test("syncPortalIdentity updates verified email and phone for the linked buyer",
 
 test("syncPortalIdentity never copies synthetic phone emails", async () => {
   const queries: string[] = [];
-  const database = { query: async (text: string) => { queries.push(text); return { rowCount: 1 }; } };
+  const database = {
+    query: async (text: string) => {
+      queries.push(text);
+      return { rowCount: 1 };
+    },
+  };
 
   await syncPortalIdentity(database, { id: "auth-2", email: "0712345678@phone.invalid" });
 

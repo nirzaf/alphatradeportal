@@ -7,6 +7,7 @@
 - Fulfillment quantity edits before dispatch
 - Shipment information recording
 """
+
 from datetime import date
 from typing import Annotated, Any
 
@@ -14,27 +15,26 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.database.database import get_db
+from app.modules.buyers.public import User
+from app.modules.inventory.public import release_reservations_for_items
 from app.modules.notifications.public import Notification, queue_email
 from app.modules.orders.lifecycle import OrderLifecycleError, transition_order_lifecycle
 from app.modules.orders.models import Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
-from app.platform.auth.access import require_role
-from app.modules.buyers.public import User
-from app.modules.inventory.public import release_reservations_for_items
-from app.platform.observability.audit import record_event as record_audit_event
 from app.modules.orders.schemas import (
     AdminOrderStatusUpdate,
     FulfillmentUpdate,
     OrderAlterationRequest,
     OrderDetailOut,
     OrderItemAdjustmentOut,
-    OrderItemAlteration,
     OrderItemOut,
     OrderRejectRequest,
     ShipmentInfo,
     StatusHistoryOut,
 )
+from app.platform.auth.access import require_role
+from app.platform.database.database import get_db
 from app.platform.database.pagination import page_params
+from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
 
 router = APIRouter(prefix="/api/v1/admin/orders", tags=["admin-orders"])
@@ -54,6 +54,7 @@ def _admin_search_document():
         + separator
         + func.coalesce(Order.po_reference, empty)
     )
+
 
 REASON_LABELS: dict[str, str] = {
     "out_of_stock": "Out of Stock",
@@ -331,7 +332,9 @@ async def _apply_status_update(
         )
     except OrderLifecycleError as error:
         raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND if error.code == "ORDER_NOT_FOUND" else status.HTTP_409_CONFLICT,
+            status_code=status.HTTP_404_NOT_FOUND
+            if error.code == "ORDER_NOT_FOUND"
+            else status.HTTP_409_CONFLICT,
             detail={
                 "detail": error.message or error.code,
                 "code": error.code,
@@ -398,7 +401,9 @@ async def reject_order(
         reason=formatted_reason,
         request_id=request.headers.get("x-request-id"),
     )
-    return await _apply_status_update(db, order, "rejected", admin, request, reason=formatted_reason)
+    return await _apply_status_update(
+        db, order, "rejected", admin, request, reason=formatted_reason
+    )
 
 
 @router.post("/{order_id}/alter")
@@ -425,7 +430,9 @@ async def alter_order(
             },
         )
 
-    _validate_reason(body.reason_code, body.custom_reason or body.reason, label="Modification reason")
+    _validate_reason(
+        body.reason_code, body.custom_reason or body.reason, label="Modification reason"
+    )
 
     formatted_reason = _format_modification_reason(
         body.reason_code, body.custom_reason, body.reason
@@ -452,12 +459,13 @@ async def alter_order(
         )
 
     if not items_by_id:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Order has no items to modify")
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="Order has no items to modify"
+        )
 
     # Validate the complete request before mutating any ORM objects. This keeps
     # direct service callers and transaction wrappers from observing a partial
     # alteration when a later line is invalid.
-    has_quantity_reduction = False
     for alt in body.items:
         item = items_by_id.get(alt.item_id)
         if item is None:
@@ -472,7 +480,6 @@ async def alter_order(
             )
         if alt.quantity == item.quantity:
             continue
-        has_quantity_reduction = True
         item_code, item_custom = _resolve_item_reason(
             alt.reason_code, alt.custom_reason, body.reason_code, body.custom_reason or body.reason
         )
@@ -505,7 +512,9 @@ async def alter_order(
         diff = prev_qty - alt.quantity
 
         if diff > 0:
-            released_items.append({"product_id": item.product_id, "quantity": diff, "fulfilled_quantity": 0})
+            released_items.append(
+                {"product_id": item.product_id, "quantity": diff, "fulfilled_quantity": 0}
+            )
 
         if alt.quantity == 0:
             changes_made.append(f"Removed '{item.product_name or item.sku}' (was {prev_qty})")
@@ -544,10 +553,13 @@ async def alter_order(
             )
             item.quantity = alt.quantity
             from decimal import Decimal
+
             item.line_total = (item.unit_price * alt.quantity).quantize(Decimal("0.01"))
             if (item.fulfilled_quantity or 0) > alt.quantity:
                 item.fulfilled_quantity = alt.quantity
-            changes_made.append(f"Reduced '{item.product_name or item.sku}' from {prev_qty} to {alt.quantity}")
+            changes_made.append(
+                f"Reduced '{item.product_name or item.sku}' from {prev_qty} to {alt.quantity}"
+            )
 
     if not changes_made:
         raise HTTPException(
@@ -568,6 +580,7 @@ async def alter_order(
         # Alterations are submitted-only, so full removal follows the canonical
         # submitted -> rejected terminal transition.
         from decimal import Decimal
+
         order.total_amount = Decimal("0.00")
         order.item_count = 0
         order.rejection_reason = formatted_reason
@@ -596,11 +609,16 @@ async def alter_order(
             reason=history_reason,
             request_id=request.headers.get("x-request-id"),
         )
-        return await _apply_status_update(db, order, "rejected", admin, request, reason=formatted_reason)
+        return await _apply_status_update(
+            db, order, "rejected", admin, request, reason=formatted_reason
+        )
 
     from decimal import Decimal
+
     order.item_count = sum(item.quantity for item in remaining_items)
-    order.total_amount = sum((item.unit_price * item.quantity).quantize(Decimal("0.01")) for item in remaining_items)
+    order.total_amount = sum(
+        (item.unit_price * item.quantity).quantize(Decimal("0.01")) for item in remaining_items
+    )
 
     modifications_summary = "; ".join(changes_made)
     history_reason = f"{formatted_reason} — {modifications_summary}"

@@ -16,7 +16,8 @@ test("production mail configuration rejects invalid providers and missing creden
   delete process.env.RESEND_API_KEY;
 
   try {
-    const { config, assertProductionSecrets } = await import("../src/config.js?production-coverage");
+    const { config, assertProductionSecrets } =
+      await import("../src/config.js?production-coverage");
     assert.throws(assertProductionSecrets, /USESEND_API_KEY is required/);
     config.mail.usesendApiKey = "test-usesend-key";
     config.mail.usesendFrom = "invalid-mailbox";
@@ -26,9 +27,15 @@ test("production mail configuration rejects invalid providers and missing creden
     assert.throws(assertProductionSecrets, /MAIL_PROVIDER must be smtp, resend, or usesend/);
     config.mail.provider = "usesend";
     config.mail.fallbackProvider = "invalid";
-    assert.throws(assertProductionSecrets, /MAIL_FALLBACK_PROVIDER must be disabled, smtp, or resend/);
+    assert.throws(
+      assertProductionSecrets,
+      /MAIL_FALLBACK_PROVIDER must be disabled, smtp, or resend/,
+    );
     config.mail.fallbackProvider = "resend";
-    assert.throws(assertProductionSecrets, /RESEND_API_KEY is required when MAIL_FALLBACK_PROVIDER=resend/);
+    assert.throws(
+      assertProductionSecrets,
+      /RESEND_API_KEY is required when MAIL_FALLBACK_PROVIDER=resend/,
+    );
     config.mail.resendApiKey = "test-resend-key";
     config.mail.usesendApiBaseUrl = "not-a-url";
     assert.throws(assertProductionSecrets, /USESEND_API_BASE_URL must be a valid URL/);

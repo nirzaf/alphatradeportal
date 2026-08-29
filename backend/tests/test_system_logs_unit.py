@@ -1,5 +1,4 @@
 import pytest
-
 from app.modules.administration.system_logs_router import _query_loki, _trace_bounds
 
 
@@ -11,8 +10,14 @@ class FakeLokiResponse:
         return {
             "data": {
                 "result": [
-                    {"stream": {"service": "backend"}, "values": [["1710000000000000000", "first"]]},
-                    {"stream": {"service": "auth-service"}, "values": [["1710000001000000000", "second"]]},
+                    {
+                        "stream": {"service": "backend"},
+                        "values": [["1710000000000000000", "first"]],
+                    },
+                    {
+                        "stream": {"service": "auth-service"},
+                        "values": [["1710000001000000000", "second"]],
+                    },
                 ],
             },
         }
@@ -41,7 +46,9 @@ class FakeLokiClient:
     ],
 )
 async def test_loki_events_are_globally_sorted(monkeypatch, direction, expected):
-    monkeypatch.setattr("app.modules.administration.system_logs_router.httpx.AsyncClient", FakeLokiClient)
+    monkeypatch.setattr(
+        "app.modules.administration.system_logs_router.httpx.AsyncClient", FakeLokiClient
+    )
 
     events = await _query_loki(
         correlation_id="a1b2c3d4e5f6a7b8",
@@ -56,11 +63,13 @@ async def test_loki_events_are_globally_sorted(monkeypatch, direction, expected)
 
 
 def test_trace_bounds_use_minimum_and_maximum_timestamps():
-    first, last = _trace_bounds([
-        {"ts": "1710000001000000000"},
-        {"ts": "invalid"},
-        {"ts": "1710000000000000000"},
-    ])
+    first, last = _trace_bounds(
+        [
+            {"ts": "1710000001000000000"},
+            {"ts": "invalid"},
+            {"ts": "1710000000000000000"},
+        ]
+    )
 
     assert first is not None and last is not None
     assert (last - first).total_seconds() == 1

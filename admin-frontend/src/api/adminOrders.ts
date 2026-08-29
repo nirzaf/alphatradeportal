@@ -11,7 +11,10 @@ export type AdminOrderFilters = {
   sort?: string;
 };
 
-export function listAdminOrders(filters: AdminOrderFilters = {}): Promise<AdminOrderListResponse> {
+export function listAdminOrders(
+  filters: AdminOrderFilters = {},
+  signal?: AbortSignal,
+): Promise<AdminOrderListResponse> {
   const params = new URLSearchParams();
   if (filters.page) params.set("page", String(filters.page));
   if (filters.limit) params.set("limit", String(filters.limit));
@@ -21,7 +24,9 @@ export function listAdminOrders(filters: AdminOrderFilters = {}): Promise<AdminO
   if (filters.dateTo) params.set("date_to", filters.dateTo);
   if (filters.sort) params.set("sort", filters.sort);
   const query = params.toString();
-  return request<any>(`/admin/orders${query ? `?${query}` : ""}`).then((response) => ({
+  const path = `/admin/orders${query ? `?${query}` : ""}`;
+  const response = signal ? request<any>(path, { signal }) : request<any>(path);
+  return response.then((response) => ({
     items: (response.items || response.orders || []).map((o: any): AdminOrderRow => ({
       id: Number(o.id) || o.id,
       order_number: o.order_number || String(o.id),
@@ -110,7 +115,10 @@ export function updateFulfillment(
   });
 }
 
-export function recordShipment(orderId: number, body: { carrier?: string; tracking_reference?: string }) {
+export function recordShipment(
+  orderId: number,
+  body: { carrier?: string; tracking_reference?: string },
+) {
   return request<{ ok: boolean; order_number: string }>(`/admin/orders/${orderId}/shipment`, {
     method: "POST",
     body: JSON.stringify(body),

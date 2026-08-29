@@ -16,7 +16,7 @@ export function useAsyncAction() {
   const runningRef = useRef(false);
   const runIdRef = useRef(0);
 
-  const run = useCallback(async <T,>(operation: () => Promise<T>): Promise<T | undefined> => {
+  const run = useCallback(async <T>(operation: () => Promise<T>): Promise<T | undefined> => {
     if (runningRef.current) return undefined;
     runningRef.current = true;
     const runId = ++runIdRef.current;

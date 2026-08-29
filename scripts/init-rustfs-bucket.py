@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Initialize the public product bucket and private feedback bucket."""
+
 import json
 import os
 import sys
@@ -16,7 +17,9 @@ def main() -> None:
     feedback_bucket = os.getenv("FEEDBACK_STORAGE_BUCKET", "feedback-private")
     feedback_retention_days = int(os.getenv("FEEDBACK_ARTIFACT_RETENTION_DAYS", "14"))
     if not 1 <= feedback_retention_days <= 14:
-        print("FEEDBACK_ARTIFACT_RETENTION_DAYS must be between 1 and 14", file=sys.stderr)
+        print(
+            "FEEDBACK_ARTIFACT_RETENTION_DAYS must be between 1 and 14", file=sys.stderr
+        )
         sys.exit(1)
     if feedback_bucket == bucket:
         print("FEEDBACK_STORAGE_BUCKET must differ from RUSTFS_BUCKET", file=sys.stderr)
@@ -62,33 +65,48 @@ def main() -> None:
         s3.put_bucket_policy(Bucket=bucket, Policy=json.dumps(policy))
         print("Public-read bucket policy set")
     except ClientError as e:
-        print(f"Warning: could not set public bucket policy: {e.response['Error'].get('Code', 'error')}", file=sys.stderr)
+        print(
+            f"Warning: could not set public bucket policy: {e.response['Error'].get('Code', 'error')}",
+            file=sys.stderr,
+        )
 
     try:
         s3.delete_bucket_policy(Bucket=feedback_bucket)
         print("Private feedback bucket policy removed")
     except ClientError as e:
         code = e.response["Error"].get("Code", "error")
-        if code in {"NoSuchBucketPolicy", "NoSuchBucketPolicyConfiguration", "NoSuchBucket"}:
+        if code in {
+            "NoSuchBucketPolicy",
+            "NoSuchBucketPolicyConfiguration",
+            "NoSuchBucket",
+        }:
             print("Private feedback bucket has no public policy")
         else:
-            print(f"Warning: could not remove feedback bucket policy: {code}", file=sys.stderr)
+            print(
+                f"Warning: could not remove feedback bucket policy: {code}",
+                file=sys.stderr,
+            )
 
     try:
         s3.put_bucket_lifecycle_configuration(
             Bucket=feedback_bucket,
             LifecycleConfiguration={
-                "Rules": [{
-                    "ID": "expire-feedback-artifacts",
-                    "Status": "Enabled",
-                    "Filter": {"Prefix": "feedback/"},
-                    "Expiration": {"Days": feedback_retention_days},
-                }],
+                "Rules": [
+                    {
+                        "ID": "expire-feedback-artifacts",
+                        "Status": "Enabled",
+                        "Filter": {"Prefix": "feedback/"},
+                        "Expiration": {"Days": feedback_retention_days},
+                    }
+                ],
             },
         )
         print(f"Private feedback retention set to {feedback_retention_days} days")
     except ClientError as e:
-        print(f"Error setting private feedback retention: {e.response['Error'].get('Code', 'error')}", file=sys.stderr)
+        print(
+            f"Error setting private feedback retention: {e.response['Error'].get('Code', 'error')}",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
 

@@ -1,22 +1,22 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { NotificationItem, PortalData, User } from "../../types";
+import type { NotificationItem, NotificationListResponse, PortalData, User } from "../../types";
 import { useLanguage, type TranslationKey } from "../../i18n";
-import { getNotifications, markNotificationRead } from "../../api/notifications";
+import { markNotificationRead } from "../../api/notifications";
+import { useNotifications } from "../../hooks/useNotifications";
+import { queryKeys } from "../../query/keys";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   AlertCircle,
   Bell,
   BellOff,
-  Check,
   CheckCheck,
-  CheckCircle2,
   ChevronRight,
   Clock,
   Package,
   PackageCheck,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
   Truck,
   UserCheck,
   X,
@@ -33,34 +33,55 @@ type Props = {
 type AdminTab = "approvals" | "activity";
 type BuyerTab = "all" | "unread";
 
-export default function NotificationMenu({ user, portalData, onClose, onNavigate, onRefresh }: Props) {
+export default function NotificationMenu({
+  user,
+  portalData,
+  onClose,
+  onNavigate,
+  onRefresh,
+}: Props) {
   const { t, formatDate, formatCurrency } = useLanguage();
   const menuRef = useRef<HTMLDivElement>(null);
   const isStaff = user.role === "admin" || user.role === "super_admin";
+  const queryClient = useQueryClient();
+  const notificationQuery = useNotifications(user.id, 20);
+  const notificationQueryKey = queryKeys.notifications(user.id, 20);
 
   const [adminTab, setAdminTab] = useState<AdminTab>("approvals");
   const [buyerTab, setBuyerTab] = useState<BuyerTab>("all");
 
-  const [notifications, setNotifications] = useState<NotificationItem[] | null>(null);
-  const [serverUnreadCount, setServerUnreadCount] = useState(0);
-  const [notificationError, setNotificationError] = useState(false);
   const [markingId, setMarkingId] = useState<number | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
+  const notifications = notificationQuery.data?.notifications ?? null;
+  const serverUnreadCount = notificationQuery.data?.unreadCount ?? 0;
+  const notificationError = Boolean(notificationQuery.error);
+
+  function updateNotificationData(
+    updater: (current: NotificationListResponse) => NotificationListResponse,
+  ) {
+    queryClient.setQueryData(
+      notificationQueryKey,
+      (current: NotificationListResponse | undefined) => (current ? updater(current) : current),
+    );
+  }
 
   function localizedNotificationText(notification: NotificationItem, field: "title" | "body") {
     const key = field === "title" ? notification.title_key : notification.body_key;
-    const fallback = field === "title" ? notification.title : notification.body ?? "";
+    const fallback = field === "title" ? notification.title : (notification.body ?? "");
     if (!key) return fallback;
     if (field === "title" && key === "notificationCampaignTitle") {
-      const campaignKey = notification.variables?.campaignType === "new_products"
-        ? "notificationCampaignNewProductsTitle"
-        : notification.variables?.campaignType === "promotional_offers"
-          ? "notificationCampaignOffersTitle"
-          : null;
+      const campaignKey =
+        notification.variables?.campaignType === "new_products"
+          ? "notificationCampaignNewProductsTitle"
+          : notification.variables?.campaignType === "promotional_offers"
+            ? "notificationCampaignOffersTitle"
+            : null;
       if (campaignKey) return t(campaignKey);
     }
     const values = notification.variables
-      ? Object.fromEntries(Object.entries(notification.variables).map(([name, value]) => [name, value ?? ""]))
+      ? Object.fromEntries(
+          Object.entries(notification.variables).map(([name, value]) => [name, value ?? ""]),
+        )
       : undefined;
     return t(key as TranslationKey, values);
   }
@@ -87,29 +108,6 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
     };
   }, [onClose]);
 
-  // Fetch notifications for every authenticated portal user. Staff notifications
-  // are produced by the order transaction and must be visible in this menu too.
-  useEffect(() => {
-    let active = true;
-    setNotificationError(false);
-    getNotifications(20)
-      .then(data => {
-        if (active) {
-          setNotifications(data.notifications);
-          setServerUnreadCount(data.unreadCount);
-        }
-      })
-      .catch(() => {
-        if (active) {
-          setNotifications([]);
-          setNotificationError(true);
-        }
-      });
-    return () => {
-      active = false;
-    };
-  }, [isStaff, user.role]);
-
   function handleNavigate(queryOrSection: string) {
     onClose();
     if (onNavigate) {
@@ -124,13 +122,24 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
   async function markRead(notification: NotificationItem) {
     if (notification.read || markingId !== null) return;
     setMarkingId(notification.id);
-    setNotifications(current => current?.map(n => (n.id === notification.id ? { ...n, read: true } : n)) ?? current);
+    updateNotificationData((current) => ({
+      ...current,
+      notifications: current.notifications.map((n) =>
+        n.id === notification.id ? { ...n, read: true } : n,
+      ),
+      unreadCount: Math.max(0, current.unreadCount - 1),
+    }));
     try {
       await markNotificationRead(notification.id);
-      setServerUnreadCount(current => Math.max(0, current - 1));
       void onRefresh?.();
     } catch {
-      setNotifications(current => current?.map(n => (n.id === notification.id ? { ...n, read: false } : n)) ?? current);
+      updateNotificationData((current) => ({
+        ...current,
+        notifications: current.notifications.map((n) =>
+          n.id === notification.id ? { ...n, read: false } : n,
+        ),
+        unreadCount: current.unreadCount + 1,
+      }));
     } finally {
       setMarkingId(null);
     }
@@ -138,19 +147,30 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
 
   async function handleMarkAllAsRead() {
     if (!notifications || markingAll) return;
-    const unread = notifications.filter(n => !n.read);
+    const unread = notifications.filter((n) => !n.read);
     if (!unread.length) return;
     setMarkingAll(true);
-    setNotifications(current => current?.map(n => ({ ...n, read: true })) ?? current);
+    updateNotificationData((current) => ({
+      ...current,
+      notifications: current.notifications.map((n) => ({ ...n, read: true })),
+      unreadCount: Math.max(0, current.unreadCount - unread.length),
+    }));
     try {
-      const results = await Promise.allSettled(unread.map(n => markNotificationRead(n.id)));
+      const results = await Promise.allSettled(unread.map((n) => markNotificationRead(n.id)));
       const failedIds = new Set(
-        results.flatMap((result, index) => result.status === "rejected" ? [unread[index].id] : []),
+        results.flatMap((result, index) =>
+          result.status === "rejected" ? [unread[index].id] : [],
+        ),
       );
       if (failedIds.size > 0) {
-        setNotifications(current => current?.map(n => failedIds.has(n.id) ? { ...n, read: false } : n) ?? current);
+        updateNotificationData((current) => ({
+          ...current,
+          notifications: current.notifications.map((n) =>
+            failedIds.has(n.id) ? { ...n, read: false } : n,
+          ),
+          unreadCount: current.unreadCount + failedIds.size,
+        }));
       }
-      setServerUnreadCount(current => Math.max(0, current - unread.length + failedIds.size));
       void onRefresh?.();
     } finally {
       setMarkingAll(false);
@@ -192,17 +212,29 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
         </span>
         <span className="min-w-0 flex-1">
           <span className="flex items-center justify-between gap-2">
-            <b className="text-xs font-bold text-slate-900 truncate">{localizedNotificationText(notification, "title")}</b>
+            <b className="text-xs font-bold text-slate-900 truncate">
+              {localizedNotificationText(notification, "title")}
+            </b>
             {!notification.read && (
               <span className="size-2 rounded-full bg-brand shrink-0" role="status">
                 <span className="sr-only">{t("unreadNotifications")}</span>
               </span>
             )}
           </span>
-          <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5">{localizedNotificationText(notification, "body")}</span>
-          <span className="block text-[10px] text-slate-400 mt-1">{formatDate(notification.created_at)}</span>
+          <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5">
+            {localizedNotificationText(notification, "body")}
+          </span>
+          <span className="block text-[10px] text-slate-400 mt-1">
+            {formatDate(notification.created_at)}
+          </span>
         </span>
-        {notification.entity_type && <ChevronRight size={13} className="text-slate-300 group-hover:text-brand shrink-0 mt-2" aria-hidden="true" />}
+        {notification.entity_type && (
+          <ChevronRight
+            size={13}
+            className="text-slate-300 group-hover:text-brand shrink-0 mt-2"
+            aria-hidden="true"
+          />
+        )}
       </button>
     );
   }
@@ -210,7 +242,10 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
   const pendingApprovals = useMemo(() => {
     if (!isStaff) return [];
     return portalData.userRetention.filter(
-      b => b.status === "email_unverified" || b.status === "pending" || b.status === "pending_approval",
+      (b) =>
+        b.status === "email_unverified" ||
+        b.status === "pending" ||
+        b.status === "pending_approval",
     );
   }, [isStaff, portalData.userRetention]);
 
@@ -219,19 +254,16 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
   }, [portalData.orders]);
 
   const unreadCount = useMemo(() => {
-    return notifications ? notifications.filter(n => !n.read).length : 0;
+    return notifications ? notifications.filter((n) => !n.read).length : 0;
   }, [notifications]);
 
   const displayedNotifications = useMemo(() => {
     if (!notifications) return [];
-    if (buyerTab === "unread") return notifications.filter(n => !n.read);
+    if (buyerTab === "unread") return notifications.filter((n) => !n.read);
     return notifications;
   }, [notifications, buyerTab]);
 
-  const displayedStaffNotifications = useMemo(
-    () => notifications ?? [],
-    [notifications],
-  );
+  const displayedStaffNotifications = useMemo(() => notifications ?? [], [notifications]);
 
   return (
     <div
@@ -245,7 +277,11 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <span className="size-8 rounded-xl bg-brand/10 text-brand grid place-items-center shrink-0">
-              {isStaff ? <ShieldAlert size={16} aria-hidden="true" /> : <Bell size={16} aria-hidden="true" />}
+              {isStaff ? (
+                <ShieldAlert size={16} aria-hidden="true" />
+              ) : (
+                <Bell size={16} aria-hidden="true" />
+              )}
             </span>
             <div>
               <div className="flex items-center gap-2">
@@ -284,7 +320,11 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                 aria-label={t("markAllAsRead")}
                 title={t("markAllAsRead")}
               >
-                <CheckCheck size={14} aria-hidden="true" className={markingAll ? "animate-spin text-brand" : "text-slate-400"} />
+                <CheckCheck
+                  size={14}
+                  aria-hidden="true"
+                  className={markingAll ? "animate-spin text-brand" : "text-slate-400"}
+                />
                 <span className="hidden sm:inline">{t("markAllAsRead")}</span>
               </button>
             )}
@@ -300,7 +340,10 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
         </div>
 
         {/* Tab Segmented Control */}
-        <div role="tablist" className="mt-3 grid grid-cols-2 p-0.5 rounded-xl bg-slate-100 border border-slate-200/60 text-xs font-bold select-none">
+        <div
+          role="tablist"
+          className="mt-3 grid grid-cols-2 p-0.5 rounded-xl bg-slate-100 border border-slate-200/60 text-xs font-bold select-none"
+        >
           {isStaff ? (
             <>
               <button
@@ -317,7 +360,9 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                 <UserCheck size={13} aria-hidden="true" />
                 <span>{t("pendingApprovalsTab")}</span>
                 {pendingApprovals.length > 0 && (
-                  <span className={`px-1 py-0.2 rounded-full text-[9px] font-black ${adminTab === "approvals" ? "bg-amber-100 text-amber-800" : "bg-slate-200 text-slate-700"}`}>
+                  <span
+                    className={`px-1 py-0.2 rounded-full text-[9px] font-black ${adminTab === "approvals" ? "bg-amber-100 text-amber-800" : "bg-slate-200 text-slate-700"}`}
+                  >
                     {pendingApprovals.length}
                   </span>
                 )}
@@ -385,11 +430,11 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
         {isStaff ? (
           adminTab === "approvals" ? (
             pendingApprovals.length > 0 ? (
-              pendingApprovals.map(buyer => {
+              pendingApprovals.map((buyer) => {
                 const initials =
                   buyer.business
                     .split(/\s+/)
-                    .map(word => word[0])
+                    .map((word) => word[0])
                     .join("")
                     .slice(0, 2)
                     .toUpperCase() || "BY";
@@ -411,9 +456,7 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                           {t("pendingReview")}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-600 truncate mt-0.5">
-                        {buyer.contact}
-                      </p>
+                      <p className="text-[11px] text-slate-600 truncate mt-0.5">{buyer.contact}</p>
                       <div className="flex items-center justify-between mt-2 pt-1 border-t border-slate-100/80">
                         <span className="flex items-center gap-1 text-[10px] text-slate-400 font-medium">
                           <Clock size={10} aria-hidden="true" />
@@ -421,11 +464,19 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                         </span>
                         <button
                           type="button"
-                          onClick={() => handleNavigate(`section=buyers&buyerStatus=pending&buyerSearch=${encodeURIComponent(buyer.business)}`)}
+                          onClick={() =>
+                            handleNavigate(
+                              `section=buyers&buyerStatus=pending&buyerSearch=${encodeURIComponent(buyer.business)}`,
+                            )
+                          }
                           className="inline-flex items-center gap-1 text-[11px] font-extrabold text-brand hover:text-brand-dark cursor-pointer transition-colors"
                         >
                           <span>{t("reviewNow")}</span>
-                          <ChevronRight size={12} aria-hidden="true" className="group-hover:translate-x-0.5 transition-transform" />
+                          <ChevronRight
+                            size={12}
+                            aria-hidden="true"
+                            className="group-hover:translate-x-0.5 transition-transform"
+                          />
                         </button>
                       </div>
                     </div>
@@ -445,45 +496,60 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                 </p>
               </div>
             )
+          ) : displayedStaffNotifications.length > 0 ? (
+            displayedStaffNotifications.slice(0, 20).map(renderStaffNotification)
+          ) : recentOrders.length > 0 ? (
+            recentOrders.slice(0, 6).map((order) => (
+              <button
+                type="button"
+                key={order.id}
+                onClick={() =>
+                  handleNavigate(`section=orders&orderSearch=${encodeURIComponent(order.id)}`)
+                }
+                className="w-full p-3 px-4 text-left hover:bg-slate-50/90 transition-colors flex items-center gap-3 group cursor-pointer"
+              >
+                <span className="size-8 rounded-xl bg-slate-100 text-slate-700 grid place-items-center shrink-0 group-hover:bg-brand-soft group-hover:text-brand transition-colors">
+                  <Package size={15} aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <b className="block text-xs font-bold text-slate-900 truncate">
+                    {t("order")} #{order.id}
+                  </b>
+                  <span className="block text-[11px] text-slate-500 mt-0.5">
+                    {order.items} {t("items")} ·{" "}
+                    {typeof order.amount === "number" ? formatCurrency(order.amount) : order.amount}
+                  </span>
+                  <span className="block text-[10px] font-bold text-slate-700 mt-0.5">
+                    {order.status}
+                  </span>
+                </span>
+                <ChevronRight
+                  size={13}
+                  className="text-slate-300 group-hover:text-brand shrink-0"
+                  aria-hidden="true"
+                />
+              </button>
+            ))
           ) : (
-            displayedStaffNotifications.length > 0 ? (
-              displayedStaffNotifications.slice(0, 20).map(renderStaffNotification)
-            ) : recentOrders.length > 0 ? (
-              recentOrders.slice(0, 6).map(order => (
-                <button
-                  type="button"
-                  key={order.id}
-                  onClick={() => handleNavigate(`section=orders&orderSearch=${encodeURIComponent(order.id)}`)}
-                  className="w-full p-3 px-4 text-left hover:bg-slate-50/90 transition-colors flex items-center gap-3 group cursor-pointer"
-                >
-                  <span className="size-8 rounded-xl bg-slate-100 text-slate-700 grid place-items-center shrink-0 group-hover:bg-brand-soft group-hover:text-brand transition-colors">
-                    <Package size={15} aria-hidden="true" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <b className="block text-xs font-bold text-slate-900 truncate">{t("order")} #{order.id}</b>
-                    <span className="block text-[11px] text-slate-500 mt-0.5">{order.items} {t("items")} · {typeof order.amount === "number" ? formatCurrency(order.amount) : order.amount}</span>
-                    <span className="block text-[10px] font-bold text-slate-700 mt-0.5">{order.status}</span>
-                  </span>
-                  <ChevronRight size={13} className="text-slate-300 group-hover:text-brand shrink-0" aria-hidden="true" />
-                </button>
-              ))
-            ) : (
-              <div className="flex flex-col items-center justify-center py-10 px-6 text-center">
-                <div className="size-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center border border-slate-200/60 shadow-inner mb-3">
-                  <BellOff size={24} aria-hidden="true" />
-                </div>
-                <h4 className="font-display font-extrabold text-sm text-slate-900 mb-1">
-                  {t("allCaughtUp")}
-                </h4>
-                <p className="text-xs text-slate-500 max-w-[240px] leading-relaxed">
-                  {t("noOrderUpdatesDesc")}
-                </p>
+            <div className="flex flex-col items-center justify-center py-10 px-6 text-center">
+              <div className="size-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center border border-slate-200/60 shadow-inner mb-3">
+                <BellOff size={24} aria-hidden="true" />
               </div>
-            )
+              <h4 className="font-display font-extrabold text-sm text-slate-900 mb-1">
+                {t("allCaughtUp")}
+              </h4>
+              <p className="text-xs text-slate-500 max-w-[240px] leading-relaxed">
+                {t("noOrderUpdatesDesc")}
+              </p>
+            </div>
           )
         ) : notifications === null ? (
-          <div className="p-4 space-y-3 animate-pulse" role="status" aria-label={t("loadingOrders")}>
-            {[1, 2, 3].map(i => (
+          <div
+            className="p-4 space-y-3 animate-pulse"
+            role="status"
+            aria-label={t("loadingOrders")}
+          >
+            {[1, 2, 3].map((i) => (
               <div key={i} className="flex gap-3 items-center">
                 <div className="size-9 rounded-xl bg-slate-200" />
                 <div className="flex-1 space-y-1.5">
@@ -496,12 +562,15 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
         ) : displayedNotifications.length > 0 ? (
           <>
             {notificationError && (
-              <div className="bg-red-50 text-red-700 border border-red-200/80 rounded-xl p-2.5 text-xs m-3 font-semibold flex items-center gap-2" role="alert">
+              <div
+                className="bg-red-50 text-red-700 border border-red-200/80 rounded-xl p-2.5 text-xs m-3 font-semibold flex items-center gap-2"
+                role="alert"
+              >
                 <AlertCircle size={14} className="shrink-0" />
                 <span>{t("unableLoad")}</span>
               </div>
             )}
-            {displayedNotifications.map(notification => {
+            {displayedNotifications.map((notification) => {
               const isDelivered =
                 notification.type === "order_status" &&
                 String(notification.variables?.status ?? "").toLowerCase() === "delivered";
@@ -523,29 +592,41 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                   >
                     <span
                       className={`size-9 rounded-xl grid place-items-center shrink-0 shadow-2xs transition-transform group-hover:scale-105 ${
-                        isDelivered ? "bg-emerald-50 text-emerald-600 border border-emerald-200/50" : "bg-brand-soft text-brand border border-brand/20"
+                        isDelivered
+                          ? "bg-emerald-50 text-emerald-600 border border-emerald-200/50"
+                          : "bg-brand-soft text-brand border border-brand/20"
                       }`}
                     >
-                      {isDelivered ? <PackageCheck size={16} aria-hidden="true" /> : <Truck size={16} aria-hidden="true" />}
+                      {isDelivered ? (
+                        <PackageCheck size={16} aria-hidden="true" />
+                      ) : (
+                        <Truck size={16} aria-hidden="true" />
+                      )}
                     </span>
 
                     <span className="min-w-0 flex-1">
                       <span className="flex items-center justify-between gap-1.5">
                         <b
                           className={`text-xs truncate transition-colors ${
-                            notification.read ? "text-slate-800 group-hover:text-brand" : "text-slate-950 font-extrabold text-brand-dark"
+                            notification.read
+                              ? "text-slate-800 group-hover:text-brand"
+                              : "text-slate-950 font-extrabold text-brand-dark"
                           }`}
                         >
                           {localizedNotificationText(notification, "title")}
                         </b>
                         {!notification.read && (
-                          <span className="size-2 rounded-full bg-brand ring-2 ring-white shrink-0" role="status">
+                          <span
+                            className="size-2 rounded-full bg-brand ring-2 ring-white shrink-0"
+                            role="status"
+                          >
                             <span className="sr-only">{t("unreadNotifications")}</span>
                           </span>
                         )}
                       </span>
                       <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-snug">
-                        {localizedNotificationText(notification, "body") || formatDate(notification.created_at)}
+                        {localizedNotificationText(notification, "body") ||
+                          formatDate(notification.created_at)}
                       </span>
                       <span className="flex items-center gap-1 text-[10px] text-slate-400 font-medium mt-1.5 pt-1 border-t border-slate-100/60">
                         <Clock size={10} aria-hidden="true" />
@@ -553,7 +634,11 @@ export default function NotificationMenu({ user, portalData, onClose, onNavigate
                       </span>
                     </span>
                     {notification.entity_type === "order" && notification.entity_id && (
-                      <ChevronRight size={13} className="text-slate-300 group-hover:text-brand shrink-0 mt-2" aria-hidden="true" />
+                      <ChevronRight
+                        size={13}
+                        className="text-slate-300 group-hover:text-brand shrink-0 mt-2"
+                        aria-hidden="true"
+                      />
                     )}
                   </button>
                   {!notification.read && (

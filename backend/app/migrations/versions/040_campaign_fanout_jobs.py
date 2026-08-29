@@ -3,6 +3,7 @@
 Revision ID: 040_campaign_fanout_jobs
 Revises: 039_outbox_claim_ownership
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
@@ -29,15 +30,32 @@ def upgrade() -> None:
         sa.Column("sms_queued", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("emails_queued", sa.Integer(), nullable=False, server_default="0"),
         sa.Column("attempts", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("next_attempt_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "next_attempt_at",
+            sa.DateTime(timezone=True),
+            nullable=False,
+            server_default=sa.func.now(),
+        ),
         sa.Column("locked_until", sa.DateTime(timezone=True), nullable=True),
         sa.Column("lock_token", sa.String(length=36), nullable=True),
         sa.Column("last_error", sa.Text(), nullable=True),
-        sa.Column("created_by", sa.BigInteger(), sa.ForeignKey("portal_users.id", ondelete="RESTRICT"), nullable=False),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "created_by",
+            sa.BigInteger(),
+            sa.ForeignKey("portal_users.id", ondelete="RESTRICT"),
+            nullable=False,
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
+        sa.Column(
+            "updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
         sa.Column("completed_at", sa.DateTime(timezone=True), nullable=True),
-        sa.CheckConstraint("status IN ('queued','processing','completed','failed')", name="ck_campaign_jobs_valid_status"),
+        sa.CheckConstraint(
+            "status IN ('queued','processing','completed','failed')",
+            name="ck_campaign_jobs_valid_status",
+        ),
         sa.CheckConstraint("processed_count >= 0", name="ck_campaign_jobs_processed_nonnegative"),
     )
     op.create_index(
@@ -47,9 +65,21 @@ def upgrade() -> None:
     )
     op.create_table(
         "campaign_recipients",
-        sa.Column("campaign_job_id", sa.String(length=36), sa.ForeignKey("campaign_jobs.id", ondelete="CASCADE"), primary_key=True),
-        sa.Column("buyer_id", sa.BigInteger(), sa.ForeignKey("portal_users.id", ondelete="CASCADE"), primary_key=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        sa.Column(
+            "campaign_job_id",
+            sa.String(length=36),
+            sa.ForeignKey("campaign_jobs.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column(
+            "buyer_id",
+            sa.BigInteger(),
+            sa.ForeignKey("portal_users.id", ondelete="CASCADE"),
+            primary_key=True,
+        ),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()
+        ),
     )
 
 

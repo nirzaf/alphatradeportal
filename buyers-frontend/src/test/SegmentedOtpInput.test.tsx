@@ -5,7 +5,15 @@ import SegmentedOtpInput from "@/components/auth/SegmentedOtpInput";
 
 function Harness({ disabled = false, invalid = false }: { disabled?: boolean; invalid?: boolean }) {
   const [value, setValue] = useState("");
-  return <SegmentedOtpInput label="Verification code" value={value} onChange={setValue} disabled={disabled} invalid={invalid} />;
+  return (
+    <SegmentedOtpInput
+      label="Verification code"
+      value={value}
+      onChange={setValue}
+      disabled={disabled}
+      invalid={invalid}
+    />
+  );
 }
 
 describe("SegmentedOtpInput", () => {
@@ -24,7 +32,7 @@ describe("SegmentedOtpInput", () => {
     render(<Harness />);
     const inputs = screen.getAllByRole<HTMLInputElement>("textbox");
     fireEvent.paste(inputs[0], { clipboardData: { getData: () => "123456" } });
-    expect(inputs.map(input => input.value).join("")).toBe("123456");
+    expect(inputs.map((input) => input.value).join("")).toBe("123456");
     fireEvent.change(inputs[5], { target: { value: "" } });
     fireEvent.keyDown(screen.getAllByRole<HTMLInputElement>("textbox")[5], { key: "Backspace" });
     expect(document.activeElement).toBe(screen.getAllByRole<HTMLInputElement>("textbox")[4]);

@@ -26,8 +26,14 @@ describe("buyer catalog analytics", () => {
 
     const [events] = sendCatalogAnalytics.mock.calls[0];
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ eventType: "product_view", productId: 7, category: "Snacks" });
-    expect(events[0].eventId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+    expect(events[0]).toMatchObject({
+      eventType: "product_view",
+      productId: 7,
+      category: "Snacks",
+    });
+    expect(events[0].eventId).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
     expect(sessionStorage.getItem("atc.buyer.analytics.session")).toBe(events[0].sessionId);
     expect(pendingCatalogAnalyticsCount()).toBe(0);
   });

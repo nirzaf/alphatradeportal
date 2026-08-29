@@ -3,6 +3,7 @@
 Revision ID: 038_performance_hot_path_indexes
 Revises: 037_feedback_artifact_retention
 """
+
 from collections.abc import Sequence
 
 from alembic import op
@@ -49,8 +50,14 @@ INDEXES: tuple[tuple[str, str], ...] = (
     ),
     ("ix_email_outbox_stale", "ON email_outbox (claimed_at, id) WHERE status = 'processing'"),
     ("ix_sms_outbox_stale", "ON sms_outbox (claimed_at, id) WHERE status = 'processing'"),
-    ("ix_product_image_jobs_queued", "ON product_image_jobs (available_at, id) WHERE status = 'queued'"),
-    ("ix_media_asset_jobs_queued", "ON media_asset_jobs (available_at, id) WHERE status = 'queued'"),
+    (
+        "ix_product_image_jobs_queued",
+        "ON product_image_jobs (available_at, id) WHERE status = 'queued'",
+    ),
+    (
+        "ix_media_asset_jobs_queued",
+        "ON media_asset_jobs (available_at, id) WHERE status = 'queued'",
+    ),
     (
         "ix_invoice_assets_claimable",
         "ON media_assets (status, updated_at, id) WHERE object_key LIKE 'invoices/%'",
@@ -113,7 +120,11 @@ def upgrade() -> None:
     op.create_index("ix_orders_status_created_id", "orders", ["status", "created_at", "id"])
     op.create_index("ix_order_items_order_id_id", "order_items", ["order_id", "id"])
     op.create_index("ix_order_items_product_order", "order_items", ["product_id", "order_id"])
-    op.create_index("ix_order_history_order_created_id", "order_status_history", ["order_id", "created_at", "id"])
+    op.create_index(
+        "ix_order_history_order_created_id",
+        "order_status_history",
+        ["order_id", "created_at", "id"],
+    )
     op.create_index("ix_idempotency_keys_expires_at", "idempotency_keys", ["expires_at"])
     op.create_index("ix_media_assets_public_url", "media_assets", ["public_url"])
 

@@ -1,9 +1,17 @@
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
-import { ADMIN_URL, AUTH_URL, BUYER_URL, browserSignIn, latestOtp, latestPasswordResetLink } from "./helpers";
+import {
+  ADMIN_URL,
+  AUTH_URL,
+  BUYER_URL,
+  browserSignIn,
+  latestOtp,
+  latestPasswordResetLink,
+} from "./helpers";
 
-const SUPER_ADMIN_URL = process.env.SUPER_ADMIN_URL ?? process.env.E2E_SUPER_ADMIN_URL ?? "http://127.0.0.1:5175";
+const SUPER_ADMIN_URL =
+  process.env.SUPER_ADMIN_URL ?? process.env.E2E_SUPER_ADMIN_URL ?? "http://127.0.0.1:5175";
 const TEST_RUSTFS_URL = process.env.TEST_RUSTFS_URL ?? "http://127.0.0.1:59000";
 const STAGED_IMAGE_PATTERN = new RegExp(
   `${TEST_RUSTFS_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(?:products/staged|media)/`,
@@ -12,7 +20,9 @@ let criticalJourneyOrderNumber: string | undefined;
 
 test.describe.configure({ mode: "serial" });
 
-test("@smoke password visibility is accessible and consistent across all portals", async ({ page }) => {
+test("@smoke password visibility is accessible and consistent across all portals", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
 
   for (const portalUrl of [BUYER_URL, ADMIN_URL, SUPER_ADMIN_URL]) {
@@ -23,7 +33,9 @@ test("@smoke password visibility is accessible and consistent across all portals
 
     await input.fill("VisiblePassword12!");
     await input.focus();
-    await input.evaluate(element => (element as HTMLInputElement).setSelectionRange(3, 10, "forward"));
+    await input.evaluate((element) =>
+      (element as HTMLInputElement).setSelectionRange(3, 10, "forward"),
+    );
     await toggle.click();
 
     await expect(input).toHaveAttribute("type", "text");
@@ -31,10 +43,14 @@ test("@smoke password visibility is accessible and consistent across all portals
     await expect(input).toBeFocused();
     await expect(toggle).toHaveAttribute("aria-pressed", "true");
     await expect(toggle).toHaveAccessibleName("Hide password");
-    await expect.poll(() => input.evaluate(element => {
-      const passwordInput = element as HTMLInputElement;
-      return [passwordInput.selectionStart, passwordInput.selectionEnd];
-    })).toEqual([3, 10]);
+    await expect
+      .poll(() =>
+        input.evaluate((element) => {
+          const passwordInput = element as HTMLInputElement;
+          return [passwordInput.selectionStart, passwordInput.selectionEnd];
+        }),
+      )
+      .toEqual([3, 10]);
 
     const [fieldBox, toggleBox] = await Promise.all([field.boundingBox(), toggle.boundingBox()]);
     expect(fieldBox).not.toBeNull();
@@ -52,15 +68,17 @@ test("@smoke password visibility is accessible and consistent across all portals
   }
 });
 
-test("@regression buyer verifies a mandatory SMS OTP before mobile-number login", async ({ page }, testInfo) => {
+test("@regression buyer verifies a mandatory SMS OTP before mobile-number login", async ({
+  page,
+}, testInfo) => {
   // Projects and retries share the same seeded database. Derive a stable,
   // project-specific identity so the browser matrix is repeatable without
   // weakening duplicate-account behavior.
   const identitySeed = `${testInfo.project.name}:${testInfo.retry}`;
-  const identityNumber = [...identitySeed].reduce(
-    (hash, character) => (hash * 31 + character.charCodeAt(0)) % 10_000_000,
-    0,
-  ).toString().padStart(7, "0");
+  const identityNumber = [...identitySeed]
+    .reduce((hash, character) => (hash * 31 + character.charCodeAt(0)) % 10_000_000, 0)
+    .toString()
+    .padStart(7, "0");
   const phoneNumber = `077${identityNumber}`;
   const normalizedPhoneNumber = `+94${phoneNumber.slice(1)}`;
   const projectSlug = testInfo.project.name.replace(/[^a-z0-9]+/gi, "-").toLowerCase();
@@ -137,12 +155,14 @@ test("@smoke buyer completes a keyboard-operable order journey", async ({ page }
   await confirmOrderButton.focus();
   await expect(confirmOrderButton).toBeFocused();
   const orderSubmission = page.waitForResponse(
-    response => /\/api\/(?:v1\/)?orders(?:\?|$)/.test(response.url()) && response.request().method() === "POST",
+    (response) =>
+      /\/api\/(?:v1\/)?orders(?:\?|$)/.test(response.url()) &&
+      response.request().method() === "POST",
   );
   await page.keyboard.press("Enter");
   const orderResponse = await orderSubmission;
   await expect(orderResponse.status()).toBe(200);
-  const orderBody = await orderResponse.json() as { order_number?: string };
+  const orderBody = (await orderResponse.json()) as { order_number?: string };
   criticalJourneyOrderNumber = orderBody.order_number;
   expect(criticalJourneyOrderNumber).toMatch(/^AT-[A-F0-9]{10}$/);
   const submissionNotice = page.getByText(/submitted successfully/i).first();
@@ -159,14 +179,21 @@ test("@smoke buyer completes a keyboard-operable order journey", async ({ page }
   await expect(page.getByText(/AT-[A-F0-9]{10}/).first()).toBeVisible();
 });
 
-test("@regression admin completes OTP, rejects a buyer with a reason, and advances an order", async ({ browser, page }) => {
+test("@regression admin completes OTP, rejects a buyer with a reason, and advances an order", async ({
+  browser,
+  page,
+}) => {
   await browserSignIn(page, ADMIN_URL, "admin@e2e.example.com");
   const adminOtpRequestedAfter = Date.now() - 1_000;
   const sendAdminVerificationCode = page.getByRole("button", { name: /Send verification code/i });
   if (await sendAdminVerificationCode.isVisible().catch(() => false)) {
     await sendAdminVerificationCode.click();
   }
-  const code = await latestOtp("admin@e2e.example.com", adminOtpRequestedAfter, "admin-email-verification");
+  const code = await latestOtp(
+    "admin@e2e.example.com",
+    adminOtpRequestedAfter,
+    "admin-email-verification",
+  );
   await page.getByLabel("Verification code", { exact: true }).fill(code);
   await page.getByRole("button", { name: /Verify and continue/i }).click();
 
@@ -175,21 +202,28 @@ test("@regression admin completes OTP, rejects a buyer with a reason, and advanc
   await adminNavigation.getByRole("button", { name: "Buyer management" }).click();
   const pendingRow = page.getByRole("row").filter({ hasText: "E2E Pending Buyer" });
   const rejectButton = pendingRow.getByRole("button", { name: "Reject", exact: true });
-  const canReject = await rejectButton.waitFor({ state: "visible", timeout: 5_000 })
-    .then(() => true, () => false);
+  const canReject = await rejectButton.waitFor({ state: "visible", timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
   if (canReject) {
     await rejectButton.click();
     const statusDialog = page.getByRole("dialog", { name: /Reject: E2E Pending Buyer/i });
     await statusDialog.getByLabel(/Reason/i).fill("Account details require correction");
     const buyerStatusResponse = page.waitForResponse(
-      response => /\/api\/(?:v1\/)?admin\/buyers\/[^/]+\/status$/.test(response.url()) && response.request().method() === "PATCH",
+      (response) =>
+        /\/api\/(?:v1\/)?admin\/buyers\/[^/]+\/status$/.test(response.url()) &&
+        response.request().method() === "PATCH",
     );
     await statusDialog.getByRole("button", { name: "Confirm", exact: true }).click();
     const buyerStatusResult = await buyerStatusResponse;
     await expect(buyerStatusResult.status()).toBe(200);
     await expect((await buyerStatusResult.json()).ok).toBeTruthy();
     await page.reload();
-    await page.getByLabel("ADMIN CONSOLE").getByRole("button", { name: "Buyer management" }).click();
+    await page
+      .getByLabel("ADMIN CONSOLE")
+      .getByRole("button", { name: "Buyer management" })
+      .click();
   } else {
     // A serial-suite retry may reach this test after its first attempt already
     // completed the rejection before a later journey failed.
@@ -199,25 +233,35 @@ test("@regression admin completes OTP, rejects a buyer with a reason, and advanc
 
   await adminNavigation.getByRole("button", { name: "Order management" }).click();
   expect(criticalJourneyOrderNumber).toMatch(/^AT-[A-F0-9]{10}$/);
-  const activeBuyerOrderRow = page.getByRole("row").filter({ hasText: criticalJourneyOrderNumber! });
-  const orderLink = activeBuyerOrderRow.getByRole("button", { name: `ORDER DETAIL ${criticalJourneyOrderNumber}` });
+  const activeBuyerOrderRow = page
+    .getByRole("row")
+    .filter({ hasText: criticalJourneyOrderNumber! });
+  const orderLink = activeBuyerOrderRow.getByRole("button", {
+    name: `ORDER DETAIL ${criticalJourneyOrderNumber}`,
+  });
   const orderAccessibleName = await orderLink.getAttribute("aria-label");
   expect(orderAccessibleName).toMatch(/^ORDER DETAIL AT-[A-F0-9]{10}$/i);
   await orderLink.click();
   const orderDialog = page.getByRole("dialog", { name: /AT-/ }).first();
   const approveButton = orderDialog.getByRole("button", { name: "Approve", exact: true });
-  const canApprove = await approveButton.waitFor({ state: "visible", timeout: 5_000 })
-    .then(() => true, () => false);
+  const canApprove = await approveButton.waitFor({ state: "visible", timeout: 5_000 }).then(
+    () => true,
+    () => false,
+  );
   if (canApprove) {
     const approvalResponse = page.waitForResponse(
-      response => /\/api\/(?:v1\/)?admin\/orders\/[^/]+\/approve$/.test(response.url()) && response.request().method() === "POST",
+      (response) =>
+        /\/api\/(?:v1\/)?admin\/orders\/[^/]+\/approve$/.test(response.url()) &&
+        response.request().method() === "POST",
     );
     await approveButton.click();
     const approvalResult = await approvalResponse;
     await expect(approvalResult.status()).toBe(200);
     await expect((await approvalResult.json()).status).toBe("approved");
     const statusResponse = page.waitForResponse(
-      response => /\/api\/(?:v1\/)?admin\/orders\/[^/]+\/status$/.test(response.url()) && response.request().method() === "PATCH",
+      (response) =>
+        /\/api\/(?:v1\/)?admin\/orders\/[^/]+\/status$/.test(response.url()) &&
+        response.request().method() === "PATCH",
     );
     await orderDialog.getByLabel("Update status").selectOption("processing");
     await orderDialog.getByRole("button", { name: "Update status" }).click();
@@ -230,7 +274,11 @@ test("@regression admin completes OTP, rejects a buyer with a reason, and advanc
   // after a reload so the assertion observes server state rather than stale UI.
   await page.reload();
   await page.getByLabel("ADMIN CONSOLE").getByRole("button", { name: "Order management" }).click();
-  await page.getByRole("row").filter({ hasText: "E2E Active Buyer" }).getByRole("button", { name: orderAccessibleName! }).click();
+  await page
+    .getByRole("row")
+    .filter({ hasText: "E2E Active Buyer" })
+    .getByRole("button", { name: orderAccessibleName! })
+    .click();
   const refreshedOrderDialog = page.getByRole("dialog", { name: /AT-/ }).first();
   await expect(refreshedOrderDialog).toContainText("Processing");
 
@@ -241,27 +289,34 @@ test("@regression admin completes OTP, rejects a buyer with a reason, and advanc
     await buyerPage.getByRole("button", { name: /Active Buyer/i }).click();
     await buyerPage.getByRole("menuitem", { name: "Overview" }).click();
     await expect(buyerPage.getByRole("heading", { name: /Active Buyer/i })).toBeVisible();
-    const downloadButton = buyerPage.getByRole("button", { name: `Download Invoice (PDF) ${criticalJourneyOrderNumber}` }).first();
+    const downloadButton = buyerPage
+      .getByRole("button", { name: `Download Invoice (PDF) ${criticalJourneyOrderNumber}` })
+      .first();
     await expect(downloadButton).toBeVisible();
     const [invoiceResponse, invoiceDownload] = await Promise.all([
-      buyerPage.waitForResponse(response =>
+      buyerPage.waitForResponse((response) =>
         response.url().endsWith(`/api/v1/orders/${criticalJourneyOrderNumber}/invoice`),
       ),
       buyerPage.waitForEvent("download"),
       downloadButton.click(),
     ]);
     expect(invoiceResponse.status()).toBe(200);
-    expect(invoiceResponse.headers()["content-disposition"]).toContain(`Invoice-${criticalJourneyOrderNumber}.pdf`);
+    expect(invoiceResponse.headers()["content-disposition"]).toContain(
+      `Invoice-${criticalJourneyOrderNumber}.pdf`,
+    );
     expect(invoiceDownload.suggestedFilename()).toBe(`Invoice-${criticalJourneyOrderNumber}.pdf`);
     const invoiceDownloadPath = await invoiceDownload.path();
     expect(invoiceDownloadPath).not.toBeNull();
     expect((await readFile(invoiceDownloadPath!)).subarray(0, 5).toString()).toBe("%PDF-");
 
     const invoicePreview = buyerPage.waitForEvent("popup");
-    const previewResponsePromise = buyerPage.waitForResponse(response =>
+    const previewResponsePromise = buyerPage.waitForResponse((response) =>
       response.url().endsWith(`/api/v1/orders/${criticalJourneyOrderNumber}/invoice`),
     );
-    await buyerPage.getByRole("button", { name: `View invoice ${criticalJourneyOrderNumber}` }).first().click();
+    await buyerPage
+      .getByRole("button", { name: `View invoice ${criticalJourneyOrderNumber}` })
+      .first()
+      .click();
     const previewPage = await invoicePreview;
     const previewResponse = await previewResponsePromise;
     expect(previewResponse.status()).toBe(200);
@@ -271,24 +326,43 @@ test("@regression admin completes OTP, rejects a buyer with a reason, and advanc
     // opened popup plus the successful, non-empty authenticated PDF response.
     expect(previewPage.isClosed()).toBe(false);
 
-    const recentOrderRow = buyerPage.getByRole("row").filter({ hasText: criticalJourneyOrderNumber! }).first();
+    const recentOrderRow = buyerPage
+      .getByRole("row")
+      .filter({ hasText: criticalJourneyOrderNumber! })
+      .first();
     await recentOrderRow.getByRole("button", { name: /Tracking/i }).click();
-    const trackingDialog = buyerPage.getByRole("dialog", { name: new RegExp(criticalJourneyOrderNumber!) });
-    await expect(trackingDialog.getByRole("button", { name: `View invoice ${criticalJourneyOrderNumber}` })).toBeVisible();
+    const trackingDialog = buyerPage.getByRole("dialog", {
+      name: new RegExp(criticalJourneyOrderNumber!),
+    });
+    await expect(
+      trackingDialog.getByRole("button", { name: `View invoice ${criticalJourneyOrderNumber}` }),
+    ).toBeVisible();
     await trackingDialog.getByRole("button", { name: "Cancel order" }).click();
-    await trackingDialog.getByPlaceholder(/reason/i).fill("Buyer cancellation after invoice generation");
+    await trackingDialog
+      .getByPlaceholder(/reason/i)
+      .fill("Buyer cancellation after invoice generation");
     await trackingDialog.getByRole("button", { name: "Yes, Cancel Order" }).click();
-    await expect(trackingDialog.getByRole("button", { name: `Download Invoice (PDF) ${criticalJourneyOrderNumber}` })).toBeVisible();
+    await expect(
+      trackingDialog.getByRole("button", {
+        name: `Download Invoice (PDF) ${criticalJourneyOrderNumber}`,
+      }),
+    ).toBeVisible();
   } finally {
     await buyerContext.close();
   }
 });
 
-test("@regression admin uploads a staged product image that is visible in the buyer catalog", async ({ browser, page }) => {
+test("@regression admin uploads a staged product image that is visible in the buyer catalog", async ({
+  browser,
+  page,
+}) => {
   const productSuffix = Date.now().toString(36).toUpperCase();
   const productName = `E2E Image Product ${productSuffix}`;
   const productSku = `E2E-IMG-${productSuffix}`;
-  const imageFixture = resolve(process.cwd(), "packages/shared/src/assets/atc-logo-transparent.png");
+  const imageFixture = resolve(
+    process.cwd(),
+    "packages/shared/src/assets/atc-logo-transparent.png",
+  );
 
   await browserSignIn(page, ADMIN_URL, "admin@e2e.example.com");
   const adminOtpRequestedAfter = Date.now() - 1_000;
@@ -306,11 +380,13 @@ test("@regression admin uploads a staged product image that is visible in the bu
   const productDialog = page.getByRole("dialog", { name: "Add to catalog" });
   await productDialog.getByLabel("SKU").fill(productSku);
   await productDialog.getByLabel("Product name").fill(productName);
-  await productDialog.getByLabel("Description").fill(
-    "Freshly packed test product created by the catalog image browser journey.",
-  );
+  await productDialog
+    .getByLabel("Description")
+    .fill("Freshly packed test product created by the catalog image browser journey.");
   await productDialog.getByLabel("Category").selectOption({ index: 1 });
-  await productDialog.getByRole("textbox", { name: "Pack size (Optional)", exact: true }).fill("1 unit");
+  await productDialog
+    .getByRole("textbox", { name: "Pack size (Optional)", exact: true })
+    .fill("1 unit");
   await productDialog.getByLabel("Price (Rs.)").fill("1250");
   await productDialog.getByRole("spinbutton", { name: "Stock (Optional)", exact: true }).fill("10");
   await productDialog.locator('input[name="product-images"]').setInputFiles(imageFixture);
@@ -343,32 +419,165 @@ test("@smoke buyer identity cannot enter the admin console", async ({ page }) =>
   await expect(page.getByRole("heading", { name: "Admin access required" })).toBeVisible();
 });
 
-test("@regression super admin completes the hardened control-plane and password-recovery journey", async ({ page }) => {
+test("@regression super admin completes the hardened control-plane and password-recovery journey", async ({
+  page,
+}) => {
   const superAdminEmail = "superadmin@e2e.example.com";
-  await page.route("**/api/v1/super-admin/cockpit/summary*", route => route.fulfill({ json: {
-    generatedAt: "2026-08-19T11:00:00Z",
-    period: { dateFrom: "2026-08-01", dateTo: "2026-08-19", mode: "current_month" },
-    attention: { total: 0, critical: 0, warning: 0, info: 0, items: [] },
-    buyers: { total: 10, active: 8, pending: 1, suspended: 1, disabled: 0, newDuringPeriod: 2, withOrdersDuringPeriod: 6, withoutRecentOrder: 2, recent: [] },
-    orders: { total: 20, duringPeriod: 4, createdToday: 1, requiringAction: 0, grossOrderValue: "100000", periodGrossOrderValue: "25000", averageOrderValue: "6250", statusBreakdown: { submitted: 0, approved: 1, rejected: 0, processing: 1, dispatched: 1, delivered: 2, cancelled: 0 }, recent: [] },
-    catalog: { activeProducts: 8, inactiveProducts: 1, inStock: 7, outOfStock: 1, lowStock: 1, inventoryEnabled: true },
-    operations: { communications: { emailSent: 4, smsSent: 2, totalSent: 6, email: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, sms: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, dataAvailableFrom: "2026-08-01" }, imageEnhancement: { pending: 0, processing: 0, failed: 0, completed: 1, oldestPendingAt: null }, mediaProcessing: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, productUpload: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null }, queueHealth: "configured" },
-    health: { status: "healthy", checks: { database: "ok", auth_service: "ok", object_storage: "ok", logs: "ok", gemini: "disabled", email_provider: "configured", sms_provider: "delegated" }, observability: { status: "ok", recentErrors: 0, recentWarnings: 0, latestCriticalAt: null } },
-    security: { failedLogins: 0, otpFailures: 0, passwordResetActivity: 0, suspendedDisabledAccounts: 1, activeSessions: 1, privilegedActions: 2 },
-    recentActivity: [],
-  } }));
-  await page.route("**/api/v1/super-admin/logs**", async route => {
+  await page.route("**/api/v1/super-admin/cockpit/summary*", (route) =>
+    route.fulfill({
+      json: {
+        generatedAt: "2026-08-19T11:00:00Z",
+        period: { dateFrom: "2026-08-01", dateTo: "2026-08-19", mode: "current_month" },
+        attention: { total: 0, critical: 0, warning: 0, info: 0, items: [] },
+        buyers: {
+          total: 10,
+          active: 8,
+          pending: 1,
+          suspended: 1,
+          disabled: 0,
+          newDuringPeriod: 2,
+          withOrdersDuringPeriod: 6,
+          withoutRecentOrder: 2,
+          recent: [],
+        },
+        orders: {
+          total: 20,
+          duringPeriod: 4,
+          createdToday: 1,
+          requiringAction: 0,
+          grossOrderValue: "100000",
+          periodGrossOrderValue: "25000",
+          averageOrderValue: "6250",
+          statusBreakdown: {
+            submitted: 0,
+            approved: 1,
+            rejected: 0,
+            processing: 1,
+            dispatched: 1,
+            delivered: 2,
+            cancelled: 0,
+          },
+          recent: [],
+        },
+        catalog: {
+          activeProducts: 8,
+          inactiveProducts: 1,
+          inStock: 7,
+          outOfStock: 1,
+          lowStock: 1,
+          inventoryEnabled: true,
+        },
+        operations: {
+          communications: {
+            emailSent: 4,
+            smsSent: 2,
+            totalSent: 6,
+            email: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null },
+            sms: { pending: 0, processing: 0, failed: 0, completed: 0, oldestPendingAt: null },
+            dataAvailableFrom: "2026-08-01",
+          },
+          imageEnhancement: {
+            pending: 0,
+            processing: 0,
+            failed: 0,
+            completed: 1,
+            oldestPendingAt: null,
+          },
+          mediaProcessing: {
+            pending: 0,
+            processing: 0,
+            failed: 0,
+            completed: 0,
+            oldestPendingAt: null,
+          },
+          productUpload: {
+            pending: 0,
+            processing: 0,
+            failed: 0,
+            completed: 0,
+            oldestPendingAt: null,
+          },
+          queueHealth: "configured",
+        },
+        health: {
+          status: "healthy",
+          checks: {
+            database: "ok",
+            auth_service: "ok",
+            object_storage: "ok",
+            logs: "ok",
+            gemini: "disabled",
+            email_provider: "configured",
+            sms_provider: "delegated",
+          },
+          observability: {
+            status: "ok",
+            recentErrors: 0,
+            recentWarnings: 0,
+            latestCriticalAt: null,
+          },
+        },
+        security: {
+          failedLogins: 0,
+          otpFailures: 0,
+          passwordResetActivity: 0,
+          suspendedDisabledAccounts: 1,
+          activeSessions: 1,
+          privilegedActions: 2,
+        },
+        recentActivity: [],
+      },
+    }),
+  );
+  await page.route("**/api/v1/super-admin/logs**", async (route) => {
     const url = new URL(route.request().url());
-    if (url.pathname.endsWith("/sources")) return route.fulfill({ json: { sources: ["alphatrade-app"] } });
-    if (url.pathname.endsWith("/export")) return route.fulfill({ body: "timestamp,service,level,message\n", contentType: "text/csv" });
-    return route.fulfill({ json: { service: "all", limit: 200, cursor: "1720000000000000000", results: [{ ts: "1720000000000000000", service: "alphatrade-app", level: "info", message: "e2e live log entry", labels: { correlation_id: "e2e-trace-1234" } }] } });
+    if (url.pathname.endsWith("/sources"))
+      return route.fulfill({ json: { sources: ["alphatrade-app"] } });
+    if (url.pathname.endsWith("/export"))
+      return route.fulfill({ body: "timestamp,service,level,message\n", contentType: "text/csv" });
+    return route.fulfill({
+      json: {
+        service: "all",
+        limit: 200,
+        cursor: "1720000000000000000",
+        results: [
+          {
+            ts: "1720000000000000000",
+            service: "alphatrade-app",
+            level: "info",
+            message: "e2e live log entry",
+            labels: { correlation_id: "e2e-trace-1234" },
+          },
+        ],
+      },
+    });
   });
-  await page.route("**/api/v1/system/logs/e2e-trace-1234", route => route.fulfill({ json: { correlation_id: "e2e-trace-1234", count: 1, duration_ms: 3, events: [{ ts: "1720000000000000000", service: "alphatrade-app", level: "info", message: "e2e live log entry" }] } }));
+  await page.route("**/api/v1/system/logs/e2e-trace-1234", (route) =>
+    route.fulfill({
+      json: {
+        correlation_id: "e2e-trace-1234",
+        count: 1,
+        duration_ms: 3,
+        events: [
+          {
+            ts: "1720000000000000000",
+            service: "alphatrade-app",
+            level: "info",
+            message: "e2e live log entry",
+          },
+        ],
+      },
+    }),
+  );
   await browserSignIn(page, SUPER_ADMIN_URL, superAdminEmail);
 
   const otpRequestedAfter = Date.now() - 1_000;
   await page.getByRole("button", { name: "Send verification code" }).click();
-  const code = await latestOtp(superAdminEmail, otpRequestedAfter, "super-admin-email-verification");
+  const code = await latestOtp(
+    superAdminEmail,
+    otpRequestedAfter,
+    "super-admin-email-verification",
+  );
   await page.getByLabel("Verification code", { exact: true }).fill(code);
   await page.getByRole("button", { name: "Verify and continue" }).click();
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
@@ -385,20 +594,30 @@ test("@regression super admin completes the hardened control-plane and password-
   await expect(page.locator("h1", { hasText: "System health" })).toBeVisible();
   await navigation.getByRole("button", { name: "Database operations" }).click();
   await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
-  await expect(page.getByText("Records are read-only here. Management actions use validated, audited workflows.")).toBeVisible();
+  await expect(
+    page.getByText(
+      "Records are read-only here. Management actions use validated, audited workflows.",
+    ),
+  ).toBeVisible();
 
   await navigation.getByRole("button", { name: "Live logs" }).click();
   await expect(page.getByText("e2e live log entry")).toBeVisible();
   await page.getByRole("button", { name: "Pause live logs" }).click();
   await page.getByRole("button", { name: "e2e-trace-1234" }).click();
-  await expect(page.getByRole("heading", { name: /Correlation trace: e2e-trace-1234/ })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: /Correlation trace: e2e-trace-1234/ }),
+  ).toBeVisible();
 
   await navigation.getByRole("button", { name: "All users" }).click();
   const rejectedBuyer = page.getByRole("row").filter({ hasText: "pending@e2e.example.com" });
   await rejectedBuyer.getByRole("button", { name: "active" }).click();
   let actionDialog = page.getByRole("dialog");
-  await actionDialog.getByLabel("Reason for this privileged action").fill("Approve the corrected deterministic buyer account");
-  await actionDialog.getByLabel(/Type pending@e2e\.example\.com to confirm/).fill("pending@e2e.example.com");
+  await actionDialog
+    .getByLabel("Reason for this privileged action")
+    .fill("Approve the corrected deterministic buyer account");
+  await actionDialog
+    .getByLabel(/Type pending@e2e\.example\.com to confirm/)
+    .fill("pending@e2e.example.com");
   await actionDialog.getByRole("button", { name: "Confirm" }).click();
   await expect(rejectedBuyer).toContainText("Active");
 
@@ -407,7 +626,9 @@ test("@regression super admin completes the hardened control-plane and password-
   await maintenanceMode.setChecked(!(await maintenanceMode.isChecked()));
   await page.getByRole("button", { name: "Save settings" }).click();
   actionDialog = page.getByRole("dialog");
-  await actionDialog.getByLabel("Reason for this privileged action").fill("Exercise the audited runtime settings workflow");
+  await actionDialog
+    .getByLabel("Reason for this privileged action")
+    .fill("Exercise the audited runtime settings workflow");
   await actionDialog.getByLabel(/Type APPLY SETTINGS to confirm/).fill("APPLY SETTINGS");
   await actionDialog.getByRole("button", { name: "Confirm" }).click();
   await expect(actionDialog).not.toBeVisible();
@@ -416,7 +637,9 @@ test("@regression super admin completes the hardened control-plane and password-
   const overrideOrder = page.getByRole("row").filter({ hasText: "E2E-OVERRIDE-001" });
   await overrideOrder.getByRole("button", { name: "Override order decision" }).click();
   actionDialog = page.getByRole("dialog");
-  await actionDialog.getByLabel("Reason for this privileged action").fill("Approve the deterministic order after manual review");
+  await actionDialog
+    .getByLabel("Reason for this privileged action")
+    .fill("Approve the deterministic order after manual review");
   await actionDialog.getByLabel(/Type E2E-OVERRIDE-001 to confirm/).fill("E2E-OVERRIDE-001");
   await actionDialog.getByRole("button", { name: "Confirm" }).click();
   await expect(overrideOrder).toContainText("Approve");

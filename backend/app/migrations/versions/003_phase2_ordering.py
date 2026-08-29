@@ -2,10 +2,11 @@
 
 Implements spec §6.1, §7.2, §8.2, §8.3, §9, §11.2, §11.3, §14, §16.
 """
+
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision: str = "003"
 down_revision: Union[str, None] = "002"
@@ -15,8 +16,12 @@ depends_on: Union[str, Sequence[str], None] = None
 
 def upgrade() -> None:
     # --- products: optional inventory module + ordering rules (spec §7) ---
-    op.add_column("products", sa.Column("reserved_stock", sa.Integer, nullable=False, server_default="0"))
-    op.add_column("products", sa.Column("order_increment", sa.Integer, nullable=False, server_default="1"))
+    op.add_column(
+        "products", sa.Column("reserved_stock", sa.Integer, nullable=False, server_default="0")
+    )
+    op.add_column(
+        "products", sa.Column("order_increment", sa.Integer, nullable=False, server_default="1")
+    )
     op.add_column("products", sa.Column("max_quantity", sa.Integer, nullable=True))
     op.add_column("products", sa.Column("low_stock_threshold", sa.Integer, nullable=True))
 
@@ -32,7 +37,9 @@ def upgrade() -> None:
     op.add_column("orders", sa.Column("phone", sa.String(40), nullable=True))
     op.add_column("orders", sa.Column("billing_address", sa.Text, nullable=True))
     op.add_column("orders", sa.Column("delivery_address", sa.Text, nullable=True))
-    op.add_column("orders", sa.Column("currency", sa.String(3), nullable=False, server_default="LKR"))
+    op.add_column(
+        "orders", sa.Column("currency", sa.String(3), nullable=False, server_default="LKR")
+    )
     op.add_column("orders", sa.Column("po_reference", sa.String(80), nullable=True))
     op.add_column("orders", sa.Column("payment_terms", sa.String(80), nullable=True))
     op.add_column("orders", sa.Column("requested_delivery_date", sa.Date, nullable=True))
@@ -47,7 +54,10 @@ def upgrade() -> None:
     op.add_column("order_items", sa.Column("pack", sa.String(120), nullable=True))
     op.add_column("order_items", sa.Column("original_price", sa.Numeric(14, 2), nullable=True))
     op.add_column("order_items", sa.Column("line_total", sa.Numeric(14, 2), nullable=True))
-    op.add_column("order_items", sa.Column("fulfilled_quantity", sa.Integer, nullable=False, server_default="0"))
+    op.add_column(
+        "order_items",
+        sa.Column("fulfilled_quantity", sa.Integer, nullable=False, server_default="0"),
+    )
 
     # --- order_status_history (spec §9) ---
     op.create_table(
@@ -151,13 +161,31 @@ def downgrade() -> None:
     op.drop_table("idempotency_keys")
     op.drop_table("order_status_history")
     for column in (
-        "sku", "product_name", "pack", "original_price", "line_total", "fulfilled_quantity",
+        "sku",
+        "product_name",
+        "pack",
+        "original_price",
+        "line_total",
+        "fulfilled_quantity",
     ):
         op.drop_column("order_items", column)
     for column in (
-        "item_count", "cancel_reason", "rejection_reason", "notes", "business_name", "contact_name", "phone",
-        "billing_address", "delivery_address", "currency", "po_reference", "payment_terms",
-        "requested_delivery_date", "carrier", "tracking_reference", "idempotency_key",
+        "item_count",
+        "cancel_reason",
+        "rejection_reason",
+        "notes",
+        "business_name",
+        "contact_name",
+        "phone",
+        "billing_address",
+        "delivery_address",
+        "currency",
+        "po_reference",
+        "payment_terms",
+        "requested_delivery_date",
+        "carrier",
+        "tracking_reference",
+        "idempotency_key",
     ):
         op.drop_column("orders", column)
     op.alter_column("orders", "status", server_default="pending")

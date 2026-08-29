@@ -11,7 +11,10 @@ function gitLines(...args) {
   return execFileSync("git", args, {
     cwd: repositoryRoot,
     encoding: "utf8",
-  }).trim().split("\n").filter(Boolean);
+  })
+    .trim()
+    .split("\n")
+    .filter(Boolean);
 }
 
 function lineNumberAt(text, index) {
@@ -24,12 +27,12 @@ function normalizeMarkdownTarget(rawTarget) {
   return withoutTitle.split("#", 1)[0];
 }
 
-const markdownFiles = gitLines(
-  "ls-files",
-  "--cached",
-  "--",
-  "*.md",
-).filter((relativePath) => !["docs/GOAL.md", "docs/GOAL_BUYER_CATALOG_UX_ANALYTICS.md"].includes(relativePath)).sort();
+const markdownFiles = gitLines("ls-files", "--cached", "--", "*.md")
+  .filter(
+    (relativePath) =>
+      !["docs/GOAL.md", "docs/GOAL_BUYER_CATALOG_UX_ANALYTICS.md"].includes(relativePath),
+  )
+  .sort();
 const presentMarkdownFiles = markdownFiles.filter((relativePath) =>
   existsSync(resolve(repositoryRoot, relativePath)),
 );
@@ -103,9 +106,10 @@ for (const relativePath of presentMarkdownFiles) {
 }
 
 const pythonCommand = process.platform === "win32" ? "py" : "python3";
-const pythonArguments = process.platform === "win32"
-  ? ["-3", "scripts/migration_head.py"]
-  : ["scripts/migration_head.py"];
+const pythonArguments =
+  process.platform === "win32"
+    ? ["-3", "scripts/migration_head.py"]
+    : ["scripts/migration_head.py"];
 const migrationHead = execFileSync(pythonCommand, pythonArguments, {
   cwd: repositoryRoot,
   encoding: "utf8",
@@ -141,31 +145,54 @@ const currentInvariantDocuments = [
 for (const relativePath of currentInvariantDocuments) {
   const markdown = readFileSync(resolve(repositoryRoot, relativePath), "utf8");
   if (/reservation[-_ ]reconciliation|INVENTORY_RESERVATION_STATE_UNKNOWN/i.test(markdown)) {
-    failures.push(`${relativePath}: current documentation still describes removed reservation reconciliation compatibility`);
+    failures.push(
+      `${relativePath}: current documentation still describes removed reservation reconciliation compatibility`,
+    );
   }
-  if (/inventory_reservation_active[\s\S]{0,100}(?:nullable|IS\s+NULL)|(?:nullable|IS\s+NULL)[\s\S]{0,100}inventory_reservation_active/i.test(markdown)) {
-    failures.push(`${relativePath}: current documentation describes nullable inventory reservation ownership`);
+  if (
+    /inventory_reservation_active[\s\S]{0,100}(?:nullable|IS\s+NULL)|(?:nullable|IS\s+NULL)[\s\S]{0,100}inventory_reservation_active/i.test(
+      markdown,
+    )
+  ) {
+    failures.push(
+      `${relativePath}: current documentation describes nullable inventory reservation ownership`,
+    );
   }
 }
 const currentFeatures = readFileSync(resolve(repositoryRoot, "docs/PROJECT_FEATURES.md"), "utf8");
 if (!/inventory_reservation_active[\s\S]{0,180}NOT NULL/i.test(currentFeatures)) {
-  failures.push("docs/PROJECT_FEATURES.md: missing the non-null inventory reservation ownership contract");
+  failures.push(
+    "docs/PROJECT_FEATURES.md: missing the non-null inventory reservation ownership contract",
+  );
 }
-if (/reads and mutations remain elevated for seven days|same seven-day window for mutations/i.test(currentFeatures)) {
-  failures.push("docs/PROJECT_FEATURES.md: still documents seven-day mutation authorization without step-up");
+if (
+  /reads and mutations remain elevated for seven days|same seven-day window for mutations/i.test(
+    currentFeatures,
+  )
+) {
+  failures.push(
+    "docs/PROJECT_FEATURES.md: still documents seven-day mutation authorization without step-up",
+  );
 }
 
 const composeBase = readFileSync(resolve(repositoryRoot, "docker-compose.yml"), "utf8");
 const composeProduction = readFileSync(resolve(repositoryRoot, "docker-compose.prod.yml"), "utf8");
-const productionAppBlock = composeProduction.match(/\n  app:\n([\s\S]*?)(?=\n  [a-z0-9-]+:|$)/)?.[1] ?? "";
-const productionWorkerBlock = composeProduction.match(/\n  worker:\n([\s\S]*?)(?=\n  [a-z0-9-]+:|$)/)?.[1] ?? "";
+const productionAppBlock =
+  composeProduction.match(/\n\x20{2}app:\n([\s\S]*?)(?=\n\x20{2}[a-z0-9-]+:|$)/)?.[1] ?? "";
+const productionWorkerBlock =
+  composeProduction.match(/\n\x20{2}worker:\n([\s\S]*?)(?=\n\x20{2}[a-z0-9-]+:|$)/)?.[1] ?? "";
 if (!/ports:\s*!override\s*\[\]/.test(productionAppBlock)) {
   failures.push("docker-compose.prod.yml: production app must not publish a host port");
 }
 for (const serviceName of ["db", "rustfs"]) {
-  const serviceBlock = composeProduction.match(new RegExp(`\\n  ${serviceName}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:|$)`))?.[1] ?? "";
+  const serviceBlock =
+    composeProduction.match(
+      new RegExp(`\\n  ${serviceName}:\\n([\\s\\S]*?)(?=\\n  [a-z0-9-]+:|$)`),
+    )?.[1] ?? "";
   if (/^\s+ports:/m.test(serviceBlock) && !/ports:\s*!override\s*\[\]/.test(serviceBlock)) {
-    failures.push(`docker-compose.prod.yml: production ${serviceName} must not publish a host port`);
+    failures.push(
+      `docker-compose.prod.yml: production ${serviceName} must not publish a host port`,
+    );
   }
 }
 for (const setting of [
@@ -212,7 +239,9 @@ const workerArchitecture = readFileSync(
 );
 for (const requiredWorkerTerm of ["mail-transaction-retention", "invoice-object-cleanup"]) {
   if (!workerArchitecture.includes(requiredWorkerTerm)) {
-    failures.push(`docs/architecture/architecture-understanding.md: missing worker loop ${requiredWorkerTerm}`);
+    failures.push(
+      `docs/architecture/architecture-understanding.md: missing worker loop ${requiredWorkerTerm}`,
+    );
   }
 }
 
@@ -278,13 +307,9 @@ const vectorConfig = readFileSync(
   resolve(repositoryRoot, "observability/vector/vector.toml"),
   "utf8",
 );
-const vectorIncludeMatch = vectorConfig.match(
-  /include_containers\s*=\s*\[([^\]]*)\]/,
-);
+const vectorIncludeMatch = vectorConfig.match(/include_containers\s*=\s*\[([^\]]*)\]/);
 const vectorIncludedContainers = vectorIncludeMatch
-  ? [...vectorIncludeMatch[1].matchAll(/["']([^"']+)["']/g)].map(
-      (item) => item[1],
-    )
+  ? [...vectorIncludeMatch[1].matchAll(/["']([^"']+)["']/g)].map((item) => item[1])
   : [];
 if (!vectorIncludedContainers.length) {
   failures.push(
@@ -292,10 +317,7 @@ if (!vectorIncludedContainers.length) {
   );
 }
 
-const criticalCentralLogContainers = [
-  "ckc-worker-1",
-  "alphatrade-health-monitor",
-];
+const criticalCentralLogContainers = ["ckc-worker-1", "alphatrade-health-monitor"];
 const operationalLoggingDocuments = [
   "README.md",
   "docs/CI_CD_SELF_HOSTED_RUNNERS.md",
@@ -307,9 +329,7 @@ const operationalLoggingDocuments = [
 ];
 for (const container of criticalCentralLogContainers) {
   if (!vectorIncludedContainers.includes(container)) {
-    failures.push(
-      `observability/vector/vector.toml: central logging must include ${container}`,
-    );
+    failures.push(`observability/vector/vector.toml: central logging must include ${container}`);
   }
   for (const relativePath of operationalLoggingDocuments) {
     const markdown = readFileSync(resolve(repositoryRoot, relativePath), "utf8");

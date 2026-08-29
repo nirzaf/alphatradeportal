@@ -43,24 +43,35 @@ async function createHarness(options: HarnessOptions = {}) {
   const portalDatabase = {
     async query<T = any>(sql: string, values: any[] = []) {
       if (sql.startsWith("SELECT 1 FROM auth_users")) {
-        const row = database.prepare(
-          "SELECT 1 AS present FROM auth_users WHERE phone_number = ? OR lower(email) = lower(?) LIMIT 1",
-        ).get(values[0], values[1]);
+        const row = database
+          .prepare(
+            "SELECT 1 AS present FROM auth_users WHERE phone_number = ? OR lower(email) = lower(?) LIMIT 1",
+          )
+          .get(values[0], values[1]);
         return { rows: (row ? [row] : []) as T[], rowCount: row ? 1 : 0 };
       }
       if (sql.startsWith("SELECT email_verified FROM auth_users")) {
-        const row = database.prepare(
-          "SELECT email_verified FROM auth_users WHERE lower(email) = lower(?) LIMIT 1",
-        ).get(values[0]) as { email_verified: number } | undefined;
+        const row = database
+          .prepare("SELECT email_verified FROM auth_users WHERE lower(email) = lower(?) LIMIT 1")
+          .get(values[0]) as { email_verified: number } | undefined;
         const normalizedRow = row ? { email_verified: row.email_verified === 1 } : undefined;
-        return { rows: (normalizedRow ? [normalizedRow] : []) as T[], rowCount: normalizedRow ? 1 : 0 };
+        return {
+          rows: (normalizedRow ? [normalizedRow] : []) as T[],
+          rowCount: normalizedRow ? 1 : 0,
+        };
       }
       if (sql.startsWith("SELECT email FROM auth_users WHERE id=$1")) {
-        const row = database.prepare("SELECT email FROM auth_users WHERE id = ? LIMIT 1").get(values[0]) as T | undefined;
+        const row = database
+          .prepare("SELECT email FROM auth_users WHERE id = ? LIMIT 1")
+          .get(values[0]) as T | undefined;
         return { rows: (row ? [row] : []) as T[], rowCount: row ? 1 : 0 };
       }
       if (sql.startsWith("UPDATE auth_users SET email_verified=true")) {
-        database.prepare("UPDATE auth_users SET email_verified = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(values[0]);
+        database
+          .prepare(
+            "UPDATE auth_users SET email_verified = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+          )
+          .run(values[0]);
         return { rows: [] as T[], rowCount: 1 };
       }
       if (sql.startsWith("DELETE FROM auth_verifications WHERE identifier=$1")) {
@@ -105,7 +116,9 @@ async function createHarness(options: HarnessOptions = {}) {
   });
   await (await auth.$context).runMigrations();
   if (options.failAuthHandler) {
-    (auth as any).handler = async () => { throw new Error("forced auth handler failure"); };
+    (auth as any).handler = async () => {
+      throw new Error("forced auth handler failure");
+    };
   }
 
   const app = createAuthApp({
@@ -137,7 +150,12 @@ async function createHarness(options: HarnessOptions = {}) {
     smsGateway,
   });
 
-  async function post(path: string, body: Record<string, unknown>, cookie?: string, ip = "127.0.0.1") {
+  async function post(
+    path: string,
+    body: Record<string, unknown>,
+    cookie?: string,
+    ip = "127.0.0.1",
+  ) {
     const headers = new Headers({
       "content-type": "application/json",
       origin: "http://localhost:5173",
@@ -165,7 +183,10 @@ async function createHarness(options: HarnessOptions = {}) {
       headers: merged,
       body: JSON.stringify(body),
     });
-    const payload = await response.clone().json().catch(() => null) as any;
+    const payload = (await response
+      .clone()
+      .json()
+      .catch(() => null)) as any;
     const setCookies = response.headers.getSetCookie();
     const responseCookie = setCookies.map((value) => value.split(";", 1)[0]).join("; ");
     return { response, payload, cookie: responseCookie, setCookies };
@@ -175,7 +196,13 @@ async function createHarness(options: HarnessOptions = {}) {
     const headers = new Headers({ origin: "http://localhost:5173" });
     if (cookie) headers.set("cookie", cookie);
     const response = await app.request(`http://localhost:3000${path}`, { headers });
-    return { response, payload: await response.clone().json().catch(() => null) as any };
+    return {
+      response,
+      payload: (await response
+        .clone()
+        .json()
+        .catch(() => null)) as any,
+    };
   }
 
   async function register(phoneNumber: string, email?: string) {
@@ -200,8 +227,12 @@ async function createHarness(options: HarnessOptions = {}) {
     post,
     postWithHeaders,
     register,
-    setFailEmailOtp(value: boolean) { failEmailOtp = value; },
-    setFailSms(value: boolean) { failSms = value; },
+    setFailEmailOtp(value: boolean) {
+      failEmailOtp = value;
+    },
+    setFailSms(value: boolean) {
+      failSms = value;
+    },
     smsDeliveries,
     verificationLinks,
   };
@@ -242,18 +273,22 @@ test("internal backend mail accepts one bounded diagnostic JSON attachment", asy
       template: "feedback-notification",
       to: "ops@example.test",
       data: { feedbackId: "42" },
-      attachments: [{
-        filename: "feedback-42-diagnostics.json",
-        contentType: "application/json",
-        contentBase64: Buffer.from('{"events":[]}').toString("base64"),
-      }],
+      attachments: [
+        {
+          filename: "feedback-42-diagnostics.json",
+          contentType: "application/json",
+          contentBase64: Buffer.from('{"events":[]}').toString("base64"),
+        },
+      ],
     },
     undefined,
     new Headers({ "x-internal-mail-token": "mail-token" }),
   );
 
   assert.equal(response.response.status, 200);
-  const context = harness.mailCalls[0]?.context as { attachments: Array<{ filename: string; contentType: string; content: Buffer }> };
+  const context = harness.mailCalls[0]?.context as {
+    attachments: Array<{ filename: string; contentType: string; content: Buffer }>;
+  };
   assert.equal(context.attachments[0]?.filename, "feedback-42-diagnostics.json");
   assert.equal(context.attachments[0]?.contentType, "application/json");
   assert.equal(context.attachments[0]?.content.toString(), '{"events":[]}');
@@ -265,7 +300,11 @@ test("SMS-only registration verifies the phone and permits mobile sign-in", asyn
 
   const registration = await harness.register("+94771234567");
   assert.equal(registration.response.status, 201);
-  assert.deepEqual(Object.keys(registration.payload).sort(), ["expiresIn", "maskedPhoneNumber", "otpRequired"]);
+  assert.deepEqual(Object.keys(registration.payload).sort(), [
+    "expiresIn",
+    "maskedPhoneNumber",
+    "otpRequired",
+  ]);
   assert.equal(harness.smsDeliveries.length, 1);
   assert.equal(harness.smsDeliveries[0].purpose, "phone-verification");
   assert.equal(harness.emailOtpDeliveries.length, 0);
@@ -336,8 +375,19 @@ test("production session cookie survives the get-session round trip", async (t) 
   const signIn = await harness.post("/api/auth/sign-in/email", { email, password });
   assert.equal(signIn.response.status, 200);
   assert.ok(signIn.cookie);
-  assert.ok(signIn.setCookies.some((value: string) => /__Secure-better-auth\.session_token=/.test(value)));
-  assert.ok(signIn.setCookies.some((value: string) => /; HttpOnly/i.test(value) && /; Secure/i.test(value) && /; SameSite=Lax/i.test(value) && /; Path=\//i.test(value) && /; Domain=\.example\.test/i.test(value)));
+  assert.ok(
+    signIn.setCookies.some((value: string) => /__Secure-better-auth\.session_token=/.test(value)),
+  );
+  assert.ok(
+    signIn.setCookies.some(
+      (value: string) =>
+        /; HttpOnly/i.test(value) &&
+        /; Secure/i.test(value) &&
+        /; SameSite=Lax/i.test(value) &&
+        /; Path=\//i.test(value) &&
+        /; Domain=\.example\.test/i.test(value),
+    ),
+  );
 
   const session = await harness.get("/api/auth/get-session", signIn.cookie);
   assert.equal(session.response.status, 200);
@@ -352,7 +402,10 @@ test("registration and OTP logs and audit payloads never contain credentials", a
   const originalError = console.error;
   console.info = (...values: unknown[]) => logLines.push(values.map(String).join(" "));
   console.error = (...values: unknown[]) => logLines.push(values.map(String).join(" "));
-  t.after(() => { console.info = originalInfo; console.error = originalError; });
+  t.after(() => {
+    console.info = originalInfo;
+    console.error = originalError;
+  });
 
   const password = "NeverLogPwd12!";
   const registration = await harness.post("/api/auth/buyer/register", {
@@ -371,7 +424,10 @@ test("registration and OTP logs and audit payloads never contain credentials", a
   const persistedAndLogged = JSON.stringify({ logs: logLines, audits: harness.auditPayloads });
   assert.equal(persistedAndLogged.includes(password), false);
   assert.equal(persistedAndLogged.includes(otp), false);
-  assert.equal(persistedAndLogged.includes("integration-test-secret-with-at-least-32-characters"), false);
+  assert.equal(
+    persistedAndLogged.includes("integration-test-secret-with-at-least-32-characters"),
+    false,
+  );
 });
 
 test("auth service emits generated X-Correlation-ID on responses", async (t) => {
@@ -395,7 +451,9 @@ test("auth service returns and logs a stable traceable 500 contract", async (t) 
   console.error = (value?: unknown) => {
     if (typeof value === "string" && value.startsWith("{")) entries.push(JSON.parse(value));
   };
-  t.after(() => { console.error = originalError; });
+  t.after(() => {
+    console.error = originalError;
+  });
 
   const result = await harness.get("/api/auth/unknown");
   const correlation = result.response.headers.get("x-correlation-id");
@@ -403,11 +461,15 @@ test("auth service returns and logs a stable traceable 500 contract", async (t) 
   assert.equal(result.response.status, 500);
   assert.equal(result.payload.code, "INTERNAL_SERVER_ERROR");
   assert.equal(result.payload.request_id, correlation);
-  assert.equal(entries.some((entry) => (
-    entry.status_code === 500
-    && entry.outcome === "failure"
-    && entry.request_id === correlation
-  )), true);
+  assert.equal(
+    entries.some(
+      (entry) =>
+        entry.status_code === 500 &&
+        entry.outcome === "failure" &&
+        entry.request_id === correlation,
+    ),
+    true,
+  );
 });
 
 test("auth health exposes low-cardinality release identity", async (t) => {
@@ -432,7 +494,10 @@ test("auth service logs the response correlation ID and failure outcome consiste
   console.error = (value?: unknown) => {
     if (typeof value === "string" && value.startsWith("{")) entries.push(JSON.parse(value));
   };
-  t.after(() => { console.info = originalInfo; console.error = originalError; });
+  t.after(() => {
+    console.info = originalInfo;
+    console.error = originalError;
+  });
 
   const response = await harness.post("/api/auth/buyer/register", {});
   const correlation = response.response.headers.get("x-correlation-id");
@@ -476,9 +541,9 @@ test("registration delivers one identical OTP to SMS and email without verifying
     code: harness.emailOtpDeliveries[0].code,
   });
   assert.equal(verification.response.status, 200);
-  const user = harness.database.prepare(
-    "SELECT email_verified, phone_number_verified FROM auth_users WHERE phone_number = ?",
-  ).get("+94771234568") as { email_verified: number; phone_number_verified: number };
+  const user = harness.database
+    .prepare("SELECT email_verified, phone_number_verified FROM auth_users WHERE phone_number = ?")
+    .get("+94771234568") as { email_verified: number; phone_number_verified: number };
   assert.equal(Boolean(user.phone_number_verified), true);
   assert.equal(Boolean(user.email_verified), false);
 });
@@ -489,9 +554,9 @@ test("explicit internal verify-email action marks the linked email verified", as
 
   const registration = await harness.register("+94771234570", "approved-buyer@example.com");
   assert.equal(registration.response.status, 201);
-  const authUser = harness.database.prepare(
-    "SELECT id, email_verified FROM auth_users WHERE email = ?",
-  ).get("approved-buyer@example.com") as { id: string; email_verified: number };
+  const authUser = harness.database
+    .prepare("SELECT id, email_verified FROM auth_users WHERE email = ?")
+    .get("approved-buyer@example.com") as { id: string; email_verified: number };
   assert.equal(Boolean(authUser.email_verified), false);
 
   const approval = await harness.postWithHeaders(
@@ -502,9 +567,9 @@ test("explicit internal verify-email action marks the linked email verified", as
   );
 
   assert.equal(approval.response.status, 200);
-  const verified = harness.database.prepare(
-    "SELECT email_verified FROM auth_users WHERE id = ?",
-  ).get(authUser.id) as { email_verified: number };
+  const verified = harness.database
+    .prepare("SELECT email_verified FROM auth_users WHERE id = ?")
+    .get(authUser.id) as { email_verified: number };
   assert.equal(Boolean(verified.email_verified), true);
   assert.ok(harness.auditEvents.includes("email_verified_by_admin"));
 });
@@ -512,29 +577,52 @@ test("explicit internal verify-email action marks the linked email verified", as
 test("registration and resend require SMS while optional email remains supplemental", async (t) => {
   const smsFailure = await createHarness({ failSms: true });
   t.after(() => smsFailure.database.close());
-  const rejectedRegistration = await smsFailure.register("+94771234569", "sms-fallback@example.com");
+  const rejectedRegistration = await smsFailure.register(
+    "+94771234569",
+    "sms-fallback@example.com",
+  );
   assert.equal(rejectedRegistration.response.status, 503);
   assert.equal(rejectedRegistration.payload.error, "OTP_DELIVERY_UNAVAILABLE");
   assert.equal(smsFailure.emailOtpDeliveries.length, 1);
-  assert.equal((smsFailure.database.prepare("SELECT count(*) AS count FROM auth_users").get() as { count: number }).count, 0);
+  assert.equal(
+    (
+      smsFailure.database.prepare("SELECT count(*) AS count FROM auth_users").get() as {
+        count: number;
+      }
+    ).count,
+    0,
+  );
 
   const emailFailure = await createHarness({ failEmailOtp: true });
   t.after(() => emailFailure.database.close());
-  assert.equal((await emailFailure.register("+94771234570", "email-fallback@example.com")).response.status, 201);
+  assert.equal(
+    (await emailFailure.register("+94771234570", "email-fallback@example.com")).response.status,
+    201,
+  );
   assert.equal(emailFailure.smsDeliveries.length, 1);
 
   emailFailure.setFailEmailOtp(false);
-  const resend = await emailFailure.post("/api/auth/phone-number/send-otp", { phoneNumber: "+94771234570" });
+  const resend = await emailFailure.post("/api/auth/phone-number/send-otp", {
+    phoneNumber: "+94771234570",
+  });
   assert.equal(resend.response.status, 200);
-  assert.equal(emailFailure.smsDeliveries.at(-1)?.code, emailFailure.emailOtpDeliveries.at(-1)?.code);
+  assert.equal(
+    emailFailure.smsDeliveries.at(-1)?.code,
+    emailFailure.emailOtpDeliveries.at(-1)?.code,
+  );
 
   emailFailure.setFailSms(true);
-  const rejectedResend = await emailFailure.post("/api/auth/phone-number/send-otp", { phoneNumber: "+94771234570" });
+  const rejectedResend = await emailFailure.post("/api/auth/phone-number/send-otp", {
+    phoneNumber: "+94771234570",
+  });
   assert.equal(rejectedResend.response.status, 503);
 
   const linkFailure = await createHarness({ failVerificationMail: true });
   t.after(() => linkFailure.database.close());
-  assert.equal((await linkFailure.register("+94771234578", "link-failure@example.com")).response.status, 201);
+  assert.equal(
+    (await linkFailure.register("+94771234578", "link-failure@example.com")).response.status,
+    201,
+  );
   assert.equal(linkFailure.emailOtpDeliveries.length, 1);
 });
 
@@ -546,7 +634,9 @@ test("total delivery failure rolls back only the new identity and permits retry"
   assert.equal(failed.response.status, 503);
   assert.equal(failed.payload.error, "OTP_DELIVERY_UNAVAILABLE");
   for (const table of ["auth_users", "auth_accounts", "auth_verifications"]) {
-    const count = harness.database.prepare(`SELECT count(*) AS count FROM ${table}`).get() as { count: number };
+    const count = harness.database.prepare(`SELECT count(*) AS count FROM ${table}`).get() as {
+      count: number;
+    };
     assert.equal(count.count, 0, `${table} should be rolled back`);
   }
   assert.ok(harness.auditEvents.includes("buyer_phone_registration_rolled_back"));
@@ -554,14 +644,30 @@ test("total delivery failure rolls back only the new identity and permits retry"
   harness.setFailSms(false);
   const retried = await harness.register("+94771234571", "retry@example.com");
   assert.equal(retried.response.status, 201);
-  assert.equal((harness.database.prepare("SELECT count(*) AS count FROM auth_users").get() as { count: number }).count, 1);
+  assert.equal(
+    (
+      harness.database.prepare("SELECT count(*) AS count FROM auth_users").get() as {
+        count: number;
+      }
+    ).count,
+    1,
+  );
   const duplicate = await harness.register("+94771234571", "retry@example.com");
   assert.equal(duplicate.response.status, 409);
-  assert.equal((harness.database.prepare("SELECT count(*) AS count FROM auth_users").get() as { count: number }).count, 1);
+  assert.equal(
+    (
+      harness.database.prepare("SELECT count(*) AS count FROM auth_users").get() as {
+        count: number;
+      }
+    ).count,
+    1,
+  );
 });
 
 test("buyer verification email template includes the code, expiry, and separate-link notice", () => {
-  const rendered = renderTemplate("buyer-verification-otp", "buyer@example.com", { code: "123456" });
+  const rendered = renderTemplate("buyer-verification-otp", "buyer@example.com", {
+    code: "123456",
+  });
   assert.match(rendered.text, /123456/);
   assert.match(rendered.text, /five minutes/i);
   assert.match(rendered.text, /separate email verification link/i);
@@ -572,7 +678,9 @@ test("OTP expiry and attempt limits are enforced by the real phone plugin", asyn
   t.after(() => expiredHarness.database.close());
   await expiredHarness.register("+94771234572");
   const expiredCode = expiredHarness.smsDeliveries[0].code;
-  expiredHarness.database.prepare("UPDATE auth_verifications SET expires_at = 0 WHERE identifier = ?").run("+94771234572");
+  expiredHarness.database
+    .prepare("UPDATE auth_verifications SET expires_at = 0 WHERE identifier = ?")
+    .run("+94771234572");
   const expired = await expiredHarness.post("/api/auth/phone-number/verify", {
     phoneNumber: "+94771234572",
     code: expiredCode,
@@ -649,14 +757,34 @@ test("phone password recovery is SMS-only, resets credentials, and revokes sessi
   });
   assert.equal(reset.response.status, 200);
   assert.equal((await harness.get("/api/auth/get-session", sessionCookie)).payload, null);
-  assert.equal((await harness.post("/api/auth/sign-in/phone-number", {
-    phoneNumber: "+94771234575",
-    password: "StrongPassword12!",
-  }, undefined, "192.0.2.75")).response.status, 401);
-  assert.equal((await harness.post("/api/auth/sign-in/phone-number", {
-    phoneNumber: "+94771234575",
-    password: "ChangedPassword12!",
-  }, undefined, "192.0.2.76")).response.status, 200);
+  assert.equal(
+    (
+      await harness.post(
+        "/api/auth/sign-in/phone-number",
+        {
+          phoneNumber: "+94771234575",
+          password: "StrongPassword12!",
+        },
+        undefined,
+        "192.0.2.75",
+      )
+    ).response.status,
+    401,
+  );
+  assert.equal(
+    (
+      await harness.post(
+        "/api/auth/sign-in/phone-number",
+        {
+          phoneNumber: "+94771234575",
+          password: "ChangedPassword12!",
+        },
+        undefined,
+        "192.0.2.76",
+      )
+    ).response.status,
+    200,
+  );
 });
 
 test("verified admin email recovery resets credentials and revokes existing sessions", async (t) => {
@@ -709,14 +837,34 @@ test("verified admin email recovery resets credentials and revokes existing sess
   assert.equal(reset.response.status, 200);
   assert.deepEqual(harness.passwordChangedRecipients, [email]);
   assert.equal((await harness.get("/api/auth/get-session", existingSession.cookie)).payload, null);
-  assert.equal((await harness.post("/api/auth/sign-in/email", {
-    email,
-    password: originalPassword,
-  }, undefined, "192.0.2.85")).response.status, 401);
-  assert.equal((await harness.post("/api/auth/sign-in/email", {
-    email,
-    password: replacementPassword,
-  }, undefined, "192.0.2.86")).response.status, 200);
+  assert.equal(
+    (
+      await harness.post(
+        "/api/auth/sign-in/email",
+        {
+          email,
+          password: originalPassword,
+        },
+        undefined,
+        "192.0.2.85",
+      )
+    ).response.status,
+    401,
+  );
+  assert.equal(
+    (
+      await harness.post(
+        "/api/auth/sign-in/email",
+        {
+          email,
+          password: replacementPassword,
+        },
+        undefined,
+        "192.0.2.86",
+      )
+    ).response.status,
+    200,
+  );
 });
 
 test("OTP for a later phone change is not copied to the registered email", async (t) => {
@@ -741,17 +889,26 @@ test("OTP for a later phone change is not copied to the registered email", async
 
 test("Super Admin JWT keeps the verified session elevated for seven days", () => {
   const verifiedAt = new Date("2026-08-12T10:00:00.000Z");
-  const payload = buildJwtPayload({
-    user: { email: "superadmin@example.com" },
-    session: { superAdminVerifiedAt: verifiedAt },
-  }, verifiedAt.getTime() + 7 * 24 * 60 * 60 * 1000 - 1);
+  const payload = buildJwtPayload(
+    {
+      user: { email: "superadmin@example.com" },
+      session: { superAdminVerifiedAt: verifiedAt },
+    },
+    verifiedAt.getTime() + 7 * 24 * 60 * 60 * 1000 - 1,
+  );
   assert.equal(payload.super_admin_elevated, true);
   assert.equal(payload.super_admin_elevated_at, Math.floor(verifiedAt.getTime() / 1000));
-  assert.equal(payload.super_admin_elevated_until, Math.floor((verifiedAt.getTime() + 7 * 24 * 60 * 60 * 1000) / 1000));
+  assert.equal(
+    payload.super_admin_elevated_until,
+    Math.floor((verifiedAt.getTime() + 7 * 24 * 60 * 60 * 1000) / 1000),
+  );
 
-  const expired = buildJwtPayload({
-    user: { email: "superadmin@example.com" },
-    session: { superAdminVerifiedAt: verifiedAt },
-  }, verifiedAt.getTime() + 7 * 24 * 60 * 60 * 1000 + 1);
+  const expired = buildJwtPayload(
+    {
+      user: { email: "superadmin@example.com" },
+      session: { superAdminVerifiedAt: verifiedAt },
+    },
+    verifiedAt.getTime() + 7 * 24 * 60 * 60 * 1000 + 1,
+  );
   assert.equal(expired.super_admin_elevated, false);
 });

@@ -1,18 +1,49 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { LanguageProvider } from "@alphatrade/shared";
+import type { ReactNode } from "react";
+import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import App from "@/App";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
 import { listAdminOrders } from "@/api/adminOrders";
-import { getImageEnhancements, getProductDetail, listAdminProducts, patchProduct, queueImageEnhancements, reviewImageEnhancements, updateProductStatus, uploadProductImages } from "@/api/catalog";
+import {
+  getImageEnhancements,
+  getProductDetail,
+  listAdminProducts,
+  patchProduct,
+  queueImageEnhancements,
+  reviewImageEnhancements,
+  updateProductStatus,
+  uploadProductImages,
+} from "@/api/catalog";
+
+function LanguageProvider({ children }: { children: ReactNode }) {
+  return (
+    <BaseLanguageProvider>
+      <QueryProvider>{children}</QueryProvider>
+    </BaseLanguageProvider>
+  );
+}
 
 const logout = vi.fn();
 const refetch = vi.fn();
 
 vi.mock("@alphatrade/shared/auth", () => ({
   useAuth: () => ({
-    user: { id: 5, email: "admin@e2e.test", name: "Admin", business_name: "ATC", contact_name: "Admin", phone: null, phone_verified: true, district: null, business_type: null, role: "admin", status: "active", language_preference: "en" },
+    user: {
+      id: 5,
+      email: "admin@e2e.test",
+      name: "Admin",
+      business_name: "ATC",
+      contact_name: "Admin",
+      phone: null,
+      phone_verified: true,
+      district: null,
+      business_type: null,
+      role: "admin",
+      status: "active",
+      language_preference: "en",
+    },
     loading: false,
     mfaEnabled: true,
     logout,
@@ -31,11 +62,42 @@ vi.mock("@alphatrade/shared/api", () => ({
     }
   },
   usePortalData: () => ({
-    products: [{ id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], min: 1 }],
+    products: [
+      {
+        id: 1,
+        sku: "TEA",
+        name: "Tea",
+        category: "Beverages",
+        pack: "case",
+        price: 100,
+        stock: 10,
+        images: [],
+        min: 1,
+      },
+    ],
     portalData: {
-      stats: { activeBuyers: 1, pendingBuyers: 1, totalOrders: 1, grossOrderValue: 100, totalProducts: 1, inStockProducts: 1 },
+      stats: {
+        activeBuyers: 1,
+        pendingBuyers: 1,
+        totalOrders: 1,
+        grossOrderValue: 100,
+        totalProducts: 1,
+        inStockProducts: 1,
+      },
       retention: [{ periodDays: 30, rate: 75, snapshotDate: "2026-08-01" }],
-      userRetention: [{ id: 2, business: "Pending Shop", contact: "Buyer", status: "pending_approval", lastActive: null, orders: 0, retention7: 0, retention30: 0, retention90: 0 }],
+      userRetention: [
+        {
+          id: 2,
+          business: "Pending Shop",
+          contact: "Buyer",
+          status: "pending_approval",
+          lastActive: null,
+          orders: 0,
+          retention7: 0,
+          retention30: 0,
+          retention90: 0,
+        },
+      ],
       orders: [],
       products: [],
       categories: ["Beverages"],
@@ -48,33 +110,182 @@ vi.mock("@alphatrade/shared/api", () => ({
 }));
 
 vi.mock("@/api/buyers", () => ({
-  getBuyers: vi.fn().mockResolvedValue({ buyers: [{ id: 2, business: "Pending Shop", contact: "Buyer", district: "Colombo", type: "Retailer", status: "pending_approval", spend: 0, orders: 0, lastActive: null }], page: 1, limit: 10, totalCount: 1, nextPage: null }),
+  getBuyers: vi.fn().mockResolvedValue({
+    buyers: [
+      {
+        id: 2,
+        business: "Pending Shop",
+        contact: "Buyer",
+        district: "Colombo",
+        type: "Retailer",
+        status: "pending_approval",
+        spend: 0,
+        orders: 0,
+        lastActive: null,
+      },
+    ],
+    page: 1,
+    limit: 10,
+    totalCount: 1,
+    nextPage: null,
+  }),
   updateBuyerStatus: vi.fn().mockResolvedValue({ ok: true }),
 }));
 vi.mock("@/api/adminOrders", () => ({
-  listAdminOrders: vi.fn().mockResolvedValue({ items: [{ id: 1, order_number: "AT-1", buyer_id: 2, business: "Pending Shop", status: "submitted", total: "100.00", items: 1, created_at: "2026-08-01T00:00:00Z" }], page: 1, limit: 10, totalCount: 1, nextPage: null }),
-  getAdminOrder: vi.fn(), approveOrder: vi.fn(), rejectOrder: vi.fn(), updateOrderStatus: vi.fn(), updateFulfillment: vi.fn(), recordShipment: vi.fn(),
+  listAdminOrders: vi.fn().mockResolvedValue({
+    items: [
+      {
+        id: 1,
+        order_number: "AT-1",
+        buyer_id: 2,
+        business: "Pending Shop",
+        status: "submitted",
+        total: "100.00",
+        items: 1,
+        created_at: "2026-08-01T00:00:00Z",
+      },
+    ],
+    page: 1,
+    limit: 10,
+    totalCount: 1,
+    nextPage: null,
+  }),
+  getAdminOrder: vi.fn(),
+  approveOrder: vi.fn(),
+  rejectOrder: vi.fn(),
+  updateOrderStatus: vi.fn(),
+  updateFulfillment: vi.fn(),
+  recordShipment: vi.fn(),
 }));
 vi.mock("@/api/catalog", () => ({
-  listCategories: vi.fn().mockResolvedValue([{ id: 1, name: "Beverages", sortOrder: 1, active: true }]),
-  listAdminProducts: vi.fn().mockResolvedValue({ items: [{ id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true }], page: 1, limit: 10, totalCount: 1, nextPage: null }),
-  getProductDetail: vi.fn().mockResolvedValue({ id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true, updatedAt: "2026-08-14T07:00:00Z" }),
-  upsertProduct: vi.fn(), bulkImportProducts: vi.fn(), uploadProductImage: vi.fn(), uploadProductImages: vi.fn(), releaseProductUploads: vi.fn(), checkSkuAvailability: vi.fn(), updateProductStatus: vi.fn(), patchProduct: vi.fn(), queueImageEnhancements: vi.fn(), getImageEnhancements: vi.fn(), reviewImageEnhancements: vi.fn(), createCategory: vi.fn(), updateCategory: vi.fn(),
+  listCategories: vi
+    .fn()
+    .mockResolvedValue([{ id: 1, name: "Beverages", sortOrder: 1, active: true }]),
+  listAdminProducts: vi.fn().mockResolvedValue({
+    items: [
+      {
+        id: 1,
+        sku: "TEA",
+        name: "Tea",
+        category: "Beverages",
+        pack: "case",
+        price: 100,
+        stock: 10,
+        images: [],
+        active: true,
+      },
+    ],
+    page: 1,
+    limit: 10,
+    totalCount: 1,
+    nextPage: null,
+  }),
+  getProductDetail: vi.fn().mockResolvedValue({
+    id: 1,
+    sku: "TEA",
+    name: "Tea",
+    category: "Beverages",
+    pack: "case",
+    price: 100,
+    stock: 10,
+    images: [],
+    active: true,
+    updatedAt: "2026-08-14T07:00:00Z",
+  }),
+  upsertProduct: vi.fn(),
+  bulkImportProducts: vi.fn(),
+  uploadProductImage: vi.fn(),
+  uploadProductImages: vi.fn(),
+  releaseProductUploads: vi.fn(),
+  checkSkuAvailability: vi.fn(),
+  updateProductStatus: vi.fn(),
+  patchProduct: vi.fn(),
+  queueImageEnhancements: vi.fn(),
+  getImageEnhancements: vi.fn(),
+  reviewImageEnhancements: vi.fn(),
+  createCategory: vi.fn(),
+  updateCategory: vi.fn(),
 }));
 
 describe("admin application workflows", () => {
   beforeEach(() => {
     cleanup();
     vi.clearAllMocks();
-    vi.mocked(getBuyers).mockResolvedValue({ buyers: [{ id: 2, business: "Pending Shop", contact: "Buyer", district: "Colombo", type: "Retailer", status: "pending_approval", spend: 0, orders: 0, lastActive: null }], page: 1, limit: 10, totalCount: 1, nextPage: null });
-    vi.mocked(listAdminProducts).mockResolvedValue({ items: [{ id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true }], page: 1, limit: 10, totalCount: 1, nextPage: null });
-    vi.mocked(getProductDetail).mockResolvedValue({ id: 1, sku: "TEA", name: "Tea", description: "A detailed tea product description.", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true, updatedAt: "2026-08-14T07:00:00Z" });
-    vi.mocked(patchProduct).mockResolvedValue({ ok: true, product: { id: 1, sku: "TEA", name: "Updated Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: true, updatedAt: "2026-08-14T07:01:00Z" } });
+    vi.mocked(getBuyers).mockResolvedValue({
+      buyers: [
+        {
+          id: 2,
+          business: "Pending Shop",
+          contact: "Buyer",
+          district: "Colombo",
+          type: "Retailer",
+          status: "pending_approval",
+          spend: 0,
+          orders: 0,
+          lastActive: null,
+        },
+      ],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          sku: "TEA",
+          name: "Tea",
+          category: "Beverages",
+          pack: "case",
+          price: 100,
+          stock: 10,
+          images: [],
+          active: true,
+        },
+      ],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    vi.mocked(getProductDetail).mockResolvedValue({
+      id: 1,
+      sku: "TEA",
+      name: "Tea",
+      description: "A detailed tea product description.",
+      category: "Beverages",
+      pack: "case",
+      price: 100,
+      stock: 10,
+      images: [],
+      active: true,
+      updatedAt: "2026-08-14T07:00:00Z",
+    });
+    vi.mocked(patchProduct).mockResolvedValue({
+      ok: true,
+      product: {
+        id: 1,
+        sku: "TEA",
+        name: "Updated Tea",
+        category: "Beverages",
+        pack: "case",
+        price: 100,
+        stock: 10,
+        images: [],
+        active: true,
+        updatedAt: "2026-08-14T07:01:00Z",
+      },
+    });
     window.history.replaceState(null, "", "/");
   });
 
   it("opens and closes the mobile navigation drawer", async () => {
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
 
     const menuTrigger = screen.getByRole("button", { name: "Open menu" });
     expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
@@ -97,7 +308,11 @@ describe("admin application workflows", () => {
   });
 
   it("keeps a labeled logout action visible in the compact header", () => {
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
 
     const header = screen.getByRole("banner");
     expect(header.className).toContain("flex-nowrap");
@@ -112,7 +327,11 @@ describe("admin application workflows", () => {
   });
 
   it("keeps the language switcher beside the logo on mobile only", () => {
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
 
     const header = screen.getByRole("banner");
     const brandLink = screen.getByRole("link", { name: /secure trade portal/i });
@@ -128,7 +347,11 @@ describe("admin application workflows", () => {
   });
 
   it("navigates management sections and approves a pending buyer", async () => {
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
     expect(screen.getByRole("heading", { name: "Platform overview" })).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole("button", { name: "Buyer management" })[0]);
@@ -144,7 +367,11 @@ describe("admin application workflows", () => {
 
   it("opens the user manual from a deep link and returns to a live section", async () => {
     window.history.replaceState(null, "", "/?section=manual");
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
 
     expect(await screen.findByRole("heading", { name: "User manual" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Maintain the catalog/ }));
@@ -155,37 +382,93 @@ describe("admin application workflows", () => {
   });
 
   it("sends buyer and catalog filters to paginated APIs", async () => {
-    window.history.replaceState(null, "", "/?section=buyers&buyerSearch=shop&buyerStatus=disabled&buyerPage=2");
-    render(<LanguageProvider><App /></LanguageProvider>);
-    await waitFor(() => expect(getBuyers).toHaveBeenCalledWith({ page: 2, search: "shop", status: "disabled" }));
+    window.history.replaceState(
+      null,
+      "",
+      "/?section=buyers&buyerSearch=shop&buyerStatus=disabled&buyerPage=2",
+    );
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    await waitFor(() =>
+      expect(getBuyers).toHaveBeenCalledWith(
+        { page: 2, search: "shop", status: "disabled" },
+        expect.any(AbortSignal),
+      ),
+    );
     window.history.replaceState(null, "", "/?section=catalog");
     window.dispatchEvent(new PopStateEvent("popstate"));
-    await waitFor(() => expect(listAdminProducts).toHaveBeenCalledWith(expect.objectContaining({ page: 1, activity: "active" }), expect.any(AbortSignal)));
+    await waitFor(() =>
+      expect(listAdminProducts).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 1, activity: "active" }),
+        expect.any(AbortSignal),
+      ),
+    );
   });
 
   it("restores the order page from the URL and requests that server page", async () => {
-    window.history.replaceState(null, "", "/?section=orders&orderPage=2&orderSearch=AT-2&orderStatus=approved");
-    vi.mocked(listAdminOrders).mockResolvedValue({ items: [], page: 2, limit: 10, totalCount: 11, nextPage: null });
-    render(<LanguageProvider><App /></LanguageProvider>);
-    await waitFor(() => expect(listAdminOrders).toHaveBeenCalledWith({ page: 2, limit: 10, search: "AT-2", status: "approved" }));
+    window.history.replaceState(
+      null,
+      "",
+      "/?section=orders&orderPage=2&orderSearch=AT-2&orderStatus=approved",
+    );
+    vi.mocked(listAdminOrders).mockResolvedValue({
+      items: [],
+      page: 2,
+      limit: 10,
+      totalCount: 11,
+      nextPage: null,
+    });
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    await waitFor(() =>
+      expect(listAdminOrders).toHaveBeenCalledWith(
+        {
+          page: 2,
+          limit: 10,
+          search: "AT-2",
+          status: "approved",
+        },
+        expect.any(AbortSignal),
+      ),
+    );
   });
 
   it("requires a reason before rejecting a buyer", async () => {
     window.history.replaceState(null, "", "/?section=buyers");
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click(await screen.findByRole("button", { name: /^Reject$/ }));
     const confirm = screen.getAllByRole("button", { name: "Confirm" }).at(-1)!;
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "Incomplete registration" } });
+    fireEvent.change(screen.getByLabelText("Reason"), {
+      target: { value: "Incomplete registration" },
+    });
     fireEvent.click(confirm);
-    await waitFor(() => expect(updateBuyerStatus).toHaveBeenCalledWith(2, "rejected", "Incomplete registration"));
+    await waitFor(() =>
+      expect(updateBuyerStatus).toHaveBeenCalledWith(2, "rejected", "Incomplete registration"),
+    );
   });
 
   it("shows field validation and does not submit an invalid product", async () => {
     window.history.replaceState(null, "", "/?section=catalog");
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
-    fireEvent.submit(screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!);
+    fireEvent.submit(
+      screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!,
+    );
     expect(await screen.findByText("SKU is required.")).toBeTruthy();
     expect(screen.getByText("Product name is required.")).toBeTruthy();
     expect(screen.queryByText("Pack size is required.")).toBeNull();
@@ -198,17 +481,27 @@ describe("admin application workflows", () => {
       new RequestError("Upload failed", 422, "UPLOAD_TYPE_REJECTED"),
     );
 
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
 
     expect(await screen.findByText("Only JPEG, PNG, WebP, or AVIF allowed")).toBeTruthy();
   });
 
   it("rejects oversized uploads at the image field before calling the API", async () => {
     window.history.replaceState(null, "", "/?section=catalog");
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
     const input = document.querySelector<HTMLInputElement>('input[name="product-images"]')!;
-    const oversized = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "large.png", { type: "image/png" });
+    const oversized = new File([new Uint8Array(5 * 1024 * 1024 + 1)], "large.png", {
+      type: "image/png",
+    });
     fireEvent.change(input, { target: { files: [oversized] } });
     expect(await screen.findByText("Image too large (max 5MB)")).toBeTruthy();
     expect(uploadProductImages).not.toHaveBeenCalled();
@@ -216,27 +509,57 @@ describe("admin application workflows", () => {
 
   it("requires an archive reason and sends the audited status mutation", async () => {
     window.history.replaceState(null, "", "/?section=catalog");
-    vi.mocked(updateProductStatus).mockResolvedValue({ ok: true, product: { id: 1, sku: "TEA", name: "Tea", category: "Beverages", pack: "case", price: 100, stock: 10, images: [], active: false } });
-    render(<LanguageProvider><App /></LanguageProvider>);
+    vi.mocked(updateProductStatus).mockResolvedValue({
+      ok: true,
+      product: {
+        id: 1,
+        sku: "TEA",
+        name: "Tea",
+        category: "Beverages",
+        pack: "case",
+        price: 100,
+        stock: 10,
+        images: [],
+        active: false,
+      },
+    });
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click((await screen.findAllByRole("button", { name: "Archive" }))[0]);
     const confirm = screen.getAllByRole("button", { name: "Archive" }).at(-1)!;
     expect((confirm as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(screen.getByLabelText("Archive reason"), { target: { value: "Discontinued by supplier" } });
+    fireEvent.change(screen.getByLabelText("Archive reason"), {
+      target: { value: "Discontinued by supplier" },
+    });
     fireEvent.click(confirm);
-    await waitFor(() => expect(updateProductStatus).toHaveBeenCalledWith(1, false, "Discontinued by supplier"));
+    await waitFor(() =>
+      expect(updateProductStatus).toHaveBeenCalledWith(1, false, "Discontinued by supplier"),
+    );
   });
 
   it("sends the product version when saving an edit", async () => {
     window.history.replaceState(null, "", "/?section=catalog");
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
     await screen.findByRole("heading", { name: "Tea" });
     fireEvent.change(screen.getByLabelText("Product name"), { target: { value: "Updated Tea" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
-    await waitFor(() => expect(patchProduct).toHaveBeenCalledWith(1, expect.objectContaining({
-      name: "Updated Tea",
-      expected_updated_at: "2026-08-14T07:00:00Z",
-    })));
+    await waitFor(() =>
+      expect(patchProduct).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          name: "Updated Tea",
+          expected_updated_at: "2026-08-14T07:00:00Z",
+        }),
+      ),
+    );
   });
 
   it("queues selected image enhancement only once during rapid repeated clicks", async () => {
@@ -260,16 +583,30 @@ describe("admin application workflows", () => {
       active: true,
       updatedAt: "2026-08-14T07:00:00Z",
     };
-    vi.mocked(listAdminProducts).mockResolvedValue({ items: [product], page: 1, limit: 10, totalCount: 1, nextPage: null });
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
     vi.mocked(getProductDetail).mockResolvedValue(product);
     vi.mocked(getImageEnhancements).mockResolvedValue({ items: [imageAsset] });
     const queuedAsset = { ...imageAsset, status: "queued" as const };
     const queueResponse = { ok: true, queued: 1, items: [queuedAsset] };
     let resolveQueue!: (value: typeof queueResponse) => void;
-    vi.mocked(queueImageEnhancements).mockReturnValue(new Promise(resolve => { resolveQueue = resolve; }));
+    vi.mocked(queueImageEnhancements).mockReturnValue(
+      new Promise((resolve) => {
+        resolveQueue = resolve;
+      }),
+    );
 
     window.history.replaceState(null, "", "/?section=catalog");
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
     await screen.findByRole("heading", { name: "Tea" });
 
@@ -305,15 +642,33 @@ describe("admin application workflows", () => {
       active: true,
       updatedAt: "2026-08-14T07:00:00Z",
     };
-    vi.mocked(listAdminProducts).mockResolvedValue({ items: [product], page: 1, limit: 10, totalCount: 1, nextPage: null });
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
     vi.mocked(getProductDetail).mockResolvedValue(product);
-    let resolveStatus!: (value: { items: typeof imageAsset[] }) => void;
-    vi.mocked(getImageEnhancements).mockReturnValue(new Promise(resolve => { resolveStatus = resolve; }));
+    let resolveStatus!: (value: { items: (typeof imageAsset)[] }) => void;
+    vi.mocked(getImageEnhancements).mockReturnValue(
+      new Promise((resolve) => {
+        resolveStatus = resolve;
+      }),
+    );
     const queuedAsset = { ...imageAsset, status: "queued" as const };
-    vi.mocked(queueImageEnhancements).mockResolvedValue({ ok: true, queued: 1, items: [queuedAsset] });
+    vi.mocked(queueImageEnhancements).mockResolvedValue({
+      ok: true,
+      queued: 1,
+      items: [queuedAsset],
+    });
 
     window.history.replaceState(null, "", "/?section=catalog");
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
     await screen.findByRole("heading", { name: "Tea" });
 
@@ -353,7 +708,13 @@ describe("admin application workflows", () => {
       active: true,
       updatedAt: "2026-08-14T07:00:00Z",
     };
-    vi.mocked(listAdminProducts).mockResolvedValue({ items: [product], page: 1, limit: 10, totalCount: 1, nextPage: null });
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [product],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
     vi.mocked(getProductDetail).mockResolvedValue(product);
     vi.mocked(getImageEnhancements).mockResolvedValue({ items: [imageAsset] });
     vi.mocked(reviewImageEnhancements).mockResolvedValue({
@@ -362,23 +723,31 @@ describe("admin application workflows", () => {
     });
 
     window.history.replaceState(null, "", "/?section=catalog");
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
     await screen.findByRole("heading", { name: "Tea" });
     fireEvent.click(await screen.findByRole("button", { name: "Approve image" }));
 
-    await waitFor(() => expect(reviewImageEnhancements).toHaveBeenCalledWith(
-      1,
-      [11],
-      "approve",
-      { generation_by_image_id: { 11: 3 }, job_id_by_image_id: { 11: 44 } },
-    ));
+    await waitFor(() =>
+      expect(reviewImageEnhancements).toHaveBeenCalledWith(1, [11], "approve", {
+        generation_by_image_id: { 11: 3 },
+        job_id_by_image_id: { 11: 44 },
+      }),
+    );
     expect(refetch).toHaveBeenCalled();
   });
 
   it("opens a view-only product detail modal from a catalog row and preserves the product query", async () => {
     window.history.replaceState(null, "", "/?section=catalog&catalogPage=2");
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
     const row = await screen.findByRole("link", { name: "Open product details: Tea" });
     fireEvent.click(row);
 

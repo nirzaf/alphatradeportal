@@ -13,9 +13,33 @@ const portalData: PortalData = {
   userRetention: [],
   stats: null,
   orders: [
-    { id: "AT-CANCELLED", date: "19 Aug 2026", amount: 1000, status: "cancelled", items: 1, invoice_available: false, invoice_generated_at: "2026-08-19T10:00:00Z" },
-    { id: "AT-APPROVED", date: "18 Aug 2026", amount: 500, status: "approved", items: 1, invoice_available: true, invoice_generated_at: "2026-08-18T10:00:00Z" },
-    { id: "AT-HISTORICAL", date: "17 Aug 2026", amount: 250, status: "submitted", items: 1, invoice_available: false, invoice_generated_at: null },
+    {
+      id: "AT-CANCELLED",
+      date: "19 Aug 2026",
+      amount: 1000,
+      status: "cancelled",
+      items: 1,
+      invoice_available: false,
+      invoice_generated_at: "2026-08-19T10:00:00Z",
+    },
+    {
+      id: "AT-APPROVED",
+      date: "18 Aug 2026",
+      amount: 500,
+      status: "approved",
+      items: 1,
+      invoice_available: true,
+      invoice_generated_at: "2026-08-18T10:00:00Z",
+    },
+    {
+      id: "AT-HISTORICAL",
+      date: "17 Aug 2026",
+      amount: 250,
+      status: "submitted",
+      items: 1,
+      invoice_available: false,
+      invoice_generated_at: null,
+    },
   ],
 };
 
@@ -32,7 +56,6 @@ describe("buyer dashboard invoice availability", () => {
             isFetching={false}
             setView={vi.fn()}
             setTrackingOrder={vi.fn()}
-            showToast={vi.fn()}
             businessContent={{ finance_contact_message: "Finance support" } as never}
           />
         </LanguageProvider>
@@ -45,7 +68,11 @@ describe("buyer dashboard invoice availability", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /My orders/i }));
     expect(screen.getAllByText("Not available")).toHaveLength(2);
-    expect(screen.queryByRole("button", { name: "Download Invoice (PDF) AT-CANCELLED" })).toBeNull();
-    expect(screen.getAllByRole("button", { name: "Download Invoice (PDF) AT-APPROVED" }).length).toBeGreaterThan(0);
+    expect(
+      screen.queryByRole("button", { name: "Download Invoice (PDF) AT-CANCELLED" }),
+    ).toBeNull();
+    expect(
+      screen.getAllByRole("button", { name: "Download Invoice (PDF) AT-APPROVED" }).length,
+    ).toBeGreaterThan(0);
   });
 });

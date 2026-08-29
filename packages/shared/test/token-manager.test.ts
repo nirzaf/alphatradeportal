@@ -28,7 +28,11 @@ describe("access token manager", () => {
   it("coalesces concurrent refreshes into one token request", async () => {
     const freshToken = jwt({ exp: Math.floor(Date.now() / 1000) + 600, role: "buyer" });
     let resolveRefresh: ((value: unknown) => void) | undefined;
-    token.mockReturnValue(new Promise((resolve) => { resolveRefresh = resolve; }));
+    token.mockReturnValue(
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      }),
+    );
 
     const first = getAccessToken(true);
     const second = getAccessToken(true);

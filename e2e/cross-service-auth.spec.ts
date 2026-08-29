@@ -44,8 +44,16 @@ test("@regression unfamiliar signing keys refresh JWKS and invalid claims remain
     });
     expect(refreshed.status()).toBe(200);
 
-    const expired = signTestJwt({ ...originalClaims, exp: Math.floor(Date.now() / 1000) - 60 }, rotatedKey.kid, rotatedKey.privateJwk);
-    const wrongIssuer = signTestJwt({ ...originalClaims, iss: "https://wrong-issuer.test" }, rotatedKey.kid, rotatedKey.privateJwk);
+    const expired = signTestJwt(
+      { ...originalClaims, exp: Math.floor(Date.now() / 1000) - 60 },
+      rotatedKey.kid,
+      rotatedKey.privateJwk,
+    );
+    const wrongIssuer = signTestJwt(
+      { ...originalClaims, iss: "https://wrong-issuer.test" },
+      rotatedKey.kid,
+      rotatedKey.privateJwk,
+    );
     for (const token of [expired, wrongIssuer]) {
       const rejected = await session.get(`${API_URL}/api/users/me`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -84,9 +92,15 @@ test("@smoke admin email OTP elevates the session and JWT", async () => {
   const adminOtpRequestedAfter = Date.now() - 1_000;
   const requestOtp = await session.post(`${AUTH_URL}/api/auth/admin/request-otp`);
   expect(requestOtp.status()).toBe(200);
-  const code = await latestOtp("admin@e2e.example.com", adminOtpRequestedAfter, "admin-email-verification");
+  const code = await latestOtp(
+    "admin@e2e.example.com",
+    adminOtpRequestedAfter,
+    "admin-email-verification",
+  );
 
-  const invalid = await session.post(`${AUTH_URL}/api/auth/admin/verify-otp`, { data: { code: "000000" } });
+  const invalid = await session.post(`${AUTH_URL}/api/auth/admin/verify-otp`, {
+    data: { code: "000000" },
+  });
   expect(invalid.status()).toBe(403);
   const verified = await session.post(`${AUTH_URL}/api/auth/admin/verify-otp`, { data: { code } });
   expect(verified.status()).toBe(200);

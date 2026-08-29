@@ -1,20 +1,7 @@
 import React from "react";
-import {
-  IconButton,
-  useLanguage,
-  localizeCategory,
-  cn,
-} from "@alphatrade/shared";
+import { IconButton, useLanguage, localizeCategory, cn } from "@alphatrade/shared";
 import type { BusinessContent } from "@alphatrade/shared";
-import {
-  ChevronRight,
-  Heart,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Store,
-  Truck,
-  X,
-} from "lucide-react";
+import { ChevronRight, Heart, PanelLeftClose, PanelLeftOpen, Store, Truck, X } from "lucide-react";
 
 export interface CatalogSidebarProps {
   categories: string[];
@@ -111,13 +98,7 @@ export function CatalogSidebar({
           <div className="hidden lg:flex items-center mx-auto">
             <IconButton
               label={collapsed ? t("expandFilters") : t("collapseFilters")}
-              icon={
-                collapsed ? (
-                  <PanelLeftOpen size={18} />
-                ) : (
-                  <PanelLeftClose size={18} />
-                )
-              }
+              icon={collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
               aria-expanded={!collapsed}
               className="size-8 text-slate-500 hover:text-slate-900 bg-transparent hover:bg-slate-100 rounded-lg"
               onClick={onToggleCollapsed}
@@ -256,9 +237,7 @@ export function CatalogSidebar({
                   <input
                     type="checkbox"
                     checked={specialOffersOnly}
-                    onChange={(e) =>
-                      onToggleSpecialOffersOnly(e.target.checked)
-                    }
+                    onChange={(e) => onToggleSpecialOffersOnly(e.target.checked)}
                     className="size-4 rounded-md accent-brand cursor-pointer"
                   />
                   <span>{t("specialOffers")}</span>
@@ -277,9 +256,7 @@ export function CatalogSidebar({
               </div>
               <p className="text-[11px] text-slate-600 leading-snug">
                 {t("overAmount", {
-                  amount: formatCurrency(
-                    businessContent.delivery_free_threshold,
-                  ),
+                  amount: formatCurrency(businessContent.delivery_free_threshold),
                 })}
               </p>
               <button

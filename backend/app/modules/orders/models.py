@@ -1,7 +1,20 @@
 from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, Date, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, func
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.platform.database.database import Base
@@ -55,15 +68,23 @@ class Order(Base):
     invoice_asset_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("media_assets.id", ondelete="SET NULL"), nullable=True
     )
-    invoice_generated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    invoice_version: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    invoice_revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    invoice_generated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    invoice_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    invoice_revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
     # Idempotency linkage (spec §8.2)
     idempotency_key: Mapped[str | None] = mapped_column(String(100), nullable=True, index=True)
     items: Mapped[list["OrderItem"]] = relationship(back_populates="order", lazy="raise")
     history: Mapped[list["OrderStatusHistory"]] = relationship(back_populates="order", lazy="raise")
-    adjustments: Mapped[list["OrderItemAdjustment"]] = relationship(back_populates="order", lazy="raise")
+    adjustments: Mapped[list["OrderItemAdjustment"]] = relationship(
+        back_populates="order", lazy="raise"
+    )
 
 
 class OrderItem(Base):
@@ -99,7 +120,9 @@ class OrderStatusHistory(Base):
     __tablename__ = "order_status_history"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    order_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("orders.id"), nullable=False, index=True)
+    order_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("orders.id"), nullable=False, index=True
+    )
     from_status: Mapped[str | None] = mapped_column(String(20), nullable=True)
     to_status: Mapped[str] = mapped_column(String(20), nullable=False)
     actor_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
@@ -132,16 +155,22 @@ class OrderItemAdjustment(Base):
     __tablename__ = "order_item_adjustments"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    order_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True)
+    order_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False, index=True
+    )
     order_item_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True, index=True)
     product_id: Mapped[int] = mapped_column(BigInteger, nullable=False, index=True)
     sku: Mapped[str | None] = mapped_column(String(60), nullable=True)
     product_name: Mapped[str | None] = mapped_column(String(180), nullable=True)
     original_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     final_quantity: Mapped[int] = mapped_column(Integer, nullable=False)
-    adjustment_type: Mapped[str] = mapped_column(String(20), nullable=False)  # "reduced" | "removed"
+    adjustment_type: Mapped[str] = mapped_column(
+        String(20), nullable=False
+    )  # "reduced" | "removed"
     reason_code: Mapped[str] = mapped_column(String(60), nullable=False)
     custom_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
-    actor_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("portal_users.id", ondelete="SET NULL"), nullable=True)
+    actor_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     order: Mapped[Order] = relationship(back_populates="adjustments", lazy="raise")

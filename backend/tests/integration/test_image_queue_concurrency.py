@@ -1,8 +1,6 @@
 import asyncio
 
 import pytest
-from sqlalchemy import select, text
-
 from app.database import async_session
 from app.modules.catalog import image_enhancement
 from app.modules.catalog.image_enhancement import enqueue_product_images
@@ -10,7 +8,7 @@ from app.modules.media.media_enhancement import enqueue_media_asset
 from app.modules.media.models import MediaAsset, MediaAssetJob
 from app.platform.observability.worker_heartbeat import WorkerHeartbeat, touch_worker_heartbeat
 from app.platform.storage.image_processing import storage_object_is_referenced
-
+from sqlalchemy import select, text
 
 pytestmark = pytest.mark.integration
 
@@ -41,9 +39,7 @@ async def _enqueue_product_once(product_id: int, image_id: int) -> int:
 async def _enqueue_media_once(asset_id: int) -> int | None:
     async with async_session() as session:
         asset = (
-            await session.execute(
-                select(MediaAsset).where(MediaAsset.id == asset_id)
-            )
+            await session.execute(select(MediaAsset).where(MediaAsset.id == asset_id))
         ).scalar_one()
         job_id = await enqueue_media_asset(
             session,
@@ -130,13 +126,16 @@ async def test_concurrent_media_enqueue_uses_asset_lock_and_one_active_attempt()
 
     async with async_session() as session:
         jobs = (
-            await session.execute(
-                select(MediaAssetJob).where(MediaAssetJob.media_asset_id == asset_id)
+            (
+                await session.execute(
+                    select(MediaAssetJob).where(MediaAssetJob.media_asset_id == asset_id)
+                )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         active_jobs = [
-            job for job in jobs
-            if job.status in {"queued", "processing", "provider_pending"}
+            job for job in jobs if job.status in {"queued", "processing", "provider_pending"}
         ]
         assert len(jobs) == 1
         assert len(active_jobs) == 1
@@ -184,10 +183,7 @@ async def test_original_media_reservation_lifecycle_is_allowed_by_cleanup_constr
 
     async with async_session() as session:
         lifecycle_status = await session.scalar(
-            text(
-                "SELECT status FROM derived_asset_cleanup_jobs "
-                "WHERE object_key = :object_key"
-            ),
+            text("SELECT status FROM derived_asset_cleanup_jobs WHERE object_key = :object_key"),
             {"object_key": object_key},
         )
 

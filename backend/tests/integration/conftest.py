@@ -1,10 +1,10 @@
-import pytest
 import time
-from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
 
+import pytest
 from app.database import engine
 from app.main import app
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 
 
 @pytest.fixture(autouse=True)
@@ -31,19 +31,25 @@ async def reset_database(monkeypatch):
             "super_admin_elevated_at": now if token == "super-token" else stale_at,
             "super_admin_elevated_until": (
                 now + 7 * 24 * 60 * 60 if token == "super-token" else stale_at + 7 * 24 * 60 * 60
-            ) if token in {"super-token", "stale-super-token"} else None,
+            )
+            if token in {"super-token", "stale-super-token"}
+            else None,
         }
 
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", verify_test_token)
     async with engine.begin() as connection:
         table_names = (
-            await connection.execute(
-                text(
-                    "SELECT tablename FROM pg_tables "
-                    "WHERE schemaname = 'public' AND tablename <> 'alembic_version'"
+            (
+                await connection.execute(
+                    text(
+                        "SELECT tablename FROM pg_tables "
+                        "WHERE schemaname = 'public' AND tablename <> 'alembic_version'"
+                    )
                 )
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         quoted_table_names = ", ".join(
             f'"{name.replace(chr(34), chr(34) * 2)}"' for name in table_names
         )
@@ -51,7 +57,8 @@ async def reset_database(monkeypatch):
             await connection.execute(
                 text(f"TRUNCATE TABLE {quoted_table_names} RESTART IDENTITY CASCADE")
             )
-        await connection.execute(text("""
+        await connection.execute(
+            text("""
             INSERT INTO portal_users (business_name,contact_name,email,auth_user_id,role,status,language_preference)
             VALUES
               ('Integration Buyer','Buyer','buyer@example.com','integration-buyer','buyer','active','en'),
@@ -59,39 +66,52 @@ async def reset_database(monkeypatch):
               ('Suspended Buyer','Suspended','suspended@example.com','integration-suspended','buyer','suspended','en'),
               ('Disabled Buyer','Disabled','disabled@example.com','integration-disabled','buyer','disabled','en')
               ,('Integration Super','Super','integration-super@example.test','integration-super','super_admin','active','en')
-        """))
-        await connection.execute(text("""
+        """)
+        )
+        await connection.execute(
+            text("""
             INSERT INTO product_categories (name,sort_order,active)
             VALUES ('GENERAL HOUSEHOLDS',7,true)
-        """))
-        await connection.execute(text("""
+        """)
+        )
+        await connection.execute(
+            text("""
             INSERT INTO products (sku,name,category,description,pack,price,stock,reserved_stock,order_increment,minimum_order,featured_rank,active)
             VALUES (
               'INT-TEA','Integration Tea','GENERAL HOUSEHOLDS',
               'A freshly packed integration tea prepared for automated catalog and order checks.',
               'case',100.00,10,0,1,1,1,true
             )
-        """))
-        await connection.execute(text("""
+        """)
+        )
+        await connection.execute(
+            text("""
             INSERT INTO product_images (product_id,url,position)
             SELECT id,'https://cdn.example.test/int-tea-front.jpg',0 FROM products WHERE sku='INT-TEA'
-        """))
-        await connection.execute(text("""
+        """)
+        )
+        await connection.execute(
+            text("""
             INSERT INTO product_images (product_id,url,position)
             SELECT id,'https://cdn.example.test/int-tea-back.jpg',1 FROM products WHERE sku='INT-TEA'
-        """))
-        await connection.execute(text("""
+        """)
+        )
+        await connection.execute(
+            text("""
             INSERT INTO product_image_enhancements
               (product_image_id,source_sha256,status,optimized_url,model,prompt_version,attempts)
             SELECT id,repeat('a',64),'approved','https://cdn.example.test/int-tea-approved.webp',
                    'integration-model','integration-prompt',1
             FROM product_images WHERE url='https://cdn.example.test/int-tea-front.jpg'
-        """))
-        await connection.execute(text("""
+        """)
+        )
+        await connection.execute(
+            text("""
             INSERT INTO system_settings (key,value) VALUES
               ('enable_inventory','true'::jsonb),
               ('outbox_flush_enabled','false'::jsonb)
-        """))
+        """)
+        )
     yield
 
 

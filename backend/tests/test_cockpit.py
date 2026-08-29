@@ -2,11 +2,10 @@ from datetime import date, datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
-
-from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.catalog.models import ProductImageJob
-from app.modules.reporting.cockpit_service import resolve_period
-from app.modules.reporting.cockpit_service import _queue_summary
+from app.modules.notifications.email_outbox import EmailOutbox
+from app.modules.reporting.cockpit_service import _queue_summary, resolve_period
+
 from .conftest import FakeResult, FakeRow, FakeSession
 
 
@@ -66,11 +65,13 @@ async def test_queue_summary_reports_health_metrics_and_completion_latency():
         provider_latency_ms=321.4,
     )
     queue = await _queue_summary(
-        QueueSession([
-            FakeResult(rows=[("pending", 2), ("processing", 1), ("sent", 4)]),
-            FakeResult(rows=[aggregate]),
-            FakeResult(value=1250.4),
-        ]),
+        QueueSession(
+            [
+                FakeResult(rows=[("pending", 2), ("processing", 1), ("sent", 4)]),
+                FakeResult(rows=[aggregate]),
+                FakeResult(value=1250.4),
+            ]
+        ),
         ProductImageJob,
         statuses=("pending", "processing", "sent", "failed"),
         completed_statuses=("sent",),
@@ -102,11 +103,13 @@ async def test_queue_summary_marks_failed_and_claim_lost_work_critical():
         last_completed_at=None,
     )
     queue = await _queue_summary(
-        QueueSession([
-            FakeResult(rows=[("processing", 1), ("failed", 1), ("provider_pending", 1)]),
-            FakeResult(rows=[aggregate]),
-            FakeResult(value=None),
-        ]),
+        QueueSession(
+            [
+                FakeResult(rows=[("processing", 1), ("failed", 1), ("provider_pending", 1)]),
+                FakeResult(rows=[aggregate]),
+                FakeResult(value=None),
+            ]
+        ),
         EmailOutbox,
         statuses=("pending", "processing", "provider_pending", "failed"),
         processing_statuses=("processing", "provider_pending"),

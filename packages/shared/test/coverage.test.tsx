@@ -70,8 +70,12 @@ function ToastProbe() {
     <div>
       <span data-testid="toast-message">{toast}</span>
       <span data-testid="toast-variant">{toastVariant}</span>
-      <button type="button" onClick={() => showToast("Saved")}>Show success</button>
-      <button type="button" onClick={() => showToast("Failed", "error")}>Show error</button>
+      <button type="button" onClick={() => showToast("Saved")}>
+        Show success
+      </button>
+      <button type="button" onClick={() => showToast("Failed", "error")}>
+        Show error
+      </button>
     </div>
   );
 }
@@ -89,10 +93,15 @@ describe("shared control-plane support", () => {
   });
 
   it("preserves structured API error codes", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ detail: "SUPER_ADMIN_STEP_UP_REQUIRED" }),
-      { status: 403, headers: { "content-type": "application/json" } },
-    )));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: "SUPER_ADMIN_STEP_UP_REQUIRED" }), {
+          status: 403,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
     await expect(request("/super-admin/settings")).rejects.toMatchObject({
       status: 403,
       code: "SUPER_ADMIN_STEP_UP_REQUIRED",
@@ -102,10 +111,18 @@ describe("shared control-plane support", () => {
   });
 
   it("prefers an actionable API message while retaining the machine code", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ detail: "VALIDATION_ERROR", message: "Price must be greater than zero." }),
-      { status: 422, headers: { "content-type": "application/json" } },
-    )));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            detail: "VALIDATION_ERROR",
+            message: "Price must be greater than zero.",
+          }),
+          { status: 422, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    );
     await expect(request("/admin/products")).rejects.toMatchObject({
       message: "Price must be greater than zero.",
       code: "VALIDATION_ERROR",
@@ -113,10 +130,17 @@ describe("shared control-plane support", () => {
   });
 
   it("reads nested validation messages and codes", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ detail: { message: "Category is inactive.", code: "CATEGORY_INACTIVE" } }),
-      { status: 422, headers: { "content-type": "application/json" } },
-    )));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            detail: { message: "Category is inactive.", code: "CATEGORY_INACTIVE" },
+          }),
+          { status: 422, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    );
     await expect(request("/admin/products")).rejects.toMatchObject({
       message: "Category is inactive.",
       code: "CATEGORY_INACTIVE",
@@ -124,14 +148,19 @@ describe("shared control-plane support", () => {
   });
 
   it("retains the server request ID for support diagnostics", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({
-        detail: "INTERNAL_SERVER_ERROR",
-        message: "Please try again.",
-        request_id: "corr-a1b2c3d4",
-      }),
-      { status: 500, headers: { "content-type": "application/json" } },
-    )));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            detail: "INTERNAL_SERVER_ERROR",
+            message: "Please try again.",
+            request_id: "corr-a1b2c3d4",
+          }),
+          { status: 500, headers: { "content-type": "application/json" } },
+        ),
+      ),
+    );
     await expect(request("/catalog")).rejects.toMatchObject({
       status: 500,
       code: "INTERNAL_SERVER_ERROR",
@@ -142,12 +171,19 @@ describe("shared control-plane support", () => {
   it("does not redirect the buyer for best-effort telemetry authorization failures", async () => {
     const signOut = vi.mocked((await import("../src/auth/auth-client")).authClient.signOut);
     signOut.mockClear();
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ detail: "Unauthorized" }),
-      { status: 401, headers: { "content-type": "application/json" } },
-    )));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: "Unauthorized" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
 
-    await expect(request("/analytics/events", { suppressUnauthorizedRedirect: true })).rejects.toMatchObject({
+    await expect(
+      request("/analytics/events", { suppressUnauthorizedRedirect: true }),
+    ).rejects.toMatchObject({
       status: 401,
     });
     expect(signOut).not.toHaveBeenCalled();
@@ -157,10 +193,15 @@ describe("shared control-plane support", () => {
     const signOut = vi.mocked((await import("../src/auth/auth-client")).authClient.signOut);
     signOut.mockClear();
     vi.stubGlobal("window", { location: { href: "" } });
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ detail: "Unauthorized" }),
-      { status: 401, headers: { "content-type": "application/json" } },
-    )));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ detail: "Unauthorized" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
 
     await expect(request("/private/orders")).rejects.toMatchObject({ status: 401 });
     expect(signOut).toHaveBeenCalledOnce();
@@ -169,7 +210,10 @@ describe("shared control-plane support", () => {
 
   it("preserves abort errors from interrupted requests", async () => {
     const controller = new AbortController();
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("The user aborted a request.", "AbortError")));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockRejectedValue(new DOMException("The user aborted a request.", "AbortError")),
+    );
 
     await expect(request("/catalog", { signal: controller.signal })).rejects.toMatchObject({
       name: "AbortError",
@@ -177,10 +221,15 @@ describe("shared control-plane support", () => {
   });
 
   it("loads a catalog product detail for URL-backed quick view", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
-      JSON.stringify({ id: 42, name: "Tea", price: 10 }),
-      { status: 200, headers: { "content-type": "application/json" } },
-    )));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(JSON.stringify({ id: 42, name: "Tea", price: 10 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
     await expect(getCatalogProduct(42)).resolves.toMatchObject({ id: 42, name: "Tea" });
     expect(fetch).toHaveBeenCalledWith(
       expect.stringContaining("/catalog/42"),
@@ -192,7 +241,9 @@ describe("shared control-plane support", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     render(
       <LanguageProvider>
-        <ErrorBoundary><BrokenView /></ErrorBoundary>
+        <ErrorBoundary>
+          <BrokenView />
+        </ErrorBoundary>
       </LanguageProvider>,
     );
     expect(screen.getByRole("alert")).toBeTruthy();
@@ -202,7 +253,11 @@ describe("shared control-plane support", () => {
   });
 
   it("loads localized privileged confirmation text", () => {
-    render(<LanguageProvider><TranslationProbe /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <TranslationProbe />
+      </LanguageProvider>,
+    );
     expect(screen.getByText("Type APPLY SETTINGS to confirm")).toBeTruthy();
   });
 
@@ -210,7 +265,9 @@ describe("shared control-plane support", () => {
     render(
       <LanguageProvider>
         <div>
-          <AsyncButton pending pendingLabel="Saving">Save</AsyncButton>
+          <AsyncButton pending pendingLabel="Saving">
+            Save
+          </AsyncButton>
           <BrandLogo alt="Alpha Trade Centre" />
           <Dialog title="Details" closeLabel="Close" onClose={vi.fn()}>
             <button type="button">First action</button>
@@ -248,7 +305,13 @@ describe("shared control-plane support", () => {
     expect(screen.getByRole("status").textContent).toContain("Loading orders");
 
     rerender(
-      <AsyncState loading={false} error="Orders could not be loaded" loadingLabel="Loading orders" retryLabel="Try again" onRetry={onRetry}>
+      <AsyncState
+        loading={false}
+        error="Orders could not be loaded"
+        loadingLabel="Loading orders"
+        retryLabel="Try again"
+        onRetry={onRetry}
+      >
         <span>Ready orders</span>
       </AsyncState>,
     );
@@ -275,9 +338,9 @@ describe("shared control-plane support", () => {
     );
 
     expect(screen.getByRole("status").textContent).toContain("Saved");
-    const errorToast = screen.getAllByRole("alert").find(
-      (element) => element.textContent === "Failed",
-    );
+    const errorToast = screen
+      .getAllByRole("alert")
+      .find((element) => element.textContent === "Failed");
     expect(errorToast).toBeTruthy();
     expect(screen.getByTestId("toast-message").textContent).toBe("");
     expect(screen.getByTestId("toast-variant").textContent).toBe("success");
@@ -310,20 +373,22 @@ describe("shared control-plane support", () => {
     render(
       <LanguageProvider>
         <ProfileModal
-          user={{
-            id: "buyer-1",
-            name: "Buyer",
-            role: "buyer",
-            status: "active",
-            phone: "+94770000000",
-            phone_verified: true,
-            email: null,
-            email_verified: false,
-            business_name: "",
-            contact_name: "",
-            district: "",
-            business_type: "",
-          } as never}
+          user={
+            {
+              id: "buyer-1",
+              name: "Buyer",
+              role: "buyer",
+              status: "active",
+              phone: "+94770000000",
+              phone_verified: true,
+              email: null,
+              email_verified: false,
+              business_name: "",
+              contact_name: "",
+              district: "",
+              business_type: "",
+            } as never
+          }
           onClose={vi.fn()}
         />
       </LanguageProvider>,

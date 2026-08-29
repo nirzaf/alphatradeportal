@@ -1,5 +1,4 @@
 import pytest
-
 from app.platform.storage.image_provider_registry import (
     image_provider_catalog,
     image_provider_for_model,

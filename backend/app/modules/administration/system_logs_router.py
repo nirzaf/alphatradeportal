@@ -1,7 +1,8 @@
 """Direct request-trace log lookup for active Super Admin operators."""
-from datetime import datetime, timezone
+
 import json
 import re
+from datetime import datetime, timezone
 from typing import Annotated, Any
 
 import httpx
@@ -9,11 +10,11 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.settings.config import settings
-from app.platform.database.database import get_db
 from app.modules.administration.router import _redact_value
 from app.platform.auth.access import SuperAdmin
+from app.platform.database.database import get_db
 from app.platform.observability import audit as audit_service
+from app.platform.settings.config import settings
 
 router = APIRouter(prefix="/api/v1/system", tags=["system"])
 CORRELATION_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{7,63}$")
@@ -54,7 +55,9 @@ def _parse_message_payload(raw_message: object) -> tuple[Any, str | None, int | 
     return parsed_message, decoded.get("action"), status_code, duration_ms
 
 
-def _safe_event_level(stream: dict[str, Any], parsed: object, status_code: int | None) -> str | None:
+def _safe_event_level(
+    stream: dict[str, Any], parsed: object, status_code: int | None
+) -> str | None:
     if isinstance(stream, dict):
         level = stream.get("level")
         if isinstance(level, str):
@@ -82,7 +85,11 @@ async def _query_loki(
     direction: str,
 ) -> list[dict[str, Any]]:
     from_ns = int(date_from.timestamp() * 1_000_000_000) if date_from else None
-    to_ns = int(date_to.timestamp() * 1_000_000_000) if date_to else int(datetime.now(tz=timezone.utc).timestamp() * 1_000_000_000)
+    to_ns = (
+        int(date_to.timestamp() * 1_000_000_000)
+        if date_to
+        else int(datetime.now(tz=timezone.utc).timestamp() * 1_000_000_000)
+    )
     if not correlation_id:
         raise HTTPException(status_code=422, detail="CORRELATION_ID_REQUIRED")
     if not CORRELATION_ID_RE.fullmatch(correlation_id):
@@ -101,8 +108,8 @@ async def _query_loki(
     if direction not in {"FORWARD", "BACKWARD", "forward", "backward"}:
         raise HTTPException(status_code=422, detail="INVALID_DIRECTION")
     loki_direction = direction.upper()
-    selector = f'service="{service}"' if service else "service=~\".+\""
-    query = f"{{{selector}}} | json | correlation_id=\"{correlation_id}\""
+    selector = f'service="{service}"' if service else 'service=~".+"'
+    query = f'{{{selector}}} | json | correlation_id="{correlation_id}"'
     params = {
         "query": query,
         "start": from_ns,
@@ -168,7 +175,9 @@ def _to_datetime(ts: str) -> datetime | None:
 
 
 def _trace_bounds(events: list[dict[str, Any]]) -> tuple[datetime | None, datetime | None]:
-    timestamps = [timestamp for event in events if (timestamp := _to_datetime(event["ts"])) is not None]
+    timestamps = [
+        timestamp for event in events if (timestamp := _to_datetime(event["ts"])) is not None
+    ]
     return (
         min(timestamps) if timestamps else None,
         max(timestamps) if timestamps else None,
@@ -202,9 +211,18 @@ async def system_logs_by_correlation(
             "action": row.get("action"),
             "duration_ms": row.get("duration_ms"),
             "status_code": row.get("status_code"),
-            "level": row.get("level") or (row.get("stream", {}).get("level") if isinstance(row.get("stream"), dict) else None),
-            "method": _redact_value(row.get("message", {}).get("method") if isinstance(row.get("message"), dict) else None),
-            "path": _redact_value(row.get("message", {}).get("path") if isinstance(row.get("message"), dict) else None),
+            "level": row.get("level")
+            or (
+                row.get("stream", {}).get("level") if isinstance(row.get("stream"), dict) else None
+            ),
+            "method": _redact_value(
+                row.get("message", {}).get("method")
+                if isinstance(row.get("message"), dict)
+                else None
+            ),
+            "path": _redact_value(
+                row.get("message", {}).get("path") if isinstance(row.get("message"), dict) else None
+            ),
             "message": _redact_value(row.get("message")),
         }
         for row in rows
@@ -216,7 +234,10 @@ async def system_logs_by_correlation(
         actor_id=_super_admin.id,
         target_type="system_log",
         target_id=correlation_id,
-        previous={"from": date_from.isoformat() if date_from else None, "to": date_to.isoformat() if date_to else None},
+        previous={
+            "from": date_from.isoformat() if date_from else None,
+            "to": date_to.isoformat() if date_to else None,
+        },
         new={"count": len(events)},
         reason="System trace lookup",
         request_id=request.headers.get("x-correlation-id"),
@@ -231,4 +252,7 @@ async def system_logs_by_correlation(
         "duration_ms": round((last - first).total_seconds() * 1000, 2) if first and last else 0,
         "events": events,
     }
-    return JSONResponse(content=payload, headers={"x-correlation-id": correlation_id, "x-request-id": correlation_id})
+    return JSONResponse(
+        content=payload,
+        headers={"x-correlation-id": correlation_id, "x-request-id": correlation_id},
+    )

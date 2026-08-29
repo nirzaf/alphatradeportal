@@ -14,9 +14,7 @@ type ProfileSetupScreenProps = {
   onSwitchToSignIn: () => Promise<void>;
 };
 
-export default function ProfileSetupScreen({
-  onSwitchToSignIn,
-}: ProfileSetupScreenProps) {
+export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScreenProps) {
   const { t, language } = useLanguage();
   const { refreshUser } = useAuth();
 
@@ -35,20 +33,10 @@ export default function ProfileSetupScreen({
   const [switchingToSignIn, setSwitchingToSignIn] = useState(false);
 
   const provinces = useMemo(() => getProvinces(), []);
-  const districts = useMemo(
-    () => getDistrictsForProvince(form.province),
-    [form.province],
-  );
-  const cities = useMemo(
-    () => getCitiesForDistrict(form.district),
-    [form.district],
-  );
+  const districts = useMemo(() => getDistrictsForProvince(form.province), [form.province]);
+  const cities = useMemo(() => getCitiesForDistrict(form.district), [form.district]);
 
-  const getLocalizedName = (item: {
-    name_en: string;
-    name_si: string;
-    name_ta: string;
-  }) => {
+  const getLocalizedName = (item: { name_en: string; name_si: string; name_ta: string }) => {
     if (language === "si" && item.name_si) return item.name_si;
     if (language === "ta" && item.name_ta) return item.name_ta;
     return item.name_en;
@@ -121,9 +109,7 @@ export default function ProfileSetupScreen({
       });
       await refreshUser();
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : t("unableSubmitProfile"),
-      );
+      setError(err instanceof Error ? err.message : t("unableSubmitProfile"));
     } finally {
       setSaving(false);
     }
@@ -182,9 +168,7 @@ export default function ProfileSetupScreen({
                   required
                   name="business-name"
                   value={form.business_name}
-                  onChange={(e) =>
-                    setForm({ ...form, business_name: e.target.value })
-                  }
+                  onChange={(e) => setForm({ ...form, business_name: e.target.value })}
                   className="w-full border-0 outline-none bg-transparent text-ink text-sm"
                   placeholder="e.g. Royal Trade Stores…"
                 />
@@ -200,9 +184,7 @@ export default function ProfileSetupScreen({
                   required
                   name="contact-name"
                   value={form.contact_name}
-                  onChange={(e) =>
-                    setForm({ ...form, contact_name: e.target.value })
-                  }
+                  onChange={(e) => setForm({ ...form, contact_name: e.target.value })}
                   className="w-full border-0 outline-none bg-transparent text-ink text-sm"
                   placeholder="e.g. John Perera…"
                 />
@@ -270,9 +252,7 @@ export default function ProfileSetupScreen({
                     name="city"
                     disabled={!form.district}
                     value={form.city}
-                    onChange={(e) =>
-                      setForm({ ...form, city: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, city: e.target.value })}
                     className="w-full border-0 outline-none bg-transparent text-ink text-sm font-medium cursor-pointer disabled:opacity-50"
                   >
                     <option value="">{t("selectCity")}</option>
@@ -287,14 +267,13 @@ export default function ProfileSetupScreen({
 
               {/* Street Address (Optional) */}
               <label className="block text-xs font-bold text-slate-700 mb-3">
-                {t("streetAddress")} <small className="text-slate-400 font-normal">({t("optional")})</small>
+                {t("streetAddress")}{" "}
+                <small className="text-slate-400 font-normal">({t("optional")})</small>
                 <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3.5 mt-1.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20">
                   <input
                     name="street-address"
                     value={form.street_address}
-                    onChange={(e) =>
-                      setForm({ ...form, street_address: e.target.value })
-                    }
+                    onChange={(e) => setForm({ ...form, street_address: e.target.value })}
                     placeholder="e.g. No. 45, Main Street…"
                     className="w-full border-0 outline-none bg-transparent text-ink text-sm"
                   />
@@ -304,14 +283,13 @@ export default function ProfileSetupScreen({
 
             {/* Business Type (Optional) */}
             <label className="block text-xs font-bold text-slate-700 pt-1">
-              {t("businessType")} <small className="text-slate-400 font-normal">({t("optional")})</small>
+              {t("businessType")}{" "}
+              <small className="text-slate-400 font-normal">({t("optional")})</small>
               <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3.5 mt-1.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20">
                 <input
                   name="business-type"
                   value={form.business_type}
-                  onChange={(e) =>
-                    setForm({ ...form, business_type: e.target.value })
-                  }
+                  onChange={(e) => setForm({ ...form, business_type: e.target.value })}
                   placeholder="e.g. Retailer, Supermarket, Distributor…"
                   className="w-full border-0 outline-none bg-transparent text-ink text-sm"
                 />

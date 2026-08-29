@@ -4,9 +4,8 @@ Revision ID: 016_product_description
 Revises: 015_add_outbox_ctx
 """
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision = "016_product_description"
 down_revision = "015_add_outbox_ctx"

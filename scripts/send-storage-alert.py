@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Deliver a storage-health transition through AlphaTrade's existing mail boundary."""
+
 from __future__ import annotations
 
 import base64
@@ -59,9 +60,20 @@ def main() -> int:
         return 2
     if not isinstance(value, dict):
         return 2
-    encoded = base64.b64encode(json.dumps(value, separators=(",", ":")).encode()).decode()
+    encoded = base64.b64encode(
+        json.dumps(value, separators=(",", ":")).encode()
+    ).decode()
     completed = subprocess.run(
-        ["docker", "exec", "-e", f"ALERT_DATA_B64={encoded}", APP_CONTAINER, "python", "-c", INNER_SCRIPT],
+        [
+            "docker",
+            "exec",
+            "-e",
+            f"ALERT_DATA_B64={encoded}",
+            APP_CONTAINER,
+            "python",
+            "-c",
+            INNER_SCRIPT,
+        ],
         check=False,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,

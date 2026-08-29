@@ -1,17 +1,21 @@
-from datetime import datetime, timezone
 import ast
-from concurrent.futures import ThreadPoolExecutor
 import os
-from pathlib import Path
 import re
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+from pathlib import Path
 
 import pytest
-from fastapi import HTTPException
-
 from app.config import settings
-from app.modules.catalog.models import Product, ProductImage, ProductImageEnhancement
+from app.modules.administration import runtime_settings
 from app.modules.administration.runtime_settings import SystemSetting
+from app.modules.catalog.models import Product, ProductImage, ProductImageEnhancement
+from app.modules.catalog.service import (
+    _build_search_condition,
+    catalog_product_row,
+    normalized_image_urls,
+)
 from app.platform.auth.access import (
     SUPER_ADMIN_ELEVATION_TTL_SECONDS,
     SUPER_ADMIN_STEP_UP_TTL_SECONDS,
@@ -20,19 +24,13 @@ from app.platform.auth.access import (
     require_role,
     require_super_admin,
 )
-from app.modules.administration import runtime_settings
-from app.modules.catalog.service import (
-    _build_search_condition,
-    catalog_product_row,
-    normalized_image_urls,
-)
-from app.platform.settings.secrets import decrypt_secret, encrypt_secret
-from app.platform.settings.config import Settings
 from app.platform.settings import runtime_values as platform_runtime_values
+from app.platform.settings.config import Settings
+from app.platform.settings.secrets import decrypt_secret, encrypt_secret
+from fastapi import HTTPException
 from sqlalchemy.dialects import postgresql
 
 from .conftest import FakeResult, FakeSession, make_user
-
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
@@ -41,7 +39,10 @@ def test_auth_image_disables_pnpm_hidden_pre_run_install():
     dockerfile = (REPOSITORY_ROOT / "auth-service" / "Dockerfile").read_text(encoding="utf-8")
 
     assert dockerfile.count("ENV pnpm_config_verify_deps_before_run=false") == 2
-    assert "pnpm install --frozen-lockfile --ignore-scripts --filter alpha-trade-auth-service..." in dockerfile
+    assert (
+        "pnpm install --frozen-lockfile --ignore-scripts --filter alpha-trade-auth-service..."
+        in dockerfile
+    )
 
 
 def test_production_usesend_requires_a_dedicated_webhook_secret():
@@ -67,11 +68,26 @@ def test_production_usesend_requires_a_dedicated_webhook_secret():
             invoice_signing_secret="i" * 32,
             usesend_webhook_secret="short",
         )
-    assert Settings(**base, usesend_webhook_secret="s" * 32, mail_transaction_cleanup_max_batches_per_cycle=7).mail_transaction_cleanup_max_batches_per_cycle == 7
+    assert (
+        Settings(
+            **base,
+            usesend_webhook_secret="s" * 32,
+            mail_transaction_cleanup_max_batches_per_cycle=7,
+        ).mail_transaction_cleanup_max_batches_per_cycle
+        == 7
+    )
     with pytest.raises(ValueError):
-        Settings(**base, usesend_webhook_secret="s" * 32, mail_transaction_cleanup_max_batches_per_cycle=0)
+        Settings(
+            **base,
+            usesend_webhook_secret="s" * 32,
+            mail_transaction_cleanup_max_batches_per_cycle=0,
+        )
     with pytest.raises(ValueError):
-        Settings(**base, usesend_webhook_secret="s" * 32, mail_transaction_cleanup_max_batches_per_cycle=101)
+        Settings(
+            **base,
+            usesend_webhook_secret="s" * 32,
+            mail_transaction_cleanup_max_batches_per_cycle=101,
+        )
 
 
 class RuntimeSession(FakeSession):
@@ -133,7 +149,9 @@ def test_mai_entra_authentication_does_not_require_an_api_key(monkeypatch):
     assert platform_runtime_values.image_provider_auth_configured("mai-image-2-5-flash", "") is True
 
     monkeypatch.setattr(settings, "azure_mai_use_entra_id", False)
-    assert platform_runtime_values.image_provider_auth_configured("mai-image-2-5-flash", "") is False
+    assert (
+        platform_runtime_values.image_provider_auth_configured("mai-image-2-5-flash", "") is False
+    )
 
 
 @pytest.mark.asyncio
@@ -176,10 +194,13 @@ async def test_active_mai_provider_uses_encrypted_runtime_secret_before_environm
     monkeypatch.setattr(settings, "azure_mai_api_key", "environment-mai-key")
     session = RuntimeSession([FakeResult(value=encrypt_secret("stored-mai-key"))])
 
-    assert await platform_runtime_values.get_image_provider_api_key(
-        session,
-        "mai-image-2-5-flash",
-    ) == "stored-mai-key"
+    assert (
+        await platform_runtime_values.get_image_provider_api_key(
+            session,
+            "mai-image-2-5-flash",
+        )
+        == "stored-mai-key"
+    )
 
 
 @pytest.mark.asyncio
@@ -187,10 +208,13 @@ async def test_active_mai_provider_falls_back_to_environment_secret(monkeypatch)
     monkeypatch.setattr(settings, "azure_mai_api_key", "environment-mai-key")
     session = RuntimeSession([FakeResult(value=None)])
 
-    assert await platform_runtime_values.get_image_provider_api_key(
-        session,
-        "mai-image-2-5-flash",
-    ) == "environment-mai-key"
+    assert (
+        await platform_runtime_values.get_image_provider_api_key(
+            session,
+            "mai-image-2-5-flash",
+        )
+        == "environment-mai-key"
+    )
 
 
 @pytest.mark.asyncio
@@ -222,7 +246,10 @@ async def test_platform_runtime_values_report_encrypted_gemini_secret_as_configu
         [
             MappingResult(
                 rows=[
-                    {"key": "image_enhancement_api_key", "value": encrypt_secret("stored-gemini-key")},
+                    {
+                        "key": "image_enhancement_api_key",
+                        "value": encrypt_secret("stored-gemini-key"),
+                    },
                 ]
             )
         ]
@@ -238,10 +265,13 @@ async def test_active_gemini_provider_uses_the_shared_runtime_secret(monkeypatch
     monkeypatch.setattr(settings, "gemini_api_key", "environment-gemini-key")
     session = RuntimeSession([FakeResult(value=None)])
 
-    assert await platform_runtime_values.get_image_provider_api_key(
-        session,
-        settings.gemini_allowed_model_list[0],
-    ) == "environment-gemini-key"
+    assert (
+        await platform_runtime_values.get_image_provider_api_key(
+            session,
+            settings.gemini_allowed_model_list[0],
+        )
+        == "environment-gemini-key"
+    )
 
 
 @pytest.mark.asyncio
@@ -309,15 +339,18 @@ async def test_active_user_and_role_gates_cover_admin_and_super_admin_paths():
         await require_role("admin")(admin, {"mfa": False})
     assert await require_role("admin")(admin, {"mfa": True}) is admin
     now = int(datetime.now(timezone.utc).timestamp())
-    assert await require_role("admin")(
-        super_admin,
-        {
-            "mfa": False,
-            "super_admin_elevated": True,
-            "super_admin_elevated_at": now,
-            "super_admin_elevated_until": now + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
-        },
-    ) is super_admin
+    assert (
+        await require_role("admin")(
+            super_admin,
+            {
+                "mfa": False,
+                "super_admin_elevated": True,
+                "super_admin_elevated_at": now,
+                "super_admin_elevated_until": now + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
+            },
+        )
+        is super_admin
+    )
     assert await require_role("buyer")(buyer, {}) is buyer
 
 
@@ -356,7 +389,9 @@ async def test_super_admin_gate_requires_role_flag_integer_expiry_and_freshness(
             super_admin,
             {
                 **valid,
-                "super_admin_elevated_until": valid["super_admin_elevated_at"] + SUPER_ADMIN_ELEVATION_TTL_SECONDS + 31,
+                "super_admin_elevated_until": valid["super_admin_elevated_at"]
+                + SUPER_ADMIN_ELEVATION_TTL_SECONDS
+                + 31,
             },
         )
 
@@ -371,18 +406,37 @@ async def test_super_admin_mutation_gate_requires_fresh_step_up_inside_seven_day
         "super_admin_elevated_until": now + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
     }
     with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
-        await require_recent_super_admin(super_admin, {**valid_identity, "super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS - 1})
-    assert await require_recent_super_admin(
-        super_admin, {**valid_identity, "super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS + 1}
-    ) is super_admin
+        await require_recent_super_admin(
+            super_admin,
+            {
+                **valid_identity,
+                "super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS - 1,
+            },
+        )
+    assert (
+        await require_recent_super_admin(
+            super_admin,
+            {
+                **valid_identity,
+                "super_admin_elevated_at": now - SUPER_ADMIN_STEP_UP_TTL_SECONDS + 1,
+            },
+        )
+        is super_admin
+    )
     with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
-        await require_recent_super_admin(super_admin, {**valid_identity, "super_admin_elevated_at": "not-a-timestamp"})
+        await require_recent_super_admin(
+            super_admin, {**valid_identity, "super_admin_elevated_at": "not-a-timestamp"}
+        )
     with pytest.raises(HTTPException, match="SUPER_ADMIN_STEP_UP_REQUIRED"):
-        await require_recent_super_admin(super_admin, {**valid_identity, "super_admin_elevated_at": now + 31})
+        await require_recent_super_admin(
+            super_admin, {**valid_identity, "super_admin_elevated_at": now + 31}
+        )
 
 
 def test_product_image_properties_cover_legacy_original_and_approved_urls():
-    product = Product(id=1, sku="SKU", name="Tea", category="Drinks", pack="", price=1, stock=7, reserved_stock=2)
+    product = Product(
+        id=1, sku="SKU", name="Tea", category="Drinks", pack="", price=1, stock=7, reserved_stock=2
+    )
     original = ProductImage(id=1, product_id=1, url="https://cdn.test/original.jpg", position=0)
     approved = ProductImage(id=2, product_id=1, url="https://cdn.test/second.jpg", position=1)
     approved.enhancement = ProductImageEnhancement(
@@ -412,7 +466,16 @@ def test_product_image_properties_cover_legacy_original_and_approved_urls():
 
 
 def test_catalog_v2_row_includes_sku_and_all_preferred_images():
-    product = Product(id=1, sku="SKU-1", name="Tea", category="Drinks", pack="case", price=1, stock=7, reserved_stock=2)
+    product = Product(
+        id=1,
+        sku="SKU-1",
+        name="Tea",
+        category="Drinks",
+        pack="case",
+        price=1,
+        stock=7,
+        reserved_stock=2,
+    )
     original = ProductImage(id=1, product_id=1, url="https://cdn.test/original.jpg", position=0)
     enhanced = ProductImage(id=2, product_id=1, url="https://cdn.test/second.jpg", position=1)
     enhanced.enhancement = ProductImageEnhancement(
@@ -440,7 +503,9 @@ def test_catalog_v2_row_includes_sku_and_all_preferred_images():
 
 def test_catalog_search_expression_matches_the_gin_index_definition():
     condition = _build_search_condition("tea")
-    sql = str(condition.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True}))
+    sql = str(
+        condition.compile(dialect=postgresql.dialect(), compile_kwargs={"literal_binds": True})
+    )
 
     # Raw SQL must match the GIN index expression exactly (migration 011)
     assert "to_tsvector('simple'" in sql
@@ -458,8 +523,12 @@ def test_operational_probes_use_readiness_and_observability_is_loopback_only():
     package = (REPOSITORY_ROOT / "package.json").read_text(encoding="utf-8")
     vector = (REPOSITORY_ROOT / "observability/vector/vector.toml").read_text(encoding="utf-8")
     loki = (REPOSITORY_ROOT / "observability/loki/loki-config.yaml").read_text(encoding="utf-8")
-    dashboard = (REPOSITORY_ROOT / "observability/grafana/dashboards/system-overview.json").read_text(encoding="utf-8")
-    postgres_datasource = (REPOSITORY_ROOT / "observability/grafana/provisioning/datasources/postgres.yml").read_text(encoding="utf-8")
+    dashboard = (
+        REPOSITORY_ROOT / "observability/grafana/dashboards/system-overview.json"
+    ).read_text(encoding="utf-8")
+    postgres_datasource = (
+        REPOSITORY_ROOT / "observability/grafana/provisioning/datasources/postgres.yml"
+    ).read_text(encoding="utf-8")
 
     assert "http://localhost:8000/api/health/ready" in compose
     assert '"127.0.0.1:3100:3100"' in compose
@@ -474,7 +543,14 @@ def test_operational_probes_use_readiness_and_observability_is_loopback_only():
     assert 'level = "{{ level }}"' in vector
     assert '"alphatrade-loki", "alphatrade-vector"' in vector
     assert "retention_period: ${LOKI_RETENTION_PERIOD}" in loki
-    for panel_title in ("Order Submission Rate", "Authentication Failures", "Loki and Vector Ingestion Errors", "PostgreSQL Top Queries", "Worker Supervision Failures", "Health Monitor Failures"):
+    for panel_title in (
+        "Order Submission Rate",
+        "Authentication Failures",
+        "Loki and Vector Ingestion Errors",
+        "PostgreSQL Top Queries",
+        "Worker Supervision Failures",
+        "Health Monitor Failures",
+    ):
         assert panel_title in dashboard
     assert "pg_stat_statements" in dashboard
     assert "$__env{GF_DATASOURCE_POSTGRES_PASSWORD}" in postgres_datasource
@@ -506,7 +582,9 @@ def test_isolated_e2e_stack_uses_disposable_providers_and_no_production_secrets(
 def test_nginx_applies_separate_auth_order_and_privileged_mutation_limits():
     nginx = (REPOSITORY_ROOT / "nginx" / "nginx.conf").read_text(encoding="utf-8")
     development_nginx = (REPOSITORY_ROOT / "nginx" / "nginx.dev.conf").read_text(encoding="utf-8")
-    api_locations = (REPOSITORY_ROOT / "nginx" / "snippets" / "api.conf").read_text(encoding="utf-8")
+    api_locations = (REPOSITORY_ROOT / "nginx" / "snippets" / "api.conf").read_text(
+        encoding="utf-8"
+    )
 
     for configuration in (nginx, development_nginx):
         assert "zone=auth_limit" in configuration
@@ -565,11 +643,15 @@ def test_production_postgres_18_profile_enables_safe_vps_optimizations():
 
 
 def test_production_release_is_staged_health_gated_and_rollback_capable():
-    deployment = (REPOSITORY_ROOT / "infra" / "github-runners" / "deploy-commit").read_text(encoding="utf-8")
+    deployment = (REPOSITORY_ROOT / "infra" / "github-runners" / "deploy-commit").read_text(
+        encoding="utf-8"
+    )
     production = (REPOSITORY_ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
 
     staging_position = deployment.index("stage_dir=")
-    build_position = deployment.index("# Build the exact release before mutating the live source tree.")
+    build_position = deployment.index(
+        "# Build the exact release before mutating the live source tree."
+    )
     activation_position = deployment.rindex("rsync -a --delete")
     assert staging_position < build_position < activation_position
     assert "restore_previous_release" in deployment
@@ -608,16 +690,14 @@ def test_release_runs_scoped_storage_cleanup_only_after_health_gates():
     assert 'app_dir" != "/opt/ckc"' in cleanup
     assert 'compose_project" != "ckc"' in cleanup
     assert "migrate|auth-migrate|rustfs-init|seed|seed-auth|loki-init" in cleanup
-    assert 'label=com.docker.compose.project=$compose_project' in cleanup
+    assert "label=com.docker.compose.project=$compose_project" in cleanup
     assert "docker system prune" not in cleanup
     assert "l4l" not in cleanup
 
 
 def test_ci_cleanup_preserves_reusable_cache_and_scopes_maintenance():
     per_job = (REPOSITORY_ROOT / "scripts" / "cleanup-ci-run.sh").read_text(encoding="utf-8")
-    scheduled = (REPOSITORY_ROOT / "scripts" / "cleanup-ci-storage.sh").read_text(
-        encoding="utf-8"
-    )
+    scheduled = (REPOSITORY_ROOT / "scripts" / "cleanup-ci-storage.sh").read_text(encoding="utf-8")
 
     assert 'elif [[ -n "$active_ids" ]]' in per_job
     assert 'skip_reason="active CI workload; scheduled cleanup deferred"' in per_job
@@ -632,8 +712,12 @@ def test_ci_cleanup_preserves_reusable_cache_and_scopes_maintenance():
 
 def test_release_workflows_keep_blocking_gates_parallel_and_quarantine_separate():
     fast_ci = (REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    release_gate = (REPOSITORY_ROOT / ".github" / "workflows" / "release-gate.yml").read_text(encoding="utf-8")
-    quarantine = (REPOSITORY_ROOT / ".github" / "workflows" / "quarantine.yml").read_text(encoding="utf-8")
+    release_gate = (REPOSITORY_ROOT / ".github" / "workflows" / "release-gate.yml").read_text(
+        encoding="utf-8"
+    )
+    quarantine = (REPOSITORY_ROOT / ".github" / "workflows" / "quarantine.yml").read_text(
+        encoding="utf-8"
+    )
 
     assert "pull_request:" in fast_ci
     assert "  push:" not in fast_ci.split("jobs:", 1)[0]
@@ -651,11 +735,13 @@ def test_release_workflows_keep_blocking_gates_parallel_and_quarantine_separate(
 
 
 def test_ci_runner_persists_only_dedicated_dependency_download_caches():
-    runner_compose = (REPOSITORY_ROOT / "infra" / "github-runners" / "docker-compose.runners.yml").read_text(
+    runner_compose = (
+        REPOSITORY_ROOT / "infra" / "github-runners" / "docker-compose.runners.yml"
+    ).read_text(encoding="utf-8")
+    fast_ci = (REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    release_gate = (REPOSITORY_ROOT / ".github" / "workflows" / "release-gate.yml").read_text(
         encoding="utf-8"
     )
-    fast_ci = (REPOSITORY_ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    release_gate = (REPOSITORY_ROOT / ".github" / "workflows" / "release-gate.yml").read_text(encoding="utf-8")
 
     assert "ci-runner-pnpm-store:/home/runner/.local/share/pnpm" in runner_compose
     assert "ci-runner-pip-cache:/home/runner/.cache/pip" in runner_compose
@@ -752,10 +838,16 @@ def test_alembic_revision_ids_fit_the_version_table():
                 and isinstance(node.target, ast.Name)
                 and node.target.id == "revision"
             )
-            if (is_revision_assignment or is_annotated_revision) and isinstance(node.value, ast.Constant) and isinstance(node.value.value, str):
+            if (
+                (is_revision_assignment or is_annotated_revision)
+                and isinstance(node.value, ast.Constant)
+                and isinstance(node.value.value, str)
+            ):
                 revision_values.append(node.value.value)
         assert revision_values, f"Missing revision ID in {migration_path.name}"
-        assert len(revision_values[0]) <= 32, f"Alembic revision ID exceeds VARCHAR(32) in {migration_path.name}"
+        assert len(revision_values[0]) <= 32, (
+            f"Alembic revision ID exceeds VARCHAR(32) in {migration_path.name}"
+        )
 
 
 def test_image_url_normalization_removes_empty_duplicates_and_caps_gallery():

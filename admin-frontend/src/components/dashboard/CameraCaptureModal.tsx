@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Dialog, useLanguage } from "@alphatrade/shared";
-import { Camera, CameraOff, Check, RefreshCw, RotateCcw, X } from "lucide-react";
+import { Camera, CameraOff, Check, RefreshCw, RotateCcw } from "lucide-react";
 
 type Props = {
   onCapture: (file: File) => void;
@@ -27,7 +27,7 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
       try {
         if (navigator.mediaDevices?.enumerateDevices) {
           const devices = await navigator.mediaDevices.enumerateDevices();
-          const videoInputs = devices.filter(d => d.kind === "videoinput");
+          const videoInputs = devices.filter((d) => d.kind === "videoinput");
           if (active) setHasMultipleCameras(videoInputs.length > 1);
         }
       } catch {
@@ -41,7 +41,7 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
       setError(null);
 
       if (streamRef.current) {
-        streamRef.current.getTracks().forEach(track => track.stop());
+        streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
       }
 
@@ -59,7 +59,7 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
         });
 
         if (!active) {
-          stream.getTracks().forEach(t => t.stop());
+          stream.getTracks().forEach((t) => t.stop());
           return;
         }
 
@@ -83,7 +83,7 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
     return () => {
       active = false;
       if (streamRef.current) {
-        streamRef.current.getTracks().forEach(track => track.stop());
+        streamRef.current.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
       }
     };
@@ -102,19 +102,23 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
     if (!ctx) return;
 
     ctx.drawImage(video, 0, 0, width, height);
-    canvas.toBlob((blob) => {
-      if (!blob) return;
-      const filename = `camera-${Date.now()}.jpg`;
-      const file = new File([blob], filename, { type: "image/jpeg" });
-      const url = URL.createObjectURL(blob);
-      setCapturedFile(file);
-      setCapturedBlobUrl(url);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const filename = `camera-${Date.now()}.jpg`;
+        const file = new File([blob], filename, { type: "image/jpeg" });
+        const url = URL.createObjectURL(blob);
+        setCapturedFile(file);
+        setCapturedBlobUrl(url);
 
-      if (streamRef.current) {
-        streamRef.current.getTracks().forEach(track => track.stop());
-        streamRef.current = null;
-      }
-    }, "image/jpeg", 0.92);
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((track) => track.stop());
+          streamRef.current = null;
+        }
+      },
+      "image/jpeg",
+      0.92,
+    );
   }
 
   function handleRetake() {
@@ -144,7 +148,7 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
   }
 
   function toggleCamera() {
-    setFacingMode(current => current === "environment" ? "user" : "environment");
+    setFacingMode((current) => (current === "environment" ? "user" : "environment"));
   }
 
   return (
@@ -178,13 +182,27 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
         ) : capturedBlobUrl ? (
           <div className="space-y-4">
             <div className="relative aspect-4/3 rounded-2xl overflow-hidden bg-black border border-slate-200 shadow-inner flex items-center justify-center">
-              <img src={capturedBlobUrl} alt={t("takePhoto")} className="size-full object-contain" width={720} height={540} />
+              <img
+                src={capturedBlobUrl}
+                alt={t("takePhoto")}
+                className="size-full object-contain"
+                width={720}
+                height={540}
+              />
             </div>
             <div className="flex items-center justify-end gap-2.5">
-              <button type="button" className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={handleRetake}>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                onClick={handleRetake}
+              >
                 <RotateCcw size={15} aria-hidden="true" /> {t("retakePhoto")}
               </button>
-              <button type="button" className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2" onClick={handleAccept}>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                onClick={handleAccept}
+              >
                 <Check size={15} aria-hidden="true" /> {t("usePhoto")}
               </button>
             </div>
@@ -192,9 +210,23 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
         ) : (
           <div className="space-y-4">
             <div className="relative aspect-4/3 rounded-2xl overflow-hidden bg-black border border-slate-200 shadow-inner flex items-center justify-center">
-              <video ref={videoRef} playsInline autoPlay muted aria-label={t("camera")} className="size-full object-cover" />
-              {loading && <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-xs font-semibold">{t("loading")}…</div>}
-              <div className="absolute inset-6 border-2 border-white/40 border-dashed rounded-xl pointer-events-none" aria-hidden="true" />
+              <video
+                ref={videoRef}
+                playsInline
+                autoPlay
+                muted
+                aria-label={t("camera")}
+                className="size-full object-cover"
+              />
+              {loading && (
+                <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-xs font-semibold">
+                  {t("loading")}…
+                </div>
+              )}
+              <div
+                className="absolute inset-6 border-2 border-white/40 border-dashed rounded-xl pointer-events-none"
+                aria-hidden="true"
+              />
             </div>
 
             <p className="text-center text-[11px] text-slate-500">{t("cameraCaptureNotice")}</p>
@@ -222,7 +254,10 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
                 <span className="size-full rounded-full bg-brand block" />
               </button>
 
-              <label className="size-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-brand" title={t("uploadFiles")}>
+              <label
+                className="size-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-brand"
+                title={t("uploadFiles")}
+              >
                 <Camera size={18} aria-hidden="true" />
                 <input
                   type="file"

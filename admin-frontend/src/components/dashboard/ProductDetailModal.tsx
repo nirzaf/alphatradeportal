@@ -1,16 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Dialog, IconButton, isAbortError, localizeCategory, useLanguage } from "@alphatrade/shared";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Dialog, IconButton, localizeCategory, useLanguage } from "@alphatrade/shared";
 import type { ProductImageAsset } from "@alphatrade/shared";
-import { getProductDetail } from "@/api/catalog";
 import type { AdminProductDetail } from "@/api/catalog";
+import { useAdminProduct } from "@/hooks/useAdminData";
 import {
   ArrowLeft,
-  Calendar,
   Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Copy,
   Edit3,
   FileText,
@@ -34,14 +32,20 @@ function imageUrlForAsset(asset: ProductImageAsset) {
   return asset.status === "approved" && asset.optimizedUrl ? asset.optimizedUrl : asset.originalUrl;
 }
 
-export default function ProductDetailModal({ productId, onClose, onEdit, openForReview = false }: Props) {
+export default function ProductDetailModal({
+  productId,
+  onClose,
+  onEdit,
+  openForReview = false,
+}: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
-  const [product, setProduct] = useState<AdminProductDetail | null>(null);
+  const productQuery = useAdminProduct(productId);
+  const product = productQuery.data ?? null;
   const [selectedImage, setSelectedImage] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [copiedSku, setCopiedSku] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const loading = productQuery.isPending;
+  const error = productQuery.error instanceof Error ? productQuery.error.message : "";
   const reviewOpened = useRef(false);
 
   useEffect(() => {
@@ -50,40 +54,21 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
     onEdit(product);
   }, [onEdit, openForReview, product]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    let current = true;
-    setLoading(true);
-    setError("");
-    setProduct(null);
-    setSelectedImage(0);
-    void getProductDetail(productId, controller.signal)
-      .then(response => {
-        if (!current) return;
-        setProduct(response);
-      })
-      .catch(reason => {
-        if (!current || isAbortError(reason, controller.signal)) return;
-        setError(reason instanceof Error ? reason.message : t("productDetailLoadFailed"));
-      })
-      .finally(() => {
-        if (current) setLoading(false);
-      });
-    return () => {
-      current = false;
-      controller.abort();
-    };
-  }, [productId, t]);
+  useEffect(() => setSelectedImage(0), [productId]);
 
   const images = useMemo(() => {
     if (!product) return [];
-    const assets = [...(product.imageAssets ?? [])].sort((left, right) => left.position - right.position);
+    const assets = [...(product.imageAssets ?? [])].sort(
+      (left, right) => left.position - right.position,
+    );
     const preferred = assets.map(imageUrlForAsset);
-    return Array.from(new Set([
-      ...preferred,
-      ...(product.images ?? []),
-      product.image,
-    ].filter((url): url is string => Boolean(url))));
+    return Array.from(
+      new Set(
+        [...preferred, ...(product.images ?? []), product.image].filter((url): url is string =>
+          Boolean(url),
+        ),
+      ),
+    );
   }, [product]);
 
   const safeImageIndex = images.length ? Math.min(selectedImage, images.length - 1) : 0;
@@ -91,10 +76,13 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
   const reservedStock = product?.reservedStock ?? 0;
   const availableStock = product ? Math.max(0, product.stock - reservedStock) : 0;
 
-  function showImage(offset: number) {
-    if (!images.length) return;
-    setSelectedImage(index => (index + offset + images.length) % images.length);
-  }
+  const showImage = useCallback(
+    (offset: number) => {
+      if (!images.length) return;
+      setSelectedImage((index) => (index + offset + images.length) % images.length);
+    },
+    [images.length],
+  );
 
   // Keyboard navigation for image lightbox
   useEffect(() => {
@@ -113,7 +101,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [lightboxOpen, images.length]);
+  }, [lightboxOpen, showImage]);
 
   function handleCopySku() {
     if (!product?.sku) return;
@@ -170,7 +158,9 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
             <div className="size-12 rounded-2xl bg-brand-soft text-brand grid place-items-center mx-auto animate-pulse">
               <Package size={24} />
             </div>
-            <strong className="block text-sm font-bold text-slate-700">{t("loadingProductDetail")}</strong>
+            <strong className="block text-sm font-bold text-slate-700">
+              {t("loadingProductDetail")}
+            </strong>
             <p className="text-xs text-slate-400">{t("loading")}</p>
           </div>
         )}
@@ -220,12 +210,20 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
                   aria-label={`${t("copySku")}: ${product.sku}`}
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200/80 text-slate-800 text-xs font-mono font-bold cursor-pointer transition-colors group"
                 >
-                  <Hash size={12} className="text-slate-400 group-hover:text-slate-600" aria-hidden="true" />
+                  <Hash
+                    size={12}
+                    className="text-slate-400 group-hover:text-slate-600"
+                    aria-hidden="true"
+                  />
                   <span>{product.sku}</span>
                   {copiedSku ? (
                     <Check size={12} className="text-emerald-600" aria-hidden="true" />
                   ) : (
-                    <Copy size={11} className="text-slate-400 group-hover:text-slate-600" aria-hidden="true" />
+                    <Copy
+                      size={11}
+                      className="text-slate-400 group-hover:text-slate-600"
+                      aria-hidden="true"
+                    />
                   )}
                 </button>
 
@@ -253,12 +251,16 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
                   </span>
                 )}
 
-                <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
-                  product.active
-                    ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                    : "bg-slate-100 text-slate-600 border-slate-200"
-                }`}>
-                  <span className={`size-1.5 rounded-full ${product.active ? "bg-emerald-500" : "bg-slate-400"}`} />
+                <span
+                  className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border ${
+                    product.active
+                      ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                      : "bg-slate-100 text-slate-600 border-slate-200"
+                  }`}
+                >
+                  <span
+                    className={`size-1.5 rounded-full ${product.active ? "bg-emerald-500" : "bg-slate-400"}`}
+                  />
                   {product.active ? t("active") : t("archived")}
                 </span>
               </div>
@@ -315,7 +317,10 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
 
                 {/* Thumbnails */}
                 {images.length > 1 && (
-                  <div className="flex items-center gap-2 overflow-x-auto pb-1" aria-label={t("imageGallery")}>
+                  <div
+                    className="flex items-center gap-2 overflow-x-auto pb-1"
+                    aria-label={t("imageGallery")}
+                  >
                     {images.map((url, index) => (
                       <button
                         type="button"
@@ -328,7 +333,13 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
                         onClick={() => setSelectedImage(index)}
                         aria-label={t("productImageNumber", { number: index + 1 })}
                       >
-                        <img src={url} alt="" className="size-full object-contain" width={56} height={56} />
+                        <img
+                          src={url}
+                          alt=""
+                          className="size-full object-contain"
+                          width={56}
+                          height={56}
+                        />
                       </button>
                     ))}
                   </div>
@@ -363,9 +374,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
                             {formatCurrency(product.oldPrice)}
                           </span>
                         )}
-                        <span className="text-xs font-semibold text-slate-500">
-                          {t("perCase")}
-                        </span>
+                        <span className="text-xs font-semibold text-slate-500">{t("perCase")}</span>
                       </div>
                     </div>
 
@@ -385,7 +394,9 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
                       {t("inventoryStatus")}
                     </span>
                     {stockStatus && (
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${stockStatus.color}`}>
+                      <span
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${stockStatus.color}`}
+                      >
                         <CheckCircle2 size={11} />
                         {stockStatus.label}
                       </span>
@@ -394,19 +405,25 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
 
                   <div className="grid grid-cols-3 gap-3">
                     <div className="p-2.5 rounded-xl bg-white border border-slate-200/80">
-                      <span className="block text-[10px] font-bold uppercase text-slate-400">{t("availableStock")}</span>
+                      <span className="block text-[10px] font-bold uppercase text-slate-400">
+                        {t("availableStock")}
+                      </span>
                       <strong className="block font-display font-extrabold text-lg text-emerald-600 mt-0.5 tabular-nums">
                         {formatNumber(availableStock)}
                       </strong>
                     </div>
                     <div className="p-2.5 rounded-xl bg-white border border-slate-200/80">
-                      <span className="block text-[10px] font-bold uppercase text-slate-400">{t("reservedStock")}</span>
+                      <span className="block text-[10px] font-bold uppercase text-slate-400">
+                        {t("reservedStock")}
+                      </span>
                       <strong className="block font-display font-extrabold text-lg text-slate-700 mt-0.5 tabular-nums">
                         {formatNumber(reservedStock)}
                       </strong>
                     </div>
                     <div className="p-2.5 rounded-xl bg-white border border-slate-200/80">
-                      <span className="block text-[10px] font-bold uppercase text-slate-400">{t("total")}</span>
+                      <span className="block text-[10px] font-bold uppercase text-slate-400">
+                        {t("total")}
+                      </span>
                       <strong className="block font-display font-extrabold text-lg text-slate-900 mt-0.5 tabular-nums">
                         {formatNumber(product.stock)}
                       </strong>
@@ -421,21 +438,29 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
                   </span>
                   <div className="grid grid-cols-3 gap-3 text-xs">
                     <div>
-                      <span className="block text-[10px] font-bold text-slate-500">{t("minimumOrder")}</span>
+                      <span className="block text-[10px] font-bold text-slate-500">
+                        {t("minimumOrder")}
+                      </span>
                       <span className="block font-bold text-slate-800 tabular-nums mt-0.5">
                         {formatNumber(product.min ?? 1)}
                       </span>
                     </div>
                     <div>
-                      <span className="block text-[10px] font-bold text-slate-500">{t("orderIncrement")}</span>
+                      <span className="block text-[10px] font-bold text-slate-500">
+                        {t("orderIncrement")}
+                      </span>
                       <span className="block font-bold text-slate-800 tabular-nums mt-0.5">
                         {formatNumber(product.increment ?? 1)}
                       </span>
                     </div>
                     <div>
-                      <span className="block text-[10px] font-bold text-slate-500">{t("maxQuantity")}</span>
+                      <span className="block text-[10px] font-bold text-slate-500">
+                        {t("maxQuantity")}
+                      </span>
                       <span className="block font-bold text-slate-800 tabular-nums mt-0.5">
-                        {product.maxQuantity != null ? formatNumber(product.maxQuantity) : t("noLimit")}
+                        {product.maxQuantity != null
+                          ? formatNumber(product.maxQuantity)
+                          : t("noLimit")}
                       </span>
                     </div>
                   </div>
@@ -465,75 +490,129 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
               </h4>
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 p-4 rounded-2xl border border-slate-200/90 bg-slate-50/40 text-xs">
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("sku")}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("sku")}
+                  </span>
                   <span className="block font-mono font-bold text-slate-800">{product.sku}</span>
                 </div>
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("category")}</span>
-                  <span className="block font-bold text-slate-800">{localizeCategory(product.category, language)}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("category")}
+                  </span>
+                  <span className="block font-bold text-slate-800">
+                    {localizeCategory(product.category, language)}
+                  </span>
                 </div>
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("packSize")}</span>
-                  <span className="block font-bold text-slate-800">{detailValue(product.pack)}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("packSize")}
+                  </span>
+                  <span className="block font-bold text-slate-800">
+                    {detailValue(product.pack)}
+                  </span>
                 </div>
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("offerPrice")}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("offerPrice")}
+                  </span>
                   <span className="block font-bold text-slate-800 tabular-nums">
                     {product.oldPrice == null ? t("notProvided") : formatCurrency(product.oldPrice)}
                   </span>
                 </div>
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("stock")}</span>
-                  <span className="block font-bold text-slate-800 tabular-nums">{formatNumber(product.stock)}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("stock")}
+                  </span>
+                  <span className="block font-bold text-slate-800 tabular-nums">
+                    {formatNumber(product.stock)}
+                  </span>
                 </div>
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("availableStock")}</span>
-                  <span className="block font-bold text-emerald-700 tabular-nums">{formatNumber(availableStock)}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("availableStock")}
+                  </span>
+                  <span className="block font-bold text-emerald-700 tabular-nums">
+                    {formatNumber(availableStock)}
+                  </span>
                 </div>
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("reservedStock")}</span>
-                  <span className="block font-bold text-slate-800 tabular-nums">{formatNumber(reservedStock)}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("reservedStock")}
+                  </span>
+                  <span className="block font-bold text-slate-800 tabular-nums">
+                    {formatNumber(reservedStock)}
+                  </span>
                 </div>
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("minimumOrder")}</span>
-                  <span className="block font-bold text-slate-800 tabular-nums">{formatNumber(product.min ?? 1)}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("minimumOrder")}
+                  </span>
+                  <span className="block font-bold text-slate-800 tabular-nums">
+                    {formatNumber(product.min ?? 1)}
+                  </span>
                 </div>
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("orderIncrement")}</span>
-                  <span className="block font-bold text-slate-800 tabular-nums">{formatNumber(product.increment ?? 1)}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("orderIncrement")}
+                  </span>
+                  <span className="block font-bold text-slate-800 tabular-nums">
+                    {formatNumber(product.increment ?? 1)}
+                  </span>
                 </div>
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("maxQuantity")}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("maxQuantity")}
+                  </span>
                   <span className="block font-bold text-slate-800 tabular-nums">
                     {product.maxQuantity == null ? t("noLimit") : formatNumber(product.maxQuantity)}
                   </span>
                 </div>
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("badge")}</span>
-                  <span className="block font-bold text-slate-800">{detailValue(product.badge)}</span>
-                </div>
-                <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("featuredRank")}</span>
-                  <span className="block font-bold text-slate-800 tabular-nums">{formatNumber(product.featuredRank ?? 100)}</span>
-                </div>
-                <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("productId")}</span>
-                  <span className="block font-mono font-semibold text-slate-700">#{product.id}</span>
-                </div>
-                <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("lowStockThreshold")}</span>
-                  <span className="block font-semibold text-slate-700 tabular-nums">
-                    {product.lowStockThreshold != null ? formatNumber(product.lowStockThreshold) : t("notProvided")}
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("badge")}
+                  </span>
+                  <span className="block font-bold text-slate-800">
+                    {detailValue(product.badge)}
                   </span>
                 </div>
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("createdAt")}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("featuredRank")}
+                  </span>
+                  <span className="block font-bold text-slate-800 tabular-nums">
+                    {formatNumber(product.featuredRank ?? 100)}
+                  </span>
+                </div>
+                <div className="space-y-0.5">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("productId")}
+                  </span>
+                  <span className="block font-mono font-semibold text-slate-700">
+                    #{product.id}
+                  </span>
+                </div>
+                <div className="space-y-0.5">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("lowStockThreshold")}
+                  </span>
+                  <span className="block font-semibold text-slate-700 tabular-nums">
+                    {product.lowStockThreshold != null
+                      ? formatNumber(product.lowStockThreshold)
+                      : t("notProvided")}
+                  </span>
+                </div>
+                <div className="space-y-0.5">
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("createdAt")}
+                  </span>
                   <span className="block font-medium text-slate-600">
                     {product.createdAt ? formatDate(product.createdAt) : t("notProvided")}
                   </span>
                 </div>
                 <div className="space-y-0.5">
-                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">{t("updatedAt")}</span>
+                  <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    {t("updatedAt")}
+                  </span>
                   <span className="block font-medium text-slate-600">
                     {product.updatedAt ? formatDate(product.updatedAt) : t("notProvided")}
                   </span>
@@ -572,7 +651,6 @@ export default function ProductDetailModal({ productId, onClose, onEdit, openFor
           contentClassName="flex items-center justify-center p-4"
         >
           <div className="relative max-w-4xl max-h-[82dvh] flex flex-col items-center justify-center">
-
             <img
               src={currentImage}
               alt={`${product?.name ?? ""} ${safeImageIndex + 1}`}

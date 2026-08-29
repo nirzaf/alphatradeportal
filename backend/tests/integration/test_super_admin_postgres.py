@@ -2,17 +2,14 @@ import asyncio
 from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
-import pytest
-from sqlalchemy import text
-
 import httpx
-
+import pytest
 from app.database import async_session, engine
 from app.modules.administration.schemas import LogEntryOut
 from app.modules.notifications import outbox as outbox_service
 from app.modules.notifications import worker as notifications_worker
 from app.modules.orders.invoice_tokens import generate_invoice_token
-
+from sqlalchemy import text
 
 pytestmark = pytest.mark.integration
 AUTH = {"Authorization": "Bearer super-token"}
@@ -27,7 +24,9 @@ async def test_database_inspector_lists_allowlisted_records_and_audits_access(ap
     assert entities.status_code == 200
     keys = {entity["key"] for entity in entities.json()["entities"]}
     assert {"users", "products", "orders", "audit_events", "auth_audit_logs"} <= keys
-    assert {"auth_accounts", "auth_sessions", "auth_verifications", "idempotency_keys"}.isdisjoint(keys)
+    assert {"auth_accounts", "auth_sessions", "auth_verifications", "idempotency_keys"}.isdisjoint(
+        keys
+    )
 
     records = await api_client.get(
         "/api/super-admin/database/entities/products/records?search=Integration&filter_field=active&filter_value=true&sort=sku&direction=asc",
@@ -38,27 +37,44 @@ async def test_database_inspector_lists_allowlisted_records_and_audits_access(ap
     assert payload["totalCount"] == 1
     assert payload["items"][0]["values"]["sku"] == "INT-TEA"
     async with engine.connect() as connection:
-        assert await connection.scalar(text("SELECT count(*) FROM audit_events WHERE event_type='super_admin_database_records_viewed'")) == 1
+        assert (
+            await connection.scalar(
+                text(
+                    "SELECT count(*) FROM audit_events WHERE event_type='super_admin_database_records_viewed'"
+                )
+            )
+            == 1
+        )
 
 
 @pytest.mark.asyncio
 async def test_image_enhancement_usage_reports_both_queues_for_an_inclusive_date_range(api_client):
     async with engine.begin() as connection:
-        enhancement_id = await connection.scalar(text("SELECT id FROM product_image_enhancements LIMIT 1"))
-        await connection.execute(text("""
+        enhancement_id = await connection.scalar(
+            text("SELECT id FROM product_image_enhancements LIMIT 1")
+        )
+        await connection.execute(
+            text("""
             INSERT INTO product_image_jobs (enhancement_id,idempotency_key,status,attempts,created_at)
             VALUES (:enhancement,'usage-product-complete','completed',2,'2026-08-01T10:00:00Z'),
                    (:enhancement,'usage-product-failed','failed',1,'2026-08-17T10:00:00Z')
-        """), {"enhancement": enhancement_id})
-        media_id = await connection.scalar(text("""
+        """),
+            {"enhancement": enhancement_id},
+        )
+        media_id = await connection.scalar(
+            text("""
             INSERT INTO media_assets (filename,object_key,public_url,mime_type,size_bytes,created_at,updated_at)
             VALUES ('usage.png','usage-object.png','https://cdn.example.test/usage.png','image/png',100,'2026-08-10T10:00:00Z','2026-08-10T10:00:00Z')
             RETURNING id
-        """))
-        await connection.execute(text("""
+        """)
+        )
+        await connection.execute(
+            text("""
             INSERT INTO media_asset_jobs (media_asset_id,status,attempts,created_at,updated_at)
             VALUES (:media_id,'completed',3,'2026-08-10T10:00:00Z','2026-08-10T10:00:00Z')
-        """), {"media_id": media_id})
+        """),
+            {"media_id": media_id},
+        )
 
     response = await api_client.get(
         "/api/super-admin/image-enhancements/usage?date_from=2026-08-01&date_to=2026-08-17",
@@ -86,7 +102,8 @@ async def test_image_enhancement_usage_reports_both_queues_for_an_inclusive_date
 @pytest.mark.asyncio
 async def test_communication_usage_reports_successful_email_and_sms_counts(api_client):
     async with engine.begin() as connection:
-        await connection.execute(text("""
+        await connection.execute(
+            text("""
             INSERT INTO auth_audit_logs (event_type, outcome, metadata, created_at)
             VALUES ('communication_email_sent', 'success', '{"template":"order-approved"}'::jsonb, '2026-08-01T10:00:00Z'),
                    ('communication_email_sent', 'success', '{"template":"verify-email"}'::jsonb, '2026-08-15T12:00:00Z'),
@@ -96,7 +113,8 @@ async def test_communication_usage_reports_successful_email_and_sms_counts(api_c
                    ('buyer_email_verification_requested', 'success', '{}'::jsonb, '2026-08-10T10:00:00Z'),
                    ('communication_email_sent', 'success', '{"template":"outside"}'::jsonb, '2026-07-31T23:59:59Z'),
                    ('communication_email_sent', 'success', '{"template":"outside"}'::jsonb, '2026-09-01T00:00:00Z')
-        """))
+        """)
+        )
 
     # Test date range filtering
     response = await api_client.get(
@@ -157,16 +175,19 @@ async def test_communication_usage_reports_successful_email_and_sms_counts(api_c
 
     # Test audit log generation
     async with engine.connect() as connection:
-        audit_count = await connection.scalar(text("""
+        audit_count = await connection.scalar(
+            text("""
             SELECT count(*) FROM auth_audit_logs WHERE event_type='super_admin_communication_usage_viewed'
-        """))
+        """)
+        )
     assert audit_count >= 1
 
 
 @pytest.mark.asyncio
 async def test_mail_transactions_are_filterable_and_super_admin_only(api_client):
     async with engine.begin() as connection:
-        await connection.execute(text("""
+        await connection.execute(
+            text("""
             INSERT INTO mail_transaction_events
                 (provider_call_id,provider_email_id,provider,event_type,status,sender,recipient,
                  recipient_count,subject,template,delivery_key,details_json,provider_created_at,
@@ -181,7 +202,8 @@ async def test_mail_transactions_are_filterable_and_super_admin_only(api_client)
                  'email-outbox:integration-2','{"type":"Permanent","subType":"NoEmail"}'::jsonb,
                  '2026-08-22T09:00:00Z','2026-08-22T09:00:01Z',1,'2026-08-22T09:00:02Z')
             ON CONFLICT (provider_call_id) DO NOTHING
-        """))
+        """)
+        )
 
     response = await api_client.get(
         "/api/super-admin/communications/transactions?search=buyer@example.test",
@@ -214,7 +236,8 @@ async def test_mail_retention_commits_each_batch_before_a_later_batch_failure(mo
     first_call = f"cleanup-{marker}-1"
     second_call = f"cleanup-{marker}-2"
     async with engine.begin() as connection:
-        await connection.execute(text("""
+        await connection.execute(
+            text("""
             INSERT INTO mail_transaction_events
                 (provider_call_id,provider_email_id,provider,event_type,status,recipient,
                  recipient_count,provider_created_at,occurred_at,attempt,received_at)
@@ -224,12 +247,14 @@ async def test_mail_retention_commits_each_batch_before_a_later_batch_failure(mo
                 (:second_call,:second_email,'usesend','email.failed','FAILED',
                  'cleanup@example.test',1,'2025-01-02T00:00:00Z','2025-01-02T00:00:00Z',1,NOW())
             ON CONFLICT (provider_call_id) DO NOTHING
-        """), {
-            "first_call": first_call,
-            "first_email": f"email-{marker}-1",
-            "second_call": second_call,
-            "second_email": f"email-{marker}-2",
-        })
+        """),
+            {
+                "first_call": first_call,
+                "first_email": f"email-{marker}-1",
+                "second_call": second_call,
+                "second_email": f"email-{marker}-2",
+            },
+        )
 
     original_cleanup = notifications_worker.delete_expired_mail_transaction_batch
     calls = 0
@@ -241,7 +266,9 @@ async def test_mail_retention_commits_each_batch_before_a_later_batch_failure(mo
             raise RuntimeError("second batch failed")
         return await original_cleanup(session, **kwargs)
 
-    monkeypatch.setattr(notifications_worker, "delete_expired_mail_transaction_batch", fail_on_second_batch)
+    monkeypatch.setattr(
+        notifications_worker, "delete_expired_mail_transaction_batch", fail_on_second_batch
+    )
     with pytest.raises(RuntimeError, match="second batch failed"):
         await notifications_worker.run_mail_transaction_cleanup_cycle(
             retention_days=30,
@@ -251,10 +278,13 @@ async def test_mail_retention_commits_each_batch_before_a_later_batch_failure(mo
         )
 
     async with engine.connect() as connection:
-        remaining = await connection.scalar(text("""
+        remaining = await connection.scalar(
+            text("""
             SELECT count(*) FROM mail_transaction_events
             WHERE provider_call_id IN (:first_call,:second_call)
-        """), {"first_call": first_call, "second_call": second_call})
+        """),
+            {"first_call": first_call, "second_call": second_call},
+        )
     assert remaining == 1
 
 
@@ -295,18 +325,25 @@ async def test_cockpit_aggregates_period_orders_and_provider_accepted_communicat
     )
 
     async with engine.begin() as connection:
-        buyer_id = await connection.scalar(text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'"))
-        await connection.execute(text("""
+        buyer_id = await connection.scalar(
+            text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'")
+        )
+        await connection.execute(
+            text("""
             INSERT INTO orders (order_number,buyer_id,total_amount,status,item_count,business_name,contact_name,currency,created_at)
             VALUES ('AT-COCKPIT-SUBMITTED',:buyer,100,'submitted',1,'Integration Buyer','Buyer','LKR','2026-08-19T10:00:00Z'),
                    ('AT-COCKPIT-REJECTED',:buyer,900,'rejected',1,'Integration Buyer','Buyer','LKR','2026-08-19T11:00:00Z')
-        """), {"buyer": buyer_id})
-        await connection.execute(text("""
+        """),
+            {"buyer": buyer_id},
+        )
+        await connection.execute(
+            text("""
             INSERT INTO communication_delivery_events
                 (delivery_key,channel,provider,source,purpose,accepted_at,created_at)
             VALUES ('cockpit-integration-email','email','test','backend','order','2026-08-19T12:00:00Z','2026-08-19T12:00:00Z')
             ON CONFLICT (delivery_key) DO NOTHING
-        """))
+        """)
+        )
 
     after = await api_client.get(
         "/api/v1/super-admin/cockpit/summary?date_from=2026-08-19&date_to=2026-08-19",
@@ -319,16 +356,26 @@ async def test_cockpit_aggregates_period_orders_and_provider_accepted_communicat
         for status in ("submitted", "approved", "processing", "dispatched", "delivered")
     )
     assert payload["orders"]["duringPeriod"] >= before_payload["orders"]["duringPeriod"] + 2
-    assert float(payload["orders"]["periodGrossOrderValue"]) == pytest.approx(float(before_payload["orders"]["periodGrossOrderValue"]) + 100)
-    expected_average = (float(before_payload["orders"]["averageOrderValue"]) * before_commercial + 100) / (after_commercial or 1)
+    assert float(payload["orders"]["periodGrossOrderValue"]) == pytest.approx(
+        float(before_payload["orders"]["periodGrossOrderValue"]) + 100
+    )
+    expected_average = (
+        float(before_payload["orders"]["averageOrderValue"]) * before_commercial + 100
+    ) / (after_commercial or 1)
     assert float(payload["orders"]["averageOrderValue"]) == pytest.approx(expected_average)
-    assert payload["operations"]["communications"]["emailSent"] >= before_payload["operations"]["communications"]["emailSent"] + 1
+    assert (
+        payload["operations"]["communications"]["emailSent"]
+        >= before_payload["operations"]["communications"]["emailSent"] + 1
+    )
 
     duplicate = await api_client.get(
         "/api/v1/super-admin/cockpit/summary?date_from=2026-08-19&date_to=2026-08-19",
         headers=AUTH,
     )
-    assert duplicate.json()["operations"]["communications"]["emailSent"] == payload["operations"]["communications"]["emailSent"]
+    assert (
+        duplicate.json()["operations"]["communications"]["emailSent"]
+        == payload["operations"]["communications"]["emailSent"]
+    )
 
     admin_denied = await api_client.get(
         "/api/v1/super-admin/cockpit/summary",
@@ -339,41 +386,77 @@ async def test_cockpit_aggregates_period_orders_and_provider_accepted_communicat
 
 @pytest.mark.asyncio
 async def test_database_inspector_rejects_unknown_fields_entities_and_all_mutations(api_client):
-    unknown = await api_client.get("/api/super-admin/database/entities/auth_accounts/records", headers=AUTH)
+    unknown = await api_client.get(
+        "/api/super-admin/database/entities/auth_accounts/records", headers=AUTH
+    )
     assert unknown.status_code == 404
-    bad_filter = await api_client.get("/api/super-admin/database/entities/users/records?filter_field=auth_user_id&filter_value=x", headers=AUTH)
+    bad_filter = await api_client.get(
+        "/api/super-admin/database/entities/users/records?filter_field=auth_user_id&filter_value=x",
+        headers=AUTH,
+    )
     assert bad_filter.status_code == 422
-    bad_sort = await api_client.get("/api/super-admin/database/entities/users/records?sort=password", headers=AUTH)
+    bad_sort = await api_client.get(
+        "/api/super-admin/database/entities/users/records?sort=password", headers=AUTH
+    )
     assert bad_sort.status_code == 422
-    post = await api_client.post("/api/super-admin/database/entities/users/records", headers=AUTH, json={})
-    patch = await api_client.patch("/api/super-admin/database/entities/users/records", headers=AUTH, json={})
-    delete = await api_client.delete("/api/super-admin/database/entities/users/records", headers=AUTH)
+    post = await api_client.post(
+        "/api/super-admin/database/entities/users/records", headers=AUTH, json={}
+    )
+    patch = await api_client.patch(
+        "/api/super-admin/database/entities/users/records", headers=AUTH, json={}
+    )
+    delete = await api_client.delete(
+        "/api/super-admin/database/entities/users/records", headers=AUTH
+    )
     assert {post.status_code, patch.status_code, delete.status_code} == {405}
 
 
 @pytest.mark.asyncio
 async def test_database_inspector_redacts_sensitive_settings_and_requires_super_admin(api_client):
     async with engine.begin() as connection:
-        await connection.execute(text("INSERT INTO system_settings (key,value) VALUES ('image_enhancement_api_key','\"v1:encrypted\"'::jsonb)"))
-    denied = await api_client.get("/api/super-admin/database/entities", headers={"Authorization": "Bearer admin-token"})
+        await connection.execute(
+            text(
+                "INSERT INTO system_settings (key,value) VALUES ('image_enhancement_api_key','\"v1:encrypted\"'::jsonb)"
+            )
+        )
+    denied = await api_client.get(
+        "/api/super-admin/database/entities", headers={"Authorization": "Bearer admin-token"}
+    )
     assert denied.status_code == 403
-    records = await api_client.get("/api/super-admin/database/entities/system_settings/records?filter_field=updated_by&filter_value=1", headers=AUTH)
+    records = await api_client.get(
+        "/api/super-admin/database/entities/system_settings/records?filter_field=updated_by&filter_value=1",
+        headers=AUTH,
+    )
     assert records.status_code == 200
-    unfiltered = await api_client.get("/api/super-admin/database/entities/system_settings/records", headers=AUTH)
-    secret = next(item for item in unfiltered.json()["items"] if item["id"] == "image_enhancement_api_key")
+    unfiltered = await api_client.get(
+        "/api/super-admin/database/entities/system_settings/records", headers=AUTH
+    )
+    secret = next(
+        item for item in unfiltered.json()["items"] if item["id"] == "image_enhancement_api_key"
+    )
     assert secret["values"]["value_json"] == "[redacted]"
     assert secret["redactedFields"] == ["value_json"]
 
 
 @pytest.mark.asyncio
-async def test_live_logs_use_incremental_cursor_deduplicate_window_and_audit(api_client, monkeypatch):
+async def test_live_logs_use_incremental_cursor_deduplicate_window_and_audit(
+    api_client, monkeypatch
+):
     captured = {}
 
     async def fake_query_loki(**kwargs):
         captured.update(kwargs)
         return [
-            LogEntryOut(ts="1710000000000000000", service="app", level="info", message="old", labels={}),
-            LogEntryOut(ts="1710000001000000000", service="app", level="info", message="new", labels={"correlation_id": "trace-1"}),
+            LogEntryOut(
+                ts="1710000000000000000", service="app", level="info", message="old", labels={}
+            ),
+            LogEntryOut(
+                ts="1710000001000000000",
+                service="app",
+                level="info",
+                message="new",
+                labels={"correlation_id": "trace-1"},
+            ),
         ]
 
     monkeypatch.setattr("app.modules.administration.router._query_loki", fake_query_loki)
@@ -390,7 +473,12 @@ async def test_live_logs_use_incremental_cursor_deduplicate_window_and_audit(api
     assert captured["service"] == "app"
     assert captured["date_from"].tzinfo is not None
     async with engine.connect() as connection:
-        assert await connection.scalar(text("SELECT count(*) FROM audit_events WHERE event_type='super_admin_logs_query'")) == 1
+        assert (
+            await connection.scalar(
+                text("SELECT count(*) FROM audit_events WHERE event_type='super_admin_logs_query'")
+            )
+            == 1
+        )
 
     invalid = await api_client.get("/api/super-admin/logs?cursor=not-a-timestamp", headers=AUTH)
     assert invalid.status_code == 422
@@ -404,15 +492,21 @@ async def test_mutations_require_fresh_step_up_confirmation_and_reason(api_clien
 
     monkeypatch.setattr("app.modules.administration.router.auth_invoke", fake_invoke)
     async with engine.begin() as connection:
-        target_id = await connection.scalar(text("""
+        target_id = await connection.scalar(
+            text("""
             INSERT INTO portal_users (business_name,contact_name,email,auth_user_id,role,status,language_preference)
             VALUES ('Target','Target','target@example.test','target-auth','admin','active','en') RETURNING id
-        """))
+        """)
+        )
 
     stale = await api_client.patch(
         f"/api/super-admin/users/{target_id}/status",
         headers=STALE_AUTH,
-        json={"status": "suspended", "reason": "Security review required", "confirmation": "target@example.test"},
+        json={
+            "status": "suspended",
+            "reason": "Security review required",
+            "confirmation": "target@example.test",
+        },
     )
     assert stale.status_code == 403
     assert stale.json()["detail"] == "SUPER_ADMIN_STEP_UP_REQUIRED"
@@ -420,7 +514,11 @@ async def test_mutations_require_fresh_step_up_confirmation_and_reason(api_clien
     mismatch = await api_client.patch(
         f"/api/super-admin/users/{target_id}/status",
         headers=AUTH,
-        json={"status": "suspended", "reason": "Security review required", "confirmation": "wrong@example.test"},
+        json={
+            "status": "suspended",
+            "reason": "Security review required",
+            "confirmation": "wrong@example.test",
+        },
     )
     assert mismatch.status_code == 422
     assert mismatch.json()["detail"] == "CONFIRMATION_MISMATCH"
@@ -435,12 +533,28 @@ async def test_mutations_require_fresh_step_up_confirmation_and_reason(api_clien
     changed = await api_client.patch(
         f"/api/super-admin/users/{target_id}/status",
         headers=AUTH,
-        json={"status": "suspended", "reason": "Security review required", "confirmation": "target@example.test"},
+        json={
+            "status": "suspended",
+            "reason": "Security review required",
+            "confirmation": "target@example.test",
+        },
     )
     assert changed.status_code == 200
     async with engine.connect() as connection:
-        assert await connection.scalar(text("SELECT status FROM portal_users WHERE id=:id"), {"id": target_id}) == "suspended"
-        assert await connection.scalar(text("SELECT count(*) FROM audit_events WHERE event_type='super_admin_user_status_changed'")) == 1
+        assert (
+            await connection.scalar(
+                text("SELECT status FROM portal_users WHERE id=:id"), {"id": target_id}
+            )
+            == "suspended"
+        )
+        assert (
+            await connection.scalar(
+                text(
+                    "SELECT count(*) FROM audit_events WHERE event_type='super_admin_user_status_changed'"
+                )
+            )
+            == 1
+        )
 
 
 @pytest.mark.asyncio
@@ -452,21 +566,38 @@ async def test_bulk_status_is_all_or_nothing_and_uses_one_revocation(api_client,
 
     monkeypatch.setattr("app.modules.administration.router.revoke_sessions_batch", fake_batch)
     async with engine.begin() as connection:
-        ids = (await connection.execute(text("""
+        ids = (
+            (
+                await connection.execute(
+                    text("""
             INSERT INTO portal_users (business_name,contact_name,email,auth_user_id,role,status,language_preference)
             VALUES ('One','One','one@example.test','bulk-one','buyer','active','en'),
                    ('Two','Two','two@example.test','bulk-two','buyer','active','en') RETURNING id
-        """))).scalars().all()
+        """)
+                )
+            )
+            .scalars()
+            .all()
+        )
     response = await api_client.post(
         "/api/super-admin/users/bulk-status",
         headers=AUTH,
-        json={"user_ids": ids, "status": "disabled", "reason": "Confirmed policy enforcement", "confirmation": "UPDATE 2 USERS"},
+        json={
+            "user_ids": ids,
+            "status": "disabled",
+            "reason": "Confirmed policy enforcement",
+            "confirmation": "UPDATE 2 USERS",
+        },
     )
     assert response.status_code == 200
     assert response.json() == {"updated": 2}
     assert calls == [["bulk-one", "bulk-two"]]
     async with engine.connect() as connection:
-        assert (await connection.execute(text("SELECT status FROM portal_users WHERE id=ANY(:ids) ORDER BY id"), {"ids": ids})).scalars().all() == ["disabled", "disabled"]
+        assert (
+            await connection.execute(
+                text("SELECT status FROM portal_users WHERE id=ANY(:ids) ORDER BY id"), {"ids": ids}
+            )
+        ).scalars().all() == ["disabled", "disabled"]
 
 
 @pytest.mark.asyncio
@@ -476,46 +607,87 @@ async def test_concurrent_demotion_preserves_one_active_super_admin(api_client, 
 
     monkeypatch.setattr("app.modules.administration.router.auth_invoke", fake_invoke)
     async with engine.begin() as connection:
-        targets = (await connection.execute(text("""
+        targets = (
+            (
+                await connection.execute(
+                    text("""
             INSERT INTO portal_users (business_name,contact_name,email,auth_user_id,role,status,language_preference)
             VALUES ('Super One','One','super-one@example.test','super-one','super_admin','active','en'),
                    ('Super Two','Two','super-two@example.test','super-two','super_admin','active','en') RETURNING id,email
-        """))).mappings().all()
+        """)
+                )
+            )
+            .mappings()
+            .all()
+        )
 
     async def demote(target):
         return await api_client.patch(
             f"/api/super-admin/users/{target['id']}/role",
             headers=AUTH,
-            json={"role": "admin", "reason": "Operator access consolidation", "confirmation": target["email"]},
+            json={
+                "role": "admin",
+                "reason": "Operator access consolidation",
+                "confirmation": target["email"],
+            },
         )
 
     responses = await asyncio.gather(*(demote(target) for target in targets))
     assert [response.status_code for response in responses] == [200, 200]
     async with engine.connect() as connection:
-        assert await connection.scalar(text("SELECT count(*) FROM portal_users WHERE role='super_admin' AND status='active'")) == 1
+        assert (
+            await connection.scalar(
+                text(
+                    "SELECT count(*) FROM portal_users WHERE role='super_admin' AND status='active'"
+                )
+            )
+            == 1
+        )
 
 
 @pytest.mark.asyncio
-async def test_eligible_order_override_commits_inventory_history_notification_outbox_and_audit(api_client):
+async def test_eligible_order_override_commits_inventory_history_notification_outbox_and_audit(
+    api_client,
+):
     async with engine.begin() as connection:
-        buyer_id = await connection.scalar(text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'"))
+        buyer_id = await connection.scalar(
+            text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'")
+        )
         product_id = await connection.scalar(text("SELECT id FROM products WHERE sku='INT-TEA'"))
-        order_id = await connection.scalar(text("""
+        order_id = await connection.scalar(
+            text("""
             INSERT INTO orders (order_number,buyer_id,total_amount,status,item_count,business_name,contact_name,currency,inventory_reservation_active)
             VALUES ('AT-OVERRIDE-1',:buyer,200,'rejected',1,'Integration Buyer','Buyer','LKR',false) RETURNING id
-        """), {"buyer": buyer_id})
-        await connection.execute(text("INSERT INTO order_items (order_id,product_id,quantity,unit_price,fulfilled_quantity) VALUES (:order,:product,2,100,0)"), {"order": order_id, "product": product_id})
+        """),
+            {"buyer": buyer_id},
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO order_items (order_id,product_id,quantity,unit_price,fulfilled_quantity) VALUES (:order,:product,2,100,0)"
+            ),
+            {"order": order_id, "product": product_id},
+        )
 
     listing = await api_client.get("/api/super-admin/orders?search=AT-OVERRIDE-1", headers=AUTH)
     assert listing.status_code == 200
     assert listing.json()["items"][0]["impact"]["inventory"] == "reserve_stock"
     changed = await api_client.post(
-        f"/api/super-admin/orders/{order_id}/override-decision", headers=AUTH,
-        json={"decision": "approved", "reason": "Reviewed and approved after escalation", "confirmation": "AT-OVERRIDE-1"},
+        f"/api/super-admin/orders/{order_id}/override-decision",
+        headers=AUTH,
+        json={
+            "decision": "approved",
+            "reason": "Reviewed and approved after escalation",
+            "confirmation": "AT-OVERRIDE-1",
+        },
     )
     assert changed.status_code == 200
     async with engine.connect() as connection:
-        assert await connection.scalar(text("SELECT reserved_stock FROM products WHERE id=:id"), {"id": product_id}) == 2
+        assert (
+            await connection.scalar(
+                text("SELECT reserved_stock FROM products WHERE id=:id"), {"id": product_id}
+            )
+            == 2
+        )
         invoice_version = await connection.scalar(
             text("SELECT invoice_version FROM orders WHERE id=:id"), {"id": order_id}
         )
@@ -560,15 +732,17 @@ async def test_eligible_order_override_commits_inventory_history_notification_ou
     async with engine.connect() as connection:
         order_state = (
             await connection.execute(
-                text(
-                    "SELECT status, invoice_version, invoice_revoked_at "
-                    "FROM orders WHERE id=:id"
-                ),
+                text("SELECT status, invoice_version, invoice_revoked_at FROM orders WHERE id=:id"),
                 {"id": order_id},
             )
         ).one()
         assert tuple(order_state) == ("approved", 2, None)
-        assert await connection.scalar(text("SELECT reserved_stock FROM products WHERE id=:id"), {"id": product_id}) == 2
+        assert (
+            await connection.scalar(
+                text("SELECT reserved_stock FROM products WHERE id=:id"), {"id": product_id}
+            )
+            == 2
+        )
         assert await connection.scalar(text("SELECT count(*) FROM order_status_history")) == 3
         assert await connection.scalar(text("SELECT count(*) FROM notifications")) == 3
         assert await connection.scalar(text("SELECT count(*) FROM email_outbox")) == 3
@@ -586,8 +760,11 @@ async def test_eligible_order_override_commits_inventory_history_notification_ou
 async def test_super_admin_order_listing_includes_every_order_status_and_filters_status(api_client):
     buyer_id = None
     async with engine.begin() as connection:
-        buyer_id = await connection.scalar(text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'"))
-        await connection.execute(text("""
+        buyer_id = await connection.scalar(
+            text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'")
+        )
+        await connection.execute(
+            text("""
             INSERT INTO orders (order_number,buyer_id,total_amount,status,item_count,business_name,contact_name,currency,inventory_reservation_active)
             VALUES
               ('AT-ALL-ORDERS-SUBMITTED',:buyer,100,'submitted',1,'Integration Buyer','Buyer','LKR',false),
@@ -597,17 +774,33 @@ async def test_super_admin_order_listing_includes_every_order_status_and_filters
               ('AT-ALL-ORDERS-DISPATCHED',:buyer,100,'dispatched',1,'Integration Buyer','Buyer','LKR',false),
               ('AT-ALL-ORDERS-DELIVERED',:buyer,100,'delivered',1,'Integration Buyer','Buyer','LKR',false),
               ('AT-ALL-ORDERS-CANCELLED',:buyer,100,'cancelled',1,'Integration Buyer','Buyer','LKR',false)
-        """), {"buyer": buyer_id})
+        """),
+            {"buyer": buyer_id},
+        )
 
     listing = await api_client.get("/api/super-admin/orders?search=AT-ALL-ORDERS-", headers=AUTH)
     assert listing.status_code == 200
     payload = listing.json()
     assert payload["totalCount"] == 7
     assert {item["status"] for item in payload["items"]} == {
-        "submitted", "approved", "rejected", "processing", "dispatched", "delivered", "cancelled"
+        "submitted",
+        "approved",
+        "rejected",
+        "processing",
+        "dispatched",
+        "delivered",
+        "cancelled",
     }
-    assert all(item["impact"] is None for item in payload["items"] if item["status"] not in {"approved", "rejected"})
-    assert all(item["impact"] is not None for item in payload["items"] if item["status"] in {"approved", "rejected"})
+    assert all(
+        item["impact"] is None
+        for item in payload["items"]
+        if item["status"] not in {"approved", "rejected"}
+    )
+    assert all(
+        item["impact"] is not None
+        for item in payload["items"]
+        if item["status"] in {"approved", "rejected"}
+    )
 
     approved = await api_client.get(
         "/api/super-admin/orders?search=AT-ALL-ORDERS-&decision=approved", headers=AUTH
@@ -616,23 +809,30 @@ async def test_super_admin_order_listing_includes_every_order_status_and_filters
     assert approved.json()["totalCount"] == 1
     assert approved.json()["items"][0]["status"] == "approved"
 
-    invalid = await api_client.get(
-        "/api/super-admin/orders?decision=not-a-status", headers=AUTH
-    )
+    invalid = await api_client.get("/api/super-admin/orders?decision=not-a-status", headers=AUTH)
     assert invalid.status_code == 422
     assert invalid.json()["detail"] == "INVALID_ORDER_STATUS"
+
 
 @pytest.mark.asyncio
 async def test_audit_filters_and_csv_escape_formula_cells(api_client):
     async with engine.begin() as connection:
-        await connection.execute(text("""
+        await connection.execute(
+            text("""
             INSERT INTO audit_events (event_type,actor_id,target_type,target_id,reason,created_at)
             VALUES ('formula_test',1,'user','=IMPORTXML(1)','+danger',:created)
-        """), {"created": datetime.now(timezone.utc)})
-    filtered = await api_client.get("/api/super-admin/audit-logs?source=business&event_type=formula_test&target=IMPORTXML", headers=AUTH)
+        """),
+            {"created": datetime.now(timezone.utc)},
+        )
+    filtered = await api_client.get(
+        "/api/super-admin/audit-logs?source=business&event_type=formula_test&target=IMPORTXML",
+        headers=AUTH,
+    )
     assert filtered.status_code == 200
     assert filtered.json()["totalCount"] == 1
-    exported = await api_client.get("/api/super-admin/audit-logs/export?source=business&event_type=formula_test", headers=AUTH)
+    exported = await api_client.get(
+        "/api/super-admin/audit-logs/export?source=business&event_type=formula_test", headers=AUTH
+    )
     assert exported.status_code == 200
     assert "'=IMPORTXML" in exported.text
     assert "'+danger" in exported.text
@@ -660,11 +860,13 @@ async def test_concurrent_outbox_workers_skip_locked_rows(monkeypatch):
 
     monkeypatch.setattr(outbox_service, "send_business_mail", fake_send)
     async with engine.begin() as connection:
-        await connection.execute(text("""
+        await connection.execute(
+            text("""
             INSERT INTO email_outbox (template,recipient,data,status,retry_count,next_attempt_at)
             VALUES ('test','one@example.test','{}','pending',0,NOW()),
                    ('test','two@example.test','{}','pending',0,NOW())
-        """))
+        """)
+        )
 
     async def flush():
         async with async_session() as session, session.begin():
@@ -707,7 +909,9 @@ async def test_routes_enqueue_outbox_without_inline_send(api_client, monkeypatch
 
     async with async_session() as session, session.begin():
         status = await session.scalar(
-            text("SELECT status FROM email_outbox WHERE entity_type='order' AND entity_id=:entity_id"),
+            text(
+                "SELECT status FROM email_outbox WHERE entity_type='order' AND entity_id=:entity_id"
+            ),
             {"entity_id": response.json()["order_number"]},
         )
         assert status == "pending"
@@ -747,14 +951,22 @@ async def test_stale_processing_rows_are_recovered_before_flush(monkeypatch):
             {"stale": stale_time, "active": active_time},
         )
         await session.execute(
-            text("UPDATE email_outbox SET next_attempt_at = NOW() WHERE recipient='pending@example.test'")
+            text(
+                "UPDATE email_outbox SET next_attempt_at = NOW() WHERE recipient='pending@example.test'"
+            )
         )
-        assert await session.scalar(
-            text("SELECT count(*) FROM email_outbox WHERE recipient='stale@example.test'")
-        ) == 1
-        assert await session.scalar(
-            text("SELECT count(*) FROM email_outbox WHERE recipient='active@example.test'")
-        ) == 1
+        assert (
+            await session.scalar(
+                text("SELECT count(*) FROM email_outbox WHERE recipient='stale@example.test'")
+            )
+            == 1
+        )
+        assert (
+            await session.scalar(
+                text("SELECT count(*) FROM email_outbox WHERE recipient='active@example.test'")
+            )
+            == 1
+        )
 
     async with async_session() as session, session.begin():
         sent = await outbox_service.flush_pending(session, max_items=2)
@@ -789,21 +1001,28 @@ async def test_stale_sms_processing_rows_are_recovered_before_flush(monkeypatch)
     stale_time = datetime.now(timezone.utc) - timedelta(minutes=20)
     active_time = datetime.now(timezone.utc) - timedelta(minutes=2)
     async with async_session() as session, session.begin():
-        await session.execute(text("""
+        await session.execute(
+            text("""
             INSERT INTO sms_outbox (recipient,message,purpose,status,retry_count,claimed_at)
             VALUES
               ('+94770000001','stale','transactional','processing',0,:stale),
               ('+94770000002','active','transactional','processing',0,:active)
-        """), {"stale": stale_time, "active": active_time})
+        """),
+            {"stale": stale_time, "active": active_time},
+        )
 
     async with async_session() as session, session.begin():
         sent = await outbox_service.flush_pending(session, max_items=2)
     assert sent == 1
     assert delivered == ["+94770000001"]
     async with async_session() as session:
-        statuses = dict((await session.execute(text(
-            "SELECT recipient,status FROM sms_outbox ORDER BY recipient"
-        ))).all())
+        statuses = dict(
+            (
+                await session.execute(
+                    text("SELECT recipient,status FROM sms_outbox ORDER BY recipient")
+                )
+            ).all()
+        )
     assert statuses == {
         "+94770000001": "sent",
         "+94770000002": "processing",
@@ -813,14 +1032,18 @@ async def test_stale_sms_processing_rows_are_recovered_before_flush(monkeypatch)
 @pytest.mark.asyncio
 async def test_super_admin_manual_retry_requeues_failed_email_and_sms_atomically(api_client):
     async with async_session() as session, session.begin():
-        await session.execute(text("""
+        await session.execute(
+            text("""
             INSERT INTO email_outbox (template,recipient,data,status,retry_count,last_error)
             VALUES ('test','failed@example.test','{}','failed',5,'provider unavailable')
-        """))
-        await session.execute(text("""
+        """)
+        )
+        await session.execute(
+            text("""
             INSERT INTO sms_outbox (recipient,message,purpose,status,retry_count,last_error)
             VALUES ('+94770000003','retry','transactional','failed',5,'provider unavailable')
-        """))
+        """)
+        )
 
     response = await api_client.post(
         "/api/super-admin/maintenance/outbox/retry",
@@ -838,15 +1061,15 @@ async def test_super_admin_manual_retry_requeues_failed_email_and_sms_atomically
         "delivered": 0,
     }
     async with async_session() as session:
-        email = (await session.execute(text(
-            "SELECT status,retry_count,last_error FROM email_outbox"
-        ))).one()
-        sms = (await session.execute(text(
-            "SELECT status,retry_count,last_error FROM sms_outbox"
-        ))).one()
-        audits = await session.scalar(text(
-            "SELECT count(*) FROM audit_events WHERE event_type='super_admin_outbox_retry'"
-        ))
+        email = (
+            await session.execute(text("SELECT status,retry_count,last_error FROM email_outbox"))
+        ).one()
+        sms = (
+            await session.execute(text("SELECT status,retry_count,last_error FROM sms_outbox"))
+        ).one()
+        audits = await session.scalar(
+            text("SELECT count(*) FROM audit_events WHERE event_type='super_admin_outbox_retry'")
+        )
     assert tuple(email) == ("pending", 0, None)
     assert tuple(sms) == ("pending", 0, None)
     assert audits == 1

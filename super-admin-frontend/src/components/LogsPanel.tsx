@@ -2,6 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Pause, Play, Search } from "lucide-react";
 import { AsyncButton, useLanguage } from "@alphatrade/shared";
 import * as api from "@/api/superAdmin";
+import {
+  useSuperAdminLogSources,
+  useSuperAdminLogTrace,
+  useSuperAdminLogs,
+} from "@/hooks/useSuperAdminData";
 
 const MAX_VISIBLE_LOGS = 500;
 
@@ -18,11 +23,7 @@ function logDate(timestamp: string): Date | null {
 }
 
 function correlationId(entry: api.LogEntry): string | undefined {
-  return (
-    entry.labels.correlation_id ||
-    entry.labels.request_id ||
-    entry.labels.trace_id
-  );
+  return entry.labels.correlation_id || entry.labels.request_id || entry.labels.trace_id;
 }
 
 function uniqueLogs(entries: api.LogEntry[]): api.LogEntry[] {
@@ -47,7 +48,6 @@ const LEVEL_BORDER: Record<string, string> = {
 
 export default function LogsPanel() {
   const { t, formatDateTime } = useLanguage();
-  const [sources, setSources] = useState<string[]>([]);
   const [entries, setEntries] = useState<api.LogEntry[]>([]);
   const [filters, setFilters] = useState({
     service: "",
@@ -59,18 +59,19 @@ export default function LogsPanel() {
   const [applied, setApplied] = useState(filters);
   const [cursor, setCursor] = useState<string>();
   const [live, setLive] = useState(true);
-  const [loading, setLoading] = useState(true);
+  const [requesting, setRequesting] = useState(true);
   const [error, setError] = useState("");
   const [traceId, setTraceId] = useState("");
-  const [trace, setTrace] = useState<api.LogTrace | null>(null);
+  const [loadRequest, setLoadRequest] = useState({
+    incremental: false,
+    cursor: undefined as string | undefined,
+    token: 0,
+  });
   const loadInFlight = useRef(false);
-
-  useEffect(() => {
-    void api
-      .logSources()
-      .then((result) => setSources(result.sources))
-      .catch(() => setSources([]));
-  }, []);
+  const sourcesQuery = useSuperAdminLogSources();
+  const traceQuery = useSuperAdminLogTrace(traceId);
+  const sources = sourcesQuery.data?.sources ?? [];
+  const trace = traceQuery.data ?? null;
   const requestFilters = useMemo<api.LogFilters>(
     () => ({
       service: applied.service || undefined,
@@ -82,32 +83,61 @@ export default function LogsPanel() {
     }),
     [applied],
   );
+  const logsQuery = useSuperAdminLogs(
+    {
+      ...requestFilters,
+      cursor: loadRequest.cursor,
+    },
+    false,
+  );
   const load = useCallback(
-    async (incremental: boolean) => {
+    (incremental: boolean) => {
       if (loadInFlight.current) return;
       loadInFlight.current = true;
-      setLoading(true);
+      setRequesting(true);
       setError("");
-      try {
-        const result = await api.logs({
-          ...requestFilters,
-          cursor: incremental && !requestFilters.to ? cursor : undefined,
-        });
-        setCursor(result.cursor || cursor);
+      const nextCursor = incremental && !requestFilters.to ? cursor : undefined;
+      setLoadRequest((current) => ({
+        incremental,
+        cursor: nextCursor,
+        token: current.token + 1,
+      }));
+    },
+    [requestFilters, cursor],
+  );
+  const refetchLogs = logsQuery.refetch;
+  useEffect(() => {
+    if (loadRequest.token === 0) return;
+    let active = true;
+    void refetchLogs()
+      .then((result) => {
+        if (!active) return;
+        if (result.error) throw result.error;
+        const response = result.data;
+        if (!response) throw new Error(t("logsLoadFailed"));
+        setCursor(response.cursor || undefined);
         setEntries((current) =>
           uniqueLogs(
-            incremental ? [...result.results, ...current] : result.results,
+            loadRequest.incremental ? [...response.results, ...current] : response.results,
           ),
         );
-      } catch (cause) {
-        setError(cause instanceof Error ? cause.message : t("logsLoadFailed"));
-      } finally {
-        loadInFlight.current = false;
-        setLoading(false);
-      }
-    },
-    [requestFilters, cursor, t],
-  );
+      })
+      .catch((cause) => {
+        if (active) setError(cause instanceof Error ? cause.message : t("logsLoadFailed"));
+      })
+      .finally(() => {
+        if (active) {
+          loadInFlight.current = false;
+          setRequesting(false);
+        }
+      });
+    return () => {
+      active = false;
+      loadInFlight.current = false;
+    };
+  }, [loadRequest, refetchLogs, t]);
+  const loading = requesting || logsQuery.isFetching;
+  const queryError = sourcesQuery.error ?? traceQuery.error ?? logsQuery.error;
   useEffect(() => {
     setCursor(undefined);
     void load(false);
@@ -120,15 +150,9 @@ export default function LogsPanel() {
     return () => window.clearInterval(timer);
   }, [live, load, requestFilters.to]);
 
-  const inspectTrace = async (id: string) => {
+  const inspectTrace = (id: string) => {
     setTraceId(id);
     setError("");
-    try {
-      setTrace(await api.logTrace(id));
-    } catch (cause) {
-      setTrace(null);
-      setError(cause instanceof Error ? cause.message : t("traceLoadFailed"));
-    }
   };
 
   return (
@@ -190,9 +214,7 @@ export default function LogsPanel() {
               autoComplete="off"
               spellCheck={false}
               value={filters.q}
-              onChange={(event) =>
-                setFilters((current) => ({ ...current, q: event.target.value }))
-              }
+              onChange={(event) => setFilters((current) => ({ ...current, q: event.target.value }))}
               placeholder={`${t("searchLogs")}…`}
               className="w-full p-0 border-0 outline-none bg-transparent text-ink text-xs"
             />
@@ -221,9 +243,7 @@ export default function LogsPanel() {
             autoComplete="off"
             type="datetime-local"
             value={filters.to}
-            onChange={(event) =>
-              setFilters((current) => ({ ...current, to: event.target.value }))
-            }
+            onChange={(event) => setFilters((current) => ({ ...current, to: event.target.value }))}
             className="min-h-11 px-3 rounded-xl border border-border bg-white text-ink text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           />
         </label>
@@ -256,7 +276,11 @@ export default function LogsPanel() {
           JSON
         </button>
       </form>
-      <div className="flex items-center gap-2 px-3.5 py-2 border-b border-border text-ink-muted text-[10px]" role="status" aria-live="polite">
+      <div
+        className="flex items-center gap-2 px-3.5 py-2 border-b border-border text-ink-muted text-[10px]"
+        role="status"
+        aria-live="polite"
+      >
         <span
           className={`size-2 rounded-full ${live ? "bg-success shadow-[0_0_0_4px_var(--color-success-soft)]" : "bg-slate-400"}`}
         />
@@ -265,17 +289,15 @@ export default function LogsPanel() {
           {entries.length} {t("logEntries")}
         </b>
       </div>
-      {error && (
+      {(error || (queryError instanceof Error ? queryError.message : "")) && (
         <div
           className="m-0 px-4 py-3 rounded-lg border border-error/20 bg-error-soft text-error-text text-xs"
           role="alert"
         >
-          {error}
+          {error || (queryError instanceof Error ? queryError.message : "")}
         </div>
       )}
-      <div
-        className="max-h-[680px] min-h-[240px] overflow-auto p-2.5 bg-brand-black text-slate-100"
-      >
+      <div className="max-h-[680px] min-h-[240px] overflow-auto p-2.5 bg-brand-black text-slate-100">
         {!loading && entries.length === 0 && (
           <p className="m-0 p-4 text-slate-400 text-xs">{t("noLogsMatch")}</p>
         )}
@@ -290,18 +312,14 @@ export default function LogsPanel() {
             >
               <header className="flex flex-wrap items-start gap-2.5 mb-[7px] text-slate-400 text-[9px]">
                 {date ? (
-                  <time dateTime={date.toISOString()}>
-                    {formatDateTime(date)}
-                  </time>
+                  <time dateTime={date.toISOString()}>{formatDateTime(date)}</time>
                 ) : (
                   <time>{entry.ts}</time>
                 )}
                 <span className="px-1.5 py-0.5 rounded bg-slate-800">
                   {entry.service || t("unknownService")}
                 </span>
-                <b className="px-1.5 py-0.5 rounded bg-slate-800 uppercase">
-                  {entry.level || "—"}
-                </b>
+                <b className="px-1.5 py-0.5 rounded bg-slate-800 uppercase">{entry.level || "—"}</b>
                 {id && (
                   <button
                     type="button"
@@ -317,9 +335,7 @@ export default function LogsPanel() {
               </pre>
               {Object.keys(entry.labels).length > 0 && (
                 <details className="mt-[7px] text-slate-400 text-[9px]">
-                  <summary className="cursor-pointer">
-                    {t("structuredMetadata")}
-                  </summary>
+                  <summary className="cursor-pointer">{t("structuredMetadata")}</summary>
                   <pre className="m-0 mt-1.5 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-[1.55]">
                     {JSON.stringify(entry.labels, null, 2)}
                   </pre>
@@ -361,13 +377,8 @@ export default function LogsPanel() {
             {trace.count} {t("logEntries")} · {trace.duration_ms} ms
           </p>
           {trace.events.map((event, index) => (
-            <article
-              key={`${event.ts}-${index}`}
-              className="py-2 border-t border-border"
-            >
-              <b className="block mb-1 text-[10px]">
-                {event.service || t("unknownService")}
-              </b>
+            <article key={`${event.ts}-${index}`} className="py-2 border-t border-border">
+              <b className="block mb-1 text-[10px]">{event.service || t("unknownService")}</b>
               <pre className="m-0 overflow-auto whitespace-pre-wrap break-words font-mono text-[11px] leading-[1.55]">
                 {typeof event.message === "string"
                   ? event.message

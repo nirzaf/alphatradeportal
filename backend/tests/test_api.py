@@ -4,9 +4,9 @@ import logging
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from app.modules.catalog.models import Product, ProductImage
 
 from .conftest import FakeResult, FakeRow, FakeSession, make_user, queue_session
-from app.modules.catalog.models import Product, ProductImage
 
 
 @pytest.fixture
@@ -117,7 +117,8 @@ def test_failed_response_log_reuses_response_correlation_id(client, caplog):
         if record.name == "alphatrade"
         and record.message.startswith("{")
         and (
-            (parsed := json.loads(record.message)).get("action") in {"api.request.client_error", "api.request.completed"}
+            (parsed := json.loads(record.message)).get("action")
+            in {"api.request.client_error", "api.request.completed"}
             and parsed.get("request_id") == response.headers["x-request-id"]
         )
     ]
@@ -329,12 +330,16 @@ def test_onboarding_profile_concurrent_integrity_error_is_idempotent(client, val
 
     class FailingSession(FakeSession):
         async def flush(self):
-            raise IntegrityError("duplicate key value violates unique constraint", {}, Exception("uq_user"))
+            raise IntegrityError(
+                "duplicate key value violates unique constraint", {}, Exception("uq_user")
+            )
 
-    session = FailingSession([
-        FakeResult(None),
-        FakeResult(existing_user),
-    ])
+    session = FailingSession(
+        [
+            FakeResult(None),
+            FakeResult(existing_user),
+        ]
+    )
     client.sessions.append(session)
 
     response = client.post(
@@ -427,7 +432,18 @@ def test_portal_contains_only_buyer_orders(client, valid_identity):
         FakeResult(rows=[product]),
         FakeResult(rows=["Beverages"]),
         FakeResult(value=0),
-        FakeResult(rows=[FakeRow(id="AT-1", date="03 Aug 2026", amount=100, status="processing", items=1, buyer="Test Buyer")]),
+        FakeResult(
+            rows=[
+                FakeRow(
+                    id="AT-1",
+                    date="03 Aug 2026",
+                    amount=100,
+                    status="processing",
+                    items=1,
+                    buyer="Test Buyer",
+                )
+            ]
+        ),
     )
 
     response = client.get("/api/portal", headers={"Authorization": "Bearer valid-token"})
@@ -435,7 +451,10 @@ def test_portal_contains_only_buyer_orders(client, valid_identity):
     assert response.status_code == 200
     body = response.json()
     assert body["products"][0]["name"] == "Tea"
-    assert body["products"][0]["images"] == ["https://cdn.example/tea-front.webp", "https://cdn.example/tea-back.webp"]
+    assert body["products"][0]["images"] == [
+        "https://cdn.example/tea-front.webp",
+        "https://cdn.example/tea-back.webp",
+    ]
     assert body["categories"] == ["Beverages"]
     assert body["orders"][0]["id"] == "AT-1"
     assert body["userRetention"] == []

@@ -1,13 +1,13 @@
 from datetime import datetime
-import httpx
 
-from sqlalchemy import BigInteger, DateTime, JSON, String, func
+import httpx  # noqa: F401 - retained as the test/provider patch seam
+from sqlalchemy import JSON, BigInteger, DateTime, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.platform.database.database import Base
-from app.platform.settings.config import settings
-from app.platform.observability.observability import log_event, request_headers
 from app.platform.http.client import get_http_client
+from app.platform.observability.observability import log_event, request_headers
+from app.platform.settings.config import settings
 
 
 class AuthAuditLog(Base):

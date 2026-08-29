@@ -4,12 +4,7 @@ import { useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { submitOrder } from "@/api/orders";
-import {
-  AsyncButton,
-  Dialog,
-  IconButton,
-  useAsyncAction,
-} from "@alphatrade/shared";
+import { AsyncButton, Dialog, IconButton, useAsyncAction } from "@alphatrade/shared";
 
 type Props = {
   products: Product[];
@@ -19,30 +14,17 @@ type Props = {
 };
 
 function createSubmissionKey(): string {
-  const randomUuid = typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  const randomUuid =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   return `buyer-order-${randomUuid}`;
 }
 
-export default function CartDrawer({
-  products,
-  onClose,
-  showToast,
-  paymentDisclaimer,
-}: Props) {
-  const {
-    items: cart,
-    cartCount,
-    cartTotal,
-    add,
-    decrease,
-    remove,
-    clear,
-  } = useCart();
+export default function CartDrawer({ products, onClose, showToast, paymentDisclaimer }: Props) {
+  const { items: cart, cartCount, cartTotal, add, decrease, remove, clear } = useCart();
   const { t, formatCurrency, formatNumber } = useLanguage();
-  const effectivePaymentDisclaimer =
-    paymentDisclaimer ?? t("paymentSeparately");
+  const effectivePaymentDisclaimer = paymentDisclaimer ?? t("paymentSeparately");
   const submitAction = useAsyncAction();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [removalProduct, setRemovalProduct] = useState<Product | null>(null);
@@ -90,17 +72,9 @@ export default function CartDrawer({
       <div className="flex-1 overflow-y-auto p-4 sm:p-6 divide-y divide-slate-100">
         {cartCount === 0 ? (
           <div className="py-16 text-center space-y-3">
-            <ShoppingCart
-              size={48}
-              className="mx-auto text-slate-300"
-              aria-hidden="true"
-            />
-            <h3 className="font-display font-bold text-base text-ink">
-              {t("cartEmpty")}
-            </h3>
-            <p className="text-xs text-slate-500 max-w-xs mx-auto">
-              {t("cartEmptyDesc")}
-            </p>
+            <ShoppingCart size={48} className="mx-auto text-slate-300" aria-hidden="true" />
+            <h3 className="font-display font-bold text-base text-ink">{t("cartEmpty")}</h3>
+            <p className="text-xs text-slate-500 max-w-xs mx-auto">{t("cartEmptyDesc")}</p>
           </div>
         ) : (
           Object.entries(cart).map(([id, qty]) => {
@@ -118,10 +92,7 @@ export default function CartDrawer({
                 />
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-start justify-between gap-2">
-                    <h4
-                      className="font-display font-bold text-xs text-ink truncate"
-                      title={p.name}
-                    >
+                    <h4 className="font-display font-bold text-xs text-ink truncate" title={p.name}>
                       {p.name}
                     </h4>
                     <IconButton
@@ -132,9 +103,7 @@ export default function CartDrawer({
                       onClick={() => setRemovalProduct(p)}
                     />
                   </div>
-                  <small className="block text-[11px] text-slate-500">
-                    {p.pack}
-                  </small>
+                  <small className="block text-[11px] text-slate-500">{p.pack}</small>
                   <div className="flex items-center justify-between pt-1">
                     <b className="font-display font-extrabold text-sm text-ink tabular-nums">
                       {formatCurrency(p.price * qty)}
@@ -172,16 +141,12 @@ export default function CartDrawer({
             })}
           </p>
           <div className="flex items-center justify-between">
-            <span className="font-display font-bold text-sm text-slate-600">
-              {t("subtotal")}
-            </span>
+            <span className="font-display font-bold text-sm text-slate-600">{t("subtotal")}</span>
             <b className="font-display font-extrabold text-xl text-ink tabular-nums">
               {formatCurrency(cartTotal)}
             </b>
           </div>
-          <p className="text-[11px] text-slate-400">
-            {effectivePaymentDisclaimer}
-          </p>
+          <p className="text-[11px] text-slate-400">{effectivePaymentDisclaimer}</p>
           <AsyncButton
             className="w-full min-h-[48px] px-6 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
             type="button"
@@ -208,25 +173,19 @@ export default function CartDrawer({
             </p>
             <dl className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs">
               <div>
-                <dt className="text-slate-400 font-bold uppercase text-[10px]">
-                  {t("products")}
-                </dt>
+                <dt className="text-slate-400 font-bold uppercase text-[10px]">{t("products")}</dt>
                 <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
                   {formatNumber(productCount)}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-400 font-bold uppercase text-[10px]">
-                  {t("cases")}
-                </dt>
+                <dt className="text-slate-400 font-bold uppercase text-[10px]">{t("cases")}</dt>
                 <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
                   {formatNumber(cartCount)}
                 </dd>
               </div>
             </dl>
-            <p className="text-[11px] text-slate-400">
-              {effectivePaymentDisclaimer}
-            </p>
+            <p className="text-[11px] text-slate-400">{effectivePaymentDisclaimer}</p>
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
               <button
                 type="button"

@@ -68,8 +68,12 @@ class Settings(BaseSettings):
     rustfs_bucket: str = "products"
     feedback_storage_bucket: str = "feedback-private"
     rustfs_public_url: str = "http://localhost:9000"
-    feedback_screenshot_upload_max_bytes: int = Field(default=4 * 1024 * 1024, ge=1, le=8 * 1024 * 1024)
-    feedback_screenshot_stored_max_bytes: int = Field(default=2 * 1024 * 1024, ge=1, le=4 * 1024 * 1024)
+    feedback_screenshot_upload_max_bytes: int = Field(
+        default=4 * 1024 * 1024, ge=1, le=8 * 1024 * 1024
+    )
+    feedback_screenshot_stored_max_bytes: int = Field(
+        default=2 * 1024 * 1024, ge=1, le=4 * 1024 * 1024
+    )
     feedback_diagnostics_max_bytes: int = Field(default=256 * 1024, ge=1024, le=1024 * 1024)
     feedback_artifact_cleanup_interval_seconds: int = Field(default=3600, ge=60, le=604800)
     feedback_artifact_orphan_age_hours: int = Field(default=24, ge=1, le=720)
@@ -94,7 +98,9 @@ class Settings(BaseSettings):
     # Gemini image enhancement. The API key is supplied only through deployment secrets.
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite-image"
-    gemini_allowed_models: str = "gemini-3.1-flash-lite-image,gemini-3.1-flash-image,mai-image-2-5-flash"
+    gemini_allowed_models: str = (
+        "gemini-3.1-flash-lite-image,gemini-3.1-flash-image,mai-image-2-5-flash"
+    )
     gemini_prompt_version: str = "product-white-background-v1"
     gemini_worker_enabled: bool = True
     gemini_batch_enabled: bool = True
@@ -167,23 +173,38 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
-        if not self.feedback_notification_email.strip() or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", self.feedback_notification_email.strip()):
+        if not self.feedback_notification_email.strip() or not re.fullmatch(
+            r"[^@\s]+@[^@\s]+\.[^@\s]+", self.feedback_notification_email.strip()
+        ):
             raise ValueError("FEEDBACK_NOTIFICATION_EMAIL must be a valid email address")
         if self.min_image_dimension_px < 1:
             raise ValueError("MIN_IMAGE_DIMENSION_PX must be at least 1")
         if self.max_image_dimension_px < self.min_image_dimension_px:
-            raise ValueError("MAX_IMAGE_DIMENSION_PX must be greater than or equal to MIN_IMAGE_DIMENSION_PX")
+            raise ValueError(
+                "MAX_IMAGE_DIMENSION_PX must be greater than or equal to MIN_IMAGE_DIMENSION_PX"
+            )
         mai_endpoint = self.azure_mai_endpoint.strip().rstrip("/")
         if not re.fullmatch(r"https://[a-z0-9-]+\.services\.ai\.azure\.com", mai_endpoint):
-            raise ValueError("AZURE_MAI_ENDPOINT must be an HTTPS Microsoft Foundry resource endpoint")
+            raise ValueError(
+                "AZURE_MAI_ENDPOINT must be an HTTPS Microsoft Foundry resource endpoint"
+            )
         if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{2,127}", self.azure_mai_deployment_name):
             raise ValueError("AZURE_MAI_DEPLOYMENT_NAME must be a bounded deployment name")
         if self.worker_group not in {"all", "core", "notification", "media", "maintenance"}:
-            raise ValueError("WORKER_GROUP must be one of: all, core, notification, media, maintenance")
+            raise ValueError(
+                "WORKER_GROUP must be one of: all, core, notification, media, maintenance"
+            )
         if not re.fullmatch(r"[a-zA-Z0-9_.-]{3,63}", self.database_application_name):
-            raise ValueError("DATABASE_APPLICATION_NAME must be a bounded PostgreSQL application name")
-        if not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", self.feedback_storage_bucket) or self.feedback_storage_bucket == self.rustfs_bucket:
-            raise ValueError("FEEDBACK_STORAGE_BUCKET must be a valid bucket distinct from RUSTFS_BUCKET")
+            raise ValueError(
+                "DATABASE_APPLICATION_NAME must be a bounded PostgreSQL application name"
+            )
+        if (
+            not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", self.feedback_storage_bucket)
+            or self.feedback_storage_bucket == self.rustfs_bucket
+        ):
+            raise ValueError(
+                "FEEDBACK_STORAGE_BUCKET must be a valid bucket distinct from RUSTFS_BUCKET"
+            )
         if self.environment.lower() == "production":
             if self.internal_mail_token == "local-mail-token":
                 raise ValueError("INTERNAL_MAIL_TOKEN must be configured in production")

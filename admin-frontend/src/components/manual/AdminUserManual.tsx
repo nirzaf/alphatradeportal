@@ -32,13 +32,7 @@ type Topic = {
   screenshot: ScreenshotKind;
 };
 
-function ScreenshotPreview({
-  kind,
-  label,
-}: {
-  kind: ScreenshotKind;
-  label: string;
-}) {
+function ScreenshotPreview({ kind, label }: { kind: ScreenshotKind; label: string }) {
   const { t, formatNumber } = useLanguage();
   const portalHost = window.location.host;
 
@@ -60,14 +54,9 @@ function ScreenshotPreview({
           <span className="grid size-8 place-items-center rounded-lg bg-brand text-[10px] font-black text-white shadow-sm">
             ATC
           </span>
-          <span className="text-xs font-extrabold tracking-wide text-ink">
-            {t("adminConsole")}
-          </span>
+          <span className="text-xs font-extrabold tracking-wide text-ink">{t("adminConsole")}</span>
           <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-1 text-[9px] font-extrabold text-emerald-700">
-            <span
-              className="size-1.5 rounded-full bg-emerald-500"
-              aria-hidden="true"
-            />
+            <span className="size-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
             {t("allSystemsOperational")}
           </span>
         </div>
@@ -103,12 +92,8 @@ function ScreenshotPreview({
               <span className="block text-[10px] font-black uppercase tracking-[0.16em] text-brand">
                 {t("adminSignInEyebrow")}
               </span>
-              <span className="block text-sm font-black text-ink">
-                {t("adminAccessOnly")}
-              </span>
-              <span className="block text-[9px] text-slate-500">
-                {t("adminAccessOnlyHint")}
-              </span>
+              <span className="block text-sm font-black text-ink">{t("adminAccessOnly")}</span>
+              <span className="block text-[9px] text-slate-500">{t("adminAccessOnlyHint")}</span>
               <span className="block h-8 rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-[9px] text-slate-400">
                 {t("emailAddress")}
               </span>
@@ -127,26 +112,21 @@ function ScreenshotPreview({
                 <span className="h-6 w-14 rounded-lg bg-brand-soft" />
               </div>
               <div className="grid grid-cols-3 gap-2">
-                {[
-                  t("activeBuyers"),
-                  t("pendingApprovals"),
-                  t("totalOrders"),
-                ].map((label, index) => (
-                  <div
-                    key={label}
-                    className="rounded-xl border border-slate-200 bg-white p-2"
-                  >
-                    <span className="block truncate text-[10px] font-bold text-slate-500">
-                      {label}
-                    </span>
-                    <span className="mt-2 block text-lg font-black tabular-nums text-slate-900">
-                      {[1248, 18, 342].map(formatNumber)[index]}
-                    </span>
-                    <span
-                      className={`mt-2 block h-1.5 w-full rounded ${index === 1 ? "bg-amber-300" : "bg-emerald-300"}`}
-                    />
-                  </div>
-                ))}
+                {[t("activeBuyers"), t("pendingApprovals"), t("totalOrders")].map(
+                  (label, index) => (
+                    <div key={label} className="rounded-xl border border-slate-200 bg-white p-2">
+                      <span className="block truncate text-[10px] font-bold text-slate-500">
+                        {label}
+                      </span>
+                      <span className="mt-2 block text-lg font-black tabular-nums text-slate-900">
+                        {[1248, 18, 342].map(formatNumber)[index]}
+                      </span>
+                      <span
+                        className={`mt-2 block h-1.5 w-full rounded ${index === 1 ? "bg-amber-300" : "bg-emerald-300"}`}
+                      />
+                    </div>
+                  ),
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <span className="h-16 rounded-xl border border-slate-200 bg-white" />
@@ -322,11 +302,7 @@ export default function AdminUserManual({ onNavigate }: Props) {
                 key={item}
                 className="inline-flex min-h-9 items-center gap-2 rounded-full border border-slate-200 bg-slate-50 px-3"
               >
-                <CheckCircle2
-                  size={14}
-                  className="text-emerald-600"
-                  aria-hidden="true"
-                />
+                <CheckCircle2 size={14} className="text-emerald-600" aria-hidden="true" />
                 {item}
               </span>
             ))}
@@ -366,9 +342,7 @@ export default function AdminUserManual({ onNavigate }: Props) {
               <h2 className="font-display text-xl font-black text-ink">
                 {t("adminManualQuickStartTitle")}
               </h2>
-              <p className="mt-1 text-sm text-slate-600">
-                {t("adminManualQuickStartDesc")}
-              </p>
+              <p className="mt-1 text-sm text-slate-600">{t("adminManualQuickStartDesc")}</p>
             </div>
             <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-slate-900 text-white">
               <ArrowRight size={19} aria-hidden="true" />
@@ -380,16 +354,9 @@ export default function AdminUserManual({ onNavigate }: Props) {
               { number: "02", text: t("adminManualQuickStartStep2") },
               { number: "03", text: t("adminManualQuickStartStep3") },
             ].map((step) => (
-              <div
-                key={step.number}
-                className="rounded-xl border border-slate-200 bg-slate-50 p-3"
-              >
-                <span className="text-xs font-black text-brand">
-                  {step.number}
-                </span>
-                <p className="mt-2 text-xs font-bold leading-5 text-slate-700">
-                  {step.text}
-                </p>
+              <div key={step.number} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <span className="text-xs font-black text-brand">{step.number}</span>
+                <p className="mt-2 text-xs font-bold leading-5 text-slate-700">{step.text}</p>
               </div>
             ))}
           </div>
@@ -402,10 +369,7 @@ export default function AdminUserManual({ onNavigate }: Props) {
             <p className="text-xs font-black uppercase tracking-[0.16em] text-brand">
               {t("adminManualVisualGuide")}
             </p>
-            <h2
-              id="admin-manual-topics"
-              className="mt-1 font-display text-2xl font-black text-ink"
-            >
+            <h2 id="admin-manual-topics" className="mt-1 font-display text-2xl font-black text-ink">
               {t("adminManualTopicsTitle")}
             </h2>
           </div>
@@ -434,12 +398,8 @@ export default function AdminUserManual({ onNavigate }: Props) {
                     <Icon size={18} aria-hidden="true" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <strong className="block text-sm font-extrabold text-ink">
-                      {topic.title}
-                    </strong>
-                    <span className="mt-0.5 block text-xs text-slate-600">
-                      {topic.description}
-                    </span>
+                    <strong className="block text-sm font-extrabold text-ink">{topic.title}</strong>
+                    <span className="mt-0.5 block text-xs text-slate-600">{topic.description}</span>
                   </span>
                   <span
                     className={`text-xl font-light text-slate-400 transition-transform ${isOpen ? "rotate-90" : ""}`}
@@ -457,9 +417,7 @@ export default function AdminUserManual({ onNavigate }: Props) {
                             <span className="grid size-7 shrink-0 place-items-center rounded-full bg-brand-soft text-xs font-black text-brand-dark">
                               {index + 1}
                             </span>
-                            <p className="pt-1 text-sm leading-6 text-slate-700">
-                              {step}
-                            </p>
+                            <p className="pt-1 text-sm leading-6 text-slate-700">{step}</p>
                           </li>
                         ))}
                       </ol>
@@ -468,9 +426,7 @@ export default function AdminUserManual({ onNavigate }: Props) {
                           <button
                             type="button"
                             className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-sm font-extrabold text-white shadow-sm transition-colors hover:bg-brand-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
-                            onClick={() =>
-                              onNavigate(topic.id as ManualDestination)
-                            }
+                            onClick={() => onNavigate(topic.id as ManualDestination)}
                           >
                             {t("adminManualOpenSection")}
                             <ArrowRight size={16} aria-hidden="true" />
@@ -499,9 +455,7 @@ export default function AdminUserManual({ onNavigate }: Props) {
       <footer className="rounded-2xl border border-slate-200 bg-slate-900 p-5 text-white sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h2 className="font-display text-lg font-black">
-              {t("adminManualNeedHelpTitle")}
-            </h2>
+            <h2 className="font-display text-lg font-black">{t("adminManualNeedHelpTitle")}</h2>
             <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-300">
               {t("adminManualNeedHelpDesc")}
             </p>

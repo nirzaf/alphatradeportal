@@ -1,19 +1,19 @@
 """High-quality PDF invoice generator for approved Alpha Trade orders using ReportLab."""
-from decimal import Decimal
+
 import io
-from pathlib import Path
 import re
 from dataclasses import dataclass
 from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
 from typing import Any
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
-from reportlab.lib.units import inch, mm
+from reportlab.lib.units import mm
 from reportlab.platypus import (
     HRFlowable,
-    Image as ReportLabImage,
     KeepTogether,
     Paragraph,
     SimpleDocTemplate,
@@ -21,13 +21,16 @@ from reportlab.platypus import (
     Table,
     TableStyle,
 )
+from reportlab.platypus import (
+    Image as ReportLabImage,
+)
 
 BRAND_PRIMARY = colors.HexColor("#0F172A")  # Deep Navy / Slate
-BRAND_ACCENT = colors.HexColor("#1E293B")   # Slate 800
-BRAND_HIGHLIGHT = colors.HexColor("#DC2626") # Alpha Red Accent
-BRAND_MUTED = colors.HexColor("#64748B")    # Slate 500
-BRAND_BG_LIGHT = colors.HexColor("#F8FAFC") # Slate 50
-BRAND_BORDER = colors.HexColor("#E2E8F0")   # Slate 200
+BRAND_ACCENT = colors.HexColor("#1E293B")  # Slate 800
+BRAND_HIGHLIGHT = colors.HexColor("#DC2626")  # Alpha Red Accent
+BRAND_MUTED = colors.HexColor("#64748B")  # Slate 500
+BRAND_BG_LIGHT = colors.HexColor("#F8FAFC")  # Slate 50
+BRAND_BORDER = colors.HexColor("#E2E8F0")  # Slate 200
 BRAND_SUCCESS = colors.HexColor("#059669")  # Emerald 600
 
 INVOICE_LOGO_PATH = Path(__file__).resolve().parents[2] / "assets" / "atc-logo-transparent.png"
@@ -78,7 +81,9 @@ class InvoiceItemSnapshot:
     line_total: Decimal | str | int | float | None = None
 
 
-def invoice_render_inputs(order: Any, items: list[Any]) -> tuple[InvoiceOrderSnapshot, tuple[InvoiceItemSnapshot, ...]]:
+def invoice_render_inputs(
+    order: Any, items: list[Any]
+) -> tuple[InvoiceOrderSnapshot, tuple[InvoiceItemSnapshot, ...]]:
     """Copy ORM values into immutable DTOs before process-pool rendering."""
     order_snapshot = InvoiceOrderSnapshot(
         order_number=str(getattr(order, "order_number", "")),
@@ -319,13 +324,15 @@ def generate_order_invoice_pdf(
             colWidths=[22 * mm, 78 * mm],
         )
         company_cell.setStyle(
-            TableStyle([
-                ("VALIGN", (0, 0), (-1, -1), "TOP"),
-                ("LEFTPADDING", (0, 0), (-1, -1), 0),
-                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-                ("TOPPADDING", (0, 0), (-1, -1), 0),
-                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-            ])
+            TableStyle(
+                [
+                    ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                    ("TOPPADDING", (0, 0), (-1, -1), 0),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+                ]
+            )
         )
     else:
         company_cell = company_details
@@ -335,7 +342,10 @@ def generate_order_invoice_pdf(
         Paragraph(f"#{order.order_number}", style_title),
         Spacer(1, 4),
         Paragraph(f"<b>Issue Date:</b> {order_date_str}", style_normal),
-        Paragraph(f"<b>Status:</b> <font color='{BRAND_SUCCESS.hexval()}'><b>{status_str}</b></font>", style_normal),
+        Paragraph(
+            f"<b>Status:</b> <font color='{BRAND_SUCCESS.hexval()}'><b>{status_str}</b></font>",
+            style_normal,
+        ),
         Paragraph(f"<b>Currency:</b> {getattr(order, 'currency', 'LKR')}", style_normal),
     ]
 
@@ -344,17 +354,21 @@ def generate_order_invoice_pdf(
         colWidths=[100 * mm, 80 * mm],
     )
     header_table.setStyle(
-        TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 0),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-            ("TOPPADDING", (0, 0), (-1, -1), 0),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-        ])
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+            ]
+        )
     )
     story.append(header_table)
     story.append(Spacer(1, 12))
-    story.append(HRFlowable(width="100%", thickness=1.5, color=BRAND_PRIMARY, spaceBefore=2, spaceAfter=12))
+    story.append(
+        HRFlowable(width="100%", thickness=1.5, color=BRAND_PRIMARY, spaceBefore=2, spaceAfter=12)
+    )
 
     # 2. Buyer & Order Snapshot Section
     business_name = getattr(order, "business_name", None) or "Valued Trade Partner"
@@ -382,7 +396,7 @@ def generate_order_invoice_pdf(
         Paragraph(f"<b>PO Reference:</b> {po_reference}", style_normal),
         Paragraph(f"<b>Payment Terms:</b> {payment_terms}", style_normal),
         Paragraph(f"<b>Total Items:</b> {getattr(order, 'item_count', len(items))}", style_normal),
-        Paragraph(f"<b>Delivery Mode:</b> Verified Commercial Dispatch", style_normal),
+        Paragraph("<b>Delivery Mode:</b> Verified Commercial Dispatch", style_normal),
     ]
 
     info_table = Table(
@@ -390,16 +404,18 @@ def generate_order_invoice_pdf(
         colWidths=[95 * mm, 85 * mm],
     )
     info_table.setStyle(
-        TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("BACKGROUND", (0, 0), (-1, -1), BRAND_BG_LIGHT),
-            ("BOX", (0, 0), (-1, -1), 0.5, BRAND_BORDER),
-            ("INNERGRID", (0, 0), (-1, -1), 0.5, BRAND_BORDER),
-            ("LEFTPADDING", (0, 0), (-1, -1), 8),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-            ("TOPPADDING", (0, 0), (-1, -1), 8),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
-        ])
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("BACKGROUND", (0, 0), (-1, -1), BRAND_BG_LIGHT),
+                ("BOX", (0, 0), (-1, -1), 0.5, BRAND_BORDER),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, BRAND_BORDER),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), 8),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+            ]
+        )
     )
     story.append(info_table)
     story.append(Spacer(1, 14))
@@ -424,9 +440,9 @@ def generate_order_invoice_pdf(
         qty = int(getattr(item, "quantity", 1))
         unit_price = Decimal(str(getattr(item, "unit_price", 0)))
         persisted_line_total = getattr(item, "line_total", None)
-        line_total = Decimal(str(
-            persisted_line_total if persisted_line_total is not None else unit_price * qty
-        ))
+        line_total = Decimal(
+            str(persisted_line_total if persisted_line_total is not None else unit_price * qty)
+        )
         subtotal += line_total
 
         desc_paragraph = [
@@ -471,62 +487,99 @@ def generate_order_invoice_pdf(
     grand_total = Decimal(str(getattr(order, "total_amount", subtotal)))
 
     summary_data = [
-        [Paragraph("Subtotal:", style_cell_bold_left), Paragraph(format_currency_lkr(subtotal), style_cell_bold_right)],
-        [Paragraph("Taxes / Value Added:", style_cell_left), Paragraph("Included", style_cell_right)],
-        [Paragraph("Shipping & Handling:", style_cell_left), Paragraph("Rs. 0.00 (Standard)", style_cell_right)],
-        [Paragraph("<b>Grand Total:</b>", style_bold), Paragraph(f"<b>{format_currency_lkr(grand_total)}</b>", style_bold)],
+        [
+            Paragraph("Subtotal:", style_cell_bold_left),
+            Paragraph(format_currency_lkr(subtotal), style_cell_bold_right),
+        ],
+        [
+            Paragraph("Taxes / Value Added:", style_cell_left),
+            Paragraph("Included", style_cell_right),
+        ],
+        [
+            Paragraph("Shipping & Handling:", style_cell_left),
+            Paragraph("Rs. 0.00 (Standard)", style_cell_right),
+        ],
+        [
+            Paragraph("<b>Grand Total:</b>", style_bold),
+            Paragraph(f"<b>{format_currency_lkr(grand_total)}</b>", style_bold),
+        ],
     ]
 
     summary_table = Table(summary_data, colWidths=[40 * mm, 35 * mm])
     summary_table.setStyle(
-        TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-            ("BACKGROUND", (0, 0), (-1, 2), BRAND_BG_LIGHT),
-            ("BACKGROUND", (0, 3), (-1, 3), colors.HexColor("#E2E8F0")),
-            ("TOPPADDING", (0, 0), (-1, -1), 4),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
-            ("LEFTPADDING", (0, 0), (-1, -1), 6),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 6),
-            ("BOX", (0, 0), (-1, -1), 0.5, BRAND_BORDER),
-            ("INNERGRID", (0, 0), (-1, -1), 0.5, BRAND_BORDER),
-        ])
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                ("BACKGROUND", (0, 0), (-1, 2), BRAND_BG_LIGHT),
+                ("BACKGROUND", (0, 3), (-1, 3), colors.HexColor("#E2E8F0")),
+                ("TOPPADDING", (0, 0), (-1, -1), 4),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+                ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                ("BOX", (0, 0), (-1, -1), 0.5, BRAND_BORDER),
+                ("INNERGRID", (0, 0), (-1, -1), 0.5, BRAND_BORDER),
+            ]
+        )
     )
 
     # Place summary on right side
     outer_summary = Table(
-        [[Paragraph("<b>Payment Instructions:</b><br/>Please reference order number <b>" + order.order_number + "</b> upon bank settlement.<br/>All bank transfers must be credited within the agreed credit term.", style_muted), summary_table]],
+        [
+            [
+                Paragraph(
+                    "<b>Payment Instructions:</b><br/>Please reference order number <b>"
+                    + order.order_number
+                    + "</b> upon bank settlement.<br/>All bank transfers must be credited within the agreed credit term.",
+                    style_muted,
+                ),
+                summary_table,
+            ]
+        ],
         colWidths=[105 * mm, 75 * mm],
     )
     outer_summary.setStyle(
-        TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("LEFTPADDING", (0, 0), (-1, -1), 0),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 0),
-            ("TOPPADDING", (0, 0), (-1, -1), 0),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
-        ])
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+                ("TOPPADDING", (0, 0), (-1, -1), 0),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 0),
+            ]
+        )
     )
 
     story.append(KeepTogether([outer_summary, Spacer(1, 16)]))
 
     # 5. Professional Footer & Legal Terms
     footer_text = [
-        Paragraph("Thank you for choosing Alpha Trade Centre. This is an electronically generated tax invoice requiring no physical signature.", style_muted),
-        Paragraph("Goods once sold are covered under standard manufacturer guarantee. For disputes or queries, contact <b>support@alphatrade.lk</b> within 48 hours of dispatch.", style_muted),
-        Paragraph("Secure 7-day direct verification document issued under Alpha Trade B2B Platform.", style_muted),
+        Paragraph(
+            "Thank you for choosing Alpha Trade Centre. This is an electronically generated tax invoice requiring no physical signature.",
+            style_muted,
+        ),
+        Paragraph(
+            "Goods once sold are covered under standard manufacturer guarantee. For disputes or queries, contact <b>support@alphatrade.lk</b> within 48 hours of dispatch.",
+            style_muted,
+        ),
+        Paragraph(
+            "Secure 7-day direct verification document issued under Alpha Trade B2B Platform.",
+            style_muted,
+        ),
     ]
 
     footer_table = Table([[footer_text]], colWidths=[180 * mm])
     footer_table.setStyle(
-        TableStyle([
-            ("VALIGN", (0, 0), (-1, -1), "TOP"),
-            ("BACKGROUND", (0, 0), (-1, -1), BRAND_BG_LIGHT),
-            ("BOX", (0, 0), (-1, -1), 0.5, BRAND_BORDER),
-            ("LEFTPADDING", (0, 0), (-1, -1), 8),
-            ("RIGHTPADDING", (0, 0), (-1, -1), 8),
-            ("TOPPADDING", (0, 0), (-1, -1), 6),
-            ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
-        ])
+        TableStyle(
+            [
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("BACKGROUND", (0, 0), (-1, -1), BRAND_BG_LIGHT),
+                ("BOX", (0, 0), (-1, -1), 0.5, BRAND_BORDER),
+                ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+                ("TOPPADDING", (0, 0), (-1, -1), 6),
+                ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
+            ]
+        )
     )
     story.append(footer_table)
 

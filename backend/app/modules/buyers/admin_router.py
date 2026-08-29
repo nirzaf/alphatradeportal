@@ -15,7 +15,6 @@ from app.platform.auth.access import require_role
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
 
-
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
 
@@ -50,9 +49,7 @@ async def update_buyer_status(
         )
     buyer = (
         await db.execute(
-            select(User)
-            .where(User.id == buyer_id, User.role == "buyer")
-            .with_for_update()
+            select(User).where(User.id == buyer_id, User.role == "buyer").with_for_update()
         )
     ).scalar_one_or_none()
     if buyer is None:

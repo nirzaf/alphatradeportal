@@ -13,10 +13,10 @@ verified in GitHub and on the runner host.
 
 ## Runner separation
 
-| Runner | Exact labels | Purpose | Production capability |
-| --- | --- | --- | --- |
-| CI | `self-hosted,linux,alphatrade-ci` | Fast PR checks plus parallel Release Gate quality, coverage, PostgreSQL integration, and blocking E2E jobs | Release-gate execution only |
-| Production | `self-hosted,linux,alphatrade-prod` | Deployment of one successful Release Gate push SHA | Root SSH deployment through read-only-mounted key and known-hosts files |
+| Runner     | Exact labels                        | Purpose                                                                                                    | Production capability                                                   |
+| ---------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| CI         | `self-hosted,linux,alphatrade-ci`   | Fast PR checks plus parallel Release Gate quality, coverage, PostgreSQL integration, and blocking E2E jobs | Release-gate execution only                                             |
+| Production | `self-hosted,linux,alphatrade-prod` | Deployment of one successful Release Gate push SHA                                                         | Root SSH deployment through read-only-mounted key and known-hosts files |
 
 The production key file is mounted read-only inside the runner container. The
 credential itself is not read-only: it authorizes root-level deployment on the

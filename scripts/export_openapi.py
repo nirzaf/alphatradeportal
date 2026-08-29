@@ -24,13 +24,25 @@ OUTPUT_PATH = REPO_ROOT / "docs" / "openapi.json"
 TAGS = [
     {"name": "system", "description": "Health and liveness probes (public, no auth)."},
     {"name": "users", "description": "Current user profile and account state."},
-    {"name": "onboarding", "description": "Buyer onboarding: status and business profile submission."},
-    {"name": "portal", "description": "Aggregated portal payload (catalog, orders, analytics) shaped for the frontend."},
+    {
+        "name": "onboarding",
+        "description": "Buyer onboarding: status and business profile submission.",
+    },
+    {
+        "name": "portal",
+        "description": "Aggregated portal payload (catalog, orders, analytics) shaped for the frontend.",
+    },
     {"name": "catalog", "description": "Buyer-facing product catalog reads."},
     {"name": "orders", "description": "Buyer order placement and order history."},
     {"name": "admin", "description": "Admin buyer approval and catalog management."},
-    {"name": "admin-orders", "description": "Admin order review, fulfilment, and shipment workflow."},
-    {"name": "notifications", "description": "In-app notifications for the current user."},
+    {
+        "name": "admin-orders",
+        "description": "Admin order review, fulfilment, and shipment workflow.",
+    },
+    {
+        "name": "notifications",
+        "description": "In-app notifications for the current user.",
+    },
 ]
 
 PUBLIC_PATHS = {"/api/v1/health", "/api/v1/health/live", "/api/v1/health/ready"}
@@ -112,8 +124,13 @@ def main() -> None:
                 op["security"] = [{"bearerAuth": []}]
                 role = _required_role(route)
                 if role == "admin":
-                    if "**Requires admin role and MFA.**" not in (op.get("description") or ""):
-                        op["description"] = ((op.get("description") or "") + "\n\n**Requires admin role and MFA.**").strip()
+                    if "**Requires admin role and MFA.**" not in (
+                        op.get("description") or ""
+                    ):
+                        op["description"] = (
+                            (op.get("description") or "")
+                            + "\n\n**Requires admin role and MFA.**"
+                        ).strip()
 
     spec["paths"] = dict(sorted(spec["paths"].items()))
 

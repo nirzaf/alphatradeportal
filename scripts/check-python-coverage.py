@@ -14,7 +14,10 @@ def percentage(covered: int, total: int) -> float:
 
 def main() -> int:
     if len(sys.argv) != 4:
-        print("usage: check-python-coverage.py REPORT MIN_LINES MIN_BRANCHES", file=sys.stderr)
+        print(
+            "usage: check-python-coverage.py REPORT MIN_LINES MIN_BRANCHES",
+            file=sys.stderr,
+        )
         return 2
 
     report_path = Path(sys.argv[1])
@@ -24,7 +27,9 @@ def main() -> int:
 
     line_coverage = percentage(totals["covered_lines"], totals["num_statements"])
     branch_coverage = percentage(totals["covered_branches"], totals["num_branches"])
-    print(f"Backend coverage: {line_coverage:.2f}% lines, {branch_coverage:.2f}% branches")
+    print(
+        f"Backend coverage: {line_coverage:.2f}% lines, {branch_coverage:.2f}% branches"
+    )
 
     failed = line_coverage < minimum_lines or branch_coverage < minimum_branches
     if failed:

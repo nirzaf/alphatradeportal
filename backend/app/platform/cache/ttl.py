@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from collections import OrderedDict
 from copy import deepcopy
-import time
 from typing import Awaitable, Callable, Generic, Hashable, TypeVar
 
 K = TypeVar("K", bound=Hashable)

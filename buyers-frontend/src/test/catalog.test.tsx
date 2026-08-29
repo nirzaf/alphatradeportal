@@ -2,7 +2,7 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BrowserRouter, useSearchParams } from "react-router-dom";
-import { LanguageProvider, type Product } from "@alphatrade/shared";
+import { LanguageProvider, QueryProvider, type Product } from "@alphatrade/shared";
 import CatalogView from "@/components/catalog/CatalogView";
 import CartDrawer from "@/components/catalog/CartDrawer";
 import { CartProvider, useCart } from "@/contexts/CartContext";
@@ -10,8 +10,13 @@ import { submitOrder } from "@/api/orders";
 import { getCatalogPage } from "@alphatrade/shared/api";
 
 vi.mock("@/api/orders", () => ({ submitOrder: vi.fn() }));
+vi.mock("../../../packages/shared/src/api/catalog", () => ({
+  getCatalogPage: vi.fn(),
+  getCatalogProduct: vi.fn(),
+}));
 vi.mock("@alphatrade/shared/api", async () => {
-  const actual = await vi.importActual<typeof import("@alphatrade/shared/api")>("@alphatrade/shared/api");
+  const actual =
+    await vi.importActual<typeof import("@alphatrade/shared/api")>("@alphatrade/shared/api");
   return {
     ...actual,
     getCatalogPage: vi.fn(),
@@ -27,16 +32,49 @@ afterEach(() => {
 });
 
 const products: Product[] = [
-  { id: 1, sku: "TEA", name: "Ceylon Tea", category: "Beverages", pack: "case", price: 100, oldPrice: 120, stock: 2, image: "/tea.png", images: ["/tea.png"], badge: "10% off", min: 1 },
-  { id: 2, sku: "RICE", name: "Basmati Rice", category: "Rice", pack: "bag", price: 200, stock: 1, image: "/rice.png", images: ["/rice.png"], min: 1 },
+  {
+    id: 1,
+    sku: "TEA",
+    name: "Ceylon Tea",
+    category: "Beverages",
+    pack: "case",
+    price: 100,
+    oldPrice: 120,
+    stock: 2,
+    image: "/tea.png",
+    images: ["/tea.png"],
+    badge: "10% off",
+    min: 1,
+  },
+  {
+    id: 2,
+    sku: "RICE",
+    name: "Basmati Rice",
+    category: "Rice",
+    pack: "bag",
+    price: 200,
+    stock: 1,
+    image: "/rice.png",
+    images: ["/rice.png"],
+    min: 1,
+  },
 ];
 
 function Providers({ children }: { children: React.ReactNode }) {
-  return <LanguageProvider><CartProvider products={products}>{children}</CartProvider></LanguageProvider>;
+  return (
+    <LanguageProvider>
+      <QueryProvider>
+        <CartProvider products={products}>{children}</CartProvider>
+      </QueryProvider>
+    </LanguageProvider>
+  );
 }
 
 describe("buyer catalog and cart", () => {
-  const catalogResponse = (items: Product[], nextCursor: string | null = null): Awaited<ReturnType<typeof getCatalogPage>> => ({
+  const catalogResponse = (
+    items: Product[],
+    nextCursor: string | null = null,
+  ): Awaited<ReturnType<typeof getCatalogPage>> => ({
     products: items,
     items,
     nextCursor,
@@ -45,9 +83,11 @@ describe("buyer catalog and cart", () => {
     hasMore: nextCursor !== null,
     facets: {
       totalCount: items.length + (nextCursor ? 1 : 0),
-      inStockCount: items.filter(product => (product.stock != null ? product.stock > 0 : product.inStock !== false)).length,
-      offerCount: items.filter(product => product.oldPrice != null).length,
-      categoryCounts: Object.fromEntries(items.map(product => [product.category, 1])),
+      inStockCount: items.filter((product) =>
+        product.stock != null ? product.stock > 0 : product.inStock !== false,
+      ).length,
+      offerCount: items.filter((product) => product.oldPrice != null).length,
+      categoryCounts: Object.fromEntries(items.map((product) => [product.category, 1])),
       priceBuckets: [],
     },
   });
@@ -70,7 +110,6 @@ describe("buyer catalog and cart", () => {
       { wrapper: Providers },
     );
   };
-
 
   it("shows eight product skeleton cards while the first catalog page loads", () => {
     mockedGetCatalogPage.mockReturnValue(new Promise(() => {}));
@@ -173,7 +212,12 @@ describe("buyer catalog and cart", () => {
       );
     }
 
-    render(<BrowserRouter><ProductQueryHarness /></BrowserRouter>, { wrapper: Providers });
+    render(
+      <BrowserRouter>
+        <ProductQueryHarness />
+      </BrowserRouter>,
+      { wrapper: Providers },
+    );
 
     await screen.findByText("Ceylon Tea");
     await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalled());
@@ -187,7 +231,7 @@ describe("buyer catalog and cart", () => {
 
   it("ignores an obsolete response when the search changes", async () => {
     let resolveFirst!: (value: Awaited<ReturnType<typeof getCatalogPage>>) => void;
-    const firstRequest = new Promise<Awaited<ReturnType<typeof getCatalogPage>>>(resolve => {
+    const firstRequest = new Promise<Awaited<ReturnType<typeof getCatalogPage>>>((resolve) => {
       resolveFirst = resolve;
     });
     const newerProduct = { ...products[0], id: 3, name: "Fresh Tea" };
@@ -245,7 +289,11 @@ describe("buyer catalog and cart", () => {
     let resolveMore!: (value: Awaited<ReturnType<typeof getCatalogPage>>) => void;
     mockedGetCatalogPage
       .mockResolvedValueOnce(catalogResponse([products[0]], "next-page"))
-      .mockReturnValueOnce(new Promise(resolve => { resolveMore = resolve; }));
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveMore = resolve;
+        }),
+      );
 
     renderCatalog();
     const loadMore = await screen.findByRole("button", { name: /Load more/i });
@@ -268,8 +316,10 @@ describe("buyer catalog and cart", () => {
     expect(grid?.className).toContain("auto-rows-fr");
     const productCards = Array.from(document.querySelectorAll<HTMLElement>(".productCard"));
     expect(productCards).toHaveLength(2);
-    expect(productCards.every(card => card.classList.contains("h-full"))).toBe(true);
-    expect(productCards.every(card => card.parentElement?.classList.contains("h-full"))).toBe(true);
+    expect(productCards.every((card) => card.classList.contains("h-full"))).toBe(true);
+    expect(productCards.every((card) => card.parentElement?.classList.contains("h-full"))).toBe(
+      true,
+    );
 
     const favorite = screen.getByRole("button", { name: /Favorite: Ceylon Tea/i });
     fireEvent.click(favorite);
@@ -285,17 +335,26 @@ describe("buyer catalog and cart", () => {
   });
 
   it("submits and clears a populated cart", async () => {
-    vi.mocked(submitOrder).mockResolvedValue({ ok: true, order_number: "AT-TEST", total: 100, items: 1 });
+    vi.mocked(submitOrder).mockResolvedValue({
+      ok: true,
+      order_number: "AT-TEST",
+      total: 100,
+      items: 1,
+    });
     const showToast = vi.fn();
 
     function CartHarness() {
       const cart = useCart();
       const [open, setOpen] = useState(true);
-      return <>
-        <button onClick={() => cart.add(1)}>Seed cart</button>
-        <button onClick={() => cart.decrease(1)}>Decrease cart</button>
-        {open && <CartDrawer products={products} onClose={() => setOpen(false)} showToast={showToast} />}
-      </>;
+      return (
+        <>
+          <button onClick={() => cart.add(1)}>Seed cart</button>
+          <button onClick={() => cart.decrease(1)}>Decrease cart</button>
+          {open && (
+            <CartDrawer products={products} onClose={() => setOpen(false)} showToast={showToast} />
+          )}
+        </>
+      );
     }
 
     render(<CartHarness />, { wrapper: Providers });
@@ -305,24 +364,33 @@ describe("buyer catalog and cart", () => {
     expect(submitOrder).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
 
-    await waitFor(() => expect(submitOrder).toHaveBeenCalledWith(
-      [{ product_id: 1, quantity: 1 },
-      ],
-      expect.stringMatching(/^buyer-order-/),
-    ));
+    await waitFor(() =>
+      expect(submitOrder).toHaveBeenCalledWith(
+        [{ product_id: 1, quantity: 1 }],
+        expect.stringMatching(/^buyer-order-/),
+      ),
+    );
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining("AT-TEST"));
   });
 
   it("uses one idempotency key for duplicate clicks and a network-ambiguous retry", async () => {
     let rejectSubmission: ((error: Error) => void) | undefined;
-    vi.mocked(submitOrder).mockImplementation((_items, _key) => new Promise((_resolve, reject) => {
-      rejectSubmission = reject;
-    }));
+    vi.mocked(submitOrder).mockImplementation(
+      (_items, _key) =>
+        new Promise((_resolve, reject) => {
+          rejectSubmission = reject;
+        }),
+    );
     const showToast = vi.fn();
 
     function RetryHarness() {
       const cart = useCart();
-      return <><button onClick={() => cart.add(1)}>Seed cart</button><CartDrawer products={products} onClose={vi.fn()} showToast={showToast} /></>;
+      return (
+        <>
+          <button onClick={() => cart.add(1)}>Seed cart</button>
+          <CartDrawer products={products} onClose={vi.fn()} showToast={showToast} />
+        </>
+      );
     }
 
     render(<RetryHarness />, { wrapper: Providers });
@@ -336,7 +404,9 @@ describe("buyer catalog and cart", () => {
     expect(firstKey).toMatch(/^buyer-order-/);
 
     rejectSubmission?.(new Error("network timeout"));
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/failed to submit/i)));
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/failed to submit/i)),
+    );
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
     await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
     expect(vi.mocked(submitOrder).mock.calls[1]?.[1]).toBe(firstKey);
@@ -348,17 +418,21 @@ describe("buyer catalog and cart", () => {
 
     function FailureHarness() {
       const cart = useCart();
-      return <>
-        <button onClick={() => cart.add(1)}>Seed cart</button>
-        <CartDrawer products={products} onClose={vi.fn()} showToast={showToast} />
-      </>;
+      return (
+        <>
+          <button onClick={() => cart.add(1)}>Seed cart</button>
+          <CartDrawer products={products} onClose={vi.fn()} showToast={showToast} />
+        </>
+      );
     }
 
     render(<FailureHarness />, { wrapper: Providers });
     fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
     fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
-    await waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/failed to submit/i)));
+    await waitFor(() =>
+      expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/failed to submit/i)),
+    );
     expect(screen.getByText("Ceylon Tea")).toBeTruthy();
   });
 
@@ -366,7 +440,13 @@ describe("buyer catalog and cart", () => {
     const showToast = vi.fn();
     function CartHarness() {
       const cart = useCart();
-      return <><button onClick={() => cart.add(1)}>Seed tea</button><button onClick={() => cart.add(2)}>Seed rice</button><CartDrawer products={products} onClose={vi.fn()} showToast={showToast} /></>;
+      return (
+        <>
+          <button onClick={() => cart.add(1)}>Seed tea</button>
+          <button onClick={() => cart.add(2)}>Seed rice</button>
+          <CartDrawer products={products} onClose={vi.fn()} showToast={showToast} />
+        </>
+      );
     }
 
     render(<CartHarness />, { wrapper: Providers });

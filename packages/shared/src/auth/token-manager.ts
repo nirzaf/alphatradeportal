@@ -25,7 +25,8 @@ function readExpiry(token: string): number {
 export async function getAccessToken(force = false): Promise<string | null> {
   if (!force && accessToken && accessTokenExpiresAt > Date.now() + 30_000) return accessToken;
   if (refreshPromise) return refreshPromise;
-  refreshPromise = authClient.token()
+  refreshPromise = authClient
+    .token()
     .then((result: any) => {
       if (result.error || !result.data?.token) {
         clearAccessToken();

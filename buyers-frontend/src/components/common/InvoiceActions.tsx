@@ -55,16 +55,40 @@ export default function InvoiceActions({ orderNumber, compact = false }: Props) 
     : "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 shadow-xs transition-colors hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand focus-visible:outline-offset-2 disabled:opacity-60 cursor-pointer";
 
   return (
-    <div className="flex flex-wrap items-center gap-2" onClick={event => event.stopPropagation()}>
-      <button type="button" className={buttonClass} disabled={busyAction !== null} aria-label={`${t("viewInvoice")} ${orderNumber}`} onClick={() => void handleInvoice("view")}>
-        {busyAction === "view" ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+    <div className="flex flex-wrap items-center gap-2" onClick={(event) => event.stopPropagation()}>
+      <button
+        type="button"
+        className={buttonClass}
+        disabled={busyAction !== null}
+        aria-label={`${t("viewInvoice")} ${orderNumber}`}
+        onClick={() => void handleInvoice("view")}
+      >
+        {busyAction === "view" ? (
+          <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
+        ) : (
+          <Eye size={15} aria-hidden="true" />
+        )}
         {!compact && <span>{t("viewPdf")}</span>}
       </button>
-      <button type="button" className={buttonClass} disabled={busyAction !== null} aria-label={`${t("downloadInvoice")} ${orderNumber}`} onClick={() => void handleInvoice("download")}>
-        {busyAction === "download" ? <LoaderCircle size={15} className="animate-spin" aria-hidden="true" /> : <Download size={15} aria-hidden="true" />}
+      <button
+        type="button"
+        className={buttonClass}
+        disabled={busyAction !== null}
+        aria-label={`${t("downloadInvoice")} ${orderNumber}`}
+        onClick={() => void handleInvoice("download")}
+      >
+        {busyAction === "download" ? (
+          <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />
+        ) : (
+          <Download size={15} aria-hidden="true" />
+        )}
         {!compact && <span>{t("downloadPdf")}</span>}
       </button>
-      {error && <span className="w-full text-[11px] font-semibold text-red-700" role="alert">{error}</span>}
+      {error && (
+        <span className="w-full text-[11px] font-semibold text-red-700" role="alert">
+          {error}
+        </span>
+      )}
     </div>
   );
 }

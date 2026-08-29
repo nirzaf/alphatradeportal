@@ -13,18 +13,18 @@ checkout, and correct the documentation in the same change.
 
 ## Start here
 
-| Need | Primary document | Authority |
-| --- | --- | --- |
-| Product and repository overview | [Root README](../README.md) | Current |
-| Coding-agent rules and ownership boundaries | [AGENTS.md](../AGENTS.md) | Current |
-| Feature status and code navigation | [Project features](./PROJECT_FEATURES.md) | Canonical current specification |
-| Buyer catalog UX and analytics | [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md) | Current privacy-safe event and aggregate-reporting contract |
-| Buyer/order/inventory/invoice lifecycle | [Business lifecycles](./BUSINESS_LIFECYCLES.md) | Canonical current lifecycle reference |
-| Business API | [API guide](./API.md) and `openapi.json` | Generated spec is route authority |
-| Production release | [Deployment runbook](./DEPLOYMENT.md) | Canonical operator procedure |
-| Reliability guarantees | [Reliability contract](./RELIABILITY.md) | Current |
-| Incident diagnosis | [Debugging guide](./DEBUGGING.md) | Current |
-| Architecture | [Architecture understanding](./architecture/architecture-understanding.md) | Current model |
+| Need                                        | Primary document                                                           | Authority                                                   |
+| ------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------- |
+| Product and repository overview             | [Root README](../README.md)                                                | Current                                                     |
+| Coding-agent rules and ownership boundaries | [AGENTS.md](../AGENTS.md)                                                  | Current                                                     |
+| Feature status and code navigation          | [Project features](./PROJECT_FEATURES.md)                                  | Canonical current specification                             |
+| Buyer catalog UX and analytics              | [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md)                    | Current privacy-safe event and aggregate-reporting contract |
+| Buyer/order/inventory/invoice lifecycle     | [Business lifecycles](./BUSINESS_LIFECYCLES.md)                            | Canonical current lifecycle reference                       |
+| Business API                                | [API guide](./API.md) and `openapi.json`                                   | Generated spec is route authority                           |
+| Production release                          | [Deployment runbook](./DEPLOYMENT.md)                                      | Canonical operator procedure                                |
+| Reliability guarantees                      | [Reliability contract](./RELIABILITY.md)                                   | Current                                                     |
+| Incident diagnosis                          | [Debugging guide](./DEBUGGING.md)                                          | Current                                                     |
+| Architecture                                | [Architecture understanding](./architecture/architecture-understanding.md) | Current model                                               |
 
 ## Source-of-truth order
 
@@ -48,45 +48,46 @@ state as proof of the current checkout.
 
 ## Current-state documents
 
-| Document | Purpose | Update when |
-| --- | --- | --- |
-| [API](./API.md) | Human-readable business and auth endpoint guide | Routes, auth requirements, status/error contracts, pagination, or generated OpenAPI change |
-| [Business lifecycles](./BUSINESS_LIFECYCLES.md) | Actor/state transition tables and side-effect invariants | Account, order, inventory, invoice, catalog, communication, or security lifecycle changes |
-| [Project features](./PROJECT_FEATURES.md) | Product contract, status matrix, and feature-to-file map | Any user-visible feature or ownership path changes |
-| [Deployment](./DEPLOYMENT.md) | Full tunnel-aware production release, verification, and rollback procedure | Workflow, Compose, host, secrets, migration, health, backup, or rollback behavior changes |
-| [Production deployment](./PRODUCTION_DEPLOYMENT.md) | Compact production configuration reference | Production variables, providers, database profile, or certificate strategy changes |
-| [Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md) | Runner trust boundaries and setup | Runner images, labels, mounts, credentials, or workflow behavior changes |
-| [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md) | Active GitHub self-hosted release operations | CI/CD trigger or recovery process changes |
-| [CircleCI CI/CD](./CIRCLECI_CI_CD.md) | Inactive CircleCI fallback configuration | CircleCI config, deployment context, SSH key, or provider ownership changes |
-| [VPS infrastructure](./VPS-INFRASTRUCTURE.md) | Host topology, ports, projects, and preservation boundaries | VPS services, ports, tunnel, storage, or security posture changes |
-| [Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md) | Daily health/log observation and escalation loop | Logging, Loki, diagnostics, or maintenance procedures change |
-| [Debugging](./DEBUGGING.md) | Safe request-to-provider troubleshooting workflow | Error contracts, diagnostics, health checks, or service boundaries change |
-| [Reliability](./RELIABILITY.md) | Invariants, failure matrix, retry policy, and residual risks | Transactions, timeouts, retries, shutdown, constraints, or recovery behavior changes |
-| [Performance](./PERFORMANCE.md) | Database, worker, API, frontend, caching, and measurement contract | Query shape, pool budget, worker composition, cache policy, assets, or bundle budgets change |
-| [Performance implementation matrix](./PERFORMANCE_IMPLEMENTATION_MATRIX.md) | Requirement-by-requirement implementation and evidence ledger | Any performance-remediation phase changes state or gains new proof |
-| [Email templates](./EMAIL_TEMPLATES.md) | Message catalog and delivery ownership | Template keys, fields, subjects, channels, or provider routing change |
-| [AWS monitoring](./AWS_MONITORING.md) | Optional off-host CloudWatch/SNS checks plus the sanitized GitHub incident bridge | AWS monitoring resources, incident App/SSM/workflow contracts, Vector cloud sink, Lambda, Scheduler, or cloud credential procedure changes |
-| [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md) | Privacy-safe catalog event ingestion, retention, and aggregate Grafana reporting | Analytics route, migration, worker, dashboard, or Grafana reader changes |
-| [Portal feedback](./PORTAL_FEEDBACK.md) | Authenticated Buyer/Admin feedback, transactional notification, and Super Admin review | Feedback routes, model, outbox template, filters, or review workflow changes |
-| [Zoho Notebook project context](./zoho-notebook-mcp.md) | Connected project-note retrieval guidance | Zoho Notebook context access or project-note workflow changes |
-| [Registration edge cases](./REGISTRATION_EDGE_CASES.md) | Buyer identity and duplicate-account guarantees | Registration, normalization, OTP, onboarding, or profile linking changes |
-| [Sinhala/Tamil glossary](./localization/SINHALA_TAMIL_GLOSSARY.md) | Approved Sinhala and Tamil terminology | Translation keys, terminology, or critical wording changes |
-| [Translation UAT checklist](./localization/TRANSLATION_UAT_CHECKLIST.md) | Manual localization acceptance journey | Buyer/Admin localization or locale propagation changes |
-| [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md) | Cross-domain resilience behavior | Ordering, inventory, uploads, messaging, or concurrency semantics change |
-| [Test automation status](./TEST_AUTOMATION_STATUS.md) | Current blocking gates, coverage policy, and quarantine handling | Test workflows, thresholds, E2E suites, or release-gate behavior changes |
-| [Test automation baseline](./testing/TEST_AUTOMATION_PHASE0_PRECHANGE.md) | Historical pre-change audit | Re-run current tools; never overwrite the dated baseline |
-| [Test automation gap plan](./testing/TEST_AUTOMATION_GAP_PLAN.md) | Historical implementation plan | Test gaps, release gates, coverage, or quarantine policy history |
+| Document                                                                    | Purpose                                                                                | Update when                                                                                                                                |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| [API](./API.md)                                                             | Human-readable business and auth endpoint guide                                        | Routes, auth requirements, status/error contracts, pagination, or generated OpenAPI change                                                 |
+| [Business lifecycles](./BUSINESS_LIFECYCLES.md)                             | Actor/state transition tables and side-effect invariants                               | Account, order, inventory, invoice, catalog, communication, or security lifecycle changes                                                  |
+| [Project features](./PROJECT_FEATURES.md)                                   | Product contract, status matrix, and feature-to-file map                               | Any user-visible feature or ownership path changes                                                                                         |
+| [Deployment](./DEPLOYMENT.md)                                               | Full tunnel-aware production release, verification, and rollback procedure             | Workflow, Compose, host, secrets, migration, health, backup, or rollback behavior changes                                                  |
+| [Production deployment](./PRODUCTION_DEPLOYMENT.md)                         | Compact production configuration reference                                             | Production variables, providers, database profile, or certificate strategy changes                                                         |
+| [Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md)                       | Runner trust boundaries and setup                                                      | Runner images, labels, mounts, credentials, or workflow behavior changes                                                                   |
+| [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)                     | Active GitHub self-hosted release operations                                           | CI/CD trigger or recovery process changes                                                                                                  |
+| [CircleCI CI/CD](./CIRCLECI_CI_CD.md)                                       | Inactive CircleCI fallback configuration                                               | CircleCI config, deployment context, SSH key, or provider ownership changes                                                                |
+| [VPS infrastructure](./VPS-INFRASTRUCTURE.md)                               | Host topology, ports, projects, and preservation boundaries                            | VPS services, ports, tunnel, storage, or security posture changes                                                                          |
+| [Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md)                 | Daily health/log observation and escalation loop                                       | Logging, Loki, diagnostics, or maintenance procedures change                                                                               |
+| [Debugging](./DEBUGGING.md)                                                 | Safe request-to-provider troubleshooting workflow                                      | Error contracts, diagnostics, health checks, or service boundaries change                                                                  |
+| [Reliability](./RELIABILITY.md)                                             | Invariants, failure matrix, retry policy, and residual risks                           | Transactions, timeouts, retries, shutdown, constraints, or recovery behavior changes                                                       |
+| [Performance](./PERFORMANCE.md)                                             | Database, worker, API, frontend, caching, and measurement contract                     | Query shape, pool budget, worker composition, cache policy, assets, or bundle budgets change                                               |
+| [Performance implementation matrix](./PERFORMANCE_IMPLEMENTATION_MATRIX.md) | Requirement-by-requirement implementation and evidence ledger                          | Any performance-remediation phase changes state or gains new proof                                                                         |
+| [AI-agent modernization](./AI_AGENT_MODERNIZATION.md)                       | Phase-gated modernization audit, tooling decisions, and release evidence               | Any modernization phase, agent gate, client migration, or tooling decision changes state                                                   |
+| [Email templates](./EMAIL_TEMPLATES.md)                                     | Message catalog and delivery ownership                                                 | Template keys, fields, subjects, channels, or provider routing change                                                                      |
+| [AWS monitoring](./AWS_MONITORING.md)                                       | Optional off-host CloudWatch/SNS checks plus the sanitized GitHub incident bridge      | AWS monitoring resources, incident App/SSM/workflow contracts, Vector cloud sink, Lambda, Scheduler, or cloud credential procedure changes |
+| [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md)                     | Privacy-safe catalog event ingestion, retention, and aggregate Grafana reporting       | Analytics route, migration, worker, dashboard, or Grafana reader changes                                                                   |
+| [Portal feedback](./PORTAL_FEEDBACK.md)                                     | Authenticated Buyer/Admin feedback, transactional notification, and Super Admin review | Feedback routes, model, outbox template, filters, or review workflow changes                                                               |
+| [Zoho Notebook project context](./zoho-notebook-mcp.md)                     | Connected project-note retrieval guidance                                              | Zoho Notebook context access or project-note workflow changes                                                                              |
+| [Registration edge cases](./REGISTRATION_EDGE_CASES.md)                     | Buyer identity and duplicate-account guarantees                                        | Registration, normalization, OTP, onboarding, or profile linking changes                                                                   |
+| [Sinhala/Tamil glossary](./localization/SINHALA_TAMIL_GLOSSARY.md)          | Approved Sinhala and Tamil terminology                                                 | Translation keys, terminology, or critical wording changes                                                                                 |
+| [Translation UAT checklist](./localization/TRANSLATION_UAT_CHECKLIST.md)    | Manual localization acceptance journey                                                 | Buyer/Admin localization or locale propagation changes                                                                                     |
+| [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md)                  | Cross-domain resilience behavior                                                       | Ordering, inventory, uploads, messaging, or concurrency semantics change                                                                   |
+| [Test automation status](./TEST_AUTOMATION_STATUS.md)                       | Current blocking gates, coverage policy, and quarantine handling                       | Test workflows, thresholds, E2E suites, or release-gate behavior changes                                                                   |
+| [Test automation baseline](./testing/TEST_AUTOMATION_PHASE0_PRECHANGE.md)   | Historical pre-change audit                                                            | Re-run current tools; never overwrite the dated baseline                                                                                   |
+| [Test automation gap plan](./testing/TEST_AUTOMATION_GAP_PLAN.md)           | Historical implementation plan                                                         | Test gaps, release gates, coverage, or quarantine policy history                                                                           |
 
 ## Architecture documents
 
-| Document | Classification | Purpose |
-| --- | --- | --- |
-| [Architecture understanding](./architecture/architecture-understanding.md) | Current | System context, containers, modules, flows, and data topology |
-| [System model summary](./architecture/system-model.summary.md) | Current | Compact architecture model and confidence summary |
-| [System model evidence](./architecture/system-model.evidence.md) | Current | Claim-to-source evidence index |
-| [Living architecture checks](./architecture/living-architecture-checks.md) | Current | Repeatable model and staleness checks |
-| [Regeneration summary](./architecture/regeneration-summary.md) | Current procedure | How and when to refresh architecture artifacts |
-| [Architecture health report](./architecture/architecture-health-report.md) | Historical audit with current addendum | Original model-quality review and subsequent corrections |
+| Document                                                                         | Classification                            | Purpose                                                        |
+| -------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------- |
+| [Architecture understanding](./architecture/architecture-understanding.md)       | Current                                   | System context, containers, modules, flows, and data topology  |
+| [System model summary](./architecture/system-model.summary.md)                   | Current                                   | Compact architecture model and confidence summary              |
+| [System model evidence](./architecture/system-model.evidence.md)                 | Current                                   | Claim-to-source evidence index                                 |
+| [Living architecture checks](./architecture/living-architecture-checks.md)       | Current                                   | Repeatable model and staleness checks                          |
+| [Regeneration summary](./architecture/regeneration-summary.md)                   | Current procedure                         | How and when to refresh architecture artifacts                 |
+| [Architecture health report](./architecture/architecture-health-report.md)       | Historical audit with current addendum    | Original model-quality review and subsequent corrections       |
 | [Modular-monolith final report](./architecture/modular-monolith-final-report.md) | Historical closeout with current addendum | Refactor rationale, final boundaries, and enforcement evidence |
 
 ## Review and historical records
@@ -95,12 +96,12 @@ These documents preserve the scope and evidence of a specific audit. Their
 dated test results and scores are historical; use the current commands below
 for release decisions.
 
-| Document | Classification | Purpose |
-| --- | --- | --- |
-| [Code review](./CODE_REVIEW.md) | Historical review | Findings, dispositions, and remediation history |
-| [Phase 2 architectural audit](./PHASE2_ARCHITECTURAL_AUDIT.md) | Historical audit | Ordering-phase architecture outcome |
-| [Mobile responsiveness audit](./MOBILE_RESPONSIVENESS_AUDIT.md) | Historical audit with reusable checks | Viewport findings and authenticated browser recipe |
-| [VPS infrastructure audit report](../VPS Infrastructure Audit Report.md) | Historical production-host audit | Point-in-time host posture and remediation evidence; re-verify live state before acting |
+| Document                                                                 | Classification                        | Purpose                                                                                 |
+| ------------------------------------------------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------- |
+| [Code review](./CODE_REVIEW.md)                                          | Historical review                     | Findings, dispositions, and remediation history                                         |
+| [Phase 2 architectural audit](./PHASE2_ARCHITECTURAL_AUDIT.md)           | Historical audit                      | Ordering-phase architecture outcome                                                     |
+| [Mobile responsiveness audit](./MOBILE_RESPONSIVENESS_AUDIT.md)          | Historical audit with reusable checks | Viewport findings and authenticated browser recipe                                      |
+| [VPS infrastructure audit report](../VPS Infrastructure Audit Report.md) | Historical production-host audit      | Point-in-time host posture and remediation evidence; re-verify live state before acting |
 
 ## Provider submission artifacts
 
@@ -121,17 +122,17 @@ commands into another Markdown file.
 
 ## Change-impact map
 
-| Code/config change | Documentation that must be reviewed |
-| --- | --- |
-| FastAPI routes or schemas | `API.md`, generated OpenAPI, `PROJECT_FEATURES.md`, architecture evidence |
-| Better Auth/Hono routes or policy | `API.md`, `PROJECT_FEATURES.md`, registration docs, email templates, architecture evidence |
-| Migration or database constraint | `PROJECT_FEATURES.md`, deployment docs, reliability contract, architecture model |
-| Buyer/Admin/Super Admin UX | `PROJECT_FEATURES.md`, root README, relevant audit or operator guide |
-| Email/SMS template or provider | `EMAIL_TEMPLATES.md`, API/feature docs, reliability and deployment docs |
-| Worker, retry, timeout, or shutdown behavior | `RELIABILITY.md`, `DEBUGGING.md`, deployment and architecture docs |
-| Compose, Nginx, tunnel, runner, or backup behavior | Deployment, production, VPS, runner, CI/CD, CircleCI, and maintenance docs |
-| AWS monitoring or cloud credentials | `AWS_MONITORING.md`, deployment, production, VPS, and CI/CD docs |
-| Test or root command | Root README, `AGENTS.md`, affected runbook, and this handbook |
+| Code/config change                                 | Documentation that must be reviewed                                                        |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| FastAPI routes or schemas                          | `API.md`, generated OpenAPI, `PROJECT_FEATURES.md`, architecture evidence                  |
+| Better Auth/Hono routes or policy                  | `API.md`, `PROJECT_FEATURES.md`, registration docs, email templates, architecture evidence |
+| Migration or database constraint                   | `PROJECT_FEATURES.md`, deployment docs, reliability contract, architecture model           |
+| Buyer/Admin/Super Admin UX                         | `PROJECT_FEATURES.md`, root README, relevant audit or operator guide                       |
+| Email/SMS template or provider                     | `EMAIL_TEMPLATES.md`, API/feature docs, reliability and deployment docs                    |
+| Worker, retry, timeout, or shutdown behavior       | `RELIABILITY.md`, `DEBUGGING.md`, deployment and architecture docs                         |
+| Compose, Nginx, tunnel, runner, or backup behavior | Deployment, production, VPS, runner, CI/CD, CircleCI, and maintenance docs                 |
+| AWS monitoring or cloud credentials                | `AWS_MONITORING.md`, deployment, production, VPS, and CI/CD docs                           |
+| Test or root command                               | Root README, `AGENTS.md`, affected runbook, and this handbook                              |
 
 ## Validation
 

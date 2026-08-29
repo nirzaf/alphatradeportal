@@ -1,5 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { BrowserRouter, useInRouterContext, useLocation, useSearchParams } from "react-router-dom";
 import {
   Activity,
@@ -54,9 +55,14 @@ import {
   useAuth,
 } from "@alphatrade/shared/auth";
 import * as api from "@/api/superAdmin";
-import SuperAdminNavigation, {
-  SuperAdminNavTrigger,
-} from "@/components/SuperAdminNavigation";
+import SuperAdminNavigation, { SuperAdminNavTrigger } from "@/components/SuperAdminNavigation";
+import {
+  useSuperAdminAudit,
+  useSuperAdminHealth,
+  useSuperAdminOrders,
+  useSuperAdminSettings,
+  useSuperAdminUsers,
+} from "@/hooks/useSuperAdminData";
 
 const loadDatabasePanel = () => import("@/components/DatabasePanel");
 const loadLogsPanel = () => import("@/components/LogsPanel");
@@ -122,8 +128,7 @@ const sections: Section[] = [
   "recovery",
   "feedback",
 ];
-const isSection = (value: string | null): value is Section =>
-  sections.includes(value as Section);
+const isSection = (value: string | null): value is Section => sections.includes(value as Section);
 const editableSettingKeys = new Set([
   "buyer_maintenance_mode",
   "enable_inventory",
@@ -141,9 +146,7 @@ const editableSettingKeys = new Set([
 ]);
 
 function editableSettings(values: Record<string, unknown>) {
-  return Object.fromEntries(
-    Object.entries(values).filter(([key]) => editableSettingKeys.has(key)),
-  );
+  return Object.fromEntries(Object.entries(values).filter(([key]) => editableSettingKeys.has(key)));
 }
 
 type ImageProviderOption = {
@@ -160,8 +163,7 @@ function AppContent() {
   const auth = useAuth();
   const { t } = useLanguage();
   const [stepUpRequired, setStepUpRequired] = useState(false);
-  if (location.pathname === "/reset-password")
-    return <ResetPasswordScreen />;
+  if (location.pathname === "/reset-password") return <ResetPasswordScreen />;
   if (auth.loading)
     return (
       <main className="min-h-dvh grid place-items-center text-ink font-bold">
@@ -175,12 +177,7 @@ function AppContent() {
     claims.super_admin_elevated !== true ||
     Number(claims.super_admin_elevated_until || 0) <= Date.now() / 1000;
   if (readElevationExpired || stepUpRequired)
-    return (
-      <EmailOtpGate
-        email={auth.user.email}
-        onVerified={() => setStepUpRequired(false)}
-      />
-    );
+    return <EmailOtpGate email={auth.user.email} onVerified={() => setStepUpRequired(false)} />;
   return <Portal user={auth.user} onStepUpRequired={() => setStepUpRequired(true)} />;
 }
 
@@ -262,11 +259,7 @@ function LoginScreen() {
               try {
                 await login(email, password);
               } catch (cause) {
-                setError(
-                  cause instanceof Error
-                    ? cause.message
-                    : t("invalidCredentials"),
-                );
+                setError(cause instanceof Error ? cause.message : t("invalidCredentials"));
               } finally {
                 setWorking(false);
               }
@@ -338,8 +331,7 @@ function LoginScreen() {
 
         <footer className="px-6 py-3.5 border-t border-border-subtle bg-surface-subtle flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
           <span className="min-w-0 flex flex-1 items-center gap-1.5 break-words">
-            <LockKeyhole size={14} aria-hidden="true" />{" "}
-            {t("secureSessionNotice")}
+            <LockKeyhole size={14} aria-hidden="true" /> {t("secureSessionNotice")}
           </span>
         </footer>
       </section>
@@ -404,8 +396,7 @@ function ResetPasswordScreen() {
               event.preventDefault();
               setError("");
               if (!token) return setError(t("resetLinkMissingToken"));
-              if (password !== confirmation)
-                return setError(t("passwordsDoNotMatch"));
+              if (password !== confirmation) return setError(t("passwordsDoNotMatch"));
               setSaving(true);
               try {
                 const result = await authClient.resetPassword({
@@ -471,7 +462,10 @@ function ResetPasswordScreen() {
               </AsyncButton>
 
               <div className="flex justify-center">
-                <a href="/" className="inline-flex min-h-11 items-center px-2 text-brand text-xs font-bold hover:underline">
+                <a
+                  href="/"
+                  className="inline-flex min-h-11 items-center px-2 text-brand text-xs font-bold hover:underline"
+                >
                   {t("backToSignIn")}
                 </a>
               </div>
@@ -481,8 +475,7 @@ function ResetPasswordScreen() {
 
         <footer className="px-6 py-3.5 border-t border-border-subtle bg-surface-subtle flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
           <span className="min-w-0 flex flex-1 items-center gap-1.5 break-words">
-            <LockKeyhole size={14} aria-hidden="true" />{" "}
-            {t("secureSessionNotice")}
+            <LockKeyhole size={14} aria-hidden="true" /> {t("secureSessionNotice")}
           </span>
         </footer>
       </section>
@@ -490,13 +483,7 @@ function ResetPasswordScreen() {
   );
 }
 
-function EmailOtpGate({
-  email,
-  onVerified,
-}: {
-  email: string;
-  onVerified: () => void;
-}) {
+function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => void }) {
   const { t } = useLanguage();
   const { requestSuperAdminOtp, verifySuperAdminOtp, logout } = useAuth();
   const codeInputId = useId();
@@ -508,12 +495,9 @@ function EmailOtpGate({
 
   useEffect(() => {
     if (cooldown <= 0) return;
-    const timer = window.setInterval(
-      () => setCooldown((value) => Math.max(0, value - 1)),
-      1000,
-    );
+    const timer = window.setInterval(() => setCooldown((value) => Math.max(0, value - 1)), 1000);
     return () => window.clearInterval(timer);
-  }, [cooldown > 0]);
+  }, [cooldown]);
 
   const send = async () => {
     if (working || cooldown > 0) return;
@@ -534,8 +518,7 @@ function EmailOtpGate({
   const maskedEmail = email.replace(/^(.{2}).*(@.*)$/, "$1••••$2");
   const errorId = error ? `${codeInputId}-error` : undefined;
   const descriptionId = sent ? `${codeInputId}-description` : undefined;
-  const inputDescription =
-    [descriptionId, errorId].filter(Boolean).join(" ") || undefined;
+  const inputDescription = [descriptionId, errorId].filter(Boolean).join(" ") || undefined;
 
   return (
     <main className="min-h-dvh p-4 sm:p-6 grid place-items-center bg-[radial-gradient(circle_at_50%_0,rgba(237,28,36,.07),transparent_38%),#f4f5f7]">
@@ -578,18 +561,12 @@ function EmailOtpGate({
             {sent ? t("otpSentDesc") : t("superAdminVerificationDesc")}
           </p>
           <div className="min-w-0 px-4 py-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-3 text-slate-600">
-            <Mail
-              size={18}
-              aria-hidden="true"
-              className="text-slate-400 shrink-0"
-            />
+            <Mail size={18} aria-hidden="true" className="text-slate-400 shrink-0" />
             <div className="min-w-0 grid gap-0.5">
               <small className="text-slate-500 text-[11px] font-bold">
                 {t("codeDeliveryAddress")}
               </small>
-              <b className="break-words text-slate-800 text-sm font-semibold">
-                {maskedEmail}
-              </b>
+              <b className="break-words text-slate-800 text-sm font-semibold">{maskedEmail}</b>
             </div>
             {sent && (
               <CircleCheck
@@ -610,18 +587,13 @@ function EmailOtpGate({
                   await verifySuperAdminOtp(code);
                   onVerified();
                 } catch (cause) {
-                  setError(
-                    cause instanceof Error ? cause.message : t("otpInvalid"),
-                  );
+                  setError(cause instanceof Error ? cause.message : t("otpInvalid"));
                 } finally {
                   setWorking(false);
                 }
               }}
             >
-              <label
-                htmlFor={codeInputId}
-                className="block text-sm font-bold text-slate-700"
-              >
+              <label htmlFor={codeInputId} className="block text-sm font-bold text-slate-700">
                 {t("verificationCode")}
               </label>
               <input
@@ -633,9 +605,7 @@ function EmailOtpGate({
                 placeholder="••••••"
                 name="otp"
                 value={code}
-                onChange={(event) =>
-                  setCode(event.target.value.replace(/\D/g, ""))
-                }
+                onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
                 aria-invalid={Boolean(error)}
                 aria-describedby={inputDescription}
                 disabled={working}
@@ -669,9 +639,7 @@ function EmailOtpGate({
                   onClick={() => void send()}
                   className="min-h-11 px-1.5 border-0 bg-transparent text-brand text-xs font-bold hover:underline cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                 >
-                  {cooldown
-                    ? t("resendIn", { seconds: cooldown })
-                    : t("resendCode")}
+                  {cooldown ? t("resendIn", { seconds: cooldown }) : t("resendCode")}
                 </button>
               </div>
               <div
@@ -753,21 +721,16 @@ function Denied() {
 }
 
 function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequired: () => void }) {
-  const { t, formatDate, formatDateTime, language } = useLanguage();
+  const { t, formatDateTime, language } = useLanguage();
   const { logout } = useAuth();
   const { toast, showToast } = useToast();
+  const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const querySection = searchParams.get("section");
   const [section, setSection] = useState<Section>(
     isSection(querySection) ? querySection : "overview",
   );
   const pageFromQuery = (key: string) => Math.max(1, Number(searchParams.get(key)) || 1);
-  const [users, setUsers] = useState<api.ManagedUser[]>([]);
-  const [orders, setOrders] = useState<api.SuperAdminOrder[]>([]);
-  const [audits, setAudits] = useState<api.Audit[]>([]);
-  const [userTotal, setUserTotal] = useState(0);
-  const [orderTotal, setOrderTotal] = useState(0);
-  const [auditTotal, setAuditTotal] = useState(0);
   const [userPage, setUserPage] = useState(() => pageFromQuery("userPage"));
   const [orderPage, setOrderPage] = useState(() => pageFromQuery("orderPage"));
   const [auditPage, setAuditPage] = useState(() => pageFromQuery("auditPage"));
@@ -796,17 +759,59 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   });
   const [selected, setSelected] = useState<number[]>([]);
   const [settings, setSettings] = useState<Record<string, unknown>>({});
-  const [system, setSystem] = useState<Awaited<
-    ReturnType<typeof api.health>
-  > | null>(null);
   const [action, setAction] = useState<PrivilegedAction | null>(null);
   const [reprocessDialogOpen, setReprocessDialogOpen] = useState(false);
   const [pending, setPending] = useState(false);
-  const [loading, setLoading] = useState(true);
   const [cockpitRefreshKey, setCockpitRefreshKey] = useState(0);
   const [error, setError] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const usersQuery = useSuperAdminUsers({ page: userPage, ...userFilters }, section === "users");
+  const ordersQuery = useSuperAdminOrders(
+    { page: orderPage, ...orderFilters },
+    section === "orders",
+  );
+  const auditQuery = useSuperAdminAudit({ page: auditPage, ...auditFilters }, section === "audit");
+  const settingsQuery = useSuperAdminSettings(true);
+  const healthQuery = useSuperAdminHealth(
+    section === "health" || section === "enhancement" || section === "communications",
+  );
+  const users = usersQuery.data?.items ?? [];
+  const orders = ordersQuery.data?.items ?? [];
+  const audits = auditQuery.data?.items ?? [];
+  const userTotal = usersQuery.data?.totalCount ?? 0;
+  const orderTotal = ordersQuery.data?.totalCount ?? 0;
+  const auditTotal = auditQuery.data?.totalCount ?? 0;
+  const system = healthQuery.data ?? null;
+  const loading =
+    section === "users"
+      ? usersQuery.isFetching
+      : section === "orders"
+        ? ordersQuery.isFetching
+        : section === "audit"
+          ? auditQuery.isFetching
+          : section === "settings"
+            ? settingsQuery.isFetching
+            : section === "health" || section === "enhancement" || section === "communications"
+              ? healthQuery.isFetching
+              : false;
+  const activeQueryError =
+    section === "users"
+      ? usersQuery.error
+      : section === "orders"
+        ? ordersQuery.error
+        : section === "audit"
+          ? auditQuery.error
+          : section === "settings"
+            ? settingsQuery.error
+            : section === "health" || section === "enhancement" || section === "communications"
+              ? healthQuery.error
+              : null;
+  const queryError = activeQueryError
+    ? activeQueryError instanceof Error
+      ? activeQueryError.message
+      : t("unableLoad")
+    : "";
   useEffect(() => {
     const next = new URLSearchParams(searchParams);
     next.set("section", section);
@@ -827,55 +832,6 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     if (feedbackId) next.set("feedbackId", String(feedbackId));
     else next.delete("feedbackId");
     if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
-  }, [section, userPage, orderPage, auditPage, userFilters, orderFilters, auditFilters, feedbackId, searchParams, setSearchParams]);
-  useEffect(() => {
-    const value = Number(searchParams.get("feedbackId"));
-    const next = Number.isInteger(value) && value > 0 ? value : null;
-    setFeedbackId((current) => current === next ? current : next);
-  }, [searchParams]);
-  const navTriggerRef = useRef<HTMLButtonElement>(null);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(
-    () =>
-      window.localStorage.getItem("atc.superadmin.sidebarCollapsed") === "1",
-  );
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      if (section === "overview") {
-        setCockpitRefreshKey((current) => current + 1);
-      }
-      if (section === "users") {
-        const result = await api.users({ page: userPage, ...userFilters });
-        setUsers(result.items);
-        setUserTotal(result.totalCount);
-        setSelected([]);
-      }
-      if (section === "orders") {
-        const result = await api.orders({ page: orderPage, ...orderFilters });
-        setOrders(result.items);
-        setOrderTotal(result.totalCount);
-      }
-      if (section === "audit") {
-        const result = await api.audit({ page: auditPage, ...auditFilters });
-        setAudits(result.items);
-        setAuditTotal(result.totalCount);
-      }
-      if (section === "settings") {
-        setSettings((await api.settings()).values);
-        setSettingsDirty(false);
-      }
-      if (section === "health" || section === "enhancement" || section === "communications") {
-        const result = await api.health();
-        setSystem(result);
-        setSettings(result.settings);
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("unableLoad"));
-    } finally {
-      setLoading(false);
-    }
   }, [
     section,
     userPage,
@@ -884,11 +840,57 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     userFilters,
     orderFilters,
     auditFilters,
-    t,
+    feedbackId,
+    searchParams,
+    setSearchParams,
   ]);
   useEffect(() => {
-    void load();
-  }, [load]);
+    const value = Number(searchParams.get("feedbackId"));
+    const next = Number.isInteger(value) && value > 0 ? value : null;
+    setFeedbackId((current) => (current === next ? current : next));
+  }, [searchParams]);
+  const navTriggerRef = useRef<HTMLButtonElement>(null);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(
+    () => window.localStorage.getItem("atc.superadmin.sidebarCollapsed") === "1",
+  );
+
+  useEffect(() => {
+    if (!settingsDirty && settingsQuery.data) setSettings(settingsQuery.data.values);
+  }, [settingsDirty, settingsQuery.data]);
+  useEffect(() => {
+    if (!settingsDirty && healthQuery.data?.settings) setSettings(healthQuery.data.settings);
+  }, [healthQuery.data, settingsDirty]);
+
+  const load = useCallback(async () => {
+    setError("");
+    if (section === "overview") {
+      setCockpitRefreshKey((current) => current + 1);
+      return;
+    }
+    if (section === "users") {
+      setSelected([]);
+      await queryClient.invalidateQueries({
+        queryKey: ["super-admin", "users"],
+      });
+      return;
+    }
+    if (section === "orders") {
+      await queryClient.invalidateQueries({ queryKey: ["super-admin", "orders"] });
+      return;
+    }
+    if (section === "audit") {
+      await queryClient.invalidateQueries({ queryKey: ["super-admin", "audit"] });
+      return;
+    }
+    if (section === "settings") {
+      setSettingsDirty(false);
+      await queryClient.invalidateQueries({ queryKey: ["super-admin", "settings"] });
+      return;
+    }
+    if (section === "health" || section === "enhancement" || section === "communications") {
+      await queryClient.invalidateQueries({ queryKey: ["super-admin", "health"] });
+    }
+  }, [queryClient, section]);
   useEffect(() => {
     if (!settingsDirty) return;
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -923,8 +925,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
       setPending(false);
     }
   };
-  const userConfirmation = (row: api.ManagedUser) =>
-    row.email || `USER ${row.id}`;
+  const userConfirmation = (row: api.ManagedUser) => row.email || `USER ${row.id}`;
   const allowedUserStatusTargets = (row: api.ManagedUser): string[] => {
     if (row.role !== "buyer") {
       return ["active", "suspended", "disabled"].filter((value) => value !== row.status);
@@ -940,9 +941,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     };
     return transitions[row.status || ""] || [];
   };
-  const selectedUsers = users.filter(
-    (row) => row.id != null && selected.includes(row.id),
-  );
+  const selectedUsers = users.filter((row) => row.id != null && selected.includes(row.id));
   const bulkStatusTargets = ["active", "rejected", "suspended", "disabled"].filter(
     (candidate) =>
       selectedUsers.length > 0 &&
@@ -990,7 +989,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     if (nextSection && isSection(nextSection)) {
       setSection(nextSection);
       const feedbackQuery = Number(params.get("feedbackId"));
-      setFeedbackId(nextSection === "feedback" && Number.isInteger(feedbackQuery) && feedbackQuery > 0 ? feedbackQuery : null);
+      setFeedbackId(
+        nextSection === "feedback" && Number.isInteger(feedbackQuery) && feedbackQuery > 0
+          ? feedbackQuery
+          : null,
+      );
       setSearchParams(params, { replace: false });
       setMobileNavOpen(false);
     }
@@ -1100,237 +1103,262 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           onToggleCollapsed={() =>
             setSidebarCollapsed((value) => {
               const next = !value;
-              window.localStorage.setItem(
-                "atc.superadmin.sidebarCollapsed",
-                next ? "1" : "0",
-              );
+              window.localStorage.setItem("atc.superadmin.sidebarCollapsed", next ? "1" : "0");
               return next;
             })
           }
         />
-        <main id="super-admin-main" className="min-w-0 w-full max-w-[1600px] justify-self-center overflow-x-clip px-[clamp(16px,4vw,64px)] py-[clamp(28px,4vw,42px)] pb-[72px]" tabIndex={-1}>
-          <Suspense fallback={<div className="min-h-48 grid place-items-center text-sm font-semibold text-ink-muted" aria-live="polite">{t("loadingPortal")}</div>}>
-          <div className="flex items-end justify-between gap-4 mb-[26px]">
-            <div>
-              <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
-                {t("superAdminPortal")}
-              </span>
-              <h1 className="mt-[7px] mb-[5px] font-display font-extrabold text-[clamp(28px,3vw,38px)] leading-[1.1] tracking-[-0.03em]">
-                {navigation.find((item) => item[0] === section)?.[2]}
-              </h1>
-              <p className="m-0 text-ink-muted text-[13px]">
-                {t("secureOpsDesc")}
-              </p>
+        <main
+          id="super-admin-main"
+          className="min-w-0 w-full max-w-[1600px] justify-self-center overflow-x-clip px-[clamp(16px,4vw,64px)] py-[clamp(28px,4vw,42px)] pb-[72px]"
+          tabIndex={-1}
+        >
+          <Suspense
+            fallback={
+              <div
+                className="min-h-48 grid place-items-center text-sm font-semibold text-ink-muted"
+                aria-live="polite"
+              >
+                {t("loadingPortal")}
+              </div>
+            }
+          >
+            <div className="flex items-end justify-between gap-4 mb-[26px]">
+              <div>
+                <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
+                  {t("superAdminPortal")}
+                </span>
+                <h1 className="mt-[7px] mb-[5px] font-display font-extrabold text-[clamp(28px,3vw,38px)] leading-[1.1] tracking-[-0.03em]">
+                  {navigation.find((item) => item[0] === section)?.[2]}
+                </h1>
+                <p className="m-0 text-ink-muted text-[13px]">{t("secureOpsDesc")}</p>
+              </div>
+              <IconButton
+                pending={loading}
+                pendingLabel={t("refreshing")}
+                label={t("refreshData")}
+                icon={<RefreshCw size={18} />}
+                onClick={() => void load()}
+              />
             </div>
-            <IconButton
-              pending={loading}
-              pendingLabel={t("refreshing")}
-              label={t("refreshData")}
-              icon={<RefreshCw size={18} />}
-              onClick={() => void load()}
-            />
-          </div>
-          {error && (
-            <div
-              className="m-0 mb-5 px-4 py-3.5 rounded-xl border border-error/20 bg-error-soft text-error-text flex items-center justify-between gap-4"
-              role="alert"
-            >
-              {error}
-            </div>
-          )}
-          {section === "overview" && (
-            <CockpitOverview
-              refreshKey={cockpitRefreshKey}
-              onNavigate={(value) => {
-                const target = value === "catalog" ? "database" : value;
-                if (isSection(target)) navigate(target);
-              }}
-            />
-          )}
-          {section === "users" && (
-            <>
-              <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
-                <form
-                  className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    setUserPage(1);
-                    void load();
-                  }}
-                >
-                  <label className="flex min-h-11 items-center gap-2.5 min-w-[280px] max-w-[470px] flex-1 px-3 rounded-lg border border-border text-ink-muted focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
-                    <Search size={16} aria-hidden="true" />
-                    <input
-                      name="user-search"
+            {(error || queryError) && (
+              <div
+                className="m-0 mb-5 px-4 py-3.5 rounded-xl border border-error/20 bg-error-soft text-error-text flex items-center justify-between gap-4"
+                role="alert"
+              >
+                {error || queryError}
+              </div>
+            )}
+            {section === "overview" && (
+              <CockpitOverview
+                refreshKey={cockpitRefreshKey}
+                onNavigate={(value) => {
+                  const target = value === "catalog" ? "database" : value;
+                  if (isSection(target)) navigate(target);
+                }}
+              />
+            )}
+            {section === "users" && (
+              <>
+                <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+                  <form
+                    className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      setUserPage(1);
+                      void load();
+                    }}
+                  >
+                    <label className="flex min-h-11 items-center gap-2.5 min-w-[280px] max-w-[470px] flex-1 px-3 rounded-lg border border-border text-ink-muted focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
+                      <Search size={16} aria-hidden="true" />
+                      <input
+                        name="user-search"
+                        autoComplete="off"
+                        aria-label={t("searchUsers")}
+                        value={userFilters.search}
+                        onChange={(event) =>
+                          setUserFilters((current) => ({
+                            ...current,
+                            search: event.target.value,
+                          }))
+                        }
+                        placeholder={`${t("searchUsers")}…`}
+                        className="w-full border-0 outline-none bg-transparent text-ink text-[13px]"
+                      />
+                    </label>
+                    <select
+                      name="user-role-filter"
                       autoComplete="off"
-                      aria-label={t("searchUsers")}
-                      value={userFilters.search}
+                      aria-label={t("role")}
+                      value={userFilters.role}
                       onChange={(event) =>
                         setUserFilters((current) => ({
                           ...current,
-                          search: event.target.value,
+                          role: event.target.value,
                         }))
                       }
-                      placeholder={`${t("searchUsers")}…`}
-                      className="w-full border-0 outline-none bg-transparent text-ink text-[13px]"
-                    />
-                  </label>
-                  <select
-                    name="user-role-filter"
-                    autoComplete="off"
-                    aria-label={t("role")}
-                    value={userFilters.role}
-                    onChange={(event) =>
-                      setUserFilters((current) => ({
-                        ...current,
-                        role: event.target.value,
-                      }))
-                    }
-                    className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
-                  >
-                    <option value="">{t("role")}</option>
-                    <option value="buyer">{t("buyer")}</option>
-                    <option value="admin">{t("administrator")}</option>
-                    <option value="super_admin">{t("superAdminPortal")}</option>
-                  </select>
-                  <select
-                    name="user-status-filter"
-                    autoComplete="off"
-                    aria-label={t("status")}
-                    value={userFilters.status}
-                    onChange={(event) =>
-                      setUserFilters((current) => ({
-                        ...current,
-                        status: event.target.value,
-                      }))
-                    }
-                    className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
-                  >
-                    <option value="">{t("allStatuses")}</option>
-                    <option value="active">{t("active")}</option>
-                    <option value="email_unverified">{t("pending")}</option>
-                    <option value="pending">{t("pending")}</option>
-                    <option value="pending_approval">{t("pending")}</option>
-                    <option value="rejected">{t("rejected")}</option>
-                    <option value="suspended">{t("suspended")}</option>
-                    <option value="disabled">{t("disabled")}</option>
-                  </select>
-                  <button type="submit" className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
-                    <Search size={15} aria-hidden="true" />
-                    {t("searchUsers")}
-                  </button>
-                </form>
-                {selected.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border">
-                    <b className="text-xs">
-                      {selected.length} {t("selectedUsers")}
-                    </b>
-                    {bulkStatusTargets.map((status) => (
-                      <button
-                        key={status}
-                        onClick={() =>
-                          setAction({
-                            title: t("bulkUpdate"),
-                            confirmation: `UPDATE ${selected.length} USERS`,
-                            run: (input) =>
-                              api.bulkStatusChange(selected, status, input),
-                          })
-                        }
-                        className="min-h-11 px-2.5 rounded-lg border border-border bg-white text-ink-muted text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1.5"
-                      >
-                        {status === "active" ? (
-                          <CircleCheck size={15} aria-hidden="true" />
-                        ) : status === "suspended" ? (
-                          <Ban size={15} aria-hidden="true" />
-                        ) : (
-                          <Archive size={15} aria-hidden="true" />
-                        )}
-                        {status === "active" ? t("active") : status === "suspended" ? t("suspended") : status === "rejected" ? t("rejected") : t("disabled")}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                <ResponsiveTable
-                  rows={users}
-                  getRowKey={(row) => row.auth_user_id}
-                  loading={loading}
-                  loadingLabel={t("loadingUsers")}
-                  empty={<span>{t("noUsersMatch")}</span>}
-                  columns={[
-                    {
-                      key: "select",
-                      label: "",
-                      render: (row) =>
-                        row.id ? (
-                          <input
-                            aria-label={`Select ${row.email || row.name}`}
-                            type="checkbox"
-                            checked={selected.includes(row.id)}
-                            onChange={(event) =>
-                              setSelected((current) =>
-                                event.target.checked
-                                  ? [...current, row.id!]
-                                  : current.filter((id) => id !== row.id),
-                              )
-                            }
-                          />
-                        ) : null,
-                    },
-                    {
-                      key: "identity",
-                      label: t("contact"),
-                      render: (row) => (
-                        <div className="min-w-0 max-w-[280px]">
-                          <b className="block truncate">{row.name || row.email}</b>
-                          <small className="block truncate">{row.email}</small>
-                          <small className="block truncate">
-                            {row.email_verified
-                              ? t("emailVerified")
-                              : t("emailUnverified")}{" "}
-                            · {row.session_count} {t("sessionsLabel")}
-                          </small>
-                          {row.status_reason && (
-                            <small className="block text-error">{row.status_reason}</small>
+                      className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
+                    >
+                      <option value="">{t("role")}</option>
+                      <option value="buyer">{t("buyer")}</option>
+                      <option value="admin">{t("administrator")}</option>
+                      <option value="super_admin">{t("superAdminPortal")}</option>
+                    </select>
+                    <select
+                      name="user-status-filter"
+                      autoComplete="off"
+                      aria-label={t("status")}
+                      value={userFilters.status}
+                      onChange={(event) =>
+                        setUserFilters((current) => ({
+                          ...current,
+                          status: event.target.value,
+                        }))
+                      }
+                      className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
+                    >
+                      <option value="">{t("allStatuses")}</option>
+                      <option value="active">{t("active")}</option>
+                      <option value="email_unverified">{t("pending")}</option>
+                      <option value="pending">{t("pending")}</option>
+                      <option value="pending_approval">{t("pending")}</option>
+                      <option value="rejected">{t("rejected")}</option>
+                      <option value="suspended">{t("suspended")}</option>
+                      <option value="disabled">{t("disabled")}</option>
+                    </select>
+                    <button
+                      type="submit"
+                      className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    >
+                      <Search size={15} aria-hidden="true" />
+                      {t("searchUsers")}
+                    </button>
+                  </form>
+                  {selected.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border">
+                      <b className="text-xs">
+                        {selected.length} {t("selectedUsers")}
+                      </b>
+                      {bulkStatusTargets.map((status) => (
+                        <button
+                          key={status}
+                          onClick={() =>
+                            setAction({
+                              title: t("bulkUpdate"),
+                              confirmation: `UPDATE ${selected.length} USERS`,
+                              run: (input) => api.bulkStatusChange(selected, status, input),
+                            })
+                          }
+                          className="min-h-11 px-2.5 rounded-lg border border-border bg-white text-ink-muted text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1.5"
+                        >
+                          {status === "active" ? (
+                            <CircleCheck size={15} aria-hidden="true" />
+                          ) : status === "suspended" ? (
+                            <Ban size={15} aria-hidden="true" />
+                          ) : (
+                            <Archive size={15} aria-hidden="true" />
                           )}
-                        </div>
-                      ),
-                    },
-                    {
-                      key: "role",
-                      label: t("role"),
-                      render: (row) => row.role === "super_admin" ? t("superAdminPortal") : row.role === "admin" ? t("administrator") : t("buyer"),
-                    },
-                    {
-                      key: "status",
-                      label: t("status"),
-                      render: (row) => row.status === "active" ? t("active") : row.status === "suspended" ? t("suspended") : row.status === "disabled" ? t("disabled") : row.status === "rejected" ? t("rejected") : row.status === "pending" || row.status === "pending_approval" || row.status === "email_unverified" ? t("pending") : row.status,
-                    },
-                    {
-                      key: "mfa",
-                      label: t("mfa"),
-                      render: (row) =>
-                        row.mfa_enabled ? t("enabled") : t("notEnrolled"),
-                    },
-                    {
-                      key: "actions",
-                      label: t("actions"),
-                      render: (row) =>
-                        row.id ? (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {allowedUserStatusTargets(row)
-                              .map((status) => (
+                          {status === "active"
+                            ? t("active")
+                            : status === "suspended"
+                              ? t("suspended")
+                              : status === "rejected"
+                                ? t("rejected")
+                                : t("disabled")}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <ResponsiveTable
+                    rows={users}
+                    getRowKey={(row) => row.auth_user_id}
+                    loading={loading}
+                    loadingLabel={t("loadingUsers")}
+                    empty={<span>{t("noUsersMatch")}</span>}
+                    columns={[
+                      {
+                        key: "select",
+                        label: "",
+                        render: (row) =>
+                          row.id ? (
+                            <input
+                              aria-label={`Select ${row.email || row.name}`}
+                              type="checkbox"
+                              checked={selected.includes(row.id)}
+                              onChange={(event) =>
+                                setSelected((current) =>
+                                  event.target.checked
+                                    ? [...current, row.id!]
+                                    : current.filter((id) => id !== row.id),
+                                )
+                              }
+                            />
+                          ) : null,
+                      },
+                      {
+                        key: "identity",
+                        label: t("contact"),
+                        render: (row) => (
+                          <div className="min-w-0 max-w-[280px]">
+                            <b className="block truncate">{row.name || row.email}</b>
+                            <small className="block truncate">{row.email}</small>
+                            <small className="block truncate">
+                              {row.email_verified ? t("emailVerified") : t("emailUnverified")} ·{" "}
+                              {row.session_count} {t("sessionsLabel")}
+                            </small>
+                            {row.status_reason && (
+                              <small className="block text-error">{row.status_reason}</small>
+                            )}
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "role",
+                        label: t("role"),
+                        render: (row) =>
+                          row.role === "super_admin"
+                            ? t("superAdminPortal")
+                            : row.role === "admin"
+                              ? t("administrator")
+                              : t("buyer"),
+                      },
+                      {
+                        key: "status",
+                        label: t("status"),
+                        render: (row) =>
+                          row.status === "active"
+                            ? t("active")
+                            : row.status === "suspended"
+                              ? t("suspended")
+                              : row.status === "disabled"
+                                ? t("disabled")
+                                : row.status === "rejected"
+                                  ? t("rejected")
+                                  : row.status === "pending" ||
+                                      row.status === "pending_approval" ||
+                                      row.status === "email_unverified"
+                                    ? t("pending")
+                                    : row.status,
+                      },
+                      {
+                        key: "mfa",
+                        label: t("mfa"),
+                        render: (row) => (row.mfa_enabled ? t("enabled") : t("notEnrolled")),
+                      },
+                      {
+                        key: "actions",
+                        label: t("actions"),
+                        render: (row) =>
+                          row.id ? (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              {allowedUserStatusTargets(row).map((status) => (
                                 <button
                                   key={status}
                                   onClick={() =>
                                     setAction({
                                       title: `${t("status")}: ${status}`,
                                       confirmation: userConfirmation(row),
-                                      run: (input) =>
-                                        api.statusChange(
-                                          row.id!,
-                                          status,
-                                          input,
-                                        ),
+                                      run: (input) => api.statusChange(row.id!, status, input),
                                     })
                                   }
                                   type="button"
@@ -1343,582 +1371,627 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                   ) : (
                                     <Archive size={15} aria-hidden="true" />
                                   )}
-                                  {status === "active" ? t("active") : status === "suspended" ? t("suspended") : status === "rejected" ? t("rejected") : t("disabled")}
+                                  {status === "active"
+                                    ? t("active")
+                                    : status === "suspended"
+                                      ? t("suspended")
+                                      : status === "rejected"
+                                        ? t("rejected")
+                                        : t("disabled")}
                                 </button>
                               ))}
-                            {row.role === "admin" && (
+                              {row.role === "admin" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setAction({
+                                      title: t("promoteSuperAdmin"),
+                                      confirmation: userConfirmation(row),
+                                      run: (input) => api.roleChange(row.id!, "super_admin", input),
+                                    })
+                                  }
+                                  className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
+                                >
+                                  <ShieldPlus size={15} aria-hidden="true" />
+                                  {t("promoteSuperAdmin")}
+                                </button>
+                              )}
+                              {row.role === "super_admin" && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setAction({
+                                      title: t("demoteAdmin"),
+                                      confirmation: userConfirmation(row),
+                                      run: (input) => api.roleChange(row.id!, "admin", input),
+                                    })
+                                  }
+                                  className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
+                                >
+                                  <ShieldMinus size={15} aria-hidden="true" />
+                                  {t("demoteAdmin")}
+                                </button>
+                              )}
                               <button
-                                type="button"
                                 onClick={() =>
                                   setAction({
-                                    title: t("promoteSuperAdmin"),
+                                    title: t("resetMfa"),
                                     confirmation: userConfirmation(row),
-                                    run: (input) =>
-                                      api.roleChange(
-                                        row.id!,
-                                        "super_admin",
-                                        input,
-                                      ),
+                                    run: (input) => api.mfaReset(row.id!, input),
                                   })
                                 }
+                                type="button"
                                 className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
                               >
-                                <ShieldPlus size={15} aria-hidden="true" />
-                                {t("promoteSuperAdmin")}
+                                <ShieldOff size={15} aria-hidden="true" />
+                                {t("resetMfa")}
                               </button>
-                            )}
-                            {row.role === "super_admin" && (
                               <button
-                                type="button"
                                 onClick={() =>
                                   setAction({
-                                    title: t("demoteAdmin"),
+                                    title: t("resetPassword"),
                                     confirmation: userConfirmation(row),
-                                    run: (input) =>
-                                      api.roleChange(row.id!, "admin", input),
+                                    run: (input) => api.passwordReset(row.id!, input),
                                   })
                                 }
+                                type="button"
                                 className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
                               >
-                                <ShieldMinus size={15} aria-hidden="true" />
-                                {t("demoteAdmin")}
+                                <KeyRound size={15} aria-hidden="true" />
+                                {t("resetPassword")}
                               </button>
-                            )}
-                            <button
-                              onClick={() =>
-                                setAction({
-                                  title: t("resetMfa"),
-                                  confirmation: userConfirmation(row),
-                                  run: (input) => api.mfaReset(row.id!, input),
-                                })
-                              }
-                              type="button"
-                              className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
-                            >
-                              <ShieldOff size={15} aria-hidden="true" />
-                              {t("resetMfa")}
-                            </button>
-                            <button
-                              onClick={() =>
-                                setAction({
-                                  title: t("resetPassword"),
-                                  confirmation: userConfirmation(row),
-                                  run: (input) =>
-                                    api.passwordReset(row.id!, input),
-                                })
-                              }
-                              type="button"
-                              className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
-                            >
-                              <KeyRound size={15} aria-hidden="true" />
-                              {t("resetPassword")}
-                            </button>
-                            <button
-                              onClick={() =>
-                                setAction({
-                                  title: t("revokeSessions"),
-                                  confirmation: userConfirmation(row),
-                                  run: (input) =>
-                                    api.sessionsRevoke(row.id!, input),
-                                })
-                              }
-                              type="button"
-                              className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
-                            >
-                              <LogOut size={15} aria-hidden="true" />
-                              {t("revokeSessions")}
-                            </button>
-                          </div>
-                        ) : null,
-                    },
-                  ]}
+                              <button
+                                onClick={() =>
+                                  setAction({
+                                    title: t("revokeSessions"),
+                                    confirmation: userConfirmation(row),
+                                    run: (input) => api.sessionsRevoke(row.id!, input),
+                                  })
+                                }
+                                type="button"
+                                className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
+                              >
+                                <LogOut size={15} aria-hidden="true" />
+                                {t("revokeSessions")}
+                              </button>
+                            </div>
+                          ) : null,
+                      },
+                    ]}
+                  />
+                </section>
+                <Pagination
+                  page={userPage}
+                  pageSize={10}
+                  totalCount={userTotal}
+                  onPageChange={setUserPage}
+                  disabled={loading}
                 />
-              </section>
-              <Pagination
-                page={userPage}
-                pageSize={10}
-                totalCount={userTotal}
-                onPageChange={setUserPage}
-                disabled={loading}
-              />
-            </>
-          )}
-          {section === "orders" && (
-            <>
-              <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
-                <form
-                  className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    setOrderPage(1);
-                    void load();
-                  }}
-                >
-                  <input
-                    name="order-search"
-                    autoComplete="off"
-                    aria-label={t("searchOrders")}
-                    value={orderFilters.search}
-                    onChange={(event) =>
-                      setOrderFilters((current) => ({
-                        ...current,
-                        search: event.target.value,
-                      }))
-                    }
-                    placeholder={`${t("searchOrders")}…`}
-                    className="min-h-11 flex-1 min-w-[280px] max-w-[470px] px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
-                  />
-                  <select
-                    name="order-decision-filter"
-                    autoComplete="off"
-                    aria-label={t("status")}
-                    value={orderFilters.decision}
-                    onChange={(event) =>
-                      setOrderFilters((current) => ({
-                        ...current,
-                        decision: event.target.value,
-                      }))
-                    }
-                    className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
+              </>
+            )}
+            {section === "orders" && (
+              <>
+                <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+                  <form
+                    className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      setOrderPage(1);
+                      void load();
+                    }}
                   >
-                    <option value="">{t("allStatuses")}</option>
-                    {(["submitted", "approved", "rejected", "processing", "dispatched", "delivered", "cancelled"] as api.OrderStatus[]).map((status) => (
-                      <option key={status} value={status}>{localizeStatus(status, language)}</option>
-                    ))}
-                  </select>
-                  <button type="submit" className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
-                    <Search size={15} aria-hidden="true" />
-                    {t("searchOrders")}
-                  </button>
-                </form>
-                <ResponsiveTable
-                  rows={orders}
-                  getRowKey={(row) => row.id}
-                  loading={loading}
-                  loadingLabel={t("loadingOrders")}
-                  empty={<span>{t("noOrders")}</span>}
-                  columns={[
-                    {
-                      key: "order",
-                      label: t("order"),
-                      render: (row) => (
-                        <div className="min-w-0 max-w-[280px]">
-                          <b className="block truncate">{row.order_number}</b>
-                          <small className="block truncate">{row.business}</small>
-                        </div>
-                      ),
-                    },
-                    {
-                      key: "status",
-                      label: t("status"),
-                      render: (row) => localizeStatus(row.status, language),
-                    },
-                    {
-                      key: "impact",
-                      label: t("orderOverride"),
-                      render: (row) => (
-                        row.impact ? (
-                          <small>
-                            {t("inventoryImpact", {
-                              impact: row.impact.inventory,
-                            })}{" "}
-                            · Invoice: {row.impact.invoice.replaceAll("_", " ")}
-                            · {t("buyerNotification")} · {t("emailOutbox")} · SMS outbox
-                          </small>
-                        ) : <small className="text-ink-subtle">{t("notAvailable")}</small>
-                      ),
-                    },
-                    {
-                      key: "action",
-                      label: t("actions"),
-                      render: (row) => (
-                        row.impact ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setAction({
-                                title: t("orderOverride"),
-                                confirmation: row.order_number,
-                                run: (input) =>
-                                  api.overrideOrder(
-                                    row.id,
-                                    row.status === "approved"
-                                      ? "rejected"
-                                      : "approved",
-                                    input,
-                                  ),
-                              })
-                            }
-                            className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
-                          >
-                            <RotateCcw size={15} aria-hidden="true" />
-                            {t("orderOverride")}
-                          </button>
-                        ) : <small className="text-ink-subtle">{t("notAvailable")}</small>
-                      ),
-                    },
-                  ]}
-                />
-              </section>
-              <Pagination
-                page={orderPage}
-                pageSize={10}
-                totalCount={orderTotal}
-                onPageChange={setOrderPage}
-                disabled={loading}
-              />
-            </>
-          )}
-          {section === "database" && (
-            <DatabasePanel
-              baseDomain={window.location.hostname.replace(/^superadmin\./, "")}
-              onNavigate={(value) => navigate(value)}
-            />
-          )}
-          {section === "logs" && <LogsPanel />}
-          {section === "audit" && (
-            <>
-              <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
-                <form
-                  className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    setAuditPage(1);
-                    void load();
-                  }}
-                >
-                  <select
-                    name="audit-source-filter"
-                    autoComplete="off"
-                    aria-label={t("source")}
-                    value={auditFilters.source}
-                    onChange={(event) =>
-                      setAuditFilters((current) => ({
-                        ...current,
-                        source: event.target.value,
-                      }))
-                    }
-                    className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
-                  >
-                    <option value="">{t("allSources")}</option>
-                    <option value="business">{t("businessAudit")}</option>
-                    <option value="auth">{t("authAudit")}</option>
-                  </select>
-                  <input
-                    name="audit-event-type"
-                    autoComplete="off"
-                    aria-label={t("eventType")}
-                    value={auditFilters.event_type}
-                    onChange={(event) =>
-                      setAuditFilters((current) => ({
-                        ...current,
-                        event_type: event.target.value,
-                      }))
-                    }
-                    placeholder={`${t("eventType")}…`}
-                    className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
-                  />
-                  <input
-                    name="audit-actor"
-                    autoComplete="off"
-                    aria-label={t("actorId")}
-                    value={auditFilters.actor}
-                    onChange={(event) =>
-                      setAuditFilters((current) => ({
-                        ...current,
-                        actor: event.target.value,
-                      }))
-                    }
-                    placeholder={`${t("actorId")}…`}
-                    className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
-                  />
-                  <input
-                    name="audit-target"
-                    autoComplete="off"
-                    aria-label={t("target")}
-                    value={auditFilters.target}
-                    onChange={(event) =>
-                      setAuditFilters((current) => ({
-                        ...current,
-                        target: event.target.value,
-                      }))
-                    }
-                    placeholder={`${t("target")}…`}
-                    className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
-                  />
-                  <input
-                    name="audit-date-from"
-                    autoComplete="off"
-                    aria-label={t("fromDate")}
-                    type="datetime-local"
-                    value={auditFilters.date_from}
-                    onChange={(event) =>
-                      setAuditFilters((current) => ({
-                        ...current,
-                        date_from: event.target.value,
-                      }))
-                    }
-                    className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
-                  />
-                  <input
-                    name="audit-date-to"
-                    autoComplete="off"
-                    aria-label={t("toDate")}
-                    type="datetime-local"
-                    value={auditFilters.date_to}
-                    onChange={(event) =>
-                      setAuditFilters((current) => ({
-                        ...current,
-                        date_to: event.target.value,
-                      }))
-                    }
-                    className="min-h-11 px-3 rounded-lg border border-border bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
-                  />
-                  <button type="submit" className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2">
-                    <SlidersHorizontal size={15} aria-hidden="true" />
-                    {t("filters")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void api.exportAudit(auditFilters)}
-                    className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                  >
-                    <Download size={15} aria-hidden="true" />
-                    {t("exportCsv")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void api.exportAudit(auditFilters, "json")}
-                    className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                  >
-                    <Download size={15} aria-hidden="true" />
-                    {t("exportJson")}
-                  </button>
-                </form>
-                <ResponsiveTable
-                  rows={audits}
-                  getRowKey={(row, index) =>
-                    `${row.event_type}-${row.created_at}-${index}`
-                  }
-                  loading={loading}
-                  loadingLabel={t("loadingPortal")}
-                  empty={<span>{t("noOrderUpdates")}</span>}
-                  columns={[
-                    {
-                      key: "date",
-                      label: t("date"),
-                      render: (row) =>
-                        row.created_at ? (
-                          <time dateTime={row.created_at}>
-                            {formatDateTime(row.created_at)}
-                          </time>
-                        ) : "",
-                    },
-                    {
-                      key: "event",
-                      label: t("eventType"),
-                      render: (row) => row.event_type,
-                    },
-                    {
-                      key: "source",
-                      label: t("source"),
-                      render: (row) => row.source,
-                    },
-                    {
-                      key: "outcome",
-                      label: t("outcome"),
-                      render: (row) => row.outcome || "—",
-                    },
-                    {
-                      key: "reason",
-                      label: t("superAdminReason"),
-                      render: (row) => row.reason || "—",
-                    },
-                  ]}
-                />
-              </section>
-              <Pagination
-                page={auditPage}
-                pageSize={10}
-                totalCount={auditTotal}
-                onPageChange={setAuditPage}
-                disabled={loading}
-              />
-            </>
-          )}
-          {section === "settings" && (
-            <form
-              className="grid gap-0 max-w-[700px] p-0 rounded-xl border border-border bg-white overflow-hidden"
-              onSubmit={(event) => {
-                event.preventDefault();
-                setAction({
-                  title: t("saveSettings"),
-                  confirmation: "APPLY SETTINGS",
-                  run: (input) =>
-                    api.saveSettings(editableSettings(settings), input),
-                });
-              }}
-            >
-              {[
-                "buyer_maintenance_mode",
-                "enable_inventory",
-                "outbox_flush_enabled",
-              ].map((key) => (
-                <label
-                  key={key}
-                  className="flex items-start gap-3.5 px-[22px] py-[17px] border-b border-border-subtle"
-                >
-                  <input
-                    type="checkbox"
-                    checked={Boolean(settings[key])}
-                    onChange={(event) =>
-                      {
-                        setSettingsDirty(true);
-                        setSettings((current) => ({
+                    <input
+                      name="order-search"
+                      autoComplete="off"
+                      aria-label={t("searchOrders")}
+                      value={orderFilters.search}
+                      onChange={(event) =>
+                        setOrderFilters((current) => ({
                           ...current,
-                          [key]: event.target.checked,
-                        }));
+                          search: event.target.value,
+                        }))
                       }
-                    }
-                    className="size-[18px] mt-[1px] accent-brand"
-                  />
-                  <span className="grid gap-[3px]">
-                    <b className="text-[13px]">
-                      {t(
-                        key === "buyer_maintenance_mode"
-                          ? "runtimeBuyerMaintenance"
-                          : key === "enable_inventory"
-                            ? "inventoryEnforcement"
-                            : "outboxDelivery",
-                      )}
-                    </b>
-                  </span>
-                </label>
-              ))}
-              <div className="grid gap-2 border-b border-border-subtle px-[22px] py-[17px]">
-                <label htmlFor="default-image-enhancement-model" className="text-[13px] font-bold">
-                  Default image enhancement model
-                </label>
-                <p className="m-0 text-xs leading-relaxed text-ink-muted">
-                  Newly queued jobs use this model. Existing queued jobs keep the model selected when they were created.
-                </p>
-                <select
-                  id="default-image-enhancement-model"
-                  name="default-image-enhancement-model"
-                  value={String(settings.image_enhancement_model ?? "")}
-                  onChange={(event) => {
-                    setSettingsDirty(true);
-                    setSettings((current) => ({ ...current, image_enhancement_model: event.target.value }));
-                  }}
-                  className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                >
-                  {((settings.image_enhancement_providers as ImageProviderOption[] | undefined) ?? []).map((provider) => (
-                    <optgroup key={provider.id} label={`${provider.label}${provider.configured ? "" : " — not configured"}`}>
-                      {provider.models.map((model) => (
-                        <option key={model.id} value={model.id} disabled={!provider.configured}>
-                          {model.label}{provider.requestIntervalSeconds ? ` — 1 request / ${provider.requestIntervalSeconds}s` : provider.supportsBatch ? " — Batch supported" : ""}
+                      placeholder={`${t("searchOrders")}…`}
+                      className="min-h-11 flex-1 min-w-[280px] max-w-[470px] px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
+                    />
+                    <select
+                      name="order-decision-filter"
+                      autoComplete="off"
+                      aria-label={t("status")}
+                      value={orderFilters.decision}
+                      onChange={(event) =>
+                        setOrderFilters((current) => ({
+                          ...current,
+                          decision: event.target.value,
+                        }))
+                      }
+                      className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
+                    >
+                      <option value="">{t("allStatuses")}</option>
+                      {(
+                        [
+                          "submitted",
+                          "approved",
+                          "rejected",
+                          "processing",
+                          "dispatched",
+                          "delivered",
+                          "cancelled",
+                        ] as api.OrderStatus[]
+                      ).map((status) => (
+                        <option key={status} value={status}>
+                          {localizeStatus(status, language)}
                         </option>
                       ))}
-                    </optgroup>
-                  ))}
-                </select>
-                <span className="text-[11px] text-ink-muted" role="status">
-                  Provider credentials remain deployment secrets and are never returned to this portal.
-                </span>
-              </div>
-              <button type="submit" className="inline-flex items-center justify-center gap-2 min-h-11 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 w-max m-[18px_22px]">
-                <Save size={16} aria-hidden="true" />
-                {t("saveSettings")}
-              </button>
-            </form>
-          )}
-          {section === "enhancement" && (
-            <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm p-[22px]">
-              <h2 className="m-0 mb-[5px] font-display font-extrabold text-lg">
-                {t("imageEnhancementControl")}
-              </h2>
-              <p className="m-0 text-ink-muted text-xs">
-                {t("imageEnhancementControlDesc")}
-              </p>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 my-5">
-                <article className="p-4 rounded-xl border border-border bg-surface-subtle">
-                  <span className="block text-ink-muted text-[11px] font-bold">
-                    {t("enhancementQueued")}
-                  </span>
-                  <strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">
-                    {system?.imageEnhancement.queued ?? "—"}
-                  </strong>
-                </article>
-                <article className="p-4 rounded-xl border border-border bg-surface-subtle">
-                  <span className="block text-ink-muted text-[11px] font-bold">
-                    {t("enhancementProcessing")}
-                  </span>
-                  <strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">
-                    {system?.imageEnhancement.processing ?? "—"}
-                  </strong>
-                </article>
-                <article className="p-4 rounded-xl border border-border bg-surface-subtle">
-                  <span className="block text-ink-muted text-[11px] font-bold">
-                    {t("enhancementFailed")}
-                  </span>
-                  <strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">
-                    {system?.imageEnhancement.failed ?? "—"}
-                  </strong>
-                </article>
-              </div>
-              <button
-                type="button"
-                onClick={() => setReprocessDialogOpen(true)}
-                className="inline-flex items-center justify-center gap-2 min-h-11 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-              >
-                <RefreshCw size={15} aria-hidden="true" />
-                {t("reprocessImageEnhancements")}
-              </button>
-            </section>
-          )}
-          {section === "enhancement" && <ImageEnhancementUsagePanel />}
-          {section === "enhancement" && <ImageEnhancementAuditPanel />}
-          {section === "communications" && <><CommunicationUsagePanel /><MailTransactionsPanel /></>}
-          {section === "recovery" && <RecoveryPanel onStepUpRequired={onStepUpRequired} />}
-          {section === "feedback" && <FeedbackPanel selectedFeedbackId={feedbackId} onSelectFeedback={(id) => { setFeedbackId(id); const next = new URLSearchParams(searchParams); next.set("section", "feedback"); if (id) next.set("feedbackId", String(id)); else next.delete("feedbackId"); setSearchParams(next, { replace: true }); }} onStepUpRequired={onStepUpRequired} />}
-          {section === "health" && (
-            <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm p-[22px]">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
-                {Object.entries(system?.checks ?? {}).map(([key, value]) => (
-                  <article
-                    key={key}
-                    className="p-4 rounded-xl border border-border flex items-center gap-[11px]"
+                    </select>
+                    <button
+                      type="submit"
+                      className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    >
+                      <Search size={15} aria-hidden="true" />
+                      {t("searchOrders")}
+                    </button>
+                  </form>
+                  <ResponsiveTable
+                    rows={orders}
+                    getRowKey={(row) => row.id}
+                    loading={loading}
+                    loadingLabel={t("loadingOrders")}
+                    empty={<span>{t("noOrders")}</span>}
+                    columns={[
+                      {
+                        key: "order",
+                        label: t("order"),
+                        render: (row) => (
+                          <div className="min-w-0 max-w-[280px]">
+                            <b className="block truncate">{row.order_number}</b>
+                            <small className="block truncate">{row.business}</small>
+                          </div>
+                        ),
+                      },
+                      {
+                        key: "status",
+                        label: t("status"),
+                        render: (row) => localizeStatus(row.status, language),
+                      },
+                      {
+                        key: "impact",
+                        label: t("orderOverride"),
+                        render: (row) =>
+                          row.impact ? (
+                            <small>
+                              {t("inventoryImpact", {
+                                impact: row.impact.inventory,
+                              })}{" "}
+                              · Invoice: {row.impact.invoice.replaceAll("_", " ")}·{" "}
+                              {t("buyerNotification")} · {t("emailOutbox")} · SMS outbox
+                            </small>
+                          ) : (
+                            <small className="text-ink-subtle">{t("notAvailable")}</small>
+                          ),
+                      },
+                      {
+                        key: "action",
+                        label: t("actions"),
+                        render: (row) =>
+                          row.impact ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setAction({
+                                  title: t("orderOverride"),
+                                  confirmation: row.order_number,
+                                  run: (input) =>
+                                    api.overrideOrder(
+                                      row.id,
+                                      row.status === "approved" ? "rejected" : "approved",
+                                      input,
+                                    ),
+                                })
+                              }
+                              className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
+                            >
+                              <RotateCcw size={15} aria-hidden="true" />
+                              {t("orderOverride")}
+                            </button>
+                          ) : (
+                            <small className="text-ink-subtle">{t("notAvailable")}</small>
+                          ),
+                      },
+                    ]}
+                  />
+                </section>
+                <Pagination
+                  page={orderPage}
+                  pageSize={10}
+                  totalCount={orderTotal}
+                  onPageChange={setOrderPage}
+                  disabled={loading}
+                />
+              </>
+            )}
+            {section === "database" && (
+              <DatabasePanel
+                baseDomain={window.location.hostname.replace(/^superadmin\./, "")}
+                onNavigate={(value) => navigate(value)}
+              />
+            )}
+            {section === "logs" && <LogsPanel />}
+            {section === "audit" && (
+              <>
+                <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
+                  <form
+                    className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      setAuditPage(1);
+                      void load();
+                    }}
                   >
-                    <span
-                      className={`size-2.5 rounded-full ${value === "ok" || value === "configured" || value === "disabled" ? "bg-success shadow-[0_0_0_4px_var(--color-success-soft)]" : "bg-error shadow-[0_0_0_4px_var(--color-error-soft)]"}`}
+                    <select
+                      name="audit-source-filter"
+                      autoComplete="off"
+                      aria-label={t("source")}
+                      value={auditFilters.source}
+                      onChange={(event) =>
+                        setAuditFilters((current) => ({
+                          ...current,
+                          source: event.target.value,
+                        }))
+                      }
+                      className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
+                    >
+                      <option value="">{t("allSources")}</option>
+                      <option value="business">{t("businessAudit")}</option>
+                      <option value="auth">{t("authAudit")}</option>
+                    </select>
+                    <input
+                      name="audit-event-type"
+                      autoComplete="off"
+                      aria-label={t("eventType")}
+                      value={auditFilters.event_type}
+                      onChange={(event) =>
+                        setAuditFilters((current) => ({
+                          ...current,
+                          event_type: event.target.value,
+                        }))
+                      }
+                      placeholder={`${t("eventType")}…`}
+                      className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
                     />
-                    <div className="grid gap-[3px]">
-                      <b className="text-xs capitalize">
-                        {healthCheckLabel(key)}
-                      </b>
-                      <small className="text-ink-muted capitalize">
-                        {healthValueLabel(value)}
-                      </small>
-                    </div>
-                  </article>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() =>
+                    <input
+                      name="audit-actor"
+                      autoComplete="off"
+                      aria-label={t("actorId")}
+                      value={auditFilters.actor}
+                      onChange={(event) =>
+                        setAuditFilters((current) => ({
+                          ...current,
+                          actor: event.target.value,
+                        }))
+                      }
+                      placeholder={`${t("actorId")}…`}
+                      className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
+                    />
+                    <input
+                      name="audit-target"
+                      autoComplete="off"
+                      aria-label={t("target")}
+                      value={auditFilters.target}
+                      onChange={(event) =>
+                        setAuditFilters((current) => ({
+                          ...current,
+                          target: event.target.value,
+                        }))
+                      }
+                      placeholder={`${t("target")}…`}
+                      className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
+                    />
+                    <input
+                      name="audit-date-from"
+                      autoComplete="off"
+                      aria-label={t("fromDate")}
+                      type="datetime-local"
+                      value={auditFilters.date_from}
+                      onChange={(event) =>
+                        setAuditFilters((current) => ({
+                          ...current,
+                          date_from: event.target.value,
+                        }))
+                      }
+                      className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
+                    />
+                    <input
+                      name="audit-date-to"
+                      autoComplete="off"
+                      aria-label={t("toDate")}
+                      type="datetime-local"
+                      value={auditFilters.date_to}
+                      onChange={(event) =>
+                        setAuditFilters((current) => ({
+                          ...current,
+                          date_to: event.target.value,
+                        }))
+                      }
+                      className="min-h-11 px-3 rounded-lg border border-border bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    >
+                      <SlidersHorizontal size={15} aria-hidden="true" />
+                      {t("filters")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void api.exportAudit(auditFilters)}
+                      className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    >
+                      <Download size={15} aria-hidden="true" />
+                      {t("exportCsv")}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void api.exportAudit(auditFilters, "json")}
+                      className="border border-border bg-white rounded-lg px-3 flex items-center gap-1.5 text-ink-muted text-xs font-bold min-h-11 hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    >
+                      <Download size={15} aria-hidden="true" />
+                      {t("exportJson")}
+                    </button>
+                  </form>
+                  <ResponsiveTable
+                    rows={audits}
+                    getRowKey={(row, index) => `${row.event_type}-${row.created_at}-${index}`}
+                    loading={loading}
+                    loadingLabel={t("loadingPortal")}
+                    empty={<span>{t("noOrderUpdates")}</span>}
+                    columns={[
+                      {
+                        key: "date",
+                        label: t("date"),
+                        render: (row) =>
+                          row.created_at ? (
+                            <time dateTime={row.created_at}>{formatDateTime(row.created_at)}</time>
+                          ) : (
+                            ""
+                          ),
+                      },
+                      {
+                        key: "event",
+                        label: t("eventType"),
+                        render: (row) => row.event_type,
+                      },
+                      {
+                        key: "source",
+                        label: t("source"),
+                        render: (row) => row.source,
+                      },
+                      {
+                        key: "outcome",
+                        label: t("outcome"),
+                        render: (row) => row.outcome || "—",
+                      },
+                      {
+                        key: "reason",
+                        label: t("superAdminReason"),
+                        render: (row) => row.reason || "—",
+                      },
+                    ]}
+                  />
+                </section>
+                <Pagination
+                  page={auditPage}
+                  pageSize={10}
+                  totalCount={auditTotal}
+                  onPageChange={setAuditPage}
+                  disabled={loading}
+                />
+              </>
+            )}
+            {section === "settings" && (
+              <form
+                className="grid gap-0 max-w-[700px] p-0 rounded-xl border border-border bg-white overflow-hidden"
+                onSubmit={(event) => {
+                  event.preventDefault();
                   setAction({
-                    title: t("retryFailedMail"),
-                    confirmation: "RETRY OUTBOX",
-                    run: api.outboxRetry,
-                  })
-                }
-                className="inline-flex items-center justify-center gap-2 min-h-11 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    title: t("saveSettings"),
+                    confirmation: "APPLY SETTINGS",
+                    run: (input) => api.saveSettings(editableSettings(settings), input),
+                  });
+                }}
               >
-                <RefreshCw size={15} aria-hidden="true" />
-                {t("retryFailedMail")}
-              </button>
-            </section>
-          )}
+                {["buyer_maintenance_mode", "enable_inventory", "outbox_flush_enabled"].map(
+                  (key) => (
+                    <label
+                      key={key}
+                      className="flex items-start gap-3.5 px-[22px] py-[17px] border-b border-border-subtle"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(settings[key])}
+                        onChange={(event) => {
+                          setSettingsDirty(true);
+                          setSettings((current) => ({
+                            ...current,
+                            [key]: event.target.checked,
+                          }));
+                        }}
+                        className="size-[18px] mt-[1px] accent-brand"
+                      />
+                      <span className="grid gap-[3px]">
+                        <b className="text-[13px]">
+                          {t(
+                            key === "buyer_maintenance_mode"
+                              ? "runtimeBuyerMaintenance"
+                              : key === "enable_inventory"
+                                ? "inventoryEnforcement"
+                                : "outboxDelivery",
+                          )}
+                        </b>
+                      </span>
+                    </label>
+                  ),
+                )}
+                <div className="grid gap-2 border-b border-border-subtle px-[22px] py-[17px]">
+                  <label
+                    htmlFor="default-image-enhancement-model"
+                    className="text-[13px] font-bold"
+                  >
+                    Default image enhancement model
+                  </label>
+                  <p className="m-0 text-xs leading-relaxed text-ink-muted">
+                    Newly queued jobs use this model. Existing queued jobs keep the model selected
+                    when they were created.
+                  </p>
+                  <select
+                    id="default-image-enhancement-model"
+                    name="default-image-enhancement-model"
+                    value={String(settings.image_enhancement_model ?? "")}
+                    onChange={(event) => {
+                      setSettingsDirty(true);
+                      setSettings((current) => ({
+                        ...current,
+                        image_enhancement_model: event.target.value,
+                      }));
+                    }}
+                    className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                  >
+                    {(
+                      (settings.image_enhancement_providers as ImageProviderOption[] | undefined) ??
+                      []
+                    ).map((provider) => (
+                      <optgroup
+                        key={provider.id}
+                        label={`${provider.label}${provider.configured ? "" : " — not configured"}`}
+                      >
+                        {provider.models.map((model) => (
+                          <option key={model.id} value={model.id} disabled={!provider.configured}>
+                            {model.label}
+                            {provider.requestIntervalSeconds
+                              ? ` — 1 request / ${provider.requestIntervalSeconds}s`
+                              : provider.supportsBatch
+                                ? " — Batch supported"
+                                : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ))}
+                  </select>
+                  <span className="text-[11px] text-ink-muted" role="status">
+                    Provider credentials remain deployment secrets and are never returned to this
+                    portal.
+                  </span>
+                </div>
+                <button
+                  type="submit"
+                  className="inline-flex items-center justify-center gap-2 min-h-11 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 w-max m-[18px_22px]"
+                >
+                  <Save size={16} aria-hidden="true" />
+                  {t("saveSettings")}
+                </button>
+              </form>
+            )}
+            {section === "enhancement" && (
+              <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm p-[22px]">
+                <h2 className="m-0 mb-[5px] font-display font-extrabold text-lg">
+                  {t("imageEnhancementControl")}
+                </h2>
+                <p className="m-0 text-ink-muted text-xs">{t("imageEnhancementControlDesc")}</p>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 my-5">
+                  <article className="p-4 rounded-xl border border-border bg-surface-subtle">
+                    <span className="block text-ink-muted text-[11px] font-bold">
+                      {t("enhancementQueued")}
+                    </span>
+                    <strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">
+                      {system?.imageEnhancement.queued ?? "—"}
+                    </strong>
+                  </article>
+                  <article className="p-4 rounded-xl border border-border bg-surface-subtle">
+                    <span className="block text-ink-muted text-[11px] font-bold">
+                      {t("enhancementProcessing")}
+                    </span>
+                    <strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">
+                      {system?.imageEnhancement.processing ?? "—"}
+                    </strong>
+                  </article>
+                  <article className="p-4 rounded-xl border border-border bg-surface-subtle">
+                    <span className="block text-ink-muted text-[11px] font-bold">
+                      {t("enhancementFailed")}
+                    </span>
+                    <strong className="block mt-2 font-display font-extrabold text-2xl leading-none tabular-nums">
+                      {system?.imageEnhancement.failed ?? "—"}
+                    </strong>
+                  </article>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setReprocessDialogOpen(true)}
+                  className="inline-flex items-center justify-center gap-2 min-h-11 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                >
+                  <RefreshCw size={15} aria-hidden="true" />
+                  {t("reprocessImageEnhancements")}
+                </button>
+              </section>
+            )}
+            {section === "enhancement" && <ImageEnhancementUsagePanel />}
+            {section === "enhancement" && <ImageEnhancementAuditPanel />}
+            {section === "communications" && (
+              <>
+                <CommunicationUsagePanel />
+                <MailTransactionsPanel />
+              </>
+            )}
+            {section === "recovery" && <RecoveryPanel onStepUpRequired={onStepUpRequired} />}
+            {section === "feedback" && (
+              <FeedbackPanel
+                selectedFeedbackId={feedbackId}
+                onSelectFeedback={(id) => {
+                  setFeedbackId(id);
+                  const next = new URLSearchParams(searchParams);
+                  next.set("section", "feedback");
+                  if (id) next.set("feedbackId", String(id));
+                  else next.delete("feedbackId");
+                  setSearchParams(next, { replace: true });
+                }}
+                onStepUpRequired={onStepUpRequired}
+              />
+            )}
+            {section === "health" && (
+              <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm p-[22px]">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-5">
+                  {Object.entries(system?.checks ?? {}).map(([key, value]) => (
+                    <article
+                      key={key}
+                      className="p-4 rounded-xl border border-border flex items-center gap-[11px]"
+                    >
+                      <span
+                        className={`size-2.5 rounded-full ${value === "ok" || value === "configured" || value === "disabled" ? "bg-success shadow-[0_0_0_4px_var(--color-success-soft)]" : "bg-error shadow-[0_0_0_4px_var(--color-error-soft)]"}`}
+                      />
+                      <div className="grid gap-[3px]">
+                        <b className="text-xs capitalize">{healthCheckLabel(key)}</b>
+                        <small className="text-ink-muted capitalize">
+                          {healthValueLabel(value)}
+                        </small>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAction({
+                      title: t("retryFailedMail"),
+                      confirmation: "RETRY OUTBOX",
+                      run: api.outboxRetry,
+                    })
+                  }
+                  className="inline-flex items-center justify-center gap-2 min-h-11 px-3.5 rounded-lg border border-brand bg-brand text-white text-xs font-extrabold hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                >
+                  <RefreshCw size={15} aria-hidden="true" />
+                  {t("retryFailedMail")}
+                </button>
+              </section>
+            )}
           </Suspense>
         </main>
       </div>
@@ -1931,12 +2004,36 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
         />
       )}
       {pendingNavigation && (
-        <Dialog kicker={t("systemSettings")} title={t("unsavedSettingsChanges")} closeLabel={t("close")} onClose={() => setPendingNavigation(null)}>
+        <Dialog
+          kicker={t("systemSettings")}
+          title={t("unsavedSettingsChanges")}
+          closeLabel={t("close")}
+          onClose={() => setPendingNavigation(null)}
+        >
           <div className="space-y-4">
             <p className="text-xs text-ink-muted">{t("unsavedSettingsChanges")}</p>
             <div className="flex justify-end gap-2.5">
-              <button type="button" className="min-h-11 rounded-lg border border-border bg-white px-4 text-xs font-bold hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand" onClick={() => setPendingNavigation(null)}>{t("cancel")}</button>
-              <button type="button" className="min-h-11 rounded-lg bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2" onClick={() => { const next = pendingNavigation; setPendingNavigation(null); setSettingsDirty(false); setSection(next); setSearchParams({ section: next }, { replace: true }); setMobileNavOpen(false); }}>{t("discardChanges")}</button>
+              <button
+                type="button"
+                className="min-h-11 rounded-lg border border-border bg-white px-4 text-xs font-bold hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                onClick={() => setPendingNavigation(null)}
+              >
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-lg bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                onClick={() => {
+                  const next = pendingNavigation;
+                  setPendingNavigation(null);
+                  setSettingsDirty(false);
+                  setSection(next);
+                  setSearchParams({ section: next }, { replace: true });
+                  setMobileNavOpen(false);
+                }}
+              >
+                {t("discardChanges")}
+              </button>
             </div>
           </div>
         </Dialog>
@@ -1962,7 +2059,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
 function Portal(props: { user: User; onStepUpRequired: () => void }) {
   const inRouter = useInRouterContext();
   if (inRouter) return <PortalContent {...props} />;
-  return <BrowserRouter><PortalContent {...props} /></BrowserRouter>;
+  return (
+    <BrowserRouter>
+      <PortalContent {...props} />
+    </BrowserRouter>
+  );
 }
 
 function ReprocessImageEnhancementsDialog({
@@ -1978,10 +2079,16 @@ function ReprocessImageEnhancementsDialog({
 
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = rawIds.split(",").map((value) => value.trim()).filter(Boolean);
+    const values = rawIds
+      .split(",")
+      .map((value) => value.trim())
+      .filter(Boolean);
     const ids = values.map(Number);
-    const valid = values.length > 0
-      && values.every((value, index) => /^\d+$/.test(value) && Number.isSafeInteger(ids[index]) && ids[index] > 0);
+    const valid =
+      values.length > 0 &&
+      values.every(
+        (value, index) => /^\d+$/.test(value) && Number.isSafeInteger(ids[index]) && ids[index] > 0,
+      );
     const uniqueIds = [...new Set(ids)];
     if (!valid || uniqueIds.length > 100) {
       setValidationError(t("invalidProductIds"));
@@ -2020,7 +2127,15 @@ function ReprocessImageEnhancementsDialog({
           <p id="reprocess-product-ids-hint" className="text-xs leading-5 text-ink-muted">
             {t("productIdsHint")}
           </p>
-          {validationError && <p id="reprocess-product-ids-error" className="text-xs font-semibold text-error-text" role="alert">{validationError}</p>}
+          {validationError && (
+            <p
+              id="reprocess-product-ids-error"
+              className="text-xs font-semibold text-error-text"
+              role="alert"
+            >
+              {validationError}
+            </p>
+          )}
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button
@@ -2056,8 +2171,7 @@ function ConfirmationDialog({
   const valid =
     reason.trim().length >= 10 &&
     reason.trim().length <= 500 &&
-    confirmation.trim().toLocaleLowerCase() ===
-      action.confirmation.toLocaleLowerCase();
+    confirmation.trim().toLocaleLowerCase() === action.confirmation.toLocaleLowerCase();
   return (
     <Dialog
       kicker={t("superAdminPortal")}
@@ -2126,5 +2240,9 @@ function ConfirmationDialog({
 }
 
 export default function App() {
-  return <BrowserRouter><AppContent /></BrowserRouter>;
+  return (
+    <BrowserRouter>
+      <AppContent />
+    </BrowserRouter>
+  );
 }

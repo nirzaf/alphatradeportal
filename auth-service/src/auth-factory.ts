@@ -3,7 +3,7 @@ import { jwt, phoneNumber, twoFactor } from "better-auth/plugins";
 import { isSyntheticPhoneEmail, normalizeSriLankanMobile } from "./phone.js";
 import type { SmsGateway } from "./sms.js";
 import { deliverBuyerVerificationOtp, type BuyerOtpMailSender } from "./otp-delivery.js";
-import type { OtpTraceEvent, OtpTracePurpose } from "./otp-trace.js";
+import type { OtpTraceEvent } from "./otp-trace.js";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-policy.js";
 import { syncPortalIdentity } from "./identity-sync.js";
 import { SUPER_ADMIN_ELEVATION_TTL_SECONDS } from "./auth-policy.js";
@@ -13,7 +13,10 @@ type PortalDatabase = {
 };
 
 type VerificationMailSender = (email: string, data: { name: string; url: string }) => Promise<void>;
-type PasswordResetMailSender = (email: string, data: { name: string; url: string }) => Promise<void>;
+type PasswordResetMailSender = (
+  email: string,
+  data: { name: string; url: string },
+) => Promise<void>;
 type PasswordChangedMailSender = (email: string, data: { name: string }) => Promise<void>;
 
 export type AuthFactoryOptions = {
@@ -33,7 +36,12 @@ export type AuthFactoryOptions = {
   sendPasswordResetMail: PasswordResetMailSender;
   sendPasswordChangedMail: PasswordChangedMailSender;
   traceOtp?: (event: OtpTraceEvent) => void;
-  rateLimit?: { enabled?: boolean; window?: number; max?: number; storage?: "memory" | "database" | "secondary-storage" };
+  rateLimit?: {
+    enabled?: boolean;
+    window?: number;
+    max?: number;
+    storage?: "memory" | "database" | "secondary-storage";
+  };
 };
 
 export function buildJwtPayload(raw: unknown, now = Date.now()) {
@@ -73,12 +81,16 @@ export function createAuthService(options: AuthFactoryOptions) {
         secure: options.secureCookies ?? options.baseUrl.startsWith("https://"),
         sameSite: "lax",
       },
-      ...(options.cookieDomain ? {
-        crossSubDomainCookies: {
-          enabled: true,
-          domain: options.cookieDomain.startsWith(".") ? options.cookieDomain : `.${options.cookieDomain}`,
-        },
-      } : {}),
+      ...(options.cookieDomain
+        ? {
+            crossSubDomainCookies: {
+              enabled: true,
+              domain: options.cookieDomain.startsWith(".")
+                ? options.cookieDomain
+                : `.${options.cookieDomain}`,
+            },
+          }
+        : {}),
       ipAddress: {
         ipAddressHeaders: ["x-forwarded-for", "x-real-ip"],
         trustedProxies: options.trustedProxies,
@@ -90,7 +102,14 @@ export function createAuthService(options: AuthFactoryOptions) {
     },
     session: {
       modelName: "auth_sessions",
-      fields: { userId: "user_id", expiresAt: "expires_at", createdAt: "created_at", updatedAt: "updated_at", ipAddress: "ip_address", userAgent: "user_agent" },
+      fields: {
+        userId: "user_id",
+        expiresAt: "expires_at",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+        ipAddress: "ip_address",
+        userAgent: "user_agent",
+      },
       expiresIn: SUPER_ADMIN_ELEVATION_TTL_SECONDS,
       updateAge: 60 * 60 * 24,
       additionalFields: {
@@ -101,15 +120,26 @@ export function createAuthService(options: AuthFactoryOptions) {
     account: {
       modelName: "auth_accounts",
       fields: {
-        accountId: "account_id", providerId: "provider_id", userId: "user_id",
-        accessToken: "access_token", refreshToken: "refresh_token", idToken: "id_token",
-        accessTokenExpiresAt: "access_token_expires_at", refreshTokenExpiresAt: "refresh_token_expires_at",
-        createdAt: "created_at", updatedAt: "updated_at",
+        accountId: "account_id",
+        providerId: "provider_id",
+        userId: "user_id",
+        accessToken: "access_token",
+        refreshToken: "refresh_token",
+        idToken: "id_token",
+        accessTokenExpiresAt: "access_token_expires_at",
+        refreshTokenExpiresAt: "refresh_token_expires_at",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
       },
     },
     verification: {
       modelName: "auth_verifications",
-      fields: { identifier: "identifier", expiresAt: "expires_at", createdAt: "created_at", updatedAt: "updated_at" },
+      fields: {
+        identifier: "identifier",
+        expiresAt: "expires_at",
+        createdAt: "created_at",
+        updatedAt: "updated_at",
+      },
     },
     emailAndPassword: {
       enabled: true,
@@ -140,7 +170,17 @@ export function createAuthService(options: AuthFactoryOptions) {
     },
     plugins: [
       jwt({
-        schema: { jwks: { modelName: "auth_jwks", fields: { publicKey: "public_key", privateKey: "private_key", createdAt: "created_at", expiresAt: "expires_at" } } },
+        schema: {
+          jwks: {
+            modelName: "auth_jwks",
+            fields: {
+              publicKey: "public_key",
+              privateKey: "private_key",
+              createdAt: "created_at",
+              expiresAt: "expires_at",
+            },
+          },
+        },
         jwt: {
           issuer: options.jwtIssuer,
           audience: options.jwtAudience,
@@ -155,24 +195,29 @@ export function createAuthService(options: AuthFactoryOptions) {
         requireVerification: true,
         phoneNumberValidator: async (value) => normalizeSriLankanMobile(value) === value,
         sendOTP: async ({ phoneNumber: destination, code }, ctx) => {
-          const user = await ctx?.context.adapter.findOne({
+          const user = (await ctx?.context.adapter.findOne({
             model: "user",
             where: [{ field: "phoneNumber", value: destination }],
-          }) as { email?: string; phoneNumberVerified?: boolean } | null;
+          })) as { email?: string; phoneNumberVerified?: boolean } | null;
           options.traceOtp?.({
             purpose: "buyer-phone-verification",
             recipient: destination,
             recipientAliases: [
-              ...new Set([
-                destination,
-                user?.email && !isSyntheticPhoneEmail(user.email) ? user.email : undefined,
-              ].filter((value): value is string => typeof value === "string" && Boolean(value.trim()))),
+              ...new Set(
+                [
+                  destination,
+                  user?.email && !isSyntheticPhoneEmail(user.email) ? user.email : undefined,
+                ].filter(
+                  (value): value is string => typeof value === "string" && Boolean(value.trim()),
+                ),
+              ),
             ],
             code,
           });
-          const email = user?.email && !user.phoneNumberVerified && !isSyntheticPhoneEmail(user.email)
-            ? user.email
-            : null;
+          const email =
+            user?.email && !user.phoneNumberVerified && !isSyntheticPhoneEmail(user.email)
+              ? user.email
+              : null;
           await deliverBuyerVerificationOtp({
             phoneNumber: destination,
             code,
@@ -186,7 +231,11 @@ export function createAuthService(options: AuthFactoryOptions) {
           await options.smsGateway.sendOtp(destination, code, "password-reset");
         },
         callbackOnVerification: async ({ phoneNumber: verifiedPhone, user }) => {
-          await syncPortalIdentity(options.portalDatabase, { id: user.id, email: user.email, phoneNumber: verifiedPhone });
+          await syncPortalIdentity(options.portalDatabase, {
+            id: user.id,
+            email: user.email,
+            phoneNumber: verifiedPhone,
+          });
         },
         schema: {
           user: {

@@ -1,8 +1,9 @@
 """Separate portal identities from authentication ownership."""
+
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision: str = "002"
 down_revision: Union[str, None] = "001"
@@ -36,6 +37,9 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("auth_audit_logs")
     op.drop_index("ix_portal_users_auth_user_id", table_name="portal_users")
-    op.add_column("portal_users", sa.Column("password_hash", sa.String(255), nullable=False, server_default=""))
+    op.add_column(
+        "portal_users",
+        sa.Column("password_hash", sa.String(255), nullable=False, server_default=""),
+    )
     op.drop_column("portal_users", "auth_user_id")
     op.rename_table("portal_users", "users")

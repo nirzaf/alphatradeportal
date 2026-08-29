@@ -1,9 +1,8 @@
 from datetime import datetime
 
+from app.platform.database.database import Base
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, String, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
-
-from app.platform.database.database import Base
 
 
 class StockAdjustment(Base):
@@ -12,7 +11,9 @@ class StockAdjustment(Base):
     __tablename__ = "stock_adjustments"
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    product_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("products.id"), nullable=False, index=True)
+    product_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("products.id"), nullable=False, index=True
+    )
     delta: Mapped[int] = mapped_column(Integer, nullable=False)
     reason_code: Mapped[str] = mapped_column(String(30), nullable=False)
     actor_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)

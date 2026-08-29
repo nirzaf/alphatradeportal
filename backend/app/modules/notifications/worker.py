@@ -1,22 +1,25 @@
 """Background worker entrypoints for notifications outbox delivery."""
+
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable
-import time
 import random
+import time
+from collections.abc import Awaitable, Callable
 from typing import Any
 
+from app.modules.notifications import outbox as outbox_service
+from app.modules.notifications.mail_transaction_cleanup import delete_expired_mail_transaction_batch
 from app.platform.database.database import async_session
 from app.platform.observability.observability import (
     context as observability_context,
+)
+from app.platform.observability.observability import (
     get_context,
     log_event,
     new_correlation_id,
 )
 from app.platform.settings.config import settings
-from app.modules.notifications import outbox as outbox_service
-from app.modules.notifications.mail_transaction_cleanup import delete_expired_mail_transaction_batch
 
 SettingsProvider = Callable[[Any], Awaitable[dict[str, Any]]]
 
@@ -46,10 +49,16 @@ async def outbox_flush_loop(
                 values = await settings_fn(session)
                 with observability_context(correlation_id=job_id):
                     if values.get("outbox_flush_enabled", settings.outbox_flush_enabled):
-                        batch_size = values.get("outbox_flush_batch_size", settings.outbox_flush_batch_size)
-                        processed = await outbox_service.flush_pending(session, max_items=batch_size)
+                        batch_size = values.get(
+                            "outbox_flush_batch_size", settings.outbox_flush_batch_size
+                        )
+                        processed = await outbox_service.flush_pending(
+                            session, max_items=batch_size
+                        )
                     await outbox_service.backlog_snapshot(session)
-                interval_seconds = values.get("outbox_flush_interval_seconds", settings.outbox_flush_interval_seconds)
+                interval_seconds = values.get(
+                    "outbox_flush_interval_seconds", settings.outbox_flush_interval_seconds
+                )
                 log_event(
                     action="background.outbox.flush_completed",
                     status=200,

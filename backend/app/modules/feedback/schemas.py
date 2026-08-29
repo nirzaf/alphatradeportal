@@ -6,11 +6,12 @@ from urllib.parse import unquote, urlsplit
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-
 FeedbackCategory = Literal["general", "bug", "feature_request", "support", "other"]
 FeedbackStatus = Literal["new", "in_review", "resolved", "dismissed"]
 FeedbackSource = Literal["buyer", "admin"]
-ScreenshotCaptureFailureCode = Literal["SCREENSHOT_CAPTURE_UNSUPPORTED", "SCREENSHOT_CAPTURE_FAILED"]
+ScreenshotCaptureFailureCode = Literal[
+    "SCREENSHOT_CAPTURE_UNSUPPORTED", "SCREENSHOT_CAPTURE_FAILED"
+]
 
 
 def _trim_required(value: object, *, field_name: str) -> str:
@@ -54,7 +55,12 @@ class FeedbackSubmissionIn(BaseModel):
         if "\\" in decoded or "?" in decoded or "#" in decoded:
             raise ValueError("page_path must be a pathname")
         parsed = urlsplit(decoded)
-        if not decoded.startswith("/") or decoded.startswith("//") or parsed.scheme or parsed.netloc:
+        if (
+            not decoded.startswith("/")
+            or decoded.startswith("//")
+            or parsed.scheme
+            or parsed.netloc
+        ):
             raise ValueError("page_path must be a relative path")
         if decoded.lower().startswith(("javascript:", "data:")):
             raise ValueError("page_path is invalid")
@@ -110,8 +116,12 @@ class FeedbackDetail(FeedbackListItem):
     internal_notes: str | None = Field(default=None, alias="internalNotes")
     resolved_at: datetime | None = Field(default=None, alias="resolvedAt")
     resolved_by_user_id: int | None = Field(default=None, alias="resolvedByUserId")
-    artifact_status: Literal["complete", "diagnostics_only", "legacy_missing", "expired"] = Field(default="legacy_missing", alias="artifactStatus")
-    screenshot_capture_failure_code: str | None = Field(default=None, alias="screenshotCaptureFailureCode")
+    artifact_status: Literal["complete", "diagnostics_only", "legacy_missing", "expired"] = Field(
+        default="legacy_missing", alias="artifactStatus"
+    )
+    screenshot_capture_failure_code: str | None = Field(
+        default=None, alias="screenshotCaptureFailureCode"
+    )
     client_release_sha: str | None = Field(default=None, alias="clientReleaseSha")
     diagnostic_event_count: int = Field(default=0, alias="diagnosticEventCount")
     diagnostic_error_count: int = Field(default=0, alias="diagnosticErrorCount")

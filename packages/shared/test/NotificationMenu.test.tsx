@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import type { ReactNode } from "react";
 import NotificationMenu from "../src/components/common/NotificationMenu";
-import { LanguageProvider } from "../src/i18n";
+import QueryProvider from "../src/query/QueryProvider";
+import { LanguageProvider as BaseLanguageProvider } from "../src/i18n";
 import type { PortalData, User } from "../src/types";
 
 const { getNotifications, markNotificationRead } = vi.hoisted(() => ({
@@ -13,6 +15,14 @@ vi.mock("../src/api/notifications", () => ({
   getNotifications,
   markNotificationRead,
 }));
+
+function LanguageProvider({ children }: { children: ReactNode }) {
+  return (
+    <BaseLanguageProvider>
+      <QueryProvider>{children}</QueryProvider>
+    </BaseLanguageProvider>
+  );
+}
 
 const mockAdminUser: User = {
   id: 1,
@@ -121,7 +131,9 @@ describe("NotificationMenu", () => {
     fireEvent.click(screen.getByText("New order AT-0000000007"));
 
     await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(501));
-    expect(handleNavigate).toHaveBeenCalledWith(expect.stringContaining("orderSearch=AT-0000000007"));
+    expect(handleNavigate).toHaveBeenCalledWith(
+      expect.stringContaining("orderSearch=AT-0000000007"),
+    );
     expect(handleRefresh).toHaveBeenCalled();
   });
 
@@ -155,7 +167,9 @@ describe("NotificationMenu", () => {
       </LanguageProvider>,
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: /Order AT-77453E224E is now dispatched/i }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Order AT-77453E224E is now dispatched/i }),
+    );
 
     await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(601));
     expect(handleNavigate).toHaveBeenCalledWith(
@@ -176,7 +190,7 @@ describe("NotificationMenu", () => {
           onClose={handleClose}
           onNavigate={handleNavigate}
         />
-      </LanguageProvider>
+      </LanguageProvider>,
     );
 
     expect(screen.getByText("ADMIN ALERTS")).toBeTruthy();
@@ -185,9 +199,7 @@ describe("NotificationMenu", () => {
     expect(screen.getByText("Pending review")).toBeTruthy();
 
     fireEvent.click(screen.getByText("Review"));
-    expect(handleNavigate).toHaveBeenCalledWith(
-      expect.stringContaining("section=buyers")
-    );
+    expect(handleNavigate).toHaveBeenCalledWith(expect.stringContaining("section=buyers"));
   });
 
   it("includes email-unverified buyers in staff pending approvals", () => {
@@ -208,7 +220,7 @@ describe("NotificationMenu", () => {
           }}
           onClose={vi.fn()}
         />
-      </LanguageProvider>
+      </LanguageProvider>,
     );
 
     expect(screen.getByText("Email Verification Buyer")).toBeTruthy();
@@ -227,7 +239,7 @@ describe("NotificationMenu", () => {
           onClose={handleClose}
           onNavigate={handleNavigate}
         />
-      </LanguageProvider>
+      </LanguageProvider>,
     );
 
     fireEvent.click(screen.getByText("Activity"));
@@ -235,9 +247,7 @@ describe("NotificationMenu", () => {
     expect(screen.getByText("processing")).toBeTruthy();
 
     fireEvent.click(screen.getByText("Order #ORD-991"));
-    expect(handleNavigate).toHaveBeenCalledWith(
-      expect.stringContaining("section=orders")
-    );
+    expect(handleNavigate).toHaveBeenCalledWith(expect.stringContaining("section=orders"));
   });
 
   it("renders empty state when there are no approval requests for staff", () => {
@@ -250,12 +260,16 @@ describe("NotificationMenu", () => {
           portalData={mockPortalDataEmpty}
           onClose={handleClose}
         />
-      </LanguageProvider>
+      </LanguageProvider>,
     );
 
     expect(screen.getByText("ADMIN ALERTS")).toBeTruthy();
     expect(screen.getByText("All caught up")).toBeTruthy();
-    expect(screen.getByText("New buyer registration requests will appear here for verification and approval.")).toBeTruthy();
+    expect(
+      screen.getByText(
+        "New buyer registration requests will appear here for verification and approval.",
+      ),
+    ).toBeTruthy();
   });
 
   it("closes when close button or escape is pressed", () => {
@@ -268,7 +282,7 @@ describe("NotificationMenu", () => {
           portalData={mockPortalDataEmpty}
           onClose={handleClose}
         />
-      </LanguageProvider>
+      </LanguageProvider>,
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));

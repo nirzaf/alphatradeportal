@@ -3,11 +3,11 @@
 Revision ID: 044_image_model_provenance
 Revises: 043_mai_queue_notifications
 """
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa
 from alembic import op
-
 
 revision: str = "044_image_model_provenance"
 down_revision: str | None = "043_mai_queue_notifications"
@@ -30,7 +30,9 @@ def upgrade() -> None:
                 server_default="unverified",
             ),
         )
-        op.add_column(table_name, sa.Column("model_verified_at", sa.DateTime(timezone=True), nullable=True))
+        op.add_column(
+            table_name, sa.Column("model_verified_at", sa.DateTime(timezone=True), nullable=True)
+        )
         op.create_index(
             f"ix_{table_name}_model_verification",
             table_name,

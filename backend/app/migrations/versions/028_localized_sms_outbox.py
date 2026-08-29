@@ -3,10 +3,11 @@
 Revision ID: 028_localized_sms_outbox
 Revises: 027_localized_notifications
 """
+
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
+from alembic import op
 
 revision = "028_localized_sms_outbox"
 down_revision = "027_localized_notifications"

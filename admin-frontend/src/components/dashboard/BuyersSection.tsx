@@ -1,4 +1,10 @@
-import { Pagination, ResponsiveTable, Tooltip, localizeStatus, useLanguage } from "@alphatrade/shared";
+import {
+  Pagination,
+  ResponsiveTable,
+  Tooltip,
+  localizeStatus,
+  useLanguage,
+} from "@alphatrade/shared";
 import type { BuyerRow, PortalData } from "@alphatrade/shared";
 import { Check, Loader2, RotateCcw, Search, UserX, X } from "lucide-react";
 
@@ -65,14 +71,20 @@ export default function BuyersSection({
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-1">{t("adminConsole")}</span>
-          <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">{t("buyerManagement")}</h1>
+          <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-1">
+            {t("adminConsole")}
+          </span>
+          <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">
+            {t("buyerManagement")}
+          </h1>
           <p className="text-sm text-slate-600 mt-1">{t("buyerManagementDesc")}</p>
         </div>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
         <div className="p-4 rounded-2xl border border-slate-200 bg-white shadow-xs">
-          <b className="font-display font-extrabold text-2xl text-ink block tabular-nums">{formatNumber(totalCount)}</b>
+          <b className="font-display font-extrabold text-2xl text-ink block tabular-nums">
+            {formatNumber(totalCount)}
+          </b>
           <small className="text-xs font-semibold text-slate-500">{t("totalBuyers")}</small>
         </div>
         <div className="p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 shadow-xs">
@@ -90,7 +102,10 @@ export default function BuyersSection({
       </div>
       <section className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
         {error && (
-          <div className="p-3 m-4 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs" role="alert">
+          <div
+            className="p-3 m-4 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
+            role="alert"
+          >
             {error}
           </div>
         )}
@@ -147,27 +162,53 @@ export default function BuyersSection({
             {
               key: "business",
               label: t("business"),
-              render: (buyer) => <span className="font-bold text-ink text-xs block">{buyer.business}</span>,
+              render: (buyer) => (
+                <span className="font-bold text-ink text-xs block">{buyer.business}</span>
+              ),
             },
-            { key: "contact", label: t("contact"), render: (buyer) => <span className="text-xs text-slate-600">{buyer.contact}</span> },
-            { key: "orders", label: t("orders"), render: (buyer) => <span className="text-xs font-semibold tabular-nums">{formatNumber(buyer.orders)}</span> },
+            {
+              key: "contact",
+              label: t("contact"),
+              render: (buyer) => <span className="text-xs text-slate-600">{buyer.contact}</span>,
+            },
+            {
+              key: "orders",
+              label: t("orders"),
+              render: (buyer) => (
+                <span className="text-xs font-semibold tabular-nums">
+                  {formatNumber(buyer.orders)}
+                </span>
+              ),
+            },
             {
               key: "status",
               label: t("status"),
-              render: (buyer) => (
+              render: (buyer) =>
                 buyer.status === "active" ? (
-                  <span className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full text-[11px]" title={localizeStatus(buyer.status, language)}>
+                  <span
+                    className="inline-flex items-center gap-1 text-emerald-700 font-bold bg-emerald-50 border border-emerald-200/80 px-2.5 py-0.5 rounded-full text-[11px]"
+                    title={localizeStatus(buyer.status, language)}
+                  >
                     <Check size={12} strokeWidth={2.5} aria-hidden="true" />
                     {localizeStatus(buyer.status, language)}
                   </span>
                 ) : (
-                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${getStatusBadge(buyer.status)}`}>
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${getStatusBadge(buyer.status)}`}
+                  >
                     {localizeStatus(buyer.status, language)}
                   </span>
-                )
+                ),
+            },
+            {
+              key: "lastActive",
+              label: t("lastActive"),
+              render: (buyer) => (
+                <span className="text-xs text-slate-400 tabular-nums">
+                  {buyer.lastActive || "—"}
+                </span>
               ),
             },
-            { key: "lastActive", label: t("lastActive"), render: (buyer) => <span className="text-xs text-slate-400 tabular-nums">{buyer.lastActive || "—"}</span> },
             {
               key: "actions",
               label: t("actions"),
@@ -180,7 +221,9 @@ export default function BuyersSection({
                           type="button"
                           className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                           disabled={actionId !== null}
-                          onClick={() => onBuyerStatus(buyer.id, "active", buyer.business, buyer.status)}
+                          onClick={() =>
+                            onBuyerStatus(buyer.id, "active", buyer.business, buyer.status)
+                          }
                         >
                           {actionId === buyer.id ? (
                             <Loader2 size={13} className="animate-spin" aria-hidden="true" />
@@ -195,7 +238,9 @@ export default function BuyersSection({
                           type="button"
                           className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                           disabled={actionId !== null}
-                          onClick={() => onBuyerStatus(buyer.id, "rejected", buyer.business, buyer.status)}
+                          onClick={() =>
+                            onBuyerStatus(buyer.id, "rejected", buyer.business, buyer.status)
+                          }
                         >
                           <X size={13} aria-hidden="true" />
                           {t("reject")}
@@ -209,7 +254,9 @@ export default function BuyersSection({
                         type="button"
                         className="size-11 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
                         disabled={actionId !== null}
-                        onClick={() => onBuyerStatus(buyer.id, "suspended", buyer.business, buyer.status)}
+                        onClick={() =>
+                          onBuyerStatus(buyer.id, "suspended", buyer.business, buyer.status)
+                        }
                         aria-label={t("suspendBuyerAction", { name: buyer.business })}
                         title={t("suspendBuyerAction", { name: buyer.business })}
                       >
@@ -229,7 +276,9 @@ export default function BuyersSection({
                       type="button"
                       className="min-h-11 rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                       disabled={actionId !== null}
-                      onClick={() => onBuyerStatus(buyer.id, "disabled", buyer.business, buyer.status)}
+                      onClick={() =>
+                        onBuyerStatus(buyer.id, "disabled", buyer.business, buyer.status)
+                      }
                     >
                       {t("disable")}
                     </button>
@@ -240,7 +289,9 @@ export default function BuyersSection({
                         type="button"
                         className="size-11 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
                         disabled={actionId !== null}
-                        onClick={() => onBuyerStatus(buyer.id, "active", buyer.business, buyer.status)}
+                        onClick={() =>
+                          onBuyerStatus(buyer.id, "active", buyer.business, buyer.status)
+                        }
                         aria-label={t("reactivateBuyerAction", { name: buyer.business })}
                         title={t("reactivateBuyerAction", { name: buyer.business })}
                       >

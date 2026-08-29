@@ -27,7 +27,11 @@ describe("pending approval messaging", () => {
   for (const [language, message] of Object.entries(pendingMessages)) {
     it(`describes completed registration without assuming email in ${language}`, () => {
       localStorage.setItem("alpha-language", language);
-      render(<LanguageProvider><AccountStatusScreen status="pending_approval" /></LanguageProvider>);
+      render(
+        <LanguageProvider>
+          <AccountStatusScreen status="pending_approval" />
+        </LanguageProvider>,
+      );
       expect(screen.getByText(message)).toBeTruthy();
     });
   }
@@ -38,7 +42,11 @@ describe("pending approval messaging", () => {
     ["disabled", "Account disabled"],
     ["unknown", "Portal access is unavailable"],
   ])("renders the %s account state", (status, title) => {
-    render(<LanguageProvider><AccountStatusScreen status={status} /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <AccountStatusScreen status={status} />
+      </LanguageProvider>,
+    );
     expect(screen.getByRole("heading", { name: title })).toBeTruthy();
     expect(screen.getByText(/Contact ALPHA TRADE CENTRE support/i)).toBeTruthy();
   });

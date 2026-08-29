@@ -3,20 +3,21 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.buyers.locations import validate_sri_lankan_location
-from app.platform.database.database import get_db
 from app.modules.buyers.dependencies import CurrentUser
+from app.modules.buyers.locations import validate_sri_lankan_location
 from app.modules.buyers.profile_schemas import ProfileUpdate
 from app.modules.buyers.user_schemas import UserOut
-from app.modules.buyers.models import User
 from app.platform.auth.access import ActiveUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
+from app.platform.database.database import get_db
 from app.platform.observability.audit import record_event as record_audit_event
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
 
 
-def to_user_out(user: object, phone_verified: bool = False, email_verified: bool = False) -> UserOut:
+def to_user_out(
+    user: object, phone_verified: bool = False, email_verified: bool = False
+) -> UserOut:
     return UserOut(
         id=user.id,
         email=user.email,

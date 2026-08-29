@@ -3,9 +3,8 @@
 Revision ID: 017_add_outbox_processing_state
 Revises: 016_product_description
 """
-from alembic import op
-import sqlalchemy as sa
 
+from alembic import op
 
 revision = "017_add_outbox_processing_state"
 down_revision = "016_product_description"

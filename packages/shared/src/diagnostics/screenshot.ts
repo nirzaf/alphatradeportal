@@ -41,7 +41,13 @@ function replaceExternalResources(clonedDocument: Document, replaceAllImages = f
       const source = image.currentSrc || image.getAttribute("src") || "";
       if (!source) throw new Error("missing image source");
       const url = new URL(source, window.location.href);
-      if (!replaceAllImages && (url.origin === window.location.origin || url.protocol === "data:" || url.protocol === "blob:")) return;
+      if (
+        !replaceAllImages &&
+        (url.origin === window.location.origin ||
+          url.protocol === "data:" ||
+          url.protocol === "blob:")
+      )
+        return;
     } catch {
       // An invalid image URL cannot be made safe for canvas rendering.
     }
@@ -50,7 +56,10 @@ function replaceExternalResources(clonedDocument: Document, replaceAllImages = f
     const width = image.getAttribute("width") || image.style.width || "48px";
     const height = image.getAttribute("height") || image.style.height || "48px";
     placeholder.setAttribute("aria-hidden", "true");
-    placeholder.setAttribute("style", `display:inline-block;max-width:100%;width:${width};height:${height};min-width:24px;min-height:24px;border-radius:4px;background:#e5e7eb;`);
+    placeholder.setAttribute(
+      "style",
+      `display:inline-block;max-width:100%;width:${width};height:${height};min-width:24px;min-height:24px;border-radius:4px;background:#e5e7eb;`,
+    );
     image.replaceWith(placeholder);
   });
 
@@ -58,7 +67,9 @@ function replaceExternalResources(clonedDocument: Document, replaceAllImages = f
     const backgroundImage = clonedWindow?.getComputedStyle(element).backgroundImage || "";
     if (backgroundImage.includes("url(")) element.style.backgroundImage = "none";
   });
-  clonedDocument.querySelectorAll("svg image, video, iframe").forEach((element) => element.remove());
+  clonedDocument
+    .querySelectorAll("svg image, video, iframe")
+    .forEach((element) => element.remove());
 }
 
 export async function captureFeedbackScreenshot(root: HTMLElement): Promise<Blob> {
@@ -66,8 +77,17 @@ export async function captureFeedbackScreenshot(root: HTMLElement): Promise<Blob
   await waitForCaptureReadiness();
   const rect = root.getBoundingClientRect();
   const cropY = Math.max(0, -rect.top);
-  const width = Math.max(1, Math.min(root.scrollWidth || root.clientWidth || window.innerWidth, window.innerWidth));
-  const height = Math.max(1, Math.min((root.scrollHeight || root.clientHeight || window.innerHeight) - cropY, window.innerHeight));
+  const width = Math.max(
+    1,
+    Math.min(root.scrollWidth || root.clientWidth || window.innerWidth, window.innerWidth),
+  );
+  const height = Math.max(
+    1,
+    Math.min(
+      (root.scrollHeight || root.clientHeight || window.innerHeight) - cropY,
+      window.innerHeight,
+    ),
+  );
 
   const capture = async (replaceAllImages: boolean): Promise<Blob> => {
     const canvas = await html2canvas(root, {
@@ -84,16 +104,29 @@ export async function captureFeedbackScreenshot(root: HTMLElement): Promise<Blob
       windowHeight: window.innerHeight,
       onclone: (clonedDocument) => {
         clonedDocument.querySelectorAll("[data-feedback-exclude]").forEach((node) => node.remove());
-        clonedDocument.querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>("input,textarea,select,[data-feedback-sensitive]").forEach((node) => {
-          const mask = clonedDocument.createElement("span");
-          mask.textContent = "••••••";
-          mask.setAttribute("style", "display:inline-block;background:#d7dbe2;color:#d7dbe2;min-width:120px;min-height:1.2em;border-radius:3px;");
-          node.replaceWith(mask);
-        });
+        clonedDocument
+          .querySelectorAll<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
+            "input,textarea,select,[data-feedback-sensitive]",
+          )
+          .forEach((node) => {
+            const mask = clonedDocument.createElement("span");
+            mask.textContent = "••••••";
+            mask.setAttribute(
+              "style",
+              "display:inline-block;background:#d7dbe2;color:#d7dbe2;min-width:120px;min-height:1.2em;border-radius:3px;",
+            );
+            node.replaceWith(mask);
+          });
         replaceExternalResources(clonedDocument, replaceAllImages);
       },
     });
-    return await new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("SCREENSHOT_CAPTURE_FAILED")), "image/webp", 0.84));
+    return await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error("SCREENSHOT_CAPTURE_FAILED"))),
+        "image/webp",
+        0.84,
+      ),
+    );
   };
 
   try {

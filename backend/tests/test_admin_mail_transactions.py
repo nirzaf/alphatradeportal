@@ -2,10 +2,9 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
+from app.modules.administration.router import mail_transactions
 from fastapi import HTTPException
 from starlette.requests import Request
-
-from app.modules.administration.router import mail_transactions
 
 from .conftest import FakeResult, FakeSession, make_user
 

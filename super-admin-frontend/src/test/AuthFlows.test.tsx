@@ -6,13 +6,30 @@ const mocks = vi.hoisted(() => ({
   user: null as null | { email: string | null; role: string },
   loading: false,
   elevated: true,
-  login: vi.fn(), logout: vi.fn(), requestOtp: vi.fn(), verifyOtp: vi.fn(),
-  requestPasswordReset: vi.fn(), resetPassword: vi.fn(),
+  login: vi.fn(),
+  logout: vi.fn(),
+  requestOtp: vi.fn(),
+  verifyOtp: vi.fn(),
+  requestPasswordReset: vi.fn(),
+  resetPassword: vi.fn(),
 }));
 vi.mock("@alphatrade/shared/auth", () => ({
-  useAuth: () => ({ loading: mocks.loading, user: mocks.user, login: mocks.login, logout: mocks.logout, requestSuperAdminOtp: mocks.requestOtp, verifySuperAdminOtp: mocks.verifyOtp }),
-  authClient: { requestPasswordReset: mocks.requestPasswordReset, resetPassword: mocks.resetPassword },
-  getAccessTokenClaims: () => ({ super_admin_elevated: mocks.elevated, super_admin_elevated_until: mocks.elevated ? Math.floor(Date.now() / 1000) + 900 : 0 }),
+  useAuth: () => ({
+    loading: mocks.loading,
+    user: mocks.user,
+    login: mocks.login,
+    logout: mocks.logout,
+    requestSuperAdminOtp: mocks.requestOtp,
+    verifySuperAdminOtp: mocks.verifyOtp,
+  }),
+  authClient: {
+    requestPasswordReset: mocks.requestPasswordReset,
+    resetPassword: mocks.resetPassword,
+  },
+  getAccessTokenClaims: () => ({
+    super_admin_elevated: mocks.elevated,
+    super_admin_elevated_until: mocks.elevated ? Math.floor(Date.now() / 1000) + 900 : 0,
+  }),
 }));
 vi.mock("@/api/superAdmin", () => ({}));
 
@@ -21,7 +38,9 @@ import App from "@/App";
 describe("Super Admin authentication flows", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.user = null; mocks.loading = false; mocks.elevated = true;
+    mocks.user = null;
+    mocks.loading = false;
+    mocks.elevated = true;
     window.history.replaceState(null, "", "/");
   });
   afterEach(() => cleanup());
@@ -29,21 +48,39 @@ describe("Super Admin authentication flows", () => {
   it("supports login failure and verified-email recovery", async () => {
     mocks.login.mockRejectedValueOnce(new Error("Invalid credentials"));
     mocks.requestPasswordReset.mockResolvedValueOnce({ data: { status: true }, error: null });
-    render(<LanguageProvider><App /></LanguageProvider>);
-    fireEvent.change(screen.getByLabelText("Business email"), { target: { value: "SUPER@EXAMPLE.TEST" } });
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByLabelText("Business email"), {
+      target: { value: "SUPER@EXAMPLE.TEST" },
+    });
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "Password12!" } });
     fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Invalid credentials");
     fireEvent.click(screen.getByRole("button", { name: "Forgot password?" }));
-    await waitFor(() => expect(mocks.requestPasswordReset).toHaveBeenCalledWith({ email: "super@example.test", redirectTo: `${window.location.origin}/reset-password` }));
+    await waitFor(() =>
+      expect(mocks.requestPasswordReset).toHaveBeenCalledWith({
+        email: "super@example.test",
+        redirectTo: `${window.location.origin}/reset-password`,
+      }),
+    );
     expect(screen.getByText(/reset link/i)).toBeTruthy();
   });
 
   it("clears OTP cooldown after delivery failure and keeps invalid codes recoverable", async () => {
-    mocks.user = { email: "super@example.test", role: "super_admin" }; mocks.elevated = false;
-    mocks.requestOtp.mockRejectedValueOnce(new Error("Mail unavailable")).mockResolvedValueOnce(undefined);
+    mocks.user = { email: "super@example.test", role: "super_admin" };
+    mocks.elevated = false;
+    mocks.requestOtp
+      .mockRejectedValueOnce(new Error("Mail unavailable"))
+      .mockResolvedValueOnce(undefined);
     mocks.verifyOtp.mockRejectedValueOnce(new Error("Invalid code"));
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
     expect(screen.getByRole("heading", { name: "Verify your identity" })).toBeTruthy();
     expect(screen.getByText("su••••@example.test")).toBeTruthy();
     expect(screen.getByText("Encrypted, session-bound verification")).toBeTruthy();
@@ -56,10 +93,14 @@ describe("Super Admin authentication flows", () => {
     expect(document.activeElement).toBe(code);
     expect(screen.getByRole("heading", { name: "Check your email" })).toBeTruthy();
     expect(screen.getByText(/expires in 5 minutes/i)).toBeTruthy();
-    expect((screen.getByRole("button", { name: "Verify and continue" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(
+      (screen.getByRole("button", { name: "Verify and continue" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
     fireEvent.change(code, { target: { value: "12x3456" } });
     expect((code as HTMLInputElement).value).toBe("123456");
-    expect((screen.getByRole("button", { name: "Verify and continue" }) as HTMLButtonElement).disabled).toBe(false);
+    expect(
+      (screen.getByRole("button", { name: "Verify and continue" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Verify and continue" }));
     const error = await screen.findByRole("alert");
     expect(error.textContent).toContain("Invalid code");
@@ -69,7 +110,11 @@ describe("Super Admin authentication flows", () => {
 
   it("blocks non-Super-Admin identities and permits logout", () => {
     mocks.user = { email: "buyer@example.test", role: "buyer" };
-    render(<LanguageProvider><App /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Logout" }));
     expect(mocks.logout).toHaveBeenCalled();
   });

@@ -27,18 +27,20 @@ vi.mock("@alphatrade/shared/auth", () => ({
   useAuth: () => authMocks,
 }));
 
-const products: Product[] = [{
-  id: 1,
-  sku: "TEA",
-  name: "Ceylon Tea",
-  category: "Beverages",
-  pack: "case",
-  price: 100,
-  stock: 3,
-  image: "/tea.png",
-  images: ["/tea.png", "/tea-alt.png"],
-  min: 1,
-}];
+const products: Product[] = [
+  {
+    id: 1,
+    sku: "TEA",
+    name: "Ceylon Tea",
+    category: "Beverages",
+    pack: "case",
+    price: 100,
+    stock: 3,
+    image: "/tea.png",
+    images: ["/tea.png", "/tea-alt.png"],
+    min: 1,
+  },
+];
 
 afterEach(() => {
   cleanup();
@@ -88,27 +90,55 @@ describe("buyer UI release coverage", () => {
     fireEvent.click(screen.getByRole("listitem", { name: /Product image 2/i }));
 
     cleanup();
-    render(<LanguageProvider><PhoneEnrollmentScreen /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <PhoneEnrollmentScreen />
+      </LanguageProvider>,
+    );
     expect(screen.getByRole("link", { name: "ALPHA TRADE CENTRE" })).toBeTruthy();
 
     cleanup();
-    render(<LanguageProvider><ResetPasswordScreen /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <ResetPasswordScreen />
+      </LanguageProvider>,
+    );
     expect(screen.getByRole("link", { name: /Back to sign in/i })).toBeTruthy();
   });
 
   it("renders safe promotional banner states and the admin redirect sign-out action", () => {
     const onCtaClick = vi.fn();
-    const { rerender } = render(<LanguageProvider><PromoBanner imageUrl="/promotion.webp" onCtaClick={onCtaClick} /></LanguageProvider>);
+    const { rerender } = render(
+      <LanguageProvider>
+        <PromoBanner imageUrl="/promotion.webp" onCtaClick={onCtaClick} />
+      </LanguageProvider>,
+    );
     expect(screen.getByRole("region", { name: "Special Promotion" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: /Shop now/i })).toBeNull();
 
-    rerender(<LanguageProvider><PromoBanner imageUrl="/promotion.webp" title="Special tea offer" subtitle="This week only" ctaText="Browse offers" onCtaClick={onCtaClick} /></LanguageProvider>);
+    rerender(
+      <LanguageProvider>
+        <PromoBanner
+          imageUrl="/promotion.webp"
+          title="Special tea offer"
+          subtitle="This week only"
+          ctaText="Browse offers"
+          onCtaClick={onCtaClick}
+        />
+      </LanguageProvider>,
+    );
     fireEvent.click(screen.getByRole("button", { name: /Browse offers/i }));
     expect(onCtaClick).toHaveBeenCalledOnce();
 
     cleanup();
-    render(<LanguageProvider><AdminRedirectScreen /></LanguageProvider>);
-    expect(screen.getByRole("link", { name: "ADMIN CONSOLE" }).getAttribute("href")).toContain("admin.");
+    render(
+      <LanguageProvider>
+        <AdminRedirectScreen />
+      </LanguageProvider>,
+    );
+    expect(screen.getByRole("link", { name: "ADMIN CONSOLE" }).getAttribute("href")).toContain(
+      "admin.",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Logout" }));
     expect(authMocks.logout).toHaveBeenCalledOnce();
   });
@@ -116,16 +146,33 @@ describe("buyer UI release coverage", () => {
   it("renders and closes the buyer policy dialogs", () => {
     const onClose = vi.fn();
     const content = {
-      delivery_enabled: true, free_delivery_enabled: true, pickup_enabled: true, delivery_free_threshold: 100000,
-      delivery_headline: "Islandwide delivery", delivery_coverage: "Sri Lanka", delivery_metro_dispatch: "24 hours",
-      delivery_outstation_dispatch: "48 hours", delivery_self_pickup: "Available", supplier_assurance_description: "Verified",
-      warehouse_quality_message: "Inspected", damaged_replacement_description: "Replaced", batch_traceability_description: "Tracked",
+      delivery_enabled: true,
+      free_delivery_enabled: true,
+      pickup_enabled: true,
+      delivery_free_threshold: 100000,
+      delivery_headline: "Islandwide delivery",
+      delivery_coverage: "Sri Lanka",
+      delivery_metro_dispatch: "24 hours",
+      delivery_outstation_dispatch: "48 hours",
+      delivery_self_pickup: "Available",
+      supplier_assurance_description: "Verified",
+      warehouse_quality_message: "Inspected",
+      damaged_replacement_description: "Replaced",
+      batch_traceability_description: "Tracked",
     } as never;
-    render(<LanguageProvider><DeliveryPolicyModal onClose={onClose} content={content} /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <DeliveryPolicyModal onClose={onClose} content={content} />
+      </LanguageProvider>,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Got it" }));
     expect(onClose).toHaveBeenCalledOnce();
     cleanup();
-    render(<LanguageProvider><SupplierAssuranceModal onClose={onClose} content={content} /></LanguageProvider>);
+    render(
+      <LanguageProvider>
+        <SupplierAssuranceModal onClose={onClose} content={content} />
+      </LanguageProvider>,
+    );
     expect(screen.getByText("Verified")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
     expect(onClose).toHaveBeenCalledTimes(2);

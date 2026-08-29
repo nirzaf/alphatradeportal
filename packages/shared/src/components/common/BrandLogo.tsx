@@ -7,8 +7,22 @@ type BrandLogoProps = {
   alt?: string;
 };
 
-function BrandLogoFallback({ variant = "transparent", alt, className }: Pick<BrandLogoProps, "variant" | "alt" | "className">) {
-  const classes = ["block", "h-9", "w-auto", "max-w-full", "max-h-full", "object-contain", className].filter(Boolean).join(" ");
+function BrandLogoFallback({
+  variant = "transparent",
+  alt,
+  className,
+}: Pick<BrandLogoProps, "variant" | "alt" | "className">) {
+  const classes = [
+    "block",
+    "h-9",
+    "w-auto",
+    "max-w-full",
+    "max-h-full",
+    "object-contain",
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
   const markColor = variant === "white" ? "#ffffff" : "#292929";
 
   return (
@@ -42,7 +56,17 @@ export default function BrandLogo({
 }: BrandLogoProps) {
   const [imgSrc, setImgSrc] = useState<string | undefined>(src);
   const [useFallbackLogo, setUseFallbackLogo] = useState(false);
-  const classes = ["block", "h-9", "w-auto", "max-w-full", "max-h-full", "object-contain", className].filter(Boolean).join(" ");
+  const classes = [
+    "block",
+    "h-9",
+    "w-auto",
+    "max-w-full",
+    "max-h-full",
+    "object-contain",
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   useEffect(() => {
     setImgSrc(src);

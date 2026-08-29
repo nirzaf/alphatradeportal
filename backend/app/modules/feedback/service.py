@@ -6,7 +6,6 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.platform.concurrency import run_cpu_bound
 
 from app.modules.buyers.public import User
 from app.modules.feedback.artifacts import canonicalize_screenshot
@@ -14,6 +13,7 @@ from app.modules.feedback.diagnostics import canonicalize_diagnostics
 from app.modules.feedback.models import FeedbackAttachment, FeedbackEntry
 from app.modules.feedback.schemas import FeedbackSubmissionIn
 from app.modules.notifications.public import queue_email
+from app.platform.concurrency import run_cpu_bound
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import Settings
 from app.platform.storage.object_storage import delete_storage_object, put_storage_object
@@ -27,8 +27,15 @@ def _feedback_url(settings: Settings, feedback_id: int) -> str | None:
 
 
 def _http_error(code: str) -> HTTPException:
-    status_code = status.HTTP_503_SERVICE_UNAVAILABLE if code == "ARTIFACT_STORAGE_UNAVAILABLE" else status.HTTP_422_UNPROCESSABLE_CONTENT
-    return HTTPException(status_code=status_code, detail={"code": code, "message": "Feedback attachments could not be accepted."})
+    status_code = (
+        status.HTTP_503_SERVICE_UNAVAILABLE
+        if code == "ARTIFACT_STORAGE_UNAVAILABLE"
+        else status.HTTP_422_UNPROCESSABLE_CONTENT
+    )
+    return HTTPException(
+        status_code=status_code,
+        detail={"code": code, "message": "Feedback attachments could not be accepted."},
+    )
 
 
 async def create_feedback(
@@ -48,7 +55,10 @@ async def create_feedback(
         raise _http_error("DIAGNOSTICS_REQUIRED")
     if len(diagnostics_raw) > app_settings.feedback_diagnostics_max_bytes:
         raise _http_error("DIAGNOSTICS_TOO_LARGE")
-    if screenshot_raw is None and screenshot_failure_code not in {"SCREENSHOT_CAPTURE_UNSUPPORTED", "SCREENSHOT_CAPTURE_FAILED"}:
+    if screenshot_raw is None and screenshot_failure_code not in {
+        "SCREENSHOT_CAPTURE_UNSUPPORTED",
+        "SCREENSHOT_CAPTURE_FAILED",
+    }:
         raise _http_error("SCREENSHOT_REQUIRED")
     if screenshot_raw is not None and screenshot_failure_code:
         raise _http_error("SCREENSHOT_INVALID")
@@ -91,12 +101,28 @@ async def create_feedback(
         entry.diagnostic_error_count = error_count
         entry.diagnostics_schema_version = document.schemaVersion
         diagnostic_key = f"feedback/{entry.id}/{uuid.uuid4()}/diagnostics.json"
-        if not await put_storage_object(diagnostic_bytes, diagnostic_key, bucket=app_settings.feedback_storage_bucket, content_type="application/json"):
+        if not await put_storage_object(
+            diagnostic_bytes,
+            diagnostic_key,
+            bucket=app_settings.feedback_storage_bucket,
+            content_type="application/json",
+        ):
             raise _http_error("ARTIFACT_STORAGE_UNAVAILABLE")
         uploaded.append(diagnostic_key)
         diagnostic_filename = f"feedback-{entry.id}-diagnostics.json"
         diagnostic_sha256 = hashlib.sha256(diagnostic_bytes).hexdigest()
-        db.add(FeedbackAttachment(feedback_id=entry.id, kind="diagnostics", bucket_name=app_settings.feedback_storage_bucket, object_key=diagnostic_key, filename=diagnostic_filename, mime_type="application/json", size_bytes=len(diagnostic_bytes), sha256=diagnostic_sha256))
+        db.add(
+            FeedbackAttachment(
+                feedback_id=entry.id,
+                kind="diagnostics",
+                bucket_name=app_settings.feedback_storage_bucket,
+                object_key=diagnostic_key,
+                filename=diagnostic_filename,
+                mime_type="application/json",
+                size_bytes=len(diagnostic_bytes),
+                sha256=diagnostic_sha256,
+            )
+        )
 
         if screenshot_raw is not None:
             screenshot = await run_cpu_bound(
@@ -106,15 +132,67 @@ async def create_feedback(
                 stored_max_bytes=app_settings.feedback_screenshot_stored_max_bytes,
             )
             screenshot_key = f"feedback/{entry.id}/{uuid.uuid4()}/screenshot.webp"
-            if not await put_storage_object(screenshot.content, screenshot_key, bucket=app_settings.feedback_storage_bucket, content_type=screenshot.mime_type):
+            if not await put_storage_object(
+                screenshot.content,
+                screenshot_key,
+                bucket=app_settings.feedback_storage_bucket,
+                content_type=screenshot.mime_type,
+            ):
                 raise _http_error("ARTIFACT_STORAGE_UNAVAILABLE")
             uploaded.append(screenshot_key)
-            db.add(FeedbackAttachment(feedback_id=entry.id, kind="screenshot", bucket_name=app_settings.feedback_storage_bucket, object_key=screenshot_key, filename=f"feedback-{entry.id}-screenshot.webp", mime_type=screenshot.mime_type, size_bytes=len(screenshot.content), sha256=screenshot.sha256, width=screenshot.width, height=screenshot.height))
+            db.add(
+                FeedbackAttachment(
+                    feedback_id=entry.id,
+                    kind="screenshot",
+                    bucket_name=app_settings.feedback_storage_bucket,
+                    object_key=screenshot_key,
+                    filename=f"feedback-{entry.id}-screenshot.webp",
+                    mime_type=screenshot.mime_type,
+                    size_bytes=len(screenshot.content),
+                    sha256=screenshot.sha256,
+                    width=screenshot.width,
+                    height=screenshot.height,
+                )
+            )
 
         await queue_email(
-            db, "feedback-notification", app_settings.feedback_notification_email,
-            {"name": "Administrator", "feedbackId": str(entry.id), "submittedAt": created_at.isoformat(), "sourcePortal": source_portal, "category": body.category, "status": entry.status, "subject": body.subject, "message": body.message, "submitterName": submitter.contact_name, "submitterEmail": submitter.email or "", "submitterRole": submitter.role, "submitterUserId": str(submitter.id), "businessName": submitter.business_name, "pagePath": body.page_path or "", "screenshotStatus": "captured" if screenshot_raw is not None else "not available", "diagnosticsStatus": "captured", "diagnosticEventCount": str(event_count), "clientReleaseSha": entry.client_release_sha or "unknown", "url": _feedback_url(app_settings, entry.id) or "", "_attachments": [{"bucket": app_settings.feedback_storage_bucket, "objectKey": diagnostic_key, "filename": diagnostic_filename, "contentType": "application/json", "sizeBytes": len(diagnostic_bytes), "sha256": diagnostic_sha256}]},
-            entity_type="feedback", entity_id=entry.id, language="en",
+            db,
+            "feedback-notification",
+            app_settings.feedback_notification_email,
+            {
+                "name": "Administrator",
+                "feedbackId": str(entry.id),
+                "submittedAt": created_at.isoformat(),
+                "sourcePortal": source_portal,
+                "category": body.category,
+                "status": entry.status,
+                "subject": body.subject,
+                "message": body.message,
+                "submitterName": submitter.contact_name,
+                "submitterEmail": submitter.email or "",
+                "submitterRole": submitter.role,
+                "submitterUserId": str(submitter.id),
+                "businessName": submitter.business_name,
+                "pagePath": body.page_path or "",
+                "screenshotStatus": "captured" if screenshot_raw is not None else "not available",
+                "diagnosticsStatus": "captured",
+                "diagnosticEventCount": str(event_count),
+                "clientReleaseSha": entry.client_release_sha or "unknown",
+                "url": _feedback_url(app_settings, entry.id) or "",
+                "_attachments": [
+                    {
+                        "bucket": app_settings.feedback_storage_bucket,
+                        "objectKey": diagnostic_key,
+                        "filename": diagnostic_filename,
+                        "contentType": "application/json",
+                        "sizeBytes": len(diagnostic_bytes),
+                        "sha256": diagnostic_sha256,
+                    }
+                ],
+            },
+            entity_type="feedback",
+            entity_id=entry.id,
+            language="en",
         )
     except HTTPException:
         for key in uploaded:
@@ -127,15 +205,40 @@ async def create_feedback(
     except Exception as exc:
         for key in uploaded:
             await delete_storage_object(key, app_settings.feedback_storage_bucket)
-        log_event(action="feedback.submission_failed", status=503, level="WARN", component="feedback", error_type=type(exc).__name__, message="Feedback submission failed")
+        log_event(
+            action="feedback.submission_failed",
+            status=503,
+            level="WARN",
+            component="feedback",
+            error_type=type(exc).__name__,
+            message="Feedback submission failed",
+        )
         raise _http_error("FEEDBACK_SUBMISSION_FAILED") from exc
-    log_event(action="feedback.submitted", status=201, component="feedback", feedback_id=entry.id, source_portal=source_portal, submitter_user_id=submitter.id, artifact_status=entry.artifact_status, diagnostic_event_count=entry.diagnostic_event_count, message="Portal feedback accepted")
+    log_event(
+        action="feedback.submitted",
+        status=201,
+        component="feedback",
+        feedback_id=entry.id,
+        source_portal=source_portal,
+        submitter_user_id=submitter.id,
+        artifact_status=entry.artifact_status,
+        diagnostic_event_count=entry.diagnostic_event_count,
+        message="Portal feedback accepted",
+    )
     return entry
 
 
 def to_submission_out(entry: FeedbackEntry):
     from app.modules.feedback.schemas import FeedbackSubmissionOut
-    return FeedbackSubmissionOut(id=entry.id, sourcePortal=entry.source_portal, category=entry.category, subject=entry.subject, status=entry.status, createdAt=entry.created_at)
+
+    return FeedbackSubmissionOut(
+        id=entry.id,
+        sourcePortal=entry.source_portal,
+        category=entry.category,
+        subject=entry.subject,
+        status=entry.status,
+        createdAt=entry.created_at,
+    )
 
 
 __all__ = ["create_feedback", "to_submission_out"]

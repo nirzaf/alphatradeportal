@@ -5,6 +5,7 @@ ORM model. Queue owners remain responsible for state transitions; this module
 only standardizes claim tokens, immutable execution specifications, and safe
 worker identities.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -81,9 +82,18 @@ def valid_execution_spec(spec: object) -> bool:
         return False
     required = {
         "schemaVersion",
-        "model", "provider", "prompt", "promptVersion", "sourceUrl",
-        "sourceUrlSha256", "sourceSha256", "inputMaxDimension", "outputSize", "quality",
-        "batchEnabled", "generation",
+        "model",
+        "provider",
+        "prompt",
+        "promptVersion",
+        "sourceUrl",
+        "sourceUrlSha256",
+        "sourceSha256",
+        "inputMaxDimension",
+        "outputSize",
+        "quality",
+        "batchEnabled",
+        "generation",
     }
     if set(spec) != required:
         return False
@@ -103,8 +113,7 @@ def valid_execution_spec(spec: object) -> bool:
         not isinstance(spec["sourceUrlSha256"], str)
         or len(spec["sourceUrlSha256"]) != 64
         or any(character not in "0123456789abcdefABCDEF" for character in spec["sourceUrlSha256"])
-        or spec["sourceUrlSha256"]
-        != hashlib.sha256(spec["sourceUrl"].encode("utf-8")).hexdigest()
+        or spec["sourceUrlSha256"] != hashlib.sha256(spec["sourceUrl"].encode("utf-8")).hexdigest()
     ):
         return False
     source_sha256 = spec["sourceSha256"]
@@ -120,7 +129,11 @@ def valid_execution_spec(spec: object) -> bool:
         return False
     if not isinstance(spec["quality"], int) or not 1 <= spec["quality"] <= 100:
         return False
-    return isinstance(spec["batchEnabled"], bool) and isinstance(spec["generation"], int) and spec["generation"] >= 1
+    return (
+        isinstance(spec["batchEnabled"], bool)
+        and isinstance(spec["generation"], int)
+        and spec["generation"] >= 1
+    )
 
 
 def source_content_hash_matches(spec: Mapping[str, Any], source_sha256: str) -> bool:

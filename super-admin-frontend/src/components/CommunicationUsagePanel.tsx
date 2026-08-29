@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useLanguage } from "@alphatrade/shared";
 import {
   Activity,
@@ -10,7 +10,7 @@ import {
   MessageSquare,
   RefreshCw,
 } from "lucide-react";
-import * as api from "@/api/superAdmin";
+import { useSuperAdminCommunicationUsage } from "@/hooks/useSuperAdminData";
 
 function formatInputDate(date: Date) {
   const year = date.getFullYear();
@@ -41,31 +41,25 @@ export default function CommunicationUsagePanel() {
   const [fromDate, setFromDate] = useState(defaults.fromDate);
   const [toDate, setToDate] = useState(defaults.toDate);
   const [month, setMonth] = useState(defaults.month);
-  const [report, setReport] = useState<api.CommunicationUsage | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [appliedFilters, setAppliedFilters] = useState<{
+    date_from?: string;
+    date_to?: string;
+    month?: string;
+  }>({ date_from: defaults.fromDate, date_to: defaults.toDate });
+  const reportQuery = useSuperAdminCommunicationUsage(appliedFilters);
+  const report = reportQuery.data;
+  const loading = reportQuery.isFetching;
+  const error = reportQuery.error instanceof Error ? reportQuery.error.message : "";
 
-  async function loadUsage() {
-    setLoading(true);
-    setError("");
-    try {
-      if (filterMode === "month") {
-        setReport(await api.communicationUsage({ month }));
-      } else {
-        setReport(await api.communicationUsage({ date_from: fromDate, date_to: toDate }));
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("unableLoad"));
-    } finally {
-      setLoading(false);
+  function loadUsage() {
+    const nextFilters =
+      filterMode === "month" ? { month } : { date_from: fromDate, date_to: toDate };
+    if (JSON.stringify(nextFilters) === JSON.stringify(appliedFilters)) {
+      void reportQuery.refetch();
+      return;
     }
+    setAppliedFilters(nextFilters);
   }
-
-  useEffect(() => {
-    void loadUsage();
-    // Intentionally load initially on mount
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   const metrics = report
     ? [
@@ -103,10 +97,7 @@ export default function CommunicationUsagePanel() {
               {t("communicationUsageKicker")}
             </span>
           </div>
-          <h2
-            id="communication-usage-title"
-            className="m-0 font-display text-lg font-extrabold"
-          >
+          <h2 id="communication-usage-title" className="m-0 font-display text-lg font-extrabold">
             {t("communicationUsageTitle")}
           </h2>
           <p className="m-0 mt-1 max-w-2xl text-xs leading-relaxed text-ink-muted">
@@ -123,18 +114,14 @@ export default function CommunicationUsagePanel() {
 
       <div className="border-b border-border bg-surface-subtle p-4">
         <div className="mb-3 flex items-center gap-2">
-          <span className="text-[11px] font-extrabold text-ink-muted">
-            {t("filterMode")}:
-          </span>
+          <span className="text-[11px] font-extrabold text-ink-muted">{t("filterMode")}:</span>
           <div className="inline-flex rounded-xl border border-border bg-white p-0.5">
             <button
               type="button"
               aria-pressed={filterMode === "dateRange"}
               onClick={() => setFilterMode("dateRange")}
               className={`min-h-11 rounded-lg px-3.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                filterMode === "dateRange"
-                  ? "bg-brand text-white"
-                  : "text-ink-muted hover:text-ink"
+                filterMode === "dateRange" ? "bg-brand text-white" : "text-ink-muted hover:text-ink"
               }`}
             >
               {t("communicationDateRange")}
@@ -144,9 +131,7 @@ export default function CommunicationUsagePanel() {
               aria-pressed={filterMode === "month"}
               onClick={() => setFilterMode("month")}
               className={`min-h-11 rounded-lg px-3.5 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                filterMode === "month"
-                  ? "bg-brand text-white"
-                  : "text-ink-muted hover:text-ink"
+                filterMode === "month" ? "bg-brand text-white" : "text-ink-muted hover:text-ink"
               }`}
             >
               {t("communicationMonth")}
@@ -166,11 +151,7 @@ export default function CommunicationUsagePanel() {
               <label className="grid min-w-[150px] flex-1 gap-1 text-[11px] font-extrabold text-ink-muted">
                 {t("fromDate")}
                 <span className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-white px-3 focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
-                  <CalendarRange
-                    size={15}
-                    className="text-ink-subtle"
-                    aria-hidden="true"
-                  />
+                  <CalendarRange size={15} className="text-ink-subtle" aria-hidden="true" />
                   <input
                     aria-label={t("fromDate")}
                     name="communication-from-date"
@@ -186,11 +167,7 @@ export default function CommunicationUsagePanel() {
               <label className="grid min-w-[150px] flex-1 gap-1 text-[11px] font-extrabold text-ink-muted">
                 {t("toDate")}
                 <span className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-white px-3 focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
-                  <CalendarRange
-                    size={15}
-                    className="text-ink-subtle"
-                    aria-hidden="true"
-                  />
+                  <CalendarRange size={15} className="text-ink-subtle" aria-hidden="true" />
                   <input
                     aria-label={t("toDate")}
                     name="communication-to-date"
@@ -208,11 +185,7 @@ export default function CommunicationUsagePanel() {
             <label className="grid min-w-[180px] flex-1 gap-1 text-[11px] font-extrabold text-ink-muted">
               {t("selectMonth")}
               <span className="flex min-h-11 items-center gap-2 rounded-lg border border-border bg-white px-3 focus-within:border-brand focus-within:shadow-[0_0_0_3px_rgba(237,28,36,.12)]">
-                <CalendarRange
-                  size={15}
-                  className="text-ink-subtle"
-                  aria-hidden="true"
-                />
+                <CalendarRange size={15} className="text-ink-subtle" aria-hidden="true" />
                 <input
                   aria-label={t("selectMonth")}
                   name="communication-month"
@@ -228,10 +201,7 @@ export default function CommunicationUsagePanel() {
 
           <button
             type="submit"
-            disabled={
-              loading ||
-              (filterMode === "dateRange" ? !fromDate || !toDate : !month)
-            }
+            disabled={loading || (filterMode === "dateRange" ? !fromDate || !toDate : !month)}
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg border border-brand bg-brand px-4 text-xs font-extrabold text-white transition-colors hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             <RefreshCw size={15} aria-hidden="true" />
@@ -245,11 +215,7 @@ export default function CommunicationUsagePanel() {
           className="m-4 flex items-start gap-2 rounded-lg border border-error/20 bg-error-soft px-3.5 py-3 text-xs text-error-text"
           role="alert"
         >
-          <CircleAlert
-            size={15}
-            className="mt-0.5 shrink-0"
-            aria-hidden="true"
-          />
+          <CircleAlert size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
           {error}
         </div>
       )}
@@ -263,9 +229,7 @@ export default function CommunicationUsagePanel() {
               className="flex min-h-[108px] flex-col justify-between rounded-xl border border-border bg-surface-subtle p-4"
             >
               <div className="flex items-center justify-between">
-                <span className="block text-[11px] font-bold text-ink-muted">
-                  {metric.label}
-                </span>
+                <span className="block text-[11px] font-bold text-ink-muted">{metric.label}</span>
                 <Icon size={18} className="text-ink-subtle" aria-hidden="true" />
               </div>
               <strong

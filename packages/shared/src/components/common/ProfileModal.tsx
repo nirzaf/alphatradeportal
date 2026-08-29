@@ -16,15 +16,14 @@ type Props = {
   onClose: () => void;
 };
 
-const EMPTY_FORM = {
-  business_name: "",
-  contact_name: "",
-  province: "",
-  district: "",
-  city: "",
-  street_address: "",
-  business_type: "",
-};
+type ProfileField =
+  | "business_name"
+  | "contact_name"
+  | "province"
+  | "district"
+  | "city"
+  | "street_address"
+  | "business_type";
 
 function profileFormFromUser(user: User) {
   return {
@@ -62,9 +61,7 @@ export default function ProfileModal({ user, onClose }: Props) {
     setRevoking(true);
     try {
       const result = await authClient.revokeSessions();
-      setMessage(
-        result.error ? t("sessionsRevokeFailed") : t("sessionsRevoked"),
-      );
+      setMessage(result.error ? t("sessionsRevokeFailed") : t("sessionsRevoked"));
     } catch {
       setMessage(t("sessionsRevokeFailed"));
     } finally {
@@ -135,19 +132,15 @@ export default function ProfileModal({ user, onClose }: Props) {
     } catch (error) {
       const code = error instanceof Error ? error.message : "";
       setMessage(
-        code === "EMAIL_ALREADY_IN_USE"
-          ? t("emailAlreadyInUse")
-          : t("emailVerificationFailed"),
+        code === "EMAIL_ALREADY_IN_USE" ? t("emailAlreadyInUse") : t("emailVerificationFailed"),
       );
     } finally {
       setEmailSaving(false);
     }
   }
 
-  const setField =
-    (name: keyof typeof EMPTY_FORM) =>
-    (event: React.ChangeEvent<HTMLInputElement>) =>
-      setForm((current) => ({ ...current, [name]: event.target.value }));
+  const setField = (name: ProfileField) => (event: React.ChangeEvent<HTMLInputElement>) =>
+    setForm((current) => ({ ...current, [name]: event.target.value }));
 
   return (
     <Dialog
@@ -162,13 +155,9 @@ export default function ProfileModal({ user, onClose }: Props) {
           {t("accountStatus")}
         </span>
         <h3 className="font-display text-xl font-bold mt-1 mb-0.5">
-          {user.role === "admin"
-            ? t("systemAdministrator")
-            : t("verifiedBuyer")}
+          {user.role === "admin" ? t("systemAdministrator") : t("verifiedBuyer")}
         </h3>
-        <p className="m-0 text-ink-muted text-[13px] break-words">
-          {user.email ?? user.phone}
-        </p>
+        <p className="m-0 text-ink-muted text-[13px] break-words">{user.email ?? user.phone}</p>
       </div>
       <div className="grid gap-2 text-ink-muted text-[13px] leading-relaxed">
         <div>
@@ -182,8 +171,7 @@ export default function ProfileModal({ user, onClose }: Props) {
         </div>
         {user.role === "buyer" && (
           <div>
-            <b className="text-ink">{t("mobileNumber")}:</b>{" "}
-            {user.phone ?? t("notProvided")}{" "}
+            <b className="text-ink">{t("mobileNumber")}:</b> {user.phone ?? t("notProvided")}{" "}
             {user.phone_verified ? `(${t("verified")})` : ""}
           </div>
         )}
@@ -225,7 +213,7 @@ export default function ProfileModal({ user, onClose }: Props) {
                 value={form.district}
                 onChange={setField("district")}
                 maxLength={80}
-              className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
+                className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
               />
             </label>
             <label className="block font-bold text-ink-muted text-xs mb-3.5">
@@ -236,7 +224,7 @@ export default function ProfileModal({ user, onClose }: Props) {
                 value={form.business_type}
                 onChange={setField("business_type")}
                 maxLength={80}
-              className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
+                className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
               />
             </label>
           </div>
@@ -261,9 +249,7 @@ export default function ProfileModal({ user, onClose }: Props) {
             <div className="grid gap-2 text-ink-muted text-[13px] leading-relaxed">
               <div>{user.email}</div>
               <span className="w-max px-2 py-1 rounded-full text-[11px] font-bold bg-success-soft text-success-text">
-                {user.email_verified
-                  ? t("emailVerified")
-                  : t("emailUnverified")}
+                {user.email_verified ? t("emailVerified") : t("emailUnverified")}
               </span>
             </div>
           ) : (
@@ -335,10 +321,8 @@ export default function ProfileModal({ user, onClose }: Props) {
                 autoCorrect="off"
                 autoCapitalize="off"
                 value={phoneOtp}
-                onChange={(event) =>
-                  setPhoneOtp(event.target.value.replace(/\D/g, ""))
-                }
-              className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
+                onChange={(event) => setPhoneOtp(event.target.value.replace(/\D/g, ""))}
+                className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
               />
             </label>
           )}
@@ -346,14 +330,10 @@ export default function ProfileModal({ user, onClose }: Props) {
             <button
               type="button"
               disabled={
-                phoneSaving ||
-                !phoneDraft ||
-                (phoneStep === "verify" && phoneOtp.length !== 6)
+                phoneSaving || !phoneDraft || (phoneStep === "verify" && phoneOtp.length !== 6)
               }
               onClick={() =>
-                void (phoneStep === "verify"
-                  ? completePhoneUpdate()
-                  : startPhoneUpdate())
+                void (phoneStep === "verify" ? completePhoneUpdate() : startPhoneUpdate())
               }
               className="border border-border bg-white text-ink-muted rounded-md px-3.5 py-2.5 text-xs disabled:opacity-60 cursor-pointer"
             >

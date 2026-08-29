@@ -22,4 +22,12 @@ describe("portal API", () => {
     await getPortalData();
     expect(request).toHaveBeenCalledWith("/portal");
   });
+
+  it("forwards abort signals without changing the no-argument API shape", async () => {
+    const signal = new AbortController().signal;
+    request.mockResolvedValue({ categories: [], orders: [], stats: null });
+
+    await getBuyerDashboard(signal);
+    expect(request).toHaveBeenCalledWith("/buyer/dashboard", { signal });
+  });
 });

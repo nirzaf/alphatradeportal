@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Fail when required backup status files are stale or unsuccessful."""
+
 from __future__ import annotations
 
 import json
 import os
-import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -13,13 +13,25 @@ def main() -> int:
     root = Path(os.getenv("BACKUP_STATUS_DIR", "/var/lib/ckc-backup"))
     now = datetime.now(timezone.utc)
     checks = {
-        "postgres-last-success.json": int(os.getenv("POSTGRES_BACKUP_MAX_AGE_SECONDS", "5400")),
-        "rustfs-last-success.json": int(os.getenv("RUSTFS_BACKUP_MAX_AGE_SECONDS", "1800")),
-        "verification-last-success.json": int(os.getenv("BACKUP_VERIFICATION_MAX_AGE_SECONDS", "90000")),
-        "media-reference-last-success.json": int(os.getenv("MEDIA_REFERENCE_MAX_AGE_SECONDS", "90000")),
+        "postgres-last-success.json": int(
+            os.getenv("POSTGRES_BACKUP_MAX_AGE_SECONDS", "5400")
+        ),
+        "rustfs-last-success.json": int(
+            os.getenv("RUSTFS_BACKUP_MAX_AGE_SECONDS", "1800")
+        ),
+        "verification-last-success.json": int(
+            os.getenv("BACKUP_VERIFICATION_MAX_AGE_SECONDS", "90000")
+        ),
+        "media-reference-last-success.json": int(
+            os.getenv("MEDIA_REFERENCE_MAX_AGE_SECONDS", "90000")
+        ),
     }
     failures: list[str] = []
-    report: dict[str, object] = {"status": "success", "checkedAt": now.isoformat(), "checks": {}}
+    report: dict[str, object] = {
+        "status": "success",
+        "checkedAt": now.isoformat(),
+        "checks": {},
+    }
     for filename, max_age in checks.items():
         path = root / filename
         item: dict[str, object] = {"path": str(path), "maxAgeSeconds": max_age}

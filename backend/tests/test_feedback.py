@@ -1,21 +1,20 @@
+import json
 from datetime import datetime, timezone
 from io import BytesIO
-import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-from fastapi import HTTPException
-from starlette.requests import Request
-from pydantic import ValidationError
-from PIL import Image
-
 from app.modules.buyers.models import User
 from app.modules.feedback.diagnostics import canonicalize_diagnostics
 from app.modules.feedback.schemas import FeedbackSubmissionIn, FeedbackUpdateIn
 from app.modules.feedback.service import create_feedback, to_submission_out
 from app.modules.feedback.super_admin_router import get_feedback, list_feedback, update_feedback
 from app.platform.settings.config import Settings
+from fastapi import HTTPException
+from PIL import Image
+from pydantic import ValidationError
+from starlette.requests import Request
 
 
 class FakeFeedbackSession:
@@ -50,9 +49,21 @@ def test_feedback_submission_is_trimmed_and_page_path_is_relative():
     )
     assert multiline.message == "First line.\n\nSecond line."
 
-    for path in ("https://example.test", "//example.test", "javascript:alert(1)", "/catalog\x00bad", "/catalog?token=abc", "/%5Cevil.example"):
+    for path in (
+        "https://example.test",
+        "//example.test",
+        "javascript:alert(1)",
+        "/catalog\x00bad",
+        "/catalog?token=abc",
+        "/%5Cevil.example",
+    ):
         with pytest.raises(ValidationError):
-            FeedbackSubmissionIn(category="general", subject="Valid subject", message="A valid feedback message.", pagePath=path)
+            FeedbackSubmissionIn(
+                category="general",
+                subject="Valid subject",
+                message="A valid feedback message.",
+                pagePath=path,
+            )
 
 
 def test_feedback_update_rejects_empty_payload_and_unknown_fields():
@@ -65,13 +76,37 @@ def test_feedback_update_rejects_empty_payload_and_unknown_fields():
 
 
 def test_feedback_portal_url_and_recipient_configuration_are_safe():
-    assert Settings(feedback_notification_email="ops@example.test", super_admin_base_url="https://ops.example.test/").super_admin_portal_url == "https://ops.example.test"
-    assert Settings(feedback_notification_email="ops@example.test", base_domain="example.test", super_admin_base_url="").super_admin_portal_url == "https://superadmin.example.test"
-    assert Settings(feedback_notification_email="ops@example.test", base_domain="localhost", super_admin_base_url="").super_admin_portal_url == "http://localhost:5175"
+    assert (
+        Settings(
+            feedback_notification_email="ops@example.test",
+            super_admin_base_url="https://ops.example.test/",
+        ).super_admin_portal_url
+        == "https://ops.example.test"
+    )
+    assert (
+        Settings(
+            feedback_notification_email="ops@example.test",
+            base_domain="example.test",
+            super_admin_base_url="",
+        ).super_admin_portal_url
+        == "https://superadmin.example.test"
+    )
+    assert (
+        Settings(
+            feedback_notification_email="ops@example.test",
+            base_domain="localhost",
+            super_admin_base_url="",
+        ).super_admin_portal_url
+        == "http://localhost:5175"
+    )
     with pytest.raises(ValueError, match="FEEDBACK_NOTIFICATION_EMAIL"):
         Settings(feedback_notification_email="not-an-email")
     with pytest.raises(ValueError, match="FEEDBACK_STORAGE_BUCKET"):
-        Settings(feedback_notification_email="ops@example.test", feedback_storage_bucket="products", rustfs_bucket="products")
+        Settings(
+            feedback_notification_email="ops@example.test",
+            feedback_storage_bucket="products",
+            rustfs_bucket="products",
+        )
 
 
 def test_feedback_validators_reject_non_text_and_normalize_optional_values():
@@ -82,10 +117,28 @@ def test_feedback_validators_reject_non_text_and_normalize_optional_values():
     with pytest.raises(ValidationError):
         FeedbackSubmissionIn(category="general", subject="Valid subject", message=123)
     with pytest.raises(ValidationError):
-        FeedbackSubmissionIn(category="general", subject="Valid subject", message="A valid feedback message.", pagePath=123)
+        FeedbackSubmissionIn(
+            category="general",
+            subject="Valid subject",
+            message="A valid feedback message.",
+            pagePath=123,
+        )
     with pytest.raises(ValidationError):
-        FeedbackSubmissionIn(category="general", subject="Valid subject", message="A valid feedback message.", pagePath="/" + ("x" * 1024))
-    assert FeedbackSubmissionIn(category="general", subject="Valid subject", message="A valid feedback message.", pagePath="   ").page_path is None
+        FeedbackSubmissionIn(
+            category="general",
+            subject="Valid subject",
+            message="A valid feedback message.",
+            pagePath="/" + ("x" * 1024),
+        )
+    assert (
+        FeedbackSubmissionIn(
+            category="general",
+            subject="Valid subject",
+            message="A valid feedback message.",
+            pagePath="   ",
+        ).page_path
+        is None
+    )
     assert FeedbackUpdateIn(internalNotes="   ").internal_notes is None
     with pytest.raises(ValidationError):
         FeedbackUpdateIn(internalNotes=123)
@@ -162,16 +215,33 @@ async def test_super_admin_feedback_list_get_and_update_are_audited(monkeypatch)
 
     audit = AsyncMock()
     monkeypatch.setattr("app.modules.feedback.super_admin_router.audit_service.record_event", audit)
-    db.execute = AsyncMock(side_effect=[FakeResult(scalar_one_or_none=entry), FakeResult(rows=[]), FakeResult(scalar_one_or_none=entry), FakeResult(rows=[])])
-    request = Request({"type": "http", "headers": [(b"x-correlation-id", b"feedback-1"), (b"user-agent", b"pytest")], "client": ("127.0.0.1", 8000)})
+    db.execute = AsyncMock(
+        side_effect=[
+            FakeResult(scalar_one_or_none=entry),
+            FakeResult(rows=[]),
+            FakeResult(scalar_one_or_none=entry),
+            FakeResult(rows=[]),
+        ]
+    )
+    request = Request(
+        {
+            "type": "http",
+            "headers": [(b"x-correlation-id", b"feedback-1"), (b"user-agent", b"pytest")],
+            "client": ("127.0.0.1", 8000),
+        }
+    )
     operator = SimpleNamespace(id=99)
 
-    updated = await update_feedback(7, FeedbackUpdateIn(status="resolved", internalNotes="Reviewed"), request, db, operator)
+    updated = await update_feedback(
+        7, FeedbackUpdateIn(status="resolved", internalNotes="Reviewed"), request, db, operator
+    )
     assert updated.status == "resolved"
     assert entry.resolved_by_user_id == 99
     assert audit.await_count == 1
 
-    updated = await update_feedback(7, FeedbackUpdateIn(status="in_review", internalNotes=None), request, db, operator)
+    updated = await update_feedback(
+        7, FeedbackUpdateIn(status="in_review", internalNotes=None), request, db, operator
+    )
     assert updated.status == "in_review"
     assert entry.resolved_at is None
     assert entry.internal_notes is None
@@ -189,7 +259,9 @@ async def test_super_admin_feedback_not_found_errors_are_stable():
     db.execute = AsyncMock(return_value=FakeResult(scalar_one_or_none=None))
     request = Request({"type": "http", "headers": [], "client": None})
     with pytest.raises(Exception) as update_error:
-        await update_feedback(404, FeedbackUpdateIn(status="resolved"), request, db, SimpleNamespace(id=99))
+        await update_feedback(
+            404, FeedbackUpdateIn(status="resolved"), request, db, SimpleNamespace(id=99)
+        )
     assert update_error.value.status_code == 404
 
 
@@ -197,8 +269,12 @@ async def test_super_admin_feedback_not_found_errors_are_stable():
 async def test_feedback_snapshot_and_notification_are_created_together(monkeypatch):
     queued = AsyncMock()
     monkeypatch.setattr("app.modules.feedback.service.queue_email", queued)
-    monkeypatch.setattr("app.modules.feedback.service.put_storage_object", AsyncMock(return_value=True))
-    monkeypatch.setattr("app.modules.feedback.service.delete_storage_object", AsyncMock(return_value=True))
+    monkeypatch.setattr(
+        "app.modules.feedback.service.put_storage_object", AsyncMock(return_value=True)
+    )
+    monkeypatch.setattr(
+        "app.modules.feedback.service.delete_storage_object", AsyncMock(return_value=True)
+    )
     session = FakeFeedbackSession()
     user = User(
         id=7,
@@ -209,26 +285,48 @@ async def test_feedback_snapshot_and_notification_are_created_together(monkeypat
         role="buyer",
         status="active",
     )
-    body = FeedbackSubmissionIn(category="feature_request", subject="Better filters", message="Please add a category filter to search.", pagePath="/catalog")
+    body = FeedbackSubmissionIn(
+        category="feature_request",
+        subject="Better filters",
+        message="Please add a category filter to search.",
+        pagePath="/catalog",
+    )
 
     screenshot = BytesIO()
     Image.new("RGB", (4, 4), "red").save(screenshot, format="PNG")
-    entry = await create_feedback(session, user, "buyer", body, type("Settings", (), {
-        "feedback_notification_email": "ops@example.test",
-        "super_admin_portal_url": "https://superadmin.example.test",
-        "feedback_storage_bucket": "feedback-private",
-            "feedback_screenshot_upload_max_bytes": 4 * 1024 * 1024,
-            "feedback_screenshot_stored_max_bytes": 2 * 1024 * 1024,
-            "feedback_diagnostics_max_bytes": 256 * 1024,
-            "release_sha": "test-release",
-    })(), diagnostics_raw=json.dumps({
-        "schemaVersion": 1,
-        "generatedAt": "2026-08-23T00:00:00Z",
-        "pagePath": "/catalog",
-        "client": {"releaseSha": "test-release", "appVersion": "test", "language": "en"},
-        "capture": {"screenshotStatus": "captured", "diagnosticsStatus": "captured"},
-        "events": [],
-    }).encode(), screenshot_raw=screenshot.getvalue(), screenshot_failure_code=None, client_release_sha="test-release", request_id="feedback-test")
+    entry = await create_feedback(
+        session,
+        user,
+        "buyer",
+        body,
+        type(
+            "Settings",
+            (),
+            {
+                "feedback_notification_email": "ops@example.test",
+                "super_admin_portal_url": "https://superadmin.example.test",
+                "feedback_storage_bucket": "feedback-private",
+                "feedback_screenshot_upload_max_bytes": 4 * 1024 * 1024,
+                "feedback_screenshot_stored_max_bytes": 2 * 1024 * 1024,
+                "feedback_diagnostics_max_bytes": 256 * 1024,
+                "release_sha": "test-release",
+            },
+        )(),
+        diagnostics_raw=json.dumps(
+            {
+                "schemaVersion": 1,
+                "generatedAt": "2026-08-23T00:00:00Z",
+                "pagePath": "/catalog",
+                "client": {"releaseSha": "test-release", "appVersion": "test", "language": "en"},
+                "capture": {"screenshotStatus": "captured", "diagnosticsStatus": "captured"},
+                "events": [],
+            }
+        ).encode(),
+        screenshot_raw=screenshot.getvalue(),
+        screenshot_failure_code=None,
+        client_release_sha="test-release",
+        request_id="feedback-test",
+    )
 
     assert entry.id == 42
     assert entry.source_portal == "buyer"
@@ -240,14 +338,16 @@ async def test_feedback_snapshot_and_notification_are_created_together(monkeypat
     assert args[3]["feedbackId"] == "42"
     assert args[3]["sourcePortal"] == "buyer"
     assert args[3]["url"].endswith("section=feedback&feedbackId=42")
-    assert args[3]["_attachments"] == [{
-        "bucket": "feedback-private",
-        "objectKey": session.added[1].object_key,
-        "filename": "feedback-42-diagnostics.json",
-        "contentType": "application/json",
-        "sizeBytes": session.added[1].size_bytes,
-        "sha256": session.added[1].sha256,
-    }]
+    assert args[3]["_attachments"] == [
+        {
+            "bucket": "feedback-private",
+            "objectKey": session.added[1].object_key,
+            "filename": "feedback-42-diagnostics.json",
+            "contentType": "application/json",
+            "sizeBytes": session.added[1].size_bytes,
+            "sha256": session.added[1].sha256,
+        }
+    ]
     assert kwargs["entity_type"] == "feedback"
     assert kwargs["entity_id"] == 42
 
@@ -277,14 +377,16 @@ def _artifact_settings(**overrides):
 
 
 def _empty_diagnostics():
-    return json.dumps({
-        "schemaVersion": 1,
-        "generatedAt": "2026-08-23T00:00:00Z",
-        "pagePath": "/catalog",
-        "client": {"releaseSha": "test-release", "appVersion": "test", "language": "en"},
-        "capture": {"screenshotStatus": "captured", "diagnosticsStatus": "captured"},
-        "events": [],
-    }).encode()
+    return json.dumps(
+        {
+            "schemaVersion": 1,
+            "generatedAt": "2026-08-23T00:00:00Z",
+            "pagePath": "/catalog",
+            "client": {"releaseSha": "test-release", "appVersion": "test", "language": "en"},
+            "capture": {"screenshotStatus": "captured", "diagnosticsStatus": "captured"},
+            "events": [],
+        }
+    ).encode()
 
 
 def _feedback_user():
@@ -309,8 +411,12 @@ def _feedback_user():
         (_empty_diagnostics(), b"image", "SCREENSHOT_CAPTURE_FAILED", {}, "SCREENSHOT_INVALID"),
     ],
 )
-async def test_feedback_service_rejects_missing_or_conflicting_artifacts(diagnostics_raw, screenshot_raw, screenshot_failure_code, settings, expected):
-    body = FeedbackSubmissionIn(category="bug", subject="Valid subject", message="A valid feedback message.")
+async def test_feedback_service_rejects_missing_or_conflicting_artifacts(
+    diagnostics_raw, screenshot_raw, screenshot_failure_code, settings, expected
+):
+    body = FeedbackSubmissionIn(
+        category="bug", subject="Valid subject", message="A valid feedback message."
+    )
     with pytest.raises(HTTPException) as error:
         await create_feedback(
             FakeFeedbackSession(),
@@ -329,44 +435,106 @@ async def test_feedback_service_rejects_missing_or_conflicting_artifacts(diagnos
 
 @pytest.mark.asyncio
 async def test_feedback_service_cleans_up_after_storage_and_canonicalization_failures(monkeypatch):
-    body = FeedbackSubmissionIn(category="bug", subject="Valid subject", message="A valid feedback message.")
+    body = FeedbackSubmissionIn(
+        category="bug", subject="Valid subject", message="A valid feedback message."
+    )
     settings = _artifact_settings()
 
-    monkeypatch.setattr("app.modules.feedback.service.put_storage_object", AsyncMock(return_value=False))
+    monkeypatch.setattr(
+        "app.modules.feedback.service.put_storage_object", AsyncMock(return_value=False)
+    )
     with pytest.raises(HTTPException) as storage_error:
-        await create_feedback(FakeFeedbackSession(), _feedback_user(), "buyer", body, settings, diagnostics_raw=_empty_diagnostics(), screenshot_raw=None, screenshot_failure_code="SCREENSHOT_CAPTURE_FAILED", client_release_sha="release", request_id="request")
+        await create_feedback(
+            FakeFeedbackSession(),
+            _feedback_user(),
+            "buyer",
+            body,
+            settings,
+            diagnostics_raw=_empty_diagnostics(),
+            screenshot_raw=None,
+            screenshot_failure_code="SCREENSHOT_CAPTURE_FAILED",
+            client_release_sha="release",
+            request_id="request",
+        )
     assert storage_error.value.status_code == 503
     assert storage_error.value.detail["code"] == "ARTIFACT_STORAGE_UNAVAILABLE"
 
-    monkeypatch.setattr("app.modules.feedback.service.canonicalize_diagnostics", Mock(side_effect=ValueError("DIAGNOSTICS_INVALID")))
+    monkeypatch.setattr(
+        "app.modules.feedback.service.canonicalize_diagnostics",
+        Mock(side_effect=ValueError("DIAGNOSTICS_INVALID")),
+    )
     delete = AsyncMock(return_value=True)
     monkeypatch.setattr("app.modules.feedback.service.delete_storage_object", delete)
     with pytest.raises(HTTPException) as invalid_error:
-        await create_feedback(FakeFeedbackSession(), _feedback_user(), "buyer", body, settings, diagnostics_raw=_empty_diagnostics(), screenshot_raw=None, screenshot_failure_code="SCREENSHOT_CAPTURE_FAILED", client_release_sha="release", request_id="request")
+        await create_feedback(
+            FakeFeedbackSession(),
+            _feedback_user(),
+            "buyer",
+            body,
+            settings,
+            diagnostics_raw=_empty_diagnostics(),
+            screenshot_raw=None,
+            screenshot_failure_code="SCREENSHOT_CAPTURE_FAILED",
+            client_release_sha="release",
+            request_id="request",
+        )
     assert invalid_error.value.detail["code"] == "DIAGNOSTICS_INVALID"
     delete.assert_not_awaited()
-    monkeypatch.setattr("app.modules.feedback.service.canonicalize_diagnostics", canonicalize_diagnostics)
+    monkeypatch.setattr(
+        "app.modules.feedback.service.canonicalize_diagnostics", canonicalize_diagnostics
+    )
 
     image = BytesIO()
     Image.new("RGB", (4, 4), "red").save(image, format="PNG")
     put = AsyncMock(side_effect=[True, False])
     monkeypatch.setattr("app.modules.feedback.service.put_storage_object", put)
     with pytest.raises(HTTPException) as screenshot_error:
-        await create_feedback(FakeFeedbackSession(), _feedback_user(), "buyer", body, settings, diagnostics_raw=_empty_diagnostics(), screenshot_raw=image.getvalue(), screenshot_failure_code=None, client_release_sha="release", request_id="request")
+        await create_feedback(
+            FakeFeedbackSession(),
+            _feedback_user(),
+            "buyer",
+            body,
+            settings,
+            diagnostics_raw=_empty_diagnostics(),
+            screenshot_raw=image.getvalue(),
+            screenshot_failure_code=None,
+            client_release_sha="release",
+            request_id="request",
+        )
     assert screenshot_error.value.detail["code"] == "ARTIFACT_STORAGE_UNAVAILABLE"
     assert delete.await_count == 1
 
 
 @pytest.mark.asyncio
 async def test_feedback_service_logs_and_cleans_up_unexpected_failures(monkeypatch):
-    body = FeedbackSubmissionIn(category="bug", subject="Valid subject", message="A valid feedback message.")
-    monkeypatch.setattr("app.modules.feedback.service.put_storage_object", AsyncMock(return_value=True))
-    monkeypatch.setattr("app.modules.feedback.service.delete_storage_object", AsyncMock(return_value=True))
-    monkeypatch.setattr("app.modules.feedback.service.queue_email", AsyncMock(side_effect=RuntimeError("mail unavailable")))
+    body = FeedbackSubmissionIn(
+        category="bug", subject="Valid subject", message="A valid feedback message."
+    )
+    monkeypatch.setattr(
+        "app.modules.feedback.service.put_storage_object", AsyncMock(return_value=True)
+    )
+    monkeypatch.setattr(
+        "app.modules.feedback.service.delete_storage_object", AsyncMock(return_value=True)
+    )
+    monkeypatch.setattr(
+        "app.modules.feedback.service.queue_email",
+        AsyncMock(side_effect=RuntimeError("mail unavailable")),
+    )
     log = Mock()
     monkeypatch.setattr("app.modules.feedback.service.log_event", log)
 
     with pytest.raises(HTTPException) as error:
-        await create_feedback(FakeFeedbackSession(), _feedback_user(), "buyer", body, _artifact_settings(), diagnostics_raw=_empty_diagnostics(), screenshot_raw=None, screenshot_failure_code="SCREENSHOT_CAPTURE_FAILED", client_release_sha="release", request_id="request")
+        await create_feedback(
+            FakeFeedbackSession(),
+            _feedback_user(),
+            "buyer",
+            body,
+            _artifact_settings(),
+            diagnostics_raw=_empty_diagnostics(),
+            screenshot_raw=None,
+            screenshot_failure_code="SCREENSHOT_CAPTURE_FAILED",
+            client_release_sha="release",
+            request_id="request",
+        )
     assert error.value.detail["code"] == "FEEDBACK_SUBMISSION_FAILED"
     assert log.call_args.kwargs["error_type"] == "RuntimeError"

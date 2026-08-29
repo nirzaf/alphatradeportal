@@ -1,9 +1,12 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-
 from app.modules.media import media_enhancement
-from app.modules.media.media_enhancement import JOB_PROVIDER_PENDING, _process_media_job, enqueue_media_asset
+from app.modules.media.media_enhancement import (
+    JOB_PROVIDER_PENDING,
+    _process_media_job,
+    enqueue_media_asset,
+)
 from app.modules.media.models import MediaAsset, MediaAssetJob
 from app.platform.storage.gemini_image import BatchImagePoll
 from app.platform.storage.image_processing import ImageEnhancementError
@@ -74,8 +77,12 @@ async def test_media_job_persists_batch_reference_before_returning(monkeypatch):
     monkeypatch.setattr(media_enhancement, "_utcnow", lambda: submitted)
     monkeypatch.setattr(media_enhancement, "get_values", lambda _db: async_value(values()))
     monkeypatch.setattr(media_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
-    monkeypatch.setattr(media_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
-    monkeypatch.setattr(media_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/webp"))
+    monkeypatch.setattr(
+        media_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png"))
+    )
+    monkeypatch.setattr(
+        media_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/webp")
+    )
     monkeypatch.setattr(
         media_enhancement,
         "submit_gemini_batch",
@@ -177,7 +184,9 @@ async def test_media_batch_success_uploads_candidate_and_replaces_old_object(mon
         return function(*args)
 
     monkeypatch.setattr(media_enhancement, "run_cpu_bound", direct_cpu)
-    monkeypatch.setattr(media_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1024, 1024))
+    monkeypatch.setattr(
+        media_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1024, 1024)
+    )
     monkeypatch.setattr(
         media_enhancement,
         "_upload_optimized",
@@ -258,9 +267,15 @@ async def test_media_sync_fallback_still_generates_with_bounded_input(monkeypatc
         lambda _db: async_value(values(image_enhancement_batch_enabled=False)),
     )
     monkeypatch.setattr(media_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
-    monkeypatch.setattr(media_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
-    monkeypatch.setattr(media_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/webp"))
-    monkeypatch.setattr(media_enhancement, "_generate_image", lambda *_args: async_value(b"generated"))
+    monkeypatch.setattr(
+        media_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png"))
+    )
+    monkeypatch.setattr(
+        media_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/webp")
+    )
+    monkeypatch.setattr(
+        media_enhancement, "_generate_image", lambda *_args: async_value(b"generated")
+    )
     monkeypatch.setattr(
         media_enhancement,
         "get_image_generation_evidence",
@@ -275,7 +290,9 @@ async def test_media_sync_fallback_still_generates_with_bounded_input(monkeypatc
         return function(*args)
 
     monkeypatch.setattr(media_enhancement, "run_cpu_bound", direct_cpu)
-    monkeypatch.setattr(media_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1024, 1024))
+    monkeypatch.setattr(
+        media_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1024, 1024)
+    )
     monkeypatch.setattr(
         media_enhancement,
         "_upload_optimized",

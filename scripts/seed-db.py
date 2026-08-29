@@ -23,14 +23,106 @@ CATEGORY_NAMES = (
 )
 
 PRODUCTS = [
-    ("ATC-TEA-100", "Ceylon Premium Tea Bags", "GENERAL HOUSEHOLDS", "Premium Ceylon black tea bags packed in high-quality boxes.", "100 bags x 12 boxes", 12850, 14200, 124, "https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=700&q=85", "Best seller", 2, 1),
-    ("ATC-CAS-250", "Roasted Cashew Nuts", "GENERAL HOUSEHOLDS", "Oven roasted whole cashew nuts lightly salted for snacking.", "250g x 24 packs", 22400, 24800, 42, "https://images.unsplash.com/photo-1509912762294-a3ec5c8bf944?auto=format&fit=crop&w=700&q=85", "10% off", 1, 3),
-    ("ATC-RICE-5K", "Basmati Rice - Extra Long", "GENERAL HOUSEHOLDS", "Aromatic extra long grain premium aged basmati rice.", "5kg x 4 bags", 15900, None, 210, "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=700&q=85", None, 3, 4),
-    ("ATC-PAS-500", "Italian Style Pasta", "GENERAL HOUSEHOLDS", "Traditional Italian style durum wheat semolina pasta.", "500g x 20 packs", 11800, None, 86, "https://images.unsplash.com/photo-1551462147-ff29053bfc14?auto=format&fit=crop&w=700&q=85", "Popular", 2, 5),
-    ("ATC-MILK-1K", "Dairy Milk Powder", "GENERAL HOUSEHOLDS", "Full cream instant dairy milk powder enriched with vitamins.", "1kg x 12 packs", 27600, None, 31, "https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=700&q=85", None, 1, 6),
-    ("ATC-HON-500", "Natural Bee Honey", "GENERAL HOUSEHOLDS", "Pure raw organic bee honey harvested from wild forests.", "500ml x 12 jars", 19800, None, 55, "https://images.unsplash.com/photo-1471943311424-646960669fbc?auto=format&fit=crop&w=700&q=85", "New", 1, 7),
-    ("ATC-BIS-400", "Assorted Cream Biscuits", "GENERAL HOUSEHOLDS", "Assorted delicious crispy cream biscuits in family packs.", "400g x 24 packs", 13600, None, 102, "https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=700&q=85", None, 2, 8),
+    (
+        "ATC-TEA-100",
+        "Ceylon Premium Tea Bags",
+        "GENERAL HOUSEHOLDS",
+        "Premium Ceylon black tea bags packed in high-quality boxes.",
+        "100 bags x 12 boxes",
+        12850,
+        14200,
+        124,
+        "https://images.unsplash.com/photo-1576092768241-dec231879fc3?auto=format&fit=crop&w=700&q=85",
+        "Best seller",
+        2,
+        1,
+    ),
+    (
+        "ATC-CAS-250",
+        "Roasted Cashew Nuts",
+        "GENERAL HOUSEHOLDS",
+        "Oven roasted whole cashew nuts lightly salted for snacking.",
+        "250g x 24 packs",
+        22400,
+        24800,
+        42,
+        "https://images.unsplash.com/photo-1509912762294-a3ec5c8bf944?auto=format&fit=crop&w=700&q=85",
+        "10% off",
+        1,
+        3,
+    ),
+    (
+        "ATC-RICE-5K",
+        "Basmati Rice - Extra Long",
+        "GENERAL HOUSEHOLDS",
+        "Aromatic extra long grain premium aged basmati rice.",
+        "5kg x 4 bags",
+        15900,
+        None,
+        210,
+        "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=700&q=85",
+        None,
+        3,
+        4,
+    ),
+    (
+        "ATC-PAS-500",
+        "Italian Style Pasta",
+        "GENERAL HOUSEHOLDS",
+        "Traditional Italian style durum wheat semolina pasta.",
+        "500g x 20 packs",
+        11800,
+        None,
+        86,
+        "https://images.unsplash.com/photo-1551462147-ff29053bfc14?auto=format&fit=crop&w=700&q=85",
+        "Popular",
+        2,
+        5,
+    ),
+    (
+        "ATC-MILK-1K",
+        "Dairy Milk Powder",
+        "GENERAL HOUSEHOLDS",
+        "Full cream instant dairy milk powder enriched with vitamins.",
+        "1kg x 12 packs",
+        27600,
+        None,
+        31,
+        "https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=700&q=85",
+        None,
+        1,
+        6,
+    ),
+    (
+        "ATC-HON-500",
+        "Natural Bee Honey",
+        "GENERAL HOUSEHOLDS",
+        "Pure raw organic bee honey harvested from wild forests.",
+        "500ml x 12 jars",
+        19800,
+        None,
+        55,
+        "https://images.unsplash.com/photo-1471943311424-646960669fbc?auto=format&fit=crop&w=700&q=85",
+        "New",
+        1,
+        7,
+    ),
+    (
+        "ATC-BIS-400",
+        "Assorted Cream Biscuits",
+        "GENERAL HOUSEHOLDS",
+        "Assorted delicious crispy cream biscuits in family packs.",
+        "400g x 24 packs",
+        13600,
+        None,
+        102,
+        "https://images.unsplash.com/photo-1558961363-fa8fdf82db35?auto=format&fit=crop&w=700&q=85",
+        None,
+        2,
+        8,
+    ),
 ]
+
 
 def required(name: str) -> str:
     value = os.environ.get(name, "").strip()
@@ -69,9 +161,13 @@ async def seed_catalog(conn: asyncpg.Connection) -> None:
 
 async def seed_admin(conn: asyncpg.Connection) -> None:
     email = required("SEED_ADMIN_EMAIL").lower().strip()
-    auth_user_id = await conn.fetchval("SELECT id FROM auth_users WHERE email = $1", email)
+    auth_user_id = await conn.fetchval(
+        "SELECT id FROM auth_users WHERE email = $1", email
+    )
     if not auth_user_id:
-        raise RuntimeError("Better Auth admin identity is missing; run the auth seed first")
+        raise RuntimeError(
+            "Better Auth admin identity is missing; run the auth seed first"
+        )
     await conn.execute(
         """
         INSERT INTO portal_users (auth_user_id, business_name, contact_name, email, phone, role, status, district, business_type, last_active_at)
@@ -94,9 +190,13 @@ async def seed_super_admin(conn: asyncpg.Connection) -> None:
     email = os.environ.get("SEED_SUPER_ADMIN_EMAIL", "").lower().strip()
     if not email:
         return
-    auth_user_id = await conn.fetchval("SELECT id FROM auth_users WHERE email = $1", email)
+    auth_user_id = await conn.fetchval(
+        "SELECT id FROM auth_users WHERE email = $1", email
+    )
     if not auth_user_id:
-        raise RuntimeError("Better Auth Super Admin identity is missing; run the auth seed first")
+        raise RuntimeError(
+            "Better Auth Super Admin identity is missing; run the auth seed first"
+        )
     await conn.execute(
         """
         INSERT INTO portal_users (auth_user_id, business_name, contact_name, email, phone, role, status, district, business_type, last_active_at)
@@ -115,9 +215,13 @@ async def seed_super_admin(conn: asyncpg.Connection) -> None:
 async def seed_demo_fixtures(conn: asyncpg.Connection) -> None:
     """Create non-production fixtures only when explicitly enabled."""
     email = required("SEED_BUYER_EMAIL").lower().strip()
-    auth_user_id = await conn.fetchval("SELECT id FROM auth_users WHERE email = $1", email)
+    auth_user_id = await conn.fetchval(
+        "SELECT id FROM auth_users WHERE email = $1", email
+    )
     if not auth_user_id:
-        raise RuntimeError("Better Auth buyer identity is missing; create and verify the buyer first")
+        raise RuntimeError(
+            "Better Auth buyer identity is missing; create and verify the buyer first"
+        )
     buyer_id = await conn.fetchval(
         """
         INSERT INTO portal_users (auth_user_id, business_name, contact_name, email, phone, role, status, district, business_type, last_active_at)
@@ -132,7 +236,9 @@ async def seed_demo_fixtures(conn: asyncpg.Connection) -> None:
         os.environ.get("SEED_BUYER_PHONE", "+94 77 000 0000"),
         os.environ.get("SEED_BUYER_DISTRICT", "Colombo"),
     )
-    product_id, price = await conn.fetchrow("SELECT id, price FROM products WHERE sku='ATC-TEA-100'")
+    product_id, price = await conn.fetchrow(
+        "SELECT id, price FROM products WHERE sku='ATC-TEA-100'"
+    )
     order_number = "AT-STAGING-0001"
     order_id = await conn.fetchval(
         """
@@ -173,7 +279,9 @@ async def seed_demo_fixtures(conn: asyncpg.Connection) -> None:
 
 
 async def main() -> None:
-    database_url = required("DATABASE_URL").replace("postgresql+asyncpg://", "postgresql://", 1)
+    database_url = required("DATABASE_URL").replace(
+        "postgresql+asyncpg://", "postgresql://", 1
+    )
     conn = await asyncpg.connect(database_url)
     try:
         async with conn.transaction():

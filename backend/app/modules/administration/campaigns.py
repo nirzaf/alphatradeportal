@@ -1,4 +1,5 @@
 """Durable, resumable promotional campaign fan-out."""
+
 from __future__ import annotations
 
 import asyncio
@@ -136,17 +137,21 @@ async def _process_campaign_batch(lease: CampaignLease) -> str:
         if job is None:
             return "claim_lost"
         buyers = (
-            await session.execute(
-                select(User)
-                .where(
-                    User.role == "buyer",
-                    User.status == "active",
-                    User.id > job.last_buyer_id,
+            (
+                await session.execute(
+                    select(User)
+                    .where(
+                        User.role == "buyer",
+                        User.status == "active",
+                        User.id > job.last_buyer_id,
+                    )
+                    .order_by(User.id)
+                    .limit(settings.campaign_fanout_batch_size)
                 )
-                .order_by(User.id)
-                .limit(settings.campaign_fanout_batch_size)
             )
-        ).scalars().all()
+            .scalars()
+            .all()
+        )
         if not buyers:
             job.status = "completed"
             job.completed_at = now
@@ -165,10 +170,14 @@ async def _process_campaign_batch(lease: CampaignLease) -> str:
                         CampaignRecipient.buyer_id.in_(buyer_ids),
                     )
                 )
-            ).scalars().all()
+            )
+            .scalars()
+            .all()
         )
         pending_buyers = [buyer for buyer in buyers if buyer.id not in existing_ids]
-        template = CAMPAIGN_TEMPLATES.get(job.campaign_type, CAMPAIGN_TEMPLATES["promotional_offers"])
+        template = CAMPAIGN_TEMPLATES.get(
+            job.campaign_type, CAMPAIGN_TEMPLATES["promotional_offers"]
+        )
 
         if pending_buyers:
             await session.execute(
@@ -195,9 +204,13 @@ async def _process_campaign_batch(lease: CampaignLease) -> str:
             sms_rows = [
                 {
                     "recipient": buyer.phone.strip(),
-                    "message": campaign_sms(job.campaign_type, job.link_url, buyer.language_preference),
+                    "message": campaign_sms(
+                        job.campaign_type, job.link_url, buyer.language_preference
+                    ),
                     "purpose": "promo-broadcast",
-                    "language": buyer.language_preference if buyer.language_preference in {"en", "si", "ta"} else None,
+                    "language": buyer.language_preference
+                    if buyer.language_preference in {"en", "si", "ta"}
+                    else None,
                     "status": "pending",
                     "retry_count": 0,
                     "next_attempt_at": now,
@@ -269,7 +282,9 @@ async def _record_campaign_failure(lease: CampaignLease, error: Exception) -> No
             job.status = "failed"
         else:
             job.status = "queued"
-            job.next_attempt_at = _utcnow() + timedelta(seconds=min(300, 15 * (2 ** (job.attempts - 1))))
+            job.next_attempt_at = _utcnow() + timedelta(
+                seconds=min(300, 15 * (2 ** (job.attempts - 1)))
+            )
         await session.commit()
 
 

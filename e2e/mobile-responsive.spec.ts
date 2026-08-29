@@ -24,9 +24,7 @@ for (const portal of portals) {
         await expect
           .poll(() =>
             page.evaluate(
-              () =>
-                document.documentElement.scrollWidth -
-                document.documentElement.clientWidth,
+              () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
             ),
           )
           .toBeLessThanOrEqual(1);
@@ -34,17 +32,12 @@ for (const portal of portals) {
         const visibleControls = page.locator(
           "button:visible, input:visible, select:visible, textarea:visible",
         );
-        for (
-          let index = 0;
-          index < (await visibleControls.count());
-          index += 1
-        ) {
+        for (let index = 0; index < (await visibleControls.count()); index += 1) {
           const box = await visibleControls.nth(index).boundingBox();
           if (!box) continue;
-          expect(
-            box.x,
-            `${portal.name} control left edge at ${width}px`,
-          ).toBeGreaterThanOrEqual(-1);
+          expect(box.x, `${portal.name} control left edge at ${width}px`).toBeGreaterThanOrEqual(
+            -1,
+          );
           expect(
             box.x + box.width,
             `${portal.name} control right edge at ${width}px`,

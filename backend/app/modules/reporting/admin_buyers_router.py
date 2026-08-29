@@ -4,11 +4,11 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.database.database import get_db
+from app.modules.buyers.public import BuyerListResponse, BuyerOut
 from app.platform.auth.access import require_role
 from app.platform.auth.identity import AuthenticatedUser
+from app.platform.database.database import get_db
 from app.platform.observability.observability import log_event
-from app.modules.buyers.public import BuyerListResponse, BuyerOut
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
@@ -26,13 +26,17 @@ async def list_buyers(
     filters = ["u.role = 'buyer'"]
     params: dict[str, object] = {"offset": (page - 1) * limit, "limit": limit}
     if search:
-        filters.append("(u.business_name ILIKE :search OR u.contact_name ILIKE :search OR u.email ILIKE :search)")
+        filters.append(
+            "(u.business_name ILIKE :search OR u.contact_name ILIKE :search OR u.email ILIKE :search)"
+        )
         params["search"] = f"%{search}%"
     if status_filter:
         filters.append("u.status = :status")
         params["status"] = status_filter
     where_clause = " AND ".join(filters)
-    count_result = await db.execute(text(f"SELECT COUNT(*) FROM portal_users u WHERE {where_clause}"), params)
+    count_result = await db.execute(
+        text(f"SELECT COUNT(*) FROM portal_users u WHERE {where_clause}"), params
+    )
     total = int(count_result.scalar_one())
     sql = text(f"""
         WITH buyer_page AS (

@@ -6,9 +6,8 @@ Revises: 030_business_lifecycle
 
 from collections.abc import Sequence
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = "031_mail_transaction_events"
 down_revision: str | None = "030_business_lifecycle"
@@ -35,15 +34,25 @@ def upgrade() -> None:
         sa.Column("provider_created_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("occurred_at", sa.DateTime(timezone=True), nullable=False),
         sa.Column("attempt", sa.Integer(), nullable=False, server_default="1"),
-        sa.Column("received_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "received_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("provider_call_id"),
         sa.CheckConstraint("recipient_count >= 0", name="recipient_count_nonnegative"),
         sa.CheckConstraint("attempt >= 1", name="attempt_positive"),
     )
-    op.create_index("ix_mail_transaction_events_occurred_at", "mail_transaction_events", ["occurred_at"])
-    op.create_index("ix_mail_transaction_events_event_type", "mail_transaction_events", ["event_type"])
-    op.create_index("ix_mail_transaction_events_provider_email_id", "mail_transaction_events", ["provider_email_id"])
+    op.create_index(
+        "ix_mail_transaction_events_occurred_at", "mail_transaction_events", ["occurred_at"]
+    )
+    op.create_index(
+        "ix_mail_transaction_events_event_type", "mail_transaction_events", ["event_type"]
+    )
+    op.create_index(
+        "ix_mail_transaction_events_provider_email_id",
+        "mail_transaction_events",
+        ["provider_email_id"],
+    )
     op.create_index(
         "ix_mail_transaction_events_event_occurred",
         "mail_transaction_events",
@@ -53,7 +62,9 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.drop_index("ix_mail_transaction_events_event_occurred", table_name="mail_transaction_events")
-    op.drop_index("ix_mail_transaction_events_provider_email_id", table_name="mail_transaction_events")
+    op.drop_index(
+        "ix_mail_transaction_events_provider_email_id", table_name="mail_transaction_events"
+    )
     op.drop_index("ix_mail_transaction_events_event_type", table_name="mail_transaction_events")
     op.drop_index("ix_mail_transaction_events_occurred_at", table_name="mail_transaction_events")
     op.drop_table("mail_transaction_events")

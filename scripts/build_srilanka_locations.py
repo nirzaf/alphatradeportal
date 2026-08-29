@@ -126,4 +126,6 @@ os.makedirs(os.path.dirname(target_file), exist_ok=True)
 with open(target_file, "w", encoding="utf-8") as f:
     f.write(ts_content)
 
-print(f"Generated {target_file} with {len(clean_provinces)} provinces, {len(clean_districts)} districts, and {len(clean_cities)} cities.")
+print(
+    f"Generated {target_file} with {len(clean_provinces)} provinces, {len(clean_districts)} districts, and {len(clean_cities)} cities."
+)

@@ -5,16 +5,33 @@ const ISSUE_LIMIT = 100;
 const DEFAULT_COOLDOWN_SECONDS = 900;
 const DEFAULT_TIMEOUT_MS = 5000;
 const LABELS = Object.freeze({
-  incident: { name: "production-incident", color: "B60205", description: "Production availability incident" },
-  ready: { name: "agent-ready", color: "D93F0B", description: "Sanitized evidence is being prepared" },
-  recovered: { name: "incident-recovered", color: "0E8A16", description: "Production recovery was verified" },
-  smoke: { name: "incident-smoke-test", color: "BFDADC", description: "Temporary incident bridge smoke test" },
+  incident: {
+    name: "production-incident",
+    color: "B60205",
+    description: "Production availability incident",
+  },
+  ready: {
+    name: "agent-ready",
+    color: "D93F0B",
+    description: "Sanitized evidence is being prepared",
+  },
+  recovered: {
+    name: "incident-recovered",
+    color: "0E8A16",
+    description: "Production recovery was verified",
+  },
+  smoke: {
+    name: "incident-smoke-test",
+    color: "BFDADC",
+    description: "Temporary incident bridge smoke test",
+  },
 });
 const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const SAFE_OWNER = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
 const SAFE_REPOSITORY = /^[A-Za-z0-9._-]{1,100}$/;
 const SAFE_ID = /^[1-9][0-9]{0,19}$/;
-const SAFE_DOMAIN = /^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
+const SAFE_DOMAIN =
+  /^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}$/;
 const MARKER_PATTERN = /<!-- alphatrade-incident:v1 fingerprint=([a-f0-9]{64}) -->/;
 
 function required(environment, name) {
@@ -31,7 +48,11 @@ function positiveInteger(value, fallback, minimum, maximum) {
 export function loadConfiguration(environment = process.env) {
   const configuration = {
     topicArn: required(environment, "TRUSTED_TOPIC_ARN"),
-    allowedAlarmNames: new Set(required(environment, "ALLOWED_ALARM_NAMES").split(",").map((value) => value.trim())),
+    allowedAlarmNames: new Set(
+      required(environment, "ALLOWED_ALARM_NAMES")
+        .split(",")
+        .map((value) => value.trim()),
+    ),
     selfAlarmName: required(environment, "SELF_ALARM_NAME"),
     baseDomain: required(environment, "BASE_DOMAIN").toLowerCase(),
     environmentName: required(environment, "INCIDENT_ENVIRONMENT"),
@@ -42,16 +63,29 @@ export function loadConfiguration(environment = process.env) {
     githubBotLogin: required(environment, "GITHUB_BOT_LOGIN"),
     githubBotId: required(environment, "GITHUB_BOT_ID"),
     privateKeyParameter: required(environment, "GITHUB_APP_PRIVATE_KEY_PARAMETER"),
-    cooldownSeconds: positiveInteger(environment.INCIDENT_COOLDOWN_SECONDS, DEFAULT_COOLDOWN_SECONDS, 60, 3600),
+    cooldownSeconds: positiveInteger(
+      environment.INCIDENT_COOLDOWN_SECONDS,
+      DEFAULT_COOLDOWN_SECONDS,
+      60,
+      3600,
+    ),
     timeoutMs: positiveInteger(environment.PROBE_TIMEOUT_MS, DEFAULT_TIMEOUT_MS, 1000, 10000),
   };
-  if (!configuration.topicArn.startsWith("arn:aws:sns:")) throw new Error("TRUSTED_TOPIC_ARN is invalid");
+  if (!configuration.topicArn.startsWith("arn:aws:sns:"))
+    throw new Error("TRUSTED_TOPIC_ARN is invalid");
   if (!SAFE_DOMAIN.test(configuration.baseDomain)) throw new Error("BASE_DOMAIN is invalid");
-  if (!SAFE_NAME.test(configuration.environmentName)) throw new Error("INCIDENT_ENVIRONMENT is invalid");
-  if (!SAFE_ID.test(configuration.githubAppId) || !SAFE_ID.test(configuration.githubInstallationId)) {
+  if (!SAFE_NAME.test(configuration.environmentName))
+    throw new Error("INCIDENT_ENVIRONMENT is invalid");
+  if (
+    !SAFE_ID.test(configuration.githubAppId) ||
+    !SAFE_ID.test(configuration.githubInstallationId)
+  ) {
     throw new Error("GitHub App and installation IDs must be numeric");
   }
-  if (!SAFE_OWNER.test(configuration.githubOwner) || !SAFE_REPOSITORY.test(configuration.githubRepository)) {
+  if (
+    !SAFE_OWNER.test(configuration.githubOwner) ||
+    !SAFE_REPOSITORY.test(configuration.githubRepository)
+  ) {
     throw new Error("GitHub repository configuration is invalid");
   }
   if (!SAFE_ID.test(configuration.githubBotId) || !configuration.githubBotLogin.endsWith("[bot]")) {
@@ -60,7 +94,10 @@ export function loadConfiguration(environment = process.env) {
   if (!configuration.privateKeyParameter.startsWith("/alphatrade/")) {
     throw new Error("GitHub App private key parameter must use the /alphatrade/ namespace");
   }
-  if (!configuration.allowedAlarmNames.size || [...configuration.allowedAlarmNames].some((name) => !SAFE_NAME.test(name))) {
+  if (
+    !configuration.allowedAlarmNames.size ||
+    [...configuration.allowedAlarmNames].some((name) => !SAFE_NAME.test(name))
+  ) {
     throw new Error("ALLOWED_ALARM_NAMES contains an invalid name");
   }
   return configuration;
@@ -72,7 +109,9 @@ function base64Url(value) {
 
 export function createAppJwt(appId, privateKey, nowSeconds = Math.floor(Date.now() / 1000)) {
   const header = base64Url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
-  const payload = base64Url(JSON.stringify({ iat: nowSeconds - 30, exp: nowSeconds + 540, iss: appId }));
+  const payload = base64Url(
+    JSON.stringify({ iat: nowSeconds - 30, exp: nowSeconds + 540, iss: appId }),
+  );
   const input = `${header}.${payload}`;
   const signer = createSign("RSA-SHA256");
   signer.update(input);
@@ -82,7 +121,9 @@ export function createAppJwt(appId, privateKey, nowSeconds = Math.floor(Date.now
 
 async function defaultLoadPrivateKey(parameterName) {
   const { GetParameterCommand, SSMClient } = await import("@aws-sdk/client-ssm");
-  const response = await new SSMClient({}).send(new GetParameterCommand({ Name: parameterName, WithDecryption: true }));
+  const response = await new SSMClient({}).send(
+    new GetParameterCommand({ Name: parameterName, WithDecryption: true }),
+  );
   const value = response.Parameter?.Value;
   if (!value) throw new Error("GitHub App private key is unavailable");
   return value;
@@ -104,12 +145,16 @@ async function githubRequest(fetchImpl, token, method, path, body) {
     const retryable = response.status === 429 || [502, 503, 504].includes(response.status);
     if (retryable && attempt < 3) {
       await response.body?.cancel();
-      const retryAfter = Math.min(Number.parseInt(response.headers.get("retry-after") ?? "0", 10) || 0, 1);
+      const retryAfter = Math.min(
+        Number.parseInt(response.headers.get("retry-after") ?? "0", 10) || 0,
+        1,
+      );
       if (retryAfter) await new Promise((resolve) => setTimeout(resolve, retryAfter * 1000));
       continue;
     }
     const text = await response.text();
-    if (text.length > 2_000_000) throw new Error("GitHub API response exceeded the safe size limit");
+    if (text.length > 2_000_000)
+      throw new Error("GitHub API response exceeded the safe size limit");
     if (!response.ok) throw new Error(`GitHub API request failed with status ${response.status}`);
     return {
       data: text ? JSON.parse(text) : null,
@@ -120,7 +165,11 @@ async function githubRequest(fetchImpl, token, method, path, body) {
 }
 
 async function installationToken(configuration, privateKey, fetchImpl, now) {
-  const jwt = createAppJwt(configuration.githubAppId, privateKey, Math.floor(now().getTime() / 1000));
+  const jwt = createAppJwt(
+    configuration.githubAppId,
+    privateKey,
+    Math.floor(now().getTime() / 1000),
+  );
   const response = await githubRequest(
     fetchImpl,
     jwt,
@@ -160,7 +209,8 @@ export function parseAlarmRecord(record, configuration) {
   const alarmName = typeof message.AlarmName === "string" ? message.AlarmName : "";
   const state = typeof message.NewStateValue === "string" ? message.NewStateValue : "";
   if (alarmName === configuration.selfAlarmName) return { ignored: true, alarmName, state };
-  if (!configuration.allowedAlarmNames.has(alarmName)) throw new Error("Alarm name is not allowlisted");
+  if (!configuration.allowedAlarmNames.has(alarmName))
+    throw new Error("Alarm name is not allowlisted");
   if (!new Set(["ALARM", "OK"]).has(state)) throw new Error("Alarm state is not supported");
   return {
     ignored: false,
@@ -188,23 +238,33 @@ function statusClassification(status) {
 }
 
 export async function probeTargets(configuration, fetchImpl = fetch) {
-  return Promise.all(publicTargets(configuration.baseDomain).map(async ([name, url]) => {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), configuration.timeoutMs);
-    try {
-      const response = await fetchImpl(url, {
-        method: "GET",
-        redirect: "manual",
-        headers: { "User-Agent": "AlphaTrade-Incident-Bridge/1.0" },
-        signal: controller.signal,
-      });
-      return { name, ok: response.status >= 200 && response.status < 400, status: statusClassification(response.status) };
-    } catch (error) {
-      return { name, ok: false, status: error?.name === "AbortError" ? "timeout" : "network_error" };
-    } finally {
-      clearTimeout(timeout);
-    }
-  }));
+  return Promise.all(
+    publicTargets(configuration.baseDomain).map(async ([name, url]) => {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), configuration.timeoutMs);
+      try {
+        const response = await fetchImpl(url, {
+          method: "GET",
+          redirect: "manual",
+          headers: { "User-Agent": "AlphaTrade-Incident-Bridge/1.0" },
+          signal: controller.signal,
+        });
+        return {
+          name,
+          ok: response.status >= 200 && response.status < 400,
+          status: statusClassification(response.status),
+        };
+      } catch (error) {
+        return {
+          name,
+          ok: false,
+          status: error?.name === "AbortError" ? "timeout" : "network_error",
+        };
+      } finally {
+        clearTimeout(timeout);
+      }
+    }),
+  );
 }
 
 async function ensureLabel(configuration, token, label, fetchImpl) {
@@ -217,7 +277,8 @@ async function ensureLabel(configuration, token, label, fetchImpl) {
 }
 
 async function ensureIncidentLabels(configuration, token, fetchImpl) {
-  for (const label of Object.values(LABELS)) await ensureLabel(configuration, token, label, fetchImpl);
+  for (const label of Object.values(LABELS))
+    await ensureLabel(configuration, token, label, fetchImpl);
 }
 
 async function findIncident(configuration, token, fingerprint, fetchImpl) {
@@ -228,7 +289,8 @@ async function findIncident(configuration, token, fingerprint, fetchImpl) {
     "GET",
     `${repositoryPath}/issues?state=open&labels=${encodeURIComponent(LABELS.incident.name)}&per_page=${ISSUE_LIMIT}`,
   );
-  if (response.headers.get("link")?.includes('rel="next"')) throw new Error("Incident issue inventory exceeds the safe limit");
+  if (response.headers.get("link")?.includes('rel="next"'))
+    throw new Error("Incident issue inventory exceeds the safe limit");
   if (!Array.isArray(response.data)) throw new Error("GitHub issue inventory response was invalid");
   const matches = [];
   for (const issue of response.data) {
@@ -267,7 +329,10 @@ function issueBody(configuration, alarm, fingerprint, probes, observedAt) {
 
 function olderThanCooldown(issue, configuration, now) {
   const updatedAt = Date.parse(issue.updated_at ?? "");
-  return !Number.isFinite(updatedAt) || now().getTime() - updatedAt >= configuration.cooldownSeconds * 1000;
+  return (
+    !Number.isFinite(updatedAt) ||
+    now().getTime() - updatedAt >= configuration.cooldownSeconds * 1000
+  );
 }
 
 async function createOrUpdateAlarm(configuration, token, alarm, probes, fetchImpl, now) {
@@ -286,14 +351,20 @@ async function createOrUpdateAlarm(configuration, token, alarm, probes, fetchImp
   if (!olderThanCooldown(existing, configuration, now)) {
     return { action: "deduplicated", issueNumber: existing.number, fingerprint };
   }
-  await githubRequest(fetchImpl, token, "POST", `${repositoryPath}/issues/${existing.number}/comments`, {
-    body: [
-      "Repeated alarm notification received.",
-      `Observed at: ${observedAt}`,
-      "",
-      probeMarkdown(probes),
-    ].join("\n"),
-  });
+  await githubRequest(
+    fetchImpl,
+    token,
+    "POST",
+    `${repositoryPath}/issues/${existing.number}/comments`,
+    {
+      body: [
+        "Repeated alarm notification received.",
+        `Observed at: ${observedAt}`,
+        "",
+        probeMarkdown(probes),
+      ].join("\n"),
+    },
+  );
   return { action: "updated", issueNumber: existing.number, fingerprint };
 }
 
@@ -304,33 +375,58 @@ async function recoverIncident(configuration, token, alarm, probes, fetchImpl, n
   const repositoryPath = `/repos/${configuration.githubOwner}/${configuration.githubRepository}`;
   const allHealthy = probes.every((probe) => probe.ok);
   if (!allHealthy) {
-    await githubRequest(fetchImpl, token, "POST", `${repositoryPath}/issues/${existing.number}/comments`, {
+    await githubRequest(
+      fetchImpl,
+      token,
+      "POST",
+      `${repositoryPath}/issues/${existing.number}/comments`,
+      {
+        body: [
+          "CloudWatch reported recovery, but the independent recovery probe did not pass. The incident remains open.",
+          `Observed at: ${now().toISOString()}`,
+          "",
+          probeMarkdown(probes),
+        ].join("\n"),
+      },
+    );
+    return { action: "recovery_probe_failed", issueNumber: existing.number, fingerprint };
+  }
+  await githubRequest(
+    fetchImpl,
+    token,
+    "POST",
+    `${repositoryPath}/issues/${existing.number}/comments`,
+    {
       body: [
-        "CloudWatch reported recovery, but the independent recovery probe did not pass. The incident remains open.",
-        `Observed at: ${now().toISOString()}`,
+        "Production recovery verified after the CloudWatch OK transition and an independent public probe.",
+        `Verified at: ${now().toISOString()}`,
         "",
         probeMarkdown(probes),
       ].join("\n"),
-    });
-    return { action: "recovery_probe_failed", issueNumber: existing.number, fingerprint };
-  }
-  await githubRequest(fetchImpl, token, "POST", `${repositoryPath}/issues/${existing.number}/comments`, {
-    body: [
-      "Production recovery verified after the CloudWatch OK transition and an independent public probe.",
-      `Verified at: ${now().toISOString()}`,
-      "",
-      probeMarkdown(probes),
-    ].join("\n"),
+    },
+  );
+  await githubRequest(
+    fetchImpl,
+    token,
+    "POST",
+    `${repositoryPath}/issues/${existing.number}/labels`,
+    {
+      labels: [LABELS.recovered.name],
+    },
+  );
+  await githubRequest(fetchImpl, token, "PATCH", `${repositoryPath}/issues/${existing.number}`, {
+    state: "closed",
   });
-  await githubRequest(fetchImpl, token, "POST", `${repositoryPath}/issues/${existing.number}/labels`, {
-    labels: [LABELS.recovered.name],
-  });
-  await githubRequest(fetchImpl, token, "PATCH", `${repositoryPath}/issues/${existing.number}`, { state: "closed" });
   return { action: "closed", issueNumber: existing.number, fingerprint };
 }
 
 async function validateIntegration(configuration, token, fetchImpl) {
-  await githubRequest(fetchImpl, token, "GET", `/repos/${configuration.githubOwner}/${configuration.githubRepository}`);
+  await githubRequest(
+    fetchImpl,
+    token,
+    "GET",
+    `/repos/${configuration.githubOwner}/${configuration.githubRepository}`,
+  );
   return {
     action: "validate",
     outcome: "success",
@@ -342,16 +438,31 @@ async function validateIntegration(configuration, token, fetchImpl) {
 async function smokeTest(configuration, token, fetchImpl, now) {
   await ensureLabel(configuration, token, LABELS.smoke, fetchImpl);
   const repositoryPath = `/repos/${configuration.githubOwner}/${configuration.githubRepository}`;
-  const fingerprint = incidentFingerprint(configuration.environmentName, `smoke-${now().toISOString()}`);
+  const fingerprint = incidentFingerprint(
+    configuration.environmentName,
+    `smoke-${now().toISOString()}`,
+  );
   const created = await githubRequest(fetchImpl, token, "POST", `${repositoryPath}/issues`, {
     title: "[Smoke test] AlphaTrade incident bridge",
     body: `${incidentMarker(fingerprint)}\n\nTemporary bridge smoke test. No production diagnostic was requested.`,
     labels: [LABELS.smoke.name],
   });
-  await githubRequest(fetchImpl, token, "POST", `${repositoryPath}/issues/${created.data.number}/comments`, {
-    body: "GitHub issue creation and recovery closure were verified successfully.",
-  });
-  await githubRequest(fetchImpl, token, "PATCH", `${repositoryPath}/issues/${created.data.number}`, { state: "closed" });
+  await githubRequest(
+    fetchImpl,
+    token,
+    "POST",
+    `${repositoryPath}/issues/${created.data.number}/comments`,
+    {
+      body: "GitHub issue creation and recovery closure were verified successfully.",
+    },
+  );
+  await githubRequest(
+    fetchImpl,
+    token,
+    "PATCH",
+    `${repositoryPath}/issues/${created.data.number}`,
+    { state: "closed" },
+  );
   return { action: "smoke", outcome: "success", issueNumber: created.data.number };
 }
 
@@ -373,7 +484,9 @@ export function createHandler(dependencies = {}) {
     }
 
     const alarms = event.Records.map((record) => parseAlarmRecord(record, configuration));
-    const results = alarms.filter((alarm) => alarm.ignored).map(() => ({ action: "ignored_self_alarm" }));
+    const results = alarms
+      .filter((alarm) => alarm.ignored)
+      .map(() => ({ action: "ignored_self_alarm" }));
     const actionableAlarms = alarms.filter((alarm) => !alarm.ignored);
     if (!actionableAlarms.length) {
       console.log(JSON.stringify({ action: "incident_bridge", outcome: "success", results }));
@@ -384,9 +497,10 @@ export function createHandler(dependencies = {}) {
     await ensureIncidentLabels(configuration, token, fetchImpl);
     for (const alarm of actionableAlarms) {
       const probes = await probeTargets(configuration, fetchImpl);
-      const result = alarm.state === "ALARM"
-        ? await createOrUpdateAlarm(configuration, token, alarm, probes, fetchImpl, now)
-        : await recoverIncident(configuration, token, alarm, probes, fetchImpl, now);
+      const result =
+        alarm.state === "ALARM"
+          ? await createOrUpdateAlarm(configuration, token, alarm, probes, fetchImpl, now)
+          : await recoverIncident(configuration, token, alarm, probes, fetchImpl, now);
       results.push(result);
     }
     console.log(JSON.stringify({ action: "incident_bridge", outcome: "success", results }));

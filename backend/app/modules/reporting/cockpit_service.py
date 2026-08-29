@@ -2,28 +2,41 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any
-import re
 
 import httpx
 from sqlalchemy import DateTime, Integer, String, case, column, func, or_, select, table, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.buyers.public import User
-from app.modules.catalog.public import Product, ProductImageEnhancement, ProductImageJob, StagedProductUpload
+from app.modules.catalog.public import (
+    Product,
+    ProductImageEnhancement,
+    ProductImageJob,
+    StagedProductUpload,
+)
 from app.modules.notifications.public import CommunicationDeliveryEvent, EmailOutbox, SmsOutbox
 from app.modules.orders.public import Order
 from app.platform.observability.audit import AuditEvent
 from app.platform.observability.worker_heartbeat import WorkerHeartbeat
-from app.platform.storage.models import DerivedAssetCleanupJob
 from app.platform.settings.config import settings
 from app.platform.settings.runtime_values import get_runtime_values
+from app.platform.storage.models import DerivedAssetCleanupJob
 
 COMMERCIAL_STATUSES = ("submitted", "approved", "processing", "dispatched", "delivered")
 ACTIONABLE_ORDER_STATUSES = ("submitted",)
-ORDER_STATUSES = ("submitted", "approved", "rejected", "processing", "dispatched", "delivered", "cancelled")
+ORDER_STATUSES = (
+    "submitted",
+    "approved",
+    "rejected",
+    "processing",
+    "dispatched",
+    "delivered",
+    "cancelled",
+)
 QUEUE_CLAIM_STALE_SECONDS = 300
 QUEUE_PENDING_WARNING_SECONDS = 900
 QUEUE_PENDING_CRITICAL_SECONDS = 3600
@@ -80,7 +93,9 @@ def resolve_period(
             start_day = date(year, month_number, 1)
         except (TypeError, ValueError):
             raise ValueError("PERIOD_MONTH_INVALID") from None
-        end_day = date(year + (month_number == 12), 1 if month_number == 12 else month_number + 1, 1) - timedelta(days=1)
+        end_day = date(
+            year + (month_number == 12), 1 if month_number == 12 else month_number + 1, 1
+        ) - timedelta(days=1)
         end_day = min(end_day, current.date())
         if end_day < start_day:
             raise ValueError("PERIOD_MONTH_IN_FUTURE")
@@ -130,7 +145,9 @@ async def _queue_summary(
     proof that a stopped worker is healthy.
     """
     counts = await db.execute(
-        select(model.status, func.count(model.id)).where(model.status.in_(statuses)).group_by(model.status)
+        select(model.status, func.count(model.id))
+        .where(model.status.in_(statuses))
+        .group_by(model.status)
     )
     values = {str(row[0]): int(row[1]) for row in counts.all()}
 
@@ -159,7 +176,9 @@ async def _queue_summary(
     claimed_at = getattr(model, "claimed_at", None)
     heartbeat_at = getattr(model, "heartbeat_at", None)
     if locked_until is not None:
-        expired_terms.append(locked_until.is_not(None) & (locked_until < datetime.now(timezone.utc)))
+        expired_terms.append(
+            locked_until.is_not(None) & (locked_until < datetime.now(timezone.utc))
+        )
     if claimed_at is not None:
         expired_terms.append(claimed_at.is_not(None) & (claimed_at < stale_before))
     if heartbeat_at is not None:
@@ -167,7 +186,9 @@ async def _queue_summary(
     expired_claims = count_for(())
     if expired_terms:
         expired_claims = func.coalesce(
-            func.sum(case((model.status.in_(processing_statuses) & or_(*expired_terms), 1), else_=0)),
+            func.sum(
+                case((model.status.in_(processing_statuses) & or_(*expired_terms), 1), else_=0)
+            ),
             0,
         )
 
@@ -204,7 +225,8 @@ async def _queue_summary(
             )
         elif dialect == "sqlite":
             provider_latency_expression = func.avg(
-                (func.julianday(provider_completed_at) - func.julianday(provider_started_at)) * 86400000
+                (func.julianday(provider_completed_at) - func.julianday(provider_started_at))
+                * 86400000
             ).filter(
                 model.status.in_(completed_statuses),
                 provider_started_at.is_not(None),
@@ -224,7 +246,9 @@ async def _queue_summary(
         claim_lost.label("claim_lost"),
     ]
     if completed_at is not None:
-        aggregate_columns.append(max_for(completed_statuses, completed_at).label("last_completed_at"))
+        aggregate_columns.append(
+            max_for(completed_statuses, completed_at).label("last_completed_at")
+        )
     if provider_latency_expression is not None:
         aggregate_columns.append(provider_latency_expression.label("provider_latency_ms"))
     aggregate = (await db.execute(select(*aggregate_columns))).one()._mapping
@@ -250,13 +274,17 @@ async def _queue_summary(
     pending_age = age_seconds(oldest_pending)
     provider_pending_age = age_seconds(oldest_provider_pending)
     heartbeat_age = age_seconds(worker_heartbeat_at)
-    backlog_age = max((age for age in (pending_age, provider_pending_age) if age is not None), default=None)
+    backlog_age = max(
+        (age for age in (pending_age, provider_pending_age) if age is not None), default=None
+    )
     critical = bool(failed or expired_count or claim_lost_count)
     if backlog_age is not None and backlog_age >= pending_critical_seconds:
         critical = True
     if heartbeat_age is not None and heartbeat_age >= WORKER_HEARTBEAT_CRITICAL_SECONDS:
         critical = True
-    degraded = bool(retrying_count or (backlog_age is not None and backlog_age >= pending_warning_seconds))
+    degraded = bool(
+        retrying_count or (backlog_age is not None and backlog_age >= pending_warning_seconds)
+    )
     if heartbeat_age is not None and heartbeat_age >= WORKER_HEARTBEAT_WARNING_SECONDS:
         degraded = True
     if critical:
@@ -277,9 +305,7 @@ async def _queue_summary(
                 completion_latency_ms = await _scalar(
                     db,
                     select(
-                        func.avg(
-                            func.extract("epoch", completed_at - model.created_at) * 1000
-                        )
+                        func.avg(func.extract("epoch", completed_at - model.created_at) * 1000)
                     ).where(model.status.in_(completed_statuses), completed_at.is_not(None)),
                     None,
                 )
@@ -288,7 +314,8 @@ async def _queue_summary(
                     db,
                     select(
                         func.avg(
-                            (func.julianday(completed_at) - func.julianday(model.created_at)) * 86400000
+                            (func.julianday(completed_at) - func.julianday(model.created_at))
+                            * 86400000
                         )
                     ).where(model.status.in_(completed_statuses), completed_at.is_not(None)),
                     None,
@@ -310,8 +337,12 @@ async def _queue_summary(
         "terminalFailed": failed,
         "expiredClaims": expired_count,
         "claimLost": claim_lost_count,
-        "completionLatencyMs": round(float(completion_latency_ms), 2) if completion_latency_ms is not None else None,
-        "providerLatencyMs": round(float(provider_latency_ms), 2) if provider_latency_ms is not None else None,
+        "completionLatencyMs": round(float(completion_latency_ms), 2)
+        if completion_latency_ms is not None
+        else None,
+        "providerLatencyMs": round(float(provider_latency_ms), 2)
+        if provider_latency_ms is not None
+        else None,
         "oldestPendingAgeSeconds": round(pending_age, 2) if pending_age is not None else None,
         "oldestProviderPendingAgeSeconds": (
             round(provider_pending_age, 2) if provider_pending_age is not None else None
@@ -336,9 +367,9 @@ async def _worker_heartbeats(db: AsyncSession) -> dict[str, datetime | None]:
         async with db.begin_nested():
             rows = (
                 await db.execute(
-                    select(WorkerHeartbeat.worker_group, func.max(WorkerHeartbeat.heartbeat_at)).group_by(
-                        WorkerHeartbeat.worker_group
-                    )
+                    select(
+                        WorkerHeartbeat.worker_group, func.max(WorkerHeartbeat.heartbeat_at)
+                    ).group_by(WorkerHeartbeat.worker_group)
                 )
             ).all()
         return {str(row[0]): row[1] for row in rows}
@@ -349,14 +380,27 @@ async def _worker_heartbeats(db: AsyncSession) -> dict[str, datetime | None]:
 async def _buyers(db: AsyncSession, period: ResolvedPeriod) -> dict[str, Any]:
     buyer_filter = User.role == "buyer"
     total = await _count(db, select(func.count()).select_from(User).where(buyer_filter))
-    active = await _count(db, select(func.count()).select_from(User).where(buyer_filter, User.status == "active"))
+    active = await _count(
+        db, select(func.count()).select_from(User).where(buyer_filter, User.status == "active")
+    )
     pending = await _count(
         db,
-        select(func.count()).select_from(User).where(buyer_filter, User.status.in_(("pending", "pending_approval", "email_unverified"))),
+        select(func.count())
+        .select_from(User)
+        .where(buyer_filter, User.status.in_(("pending", "pending_approval", "email_unverified"))),
     )
-    suspended = await _count(db, select(func.count()).select_from(User).where(buyer_filter, User.status == "suspended"))
-    disabled = await _count(db, select(func.count()).select_from(User).where(buyer_filter, User.status == "disabled"))
-    new_during_period = await _count(db, select(func.count()).select_from(User).where(buyer_filter, User.created_at >= period.start, User.created_at < period.end))
+    suspended = await _count(
+        db, select(func.count()).select_from(User).where(buyer_filter, User.status == "suspended")
+    )
+    disabled = await _count(
+        db, select(func.count()).select_from(User).where(buyer_filter, User.status == "disabled")
+    )
+    new_during_period = await _count(
+        db,
+        select(func.count())
+        .select_from(User)
+        .where(buyer_filter, User.created_at >= period.start, User.created_at < period.end),
+    )
     with_orders = await _count(
         db,
         select(func.count(func.distinct(User.id)))
@@ -382,8 +426,7 @@ async def _buyers(db: AsyncSession, period: ResolvedPeriod) -> dict[str, Any]:
         "withOrdersDuringPeriod": with_orders,
         "withoutRecentOrder": max(active - with_orders, 0),
         "recent": [
-            {"business": row[0], "status": row[1], "createdAt": row[2]}
-            for row in recent_rows
+            {"business": row[0], "status": row[1], "createdAt": row[2]} for row in recent_rows
         ],
     }
 
@@ -402,11 +445,18 @@ async def _orders(db: AsyncSession, period: ResolvedPeriod) -> dict[str, Any]:
     period_gross = await _scalar(
         db,
         select(func.sum(Order.total_amount)).where(
-            Order.status.in_(COMMERCIAL_STATUSES), Order.created_at >= period.start, Order.created_at < period.end
+            Order.status.in_(COMMERCIAL_STATUSES),
+            Order.created_at >= period.start,
+            Order.created_at < period.end,
         ),
         0,
     )
-    period_count = await _count(db, select(func.count()).select_from(Order).where(Order.created_at >= period.start, Order.created_at < period.end))
+    period_count = await _count(
+        db,
+        select(func.count())
+        .select_from(Order)
+        .where(Order.created_at >= period.start, Order.created_at < period.end),
+    )
     period_average = await _scalar(
         db,
         select(func.avg(Order.total_amount)).where(
@@ -421,11 +471,19 @@ async def _orders(db: AsyncSession, period: ResolvedPeriod) -> dict[str, Any]:
     today_end = today_start + timedelta(days=1)
     created_today = await _count(
         db,
-        select(func.count()).select_from(Order).where(Order.created_at >= today_start, Order.created_at < today_end),
+        select(func.count())
+        .select_from(Order)
+        .where(Order.created_at >= today_start, Order.created_at < today_end),
     )
     recent_rows = (
         await db.execute(
-            select(Order.order_number, Order.business_name, Order.status, Order.total_amount, Order.created_at)
+            select(
+                Order.order_number,
+                Order.business_name,
+                Order.status,
+                Order.total_amount,
+                Order.created_at,
+            )
             .order_by(Order.created_at.desc())
             .limit(10)
         )
@@ -454,8 +512,12 @@ async def _orders(db: AsyncSession, period: ResolvedPeriod) -> dict[str, Any]:
 
 async def _catalog(db: AsyncSession, runtime: dict[str, Any]) -> dict[str, Any]:
     inventory_enabled = bool(runtime["enable_inventory"])
-    active = await _count(db, select(func.count()).select_from(Product).where(Product.active.is_(True)))
-    inactive = await _count(db, select(func.count()).select_from(Product).where(Product.active.is_(False)))
+    active = await _count(
+        db, select(func.count()).select_from(Product).where(Product.active.is_(True))
+    )
+    inactive = await _count(
+        db, select(func.count()).select_from(Product).where(Product.active.is_(False))
+    )
     if not inventory_enabled:
         return {
             "activeProducts": active,
@@ -466,12 +528,22 @@ async def _catalog(db: AsyncSession, runtime: dict[str, Any]) -> dict[str, Any]:
             "inventoryEnabled": False,
         }
     available = Product.stock - Product.reserved_stock
-    in_stock = await _count(db, select(func.count()).select_from(Product).where(Product.active.is_(True), available > 0))
-    out_of_stock = await _count(db, select(func.count()).select_from(Product).where(Product.active.is_(True), available <= 0))
+    in_stock = await _count(
+        db, select(func.count()).select_from(Product).where(Product.active.is_(True), available > 0)
+    )
+    out_of_stock = await _count(
+        db,
+        select(func.count()).select_from(Product).where(Product.active.is_(True), available <= 0),
+    )
     low_stock = await _count(
         db,
-        select(func.count()).select_from(Product).where(
-            Product.active.is_(True), available > 0, Product.low_stock_threshold.is_not(None), available <= Product.low_stock_threshold
+        select(func.count())
+        .select_from(Product)
+        .where(
+            Product.active.is_(True),
+            available > 0,
+            Product.low_stock_threshold.is_not(None),
+            available <= Product.low_stock_threshold,
         ),
     )
     return {
@@ -492,7 +564,10 @@ async def _communications(
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     sent_rows = await db.execute(
         select(CommunicationDeliveryEvent.channel, func.count())
-        .where(CommunicationDeliveryEvent.accepted_at >= period.start, CommunicationDeliveryEvent.accepted_at < period.end)
+        .where(
+            CommunicationDeliveryEvent.accepted_at >= period.start,
+            CommunicationDeliveryEvent.accepted_at < period.end,
+        )
         .group_by(CommunicationDeliveryEvent.channel)
     )
     sent = {str(row[0]): int(row[1]) for row in sent_rows.all()}
@@ -544,8 +619,12 @@ async def _images(
     )
     completed = await _count(
         db,
-        select(func.count()).select_from(ProductImageEnhancement).where(
-            ProductImageEnhancement.status == "completed", ProductImageEnhancement.processed_at >= period.start, ProductImageEnhancement.processed_at < period.end
+        select(func.count())
+        .select_from(ProductImageEnhancement)
+        .where(
+            ProductImageEnhancement.status == "completed",
+            ProductImageEnhancement.processed_at >= period.start,
+            ProductImageEnhancement.processed_at < period.end,
         ),
     )
     media_queue = {
@@ -564,7 +643,14 @@ async def _images(
             media_queue = await _queue_summary(
                 db,
                 MEDIA_ASSET_JOBS.c,
-                statuses=("queued", "pending", "processing", "provider_pending", "completed", "failed"),
+                statuses=(
+                    "queued",
+                    "pending",
+                    "processing",
+                    "provider_pending",
+                    "completed",
+                    "failed",
+                ),
                 pending_statuses=("queued", "pending"),
                 processing_statuses=("processing", "provider_pending"),
                 worker_heartbeat_at=worker_heartbeat_at,
@@ -573,7 +659,9 @@ async def _images(
             )
             completed_media = await _count(
                 db,
-                select(func.count()).select_from(MEDIA_ASSET_JOBS).where(
+                select(func.count())
+                .select_from(MEDIA_ASSET_JOBS)
+                .where(
                     MEDIA_ASSET_JOBS.c.status == "completed",
                     MEDIA_ASSET_JOBS.c.updated_at >= period.start,
                     MEDIA_ASSET_JOBS.c.updated_at < period.end,
@@ -612,7 +700,15 @@ async def _images(
             cleanup_queue = await _queue_summary(
                 db,
                 DerivedAssetCleanupJob,
-                statuses=("reserved", "pending", "processing", "deleting", "attached", "deleted", "failed"),
+                statuses=(
+                    "reserved",
+                    "pending",
+                    "processing",
+                    "deleting",
+                    "attached",
+                    "deleted",
+                    "failed",
+                ),
                 pending_statuses=("reserved", "pending"),
                 processing_statuses=("processing", "deleting"),
                 completed_statuses=("attached", "deleted"),
@@ -628,7 +724,9 @@ async def _images(
             media_queue["expiredClaims"] += cleanup_queue["expiredClaims"]
             media_queue["claimLost"] += cleanup_queue["claimLost"]
             media_queue["retrying"] += cleanup_queue["retrying"]
-            media_queue["status"] = _worst_queue_status([media_queue["status"], cleanup_queue["status"]])
+            media_queue["status"] = _worst_queue_status(
+                [media_queue["status"], cleanup_queue["status"]]
+            )
     except Exception:
         # Cleanup telemetry is additive; a missing legacy table must not hide
         # the primary media queue metrics.
@@ -654,12 +752,43 @@ async def _product_uploads(
 
 
 async def _security(db: AsyncSession, period: ResolvedPeriod) -> dict[str, Any]:
-    failed_logins = await _scalar(db, text("SELECT count(*) FROM auth_audit_logs WHERE outcome = 'failure' AND event_type ILIKE '%login%' AND created_at >= :start AND created_at < :end").bindparams(start=period.start, end=period.end), 0)
-    otp_failures = await _scalar(db, text("SELECT count(*) FROM auth_audit_logs WHERE outcome = 'failure' AND event_type ILIKE '%otp%' AND created_at >= :start AND created_at < :end").bindparams(start=period.start, end=period.end), 0)
-    password_reset = await _scalar(db, text("SELECT count(*) FROM auth_audit_logs WHERE event_type ILIKE '%password%reset%' AND created_at >= :start AND created_at < :end").bindparams(start=period.start, end=period.end), 0)
-    active_sessions = await _scalar(db, text("SELECT count(*) FROM auth_sessions WHERE expires_at > NOW()"), 0)
-    suspended_disabled = await _count(db, select(func.count()).select_from(User).where(User.status.in_(("suspended", "disabled"))))
-    privileged = await _count(db, select(func.count()).select_from(AuditEvent).where(AuditEvent.event_type.like("super_admin_%"), AuditEvent.created_at >= period.start, AuditEvent.created_at < period.end))
+    failed_logins = await _scalar(
+        db,
+        text(
+            "SELECT count(*) FROM auth_audit_logs WHERE outcome = 'failure' AND event_type ILIKE '%login%' AND created_at >= :start AND created_at < :end"
+        ).bindparams(start=period.start, end=period.end),
+        0,
+    )
+    otp_failures = await _scalar(
+        db,
+        text(
+            "SELECT count(*) FROM auth_audit_logs WHERE outcome = 'failure' AND event_type ILIKE '%otp%' AND created_at >= :start AND created_at < :end"
+        ).bindparams(start=period.start, end=period.end),
+        0,
+    )
+    password_reset = await _scalar(
+        db,
+        text(
+            "SELECT count(*) FROM auth_audit_logs WHERE event_type ILIKE '%password%reset%' AND created_at >= :start AND created_at < :end"
+        ).bindparams(start=period.start, end=period.end),
+        0,
+    )
+    active_sessions = await _scalar(
+        db, text("SELECT count(*) FROM auth_sessions WHERE expires_at > NOW()"), 0
+    )
+    suspended_disabled = await _count(
+        db, select(func.count()).select_from(User).where(User.status.in_(("suspended", "disabled")))
+    )
+    privileged = await _count(
+        db,
+        select(func.count())
+        .select_from(AuditEvent)
+        .where(
+            AuditEvent.event_type.like("super_admin_%"),
+            AuditEvent.created_at >= period.start,
+            AuditEvent.created_at < period.end,
+        ),
+    )
     return {
         "failedLogins": int(failed_logins or 0),
         "otpFailures": int(otp_failures or 0),
@@ -693,10 +822,16 @@ async def _health(db: AsyncSession, runtime: dict[str, Any]) -> dict[str, Any]:
             check(client, "logs", f"{settings.loki_url.rstrip('/')}/ready"),
         )
     checks.update(dict(results))
-    checks["email_provider"] = "configured" if settings.internal_mail_token != "local-mail-token" else "development"
+    checks["email_provider"] = (
+        "configured" if settings.internal_mail_token != "local-mail-token" else "development"
+    )
     checks["sms_provider"] = "delegated"
     image_enabled = bool(runtime.get("image_enhancement_enabled", False))
-    checks["gemini"] = "configured" if image_enabled and runtime.get("image_enhancement_api_key_configured") else ("disabled" if not image_enabled else "not_configured")
+    checks["gemini"] = (
+        "configured"
+        if image_enabled and runtime.get("image_enhancement_api_key_configured")
+        else ("disabled" if not image_enabled else "not_configured")
+    )
     return {"status": "healthy", "checks": checks}
 
 
@@ -716,17 +851,33 @@ async def _observability() -> dict[str, Any]:
         headers["Authorization"] = f"Basic {settings.loki_basic_auth}"
     try:
         async with httpx.AsyncClient(timeout=settings.loki_request_timeout_seconds) as client:
-            response = await client.get(f"{settings.loki_url.rstrip('/')}/loki/api/v1/query_range", params=params, headers=headers)
+            response = await client.get(
+                f"{settings.loki_url.rstrip('/')}/loki/api/v1/query_range",
+                params=params,
+                headers=headers,
+            )
             response.raise_for_status()
             payload = response.json()
     except httpx.TimeoutException:
-        return {"status": "timeout", "recentErrors": 0, "recentWarnings": 0, "latestCriticalAt": None}
+        return {
+            "status": "timeout",
+            "recentErrors": 0,
+            "recentWarnings": 0,
+            "latestCriticalAt": None,
+        }
     except (httpx.HTTPError, ValueError):
-        return {"status": "unavailable", "recentErrors": 0, "recentWarnings": 0, "latestCriticalAt": None}
+        return {
+            "status": "unavailable",
+            "recentErrors": 0,
+            "recentWarnings": 0,
+            "latestCriticalAt": None,
+        }
 
     errors = warnings = 0
     latest_critical: datetime | None = None
-    for stream_result in payload.get("data", {}).get("result", []) if isinstance(payload, dict) else []:
+    for stream_result in (
+        payload.get("data", {}).get("result", []) if isinstance(payload, dict) else []
+    ):
         stream = stream_result.get("stream", {})
         stream_level = str(stream.get("level", "")).lower()
         for raw_timestamp, raw_message in stream_result.get("values", []):
@@ -741,12 +892,28 @@ async def _observability() -> dict[str, Any]:
                 errors += 1
                 if level in {"critical", "fatal"}:
                     try:
-                        latest_critical = max(latest_critical, datetime.fromtimestamp(int(raw_timestamp) / 1_000_000_000, tz=timezone.utc)) if latest_critical else datetime.fromtimestamp(int(raw_timestamp) / 1_000_000_000, tz=timezone.utc)
+                        latest_critical = (
+                            max(
+                                latest_critical,
+                                datetime.fromtimestamp(
+                                    int(raw_timestamp) / 1_000_000_000, tz=timezone.utc
+                                ),
+                            )
+                            if latest_critical
+                            else datetime.fromtimestamp(
+                                int(raw_timestamp) / 1_000_000_000, tz=timezone.utc
+                            )
+                        )
                     except (TypeError, ValueError, OSError):
                         pass
             elif level in {"warn", "warning"}:
                 warnings += 1
-    return {"status": "ok", "recentErrors": errors, "recentWarnings": warnings, "latestCriticalAt": latest_critical}
+    return {
+        "status": "ok",
+        "recentErrors": errors,
+        "recentWarnings": warnings,
+        "latestCriticalAt": latest_critical,
+    }
 
 
 def _activity_section(event_type: str) -> str:
@@ -798,7 +965,9 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
         "mediaProcessing": media_queue,
         "productUpload": product_upload,
     }
-    queue_health = _worst_queue_status([str(item.get("status", "unknown")) for item in queue_items.values()])
+    queue_health = _worst_queue_status(
+        [str(item.get("status", "unknown")) for item in queue_items.values()]
+    )
     failed_queues = sum(int(item.get("failed", 0)) for item in queue_items.values())
     hard_dependency_failure = health_checks.get("database") == "unavailable"
     dependency_failure = any(
@@ -806,24 +975,86 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
         for key, value in health_checks.items()
         if key not in {"gemini", "email_provider", "sms_provider"}
     )
-    health["status"] = "critical" if hard_dependency_failure or failed_queues or queue_health == "critical" else ("degraded" if dependency_failure or observability["status"] != "ok" or queue_health in {"degraded", "unknown"} else "healthy")
+    health["status"] = (
+        "critical"
+        if hard_dependency_failure or failed_queues or queue_health == "critical"
+        else (
+            "degraded"
+            if dependency_failure
+            or observability["status"] != "ok"
+            or queue_health in {"degraded", "unknown"}
+            else "healthy"
+        )
+    )
 
     attention_items: list[dict[str, Any]] = []
     candidates = [
         ("pending_buyers", "warning", buyers["pending"], "users", "Pending buyers"),
-        ("submitted_orders", "warning", orders["requiringAction"], "orders", "Orders requiring review"),
-        ("failed_email", "critical", queues["email"]["failed"], "communications", "Failed email deliveries"),
-        ("failed_sms", "critical", queues["sms"]["failed"], "communications", "Failed SMS deliveries"),
-        ("email_backlog", "warning", queues["email"]["pending"] if queues["email"]["pending"] >= settings.outbox_pending_warning_threshold else 0, "communications", "Large email backlog"),
-        ("sms_backlog", "warning", queues["sms"]["pending"] if queues["sms"]["pending"] >= settings.outbox_pending_warning_threshold else 0, "communications", "Large SMS backlog"),
+        (
+            "submitted_orders",
+            "warning",
+            orders["requiringAction"],
+            "orders",
+            "Orders requiring review",
+        ),
+        (
+            "failed_email",
+            "critical",
+            queues["email"]["failed"],
+            "communications",
+            "Failed email deliveries",
+        ),
+        (
+            "failed_sms",
+            "critical",
+            queues["sms"]["failed"],
+            "communications",
+            "Failed SMS deliveries",
+        ),
+        (
+            "email_backlog",
+            "warning",
+            queues["email"]["pending"]
+            if queues["email"]["pending"] >= settings.outbox_pending_warning_threshold
+            else 0,
+            "communications",
+            "Large email backlog",
+        ),
+        (
+            "sms_backlog",
+            "warning",
+            queues["sms"]["pending"]
+            if queues["sms"]["pending"] >= settings.outbox_pending_warning_threshold
+            else 0,
+            "communications",
+            "Large SMS backlog",
+        ),
         ("image_failures", "warning", images["failed"], "enhancement", "Failed image jobs"),
         ("out_of_stock", "info", catalog["outOfStock"], "catalog", "Active products out of stock"),
         ("recent_errors", "critical", observability["recentErrors"], "logs", "Recent error events"),
-        ("degraded_dependency", "critical", sum(value not in {"ok", "configured", "development", "delegated", "disabled"} for key, value in health["checks"].items() if key in {"database", "auth_service", "object_storage", "logs"}), "health", "Degraded dependencies"),
+        (
+            "degraded_dependency",
+            "critical",
+            sum(
+                value not in {"ok", "configured", "development", "delegated", "disabled"}
+                for key, value in health["checks"].items()
+                if key in {"database", "auth_service", "object_storage", "logs"}
+            ),
+            "health",
+            "Degraded dependencies",
+        ),
     ]
     for code, severity, count, section, label in candidates:
         if count:
-            attention_items.append({"code": code, "severity": severity, "count": int(count), "section": section, "label": label})
+            attention_items.append(
+                {
+                    "code": code,
+                    "severity": severity,
+                    "count": int(count),
+                    "section": section,
+                    "label": label,
+                }
+            )
     attention = {
         "total": len(attention_items),
         "critical": sum(item["severity"] == "critical" for item in attention_items),
@@ -834,7 +1065,9 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
     activity: list[dict[str, Any]] = []
     try:
         async with db.begin_nested():
-            activity_rows = (await db.execute(text("""
+            activity_rows = (
+                await db.execute(
+                    text("""
                 SELECT source, event_type, outcome, created_at, section
                 FROM (
                     SELECT 'audit' AS source, event_type, NULL AS outcome, created_at,
@@ -863,8 +1096,19 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
                 ) activity
                 ORDER BY created_at DESC
                 LIMIT 20
-            """))).all()
-            activity = [{"source": row[0], "eventType": row[1], "outcome": row[2], "createdAt": row[3], "section": row[4]} for row in activity_rows]
+            """)
+                )
+            ).all()
+            activity = [
+                {
+                    "source": row[0],
+                    "eventType": row[1],
+                    "outcome": row[2],
+                    "createdAt": row[3],
+                    "section": row[4],
+                }
+                for row in activity_rows
+            ]
     except Exception:
         meaningful_activity = or_(
             AuditEvent.event_type.ilike("%buyer%"),
@@ -877,8 +1121,24 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
             AuditEvent.event_type.ilike("%media%"),
             AuditEvent.event_type.ilike("%communication%"),
         )
-        activity_rows = (await db.execute(select(AuditEvent.event_type, AuditEvent.created_at).where(meaningful_activity).order_by(AuditEvent.created_at.desc()).limit(20))).all()
-        activity = [{"source": "audit", "eventType": row[0], "outcome": None, "createdAt": row[1], "section": _activity_section(row[0])} for row in activity_rows]
+        activity_rows = (
+            await db.execute(
+                select(AuditEvent.event_type, AuditEvent.created_at)
+                .where(meaningful_activity)
+                .order_by(AuditEvent.created_at.desc())
+                .limit(20)
+            )
+        ).all()
+        activity = [
+            {
+                "source": "audit",
+                "eventType": row[0],
+                "outcome": None,
+                "createdAt": row[1],
+                "section": _activity_section(row[0]),
+            }
+            for row in activity_rows
+        ]
     operations = {
         "communications": communications,
         "imageEnhancement": images,
@@ -887,14 +1147,22 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
         "queueHealth": queue_health,
         "queueHealthDetail": {
             "status": queue_health,
-            "queues": {name: str(item.get("status", "unknown")) for name, item in queue_items.items()},
-            "workerHeartbeatAt": max((value for value in worker_heartbeats.values() if value is not None), default=None),
+            "queues": {
+                name: str(item.get("status", "unknown")) for name, item in queue_items.items()
+            },
+            "workerHeartbeatAt": max(
+                (value for value in worker_heartbeats.values() if value is not None), default=None
+            ),
             "workerHeartbeats": worker_heartbeats,
         },
     }
     return {
         "generatedAt": datetime.now(timezone.utc),
-        "period": {"dateFrom": period.date_from.isoformat(), "dateTo": period.date_to.isoformat(), "mode": period.mode},
+        "period": {
+            "dateFrom": period.date_from.isoformat(),
+            "dateTo": period.date_to.isoformat(),
+            "mode": period.mode,
+        },
         "attention": attention,
         "buyers": buyers,
         "orders": orders,

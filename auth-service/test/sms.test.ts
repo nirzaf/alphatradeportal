@@ -12,8 +12,12 @@ test("Text.lk sends an OTP through the OAuth endpoint without exposing the token
   let requestInit: RequestInit | undefined;
   const diagnostics: string[] = [];
   const logger = {
-    info(...values: unknown[]) { diagnostics.push(JSON.stringify(values)); },
-    warn(...values: unknown[]) { diagnostics.push(JSON.stringify(values)); },
+    info(...values: unknown[]) {
+      diagnostics.push(JSON.stringify(values));
+    },
+    warn(...values: unknown[]) {
+      diagnostics.push(JSON.stringify(values));
+    },
   };
   const gateway = new TextLkSmsGateway(
     "secret-token",
@@ -36,12 +40,16 @@ test("Text.lk sends an OTP through the OAuth endpoint without exposing the token
   assert.equal(requestUrl, "https://app.text.lk/api/v3/sms/send");
   assert.equal(requestUrl.includes("secret-token"), false);
   assert.equal(requestInit?.method, "POST");
-  assert.equal((requestInit?.headers as Record<string, string>).Authorization, "Bearer secret-token");
+  assert.equal(
+    (requestInit?.headers as Record<string, string>).Authorization,
+    "Bearer secret-token",
+  );
   assert.deepEqual(JSON.parse(String(requestInit?.body)), {
     recipient: "94771234567",
     sender_id: "AlphaTrade",
     type: "plain",
-    message: "ALPHA TRADE CENTRE verification code: 123456. Expires in 5 minutes. Do not share this code.",
+    message:
+      "ALPHA TRADE CENTRE verification code: 123456. Expires in 5 minutes. Do not share this code.",
   });
   const renderedDiagnostics = diagnostics.join(" ");
   assert.match(renderedDiagnostics, /SMS delivery accepted/);
@@ -58,10 +66,13 @@ test("Text.lk gateway rejects provider-level failures even when HTTP succeeds", 
     "AlphaTrade",
     "https://app.text.lk/api/v3/",
     5_000,
-    async () => new Response(JSON.stringify({ status: "error", message: "Rejected" }), { status: 200 }),
+    async () =>
+      new Response(JSON.stringify({ status: "error", message: "Rejected" }), { status: 200 }),
     {
       info() {},
-      warn(value: string) { diagnostics.push(value); },
+      warn(value: string) {
+        diagnostics.push(value);
+      },
     },
   );
 
@@ -95,7 +106,9 @@ test("Text.lk gateway converts transport failures into a safe availability error
     "AlphaTrade",
     "https://app.text.lk/api/v3/",
     5_000,
-    async () => { throw new Error("network contains provider details"); },
+    async () => {
+      throw new Error("network contains provider details");
+    },
     { info() {}, warn() {} },
   );
 
@@ -137,7 +150,8 @@ test("Text.lk gateway sendMessage sends transactional message payload", async ()
     { info() {}, warn() {} },
   );
 
-  const customMessage = "Alpha Trade: Your order #AT-1234 is approved! Download invoice: https://alphatrade.lk/invoices/xyz";
+  const customMessage =
+    "Alpha Trade: Your order #AT-1234 is approved! Download invoice: https://alphatrade.lk/invoices/xyz";
   await gateway.sendMessage("+94771234567", customMessage, "order-approval");
 
   assert.deepEqual(JSON.parse(String(requestInit?.body)), {

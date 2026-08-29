@@ -10,7 +10,10 @@ async function seedIdentity(prefix: "ADMIN" | "SUPER_ADMIN" | "BUYER", fallbackN
     if (prefix === "SUPER_ADMIN" || prefix === "BUYER") return;
     throw new Error("SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD are required");
   }
-  const existing = await database.query<{ id: string }>("SELECT id FROM auth_users WHERE email = $1", [email]);
+  const existing = await database.query<{ id: string }>(
+    "SELECT id FROM auth_users WHERE email = $1",
+    [email],
+  );
   const userId = existing.rows[0]?.id ?? crypto.randomUUID();
   if (!existing.rows[0]) {
     await database.query(
@@ -19,7 +22,10 @@ async function seedIdentity(prefix: "ADMIN" | "SUPER_ADMIN" | "BUYER", fallbackN
     );
   }
   const passwordHash = await hashPassword(password);
-  await database.query("DELETE FROM auth_accounts WHERE user_id = $1 AND provider_id = 'credential'", [userId]);
+  await database.query(
+    "DELETE FROM auth_accounts WHERE user_id = $1 AND provider_id = 'credential'",
+    [userId],
+  );
   await database.query(
     "INSERT INTO auth_accounts (id, user_id, account_id, provider_id, password, created_at, updated_at) VALUES ($1,$2,$3,'credential',$4,NOW(),NOW())",
     [crypto.randomUUID(), userId, userId, passwordHash],

@@ -3,8 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
 import pytest
-
-from app.modules.feedback.worker import _orphan_candidates, reconcile_feedback_artifacts
+from app.modules.feedback.worker import _orphan_candidates
 from app.platform.storage import object_storage
 from app.platform.storage.object_storage import StorageObjectPage
 
@@ -41,7 +40,9 @@ async def test_later_page_orphan_is_found_without_deleting_references(monkeypatc
     now = datetime.now(timezone.utc)
     monkeypatch.setattr(worker.settings, "feedback_artifact_cleanup_batch_size", 1)
     monkeypatch.setattr(worker.settings, "feedback_artifact_orphan_age_hours", 24)
-    first_page_objects = [_object(f"feedback/referenced-{index}", now - timedelta(days=2)) for index in range(100)]
+    first_page_objects = [
+        _object(f"feedback/referenced-{index}", now - timedelta(days=2)) for index in range(100)
+    ]
     pages = AsyncMock(
         side_effect=[
             StorageObjectPage(first_page_objects, "page-2"),
@@ -49,7 +50,11 @@ async def test_later_page_orphan_is_found_without_deleting_references(monkeypatc
         ],
     )
     monkeypatch.setattr(worker, "list_storage_objects_page", pages)
-    monkeypatch.setattr(worker, "async_session", lambda: _AsyncSessionContext(_database([item["Key"] for item in first_page_objects])))
+    monkeypatch.setattr(
+        worker,
+        "async_session",
+        lambda: _AsyncSessionContext(_database([item["Key"] for item in first_page_objects])),
+    )
     delete = AsyncMock(return_value=True)
     monkeypatch.setattr(worker, "delete_storage_object", delete)
     monkeypatch.setattr(worker, "log_event", Mock())
@@ -59,7 +64,9 @@ async def test_later_page_orphan_is_found_without_deleting_references(monkeypatc
     assert pages.await_count == 2
     assert pages.await_args_list[0].kwargs["continuation_token"] is None
     assert pages.await_args_list[1].kwargs["continuation_token"] == "page-2"
-    delete.assert_awaited_once_with("feedback/later-orphan", worker.settings.feedback_storage_bucket)
+    delete.assert_awaited_once_with(
+        "feedback/later-orphan", worker.settings.feedback_storage_bucket
+    )
 
 
 @pytest.mark.asyncio
@@ -97,7 +104,10 @@ async def test_cleanup_scans_all_pages_but_deletes_globally_oldest_bounded_set(m
     await worker.reconcile_feedback_artifacts()
 
     assert pages.await_count == 2
-    assert [call.args[0] for call in delete.await_args_list] == ["feedback/later-oldest", "feedback/first-oldest"]
+    assert [call.args[0] for call in delete.await_args_list] == [
+        "feedback/later-oldest",
+        "feedback/first-oldest",
+    ]
     metadata = log.call_args.kwargs
     assert metadata["pages_scanned"] == 2
     assert metadata["objects_scanned"] == 4
@@ -221,7 +231,11 @@ async def test_storage_page_helper_uses_explicit_s3_continuation_and_clamps_page
         def list_objects_v2(self, **kwargs):
             self.calls.append(kwargs)
             if kwargs.get("ContinuationToken"):
-                return {"Contents": [{"Key": "feedback/two"}], "IsTruncated": True, "NextContinuationToken": "next-2"}
+                return {
+                    "Contents": [{"Key": "feedback/two"}],
+                    "IsTruncated": True,
+                    "NextContinuationToken": "next-2",
+                }
             return {"Contents": [{"Key": "feedback/one"}], "IsTruncated": False}
 
     client = Client()
@@ -232,8 +246,12 @@ async def test_storage_page_helper_uses_explicit_s3_continuation_and_clamps_page
     monkeypatch.setattr(object_storage, "get_s3_client", lambda: client)
     monkeypatch.setattr(object_storage, "run_in_threadpool", in_thread)
 
-    first = await object_storage.list_storage_objects_page("feedback/", bucket="feedback-private", page_size=0)
-    second = await object_storage.list_storage_objects_page("feedback/", bucket="feedback-private", continuation_token="next-1", page_size=1001)
+    first = await object_storage.list_storage_objects_page(
+        "feedback/", bucket="feedback-private", page_size=0
+    )
+    second = await object_storage.list_storage_objects_page(
+        "feedback/", bucket="feedback-private", continuation_token="next-1", page_size=1001
+    )
 
     assert first.items == [{"Key": "feedback/one"}]
     assert first.next_continuation_token is None
@@ -241,7 +259,12 @@ async def test_storage_page_helper_uses_explicit_s3_continuation_and_clamps_page
     assert second.next_continuation_token == "next-2"
     assert client.calls == [
         {"Bucket": "feedback-private", "Prefix": "feedback/", "MaxKeys": 1},
-        {"Bucket": "feedback-private", "Prefix": "feedback/", "MaxKeys": 1000, "ContinuationToken": "next-1"},
+        {
+            "Bucket": "feedback-private",
+            "Prefix": "feedback/",
+            "MaxKeys": 1000,
+            "ContinuationToken": "next-1",
+        },
     ]
 
 

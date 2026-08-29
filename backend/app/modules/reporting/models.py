@@ -9,9 +9,7 @@ from app.platform.database.database import Base
 
 class RetentionSnapshot(Base):
     __tablename__ = "retention_snapshots"
-    __table_args__ = (
-        UniqueConstraint("snapshot_date", "period_days", name="retention_period"),
-    )
+    __table_args__ = (UniqueConstraint("snapshot_date", "period_days", name="retention_period"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     snapshot_date: Mapped[date] = mapped_column(Date, nullable=False)

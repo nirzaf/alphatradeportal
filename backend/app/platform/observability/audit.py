@@ -3,10 +3,11 @@
 Events are append-only. Never pass sensitive values (passwords, tokens,
 MFA secrets) into previous/new values.
 """
+
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import BigInteger, DateTime, JSON, String, Text, func
+from sqlalchemy import JSON, BigInteger, DateTime, String, Text, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 

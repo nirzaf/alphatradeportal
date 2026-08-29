@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { getBusinessContent } from "../api/businessContent";
+import { queryKeys } from "../query/keys";
 import type { BusinessContent } from "../types";
 
 export const DEFAULT_BUSINESS_CONTENT: BusinessContent = {
@@ -8,14 +9,19 @@ export const DEFAULT_BUSINESS_CONTENT: BusinessContent = {
   pickup_enabled: true,
   delivery_headline: "Islandwide wholesale logistics",
   delivery_free_threshold: 50000,
-  delivery_coverage: "We deliver to all 25 districts in Sri Lanka with reliable wholesale logistics.",
+  delivery_coverage:
+    "We deliver to all 25 districts in Sri Lanka with reliable wholesale logistics.",
   delivery_metro_dispatch: "Metro dispatch: 24 to 48 hours for Western & Central provinces.",
-  delivery_outstation_dispatch: "Outstation dispatch: 48 to 72 hours for Northern, Eastern & Southern provinces.",
+  delivery_outstation_dispatch:
+    "Outstation dispatch: 48 to 72 hours for Northern, Eastern & Southern provinces.",
   delivery_self_pickup: "Self-pickup: Central Warehouse pickup available on weekdays.",
   warehouse_quality_message: "Every batch undergoes a shelf-life check before dispatch.",
-  supplier_assurance_description: "We source from verified suppliers and prepare every wholesale order for dependable business purchasing.",
-  damaged_replacement_description: "Report damaged goods promptly through support. Our operations team reviews replacement requests outside the portal order lifecycle.",
-  batch_traceability_description: "Batch details are retained to support consistent quality follow-up after delivery.",
+  supplier_assurance_description:
+    "We source from verified suppliers and prepare every wholesale order for dependable business purchasing.",
+  damaged_replacement_description:
+    "Report damaged goods promptly through support. Our operations team reviews replacement requests outside the portal order lifecycle.",
+  batch_traceability_description:
+    "Batch details are retained to support consistent quality follow-up after delivery.",
   payment_disclaimer: "Payment will be arranged separately after order submission.",
   finance_contact_message: "Contact finance for payment terms",
   localized: {},
@@ -28,37 +34,34 @@ export const DEFAULT_BUSINESS_CONTENT: BusinessContent = {
   promo_banner_active: false,
 };
 
+function normalizeBusinessContent(content: BusinessContent | undefined): BusinessContent {
+  const source = content ?? DEFAULT_BUSINESS_CONTENT;
+  const promoBannerUrl = source.promo_banner_url || source.promoBannerUrl || "";
+  return {
+    ...DEFAULT_BUSINESS_CONTENT,
+    ...source,
+    promo_banner_url: promoBannerUrl,
+    promoBannerUrl,
+    promo_banner_link_url: source.promo_banner_link_url ?? "",
+    campaign_type: source.campaign_type ?? "promotional_offers",
+    promo_banner_active: source.promo_banner_active ?? false,
+  };
+}
+
 export function useBusinessContent(_authenticated?: boolean) {
-  const [content, setContent] = useState<BusinessContent>(DEFAULT_BUSINESS_CONTENT);
-  const [isFetching, setIsFetching] = useState(false);
-  const [error, setError] = useState("");
+  const query = useQuery({
+    queryKey: queryKeys.businessContent(),
+    queryFn: ({ signal }) => getBusinessContent(signal),
+    staleTime: 10_000,
+    retry: 0,
+  });
 
-  const fetchContent = useCallback(() => {
-    setIsFetching(true);
-    return getBusinessContent()
-      .then((response) => {
-        const promoBannerUrl =
-          response.content.promo_banner_url ||
-          response.content.promoBannerUrl ||
-          "";
-        setContent({
-          ...DEFAULT_BUSINESS_CONTENT,
-          ...response.content,
-          promo_banner_url: promoBannerUrl,
-          promoBannerUrl,
-          promo_banner_link_url: response.content.promo_banner_link_url ?? "",
-          campaign_type: response.content.campaign_type ?? "promotional_offers",
-          promo_banner_active: response.content.promo_banner_active ?? false,
-        });
-        setError("");
-      })
-      .catch((cause) => setError(cause instanceof Error ? cause.message : ""))
-      .finally(() => setIsFetching(false));
-  }, []);
-
-  useEffect(() => {
-    void fetchContent();
-  }, [fetchContent]);
-
-  return { content, isFetching, error, refetch: fetchContent };
+  return {
+    content: normalizeBusinessContent(query.data?.content),
+    isFetching: query.isFetching,
+    error: query.error instanceof Error ? query.error.message : "",
+    refetch: async () => {
+      await query.refetch().catch(() => undefined);
+    },
+  };
 }

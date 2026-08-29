@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
-import pytest
 
+import pytest
 from app.platform.storage import image_provider_rate_limit as limiter
 
 
@@ -32,12 +32,19 @@ async def test_unthrottled_models_do_not_touch_the_global_throttle():
 @pytest.mark.asyncio
 async def test_mai_throttle_defers_until_existing_slot():
     future = datetime.now(timezone.utc) + timedelta(seconds=30)
-    assert await limiter.reserve_image_provider_slot(_Session(future), "mai-image-2-5-flash") == future
+    assert (
+        await limiter.reserve_image_provider_slot(_Session(future), "mai-image-2-5-flash") == future
+    )
 
 
 @pytest.mark.asyncio
 async def test_mai_throttle_reserves_at_least_sixty_seconds():
     before = datetime.now(timezone.utc)
     session = _Session(before - timedelta(seconds=1))
-    assert await limiter.reserve_image_provider_slot(session, "mai-image-2-5-flash", interval_seconds=1) is None
+    assert (
+        await limiter.reserve_image_provider_slot(
+            session, "mai-image-2-5-flash", interval_seconds=1
+        )
+        is None
+    )
     assert session.calls == 3

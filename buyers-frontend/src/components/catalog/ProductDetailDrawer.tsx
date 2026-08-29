@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Product } from "@alphatrade/shared";
 import {
   Dialog,
@@ -8,15 +8,7 @@ import {
   useLanguage,
 } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
-import {
-  ChevronLeft,
-  ChevronRight,
-  Maximize2,
-  Minus,
-  Plus,
-  PackageSearch,
-  X,
-} from "lucide-react";
+import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, PackageSearch, X } from "lucide-react";
 import {
   canPurchaseProduct,
   getMaximumValidQuantity,
@@ -50,13 +42,14 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
   const stockState = getStockState(p);
   const cartQuantity = getProductQty(p.id);
   const canPurchase = canPurchaseProduct(p);
-  const stockLabel = stockState === "out_of_stock"
-    ? t("outOfStock")
-    : stockState === "low_stock"
-      ? showsExactStock(p) && p.stock != null
-        ? t("lowStockWarning", { count: formatNumber(p.stock) })
-        : t("lowStock")
-      : t("inStock");
+  const stockLabel =
+    stockState === "out_of_stock"
+      ? t("outOfStock")
+      : stockState === "low_stock"
+        ? showsExactStock(p) && p.stock != null
+          ? t("lowStockWarning", { count: formatNumber(p.stock) })
+          : t("lowStock")
+        : t("inStock");
   useEffect(() => {
     setSelectedImage(0);
     setFailedImages(new Set());
@@ -68,12 +61,13 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
     setFailedImages((current) => new Set(current).add(image));
   }
 
-  function showImage(offset: number) {
-    if (!images.length) return;
-    setSelectedImage(
-      (index) => (index + offset + images.length) % images.length,
-    );
-  }
+  const showImage = useCallback(
+    (offset: number) => {
+      if (!images.length) return;
+      setSelectedImage((index) => (index + offset + images.length) % images.length);
+    },
+    [images.length],
+  );
 
   useEffect(() => {
     if (!fullScreenOpen) return;
@@ -88,7 +82,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
     };
     document.addEventListener("keydown", handleKeyboard);
     return () => document.removeEventListener("keydown", handleKeyboard);
-  }, [fullScreenOpen, images.length]);
+  }, [fullScreenOpen, showImage]);
 
   return (
     <Dialog
@@ -145,7 +139,10 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
             />
           )}
           {images.length > 1 && (
-            <span className="absolute bottom-3 left-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-slate-700 shadow-xs" aria-live="polite">
+            <span
+              className="absolute bottom-3 left-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-bold text-slate-700 shadow-xs"
+              aria-live="polite"
+            >
               {t("imageCount", { current: selectedImage + 1, total: images.length })}
             </span>
           )}
@@ -194,7 +191,9 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
                 <dd className="mt-0.5 font-semibold text-slate-700">{p.sku}</dd>
               </div>
               <div>
-                <dt className="font-bold uppercase tracking-wide text-slate-400">{t("packSize")}</dt>
+                <dt className="font-bold uppercase tracking-wide text-slate-400">
+                  {t("packSize")}
+                </dt>
                 <dd className="mt-0.5 font-semibold text-slate-700">{displayPack}</dd>
               </div>
             </dl>
@@ -210,7 +209,11 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
           >
             <span
               className={`size-2 rounded-full ${
-                stockState === "out_of_stock" ? "bg-slate-400" : stockState === "low_stock" ? "bg-amber-500" : "bg-emerald-500"
+                stockState === "out_of_stock"
+                  ? "bg-slate-400"
+                  : stockState === "low_stock"
+                    ? "bg-amber-500"
+                    : "bg-emerald-500"
               }`}
             />
             <span>{stockLabel}</span>
@@ -225,9 +228,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
                   {formatCurrency(p.oldPrice)}
                 </del>
               )}
-              <small className="text-xs text-slate-500 font-semibold">
-                {t("perCase")}
-              </small>
+              <small className="text-xs text-slate-500 font-semibold">{t("perCase")}</small>
             </div>
             <small className="block text-xs text-slate-500 font-medium">
               {t("minimumOrderLabel", { count: formatNumber(minimumQuantity) })}
@@ -239,9 +240,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
             )}
           </div>
           <div className="space-y-2">
-            <h4 className="font-display font-bold text-sm text-ink">
-              {t("productDescription")}
-            </h4>
+            <h4 className="font-display font-bold text-sm text-ink">{t("productDescription")}</h4>
             <p className="text-xs text-slate-600 leading-relaxed">
               {displayDescription || t("productDescriptionText")}
             </p>
@@ -273,7 +272,11 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
                 className="size-11 rounded-lg bg-white hover:bg-slate-100 text-slate-700 grid place-items-center shadow-2xs cursor-pointer"
                 label={t("increaseProductAction", { name: displayName })}
                 icon={<Plus size={16} />}
-                disabled={!canPurchase || getNextPurchaseQuantity(p, cartQuantity) <= cartQuantity || maximumQuantity <= cartQuantity}
+                disabled={
+                  !canPurchase ||
+                  getNextPurchaseQuantity(p, cartQuantity) <= cartQuantity ||
+                  maximumQuantity <= cartQuantity
+                }
                 onClick={() => add(p.id)}
               />
             </div>
@@ -282,7 +285,11 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs text-slate-500">
               <span>{t("minimumOrderLabel", { count: formatNumber(minimumQuantity) })}</span>
-              {canPurchase && <b className="text-slate-800">{formatCurrency(p.price * minimumQuantity)} {t("total").toLowerCase()}</b>}
+              {canPurchase && (
+                <b className="text-slate-800">
+                  {formatCurrency(p.price * minimumQuantity)} {t("total").toLowerCase()}
+                </b>
+              )}
             </div>
             <button
               className="w-full min-h-[48px] px-6 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-sm cursor-pointer transition-colors disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed"
@@ -313,7 +320,10 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
                   onError={() => currentImage && markImageFailed(currentImage)}
                 />
               ) : (
-                <div className="size-full bg-slate-900 flex flex-col items-center justify-center gap-2 text-slate-300" aria-hidden="true">
+                <div
+                  className="size-full bg-slate-900 flex flex-col items-center justify-center gap-2 text-slate-300"
+                  aria-hidden="true"
+                >
                   <PackageSearch className="size-10" strokeWidth={1.5} />
                   <span className="text-xs font-semibold">{t("imageUnavailable")}</span>
                 </div>
@@ -372,7 +382,7 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
                       <img
                         src={image}
                         alt=""
-                      className="size-full object-contain bg-slate-100 p-1"
+                        className="size-full object-contain bg-slate-100 p-1"
                         width={72}
                         height={72}
                       />

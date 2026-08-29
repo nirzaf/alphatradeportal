@@ -1,16 +1,15 @@
-import io
 import asyncio
+import io
 import time
 from unittest.mock import AsyncMock
 
 import pytest
-from PIL import Image
-
 from app.platform.auth import jwks_cache
 from app.platform.auth.jwks_cache import JwksCache
+from app.platform.cache import AsyncTTLCache
 from app.platform.sms import service as sms_service
 from app.platform.storage import image_processing
-from app.platform.cache import AsyncTTLCache
+from PIL import Image
 
 
 class Response:
@@ -86,6 +85,7 @@ async def test_bounded_cpu_executor_keeps_event_loop_responsive(monkeypatch):
         active += 1
         peak = max(peak, active)
         import time as blocking_time
+
         blocking_time.sleep(0.03)
         active -= 1
         return 1
@@ -153,7 +153,9 @@ async def test_image_download_reuses_client_and_validates_content(monkeypatch):
     client.get.return_value = Response(content=buffer.getvalue())
     monkeypatch.setattr(image_processing, "get_http_client", AsyncMock(return_value=client))
 
-    content, mime_type = await image_processing.download_original_image("https://cdn.example/product.png")
+    content, mime_type = await image_processing.download_original_image(
+        "https://cdn.example/product.png"
+    )
 
     assert content.startswith(b"\x89PNG")
     assert mime_type == "image/png"

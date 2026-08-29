@@ -27,13 +27,9 @@ export default function Pagination({
       ? Array.from({ length: totalPages }, (_, index) => index + 1)
       : Array.from(
           new Set(
-            [
-              1,
-              currentPage - 1,
-              currentPage,
-              currentPage + 1,
-              totalPages,
-            ].filter((value) => value > 0 && value <= totalPages),
+            [1, currentPage - 1, currentPage, currentPage + 1, totalPages].filter(
+              (value) => value > 0 && value <= totalPages,
+            ),
           ),
         ).sort((a, b) => a - b);
   return (

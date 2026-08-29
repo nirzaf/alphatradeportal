@@ -1,4 +1,5 @@
 """Signed token generation and verification for 7-day secure invoice downloads."""
+
 from datetime import datetime, timedelta, timezone
 from typing import Any
 

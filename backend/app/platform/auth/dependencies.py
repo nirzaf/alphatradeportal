@@ -5,8 +5,8 @@ from fastapi import Depends, HTTPException, status
 from sqlalchemy import String, column, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.database.database import get_db
 from app.platform.auth.jwt_verifier import CurrentIdentity
+from app.platform.database.database import get_db
 from app.platform.observability.observability import log_event, set_context
 
 UserLoader = Callable[[str, AsyncSession], Awaitable[Any | None]]

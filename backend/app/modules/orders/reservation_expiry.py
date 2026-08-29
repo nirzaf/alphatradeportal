@@ -1,17 +1,18 @@
 """Release inventory reservations held by abandoned, unapproved orders."""
 
 import asyncio
-from datetime import datetime, timedelta, timezone
 import time
+from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.settings.config import settings
-from app.platform.database.database import async_session
 from app.modules.orders.lifecycle import transition_order_lifecycle
 from app.modules.orders.models import Order
-from app.platform.observability.observability import context as observability_context, log_event, new_correlation_id
+from app.platform.database.database import async_session
+from app.platform.observability.observability import context as observability_context
+from app.platform.observability.observability import log_event, new_correlation_id
+from app.platform.settings.config import settings
 
 EXPIRY_REASON = "Inventory reservation expired before approval"
 
@@ -29,18 +30,22 @@ async def release_expired_reservations(
     cutoff = effective_now - timedelta(days=settings.reservation_expiry_days)
     limit = batch_size or settings.reservation_expiry_batch_size
     orders = (
-        await db.execute(
-            select(Order)
-            .where(
-                Order.status == "submitted",
-                Order.created_at <= cutoff,
-                Order.inventory_reservation_active.is_(True),
+        (
+            await db.execute(
+                select(Order)
+                .where(
+                    Order.status == "submitted",
+                    Order.created_at <= cutoff,
+                    Order.inventory_reservation_active.is_(True),
+                )
+                .order_by(Order.created_at, Order.id)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
             )
-            .order_by(Order.created_at, Order.id)
-            .limit(limit)
-            .with_for_update(skip_locked=True)
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     if not orders:
         log_event(
             action="inventory.reservations.no_work",
@@ -115,7 +120,9 @@ async def worker_loop() -> None:
                             job_id=job_id,
                             job_type="reservation_expiry_sweep",
                             attempt=attempt,
-                            batch_size=min(chunk_size, settings.reservation_expiry_batch_size - released),
+                            batch_size=min(
+                                chunk_size, settings.reservation_expiry_batch_size - released
+                            ),
                         )
                         await session.commit()
                     released += chunk_released

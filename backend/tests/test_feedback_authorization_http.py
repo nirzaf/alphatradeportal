@@ -1,19 +1,17 @@
-from datetime import datetime, timezone
 import time
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
-from fastapi import status
-
 from app.main import app
 from app.modules.feedback import router as feedback_router
 from app.modules.feedback.schemas import FeedbackSubmissionOut
 from app.platform.auth.dependencies import get_current_portal_user
 from app.platform.auth.jwt_verifier import get_current_identity
+from fastapi import status
 
 from .conftest import FakeResult, FakeSession, make_user
-
 
 VALID_DIAGNOSTICS = (
     b'{"schemaVersion":1,"generatedAt":"2026-08-23T00:00:00Z","pagePath":"/catalog",'
@@ -164,7 +162,9 @@ def test_feedback_http_routes_reject_anonymous_requests(client, monkeypatch, met
         ("disabled", "ACCOUNT_DISABLED"),
     ],
 )
-def test_inactive_buyer_cannot_submit_feedback(client, auth_overrides, monkeypatch, account_status, expected_code):
+def test_inactive_buyer_cannot_submit_feedback(
+    client, auth_overrides, monkeypatch, account_status, expected_code
+):
     buyer = make_user(user_id=7, role="buyer", status=account_status)
     auth_overrides(buyer, {"sub": "auth-7", "mfa": True})
     create = AsyncMock()
@@ -247,7 +247,9 @@ def test_admin_without_email_otp_cannot_submit_feedback(client, auth_overrides, 
         ("admin", "/api/v1/super-admin/feedback/1/attachments/1", "GET", {}),
     ],
 )
-def test_buyer_and_admin_cannot_read_or_manage_feedback(client, auth_overrides, role, path, method, kwargs):
+def test_buyer_and_admin_cannot_read_or_manage_feedback(
+    client, auth_overrides, role, path, method, kwargs
+):
     user = make_user(user_id=7 if role == "buyer" else 9, role=role, status="active")
     auth_overrides(user, {"sub": user.auth_user_id, "mfa": True})
     queue_session(client, FakeSession([]))
@@ -258,7 +260,9 @@ def test_buyer_and_admin_cannot_read_or_manage_feedback(client, auth_overrides, 
     assert _code(response) == "INSUFFICIENT_PERMISSION"
 
 
-def test_valid_buyer_submission_reaches_service_with_buyer_source(client, auth_overrides, monkeypatch):
+def test_valid_buyer_submission_reaches_service_with_buyer_source(
+    client, auth_overrides, monkeypatch
+):
     buyer = make_user(user_id=7, role="buyer", status="active")
     auth_overrides(buyer, {"sub": "auth-7", "mfa": True})
     entry = SimpleNamespace()
@@ -282,7 +286,9 @@ def test_valid_buyer_submission_reaches_service_with_buyer_source(client, auth_o
     assert create.await_args.args[2] == "buyer"
 
 
-def test_valid_admin_submission_reaches_service_with_admin_source(client, auth_overrides, monkeypatch):
+def test_valid_admin_submission_reaches_service_with_admin_source(
+    client, auth_overrides, monkeypatch
+):
     admin = make_user(user_id=9, role="admin", status="active")
     auth_overrides(admin, {"sub": "auth-admin", "mfa": True})
     entry = SimpleNamespace()
@@ -341,9 +347,23 @@ def test_stale_super_admin_step_up_is_rejected_for_update(client, auth_overrides
 @pytest.mark.parametrize(
     "identity",
     [
-        {"sub": "auth-super-admin", "super_admin_elevated": True, "super_admin_elevated_until": int(time.time()) + 3600},
-        {"sub": "auth-super-admin", "super_admin_elevated": True, "super_admin_elevated_at": int(time.time()) + 3600, "super_admin_elevated_until": int(time.time()) + 7200},
-        {"sub": "auth-super-admin", "super_admin_elevated": True, "super_admin_elevated_at": int(time.time()) - 100, "super_admin_elevated_until": int(time.time()) - 200},
+        {
+            "sub": "auth-super-admin",
+            "super_admin_elevated": True,
+            "super_admin_elevated_until": int(time.time()) + 3600,
+        },
+        {
+            "sub": "auth-super-admin",
+            "super_admin_elevated": True,
+            "super_admin_elevated_at": int(time.time()) + 3600,
+            "super_admin_elevated_until": int(time.time()) + 7200,
+        },
+        {
+            "sub": "auth-super-admin",
+            "super_admin_elevated": True,
+            "super_admin_elevated_at": int(time.time()) - 100,
+            "super_admin_elevated_until": int(time.time()) - 200,
+        },
     ],
 )
 def test_malformed_super_admin_elevation_claims_are_rejected(client, auth_overrides, identity):
@@ -354,10 +374,16 @@ def test_malformed_super_admin_elevation_claims_are_rejected(client, auth_overri
     response = client.get("/api/v1/super-admin/feedback")
 
     assert response.status_code == 403
-    assert _code(response) in {"SUPER_ADMIN_ELEVATION_REQUIRED", "SUPER_ADMIN_ELEVATION_INVALID", "SUPER_ADMIN_ELEVATION_EXPIRED"}
+    assert _code(response) in {
+        "SUPER_ADMIN_ELEVATION_REQUIRED",
+        "SUPER_ADMIN_ELEVATION_INVALID",
+        "SUPER_ADMIN_ELEVATION_EXPIRED",
+    }
 
 
-def test_valid_elevated_super_admin_can_list_detail_update_and_download(client, auth_overrides, monkeypatch):
+def test_valid_elevated_super_admin_can_list_detail_update_and_download(
+    client, auth_overrides, monkeypatch
+):
     super_admin = make_user(user_id=99, role="super_admin", status="active")
     auth_overrides(super_admin, _elevated_identity())
     entry = _feedback_entry()
@@ -384,6 +410,11 @@ def test_valid_elevated_super_admin_can_list_detail_update_and_download(client, 
     assert attachment_response.status_code == 200
     assert attachment_response.headers["cache-control"] == "private, no-store"
     assert attachment_response.headers["x-content-type-options"] == "nosniff"
-    assert attachment_response.headers["content-disposition"] == 'attachment; filename="feedback-1-diagnostics.json"'
-    reader.assert_awaited_once_with("feedback/1/diagnostics.json", bucket="feedback-private", max_bytes=262144)
+    assert (
+        attachment_response.headers["content-disposition"]
+        == 'attachment; filename="feedback-1-diagnostics.json"'
+    )
+    reader.assert_awaited_once_with(
+        "feedback/1/diagnostics.json", bucket="feedback-private", max_bytes=262144
+    )
     assert audit.await_count == 2

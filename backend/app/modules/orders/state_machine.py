@@ -4,7 +4,6 @@ from typing import Any
 
 from app.modules.orders.models import Order
 
-
 ORDER_STATUSES = {
     "submitted",
     "approved",

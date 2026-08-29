@@ -3,6 +3,7 @@
 Botocore clients are thread-safe for concurrent request use. Reusing one client
 also reuses its HTTP connection pool instead of opening a new pool per upload.
 """
+
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -12,8 +13,8 @@ from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from starlette.concurrency import run_in_threadpool
 
-from app.platform.settings.config import settings
 from app.platform.observability.observability import log_event
+from app.platform.settings.config import settings
 
 
 @dataclass(frozen=True)
@@ -60,16 +61,36 @@ async def delete_storage_object(object_key: str, bucket: str | None = None) -> b
         return False
 
 
-async def put_storage_object(content: bytes, object_key: str, *, bucket: str, content_type: str) -> bool:
+async def put_storage_object(
+    content: bytes, object_key: str, *, bucket: str, content_type: str
+) -> bool:
     try:
-        await run_in_threadpool(get_s3_client().put_object, Bucket=bucket, Key=object_key, Body=content, ContentType=content_type)
+        await run_in_threadpool(
+            get_s3_client().put_object,
+            Bucket=bucket,
+            Key=object_key,
+            Body=content,
+            ContentType=content_type,
+        )
         return True
     except (BotoCoreError, ClientError) as exc:
-        log_event(action="storage.object.put_failed", status=503, level="WARN", component="object_storage", dependency="rustfs", operation="put_object", bucket=bucket, error_type=type(exc).__name__, message="Object storage upload failed")
+        log_event(
+            action="storage.object.put_failed",
+            status=503,
+            level="WARN",
+            component="object_storage",
+            dependency="rustfs",
+            operation="put_object",
+            bucket=bucket,
+            error_type=type(exc).__name__,
+            message="Object storage upload failed",
+        )
         return False
 
 
-async def read_storage_object(object_key: str, *, bucket: str, max_bytes: int = 8 * 1024 * 1024) -> tuple[bytes, str | None]:
+async def read_storage_object(
+    object_key: str, *, bucket: str, max_bytes: int = 8 * 1024 * 1024
+) -> tuple[bytes, str | None]:
     def _read(response: dict) -> bytes:
         body = response["Body"]
         chunks: list[bytes] = []
@@ -88,15 +109,28 @@ async def read_storage_object(object_key: str, *, bucket: str, max_bytes: int = 
             body.close()
 
     try:
-        response = await run_in_threadpool(get_s3_client().get_object, Bucket=bucket, Key=object_key)
+        response = await run_in_threadpool(
+            get_s3_client().get_object, Bucket=bucket, Key=object_key
+        )
         content = await run_in_threadpool(_read, response)
         return content, response.get("ContentType")
     except (BotoCoreError, ClientError, ValueError) as exc:
-        log_event(action="storage.object.read_failed", status=404, level="WARN", component="object_storage", operation="get_object", bucket=bucket, error_type=type(exc).__name__, message="Object storage read failed")
+        log_event(
+            action="storage.object.read_failed",
+            status=404,
+            level="WARN",
+            component="object_storage",
+            operation="get_object",
+            bucket=bucket,
+            error_type=type(exc).__name__,
+            message="Object storage read failed",
+        )
         raise
 
 
-async def list_storage_objects(prefix: str, *, bucket: str, max_items: int | None = None) -> list[dict]:
+async def list_storage_objects(
+    prefix: str, *, bucket: str, max_items: int | None = None
+) -> list[dict]:
     objects: list[dict] = []
     continuation_token: str | None = None
     while True:

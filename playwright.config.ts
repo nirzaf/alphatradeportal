@@ -2,10 +2,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 const requestedBrowsers = (process.env.E2E_BROWSERS ?? "chromium")
   .split(",")
-  .map(browser => browser.trim())
+  .map((browser) => browser.trim())
   .filter(Boolean);
 
-const forceViteDeps = process.env.E2E_FORCE_VITE_DEPS?.trim().toLowerCase() === "true" ? "--force" : "";
+const forceViteDeps =
+  process.env.E2E_FORCE_VITE_DEPS?.trim().toLowerCase() === "true" ? "--force" : "";
 const includeMobile = process.env.E2E_MOBILE?.trim().toLowerCase() !== "false";
 const suite = process.env.E2E_SUITE?.trim().toLowerCase() ?? "all";
 const apiProxyTarget = process.env.TEST_APP_URL ?? "http://127.0.0.1:8000";
@@ -60,8 +61,8 @@ const projects = requestedBrowsers.flatMap((name, browserIndex) => {
   };
   if (!includeMobile) return [desktop];
   const mobile = mobileProfiles
-    .filter(profile => profile.compatibleBrowsers.includes(browser))
-    .map(profile => {
+    .filter((profile) => profile.compatibleBrowsers.includes(browser))
+    .map((profile) => {
       // Device descriptors carry their own default browser type (for example,
       // iPhones default to WebKit). Preserve the requested project browser so
       // `E2E_BROWSERS=chromium` never depends on an unrelated browser binary.
@@ -97,17 +98,20 @@ export default defineConfig({
   projects,
   webServer: [
     {
-      command: `${viteProxyEnvironment} pnpm --filter alpha-trade-portal run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
+      command:
+        `${viteProxyEnvironment} pnpm --filter alpha-trade-portal run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
       url: "http://127.0.0.1:5173",
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: `${viteProxyEnvironment} pnpm --filter alpha-trade-admin run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
+      command:
+        `${viteProxyEnvironment} pnpm --filter alpha-trade-admin run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
       url: "http://127.0.0.1:5174",
       reuseExistingServer: !process.env.CI,
     },
     {
-      command: `${viteProxyEnvironment} pnpm --filter alpha-trade-super-admin run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
+      command:
+        `${viteProxyEnvironment} pnpm --filter alpha-trade-super-admin run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
       url: "http://127.0.0.1:5175",
       reuseExistingServer: !process.env.CI,
     },

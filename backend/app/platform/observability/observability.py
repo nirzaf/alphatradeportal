@@ -2,19 +2,19 @@
 
 from __future__ import annotations
 
-from contextlib import contextmanager
-from contextvars import ContextVar
-from dataclasses import dataclass
-from datetime import datetime, timezone
-from typing import Any, ContextManager, Optional
 import json
 import logging
 import time
 import traceback
 import uuid
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from typing import Any, ContextManager, Optional
 
-from app.platform.settings.config import settings
 from app.platform.observability.redaction import redact_sensitive
+from app.platform.settings.config import settings
 
 
 @dataclass(frozen=True)
@@ -27,7 +27,9 @@ class _LogContext:
 
 _CORRELATION_ID: ContextVar[Optional[str]] = ContextVar("alphatrade_correlation_id", default=None)
 _REQUEST_ID: ContextVar[Optional[str]] = ContextVar("alphatrade_request_id", default=None)
-_PARENT_CORRELATION_ID: ContextVar[Optional[str]] = ContextVar("alphatrade_parent_correlation_id", default=None)
+_PARENT_CORRELATION_ID: ContextVar[Optional[str]] = ContextVar(
+    "alphatrade_parent_correlation_id", default=None
+)
 _USER_ID: ContextVar[Optional[str]] = ContextVar("alphatrade_user_id", default=None)
 
 
@@ -144,7 +146,9 @@ def context(
     set_context(
         correlation_id=correlation_id or previous.correlation_id,
         request_id=request_id or previous.request_id,
-        parent_correlation_id=parent_correlation_id if parent_correlation_id is not None else previous.parent_correlation_id,
+        parent_correlation_id=parent_correlation_id
+        if parent_correlation_id is not None
+        else previous.parent_correlation_id,
         user_id=user_id,
     )
     try:
@@ -194,7 +198,9 @@ def _build_payload(
 ) -> dict[str, Any]:
     ctx = get_context()
     resolved_status_code = status_code if status_code is not None else status
-    parent = parent_correlation_id if parent_correlation_id is not None else ctx.parent_correlation_id
+    parent = (
+        parent_correlation_id if parent_correlation_id is not None else ctx.parent_correlation_id
+    )
     payload: dict[str, Any] = {
         "timestamp": datetime.now(timezone.utc).isoformat(),
         "level": level.upper(),
@@ -297,7 +303,12 @@ def log_request(
     elif duration_ms >= settings.slow_request_threshold_ms:
         level = "WARN"
     else:
-        level = "DEBUG" if path in {"/api/health", "/api/health/live", "/api/health/ready", "/api/health/metrics"} else "INFO"
+        level = (
+            "DEBUG"
+            if path
+            in {"/api/health", "/api/health/live", "/api/health/ready", "/api/health/metrics"}
+            else "INFO"
+        )
 
     action = "api.request.completed"
     log_event(

@@ -3,15 +3,9 @@ import io
 from datetime import datetime, timezone
 
 import pytest
-from botocore.exceptions import ClientError
-from PIL import Image
-
-from .conftest import FakeResult, FakeSession
 from app.config import settings
-from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
 from app.modules.catalog import image_enhancement
 from app.modules.catalog.image_enhancement import (
-    ImageEnhancementError,
     JOB_DONE,
     JOB_FAILED,
     JOB_PROVIDER_PENDING,
@@ -20,6 +14,7 @@ from app.modules.catalog.image_enhancement import (
     STATUS_PENDING_APPROVAL,
     STATUS_PROCESSING,
     STATUS_QUEUED,
+    ImageEnhancementError,
     _download_original,
     _extract_generated_image,
     _generate_image,
@@ -33,7 +28,12 @@ from app.modules.catalog.image_enhancement import (
     process_one_available_job,
     review_product_images,
 )
+from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
 from app.platform.storage.image_provenance import ImageGenerationEvidence
+from botocore.exceptions import ClientError
+from PIL import Image
+
+from .conftest import FakeResult, FakeSession
 
 
 class InlineData:
@@ -253,8 +253,14 @@ async def async_value(value):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("enabled", "api_key"), [(False, "key"), (True, "")])
-async def test_enqueue_skips_when_feature_or_credentials_are_unavailable(monkeypatch, enabled, api_key):
-    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values(image_enhancement_enabled=enabled)))
+async def test_enqueue_skips_when_feature_or_credentials_are_unavailable(
+    monkeypatch, enabled, api_key
+):
+    monkeypatch.setattr(
+        image_enhancement,
+        "get_values",
+        lambda _db: async_value(enhancement_values(image_enhancement_enabled=enabled)),
+    )
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value(api_key))
     assert await enqueue_product_images(FakeSession([]), 1) == 0
 
@@ -264,11 +270,11 @@ async def test_enqueue_allows_mai_entra_authentication_without_api_key(monkeypat
     monkeypatch.setattr(
         image_enhancement,
         "get_values",
-        lambda _db: async_value(
-            enhancement_values(image_enhancement_model="mai-image-2-5-flash")
-        ),
+        lambda _db: async_value(enhancement_values(image_enhancement_model="mai-image-2-5-flash")),
     )
-    monkeypatch.setattr(image_enhancement, "get_image_provider_api_key", lambda _db, _model: async_value(""))
+    monkeypatch.setattr(
+        image_enhancement, "get_image_provider_api_key", lambda _db, _model: async_value("")
+    )
     monkeypatch.setattr(image_enhancement.settings, "azure_mai_use_entra_id", True)
     image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
     session = FakeSession([FakeResult(rows=[image]), FakeResult(None)])
@@ -278,7 +284,9 @@ async def test_enqueue_allows_mai_entra_authentication_without_api_key(monkeypat
 
 @pytest.mark.asyncio
 async def test_enqueue_creates_new_enhancement_and_idempotent_job(monkeypatch):
-    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(
+        image_enhancement, "get_values", lambda _db: async_value(enhancement_values())
+    )
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
     image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
     session = FakeSession([FakeResult(rows=[image]), FakeResult(None)])
@@ -292,19 +300,30 @@ async def test_enqueue_creates_new_enhancement_and_idempotent_job(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_enqueue_skips_active_work_and_replays_failed_work(monkeypatch):
-    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(
+        image_enhancement, "get_values", lambda _db: async_value(enhancement_values())
+    )
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
     image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
     enhancement = ProductImageEnhancement(
-        id=2, product_image_id=1, source_sha256="a" * 64, status=STATUS_QUEUED,
-        model="old-model", prompt_version="old", attempts=2,
+        id=2,
+        product_image_id=1,
+        source_sha256="a" * 64,
+        status=STATUS_QUEUED,
+        model="old-model",
+        prompt_version="old",
+        attempts=2,
     )
     image.enhancement = enhancement
     assert await enqueue_product_images(FakeSession([FakeResult(rows=[image])]), 7) == 0
 
     enhancement.status = STATUS_FAILED
     existing_job = ProductImageJob(
-        id=3, enhancement_id=2, idempotency_key="existing", status=JOB_FAILED, attempts=3,
+        id=3,
+        enhancement_id=2,
+        idempotency_key="existing",
+        status=JOB_FAILED,
+        attempts=3,
     )
     session = FakeSession([FakeResult(rows=[image]), FakeResult(existing_job)])
     assert await enqueue_product_images(session, 7, force=True) == 1
@@ -320,7 +339,9 @@ async def test_enqueue_skips_active_work_and_replays_failed_work(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_force_replay_does_not_supersede_an_active_provider_attempt(monkeypatch):
-    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(
+        image_enhancement, "get_values", lambda _db: async_value(enhancement_values())
+    )
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
     image = ProductImage(id=11, product_id=7, url="https://cdn.test/active.jpg", position=0)
     enhancement = ProductImageEnhancement(
@@ -360,9 +381,14 @@ async def test_enhancement_status_serializes_images_with_and_without_state():
     original = ProductImage(id=1, product_id=7, url="https://cdn.test/one.jpg", position=0)
     enhanced = ProductImage(id=2, product_id=7, url="https://cdn.test/two.jpg", position=1)
     enhanced.enhancement = ProductImageEnhancement(
-        product_image_id=2, source_sha256="a" * 64, status=STATUS_APPROVED,
-        model="gemini-3.1-flash-lite-image", prompt_version="test", optimized_url="https://cdn.test/two.webp",
-        attempts=2, reviewed_by=9,
+        product_image_id=2,
+        source_sha256="a" * 64,
+        status=STATUS_APPROVED,
+        model="gemini-3.1-flash-lite-image",
+        prompt_version="test",
+        optimized_url="https://cdn.test/two.webp",
+        attempts=2,
+        reviewed_by=9,
     )
     rows = await enhancement_status(FakeSession([FakeResult(rows=[original, enhanced])]), 7)
     assert rows[0]["status"] == "not_started"
@@ -416,8 +442,11 @@ async def test_original_download_rejects_unsafe_or_unavailable_sources(monkeypat
 async def test_original_download_detects_image_format_instead_of_trusting_header(monkeypatch):
     source = io.BytesIO()
     Image.new("RGB", (20, 20), "white").save(source, format="PNG")
+
     async def png_client(*_args, **_kwargs):
-        return HttpClient(HttpResponse(content=source.getvalue(), content_type="text/plain; charset=utf-8"))
+        return HttpClient(
+            HttpResponse(content=source.getvalue(), content_type="text/plain; charset=utf-8")
+        )
 
     monkeypatch.setattr(image_enhancement, "get_http_client", png_client)
     data, content_type = await _download_original("http://cdn.test/source")
@@ -427,7 +456,33 @@ async def test_original_download_detects_image_format_instead_of_trusting_header
 
 def test_generated_image_handles_base64_and_missing_candidates():
     encoded = base64.b64encode(b"decoded-image").decode()
-    response = type("Generated", (), {"candidates": [type("Candidate", (), {"content": type("Content", (), {"parts": [type("Part", (), {"inline_data": type("Data", (), {"data": encoded})()})()]})()})()]})()
+    response = type(
+        "Generated",
+        (),
+        {
+            "candidates": [
+                type(
+                    "Candidate",
+                    (),
+                    {
+                        "content": type(
+                            "Content",
+                            (),
+                            {
+                                "parts": [
+                                    type(
+                                        "Part",
+                                        (),
+                                        {"inline_data": type("Data", (), {"data": encoded})()},
+                                    )()
+                                ]
+                            },
+                        )()
+                    },
+                )()
+            ]
+        },
+    )()
     assert _extract_generated_image(response) == b"decoded-image"
     with pytest.raises(ImageEnhancementError, match="MODEL_RETURNED_NO_IMAGE"):
         _extract_generated_image(type("Empty", (), {"candidates": None})())
@@ -450,7 +505,9 @@ async def test_optimized_upload_and_cleanup_cover_success_and_provider_failure(m
     assert uploaded.startswith(settings.rustfs_public_url.rstrip("/") + "/products/optimized/")
 
     await delete_derived_asset("https://elsewhere.test/file.webp")
-    await delete_derived_asset(f"{settings.rustfs_public_url.rstrip('/')}/products/original/file.jpg")
+    await delete_derived_asset(
+        f"{settings.rustfs_public_url.rstrip('/')}/products/original/file.jpg"
+    )
     await delete_derived_asset(uploaded)
     assert len(calls) == 2
 
@@ -473,7 +530,9 @@ async def test_generation_requires_key_and_extracts_model_response(monkeypatch):
         "generate_gemini_image",
         lambda *_args: async_value(b"generated-image"),
     )
-    assert await _generate_image(b"image", "image/png", "model", "key", "prompt") == b"generated-image"
+    assert (
+        await _generate_image(b"image", "image/png", "model", "key", "prompt") == b"generated-image"
+    )
 
     async def provider_failure(*_args):
         raise ImageEnhancementError("GEMINI_RATE_LIMITED")
@@ -503,13 +562,22 @@ class WorkerSession(FakeSession):
 def make_job(attempts=1):
     image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
     enhancement = ProductImageEnhancement(
-        id=2, product_image_id=1, source_sha256="a" * 64, status=STATUS_QUEUED,
-        model="gemini-3.1-flash-lite-image", prompt_version="test", attempts=attempts,
+        id=2,
+        product_image_id=1,
+        source_sha256="a" * 64,
+        status=STATUS_QUEUED,
+        model="gemini-3.1-flash-lite-image",
+        prompt_version="test",
+        attempts=attempts,
         candidate_url="https://cdn.test/previous.webp",
     )
     enhancement.product_image = image
     job = ProductImageJob(
-        id=3, enhancement_id=2, idempotency_key="job-key", status=STATUS_QUEUED, attempts=attempts,
+        id=3,
+        enhancement_id=2,
+        idempotency_key="job-key",
+        status=STATUS_QUEUED,
+        attempts=attempts,
     )
     job.enhancement = enhancement
     return job, enhancement
@@ -520,11 +588,19 @@ async def test_process_job_commits_candidate_and_removes_superseded_asset(monkey
     job, enhancement = make_job()
     session = WorkerSession([FakeResult(job)])
     deleted = []
-    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(
+        image_enhancement, "get_values", lambda _db: async_value(enhancement_values())
+    )
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
-    monkeypatch.setattr(image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
-    monkeypatch.setattr(image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/png"))
-    monkeypatch.setattr(image_enhancement, "_generate_image", lambda *_args: async_value(b"generated"))
+    monkeypatch.setattr(
+        image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png"))
+    )
+    monkeypatch.setattr(
+        image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/png")
+    )
+    monkeypatch.setattr(
+        image_enhancement, "_generate_image", lambda *_args: async_value(b"generated")
+    )
     monkeypatch.setattr(
         image_enhancement,
         "get_image_generation_evidence",
@@ -534,9 +610,19 @@ async def test_process_job_commits_candidate_and_removes_superseded_asset(monkey
             provider_model="gemini-3.1-flash-lite-image-001",
         ),
     )
-    monkeypatch.setattr(image_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1200, 1200))
-    monkeypatch.setattr(image_enhancement, "_upload_optimized", lambda _data: async_value("https://cdn.test/new.webp"))
-    monkeypatch.setattr(image_enhancement, "delete_derived_asset", lambda url: deleted.append(url) or async_value(None))
+    monkeypatch.setattr(
+        image_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1200, 1200)
+    )
+    monkeypatch.setattr(
+        image_enhancement,
+        "_upload_optimized",
+        lambda _data: async_value("https://cdn.test/new.webp"),
+    )
+    monkeypatch.setattr(
+        image_enhancement,
+        "delete_derived_asset",
+        lambda url: deleted.append(url) or async_value(None),
+    )
 
     await _process_job(session, job.id)
 
@@ -566,8 +652,12 @@ async def test_process_job_persists_batch_reference_before_polling(monkeypatch):
         lambda _db: async_value(enhancement_values(image_enhancement_batch_enabled=True)),
     )
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
-    monkeypatch.setattr(image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
-    monkeypatch.setattr(image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/webp"))
+    monkeypatch.setattr(
+        image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png"))
+    )
+    monkeypatch.setattr(
+        image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/webp")
+    )
     monkeypatch.setattr(
         image_enhancement,
         "submit_gemini_batch",
@@ -607,8 +697,14 @@ async def test_process_job_finishes_existing_batch_without_redownloading_source(
         "_download_original",
         lambda _url: pytest.fail("persisted batches must not re-download the source"),
     )
-    monkeypatch.setattr(image_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1024, 1024))
-    monkeypatch.setattr(image_enhancement, "_upload_optimized", lambda _data: async_value("https://cdn.test/new.webp"))
+    monkeypatch.setattr(
+        image_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1024, 1024)
+    )
+    monkeypatch.setattr(
+        image_enhancement,
+        "_upload_optimized",
+        lambda _data: async_value("https://cdn.test/new.webp"),
+    )
     monkeypatch.setattr(image_enhancement, "delete_derived_asset", lambda _url: async_value(None))
 
     await _process_job(session, job.id)
@@ -623,8 +719,12 @@ async def test_worker_poll_claim_does_not_increment_provider_submission_attempts
     job, enhancement = make_job(attempts=1)
     job.status = JOB_PROVIDER_PENDING
     job.provider_batch_name = "batches/product-3"
-    session = WorkerSession([FakeResult(job)], {(ProductImageEnhancement, enhancement.id): enhancement})
-    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    session = WorkerSession(
+        [FakeResult(job)], {(ProductImageEnhancement, enhancement.id): enhancement}
+    )
+    monkeypatch.setattr(
+        image_enhancement, "get_values", lambda _db: async_value(enhancement_values())
+    )
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
     monkeypatch.setattr(image_enhancement, "_process_job", lambda *_args: async_value(None))
 
@@ -634,15 +734,23 @@ async def test_worker_poll_claim_does_not_increment_provider_submission_attempts
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("attempts", "expected_status"), [(1, STATUS_QUEUED), (3, STATUS_FAILED)])
-async def test_process_job_rolls_back_and_retries_or_exhausts(monkeypatch, attempts, expected_status):
+async def test_process_job_rolls_back_and_retries_or_exhausts(
+    monkeypatch, attempts, expected_status
+):
     job, enhancement = make_job(attempts)
     session = WorkerSession(
         [FakeResult(job)],
         {(ProductImageJob, job.id): job, (ProductImageEnhancement, enhancement.id): enhancement},
     )
-    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
-    monkeypatch.setattr(image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
-    monkeypatch.setattr(image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/png"))
+    monkeypatch.setattr(
+        image_enhancement, "get_values", lambda _db: async_value(enhancement_values())
+    )
+    monkeypatch.setattr(
+        image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png"))
+    )
+    monkeypatch.setattr(
+        image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/png")
+    )
 
     async def fail_generation(*_args):
         raise ImageEnhancementError("MODEL_UNAVAILABLE")
@@ -666,9 +774,16 @@ async def test_process_job_does_not_retry_permanent_provider_auth_failure(monkey
         [FakeResult(job)],
         {(ProductImageJob, job.id): job, (ProductImageEnhancement, enhancement.id): enhancement},
     )
-    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
-    monkeypatch.setattr(image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png")))
-    monkeypatch.setattr(image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/png"))
+    monkeypatch.setattr(
+        image_enhancement, "get_values", lambda _db: async_value(enhancement_values())
+    )
+    monkeypatch.setattr(
+        image_enhancement, "_download_original", lambda _url: async_value((b"source", "image/png"))
+    )
+    monkeypatch.setattr(
+        image_enhancement, "prepare_gemini_input", lambda data, _size: (data, "image/png")
+    )
+
     async def fail_generation(*_args):
         raise ImageEnhancementError("GEMINI_AUTH_FAILED")
 
@@ -718,7 +833,9 @@ async def test_process_job_failure_does_not_read_expired_image_after_rollback(mo
         [FakeResult(job)],
         {(ProductImageJob, job.id): job, (ProductImageEnhancement, enhancement.id): enhancement},
     )
-    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(
+        image_enhancement, "get_values", lambda _db: async_value(enhancement_values())
+    )
 
     async def fail_download(_url):
         raise ImageEnhancementError("SOURCE_IMAGE_UNAVAILABLE")
@@ -749,7 +866,9 @@ async def test_worker_skips_when_any_runtime_gate_is_closed(monkeypatch, values)
 
 @pytest.mark.asyncio
 async def test_worker_handles_empty_queue_and_missing_enhancement(monkeypatch):
-    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(
+        image_enhancement, "get_values", lambda _db: async_value(enhancement_values())
+    )
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
     assert await process_one_available_job(FakeSession([FakeResult(None)])) is False
 
@@ -771,7 +890,9 @@ async def test_worker_fences_deleted_source_and_clears_enhancement_lease(monkeyp
     enhancement.leased_until = datetime(2026, 8, 27, tzinfo=timezone.utc)
     enhancement.product_image.deleted_at = datetime(2026, 8, 28, tzinfo=timezone.utc)
     session = WorkerSession([FakeResult(job)])
-    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(
+        image_enhancement, "get_values", lambda _db: async_value(enhancement_values())
+    )
 
     assert await process_one_available_job(session) is True
     assert job.status == "superseded"
@@ -782,13 +903,17 @@ async def test_worker_fences_deleted_source_and_clears_enhancement_lease(monkeyp
 @pytest.mark.asyncio
 async def test_worker_claims_enhancement_and_dispatches_processing(monkeypatch):
     job, enhancement = make_job()
-    session = WorkerSession([FakeResult(job)], {(ProductImageEnhancement, enhancement.id): enhancement})
+    session = WorkerSession(
+        [FakeResult(job)], {(ProductImageEnhancement, enhancement.id): enhancement}
+    )
     dispatched = []
     from datetime import datetime, timezone
 
     claimed_at = datetime(2026, 8, 15, tzinfo=timezone.utc)
     monkeypatch.setattr(image_enhancement, "_utcnow", lambda: claimed_at)
-    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(
+        image_enhancement, "get_values", lambda _db: async_value(enhancement_values())
+    )
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
     monkeypatch.setattr(
         image_enhancement,
@@ -799,5 +924,7 @@ async def test_worker_claims_enhancement_and_dispatches_processing(monkeypatch):
     assert await process_one_available_job(session) is True
     assert job.status == "processing"
     assert enhancement.status == "processing"
-    assert job.locked_until == claimed_at.replace(second=0) + image_enhancement.timedelta(seconds=120)
+    assert job.locked_until == claimed_at.replace(second=0) + image_enhancement.timedelta(
+        seconds=120
+    )
     assert dispatched == [job.id]

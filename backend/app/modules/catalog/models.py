@@ -1,11 +1,25 @@
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, Boolean, CheckConstraint, DateTime, ForeignKey, Integer, JSON, Numeric, String, Text, UniqueConstraint, and_, func
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    and_,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.platform.database.database import Base
-from app.platform.storage.models import DerivedAssetCleanupJob
+from app.platform.storage.models import DerivedAssetCleanupJob  # noqa: F401 - compatibility export
 
 
 class Product(Base):
@@ -71,8 +85,7 @@ class Product(Base):
     def preferred_image_urls(self) -> list[str]:
         urls = [
             image.__dict__.get("enhancement").optimized_url
-            if image.__dict__.get("enhancement")
-            and image.__dict__["enhancement"].optimized_url
+            if image.__dict__.get("enhancement") and image.__dict__["enhancement"].optimized_url
             else image.url
             for image in self.images
         ]
@@ -95,12 +108,18 @@ class ProductImage(Base):
     responsive_source_sha256: Mapped[str | None] = mapped_column(String(64), nullable=True)
     responsive_last_error: Mapped[str | None] = mapped_column(String(200), nullable=True)
     responsive_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    responsive_next_attempt_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
-    responsive_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    responsive_next_attempt_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    responsive_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     # Retain a source tombstone while an old provider request or late worker
     # completion may still exist. Hard deletion would cascade the queue
     # history and make a late result impossible to fence/audit.
-    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    deleted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     product: Mapped[Product] = relationship(back_populates="images")
     enhancement: Mapped["ProductImageEnhancement | None"] = relationship(
@@ -127,7 +146,9 @@ class StagedProductUpload(Base):
     size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending", index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, index=True)
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
     claimed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -138,7 +159,11 @@ class ProductImageEnhancement(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     product_image_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("product_images.id", ondelete="CASCADE"), nullable=False, unique=True, index=True
+        BigInteger,
+        ForeignKey("product_images.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
     )
     # SHA-256 of the fetched source bytes. It is null until the worker has
     # actually fetched and verified the source; URL identity lives only in the
@@ -154,11 +179,15 @@ class ProductImageEnhancement(Base):
     height: Mapped[int | None] = mapped_column(Integer, nullable=True)
     mime_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    next_attempt_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
     leased_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
     processed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     reviewed_by: Mapped[int | None] = mapped_column(
@@ -174,11 +203,16 @@ class ProductImageJob(Base):
     """Durable, idempotent queue entry for an enhancement attempt."""
 
     __tablename__ = "product_image_jobs"
-    __table_args__ = (UniqueConstraint("idempotency_key", name="uq_product_image_jobs_idempotency"),)
+    __table_args__ = (
+        UniqueConstraint("idempotency_key", name="uq_product_image_jobs_idempotency"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     enhancement_id: Mapped[int] = mapped_column(
-        BigInteger, ForeignKey("product_image_enhancements.id", ondelete="CASCADE"), nullable=False, index=True
+        BigInteger,
+        ForeignKey("product_image_enhancements.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
     )
     idempotency_key: Mapped[str] = mapped_column(String(180), nullable=False)
     # The model selected when this durable job was created.  This is kept on
@@ -191,9 +225,13 @@ class ProductImageJob(Base):
     model_verification_status: Mapped[str] = mapped_column(
         String(20), nullable=False, default="pending", server_default="unverified"
     )
-    model_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    model_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="queued", index=True)
-    available_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), index=True)
+    available_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True
+    )
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     claim_token: Mapped[str | None] = mapped_column(String(64), nullable=True)
     claimed_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
@@ -209,20 +247,30 @@ class ProductImageJob(Base):
         BigInteger, ForeignKey("product_image_jobs.id", ondelete="SET NULL"), nullable=True
     )
     provider_batch_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
-    provider_batch_submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    provider_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    provider_completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    provider_batch_submitted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    provider_started_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    provider_completed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
     first_failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_failed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     terminal_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    dead_lettered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    dead_lettered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     requested_by: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("portal_users.id", ondelete="SET NULL"), nullable=True, index=True
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
-    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
     enhancement: Mapped[ProductImageEnhancement] = relationship(back_populates="jobs")
 
 

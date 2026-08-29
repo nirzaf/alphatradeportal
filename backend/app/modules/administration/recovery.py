@@ -1,4 +1,5 @@
 """Client for the root-owned backup and recovery controller."""
+
 from __future__ import annotations
 
 import asyncio
@@ -22,14 +23,18 @@ async def call_controller(message: dict[str, Any]) -> dict[str, Any]:
         )
         writer.write((json.dumps(message, separators=(",", ":")) + "\n").encode("utf-8"))
         await writer.drain()
-        raw = await asyncio.wait_for(reader.readline(), timeout=settings.recovery_controller_timeout_seconds)
+        raw = await asyncio.wait_for(
+            reader.readline(), timeout=settings.recovery_controller_timeout_seconds
+        )
         writer.close()
         await writer.wait_closed()
         response = json.loads(raw.decode("utf-8"))
         if not isinstance(response, dict):
             raise RecoveryControllerError("RECOVERY_CONTROLLER_INVALID_RESPONSE")
         if response.get("ok") is False:
-            raise RecoveryControllerError(str(response.get("error") or "RECOVERY_CONTROLLER_REJECTED"))
+            raise RecoveryControllerError(
+                str(response.get("error") or "RECOVERY_CONTROLLER_REJECTED")
+            )
         return response
     except RecoveryControllerError:
         raise
@@ -58,7 +63,9 @@ async def start_operation(name: str) -> dict[str, Any]:
 
 
 async def stage_restore(recovery_point_id: str) -> dict[str, Any]:
-    return await call_controller({"operation": "stage_restore", "recoveryPointId": recovery_point_id})
+    return await call_controller(
+        {"operation": "stage_restore", "recoveryPointId": recovery_point_id}
+    )
 
 
 async def validate_restore(job_id: str) -> dict[str, Any]:

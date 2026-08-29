@@ -13,7 +13,8 @@ type IconButtonProps = Omit<ComponentPropsWithRef<"button">, "children" | "aria-
 };
 
 const variantStyles = {
-  default: "text-slate-500 hover:text-brand hover:bg-brand-soft hover:border-red-200 border-transparent",
+  default:
+    "text-slate-500 hover:text-brand hover:bg-brand-soft hover:border-red-200 border-transparent",
   danger: "text-brand-dark hover:bg-brand-soft hover:border-red-200 border-transparent",
   success: "text-success hover:bg-success-soft hover:border-emerald-200 border-transparent",
 };
@@ -38,19 +39,27 @@ function IconButton({
       className={cn(
         "size-11 shrink-0 p-0 border rounded-xl bg-transparent inline-grid place-items-center touch-manipulation cursor-pointer select-none transition-[background-color,border-color,color,opacity,box-shadow,transform] duration-150 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none",
         variantStyles[variant],
-        className
+        className,
       )}
       aria-label={label}
       aria-busy={pending}
       title={undefined}
       disabled={disabled || pending}
     >
-      {pending ? <LoaderCircle className="size-4.5 animate-spin" aria-hidden="true" /> : <span aria-hidden="true">{icon}</span>}
+      {pending ? (
+        <LoaderCircle className="size-4.5 animate-spin" aria-hidden="true" />
+      ) : (
+        <span aria-hidden="true">{icon}</span>
+      )}
       {pendingLabel && pending && <span className="sr-only">{pendingLabel}</span>}
     </button>
   );
 
-  return <Tooltip label={tooltip} disabled={Boolean(disabled || pending)}>{button}</Tooltip>;
+  return (
+    <Tooltip label={tooltip} disabled={Boolean(disabled || pending)}>
+      {button}
+    </Tooltip>
+  );
 }
 
 IconButton.displayName = "IconButton";

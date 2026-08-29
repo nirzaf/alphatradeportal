@@ -36,11 +36,7 @@ const TOOLTIP_GAP = 8;
  * The label is announced through aria-describedby and shown on hover/focus;
  * callers should still provide a complete accessible name on the control.
  */
-export default function Tooltip({
-  label,
-  children,
-  disabled = false,
-}: TooltipProps) {
+export default function Tooltip({ label, children, disabled = false }: TooltipProps) {
   const generatedId = useId().replace(/:/g, "");
   const tooltipId = `tooltip-${generatedId}`;
   const anchorRef = useRef<HTMLSpanElement>(null);
@@ -72,19 +68,13 @@ export default function Tooltip({
       VIEWPORT_PADDING,
       viewportWidth - tooltipRect.width - VIEWPORT_PADDING,
     );
-    const centeredLeft =
-      anchorRect.left + anchorRect.width / 2 - tooltipRect.width / 2;
-    const left = Math.min(
-      Math.max(centeredLeft, VIEWPORT_PADDING),
-      maximumLeft,
-    );
+    const centeredLeft = anchorRect.left + anchorRect.width / 2 - tooltipRect.width / 2;
+    const left = Math.min(Math.max(centeredLeft, VIEWPORT_PADDING), maximumLeft);
     const topCandidate = anchorRect.top - tooltipRect.height - TOOLTIP_GAP;
     const bottomCandidate = anchorRect.bottom + TOOLTIP_GAP;
     const hasRoomAbove = topCandidate >= VIEWPORT_PADDING;
-    const hasRoomBelow =
-      bottomCandidate + tooltipRect.height <= viewportHeight - VIEWPORT_PADDING;
-    const placement: TooltipPlacement =
-      hasRoomAbove || !hasRoomBelow ? "top" : "bottom";
+    const hasRoomBelow = bottomCandidate + tooltipRect.height <= viewportHeight - VIEWPORT_PADDING;
+    const placement: TooltipPlacement = hasRoomAbove || !hasRoomBelow ? "top" : "bottom";
     const unclampedTop = placement === "top" ? topCandidate : bottomCandidate;
     const maximumTop = Math.max(
       VIEWPORT_PADDING,
@@ -93,9 +83,7 @@ export default function Tooltip({
     const top = Math.min(Math.max(unclampedTop, VIEWPORT_PADDING), maximumTop);
 
     setPosition((current) =>
-      current.left === left &&
-      current.top === top &&
-      current.placement === placement
+      current.left === left && current.top === top && current.placement === placement
         ? current
         : { left, top, placement },
     );
@@ -139,8 +127,7 @@ export default function Tooltip({
     const nextTarget = event.relatedTarget;
     if (!nextTarget || !event.currentTarget.contains(nextTarget)) hideTooltip();
   };
-  const handleMouseLeave = (_event: MouseEvent<HTMLSpanElement>) =>
-    hideTooltip();
+  const handleMouseLeave = (_event: MouseEvent<HTMLSpanElement>) => hideTooltip();
 
   const tooltip =
     !disabled && typeof document !== "undefined"

@@ -7,29 +7,42 @@ import { closeMailer } from "./mailer.js";
 
 assertProductionSecrets();
 
-const app = createAuthApp({ auth, database, config, sendTemplateMail: trackedMailSender, smsGateway: trackedSmsGateway });
+const app = createAuthApp({
+  auth,
+  database,
+  config,
+  sendTemplateMail: trackedMailSender,
+  smsGateway: trackedSmsGateway,
+});
 
 const server = serve({
   fetch: app.fetch,
   port: config.port,
 });
-console.info(JSON.stringify({
-  timestamp: new Date().toISOString(),
-  level: "INFO",
-  service: "auth-service",
-  component: "server",
-  environment: config.environment,
-  action: "server.started",
-  status: 200,
-  status_code: 200,
-  outcome: "success",
-  message: "Auth Service started",
-  port: config.port,
-  version: config.appVersion,
-  release: config.releaseSha,
-}));
+console.info(
+  JSON.stringify({
+    timestamp: new Date().toISOString(),
+    level: "INFO",
+    service: "auth-service",
+    component: "server",
+    environment: config.environment,
+    action: "server.started",
+    status: 200,
+    status_code: 200,
+    outcome: "success",
+    message: "Auth Service started",
+    port: config.port,
+    version: config.appVersion,
+    release: config.releaseSha,
+  }),
+);
 
-const shutdown = createGracefulShutdown({ server, database, environment: config.environment, cleanup: closeMailer });
+const shutdown = createGracefulShutdown({
+  server,
+  database,
+  environment: config.environment,
+  cleanup: closeMailer,
+});
 
 process.once("SIGTERM", () => shutdown("SIGTERM"));
 process.once("SIGINT", () => shutdown("SIGINT"));

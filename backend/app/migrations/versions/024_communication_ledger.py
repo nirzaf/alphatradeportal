@@ -3,11 +3,11 @@
 Revision ID: 024_communication_ledger
 Revises: 023_feature_improvements
 """
+
 from typing import Sequence, Union
 
-from alembic import op
 import sqlalchemy as sa
-
+from alembic import op
 
 revision: str = "024_communication_ledger"
 down_revision: Union[str, None] = "023_feature_improvements"
@@ -25,9 +25,13 @@ def upgrade() -> None:
         sa.Column("source", sa.String(length=20), nullable=False),
         sa.Column("purpose", sa.String(length=80), nullable=True),
         sa.Column("template", sa.String(length=80), nullable=True),
-        sa.Column("accepted_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "accepted_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.Column("correlation_id", sa.String(length=64), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        sa.Column(
+            "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
+        ),
         sa.PrimaryKeyConstraint("id"),
         sa.UniqueConstraint("delivery_key", name="uq_communication_delivery_events_delivery_key"),
     )
@@ -44,6 +48,10 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_communication_delivery_events_channel", table_name="communication_delivery_events")
-    op.drop_index("ix_communication_delivery_events_accepted_at", table_name="communication_delivery_events")
+    op.drop_index(
+        "ix_communication_delivery_events_channel", table_name="communication_delivery_events"
+    )
+    op.drop_index(
+        "ix_communication_delivery_events_accepted_at", table_name="communication_delivery_events"
+    )
     op.drop_table("communication_delivery_events")
