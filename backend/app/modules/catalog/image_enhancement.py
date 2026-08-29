@@ -350,7 +350,7 @@ async def _heartbeat_product_image_job(claim: ProductImageJobClaim) -> None:
                 )
             )
             await heartbeat_db.commit()
-            if result.rowcount != 1:
+            if getattr(result, "rowcount", 0) != 1:
                 _log_product_claim_lost(
                     operation="heartbeat",
                     job_id=claim.job_id,
@@ -1495,13 +1495,16 @@ async def _process_job(
             optimized_url = await _upload_optimized(optimized)
         uploaded_url = optimized_url
         if claim:
+            finalized_source_sha256 = source_sha256 or source_sha256_fallback
+            if finalized_source_sha256 is None:
+                raise ImageEnhancementError("IMAGE_SOURCE_CHECKSUM_MISSING")
             finalized, previous_candidate_url = await _finalize_claimed_product_job(
                 db,
                 job_id=claim.job_id,
                 claim_token=claim.claim_token,
                 generation=claim.generation,
                 source_url=source_url,
-                source_sha256=source_sha256 or source_sha256_fallback,
+                source_sha256=finalized_source_sha256,
                 uploaded_url=optimized_url,
                 width=width,
                 height=height,
@@ -1842,11 +1845,13 @@ async def review_product_images(
             enhancement.optimized_url = candidate_url
             enhancement.status = STATUS_APPROVED
             image = images_by_id[enhancement.product_image_id]
-            old_keys = [
-                source.get("objectKey")
-                for source in (image.responsive_sources or [])
-                if isinstance(source, dict) and isinstance(source.get("objectKey"), str)
-            ]
+            old_keys: list[str] = []
+            for source in image.responsive_sources or []:
+                if not isinstance(source, dict):
+                    continue
+                object_key = source.get("objectKey")
+                if isinstance(object_key, str):
+                    old_keys.append(object_key)
             valid_old_keys = [
                 key
                 for key in old_keys

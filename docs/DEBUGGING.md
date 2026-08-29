@@ -121,7 +121,9 @@ production.
 
 ## Agent-gate failures
 
-Run `npm run check:agent` first. If the warning ratchet fails, compare the
+Run `npm run check:agent` first. `npm run lint:ts` already enforces the ESLint
+section of the canonical warning snapshot while preserving normal diagnostics.
+If the warning ratchet fails, compare the
 normalized JSON snapshot with `scripts/quality-baseline.json`; fix the warning
 or investigate the tool/dependency environment. The checked-in snapshot is a
 ceiling: reductions are accepted, while new warning pairs and per-pair

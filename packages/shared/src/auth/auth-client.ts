@@ -16,7 +16,7 @@ export function getLastAuthResponseMetadata(): AuthResponseMetadata | null {
   return lastAuthResponseMetadata ? { ...lastAuthResponseMetadata } : null;
 }
 
-export const authClient: any = createAuthClient({
+export const authClient = createAuthClient({
   baseURL: resolveAuthBaseURL(API_BASE_URL),
   fetchOptions: {
     credentials: "include",
@@ -30,7 +30,7 @@ export const authClient: any = createAuthClient({
       };
     },
   },
-  plugins: [jwtClient() as any, twoFactorClient() as any, phoneNumberClient() as any],
+  plugins: [jwtClient(), twoFactorClient(), phoneNumberClient()],
 });
 
 async function authRequest<T>(path: string, body: Record<string, unknown>): Promise<T> {

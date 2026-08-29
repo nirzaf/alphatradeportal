@@ -27,6 +27,16 @@ function LanguageProvider({ children }: { children: ReactNode }) {
 
 const logout = vi.fn();
 const refetch = vi.fn();
+const mediaMocks = vi.hoisted(() => ({
+  listMediaAssets: vi.fn(),
+  getMediaAsset: vi.fn(),
+  updateMediaAsset: vi.fn(),
+  uploadMediaFiles: vi.fn(),
+  deleteMediaAsset: vi.fn(),
+  enhanceMediaAsset: vi.fn(),
+  reviewMediaEnhancement: vi.fn(),
+  syncCatalogMedia: vi.fn(),
+}));
 
 vi.mock("@alphatrade/shared/auth", () => ({
   getAccessTokenClaims: () => ({}),
@@ -207,11 +217,38 @@ vi.mock("@/api/catalog", () => ({
   createCategory: vi.fn(),
   updateCategory: vi.fn(),
 }));
+vi.mock("@/api/media", () => mediaMocks);
 
 describe("admin application workflows", () => {
   beforeEach(() => {
     cleanup();
     vi.clearAllMocks();
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue({
+      id: 42,
+      filename: "cup.webp",
+      objectKey: "media/cup.webp",
+      publicUrl: "/cup.webp",
+      mimeType: "image/webp",
+      sizeBytes: 2048,
+      width: 1200,
+      height: 1200,
+      title: "Cup",
+      altText: "Cup",
+      status: "ready",
+      enhancedUrl: "/cup-enhanced.webp",
+      enhancementStatus: "ready",
+      enhancementError: null,
+      createdAt: "2026-08-20T00:00:00Z",
+      updatedAt: "2026-08-20T00:00:00Z",
+      usageCount: 0,
+    });
     vi.mocked(getBuyers).mockResolvedValue({
       buyers: [
         {
@@ -380,6 +417,24 @@ describe("admin application workflows", () => {
 
     expect(window.location.search).toContain("section=catalog");
     await screen.findByRole("table", { name: "Catalog management" });
+  });
+
+  it("opens the media comparison inspector from a notification deep link", async () => {
+    window.history.replaceState(null, "", "/?section=media&mediaAssetId=42");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    const inspector = await screen.findByLabelText("Media Details");
+    expect(within(inspector).getByText("Original")).toBeTruthy();
+    expect(within(inspector).getByText("Enhanced candidate")).toBeTruthy();
+    fireEvent.click(within(inspector).getByRole("button", { name: "Close" }));
+
+    await waitFor(() => expect(screen.queryByLabelText("Media Details")).toBeNull());
+    expect(window.location.search).toContain("section=media");
+    expect(window.location.search).not.toContain("mediaAssetId");
   });
 
   it("sends buyer and catalog filters to paginated APIs", async () => {

@@ -50,6 +50,7 @@ from app.modules.orders.schemas import (
     OrderItemOut,
     OrderListResponse,
     OrderOut,
+    PriceWarning,
     StatusHistoryOut,
 )
 from app.platform.auth.access import require_role
@@ -344,7 +345,7 @@ async def create_order(
         order_number=order_number,
         total=total,
         items=total_items,
-        priceWarnings=price_warnings,
+        priceWarnings=[PriceWarning(**warning) for warning in price_warnings],
     )
     request_id = request.headers.get("x-request-id")
     log_event(

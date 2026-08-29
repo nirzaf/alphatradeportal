@@ -84,7 +84,7 @@ export type CatalogListResponse = {
   limit: number;
   totalCount: number | null;
   hasMore: boolean;
-  facets: CatalogFacets | null;
+  facets?: CatalogFacets | null;
 };
 
 export type ProductImageAsset = {

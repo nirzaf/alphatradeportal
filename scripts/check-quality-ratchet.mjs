@@ -114,7 +114,7 @@ export function validateBaseline(baseline) {
   validateSnapshot("Pyright", baseline.pyright);
 }
 
-function readBaseline() {
+export function readBaseline() {
   const baseline = JSON.parse(readFileSync(baselinePath, "utf8"));
   validateBaseline(baseline);
   return baseline;

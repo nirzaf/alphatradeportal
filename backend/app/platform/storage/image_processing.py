@@ -14,7 +14,7 @@ import warnings
 from collections.abc import Mapping
 from contextvars import ContextVar
 from datetime import datetime, timezone
-from typing import Any, Literal
+from typing import Any, AsyncContextManager, Literal, cast
 from urllib.parse import unquote, urlparse
 
 import httpx
@@ -181,7 +181,7 @@ def _resolved_addresses(hostname: str, port: int) -> list[str]:
     results = socket.getaddrinfo(hostname, port, type=socket.SOCK_STREAM)
     addresses: list[str] = []
     for _family, _socktype, _protocol, _canonname, sockaddr in results:
-        address = sockaddr[0]
+        address = str(sockaddr[0])
         if address not in addresses:
             addresses.append(address)
     return addresses
@@ -297,7 +297,7 @@ async def _fetch_http_source(url: str, *, client_name: str, client_getter: Any) 
     else:
         context = None
     if context is not None and hasattr(context, "__aenter__"):
-        async with context as response:
+        async with cast(AsyncContextManager[Any], context) as response:
             if getattr(response, "status_code", 0) != 200:
                 raise ImageEnhancementError("SOURCE_IMAGE_UNAVAILABLE")
             return await _read_streamed_response(response)

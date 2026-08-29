@@ -336,11 +336,12 @@ def handle(message: dict[str, Any]) -> dict[str, Any]:
 
 
 def authorized_peer(connection: socket.socket) -> bool:
-    if not hasattr(socket, "SO_PEERCRED"):
+    peer_credentials_option = getattr(socket, "SO_PEERCRED", None)
+    if not isinstance(peer_credentials_option, int):
         return False
     try:
         _pid, uid, gid = connection.getsockopt(
-            socket.SOL_SOCKET, socket.SO_PEERCRED, 12
+            socket.SOL_SOCKET, peer_credentials_option, 12
         )
         allowed_uid = int(os.getenv("RECOVERY_CONTROLLER_CLIENT_UID", str(os.getuid())))
         allowed_gid = int(os.getenv("RECOVERY_CONTROLLER_GROUP_GID", "999"))

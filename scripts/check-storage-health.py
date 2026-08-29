@@ -76,10 +76,15 @@ def api_status(level: str) -> str:
 
 
 def human_bytes(value: int) -> str:
+    scaled_value = float(value)
     for unit in ("B", "KiB", "MiB", "GiB", "TiB"):
-        if value < 1024 or unit == "TiB":
-            return f"{value:.1f} {unit}" if unit != "B" else f"{value} B"
-        value /= 1024
+        if scaled_value < 1024 or unit == "TiB":
+            return (
+                f"{scaled_value:.1f} {unit}"
+                if unit != "B"
+                else f"{int(scaled_value)} B"
+            )
+        scaled_value /= 1024
     return "Unavailable"
 
 

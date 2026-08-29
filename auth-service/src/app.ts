@@ -22,20 +22,47 @@ import type {
 } from "./communication-metrics.js";
 import { communicationAlreadyAccepted } from "./delivery-ledger.js";
 import { SUPER_ADMIN_ELEVATION_TTL_SECONDS } from "./auth-policy.js";
+import type { createAuthService } from "./auth-factory.js";
 
 type CorrelationContext = {
   requestId: string;
   parentCorrelationId: string | null;
 };
 
-type AuthAppDependencies = {
-  auth: any;
-  database: {
-    query: <T = any>(
-      text: string,
-      values?: any[],
-    ) => Promise<{ rows: T[]; rowCount: number | null; [key: string]: any }>;
+type AuthEnvironment = {
+  Variables: {
+    requestContext?: CorrelationContext;
   };
+};
+
+type AuthService = ReturnType<typeof createAuthService>;
+
+type DatabaseQueryResult<T> = {
+  rows: T[];
+  rowCount: number | null;
+};
+
+type AuthDatabase = {
+  query: <T = unknown>(
+    text: string,
+    values?: readonly unknown[],
+  ) => Promise<DatabaseQueryResult<T>>;
+};
+
+type SessionSnapshot = {
+  session: { id: string };
+  user: {
+    id: string;
+    email: string;
+    name: string;
+    phoneNumber?: string | null;
+    phoneNumberVerified?: boolean;
+  };
+};
+
+type AuthAppDependencies = {
+  auth: AuthService;
+  database: AuthDatabase;
   config: typeof productionConfig;
   sendTemplateMail: TrackedMailSender;
   smsGateway: SmsGateway | TrackedSmsGateway;
@@ -63,7 +90,7 @@ function sanitizeDeliveryKey(raw: string | undefined): string | null {
   return DELIVERY_KEY_RE.test(value) ? value : null;
 }
 
-function getCorrelationContext(c: Context): CorrelationContext {
+function getCorrelationContext(c: Context<AuthEnvironment>): CorrelationContext {
   const requestId =
     sanitizeCorrelationId(c.req.header("x-correlation-id")) ||
     sanitizeCorrelationId(c.req.header("x-request-id")) ||
@@ -74,8 +101,32 @@ function getCorrelationContext(c: Context): CorrelationContext {
   };
 }
 
-function resolveRequestContext(c: Context): CorrelationContext {
-  return (c as any).get("requestContext") || getCorrelationContext(c);
+function resolveRequestContext(c: Context<AuthEnvironment>): CorrelationContext {
+  return c.get("requestContext") ?? getCorrelationContext(c);
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : null;
+}
+
+function asString(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function isSessionSnapshot(value: unknown): value is SessionSnapshot {
+  const record = asRecord(value);
+  const session = asRecord(record?.session);
+  const user = asRecord(record?.user);
+  return (
+    typeof session?.id === "string" &&
+    typeof user?.id === "string" &&
+    typeof user.email === "string" &&
+    typeof user.name === "string"
+  );
+}
+
+function isUniqueConstraintError(value: unknown): boolean {
+  return asRecord(value)?.code === "23505";
 }
 
 function actionFromPath(path: string): string {
@@ -99,7 +150,10 @@ function actionFromPath(path: string): string {
   return "auth.http.request";
 }
 
-function setCorrelationHeaders(c: Context, requestContext: CorrelationContext): void {
+function setCorrelationHeaders(
+  c: Context<AuthEnvironment>,
+  requestContext: CorrelationContext,
+): void {
   c.res.headers?.set("x-correlation-id", requestContext.requestId);
   c.res.headers?.set("x-request-id", requestContext.requestId);
   if (requestContext.parentCorrelationId) {
@@ -138,7 +192,7 @@ function redactSensitive(value: unknown, configuredSecrets: string[] = []): unkn
 
 function safeLog(
   level: "info" | "warn" | "error",
-  c: Context,
+  c: Context<AuthEnvironment>,
   requestContext: CorrelationContext,
   environment: string,
   outcome: "success" | "failure",
@@ -179,7 +233,7 @@ function safeLog(
 }
 
 function logAuthFlow(
-  c: Context,
+  c: Context<AuthEnvironment>,
   requestContext: CorrelationContext,
   environment: string,
   action: string,
@@ -208,7 +262,7 @@ export function createAuthApp({
   sendTemplateMail,
   smsGateway,
 }: AuthAppDependencies) {
-  const app = new Hono();
+  const app = new Hono<AuthEnvironment>();
   const configuredSecrets = [
     config.secret,
     config.internalMailToken,
@@ -220,7 +274,7 @@ export function createAuthApp({
 
   const trustedOrigins = new Set(config.trustedOrigins.map((origin) => new URL(origin).origin));
 
-  function requestOrigin(c: Context): string | null {
+  function requestOrigin(c: Context<AuthEnvironment>): string | null {
     const origin = c.req.header("origin");
     if (origin) {
       try {
@@ -243,7 +297,7 @@ export function createAuthApp({
   app.use("*", async (c, next) => {
     const startedAt = performance.now();
     const requestContext = getCorrelationContext(c);
-    (c as any).set("requestContext", requestContext);
+    c.set("requestContext", requestContext);
     await next();
     const durationMs = Math.round((performance.now() - startedAt) * 100) / 100;
     const statusCode = (c.res as Response).status;
@@ -333,11 +387,12 @@ export function createAuthApp({
   }
 
   async function currentSession(
-    c: Context,
+    c: Context<AuthEnvironment>,
     database: AuthAppDependencies["database"],
-  ): Promise<any | null> {
-    const result = await (auth.api as any).getSession({ headers: c.req.raw.headers });
-    if (result?.user?.id) {
+  ): Promise<SessionSnapshot | null> {
+    const result = await auth.api.getSession({ headers: c.req.raw.headers });
+    if (!isSessionSnapshot(result)) return null;
+    if (result.user.id) {
       await syncPortalIdentityWithRetry(
         database,
         { id: result.user.id, email: result.user.email, phoneNumber: result.user.phoneNumber },
@@ -354,7 +409,7 @@ export function createAuthApp({
         },
       );
     }
-    return result?.session && result?.user ? result : null;
+    return result;
   }
 
   async function auditAuthEvent(
@@ -421,8 +476,7 @@ export function createAuthApp({
 
     const origin = requestOrigin(c);
     if (!origin || !trustedOrigins.has(origin)) {
-      const requestId =
-        (c as any).get("requestContext")?.requestId || (c as any).get("requestId") || randomUUID();
+      const requestId = resolveRequestContext(c).requestId;
       return c.json(
         {
           detail: "AUTH_ORIGIN_REJECTED",
@@ -468,12 +522,14 @@ export function createAuthApp({
     if (existing.rowCount) return c.json({ error: "ACCOUNT_ALREADY_EXISTS" }, 409);
 
     const email = suppliedEmail || syntheticEmailForPhone(phone, config.secret);
-    let registration: any;
+    let authUserId: string;
     try {
-      registration = await (auth.api as any).signUpEmail({
+      const registration = await auth.api.signUpEmail({
         body: { name, email, password, phoneNumber: phone, callbackURL: config.buyerBaseUrl },
         headers: c.req.raw.headers,
       });
+      const registrationUser = asRecord(asRecord(registration)?.user);
+      authUserId = asString(registrationUser?.id);
     } catch (error) {
       const concurrentUser = await database
         .query("SELECT 1 FROM auth_users WHERE phone_number=$1 OR lower(email)=lower($2) LIMIT 1", [
@@ -504,8 +560,7 @@ export function createAuthApp({
       return c.json({ error: "REGISTRATION_FAILED" }, 400);
     }
 
-    const authUserId = registration?.user?.id;
-    if (typeof authUserId !== "string") {
+    if (!authUserId) {
       safeLog(
         "error",
         c,
@@ -522,7 +577,7 @@ export function createAuthApp({
     }
 
     try {
-      await (auth.api as any).sendPhoneNumberOTP({
+      await auth.api.sendPhoneNumberOTP({
         body: { phoneNumber: phone },
         headers: c.req.raw.headers,
       });
@@ -561,7 +616,7 @@ export function createAuthApp({
     }
 
     if (suppliedEmail) {
-      await (auth.api as any)
+      await auth.api
         .sendVerificationEmail({
           body: { email: suppliedEmail, callbackURL: config.buyerBaseUrl },
           headers: c.req.raw.headers,
@@ -928,7 +983,7 @@ export function createAuthApp({
   });
 
   async function verifyBuyerEmailToken(
-    c: Context,
+    c: Context<AuthEnvironment>,
     token: string,
     callbackURL: unknown,
     redirect: boolean,
@@ -962,8 +1017,8 @@ export function createAuthApp({
         "UPDATE auth_users SET email=$1, email_verified=true, updated_at=NOW() WHERE id=$2 AND email_verified=false",
         [email, authUserId],
       );
-    } catch (error: any) {
-      if (error?.code === "23505") return c.json({ error: "EMAIL_ALREADY_IN_USE" }, 409);
+    } catch (error: unknown) {
+      if (isUniqueConstraintError(error)) return c.json({ error: "EMAIL_ALREADY_IN_USE" }, 409);
       throw error;
     }
     const updatedIdentity = await database.query<{
@@ -1027,11 +1082,11 @@ export function createAuthApp({
           : config.buyerBaseUrl;
     if (isSyntheticPhoneEmail(identity.rows[0].email)) {
       if (!identity.rows[0].phone_number) return c.json({ error: "Recovery unavailable" }, 409);
-      await (auth.api as any).requestPasswordResetPhoneNumber({
+      await auth.api.requestPasswordResetPhoneNumber({
         body: { phoneNumber: identity.rows[0].phone_number },
       });
     } else {
-      await (auth.api as any).requestPasswordReset({
+      await auth.api.requestPasswordReset({
         body: { email: identity.rows[0].email, redirectTo: `${portalBaseUrl}/reset-password` },
       });
     }
@@ -1052,15 +1107,19 @@ export function createAuthApp({
       : null;
     const response = await auth.handler(c.req.raw);
     if (response.ok && isMfaVerification) {
-      const body = (await response
-        .clone()
-        .json()
-        .catch(() => null)) as any;
-      let sessionId = requestSession?.session?.id ?? body?.session?.id;
-      if (!sessionId && typeof body?.token === "string") {
+      const body = asRecord(
+        await response
+          .clone()
+          .json()
+          .catch(() => null),
+      );
+      let sessionId: string | undefined =
+        requestSession?.session.id ?? (asString(asRecord(body?.session)?.id) || undefined);
+      const responseToken = asString(body?.token);
+      if (!sessionId && responseToken) {
         sessionId = (
           await database.query<{ id: string }>("SELECT id FROM auth_sessions WHERE token=$1", [
-            body.token,
+            responseToken,
           ])
         ).rows[0]?.id;
       }

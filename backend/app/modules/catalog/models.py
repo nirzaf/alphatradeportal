@@ -37,7 +37,7 @@ class Product(Base):
     sku: Mapped[str] = mapped_column(String(60), nullable=False, unique=True, index=True)
     name: Mapped[str] = mapped_column(String(180), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
-    localized: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    localized: Mapped[dict[str, dict[str, str]] | None] = mapped_column(JSON, nullable=True)
     category: Mapped[str] = mapped_column(String(100), nullable=False)
     pack: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
@@ -83,12 +83,13 @@ class Product(Base):
 
     @property
     def preferred_image_urls(self) -> list[str]:
-        urls = [
-            image.__dict__.get("enhancement").optimized_url
-            if image.__dict__.get("enhancement") and image.__dict__["enhancement"].optimized_url
-            else image.url
-            for image in self.images
-        ]
+        urls: list[str] = []
+        for image in self.images:
+            enhancement = image.__dict__.get("enhancement")
+            if isinstance(enhancement, ProductImageEnhancement) and enhancement.optimized_url:
+                urls.append(enhancement.optimized_url)
+            else:
+                urls.append(image.url)
         if self.image_url and not urls:
             urls.insert(0, self.image_url)
         return [url for url in urls if url]
@@ -279,7 +280,7 @@ class ProductCategory(Base):
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
-    localized: Mapped[dict | None] = mapped_column(JSON, nullable=True)
+    localized: Mapped[dict[str, str] | None] = mapped_column(JSON, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

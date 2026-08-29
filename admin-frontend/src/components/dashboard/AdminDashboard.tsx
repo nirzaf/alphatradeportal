@@ -101,7 +101,7 @@ type EditingProduct = Omit<AdminProductDetail, "price" | "stock"> & {
   show_stock_to_buyers: boolean;
 };
 
-function readAdminQuery(params = new URLSearchParams(window.location.search)) {
+export function readAdminQuery(params = new URLSearchParams(window.location.search)) {
   const requestedSection = params.get("section");
   const validSections: AdminSection[] = [
     "overview",
@@ -150,7 +150,7 @@ function AdminDashboardContent({
   const { t, language } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
-  const queryState = useMemo(readAdminQuery, []);
+  const queryState = useMemo(() => readAdminQuery(), []);
   const queryClient = useQueryClient();
   const [section, setSectionState] = useState<AdminSection>(queryState.section);
   const [buyerSearch, setBuyerSearchState] = useState(queryState.buyerSearch);
@@ -161,6 +161,7 @@ function AdminDashboardContent({
   const [catalogActivity, setCatalogActivityState] = useState(queryState.catalogActivity);
   const [catalogPage, setCatalogPageState] = useState(queryState.catalogPage);
   const [selectedProductId, setSelectedProductId] = useState<number | null>(queryState.productId);
+  const [mediaAssetId, setMediaAssetId] = useState<number | null>(queryState.mediaAssetId);
   const reopenProductIdAfterEdit = useRef<number | null>(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState<EditingProduct | null>(null);
@@ -415,9 +416,11 @@ function AdminDashboardContent({
   function setSection(next: AdminSection) {
     setSectionState(next);
     setSelectedProductId(next === "catalog" ? selectedProductId : null);
+    setMediaAssetId(next === "media" ? mediaAssetId : null);
     updateQuery({
       section: next,
       productId: next === "catalog" ? (selectedProductId ?? undefined) : undefined,
+      mediaAssetId: next === "media" ? (mediaAssetId ?? undefined) : undefined,
       orderPage: next === "orders" ? 1 : undefined,
     });
   }
@@ -431,6 +434,11 @@ function AdminDashboardContent({
   function closeProductDetails() {
     setSelectedProductId(null);
     updateQuery({ productId: undefined });
+  }
+
+  function clearMediaAssetSelection() {
+    setMediaAssetId(null);
+    updateQuery({ mediaAssetId: undefined });
   }
 
   function setBuyerSearch(value: string) {
@@ -504,6 +512,7 @@ function AdminDashboardContent({
       setCatalogActivityState(next.catalogActivity);
       setCatalogPageState(next.catalogPage);
       setSelectedProductId(next.productId);
+      setMediaAssetId(next.mediaAssetId);
     };
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
@@ -1621,7 +1630,12 @@ function AdminDashboardContent({
             />
           )}
 
-          {section === "media" && <MediaSection initialAssetId={queryState.mediaAssetId} />}
+          {section === "media" && (
+            <MediaSection
+              initialAssetId={mediaAssetId}
+              onInitialAssetClear={clearMediaAssetSelection}
+            />
+          )}
 
           {section === "manual" && <AdminUserManual onNavigate={setSection} />}
 

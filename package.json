@@ -39,7 +39,7 @@
     "check:i18n": "node scripts/check-localization.mjs",
     "check:bundle-size": "node scripts/check-bundle-size.mjs",
     "check:quality-ratchet": "node scripts/check-quality-ratchet.mjs",
-    "lint:ts": "eslint . --max-warnings=70",
+    "lint:ts": "node scripts/lint-ts.mjs",
     "format": "prettier --write \"**/*.{js,cjs,mjs,ts,tsx,json,yml,yaml,md}\"",
     "format:check": "prettier --check \"**/*.{js,cjs,mjs,ts,tsx,json,yml,yaml,md}\"",
     "lint:py": "ruff check backend scripts",

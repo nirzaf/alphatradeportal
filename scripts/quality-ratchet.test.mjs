@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
-import { compareQualitySnapshots } from "./check-quality-ratchet.mjs";
+import { compareQualitySnapshots, compareSnapshot } from "./check-quality-ratchet.mjs";
 
 const snapshot = (warningCount, warningEntries = {}) => ({
   warningCount,
@@ -49,5 +50,27 @@ describe("quality warning ratchet", () => {
       "ESLint: 1 errors are blocking",
       "Pyright: 2 errors are blocking",
     ]);
+  });
+
+  it("rejects warning debt in a previously clean file and accepts reductions", () => {
+    const baseline = snapshot(2, { "src/a.ts::rule-a": 2 });
+    const cleanFileWarning = snapshot(1, { "src/new.ts::rule-b": 1 });
+
+    assert.deepEqual(compareSnapshot("ESLint", baseline, cleanFileWarning), [
+      "ESLint: warning baseline must be lowered from 2 to 1",
+      "ESLint: new warning category/file src/new.ts::rule-b",
+    ]);
+    assert.deepEqual(
+      compareSnapshot("ESLint", baseline, snapshot(1, { "src/a.ts::rule-a": 1 }), {
+        requireBaselineSync: false,
+      }),
+      [],
+    );
+  });
+
+  it("keeps lint warning enforcement in the canonical ratchet script", () => {
+    const packageManifest = JSON.parse(readFileSync("package.json", "utf8"));
+    assert.equal(packageManifest.scripts["lint:ts"], "node scripts/lint-ts.mjs");
+    assert.equal(/--max-warnings(?:=|\s)/.test(packageManifest.scripts["lint:ts"]), false);
   });
 });

@@ -120,6 +120,9 @@ describe("admin UI release coverage", () => {
     expect(inspector.parentElement?.className).toContain("fixed inset-0");
     expect(screen.getByLabelText(/^Title$/i)).toBeTruthy();
     expect(screen.getByLabelText(/^Alt Text$/i)).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: /sort/i }), {
+      target: { value: "size" },
+    });
     fireEvent.click(screen.getAllByRole("button", { name: /View full image/i })[0]);
     const previewDialog = screen.getByRole("dialog", { name: "Promotion banner" });
     expect(previewDialog).toBeTruthy();
@@ -135,6 +138,57 @@ describe("admin UI release coverage", () => {
     expect(screen.getByRole("status").textContent).toContain("Media details saved successfully.");
     fireEvent.click(screen.getByRole("button", { name: /List view/i }));
     expect(screen.getByRole("row", { name: /Promotion banner/i })).toBeTruthy();
+  });
+
+  it("opens the comparison inspector for a media asset from a deep link", async () => {
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue(asset);
+    const onInitialAssetClear = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <MediaSection initialAssetId={asset.id} onInitialAssetClear={onInitialAssetClear} />
+      </LanguageProvider>,
+    );
+
+    const inspector = await screen.findByLabelText("Media Details");
+    expect(within(inspector).getByText("Original")).toBeTruthy();
+    expect(within(inspector).getByText("Enhanced candidate")).toBeTruthy();
+    expect(mediaMocks.getMediaAsset).toHaveBeenCalledWith(asset.id, expect.any(AbortSignal));
+    fireEvent.click(within(inspector).getByRole("button", { name: "Close" }));
+    expect(screen.queryByLabelText("Media Details")).toBeNull();
+    expect(onInitialAssetClear).toHaveBeenCalledOnce();
+  });
+
+  it("clears a comparison inspector when its deep-link target is removed", async () => {
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [],
+      page: 1,
+      limit: 28,
+      totalCount: 0,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue(asset);
+    const view = render(
+      <LanguageProvider>
+        <MediaSection initialAssetId={asset.id} />
+      </LanguageProvider>,
+    );
+
+    await screen.findByLabelText("Media Details");
+    view.rerender(
+      <LanguageProvider>
+        <MediaSection initialAssetId={null} />
+      </LanguageProvider>,
+    );
+
+    await waitFor(() => expect(screen.queryByLabelText("Media Details")).toBeNull());
   });
 
   it("shows an error toast and closes the inspector when saving details fails", async () => {

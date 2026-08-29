@@ -1,4 +1,6 @@
-type PortalDatabase = { query: (text: string, values?: unknown[]) => Promise<any> };
+type PortalDatabase = {
+  query: (text: string, values?: unknown[]) => Promise<unknown>;
+};
 
 export async function syncPortalIdentityWithRetry(
   database: PortalDatabase,

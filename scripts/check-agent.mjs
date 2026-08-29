@@ -34,6 +34,7 @@ if (missingScripts.length > 0) {
 
 run(process.execPath, ["--check", "scripts/check-agent.mjs"]);
 run(process.execPath, ["--check", "scripts/test-agent-tooling.mjs"]);
+run(process.execPath, ["--check", "scripts/lint-ts.mjs"]);
 run("npm", ["run", "test:agent-tooling"]);
 run("npm", ["run", "test:quality-ratchet"]);
 run("npm", ["run", "test:affected:unit"]);

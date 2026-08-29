@@ -1,5 +1,6 @@
 import re
 import time
+from collections.abc import AsyncIterator
 from contextvars import ContextVar
 from typing import Any
 
@@ -80,14 +81,22 @@ engine = create_async_engine(
 async_session = async_sessionmaker(engine, class_=InstrumentedAsyncSession, expire_on_commit=False)
 
 
+def _pool_metric(pool: object, name: str) -> int:
+    metric = getattr(pool, name, None)
+    if not callable(metric):
+        return 0
+    value = metric()
+    return int(value) if isinstance(value, (int, float)) else 0
+
+
 def pool_snapshot() -> dict[str, int | str]:
     """Return low-cardinality pool telemetry without database credentials."""
     pool = engine.sync_engine.pool
     return {
         "application_name": settings.database_application_name,
-        "size": pool.size(),
-        "checked_out": pool.checkedout(),
-        "overflow": pool.overflow(),
+        "size": _pool_metric(pool, "size"),
+        "checked_out": _pool_metric(pool, "checkedout"),
+        "overflow": _pool_metric(pool, "overflow"),
     }
 
 
@@ -103,7 +112,10 @@ def _on_pool_checkout(_dbapi_connection, _connection_record, _connection_proxy):
         message="Database connection checked out",
         component="database",
         acquisition_ms=round(acquisition_ms, 2) if acquisition_ms is not None else None,
-        **snapshot,
+        application_name=settings.database_application_name,
+        pool_size=int(snapshot["size"]),
+        pool_checked_out=int(snapshot["checked_out"]),
+        pool_overflow=int(snapshot["overflow"]),
     )
 
 
@@ -156,7 +168,7 @@ def _on_db_error(context):  # noqa: ARG001
     )
 
 
-async def get_db() -> AsyncSession:  # type: ignore[misc]
+async def get_db() -> AsyncIterator[AsyncSession]:
     async with async_session() as session:
         try:
             yield session
@@ -171,7 +183,10 @@ async def get_db() -> AsyncSession:  # type: ignore[misc]
                 component="database",
                 timeout_seconds=settings.database_pool_timeout_seconds,
                 error=exc,
-                **pool_snapshot(),
+                application_name=settings.database_application_name,
+                pool_size=int(pool_snapshot()["size"]),
+                pool_checked_out=int(pool_snapshot()["checked_out"]),
+                pool_overflow=int(pool_snapshot()["overflow"]),
             )
             raise
         except Exception:

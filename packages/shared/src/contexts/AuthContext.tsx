@@ -58,6 +58,15 @@ export class SessionEstablishmentError extends Error {
   }
 }
 
+function isTwoFactorRedirect(data: unknown): data is { twoFactorRedirect: true } {
+  return (
+    typeof data === "object" &&
+    data !== null &&
+    "twoFactorRedirect" in data &&
+    data.twoFactorRedirect === true
+  );
+}
+
 const AuthContext = createContext<AuthContextType | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
@@ -208,7 +217,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       hydrateAccessToken(result.data);
       // Accounts with MFA enabled get a pending-verification response instead
       // of a session; the authenticator code completes sign-in via verifyTotp.
-      if (result.data?.twoFactorRedirect) {
+      if (isTwoFactorRedirect(result.data)) {
         setTwoFactorRequired(true);
         return;
       }

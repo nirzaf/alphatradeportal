@@ -7,8 +7,14 @@ import type { OrderDetail } from "@alphatrade/shared";
 import { useBuyerOrderDetail } from "@/hooks/useBuyerOrderDetail";
 import InvoiceActions from "./InvoiceActions";
 
+export type TrackingOrder = {
+  id: string;
+  status?: string;
+  items?: number;
+};
+
 type Props = {
-  order: any;
+  order: TrackingOrder;
   onClose: () => void;
 };
 
@@ -62,14 +68,15 @@ export default function TrackingDrawer({ order, onClose }: Props) {
       } else {
         setDetailOverride(refreshed.data);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       const localized =
         err instanceof RequestError ? localizeErrorCode(language, err.code, err.requestId) : null;
+      const fallbackMessage = err instanceof Error ? err.message : t("generalError");
       setCancelError(
         localized ||
           (err instanceof RequestError && err.requestId
             ? `${t("generalError")} (${err.requestId})`
-            : err?.message || t("generalError")),
+            : fallbackMessage),
       );
     } finally {
       setCancelling(false);
@@ -295,7 +302,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
           </div>
         ) : (
           <p className="text-xs text-slate-500">
-            {t("totalOrder", { count: formatNumber(order.items) })}
+            {t("totalOrder", { count: formatNumber(order.items ?? 0) })}
           </p>
         )}
       </div>

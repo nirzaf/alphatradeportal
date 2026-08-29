@@ -3,20 +3,35 @@ from __future__ import annotations
 import hashlib
 import uuid
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING, cast
 
 from fastapi import HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.buyers.public import User
 from app.modules.feedback.artifacts import canonicalize_screenshot
 from app.modules.feedback.diagnostics import canonicalize_diagnostics
 from app.modules.feedback.models import FeedbackAttachment, FeedbackEntry
-from app.modules.feedback.schemas import FeedbackSubmissionIn
+from app.modules.feedback.schemas import (
+    FeedbackCategory,
+    FeedbackSource,
+    FeedbackStatus,
+    FeedbackSubmissionIn,
+    FeedbackSubmissionOut,
+    ScreenshotCaptureFailureCode,
+)
 from app.modules.notifications.public import queue_email
+from app.platform.auth.identity import AuthenticatedUser
 from app.platform.concurrency import run_cpu_bound
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import Settings
 from app.platform.storage.object_storage import delete_storage_object, put_storage_object
+
+if TYPE_CHECKING:
+    from app.modules.buyers.public import User
+
+    FeedbackSubmitter = AuthenticatedUser | User
+else:
+    FeedbackSubmitter = AuthenticatedUser
 
 
 def _feedback_url(settings: Settings, feedback_id: int) -> str | None:
@@ -40,14 +55,14 @@ def _http_error(code: str) -> HTTPException:
 
 async def create_feedback(
     db: AsyncSession,
-    submitter: User,
-    source_portal: str,
+    submitter: FeedbackSubmitter,
+    source_portal: FeedbackSource,
     body: FeedbackSubmissionIn,
     app_settings: Settings,
     *,
     diagnostics_raw: bytes,
     screenshot_raw: bytes | None,
-    screenshot_failure_code: str | None,
+    screenshot_failure_code: ScreenshotCaptureFailureCode | None,
     client_release_sha: str | None,
     request_id: str | None,
 ) -> FeedbackEntry:
@@ -228,15 +243,16 @@ async def create_feedback(
     return entry
 
 
-def to_submission_out(entry: FeedbackEntry):
-    from app.modules.feedback.schemas import FeedbackSubmissionOut
-
+def to_submission_out(entry: FeedbackEntry) -> FeedbackSubmissionOut:
+    source_portal = cast(FeedbackSource, entry.source_portal)
+    category = cast(FeedbackCategory, entry.category)
+    status_value = cast(FeedbackStatus, entry.status)
     return FeedbackSubmissionOut(
         id=entry.id,
-        sourcePortal=entry.source_portal,
-        category=entry.category,
+        sourcePortal=source_portal,
+        category=category,
         subject=entry.subject,
-        status=entry.status,
+        status=status_value,
         createdAt=entry.created_at,
     )
 

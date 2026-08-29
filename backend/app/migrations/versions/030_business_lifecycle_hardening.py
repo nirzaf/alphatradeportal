@@ -58,7 +58,7 @@ def upgrade() -> None:
         "WHERE status_changed_at IS NULL"
     )
     op.alter_column(
-        "portal_users", "status_changed_at", nullable=False, server_default=sa.func.now()
+        "portal_users", "status_changed_at", nullable=False, server_default=sa.text("now()")
     )
     op.create_check_constraint(
         "valid_status",

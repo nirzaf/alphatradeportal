@@ -387,7 +387,12 @@ test("@regression admin uploads a staged product image that is visible in the bu
   const adminNavigation = page.getByLabel("ADMIN CONSOLE");
   await adminNavigation.getByRole("button", { name: "Catalog" }).click();
   await page.getByRole("button", { name: "Add product" }).first().click();
-  const productDialog = page.getByRole("dialog", { name: "Add to catalog" });
+  // The dialog title changes to "Review image enhancements" after the product
+  // is created. Keep one locator across that intentional state transition so
+  // the assertion does not race an accessible-name update.
+  const productDialog = page.getByRole("dialog", {
+    name: /Add to catalog|Review image enhancements/,
+  });
   await productDialog.getByLabel("SKU").fill(productSku);
   await productDialog.getByLabel("Product name").fill(productName);
   await productDialog

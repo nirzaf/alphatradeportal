@@ -471,7 +471,7 @@ describe("buyer catalog and cart", () => {
       limit: 24,
       totalCount: 2,
       hasMore: false,
-      facets: undefined as any,
+      facets: undefined,
     });
 
     renderCatalog();

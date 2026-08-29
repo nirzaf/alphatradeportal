@@ -1,8 +1,11 @@
 """Standard exception handlers for the FastAPI application."""
 
+from typing import cast
+
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.types import ExceptionHandler
 
 from app.platform.http.middleware import get_correlation_context
 from app.platform.observability.observability import (
@@ -181,6 +184,8 @@ async def unhandled_error_handler(request: Request, exc: Exception):
 
 
 def register_exception_handlers(app: FastAPI) -> None:
-    app.add_exception_handler(RequestValidationError, validation_error_handler)
-    app.add_exception_handler(HTTPException, http_error_handler)
+    app.add_exception_handler(
+        RequestValidationError, cast(ExceptionHandler, validation_error_handler)
+    )
+    app.add_exception_handler(HTTPException, cast(ExceptionHandler, http_error_handler))
     app.add_exception_handler(Exception, unhandled_error_handler)
