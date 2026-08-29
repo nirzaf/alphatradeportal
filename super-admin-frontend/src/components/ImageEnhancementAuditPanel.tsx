@@ -221,10 +221,20 @@ export default function ImageEnhancementAuditPanel() {
                     <Preview url={item.originalUrl} alt={`${item.label} original`} label="original" />
                   </div>
                   <div>
-                    <p className="m-0 mb-1 text-[10px] font-extrabold uppercase tracking-[0.1em] text-ink-muted">Enhanced output</p>
-                    <Preview url={item.outputUrl} alt={`${item.label} enhanced output`} label="enhanced output" />
+                    <p className="m-0 mb-1 text-[10px] font-extrabold uppercase tracking-[0.1em] text-ink-muted">Candidate output</p>
+                    <Preview
+                      url={item.candidateUrl || item.outputUrl}
+                      alt={`${item.label} candidate output`}
+                      label="candidate output"
+                    />
                   </div>
                 </div>
+                {item.approvedUrl && item.approvedUrl !== item.candidateUrl && (
+                  <div className="mt-3 rounded-lg border border-success/20 bg-success-soft p-3">
+                    <p className="m-0 mb-2 text-[10px] font-extrabold uppercase tracking-[0.1em] text-success-text">Approved output</p>
+                    <Preview url={item.approvedUrl} alt={`${item.label} approved output`} label="approved output" />
+                  </div>
+                )}
                 <dl className="mt-4 grid grid-cols-1 gap-2 rounded-lg bg-surface-subtle p-3 text-xs sm:grid-cols-2">
                   <div><dt className="text-ink-muted">Requested model</dt><dd className="m-0 mt-0.5 break-all font-bold text-ink">{modelLabel(item.requestedModel)}</dd></div>
                   <div><dt className="text-ink-muted">Executed model</dt><dd className="m-0 mt-0.5 break-all font-bold text-ink">{modelLabel(item.executedModel)}</dd></div>

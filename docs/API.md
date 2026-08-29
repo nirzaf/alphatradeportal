@@ -335,7 +335,7 @@ the seven-day session elevation expires.
 | GET | `/api/v1/super-admin/cockpit/summary` | Read the protected Super Admin cockpit summary: period-scoped buyer, commercial-order, catalog/inventory, communication-ledger, queue, health, security, and bounded activity metrics |
 | POST | `/api/v1/super-admin/maintenance/outbox/retry` | Retry terminal outbox entries through the supported audited maintenance contract |
 | POST | `/api/v1/super-admin/image-enhancements/reprocess` | Queue up to 100 products for forced image reprocessing with a reason |
-| GET | `/api/v1/super-admin/backups/summary` | Read sanitized backup health, RPO/RTO thresholds, and recovery-quarantine state |
+| GET | `/api/v1/super-admin/backups/summary` | Read sanitized backup health, RPO/RTO thresholds, worker/queue status, and recovery-quarantine state |
 | GET | `/api/v1/super-admin/backups/jobs` | List bounded metadata for host backup and staged-recovery jobs |
 | GET | `/api/v1/super-admin/backups/jobs/{job_id}` | Read one sanitized backup/recovery job |
 | GET | `/api/v1/super-admin/recovery-points` | List paired database/media recovery-point metadata |
@@ -357,15 +357,20 @@ The cockpit order average is the selected-period average of commercial orders;
 `periodGrossOrderValue`, `duringPeriod`, and `createdToday` are period-scoped.
 The operations read model includes email/SMS, image-enhancement, media, and
 staged product-upload queues where those persisted queues exist. `queueHealth`
-describes queue configuration only; it is not a worker-heartbeat claim.
-Health exposes `healthy`, `degraded`, or `critical` based on dependency state
-and meaningful failed queues, plus bounded recent Loki error/warning counts.
+and `queueHealthDetail` report bounded backlog, retry, failure, stale-claim,
+cleanup, latency, and durable worker-heartbeat signals. Status values are
+`healthy`, `degraded`, `critical`, or `unknown`; provider latency is `null`
+until a provider start/end pair is persisted. Queue entries also expose the
+oldest pending/provider-pending ages, cleanup age, and worker-heartbeat age in
+seconds when those timestamps are available. Health exposes `healthy`,
+`degraded`, or `critical` based on dependency state, queue failures, queue
+status, and bounded recent Loki error/warning counts.
 
-The cockpit intentionally does not claim worker heartbeats, aged-image SLAs,
-retention/churn analytics, recipient-level communication history, or
-pre-ledger communication totals. Those require authoritative source data or
-thresholds that are not currently persisted; the response reports only the
-bounded signals described above.
+The cockpit intentionally does not claim aged-image SLAs, retention/churn
+analytics, recipient-level communication history, or pre-ledger communication
+totals. Those require authoritative source data or thresholds that are not
+currently persisted; the response reports only the bounded signals described
+above.
 
 Cockpit source map: buyer totals and registrations come from `portal_users`;
 order counts/status/value/recent orders come from `orders`; inventory comes
@@ -447,7 +452,7 @@ image URLs, and records access in the Super Admin audit trail.
   templates provide embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `044_image_model_provenance`. Migration 013 adds
+- The backend schema head is `045_image_queue_hardening`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -474,9 +479,13 @@ image URLs, and records access in the Super Admin audit trail.
   retention; migration 038 adds concurrent hot-path pagination, queue,
   relation, and search indexes; migration 039 adds outbox claim ownership;
   migration 040 adds durable campaign fan-out; migration 041 adds responsive
-  image metadata and durable derivative cleanup; and migration 042 adds durable
-  Gemini Batch API references and cost-optimized image settings as the current
-  head.
+  image metadata and durable derivative cleanup; migration 042 adds durable
+  Gemini Batch API references and cost-optimized image settings; migration 043
+  adds the global MAI request throttle and enhancement requester ownership;
+  migration 044 adds requested/provider/executed image model provenance and
+  verification status; and migration 045 adds generation-aware queue fencing,
+  immutable source identity, durable worker heartbeats, and safe candidate/
+  original cleanup state.
   Migration 028 adds database check constraints for catalog, order, order-item,
   and email/SMS outbox invariants.
 - Admin products use strict `POST /api/v1/admin/products`, paginated

@@ -5811,7 +5811,7 @@
           }
         },
         "responses": {
-          "200": {
+          "202": {
             "description": "Successful Response",
             "content": {
               "application/json": {
@@ -8459,14 +8459,157 @@
               }
             ],
             "title": "Oldestpendingat"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "unknown"
+          },
+          "statusCounts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Statuscounts"
+          },
+          "providerPending": {
+            "type": "integer",
+            "title": "Providerpending",
+            "default": 0
+          },
+          "oldestProviderPendingAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldestproviderpendingat"
+          },
+          "retrying": {
+            "type": "integer",
+            "title": "Retrying",
+            "default": 0
+          },
+          "terminalFailed": {
+            "type": "integer",
+            "title": "Terminalfailed",
+            "default": 0
+          },
+          "expiredClaims": {
+            "type": "integer",
+            "title": "Expiredclaims",
+            "default": 0
+          },
+          "claimLost": {
+            "type": "integer",
+            "title": "Claimlost",
+            "default": 0
+          },
+          "completionLatencyMs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completionlatencyms"
+          },
+          "providerLatencyMs": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providerlatencyms"
+          },
+          "oldestPendingAgeSeconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldestpendingageseconds"
+          },
+          "oldestProviderPendingAgeSeconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldestproviderpendingageseconds"
+          },
+          "cleanupBacklog": {
+            "type": "integer",
+            "title": "Cleanupbacklog",
+            "default": 0
+          },
+          "oldestCleanupAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldestcleanupat"
+          },
+          "oldestCleanupAgeSeconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldestcleanupageseconds"
+          },
+          "workerHeartbeatAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workerheartbeatat"
+          },
+          "workerHeartbeatAgeSeconds": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workerheartbeatageseconds"
           }
         },
         "type": "object",
         "required": [
           "pending",
           "processing",
-          "failed",
-          "oldestPendingAt"
+          "failed"
         ],
         "title": "DeliveryQueue"
       },
@@ -9146,6 +9289,17 @@
             ],
             "title": "Candidateurl"
           },
+          "approvedUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvedurl"
+          },
           "requestedModel": {
             "anyOf": [
               {
@@ -9410,6 +9564,38 @@
               "reject"
             ],
             "title": "Decision"
+          },
+          "generation_by_image_id": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object",
+                "maxProperties": 12,
+                "minProperties": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generation By Image Id"
+          },
+          "job_id_by_image_id": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "integer"
+                },
+                "type": "object",
+                "maxProperties": 12,
+                "minProperties": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id By Image Id"
           }
         },
         "type": "object",
@@ -9920,6 +10106,44 @@
             ],
             "title": "Enhancedurl"
           },
+          "candidateUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidateurl"
+          },
+          "approvedUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Approvedurl"
+          },
+          "generation": {
+            "type": "integer",
+            "title": "Generation",
+            "default": 1
+          },
+          "jobId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Jobid"
+          },
           "enhancementStatus": {
             "type": "string",
             "title": "Enhancementstatus"
@@ -9973,6 +10197,30 @@
               "revert"
             ],
             "title": "Decision"
+          },
+          "generation": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generation"
+          },
+          "job_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Job Id"
           }
         },
         "type": "object",
@@ -10461,6 +10709,9 @@
           "queueHealth": {
             "type": "string",
             "title": "Queuehealth"
+          },
+          "queueHealthDetail": {
+            "$ref": "#/components/schemas/QueueHealthDetail"
           }
         },
         "type": "object",
@@ -12128,6 +12379,51 @@
         "type": "object",
         "title": "ProfileUpdate",
         "description": "Buyer self-service profile fields."
+      },
+      "QueueHealthDetail": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status",
+            "default": "unknown"
+          },
+          "queues": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "type": "object",
+            "title": "Queues"
+          },
+          "workerHeartbeatAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Workerheartbeatat"
+          },
+          "workerHeartbeats": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": "object",
+            "title": "Workerheartbeats"
+          }
+        },
+        "type": "object",
+        "title": "QueueHealthDetail"
       },
       "ReasonRequest": {
         "properties": {

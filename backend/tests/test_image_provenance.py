@@ -10,11 +10,13 @@ from app.platform.storage.image_provenance import (
     MODEL_VERIFICATION_VERIFIED,
     ModelProvenanceError,
     apply_model_provenance,
+    execution_spec_matches_provider,
     provider_id_for_model,
     provider_model_matches,
     safe_provider_model,
     verification_methods_for_job,
 )
+from app.platform.queueing import build_image_execution_spec, execution_spec_hash
 
 
 def test_provider_model_values_are_bounded_and_provider_identity_is_registry_backed():
@@ -120,6 +122,60 @@ def test_provider_identity_mismatch_is_not_accepted_even_when_model_echo_matches
         )
 
     assert job.model_verification_status == MODEL_VERIFICATION_MISMATCH
+
+
+def test_execution_spec_requires_registry_backed_provider_and_matching_queue_snapshot():
+    spec = build_image_execution_spec(
+        model="mai-image-2-5-flash",
+        provider="azure-mai",
+        prompt="Create a clean square product image.",
+        prompt_version="prompt-v1",
+        source_url="https://cdn.example/source.jpg",
+        source_sha256="a" * 64,
+        input_max_dimension=1024,
+        output_size=1024,
+        quality=88,
+        batch_enabled=False,
+        generation=1,
+    )
+
+    assert execution_spec_matches_provider(
+        spec,
+        persisted_model="mai-image-2-5-flash",
+        persisted_provider="azure-mai",
+    )
+    assert execution_spec_hash(spec)
+
+    mismatched_provider = {**spec, "provider": "google-gemini"}
+    assert not execution_spec_matches_provider(mismatched_provider)
+    assert not execution_spec_matches_provider(
+        spec,
+        persisted_model="gemini-3.1-flash-image",
+        persisted_provider="azure-mai",
+    )
+    assert not execution_spec_matches_provider(
+        spec,
+        persisted_model="mai-image-2-5-flash",
+        persisted_provider="google-gemini",
+    )
+
+
+def test_execution_spec_rejects_unknown_model_even_when_hash_is_valid():
+    spec = build_image_execution_spec(
+        model="unknown-image-model",
+        provider=None,
+        prompt="prompt",
+        prompt_version="v1",
+        source_url="https://cdn.example/source.jpg",
+        source_sha256="b" * 64,
+        input_max_dimension=1024,
+        output_size=1024,
+        quality=88,
+        batch_enabled=False,
+        generation=1,
+    )
+
+    assert not execution_spec_matches_provider(spec)
 
 
 def test_unsafe_provider_model_echo_is_a_mismatch():

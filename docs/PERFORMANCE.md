@@ -1,7 +1,7 @@
 # Performance architecture and operating contract
 
 > Documentation map: [README](./README.md)
-> Backend migration head: `044_image_model_provenance`
+> Backend migration head: `045_image_queue_hardening`
 
 This document records the production performance controls implemented for the
 single-VPS AlphaTrade deployment. Performance claims require measurements from
@@ -48,8 +48,11 @@ outbox claim ownership, migration 040 adds durable campaign fan-out, and the
 migration 041 adds responsive-image metadata and cleanup; migration 042 adds
 restart-safe Gemini Batch API references and cost controls; migration 043 adds
 durable MAI request throttling and requester ownership; the current head,
-migration 044, adds durable requested/provider/executed image-model provenance
-and verification status.
+migration 044 adds durable requested/provider/executed image-model provenance
+and verification status; the current head, migration 045, adds generation-aware
+queue fencing, persisted execution specifications and source checksums,
+candidate/approved media projections, durable cleanup guards, immutable-key
+verification, and worker heartbeat telemetry.
 
 ## API and query controls
 

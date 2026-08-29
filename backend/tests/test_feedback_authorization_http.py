@@ -150,7 +150,7 @@ def test_feedback_http_routes_reject_anonymous_requests(client, monkeypatch, met
     response = client.request(method, path, **kwargs)
 
     assert response.status_code == status.HTTP_401_UNAUTHORIZED
-    assert response.status_code != status.HTTP_422_UNPROCESSABLE_ENTITY
+    assert response.status_code != status.HTTP_422_UNPROCESSABLE_CONTENT
     create.assert_not_awaited()
 
 

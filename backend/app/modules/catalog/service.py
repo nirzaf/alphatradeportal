@@ -12,9 +12,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
-from app.modules.catalog.models import Product, ProductCategory, ProductImage
+from app.modules.catalog.models import Product, ProductCategory, ProductImage, ProductImageEnhancement
 from app.platform.database.database import Base
 from app.platform.cache import AsyncTTLCache
+from app.platform.settings.config import settings
+from app.platform.storage.image_processing import enqueue_derived_asset_cleanup, enqueue_storage_object_cleanup
+from app.platform.queueing import record_job_terminal
 
 _best_seller_cache = AsyncTTLCache[int, set[int]](ttl_seconds=60.0, max_entries=8)
 _category_localization_cache = AsyncTTLCache[int, dict[str, dict[str, str]]](ttl_seconds=60.0, max_entries=8)
@@ -48,13 +51,62 @@ async def sync_product_images(db: AsyncSession, product: Product, image_urls: li
     if len(image_urls) > 12:
         raise HTTPException(status_code=422, detail="TOO_MANY_PRODUCT_IMAGES")
     existing_images = (
-        await db.execute(select(ProductImage).where(ProductImage.product_id == product.id))
+        await db.execute(
+            select(ProductImage)
+            .options(selectinload(ProductImage.enhancement).selectinload(ProductImageEnhancement.jobs))
+            .where(ProductImage.product_id == product.id, ProductImage.deleted_at.is_(None))
+        )
     ).scalars().all()
     existing_by_url = {image.url: image for image in existing_images}
     retained_urls = set(image_urls)
     for image in existing_images:
         if image.url not in retained_urls:
-            await db.delete(image)
+            enhancement = image.enhancement
+            historical_jobs = list(enhancement.jobs if enhancement else [])
+            active_jobs = [
+                job
+                for job in historical_jobs
+                if job.status in {"queued", "processing", "provider_pending"}
+            ]
+            # Retain any source that has queue history as a tombstone. A hard
+            # delete would cascade the failed/superseded attempts and erase
+            # the audit trail needed to explain a late provider response.
+            if active_jobs or historical_jobs:
+                deleted_at = datetime.now(timezone.utc)
+                image.deleted_at = deleted_at
+                for job in active_jobs:
+                    job.status = "superseded"
+                    job.claim_token = None
+                    job.claimed_by = None
+                    job.claimed_at = None
+                    job.heartbeat_at = None
+                    job.locked_until = None
+                    record_job_terminal(job, deleted_at)
+                if enhancement:
+                    for generated_url in (
+                        enhancement.optimized_url,
+                        enhancement.candidate_url,
+                    ):
+                        if generated_url:
+                            await enqueue_derived_asset_cleanup(db, generated_url)
+                for source in image.responsive_sources or []:
+                    if isinstance(source, dict):
+                        object_key = source.get("objectKey")
+                        if isinstance(object_key, str):
+                            await enqueue_derived_asset_cleanup(
+                                db,
+                                f"{settings.rustfs_public_url.rstrip('/')}/{object_key}",
+                            )
+                # Product originals may be external URLs. The helper accepts
+                # only same-origin keys in the narrow original allowlist, so
+                # external sources are a safe no-op and are never deleted.
+                await enqueue_storage_object_cleanup(
+                    db,
+                    image.url,
+                    object_kind="original",
+                )
+            else:
+                await db.delete(image)
 
     images: list[ProductImage] = []
     for position, url in enumerate(image_urls):
@@ -64,6 +116,7 @@ async def sync_product_images(db: AsyncSession, product: Product, image_urls: li
             db.add(image)
         else:
             image.position = position
+            image.deleted_at = None
         images.append(image)
     await db.flush()
     db.add_all(images)

@@ -1,11 +1,12 @@
 import inspect
 from datetime import datetime, timezone
 from decimal import Decimal
+from unittest.mock import AsyncMock
 
 import pytest
 
 from .conftest import FakeResult, FakeRow, FakeSession, make_user
-from app.modules.catalog.models import Product, ProductCategory, ProductImage, ProductImageEnhancement
+from app.modules.catalog.models import Product, ProductCategory, ProductImage, ProductImageEnhancement, ProductImageJob
 from app.modules.catalog import router as catalog, products_router as products
 from app.modules.catalog.schemas import ProductCreate as LegacyProductCreate, ProductBulkImport
 from app.modules.catalog import service as catalog_service
@@ -82,6 +83,55 @@ async def test_sync_product_images_deletes_only_removed_images():
     assert session.deleted == [removed]
     assert product.images[0] is retained
     assert product.images[1].url == "https://cdn.example/new.jpg"
+
+
+@pytest.mark.asyncio
+async def test_sync_product_images_tombstones_queued_sources_and_cleans_derived_objects(monkeypatch):
+    removed = ProductImage(
+        id=12,
+        product_id=7,
+        url="https://cdn.example/old.jpg",
+        position=0,
+        responsive_sources=[{"objectKey": "products/variants/12/hash/320.webp"}],
+    )
+    enhancement = ProductImageEnhancement(
+        product_image_id=removed.id,
+        optimized_url="https://cdn.example/products/optimized/old.webp",
+        candidate_url="https://cdn.example/products/optimized/candidate.webp",
+        status="queued",
+        model="mai-image-2-5-flash",
+        prompt_version="prompt-v1",
+    )
+    active_job = ProductImageJob(
+        id=19,
+        enhancement_id=1,
+        idempotency_key="old-job",
+        status="processing",
+        claim_token="claim",
+        claimed_by="worker",
+        claimed_at=datetime.now(timezone.utc),
+        heartbeat_at=datetime.now(timezone.utc),
+        locked_until=datetime.now(timezone.utc),
+    )
+    removed.enhancement = enhancement
+    enhancement.jobs = [active_job]
+    product = Product(id=7, sku="SKU-7", name="Product", category="Other", pack="", price=1, stock=1)
+    product.images = [removed]
+    session = FakeSession([FakeResult(rows=[removed])])
+    derived_cleanup = AsyncMock(return_value=True)
+    original_cleanup = AsyncMock(return_value=True)
+    monkeypatch.setattr(catalog_service, "enqueue_derived_asset_cleanup", derived_cleanup)
+    monkeypatch.setattr(catalog_service, "enqueue_storage_object_cleanup", original_cleanup)
+
+    await sync_product_images(session, product, ["https://cdn.example/new.jpg"])
+
+    assert removed.deleted_at is not None
+    assert active_job.status == "superseded"
+    assert active_job.claim_token is None
+    assert derived_cleanup.await_count == 3
+    original_cleanup.assert_awaited_once_with(session, removed.url, object_kind="original")
+    assert [image.url for image in product.images] == ["https://cdn.example/new.jpg"]
+    assert product.image_url == "https://cdn.example/new.jpg"
 
 
 @pytest.mark.asyncio

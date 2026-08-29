@@ -1,16 +1,15 @@
-import React, { forwardRef } from "react";
+import React from "react";
 import { cn } from "../../utils/cn";
 
-export interface TextInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+export type TextInputProps = React.ComponentPropsWithRef<"input"> & {
   label?: string;
   error?: string;
   helperText?: string;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
-}
+};
 
-export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
-  ({ className, label, error, helperText, leftIcon, rightIcon, id, ...props }, ref) => {
+export function TextInput({ className, label, error, helperText, leftIcon, rightIcon, id, ref, ...props }: TextInputProps) {
     const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
 
     return (
@@ -51,7 +50,6 @@ export const TextInput = forwardRef<HTMLInputElement, TextInputProps>(
         {helperText && !error && <p className="text-xs text-ink-muted">{helperText}</p>}
       </div>
     );
-  }
-);
+}
 
 TextInput.displayName = "TextInput";

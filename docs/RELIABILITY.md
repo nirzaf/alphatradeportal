@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-08-23
-> **Backend migration head:** `044_image_model_provenance`
+> **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -55,7 +55,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `044_image_model_provenance`.
+The expected result is `045_image_queue_hardening`.
 
 Database writes follow this order:
 
@@ -82,8 +82,11 @@ Email and SMS outbox states are `pending`, `processing`, `sent`, or `failed`.
 Claims are short and detached from provider network I/O. Completion/failure is
 persisted afterward; stale `processing` claims are recoverable.
 
-Product-image and media jobs use persisted attempts and leases. Original media
-remains active until an enhanced candidate is approved.
+Product-image and media jobs use persisted attempts, immutable execution
+specifications, generation checks, claim tokens, heartbeats, and stale-claim
+recovery. Provider I/O happens outside claim transactions; a late completion
+cannot publish into a newer generation. Original media remains active until an
+enhanced candidate is approved.
 The standalone worker registers the administration-owned runtime-settings
 provider before starting any loop, so worker feature flags and defaults match
 the API process.
@@ -110,7 +113,10 @@ requires:
 - advancing claim/lease timestamps; and
 - successful stale-claim recovery.
 
-A running worker container is not sufficient proof of queue progress.
+A running worker container is not sufficient proof of queue progress. The
+worker also persists a bounded heartbeat per service group; cockpit queue
+health reports that heartbeat as `healthy`, `degraded`, or `unknown` alongside
+queue backlog, failed work, stale claims, and cleanup status.
 
 Mail-transaction retention is configured only on the worker process through
 `MAIL_TRANSACTION_RETENTION_DAYS`,

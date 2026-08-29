@@ -8,20 +8,28 @@ import io
 import warnings
 
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlalchemy import delete, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import joinedload
 from starlette.concurrency import run_in_threadpool
 
-from app.modules.catalog.models import DerivedAssetCleanupJob, ProductImage, ProductImageEnhancement
+from app.modules.catalog.models import ProductImage, ProductImageEnhancement, StagedProductUpload
 from app.platform.concurrency import run_cpu_bound
 from app.platform.database.database import async_session
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
-from app.platform.storage.image_processing import download_original_image
+from app.platform.storage.image_processing import (
+    download_original_image,
+    enqueue_derived_asset_cleanup,
+    is_safe_storage_object_key,
+    storage_object_is_referenced,
+)
+from app.platform.storage.models import DerivedAssetCleanupJob
+from app.platform.queueing import new_claim_token, retry_delay_seconds, worker_identity
 from app.platform.storage.object_storage import get_s3_client
 
 VARIANT_WIDTHS = (320, 640, 960)
 MAX_DECODED_PIXELS = 36_000_000
+MAX_ANIMATED_FRAMES = 16
 
 
 def _utcnow() -> datetime:
@@ -35,6 +43,8 @@ def build_responsive_variants(data: bytes) -> list[tuple[str, int, int, bytes]]:
             with Image.open(io.BytesIO(data)) as source:
                 if source.width * source.height > MAX_DECODED_PIXELS:
                     raise ValueError("IMAGE_PIXEL_LIMIT_EXCEEDED")
+                if getattr(source, "n_frames", 1) > MAX_ANIMATED_FRAMES:
+                    raise ValueError("IMAGE_FRAME_LIMIT_EXCEEDED")
                 source.load()
                 rgb = ImageOps.exif_transpose(source).convert("RGB")
                 variants: list[tuple[str, int, int, bytes]] = []
@@ -86,6 +96,7 @@ async def generate_variant_batch(batch_size: int = 5) -> int:
                 await session.execute(
                     select(ProductImage)
                     .options(joinedload(ProductImage.enhancement))
+                    .where(ProductImage.deleted_at.is_(None))
                     .where(ProductImage.responsive_sources.is_(None))
                     .where(ProductImage.responsive_next_attempt_at <= _utcnow())
                     .order_by(ProductImage.id)
@@ -96,6 +107,7 @@ async def generate_variant_batch(batch_size: int = 5) -> int:
     completed = 0
     for snapshot in images:
         source_url = _preferred_source(snapshot)
+        uploaded_object_keys: list[str] = []
         try:
             source_bytes, _ = await download_original_image(source_url)
             source_sha = hashlib.sha256(source_bytes).hexdigest()
@@ -114,6 +126,7 @@ async def generate_variant_batch(batch_size: int = 5) -> int:
                     ContentType=mime_type,
                     CacheControl="public, max-age=31536000, immutable",
                 )
+                uploaded_object_keys.append(object_key)
                 sources.append(
                     {
                         "url": f"{settings.rustfs_public_url.rstrip('/')}/{object_key}",
@@ -128,7 +141,7 @@ async def generate_variant_batch(batch_size: int = 5) -> int:
                     await session.execute(
                         select(ProductImage)
                         .options(joinedload(ProductImage.enhancement))
-                        .where(ProductImage.id == snapshot.id)
+                        .where(ProductImage.id == snapshot.id, ProductImage.deleted_at.is_(None))
                         # The eager load is an outer join because enhancement is
                         # optional. PostgreSQL rejects an unqualified FOR UPDATE
                         # against the nullable join side, so lock only the owning
@@ -137,6 +150,9 @@ async def generate_variant_batch(batch_size: int = 5) -> int:
                     )
                 ).scalar_one_or_none()
                 if current is None or _preferred_source(current) != source_url:
+                    for source in sources:
+                        await enqueue_derived_asset_cleanup(session, str(source["url"]))
+                    await session.commit()
                     continue
                 current.responsive_sources = sources
                 current.responsive_source_url = source_url
@@ -149,9 +165,17 @@ async def generate_variant_batch(batch_size: int = 5) -> int:
         except asyncio.CancelledError:
             raise
         except Exception as exc:  # noqa: BLE001 - retry remains represented by missing metadata
+            if uploaded_object_keys:
+                async with async_session() as cleanup_session:
+                    for object_key in uploaded_object_keys:
+                        await enqueue_derived_asset_cleanup(
+                            cleanup_session,
+                            f"{settings.rustfs_public_url.rstrip('/')}/{object_key}",
+                        )
+                    await cleanup_session.commit()
             async with async_session() as session:
                 current = await session.get(ProductImage, snapshot.id)
-                if current is not None:
+                if current is not None and current.deleted_at is None:
                     current.responsive_last_error = type(exc).__name__[:200]
                     current.responsive_attempts += 1
                     current.responsive_next_attempt_at = _utcnow() + timedelta(
@@ -182,7 +206,12 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
                             (DerivedAssetCleanupJob.status == "pending")
                             | (
                                 (DerivedAssetCleanupJob.status == "processing")
-                                & (DerivedAssetCleanupJob.claimed_at < now - timedelta(minutes=10))
+                                & (
+                                    DerivedAssetCleanupJob.claimed_at.is_(None)
+                                    | (DerivedAssetCleanupJob.claimed_at < now - timedelta(minutes=10))
+                                    | (DerivedAssetCleanupJob.heartbeat_at.is_(None))
+                                    | (DerivedAssetCleanupJob.heartbeat_at < now - timedelta(minutes=2))
+                                )
                             )
                         ),
                         DerivedAssetCleanupJob.available_at <= now,
@@ -196,36 +225,155 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
         for job in jobs:
             job.status = "processing"
             job.claimed_at = now
+            job.heartbeat_at = now
+            job.claimed_by = worker_identity("image-cleanup")
+            job.claim_token = new_claim_token()
         await session.commit()
     cleaned = 0
     for snapshot in jobs:
-        try:
-            await run_in_threadpool(
-                get_s3_client().delete_object,
-                Bucket=settings.rustfs_bucket,
-                Key=snapshot.object_key,
-            )
-            async with async_session() as session:
-                await session.execute(delete(DerivedAssetCleanupJob).where(DerivedAssetCleanupJob.id == snapshot.id))
+        async with async_session() as session:
+            try:
+                object_kind = snapshot.object_kind or "derived"
+                if not is_safe_storage_object_key(snapshot.object_key, object_kind=object_kind):
+                    raise ValueError("UNSAFE_STORAGE_OBJECT_KEY")
+
+                # A cleanup row is durable, but it must never be allowed to
+                # delete an object that became referenced after the row was
+                # queued. This is a new transaction after the claim commit,
+                # and the same session is reused for the safety result and
+                # final state update so one cleanup item consumes one DB
+                # connection at a time.
+                object_url = f"{settings.rustfs_public_url.rstrip('/')}/{snapshot.object_key}"
+                referenced = False
+                referenced = await storage_object_is_referenced(
+                    session,
+                    snapshot.object_key,
+                    object_url,
+                    object_kind=object_kind,
+                )
+                if object_kind == "derived":
+                    statements = (
+                        select(ProductImageEnhancement.id)
+                        .join(ProductImage, ProductImage.id == ProductImageEnhancement.product_image_id)
+                        .where(
+                            ProductImage.deleted_at.is_(None),
+                            or_(
+                                ProductImageEnhancement.optimized_url == object_url,
+                                ProductImageEnhancement.candidate_url == object_url,
+                            ),
+                        )
+                        .limit(1),
+                    )
+                else:
+                    statements = (
+                        select(ProductImage.id)
+                        .where(ProductImage.deleted_at.is_(None), ProductImage.url == object_url)
+                        .limit(1),
+                        select(StagedProductUpload.id)
+                        .where(
+                            StagedProductUpload.object_key == snapshot.object_key,
+                            StagedProductUpload.status.in_(("pending", "claimed")),
+                        )
+                        .limit(1),
+                    )
+                if not referenced:
+                    for statement in statements:
+                        if (await session.execute(statement)).scalar_one_or_none() is not None:
+                            referenced = True
+                            break
+
+                # responsive_sources is stored as PostgreSQL JSONB in the
+                # deployed schema, while the ORM keeps a cross-dialect JSON
+                # declaration for the SQLite unit-test database. Scan the
+                # bounded metadata column here instead of using a dialect-
+                # specific JSON operator that would make cleanup unavailable
+                # during local verification.
+                if object_kind == "derived" and not referenced:
+                    result = await session.execute(
+                        select(ProductImage.responsive_sources).where(ProductImage.responsive_sources.is_not(None))
+                    )
+                    for row in result.all():
+                        sources = row[0]
+                        if isinstance(sources, list) and any(
+                            isinstance(source, dict) and source.get("objectKey") == snapshot.object_key
+                            for source in sources
+                        ):
+                            referenced = True
+                            break
+
+                if referenced:
+                    current = await session.get(DerivedAssetCleanupJob, snapshot.id)
+                    if current is not None:
+                        current.status = "pending"
+                        current.claimed_at = None
+                        current.heartbeat_at = None
+                        current.claimed_by = None
+                        current.claim_token = None
+                        current.available_at = _utcnow() + timedelta(minutes=5)
+                        current.last_error = "OBJECT_STILL_REFERENCED"
+                        await session.commit()
+                    continue
+
+                rollback = getattr(session, "rollback", None)
+                if rollback is not None:
+                    await rollback()
+                await run_in_threadpool(
+                    get_s3_client().delete_object,
+                    Bucket=settings.rustfs_bucket,
+                    Key=snapshot.object_key,
+                )
+                result = await session.execute(
+                    update(DerivedAssetCleanupJob)
+                    .where(
+                        DerivedAssetCleanupJob.id == snapshot.id,
+                        DerivedAssetCleanupJob.status == "processing",
+                        DerivedAssetCleanupJob.claim_token == snapshot.claim_token,
+                    )
+                    .values(
+                        status="deleted",
+                        claimed_at=None,
+                        heartbeat_at=None,
+                        claimed_by=None,
+                        claim_token=None,
+                        last_error=None,
+                    )
+                )
                 await session.commit()
-            cleaned += 1
-        except asyncio.CancelledError:
-            async with async_session() as session:
+                if getattr(result, "rowcount", 1) == 1:
+                    snapshot.status = "deleted"
+                    cleaned += 1
+            except asyncio.CancelledError:
                 current = await session.get(DerivedAssetCleanupJob, snapshot.id)
                 if current is not None:
                     current.status = "pending"
                     current.claimed_at = None
+                    current.heartbeat_at = None
+                    current.claimed_by = None
+                    current.claim_token = None
                     current.available_at = _utcnow()
                     await session.commit()
-            raise
-        except Exception as exc:  # noqa: BLE001
-            async with async_session() as session:
+                raise
+            except Exception as exc:  # noqa: BLE001
                 current = await session.get(DerivedAssetCleanupJob, snapshot.id)
                 if current is not None:
-                    current.status = "pending"
+                    next_attempt = int(current.attempts or 0) + 1
+                    current.status = (
+                        "failed"
+                        if next_attempt >= max(1, int(current.max_attempts or 8))
+                        else "pending"
+                    )
                     current.claimed_at = None
-                    current.attempts += 1
-                    current.available_at = _utcnow() + timedelta(seconds=min(3600, 30 * 2 ** min(current.attempts, 6)))
+                    current.heartbeat_at = None
+                    current.claimed_by = None
+                    current.claim_token = None
+                    current.attempts = next_attempt
+                    current.available_at = _utcnow() + timedelta(
+                        seconds=retry_delay_seconds(
+                            current.attempts,
+                            base_seconds=30,
+                            max_seconds=3600,
+                        )
+                    )
                     current.last_error = type(exc).__name__[:500]
                     await session.commit()
     return cleaned

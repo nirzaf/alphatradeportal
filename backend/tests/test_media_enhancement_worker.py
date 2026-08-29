@@ -88,11 +88,13 @@ async def test_media_job_persists_batch_reference_before_returning(monkeypatch):
     assert job.provider_batch_name == "batches/media-8"
     assert job.provider_batch_submitted_at == submitted
     assert asset.enhancement_status == "processing"
-    assert session.commits == 1
+    # The provider call is bracketed by a pre-I/O commit, dispatch commit, and
+    # the short transaction that stores the batch reference.
+    assert session.commits == 3
 
 
 @pytest.mark.asyncio
-async def test_enqueue_resets_existing_provider_batch_state():
+async def test_enqueue_does_not_mutate_existing_active_provider_batch():
     job, asset = make_job()
     job.provider_batch_name = "batches/old"
     job.provider_batch_submitted_at = datetime.now(timezone.utc)
@@ -100,10 +102,28 @@ async def test_enqueue_resets_existing_provider_batch_state():
 
     await enqueue_media_asset(session, asset)
 
-    assert job.status == "queued"
-    assert job.provider_batch_name is None
-    assert job.provider_batch_submitted_at is None
-    assert asset.enhancement_status == "queued"
+    assert job.status == "processing"
+    assert job.provider_batch_name == "batches/old"
+    assert asset.enhancement_status == "processing"
+    assert session.added == []
+
+
+@pytest.mark.asyncio
+async def test_hardened_enqueue_locks_the_asset_before_checking_active_work():
+    job, asset = make_job()
+    session = WorkerSession([FakeResult(asset), FakeResult(job)])
+
+    queued_job_id = await enqueue_media_asset(
+        session,
+        asset,
+        model="gemini-3.1-flash-lite-image",
+        execution_values=values(),
+    )
+
+    assert queued_job_id == job.id
+    assert session.added == []
+    assert len(session.statements) == 2
+    assert "FOR UPDATE" in str(session.statements[0])
 
 
 @pytest.mark.asyncio

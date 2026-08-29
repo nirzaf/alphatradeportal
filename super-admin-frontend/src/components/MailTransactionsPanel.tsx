@@ -1,4 +1,5 @@
-import { type FormEvent, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import type { SubmitEvent } from "react";
 import { CircleAlert, MailCheck, RefreshCw, Search } from "lucide-react";
 import { Pagination, useLanguage } from "@alphatrade/shared";
 import * as api from "@/api/superAdmin";
@@ -62,7 +63,7 @@ export default function MailTransactionsPanel() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, eventType]);
 
-  function applySearch(event: FormEvent) {
+  function applySearch(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalized = search.trim();
     setAppliedSearch(normalized);

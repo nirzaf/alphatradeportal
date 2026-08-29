@@ -13,7 +13,7 @@ export default function ResetPasswordScreen() {
   const [confirmationError, setConfirmationError] = useState("");
   const [saving, setSaving] = useState(false);
 
-  async function submit(event: React.FormEvent) {
+  async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
     setConfirmationError("");

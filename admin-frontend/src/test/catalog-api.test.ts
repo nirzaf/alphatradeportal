@@ -18,6 +18,7 @@ import {
   uploadProductImages,
   upsertProduct,
 } from "@/api/catalog";
+import { reviewMediaEnhancement } from "@/api/media";
 
 vi.mock("@alphatrade/shared/api", () => ({
   request: vi.fn(),
@@ -126,6 +127,15 @@ describe("admin catalog API client", () => {
     expect(request).toHaveBeenNthCalledWith(7, "/admin/categories/3", {
       method: "PATCH",
       body: JSON.stringify({ name: "Premium Tea", sort_order: 2, active: false }),
+    });
+  });
+
+  it("sends the media enhancement review fence to the API", async () => {
+    await reviewMediaEnhancement(7, "approve", { generation: 4, job_id: 19 });
+
+    expect(request).toHaveBeenCalledWith("/admin/media/7/enhance/apply", {
+      method: "POST",
+      body: JSON.stringify({ decision: "approve", generation: 4, job_id: 19 }),
     });
   });
 });

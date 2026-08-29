@@ -4,7 +4,7 @@
 >
 > **Source audit:** 2026-08-23 on the feedback-artifact-hardening branch
 >
-> **Backend migration head:** `044_image_model_provenance`
+> **Backend migration head:** `045_image_queue_hardening`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -213,7 +213,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`044_image_model_provenance`**. Migration 025 adds
+The current Alembic head is **`045_image_queue_hardening`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;
@@ -235,7 +235,10 @@ catalog analytics, migration 035 adds portal feedback metadata, and migration
 artifact expiry state, migration 038 adds query-shaped hot indexes, migration
 039 adds outbox claim ownership, migration 040 adds durable campaign fan-out,
 migration 041 adds responsive-image metadata and cleanup, and migration 042
-adds durable Gemini Batch API references and cost-optimized defaults.
+adds durable Gemini Batch API references and cost-optimized defaults. Migration
+043 adds MAI throttling and requester ownership; migration 044 adds image-model
+provenance; and migration 045 adds generation-aware claims, immutable source
+checks, durable worker heartbeats, and safe candidate/derived cleanup.
 
 These database constraints complement, rather than replace, route and service
 validation. The database pool has configurable acquisition and connection

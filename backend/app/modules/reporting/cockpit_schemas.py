@@ -82,7 +82,28 @@ class DeliveryQueue(CockpitModel):
     processing: int
     failed: int
     completed: int = 0
-    oldest_pending_at: datetime | None = Field(alias="oldestPendingAt")
+    oldest_pending_at: datetime | None = Field(default=None, alias="oldestPendingAt")
+    status: str = "unknown"
+    status_counts: dict[str, int] = Field(default_factory=dict, alias="statusCounts")
+    provider_pending: int = Field(default=0, alias="providerPending")
+    oldest_provider_pending_at: datetime | None = Field(default=None, alias="oldestProviderPendingAt")
+    retrying: int = 0
+    terminal_failed: int = Field(default=0, alias="terminalFailed")
+    expired_claims: int = Field(default=0, alias="expiredClaims")
+    claim_lost: int = Field(default=0, alias="claimLost")
+    completion_latency_ms: float | None = Field(default=None, alias="completionLatencyMs")
+    provider_latency_ms: float | None = Field(default=None, alias="providerLatencyMs")
+    oldest_pending_age_seconds: float | None = Field(default=None, alias="oldestPendingAgeSeconds")
+    oldest_provider_pending_age_seconds: float | None = Field(
+        default=None, alias="oldestProviderPendingAgeSeconds"
+    )
+    cleanup_backlog: int = Field(default=0, alias="cleanupBacklog")
+    oldest_cleanup_at: datetime | None = Field(default=None, alias="oldestCleanupAt")
+    oldest_cleanup_age_seconds: float | None = Field(default=None, alias="oldestCleanupAgeSeconds")
+    worker_heartbeat_at: datetime | None = Field(default=None, alias="workerHeartbeatAt")
+    worker_heartbeat_age_seconds: float | None = Field(
+        default=None, alias="workerHeartbeatAgeSeconds"
+    )
 
 
 class CommunicationSummary(CockpitModel):
@@ -94,12 +115,20 @@ class CommunicationSummary(CockpitModel):
     data_available_from: str | None = Field(alias="dataAvailableFrom")
 
 
+class QueueHealthDetail(CockpitModel):
+    status: str = "unknown"
+    queues: dict[str, str] = Field(default_factory=dict)
+    worker_heartbeat_at: datetime | None = Field(default=None, alias="workerHeartbeatAt")
+    worker_heartbeats: dict[str, datetime | None] = Field(default_factory=dict, alias="workerHeartbeats")
+
+
 class OperationsSummary(CockpitModel):
     communications: CommunicationSummary
     image_enhancement: DeliveryQueue = Field(alias="imageEnhancement")
     media_processing: DeliveryQueue = Field(alias="mediaProcessing")
     product_upload: DeliveryQueue = Field(alias="productUpload")
     queue_health: str = Field(alias="queueHealth")
+    queue_health_detail: QueueHealthDetail = Field(default_factory=QueueHealthDetail, alias="queueHealthDetail")
 
 
 class ObservabilitySummary(CockpitModel):

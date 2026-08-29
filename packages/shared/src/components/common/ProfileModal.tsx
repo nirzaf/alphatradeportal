@@ -72,7 +72,7 @@ export default function ProfileModal({ user, onClose }: Props) {
     }
   }
 
-  async function saveProfile(event: React.FormEvent) {
+  async function saveProfile(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const fields = Object.fromEntries(
       Object.entries(form).filter(([, value]) => value.trim() !== ""),

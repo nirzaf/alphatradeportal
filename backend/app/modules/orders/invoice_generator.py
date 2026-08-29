@@ -3,6 +3,8 @@ from decimal import Decimal
 import io
 from pathlib import Path
 import re
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Any
 
 from reportlab.lib import colors
@@ -42,6 +44,70 @@ DEFAULT_COMPANY_INFO = {
     "phone": "+94 11 234 5678",
     "reg_no": "PV-00239481",
 }
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceOrderSnapshot:
+    """Pickle-safe order values passed to the media worker's process pool."""
+
+    order_number: str
+    created_at: datetime | date | str
+    status: str
+    currency: str
+    total_amount: Decimal | str | int | float
+    business_name: str | None = None
+    contact_name: str | None = None
+    phone: str | None = None
+    delivery_address: str | None = None
+    billing_address: str | None = None
+    po_reference: str | None = None
+    payment_terms: str | None = None
+    item_count: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class InvoiceItemSnapshot:
+    """Pickle-safe line-item values passed to the media worker."""
+
+    product_id: int | None
+    product_name: str | None
+    sku: str | None
+    pack: str | None
+    quantity: int
+    unit_price: Decimal | str | int | float
+    line_total: Decimal | str | int | float | None = None
+
+
+def invoice_render_inputs(order: Any, items: list[Any]) -> tuple[InvoiceOrderSnapshot, tuple[InvoiceItemSnapshot, ...]]:
+    """Copy ORM values into immutable DTOs before process-pool rendering."""
+    order_snapshot = InvoiceOrderSnapshot(
+        order_number=str(getattr(order, "order_number", "")),
+        created_at=getattr(order, "created_at", ""),
+        status=str(getattr(order, "status", "approved")),
+        currency=str(getattr(order, "currency", "LKR")),
+        total_amount=getattr(order, "total_amount", 0),
+        business_name=getattr(order, "business_name", None),
+        contact_name=getattr(order, "contact_name", None),
+        phone=getattr(order, "phone", None),
+        delivery_address=getattr(order, "delivery_address", None),
+        billing_address=getattr(order, "billing_address", None),
+        po_reference=getattr(order, "po_reference", None),
+        payment_terms=getattr(order, "payment_terms", None),
+        item_count=int(getattr(order, "item_count", len(items)) or 0),
+    )
+    item_snapshots = tuple(
+        InvoiceItemSnapshot(
+            product_id=getattr(item, "product_id", None),
+            product_name=getattr(item, "product_name", None),
+            sku=getattr(item, "sku", None),
+            pack=getattr(item, "pack", None),
+            quantity=int(getattr(item, "quantity", 1) or 1),
+            unit_price=getattr(item, "unit_price", 0),
+            line_total=getattr(item, "line_total", None),
+        )
+        for item in items
+    )
+    return order_snapshot, item_snapshots
 
 
 def _sanitize_invoice_company_info(company_info: dict[str, str] | None) -> dict[str, str]:

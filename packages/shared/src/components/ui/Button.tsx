@@ -1,31 +1,28 @@
-import React, { forwardRef } from "react";
+import React from "react";
 import { cn } from "../../utils/cn";
 import { Loader2 } from "lucide-react";
 
-export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+export type ButtonProps = React.ComponentPropsWithRef<"button"> & {
   variant?: "primary" | "secondary" | "outline" | "ghost" | "danger";
   size?: "sm" | "md" | "lg";
   loading?: boolean;
   leftIcon?: React.ReactNode;
   rightIcon?: React.ReactNode;
-}
+};
 
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  (
-    {
-      className,
-      variant = "primary",
-      size = "md",
-      loading = false,
-      disabled,
-      children,
-      leftIcon,
-      rightIcon,
-      type = "button",
-      ...props
-    },
-    ref
-  ) => {
+export function Button({
+  className,
+  variant = "primary",
+  size = "md",
+  loading = false,
+  disabled,
+  children,
+  leftIcon,
+  rightIcon,
+  type = "button",
+  ref,
+  ...props
+}: ButtonProps) {
     const baseStyles =
       "inline-flex items-center justify-center font-display font-bold tracking-tight rounded-xl transition-[background-color,border-color,color,opacity,box-shadow,transform] duration-200 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer select-none active:scale-[0.98]";
 
@@ -50,25 +47,24 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
     const isDisabled = disabled || loading;
 
-    return (
-      <button
-        ref={ref}
-        type={type}
-        disabled={isDisabled}
-        aria-busy={loading}
-        className={cn(baseStyles, variantStyles[variant], sizeStyles[size], className)}
-        {...props}
-      >
-        {loading ? (
-          <Loader2 className="size-4 animate-spin shrink-0" aria-hidden="true" />
-        ) : (
-          leftIcon
-        )}
-        <span>{children}</span>
-        {!loading && rightIcon}
-      </button>
-    );
-  }
-);
+  return (
+    <button
+      ref={ref}
+      type={type}
+      disabled={isDisabled}
+      aria-busy={loading}
+      className={cn(baseStyles, variantStyles[variant], sizeStyles[size], className)}
+      {...props}
+    >
+      {loading ? (
+        <Loader2 className="size-4 animate-spin shrink-0" aria-hidden="true" />
+      ) : (
+        leftIcon
+      )}
+      <span>{children}</span>
+      {!loading && rightIcon}
+    </button>
+  );
+}
 
 Button.displayName = "Button";

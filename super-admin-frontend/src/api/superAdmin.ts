@@ -21,6 +21,7 @@ export type ImageEnhancementAuditItem = {
   originalUrl: string;
   outputUrl: string | null;
   candidateUrl: string | null;
+  approvedUrl: string | null;
   requestedModel: string | null;
   executedModel: string | null;
   providerModel: string | null;
@@ -92,7 +93,7 @@ export const users = (filters: UserFilters = {}) => request<components["schemas"
   })),
 }));
 export const audit = (filters: AuditFilters = {}) => request<{items: Audit[]} & PageMeta>(`/super-admin/audit-logs?${queryString({ ...filters, page: filters.page ?? 1, limit: 10 })}`);
-export const orders = (filters: { page?: number; search?: string; decision?: string } = {}) => request<{items: EligibleOrder[]} & PageMeta>(`/super-admin/orders?${queryString({ ...filters, page: filters.page ?? 1, limit: 10 })}`);
+export const orders = (filters: { page?: number; search?: string; decision?: string } = {}) => request<{items: SuperAdminOrder[]} & PageMeta>(`/super-admin/orders?${queryString({ ...filters, page: filters.page ?? 1, limit: 10 })}`);
 export const health = () => request<{status:string;checks:Record<string,string>;outboxPending:number;settings:Record<string,unknown>;imageEnhancement: ImageEnhancementSummary}>("/super-admin/system/health");
 export const imageEnhancementUsage = (filters: { date_from?: string; date_to?: string } = {}) => request<components["schemas"]["ImageEnhancementUsageOut"]>(`/super-admin/image-enhancements/usage?${queryString(filters)}`);
 export const imageEnhancementAudit = (filters: ImageEnhancementAuditFilters = {}) => request<ImageEnhancementAuditPage>(`/super-admin/image-enhancements/audit?${queryString({ ...filters, page: filters.page ?? 1, limit: filters.limit ?? 25 })}`);

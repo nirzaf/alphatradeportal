@@ -166,6 +166,17 @@ async def test_outbox_flush_loop_survives_transient_exception(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_worker_heartbeat_loop_propagates_cancellation(monkeypatch):
+    async def cancelled(_group):
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(root_worker, "touch_worker_heartbeat", cancelled)
+
+    with pytest.raises(asyncio.CancelledError):
+        await root_worker.worker_heartbeat_loop()
+
+
+@pytest.mark.asyncio
 async def test_worker_supervision_cancels_siblings_on_failure(monkeypatch):
     sibling_cancelled = False
     dispose_called = False

@@ -120,7 +120,7 @@ async def store_usesend_email_event(db: AsyncSession, envelope: UseSendWebhookEn
     data = envelope.data
     provider_email_id = _safe_text(data.get("id"), 160)
     if envelope.type not in EMAIL_EVENT_TYPES or not provider_email_id:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="WEBHOOK_EVENT_UNSUPPORTED")
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail="WEBHOOK_EVENT_UNSUPPORTED")
     recipients = data.get("to") if isinstance(data.get("to"), list) else []
     safe_recipients = [value for item in recipients if (value := _safe_text(item, 320))]
     metadata = data.get("metadata") if isinstance(data.get("metadata"), dict) else {}

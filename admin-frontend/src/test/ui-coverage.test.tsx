@@ -139,6 +139,29 @@ describe("admin UI release coverage", () => {
     expect(indicators.map((indicator) => indicator.getAttribute("data-status"))).toEqual(["processing", "queued"]);
   });
 
+  it("reviews a media enhancement with the current generation and job fence", async () => {
+    const reviewable = {
+      ...asset,
+      generation: 2,
+      jobId: 17,
+    };
+    mediaMocks.listMediaAssets.mockResolvedValue({ items: [reviewable], page: 1, limit: 28, totalCount: 1, nextPage: null });
+    mediaMocks.reviewMediaEnhancement.mockResolvedValue({
+      ...reviewable,
+      enhancementStatus: "approved",
+    });
+    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Apply enhancement" }));
+
+    await waitFor(() => expect(mediaMocks.reviewMediaEnhancement).toHaveBeenCalledWith(
+      reviewable.id,
+      "approve",
+      { generation: 2, job_id: 17 },
+    ));
+  });
+
   it("renders banner editing and broadcast controls", async () => {
     contentMocks.getBusinessContent.mockResolvedValue({ values, defaults: values });
     render(<LanguageProvider><BusinessContentSection /></LanguageProvider>);

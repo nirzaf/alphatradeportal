@@ -19,6 +19,7 @@ from app.modules.media.router import (
     get_media_asset,
     list_media_assets,
     review_media_enhancement,
+    upload_media_assets,
     update_media_asset,
 )
 from .conftest import FakeResult, FakeSession, make_user
@@ -264,6 +265,7 @@ async def test_delete_media_asset_checks_usage_and_job_state(monkeypatch):
         FakeResult(asset),
         FakeResult(rows=[]),
         FakeResult(rows=[]),
+        FakeResult(rows=[]),
     ])
     admin = make_user(role="admin")
     request = Request({"type": "http", "method": "DELETE", "path": "/api/admin/media/7", "headers": []})
@@ -278,6 +280,49 @@ async def test_delete_media_asset_checks_usage_and_job_state(monkeypatch):
 class SyncMediaSession(RecordingMediaSession):
     async def scalar(self, _statement):
         return len(self.added)
+
+
+class UploadMediaSession(FakeSession):
+    def add(self, instance):
+        super().add(instance)
+        if isinstance(instance, MediaAsset):
+            instance.id = 42
+            instance.created_at = datetime.now(timezone.utc)
+            instance.updated_at = instance.created_at
+
+
+@pytest.mark.asyncio
+async def test_upload_media_assets_persists_original_reservation_before_storage(monkeypatch):
+    db = UploadMediaSession([])
+    request = Request({"type": "http", "method": "POST", "path": "/api/v1/admin/media/upload", "headers": []})
+    uploaded_objects = []
+
+    class FakeStorageClient:
+        def put_object(self, **kwargs):
+            uploaded_objects.append(kwargs)
+
+    async def fake_enqueue(_db, object_key, **kwargs):
+        uploaded_objects.append(("reservation", object_key, kwargs))
+        return True
+
+    monkeypatch.setattr(media, "get_s3_client", lambda: FakeStorageClient())
+    monkeypatch.setattr(media, "enqueue_storage_object_cleanup", fake_enqueue)
+    monkeypatch.setattr(media, "mark_storage_object_attached", AsyncMock(return_value=True))
+    monkeypatch.setattr(media, "record_audit_event", AsyncMock())
+
+    result = await upload_media_assets(
+        [UploadFile(io.BytesIO(make_valid_png_bytes(300, 300)), filename="cup.png", headers={"content-type": "image/png"})],
+        request,
+        db,
+        make_user(user_id=7, role="admin"),
+    )
+
+    assert result.ok is True
+    assert result.items[0].id == 42
+    assert result.items[0].objectKey.startswith("media/7/")
+    assert uploaded_objects[0][0] == "reservation"
+    assert uploaded_objects[0][2] == {"object_kind": "original", "status": "reserved"}
+    assert any(isinstance(item, dict) and item["Key"] == result.items[0].objectKey for item in uploaded_objects)
 
 
 @pytest.mark.asyncio

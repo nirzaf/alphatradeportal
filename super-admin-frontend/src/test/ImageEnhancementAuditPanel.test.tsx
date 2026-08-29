@@ -21,6 +21,7 @@ describe("ImageEnhancementAuditPanel", () => {
         originalUrl: "https://cdn.test/original.jpg",
         outputUrl: "https://cdn.test/output.webp",
         candidateUrl: "https://cdn.test/output.webp",
+        approvedUrl: "https://cdn.test/approved.webp",
         requestedModel: "mai-image-2-5-flash",
         executedModel: "mai-image-2-5-flash",
         providerModel: "mai-image-2-5-flash",
@@ -49,6 +50,7 @@ describe("ImageEnhancementAuditPanel", () => {
 
     expect(await screen.findByText("Verified from the queued model and the provider call")).toBeTruthy();
     expect(screen.getByText("azure-mai")).toBeTruthy();
+    expect(screen.getByText("Approved output")).toBeTruthy();
     expect(screen.getAllByText("mai-image-2-5-flash").length).toBeGreaterThan(0);
     expect(screen.getByRole("option", { name: "Gemini 3.1 Flash Image" })).toBeTruthy();
     expect(screen.getByRole("option", { name: "MAI Image 2.5 Flash" })).toBeTruthy();

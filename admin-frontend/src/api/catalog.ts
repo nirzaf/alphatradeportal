@@ -118,9 +118,17 @@ export function updateProductStatus(productId: number, active: boolean, reason?:
   });
 }
 
-export function reviewImageEnhancements(productId: number, imageIds: number[], decision: "approve" | "reject") {
+export function reviewImageEnhancements(
+  productId: number,
+  imageIds: number[],
+  decision: "approve" | "reject",
+  expected?: {
+    generation_by_image_id?: Record<number, number>;
+    job_id_by_image_id?: Record<number, number>;
+  },
+) {
   return request<{ ok: boolean; items: ProductImageAsset[] }>(`/admin/products/${productId}/image-enhancements/review`, {
-    method: "POST", body: JSON.stringify({ image_ids: imageIds, decision }),
+    method: "POST", body: JSON.stringify({ image_ids: imageIds, decision, ...expected }),
   });
 }
 

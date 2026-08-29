@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import io
+import warnings
 from dataclasses import dataclass
 from typing import Any
 
@@ -99,10 +100,18 @@ def _extract_image(response: Any) -> bytes:
 def prepare_model_input(data: bytes, max_dimension: int) -> tuple[bytes, str]:
     """Bound provider input dimensions and inline Batch API payload size."""
     try:
-        with Image.open(io.BytesIO(data)) as source:
-            source.load()
-            image = ImageOps.exif_transpose(source).convert("RGBA")
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError) as error:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", Image.DecompressionBombWarning)
+            with Image.open(io.BytesIO(data)) as source:
+                source.load()
+                image = ImageOps.exif_transpose(source).convert("RGBA")
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        Image.DecompressionBombWarning,
+        OSError,
+        ValueError,
+    ) as error:
         raise GeminiImageProviderError("SOURCE_IMAGE_INVALID") from error
 
     image.thumbnail((max_dimension, max_dimension), Image.Resampling.LANCZOS)

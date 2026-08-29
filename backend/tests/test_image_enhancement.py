@@ -18,6 +18,7 @@ from app.modules.catalog.image_enhancement import (
     STATUS_APPROVED,
     STATUS_FAILED,
     STATUS_PENDING_APPROVAL,
+    STATUS_PROCESSING,
     STATUS_QUEUED,
     _download_original,
     _extract_generated_image,
@@ -174,6 +175,60 @@ async def test_review_rejects_stale_or_partial_selection_without_changes():
     assert enhancement.candidate_url == "https://cdn.example/candidate.webp"
 
 
+@pytest.mark.asyncio
+async def test_review_requires_the_current_completed_generation_when_identity_is_supplied():
+    image = ProductImage(id=1, product_id=10, url="https://cdn.example/original.jpg", position=0)
+    enhancement = ProductImageEnhancement(
+        product_image_id=1,
+        generation=2,
+        candidate_url="https://cdn.example/candidate.webp",
+        status=STATUS_PENDING_APPROVAL,
+        source_sha256="a" * 64,
+        model="gemini-3.1-flash-image",
+        prompt_version="test",
+    )
+    job = ProductImageJob(
+        id=22,
+        enhancement_id=1,
+        generation=2,
+        status=JOB_DONE,
+        idempotency_key="b" * 64,
+    )
+    enhancement.jobs = [job]
+
+    await review_product_images(
+        FakeSession([FakeResult(rows=[(enhancement, image)])]),
+        10,
+        [1],
+        "approve",
+        7,
+        expected_generations={1: 2},
+        expected_job_ids={1: 22},
+    )
+    assert enhancement.status == STATUS_APPROVED
+
+    stale_enhancement = ProductImageEnhancement(
+        product_image_id=1,
+        generation=3,
+        candidate_url="https://cdn.example/next.webp",
+        status=STATUS_PENDING_APPROVAL,
+        source_sha256="a" * 64,
+        model="gemini-3.1-flash-image",
+        prompt_version="test",
+    )
+    stale_enhancement.jobs = [job]
+    with pytest.raises(ImageEnhancementError, match="IMAGE_ENHANCEMENT_REVIEW_CONFLICT"):
+        await review_product_images(
+            FakeSession([FakeResult(rows=[(stale_enhancement, image)])]),
+            10,
+            [1],
+            "approve",
+            7,
+            expected_generations={1: 3},
+            expected_job_ids={1: 22},
+        )
+
+
 def enhancement_values(**overrides):
     values = {
         "image_enhancement_enabled": True,
@@ -236,7 +291,7 @@ async def test_enqueue_creates_new_enhancement_and_idempotent_job(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_enqueue_skips_active_work_and_requeues_failed_work(monkeypatch):
+async def test_enqueue_skips_active_work_and_replays_failed_work(monkeypatch):
     monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
     image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
@@ -255,8 +310,49 @@ async def test_enqueue_skips_active_work_and_requeues_failed_work(monkeypatch):
     assert await enqueue_product_images(session, 7, force=True) == 1
     assert enhancement.status == STATUS_QUEUED
     assert enhancement.attempts == 0
-    assert existing_job.status == STATUS_QUEUED
-    assert existing_job.attempts == 0
+    assert existing_job.status == JOB_FAILED
+    assert existing_job.attempts == 3
+    replay = next(item for item in session.added if isinstance(item, ProductImageJob))
+    assert replay.replay_of_job_id == existing_job.id
+    assert replay.status == STATUS_QUEUED
+    assert replay.generation == 2
+
+
+@pytest.mark.asyncio
+async def test_force_replay_does_not_supersede_an_active_provider_attempt(monkeypatch):
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+    monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
+    image = ProductImage(id=11, product_id=7, url="https://cdn.test/active.jpg", position=0)
+    enhancement = ProductImageEnhancement(
+        id=12,
+        product_image_id=image.id,
+        generation=4,
+        source_sha256="a" * 64,
+        status=STATUS_PROCESSING,
+        model="gemini-3.1-flash-lite-image",
+        prompt_version="old",
+    )
+    active_job = ProductImageJob(
+        id=13,
+        enhancement_id=enhancement.id,
+        generation=4,
+        idempotency_key="active",
+        status=JOB_PROVIDER_PENDING,
+        provider_batch_name="batches/active",
+    )
+    enhancement.jobs = [active_job]
+    image.enhancement = enhancement
+
+    queued = await enqueue_product_images(
+        FakeSession([FakeResult(rows=[image])]),
+        image.product_id,
+        force=True,
+    )
+
+    assert queued == 0
+    assert active_job.status == JOB_PROVIDER_PENDING
+    assert active_job.provider_batch_name == "batches/active"
+    assert enhancement.generation == 4
 
 
 @pytest.mark.asyncio
@@ -453,7 +549,9 @@ async def test_process_job_commits_candidate_and_removes_superseded_asset(monkey
     assert job.provider_model == "gemini-3.1-flash-lite-image-001"
     assert job.model_verification_status == "verified"
     assert deleted == ["https://cdn.test/previous.webp"]
-    assert session.commits == 1
+    # One commit closes the pre-I/O transaction, one records dispatch, and the
+    # final commit publishes the candidate.
+    assert session.commits == 3
 
 
 @pytest.mark.asyncio
@@ -482,7 +580,9 @@ async def test_process_job_persists_batch_reference_before_polling(monkeypatch):
     assert job.provider_batch_name == "batches/product-3"
     assert job.provider_batch_submitted_at == submitted
     assert enhancement.status == "queued"
-    assert session.commits == 1
+    # The provider reference is committed only after the pre-I/O and
+    # dispatch-boundary commits have completed.
+    assert session.commits == 3
 
 
 @pytest.mark.asyncio
@@ -630,7 +730,8 @@ async def test_process_job_failure_does_not_read_expired_image_after_rollback(mo
     assert job.status == STATUS_QUEUED
     assert enhancement.status == STATUS_QUEUED
     assert enhancement.last_error == "SOURCE_IMAGE_UNAVAILABLE"
-    assert session.commits == 1
+    # Failure persistence is a separate transaction from the pre-I/O commit.
+    assert session.commits == 2
 
 
 @pytest.mark.asyncio
@@ -653,9 +754,28 @@ async def test_worker_handles_empty_queue_and_missing_enhancement(monkeypatch):
     assert await process_one_available_job(FakeSession([FakeResult(None)])) is False
 
     job, _enhancement = make_job()
+    # Model the result of a genuinely missing enhancement row.  A hydrated
+    # relationship is authoritative when the claim query returns one; using a
+    # job that still points at an enhancement would contradict the scenario
+    # and would allow a real worker to continue with a stale target.
+    job.enhancement = None
     session = WorkerSession([FakeResult(job)], {})
     assert await process_one_available_job(session) is True
-    assert job.status == JOB_DONE
+    assert job.status == "superseded"
+    assert session.commits == 1
+
+
+@pytest.mark.asyncio
+async def test_worker_fences_deleted_source_and_clears_enhancement_lease(monkeypatch):
+    job, enhancement = make_job()
+    enhancement.leased_until = datetime(2026, 8, 27, tzinfo=timezone.utc)
+    enhancement.product_image.deleted_at = datetime(2026, 8, 28, tzinfo=timezone.utc)
+    session = WorkerSession([FakeResult(job)])
+    monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
+
+    assert await process_one_available_job(session) is True
+    assert job.status == "superseded"
+    assert enhancement.leased_until is None
     assert session.commits == 1
 
 
@@ -670,7 +790,11 @@ async def test_worker_claims_enhancement_and_dispatches_processing(monkeypatch):
     monkeypatch.setattr(image_enhancement, "_utcnow", lambda: claimed_at)
     monkeypatch.setattr(image_enhancement, "get_values", lambda _db: async_value(enhancement_values()))
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
-    monkeypatch.setattr(image_enhancement, "_process_job", lambda _db, job_id: dispatched.append(job_id) or async_value(None))
+    monkeypatch.setattr(
+        image_enhancement,
+        "_process_job",
+        lambda _db, job_id, *_args: dispatched.append(job_id) or async_value(None),
+    )
 
     assert await process_one_available_job(session) is True
     assert job.status == "processing"

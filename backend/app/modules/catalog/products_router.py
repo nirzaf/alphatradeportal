@@ -14,7 +14,7 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from pydantic import BaseModel, Field
 from pydantic import field_validator, model_validator
 from sqlalchemy import String, cast, func, or_, select
@@ -30,7 +30,6 @@ from app.platform.auth.identity import AuthenticatedUser
 from app.platform.observability.audit import record_event as record_audit_event
 from app.modules.catalog.image_enhancement import (
     ImageEnhancementError,
-    delete_derived_asset,
     enqueue_product_images,
     enhancement_status,
     review_product_images,
@@ -1100,6 +1099,11 @@ async def queue_image_enhancements(
 class ImageEnhancementReviewRequest(BaseModel):
     image_ids: list[int] = Field(min_length=1, max_length=12)
     decision: Literal["approve", "reject"]
+    # New Admin clients bind approval to the exact candidate generation and
+    # completed queue attempt they displayed. These maps are additive so old
+    # clients remain readable during the migration window.
+    generation_by_image_id: dict[int, int] | None = Field(default=None, min_length=1, max_length=12)
+    job_id_by_image_id: dict[int, int] | None = Field(default=None, min_length=1, max_length=12)
 
 
 @admin_products_router.post("/{product_id}/image-enhancements/review")
@@ -1107,20 +1111,25 @@ async def review_image_enhancements(
     product_id: int,
     body: ImageEnhancementReviewRequest,
     request: Request,
-    background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     await _get_product_or_404(db, product_id)
     image_ids = list(dict.fromkeys(body.image_ids))
     try:
-        discarded_urls = await review_product_images(db, product_id, image_ids, body.decision, admin.id)
+        await review_product_images(
+            db,
+            product_id,
+            image_ids,
+            body.decision,
+            admin.id,
+            expected_generations=body.generation_by_image_id,
+            expected_job_ids=body.job_id_by_image_id,
+        )
     except ImageEnhancementError as error:
         if str(error) == "IMAGE_ENHANCEMENT_REVIEW_CONFLICT":
             raise HTTPException(status_code=409, detail=str(error)) from error
         raise
-    for discarded_url in discarded_urls:
-        background_tasks.add_task(delete_derived_asset, discarded_url)
     await record_audit_event(
         db,
         event_type="product_image_enhancement_approved" if body.decision == "approve" else "product_image_enhancement_rejected",

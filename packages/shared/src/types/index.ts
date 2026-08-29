@@ -101,6 +101,8 @@ export type ProductImageAsset = {
   reviewedAt?: string | null;
   reviewedBy?: number | null;
   jobStatus?: string | null;
+  generation?: number;
+  jobId?: number | null;
   leasedUntil?: string | null;
   nextAttemptAt?: string | null;
   stale?: boolean;
@@ -119,6 +121,10 @@ export type MediaAssetItem = {
   altText?: string | null;
   status: string;
   enhancedUrl?: string | null;
+  candidateUrl?: string | null;
+  approvedUrl?: string | null;
+  generation?: number;
+  jobId?: number | null;
   enhancementStatus: "not_started" | "queued" | "processing" | "ready" | "approved" | "failed";
   enhancementError?: string | null;
   createdAt: string;

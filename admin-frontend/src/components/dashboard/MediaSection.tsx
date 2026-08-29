@@ -265,7 +265,17 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
 
   async function handleReviewEnhance(id: number, decision: "approve" | "revert") {
     try {
-      const updated = await reviewMediaEnhancement(id, decision);
+      const expected =
+        selectedAsset?.id === id &&
+        Number.isInteger(selectedAsset.generation) &&
+        Number.isInteger(selectedAsset.jobId) &&
+        (selectedAsset.jobId ?? 0) > 0
+          ? {
+              generation: selectedAsset.generation,
+              job_id: selectedAsset.jobId as number,
+            }
+          : undefined;
+      const updated = await reviewMediaEnhancement(id, decision, expected);
       setSelectedAsset(updated);
       setItems(curr => curr.map(item => item.id === updated.id ? updated : item));
     } catch (err) {

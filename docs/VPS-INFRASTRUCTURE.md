@@ -152,6 +152,12 @@ The source rollback archive excludes persistent data. It cannot recover:
 - Loki/Grafana state; or
 - secrets and certificates.
 
+Current image queues are database-backed and generation/claim fenced. Product and
+Media Gallery workers persist bounded service-group heartbeats in
+`worker_heartbeats`; the Super Admin cockpit exposes queue and heartbeat status,
+while provider I/O remains outside claim transactions. Migration
+`045_image_queue_hardening` owns this operational state.
+
 ## Database configuration
 
 The production override configures PostgreSQL 18 for the current four-vCPU

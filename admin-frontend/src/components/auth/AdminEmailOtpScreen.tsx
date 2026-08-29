@@ -33,7 +33,7 @@ export default function AdminEmailOtpScreen({ email }: { email: string }) {
     void sendCode();
   }, [sendCode]);
 
-  async function verifyCode(event: React.FormEvent) {
+  async function verifyCode(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault(); setWorking(true); setError("");
     try { await verifyAdminOtp(code); } catch (cause) { setError(cause instanceof Error ? cause.message : t("otpInvalid")); }
     finally { setWorking(false); }

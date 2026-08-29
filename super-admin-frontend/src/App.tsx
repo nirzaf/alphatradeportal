@@ -1,4 +1,5 @@
-import { lazy, Suspense, type FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
+import type { SubmitEvent } from "react";
 import { BrowserRouter, useInRouterContext, useLocation, useSearchParams } from "react-router-dom";
 import {
   Activity,
@@ -762,7 +763,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   );
   const pageFromQuery = (key: string) => Math.max(1, Number(searchParams.get(key)) || 1);
   const [users, setUsers] = useState<api.ManagedUser[]>([]);
-  const [orders, setOrders] = useState<api.EligibleOrder[]>([]);
+  const [orders, setOrders] = useState<api.SuperAdminOrder[]>([]);
   const [audits, setAudits] = useState<api.Audit[]>([]);
   const [userTotal, setUserTotal] = useState(0);
   const [orderTotal, setOrderTotal] = useState(0);
@@ -1975,7 +1976,7 @@ function ReprocessImageEnhancementsDialog({
   const [rawIds, setRawIds] = useState("");
   const [validationError, setValidationError] = useState("");
 
-  function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = rawIds.split(",").map((value) => value.trim()).filter(Boolean);
     const ids = values.map(Number);

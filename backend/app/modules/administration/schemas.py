@@ -95,6 +95,7 @@ class ImageEnhancementAuditItemOut(BaseModel):
     original_url: str = Field(alias="originalUrl")
     output_url: str | None = Field(default=None, alias="outputUrl")
     candidate_url: str | None = Field(default=None, alias="candidateUrl")
+    approved_url: str | None = Field(default=None, alias="approvedUrl")
     requested_model: str | None = Field(default=None, alias="requestedModel")
     executed_model: str | None = Field(default=None, alias="executedModel")
     provider_model: str | None = Field(default=None, alias="providerModel")

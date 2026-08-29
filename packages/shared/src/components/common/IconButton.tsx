@@ -1,9 +1,9 @@
 import { LoaderCircle } from "lucide-react";
-import { forwardRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import type { ComponentPropsWithRef, ReactNode } from "react";
 import Tooltip from "./Tooltip";
 import { cn } from "../../utils/cn";
 
-type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "aria-label"> & {
+type IconButtonProps = Omit<ComponentPropsWithRef<"button">, "children" | "aria-label"> & {
   label: string;
   icon: ReactNode;
   tooltip?: string;
@@ -18,7 +18,7 @@ const variantStyles = {
   success: "text-success hover:bg-success-soft hover:border-emerald-200 border-transparent",
 };
 
-const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconButton({
+function IconButton({
   label,
   icon,
   tooltip = label,
@@ -27,8 +27,9 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
   variant = "default",
   className = "",
   disabled,
+  ref,
   ...props
-}: IconButtonProps, ref) {
+}: IconButtonProps) {
   const button = (
     <button
       {...props}
@@ -50,7 +51,9 @@ const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(function IconB
   );
 
   return <Tooltip label={tooltip} disabled={Boolean(disabled || pending)}>{button}</Tooltip>;
-});
+}
+
+IconButton.displayName = "IconButton";
 
 export default IconButton;
 
