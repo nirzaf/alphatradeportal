@@ -3786,10 +3786,10 @@ export interface components {
             /** Width */
             width: number;
             /**
-             * Mimetype
+             * Type
              * @enum {string}
              */
-            mimeType: "image/webp" | "image/avif";
+            type: "image/webp" | "image/avif";
         };
         /** RetentionRow */
         RetentionRow: {
