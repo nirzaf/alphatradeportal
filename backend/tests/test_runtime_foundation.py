@@ -724,7 +724,18 @@ def test_release_workflows_keep_blocking_gates_parallel_and_quarantine_separate(
     assert "pull_request:" not in release_gate
     for job in ("quality:", "coverage:", "integration:", "blocking-e2e:"):
         assert job in release_gate
-    assert release_gate.count("continue-on-error") == 0
+    assert release_gate.count("continue-on-error: true") == 3
+    for test_command in (
+        "npm run test:coverage",
+        "npm run test:integration",
+        "npm run test:e2e:blocking",
+    ):
+        command_start = release_gate.index(f"run: {test_command}")
+        next_step = release_gate.find("\n      - name:", command_start)
+        step_block = release_gate[command_start:]
+        if next_step >= 0:
+            step_block = release_gate[command_start:next_step]
+        assert "continue-on-error" not in step_block
     assert release_gate.count("COMPOSE_PROJECT_NAME: alphatrade-ci-") == 2
     assert "run: npm run test:coverage" in release_gate
     assert "run: npm run test:integration" in release_gate

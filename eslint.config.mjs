@@ -16,6 +16,7 @@ export default tseslint.config(
       "**/playwright-report/**",
       "**/test-results/**",
       "**/test-artifacts/**",
+      "**/.runner-cache/**",
       "docs/openapi.json",
       "packages/shared/src/api/generated.ts",
     ],

@@ -123,6 +123,7 @@ jobs:
         run: npm run test:coverage
       - name: Upload coverage artifacts
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: release-coverage-${{ github.sha }}
@@ -171,6 +172,7 @@ jobs:
         run: npm run test:integration
       - name: Upload integration artifacts
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: release-integration-${{ github.sha }}
@@ -223,6 +225,7 @@ jobs:
         run: npm run test:e2e:blocking
       - name: Upload blocking artifacts
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@v6
         with:
           name: release-e2e-${{ github.sha }}
