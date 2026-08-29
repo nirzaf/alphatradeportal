@@ -55,11 +55,12 @@ jobs:
       - name: Run quarantine suite
         run: npm run test:e2e:quarantine
       - name: Upload quarantine artifacts
-        if: always()
+        if: failure()
         uses: actions/upload-artifact@v6
         with:
           name: quarantine-${{ github.sha }}
           if-no-files-found: ignore
+          retention-days: 3
           path: |
             playwright-report/
             test-results/

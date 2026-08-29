@@ -1,12 +1,24 @@
 # Debugging and incident diagnosis
 
 > **Status:** Current read-only diagnosis guide
-> **Last code audit:** 2026-08-23
+> **Last code audit:** 2026-08-29
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Reliability contract:** [Reliability](./RELIABILITY.md)
 
 Start from one failed request, order, job, release, or health check. Preserve
 the correlation/request ID and gather bounded evidence before changing state.
+
+## Cross-portal Super Admin debugging
+
+An elevated Super Admin can reproduce UI and read-path issues in the Buyer
+dashboard/catalog and Admin portal using the same authenticated browser
+session. Use the links and authentication sequence in
+[PORTAL_ACCESS.md](./PORTAL_ACCESS.md), confirm the visible identity and
+portal, then capture the failing request's status, safe error code, and
+request/correlation ID. Use the Super Admin log, trace, health, and audit
+features for server-side evidence. This access does not bypass Buyer-only
+ownership or mutation checks and does not authorize copying tokens, OTPs,
+cookies, or personal payloads into an artifact.
 
 ## Supported diagnostic command
 
@@ -80,6 +92,42 @@ before sharing it.
 
 Incident JSON does not rely on free-text redaction as its primary boundary: it
 selects a fixed field schema and validates values before serialization.
+
+## Session and query-cache boundary
+
+If a user or role appears to see data from a previous identity, begin with the
+shared boundary rather than deleting individual query keys. `AuthProvider`
+calls `resetSessionQueryCache`, which cancels active queries before clearing the
+QueryClient; the API client's terminal 401 path uses the same reset. The token
+manager's generation fence prevents an older in-flight refresh from restoring a
+token after the reset.
+
+The relevant evidence is:
+
+```text
+packages/shared/src/query/session-cache.ts
+packages/shared/src/contexts/AuthContext.tsx
+packages/shared/src/api/client.ts
+packages/shared/src/auth/token-manager.ts
+packages/shared/test/session-boundary.test.tsx
+packages/shared/test/token-manager.test.ts
+```
+
+Reproduce only with disposable test accounts and the existing E2E harness. A
+remote sign-out failure must still leave the browser signed out. An OTP role or
+elevation change must clear the old-role cache before the new identity is
+hydrated. Do not inspect or export authenticated query contents from
+production.
+
+## Agent-gate failures
+
+Run `npm run check:agent` first. If the warning ratchet fails, compare the
+normalized JSON snapshot with `scripts/quality-baseline.json`; fix the warning
+or make a deliberate, reviewable baseline reduction. Do not increase the
+baseline, add an ignore, or convert a blocking test to quarantine. If a
+blocking E2E test passes only after a retry, treat the run as failed and use
+the failure artifacts plus the zero-retry stability command to diagnose the
+race.
 
 ## Request and background flow
 

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { registerSessionQueryClient } from "./session-cache";
 
 const queryClientDefaults = {
   queries: {
@@ -19,5 +20,8 @@ export function createAppQueryClient() {
 
 export default function QueryProvider({ children }: { children: ReactNode }) {
   const [queryClient] = useState(createAppQueryClient);
+
+  useEffect(() => registerSessionQueryClient(queryClient), [queryClient]);
+
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }

@@ -2,7 +2,7 @@
 
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
-> **Last code audit:** 2026-08-28
+> **Last code audit:** 2026-08-29
 > **Current backend migration head:** `045_image_queue_hardening`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is
@@ -24,6 +24,7 @@ checkout, and correct the documentation in the same change.
 | Production release                          | [Deployment runbook](./DEPLOYMENT.md)                                      | Canonical operator procedure                                |
 | Reliability guarantees                      | [Reliability contract](./RELIABILITY.md)                                   | Current                                                     |
 | Incident diagnosis                          | [Debugging guide](./DEBUGGING.md)                                          | Current                                                     |
+| Cross-portal support access                 | [Portal access](./PORTAL_ACCESS.md)                                        | Current role, navigation, and AI-agent browser contract     |
 | Architecture                                | [Architecture understanding](./architecture/architecture-understanding.md) | Current model                                               |
 
 ## Source-of-truth order
@@ -61,12 +62,14 @@ state as proof of the current checkout.
 | [VPS infrastructure](./VPS-INFRASTRUCTURE.md)                               | Host topology, ports, projects, and preservation boundaries                            | VPS services, ports, tunnel, storage, or security posture changes                                                                          |
 | [Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md)                 | Daily health/log observation and escalation loop                                       | Logging, Loki, diagnostics, or maintenance procedures change                                                                               |
 | [Debugging](./DEBUGGING.md)                                                 | Safe request-to-provider troubleshooting workflow                                      | Error contracts, diagnostics, health checks, or service boundaries change                                                                  |
+| [Portal access](./PORTAL_ACCESS.md)                                         | Super Admin cross-portal access and authenticated browser-debugging procedure          | Portal roles, cross-portal links, session/elevation policy, or agent access procedure changes                                              |
 | [Reliability](./RELIABILITY.md)                                             | Invariants, failure matrix, retry policy, and residual risks                           | Transactions, timeouts, retries, shutdown, constraints, or recovery behavior changes                                                       |
 | [Performance](./PERFORMANCE.md)                                             | Database, worker, API, frontend, caching, and measurement contract                     | Query shape, pool budget, worker composition, cache policy, assets, or bundle budgets change                                               |
 | [Performance implementation matrix](./PERFORMANCE_IMPLEMENTATION_MATRIX.md) | Requirement-by-requirement implementation and evidence ledger                          | Any performance-remediation phase changes state or gains new proof                                                                         |
 | [AI-agent modernization](./AI_AGENT_MODERNIZATION.md)                       | Phase-gated modernization audit, tooling decisions, and release evidence               | Any modernization phase, agent gate, client migration, or tooling decision changes state                                                   |
 | [Email templates](./EMAIL_TEMPLATES.md)                                     | Message catalog and delivery ownership                                                 | Template keys, fields, subjects, channels, or provider routing change                                                                      |
 | [AWS monitoring](./AWS_MONITORING.md)                                       | Optional off-host CloudWatch/SNS checks plus the sanitized GitHub incident bridge      | AWS monitoring resources, incident App/SSM/workflow contracts, Vector cloud sink, Lambda, Scheduler, or cloud credential procedure changes |
+| [Pull request template](../.github/pull_request_template.md)                | Required change, verification, and release-safety evidence fields                      | Review governance or release-evidence requirements change                                                                                  |
 | [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md)                     | Privacy-safe catalog event ingestion, retention, and aggregate Grafana reporting       | Analytics route, migration, worker, dashboard, or Grafana reader changes                                                                   |
 | [Portal feedback](./PORTAL_FEEDBACK.md)                                     | Authenticated Buyer/Admin feedback, transactional notification, and Super Admin review | Feedback routes, model, outbox template, filters, or review workflow changes                                                               |
 | [Zoho Notebook project context](./zoho-notebook-mcp.md)                     | Connected project-note retrieval guidance                                              | Zoho Notebook context access or project-note workflow changes                                                                              |

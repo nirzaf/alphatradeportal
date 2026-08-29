@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { BusinessContent, PortalData } from "@alphatrade/shared";
+import type { BusinessContent, PortalData, User } from "@alphatrade/shared";
 import {
   localizeStatus,
   ResponsiveTable,
@@ -85,7 +85,7 @@ function PanelHead({
 }
 
 type Props = {
-  user: { name: string };
+  user: Pick<User, "name"> & Partial<Pick<User, "role">>;
   portalData: PortalData;
   isFetching: boolean;
   setView: (v: "catalog" | "buyer") => void;
@@ -102,6 +102,7 @@ export default function BuyerDashboard({
   businessContent,
 }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
+  const isSuperAdminSupport = user.role === "super_admin";
   const [searchParams, setSearchParams] = useSearchParams();
   type BuyerSection = "overview" | "orders" | "saved" | "reorders";
   const queryState = useMemo(() => {
@@ -220,12 +221,23 @@ export default function BuyerDashboard({
             ))}
           </nav>
         </div>
-        <div className="p-3 rounded-xl border border-emerald-200 bg-emerald-50/50 flex items-center gap-2.5 text-emerald-800">
-          <UserCheck size={20} className="shrink-0 text-emerald-600" aria-hidden="true" />
+        <div
+          className={`p-3 rounded-xl border flex items-center gap-2.5 ${isSuperAdminSupport ? "border-violet-200 bg-violet-50/60 text-violet-900" : "border-emerald-200 bg-emerald-50/50 text-emerald-800"}`}
+          role={isSuperAdminSupport ? "status" : undefined}
+        >
+          <UserCheck
+            size={20}
+            className={`shrink-0 ${isSuperAdminSupport ? "text-violet-600" : "text-emerald-600"}`}
+            aria-hidden="true"
+          />
           <div className="min-w-0">
-            <b className="block text-xs font-bold text-slate-900 truncate">{t("verifiedBuyer")}</b>
-            <small className="block text-[10px] text-emerald-700 font-medium truncate">
-              {t("activeTradeAccount")}
+            <b className="block text-xs font-bold text-slate-900 truncate">
+              {isSuperAdminSupport ? t("superAdminSupportView") : t("verifiedBuyer")}
+            </b>
+            <small
+              className={`block text-[10px] font-medium truncate ${isSuperAdminSupport ? "text-violet-700" : "text-emerald-700"}`}
+            >
+              {isSuperAdminSupport ? t("superAdminSupportViewDesc") : t("activeTradeAccount")}
             </small>
           </div>
         </div>

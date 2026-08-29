@@ -12,6 +12,7 @@ import SuperAdminNavigation, { SuperAdminNavTrigger } from "@/components/SuperAd
 describe("Super Admin mobile navigation", () => {
   let container: HTMLDivElement;
   let root: Root;
+  const originalLocation = window.location;
 
   beforeEach(() => {
     container = document.createElement("div");
@@ -22,9 +23,17 @@ describe("Super Admin mobile navigation", () => {
   afterEach(() => {
     act(() => root.unmount());
     container.remove();
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: originalLocation,
+    });
   });
 
   it("exposes a menu button, drawer, scrim, and active section", async () => {
+    Object.defineProperty(window, "location", {
+      configurable: true,
+      value: { hostname: "superadmin.example.test", protocol: "https:" },
+    });
     const triggerRef = { current: null } as RefObject<HTMLButtonElement | null>;
     await act(async () =>
       root.render(
@@ -55,6 +64,9 @@ describe("Super Admin mobile navigation", () => {
     expect(activeSection?.textContent).toContain("All users");
     expect(container.querySelector('a[href="https://admin.example.test"]')?.textContent).toContain(
       "ADMIN CONSOLE",
+    );
+    expect(container.querySelector('a[href="https://example.test"]')?.textContent).toContain(
+      "BUYER PORTAL",
     );
   });
 

@@ -21,6 +21,8 @@ const requiredScripts = [
   "lint:py",
   "typecheck:py",
   "test:agent-tooling",
+  "test:quality-ratchet",
+  "test:affected:unit",
 ];
 const missingScripts = requiredScripts.filter(
   (scriptName) => !packageManifest.scripts?.[scriptName],
@@ -33,6 +35,8 @@ if (missingScripts.length > 0) {
 run(process.execPath, ["--check", "scripts/check-agent.mjs"]);
 run(process.execPath, ["--check", "scripts/test-agent-tooling.mjs"]);
 run("npm", ["run", "test:agent-tooling"]);
+run("npm", ["run", "test:quality-ratchet"]);
+run("npm", ["run", "test:affected:unit"]);
 run("git", ["diff", "--check"]);
 run("python3", ["-m", "compileall", "-q", "backend/app", "scripts/seed-db.py"]);
 run("pnpm", ["exec", "tsc", "-p", "tsconfig.e2e.json", "--noEmit"]);

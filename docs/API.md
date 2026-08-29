@@ -67,7 +67,7 @@ dependencies).
   `ACCOUNT_PENDING_APPROVAL`, `ACCOUNT_REJECTED`, `ACCOUNT_SUSPENDED`,
   `ACCOUNT_DISABLED`.
 - **Admin routes** (`/api/v1/admin/**`) additionally require the `admin` role
-  and completion of the current session's **Admin email OTP** gate. The auth
+  (or `super_admin`) and completion of the current session's **Admin email OTP** gate where applicable. The auth
   service records this in `mfaVerifiedAt` and emits the compatibility JWT claim
   `mfa: true`; FastAPI retains `ADMIN_MFA_REQUIRED` as the failure code.
   Authenticator TOTP is not the current Admin Console gate.
@@ -94,10 +94,13 @@ Admin session verification is likewise email based:
 ### Buyer bootstrap and catalog
 
 - `GET /api/v1/buyer/dashboard` returns only Buyer dashboard statistics,
-  recent orders, categories, retention data, and unread notification count.
-  It does not serialize the product catalog.
+  recent orders, categories, retention data, and unread notification count. An
+  active Buyer or an elevated active Super Admin may call it; a Super Admin is
+  scoped to the authenticated account and is not impersonating a Buyer. It does
+  not serialize the product catalog.
 - `GET /api/v1/portal` remains a one-release compatibility endpoint. New Buyer
-  clients do not use its legacy `products` field.
+  clients do not use its legacy `products` field. Admin and elevated Super
+  Admin clients use its staff-shaped response for the Admin portal.
 - `GET /api/v1/catalog/v2` is the canonical cursor catalog. Optional
   `include_facets` defaults to true on the first page and false when `cursor`
   is supplied. Continuation responses may therefore return `facets: null` and

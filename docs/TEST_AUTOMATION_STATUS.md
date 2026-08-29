@@ -27,17 +27,18 @@ setting.
 
 `npm run check:agent` is the fast, deterministic preflight. It validates the
 agent scripts themselves, rejects intentional ESLint/Ruff violations in
-temporary fixtures, checks the diff for whitespace errors, compiles the
-backend/script Python surface, and typechecks the E2E project. It does not
-replace the application test suites.
+temporary fixtures, runs the quality-ratchet regression tests, checks the diff
+for whitespace errors, compiles the backend/script Python surface, and
+typechecks the E2E project. It does not replace the application test suites.
 
 `npm run check:phase` is the fuller phase gate. It runs the repository-owned
 Prettier policy, central ESLint, pinned Ruff lint/format checks, the gradual
-Pyright profile, standalone shared-package and portal/auth typechecks, and the
-existing documentation, OpenAPI, and localization gates. ESLint currently
-allows exactly the recorded 70-warning legacy budget; Pyright reports existing
-typing debt as warnings while errors remain blocking. Neither gate skips tests,
-relaxes coverage, or permits issue/user-controlled code.
+Pyright profile, the checked-in warning ratchet, standalone shared-package and
+portal/auth typechecks, and the existing documentation, OpenAPI, and
+localization gates. The ratchet records warning counts by tool, file, and rule:
+errors are always blocking, new warning category/file pairs are blocking, and
+existing warning counts may only decrease. Neither gate skips tests, relaxes
+coverage, or permits issue/user-controlled code.
 
 ## Playwright suites
 
@@ -45,11 +46,44 @@ relaxes coverage, or permits issue/user-controlled code.
   order journeys.
 - `@regression` covers broader cross-portal, media, responsive, and stateful
   journeys.
+- `@agent-critical` marks the fixed Buyer order and Admin OTP/rejection/order
+  transition journeys used by the local stability command.
 - `@quarantine` is reserved for tests with a documented owner, failure reason,
-  and expiry date. Quarantine runs are warn-only and always publish artifacts.
+  and expiry date. Quarantine runs are warn-only; failure artifacts are retained
+  only when the job fails.
 - Quarantine runs are scheduled/manual through `.github/workflows/quarantine.yml`
   and are not part of the deployment-triggering Release Gate.
+- Blocking Playwright runs use native `failOnFlakyTests`. A test that passes
+  only after a retry is a blocking failure; the CI default retry remains only
+  for collecting diagnostic evidence. `E2E_RETRIES` is bounded to 0–2, and
+  `npm run test:e2e:critical:stability` runs the fixed critical journeys with
+  zero retries for at least ten fresh disposable-stack iterations.
 - No test is currently quarantined.
+
+## Artifact retention
+
+Release Gate and scheduled quarantine workflows retain Playwright, integration,
+and coverage artifacts only when the relevant job fails. These failure
+artifacts have a three-day retention period; successful runs do not create
+duplicate stored artifacts. Failure-only capture preserves screenshots,
+videos, traces, and service logs needed for diagnosis without allowing normal
+CI traffic to accumulate runner storage.
+
+## Changed-path checks
+
+`npm run test:affected -- --base <git-ref> [--dry-run]` provides a conservative
+changed-path selection for local iteration. It maps backend, shared, portal,
+auth, E2E, infrastructure, documentation, and schema paths to their owning
+checks, treats unknown paths as requiring the full phase and release gates, and
+never replaces `npm run test:ci` or Release Gate.
+
+## Quality-debt baseline
+
+The current ratchet baseline is stored in
+[`scripts/quality-baseline.json`](../scripts/quality-baseline.json) and is
+updated only when a phase intentionally removes warnings. It is not a license
+to add warnings or errors, and changes to the baseline require the same review
+evidence as source changes.
 
 ## Coverage policy
 

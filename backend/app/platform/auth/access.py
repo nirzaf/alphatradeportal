@@ -95,6 +95,18 @@ async def require_super_admin(
     return current_user
 
 
+async def require_buyer_portal_access(
+    current_user: ActiveUser, identity: CurrentIdentity
+) -> AuthenticatedUser:
+    """Allow Buyers and elevated Super Admins to inspect the Buyer dashboard."""
+    if current_user.role == "buyer":
+        return current_user
+    if current_user.role == "super_admin":
+        _require_valid_super_admin_elevation(identity)
+        return current_user
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION")
+
+
 SuperAdmin = Annotated[AuthenticatedUser, Depends(require_super_admin)]
 
 
@@ -126,6 +138,7 @@ __all__ = [
     "RecentSuperAdmin",
     "SuperAdmin",
     "require_active_user",
+    "require_buyer_portal_access",
     "require_recent_super_admin",
     "require_role",
     "require_super_admin",

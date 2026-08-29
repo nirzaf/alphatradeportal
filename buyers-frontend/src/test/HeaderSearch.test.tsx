@@ -88,4 +88,34 @@ describe("Buyer header", () => {
     );
     expect(onFeedback).toHaveBeenCalledOnce();
   });
+
+  it("offers portal links to an elevated Super Admin", () => {
+    const superAdmin = { ...buyer, role: "super_admin" as const };
+    render(
+      <LanguageProvider>
+        <CartProvider products={[]}>
+          <Header
+            user={superAdmin}
+            portalData={portalData}
+            setCartOpen={vi.fn()}
+            setView={vi.fn()}
+            onOpenBuyerSection={vi.fn()}
+            onFeedback={vi.fn()}
+            onLogout={vi.fn()}
+            onProfile={vi.fn()}
+            businessContent={{ delivery_free_threshold: 100000 } as never}
+          />
+        </CartProvider>
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /Trade Buyer/ }));
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "ADMIN CONSOLE" }).getAttribute("href")).toBe(
+      "http://localhost:5174",
+    );
+    expect(
+      within(menu).getByRole("menuitem", { name: "SUPER ADMIN PORTAL" }).getAttribute("href"),
+    ).toBe("http://localhost:5175");
+  });
 });

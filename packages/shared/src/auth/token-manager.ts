@@ -3,12 +3,14 @@ import { authClient } from "./auth-client";
 let accessToken: string | null = null;
 let accessTokenExpiresAt = 0;
 let refreshPromise: Promise<string | null> | null = null;
+let tokenGeneration = 0;
 
 export function setAccessToken(token: string | null): void {
   if (!token) {
     clearAccessToken();
     return;
   }
+  tokenGeneration += 1;
   accessToken = token;
   accessTokenExpiresAt = readExpiry(token);
 }
@@ -25,9 +27,11 @@ function readExpiry(token: string): number {
 export async function getAccessToken(force = false): Promise<string | null> {
   if (!force && accessToken && accessTokenExpiresAt > Date.now() + 30_000) return accessToken;
   if (refreshPromise) return refreshPromise;
-  refreshPromise = authClient
+  const requestGeneration = tokenGeneration;
+  const request = authClient
     .token()
     .then((result: any) => {
+      if (requestGeneration !== tokenGeneration) return null;
       if (result.error || !result.data?.token) {
         clearAccessToken();
         return null;
@@ -38,8 +42,9 @@ export async function getAccessToken(force = false): Promise<string | null> {
       return token;
     })
     .finally(() => {
-      refreshPromise = null;
+      if (refreshPromise === request) refreshPromise = null;
     });
+  refreshPromise = request;
   return refreshPromise;
 }
 
@@ -53,6 +58,8 @@ export function getAccessTokenClaims(): Record<string, unknown> {
 }
 
 export function clearAccessToken(): void {
+  tokenGeneration += 1;
   accessToken = null;
   accessTokenExpiresAt = 0;
+  refreshPromise = null;
 }
