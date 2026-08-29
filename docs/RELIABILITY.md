@@ -115,8 +115,16 @@ requires:
 
 A running worker container is not sufficient proof of queue progress. The
 worker also persists a bounded heartbeat per service group; cockpit queue
-health reports that heartbeat as `healthy`, `degraded`, or `unknown` alongside
-queue backlog, failed work, stale claims, and cleanup status.
+health reports a missing heartbeat as degraded/unknown evidence and a stale
+heartbeat as critical alongside queue backlog, failed work, stale claims, and
+cleanup status. Deployment and rollback both require fresh post-activation
+heartbeats from `notification`, `media`, and `maintenance`.
+
+Image queue processors receive the immutable claim object returned by the claim
+transaction. They do not reconstruct execution specifications from scalar IDs.
+If dispatch is uncertain, the row remains historical evidence and automatic or
+Admin retry is blocked to prevent a duplicate paid provider request. Safe
+retries create a new generation linked through `replay_of_job_id`.
 
 Mail-transaction retention is configured only on the worker process through
 `MAIL_TRANSACTION_RETENTION_DAYS`,
@@ -158,14 +166,16 @@ retention and duplicate behavior require provider-specific evidence.
 
 The production deployment wrapper gates:
 
-- public compatibility API readiness;
-- app Docker health;
-- auth Docker health; and
-- buyer portal HTTP 200.
+- exact-SHA public readiness;
+- app and auth Docker health;
+- Buyer, Admin, and Super Admin HTTP 200;
+- running `worker`, `worker-media`, and `worker-maintenance` containers with
+  zero restarts across two samples; and
+- fresh post-activation heartbeats from all three worker groups.
 
-It does not gate migration SQL output, Admin/Super Admin flows, worker progress,
-JWKS, providers, RustFS, Loki, Vector, Grafana, or L4L identity. Operators must
-verify affected paths separately.
+It does not gate authenticated Admin/Super Admin business flows, provider
+acceptance, RustFS object operations, Loki, Vector, Grafana, or L4L identity.
+Operators must verify affected paths separately.
 
 ## Backup and recovery control plane
 

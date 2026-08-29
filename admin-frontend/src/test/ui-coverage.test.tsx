@@ -139,6 +139,49 @@ describe("admin UI release coverage", () => {
     expect(indicators.map((indicator) => indicator.getAttribute("data-status"))).toEqual(["processing", "queued"]);
   });
 
+  it("shows a localized persisted failure and safely queues a fresh retry", async () => {
+    const failedAsset = {
+      ...asset,
+      id: 4,
+      title: "Failed image",
+      enhancedUrl: null,
+      enhancementStatus: "failed" as const,
+      enhancementError: "IMAGE_EXECUTION_SPEC_INVALID",
+    };
+    mediaMocks.listMediaAssets.mockResolvedValue({ items: [failedAsset], page: 1, limit: 28, totalCount: 1, nextPage: null });
+    mediaMocks.enhanceMediaAsset.mockResolvedValue({
+      ...failedAsset,
+      enhancementStatus: "queued",
+      enhancementError: null,
+    });
+    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Failed image" }));
+    expect(screen.getByRole("alert").textContent).toContain("could not be validated");
+    fireEvent.click(screen.getByRole("button", { name: "Retry image enhancement" }));
+
+    await waitFor(() => expect(mediaMocks.enhanceMediaAsset).toHaveBeenCalledWith(failedAsset.id));
+    expect(screen.getAllByText("Queued").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Retry image enhancement" })).toBeNull();
+  });
+
+  it("blocks Admin retry when provider dispatch is uncertain", async () => {
+    const uncertainAsset = {
+      ...asset,
+      id: 5,
+      title: "Uncertain image",
+      enhancedUrl: null,
+      enhancementStatus: "failed" as const,
+      enhancementError: "IMAGE_DISPATCH_UNCERTAIN",
+    };
+    mediaMocks.listMediaAssets.mockResolvedValue({ items: [uncertainAsset], page: 1, limit: 28, totalCount: 1, nextPage: null });
+    render(<LanguageProvider><MediaSection /></LanguageProvider>);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Uncertain image" }));
+    expect(screen.getByRole("alert").textContent).toContain("duplicate paid generation");
+    expect(screen.queryByRole("button", { name: "Retry image enhancement" })).toBeNull();
+  });
+
   it("reviews a media enhancement with the current generation and job fence", async () => {
     const reviewable = {
       ...asset,

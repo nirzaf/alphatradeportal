@@ -639,6 +639,20 @@ async def test_media_enqueue_handles_missing_asset_legacy_replay_and_fresh_attem
     assert fresh_asset.enhancement_status == "queued"
     assert isinstance(fresh_session.added[-1], MediaAssetJob)
 
+    uncertain_job, uncertain_asset = media_job(status="failed")
+    uncertain_job.dispatch_status = media_queue.DISPATCH_UNCERTAIN
+    uncertain_session = WorkerSession(
+        [FakeResult(uncertain_asset), FakeResult(uncertain_job)]
+    )
+    with pytest.raises(ImageEnhancementError, match="IMAGE_DISPATCH_UNCERTAIN"):
+        await media_queue.enqueue_media_asset(
+            uncertain_session,
+            uncertain_asset,
+            model="gemini-3.1-flash-lite-image",
+            execution_values=media_values(),
+        )
+    assert uncertain_session.added == []
+
     monkeypatch.setattr(media_queue.settings, "gemini_model", "")
     with pytest.raises(ImageEnhancementError, match="IMAGE_MODEL_PROVENANCE_UNAVAILABLE"):
         await media_queue.enqueue_media_asset(
@@ -958,6 +972,49 @@ async def test_hardened_media_processing_covers_direct_and_batch_paths(monkeypat
 
 
 @pytest.mark.asyncio
+async def test_valid_mai_claim_reaches_provider_adapter_with_exact_contract(monkeypatch):
+    session = WorkerSession()
+    spec = execution_spec(
+        source_url="https://cdn.test/source.png",
+        model="mai-image-2-5-flash",
+    )
+    claim = media_queue.MediaAssetJobClaim(22, "mai-claim-token", 1, spec)
+    job, _asset = media_job(spec=spec)
+    job.model = "mai-image-2-5-flash"
+    job.provider = "azure-mai"
+    job.claim_token = claim.claim_token
+    job.status = "processing"
+    provider_calls = []
+
+    monkeypatch.setattr(media_queue, "get_values", lambda _db: resolved(media_values()))
+    monkeypatch.setattr(media_queue, "_load_claimed_media_job", lambda *_args, **_kwargs: resolved(job))
+    monkeypatch.setattr(media_queue, "get_image_provider_api_key", lambda *_args: resolved("key"))
+    monkeypatch.setattr(media_queue, "_download_original", lambda _url: resolved((b"source", "image/png")))
+    monkeypatch.setattr(media_queue, "_persist_claimed_media_source", lambda *_args, **_kwargs: resolved(True))
+    monkeypatch.setattr(media_queue, "_prepare_provider_input", lambda data, _size, _model: (data, "image/png"))
+    monkeypatch.setattr(media_queue, "run_cpu_bound", lambda function, *args: resolved(function(*args)))
+    monkeypatch.setattr(media_queue, "reserve_image_provider_slot", lambda *_args: resolved(None))
+    monkeypatch.setattr(media_queue, "_mark_media_dispatching", lambda *_args, **_kwargs: resolved(True))
+    monkeypatch.setattr(media_queue, "clear_image_generation_evidence", lambda: None)
+
+    async def generate(*args):
+        provider_calls.append(args)
+        return b"generated"
+
+    monkeypatch.setattr(media_queue, "_generate_image", generate)
+    monkeypatch.setattr(media_queue, "get_image_generation_evidence", lambda: None)
+    monkeypatch.setattr(media_queue, "_prepare_web_image", lambda *_args: (b"webp", 1024, 1024))
+    monkeypatch.setattr(media_queue, "_upload_optimized", lambda *_args, **_kwargs: resolved("https://cdn.test/result.webp"))
+    monkeypatch.setattr(media_queue, "_finalize_claimed_media_job", lambda *_args, **_kwargs: resolved((True, None)))
+
+    await media_queue._process_media_job_hardened(session, claim=claim)
+
+    assert len(provider_calls) == 1
+    assert provider_calls[0][2] == "mai-image-2-5-flash"
+    assert claim.execution_spec is spec
+
+
+@pytest.mark.asyncio
 async def test_media_heartbeat_and_worker_entrypoint_are_bounded(monkeypatch):
     claim = media_queue.MediaAssetJobClaim(22, "claim-token", 1, execution_spec(source_url="https://cdn.test/source.png"))
     lost_result = FakeResult(None)
@@ -980,9 +1037,16 @@ async def test_media_heartbeat_and_worker_entrypoint_are_bounded(monkeypatch):
 
     claim = media_queue.MediaAssetJobClaim(22, "claim-token", 1, execution_spec(source_url="https://cdn.test/source.png"))
     monkeypatch.setattr(media_queue, "_claim_media_job", lambda *_args, **_kwargs: resolved(claim))
-    monkeypatch.setattr(media_queue, "_process_media_job", lambda *_args: resolved(None))
+    processed_claims = []
+
+    async def process_claim(_db, *, claim):
+        processed_claims.append(claim)
+
+    monkeypatch.setattr(media_queue, "_process_media_job_hardened", process_claim)
     monkeypatch.setattr(media_queue, "_heartbeat_media_job", lambda *_args: resolved(None))
     assert await media_queue.process_one_available_media_job() is True
+    assert processed_claims == [claim]
+    assert processed_claims[0].execution_spec is claim.execution_spec
 
 
 @pytest.mark.asyncio

@@ -363,6 +363,13 @@ async def enqueue_media_asset(
         )
     ).scalar_one_or_none()
 
+    # An interrupted request may have reached the provider even when no
+    # response was persisted. Never create a replay from that evidence: doing
+    # so could submit a second paid generation for the same source. Operators
+    # must resolve uncertain dispatches explicitly from the audit trail.
+    if job is not None and job.dispatch_status == DISPATCH_UNCERTAIN:
+        raise ImageEnhancementError("IMAGE_DISPATCH_UNCERTAIN")
+
     if not hardened:
         # Compatibility path for rows created before migration 045 and the
         # immutable execution values below. Never reset an active row here:
@@ -1227,19 +1234,14 @@ async def _process_media_job_legacy(db: AsyncSession, job_id: int) -> None:
 async def _process_media_job(
     db: AsyncSession,
     job_id: int,
-    claim_token: str | None = None,
-    claim_generation: int | None = None,
 ) -> None:
-    """Process a fenced job, retaining a compatibility path for old rows."""
-    if claim_token is None:
-        return await _process_media_job_legacy(db, job_id)
-    claim = MediaAssetJobClaim(
-        job_id=job_id,
-        claim_token=claim_token,
-        generation=max(1, int(claim_generation or 1)),
-        execution_spec={},
-    )
-    await _process_media_job_hardened(db, claim=claim)
+    """Process a legacy job that predates immutable execution contracts.
+
+    New jobs must enter through ``_process_media_job_hardened`` with the exact
+    immutable claim returned by ``_claim_media_job``. Keeping this wrapper
+    legacy-only makes an execution-spec-dropping reconstruction impossible.
+    """
+    await _process_media_job_legacy(db, job_id)
 
 
 async def process_one_available_media_job() -> bool:
@@ -1258,7 +1260,7 @@ async def process_one_available_media_job() -> bool:
             return True
         heartbeat = asyncio.create_task(_heartbeat_media_job(claim))
         try:
-            await _process_media_job(db, claim.job_id, claim.claim_token, claim.generation)
+            await _process_media_job_hardened(db, claim=claim)
         finally:
             heartbeat.cancel()
             await asyncio.gather(heartbeat, return_exceptions=True)

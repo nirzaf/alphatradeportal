@@ -52,6 +52,67 @@ compose() {
     -f "$app_dir/docker-compose.yml" -f "$app_dir/docker-compose.prod.yml" "$@"
 }
 
+service_is_stable() {
+  local service="$1"
+  local require_health="${2:-false}"
+  local container_id state restart_count health
+  container_id="$(compose ps -q "$service")"
+  [ -n "$container_id" ] || return 1
+  state="$(docker inspect -f '{{.State.Status}}' "$container_id")"
+  restart_count="$(docker inspect -f '{{.RestartCount}}' "$container_id")"
+  [ "$state" = running ] && [ "$restart_count" = 0 ] || return 1
+  if [ "$require_health" = true ]; then
+    health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container_id")"
+    [ "$health" = healthy ] || return 1
+  fi
+}
+
+wait_for_release_health() {
+  local expected_sha="$1"
+  local activation_epoch="$2"
+  local deadline=$((SECONDS + 90))
+  local stable_samples=0
+  local readiness_payload heartbeat_count
+
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    readiness_payload="$(curl --fail --silent --show-error -A 'Mozilla/5.0' \
+      "https://api.$base_domain/api/health/ready" 2>/dev/null || true)"
+    if [ -n "$readiness_payload" ] && printf '%s' "$readiness_payload" | python3 -c '
+import json
+import sys
+
+payload = json.load(sys.stdin)
+raise SystemExit(0 if payload.get("release") == sys.argv[1] else 1)
+' "$expected_sha" \
+      && service_is_stable app true \
+      && service_is_stable auth-service true \
+      && service_is_stable worker \
+      && service_is_stable worker-media \
+      && service_is_stable worker-maintenance \
+      && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://$base_domain/")" = 200 ] \
+      && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://admin.$base_domain/")" = 200 ] \
+      && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://superadmin.$base_domain/")" = 200 ]; then
+      heartbeat_count="$(compose exec -T db psql -X -A -t -v ON_ERROR_STOP=1 \
+        -U alphatrade -d alphatrade \
+        -c "SELECT count(DISTINCT worker_group) FROM worker_heartbeats WHERE worker_group IN ('notification', 'media', 'maintenance') AND heartbeat_at >= to_timestamp($activation_epoch);" \
+        2>/dev/null | tr -d '[:space:]' || true)"
+      if [ "$heartbeat_count" = 3 ]; then
+        stable_samples=$((stable_samples + 1))
+        if [ "$stable_samples" -ge 2 ]; then
+          return 0
+        fi
+      else
+        stable_samples=0
+      fi
+    else
+      stable_samples=0
+    fi
+    sleep 5
+  done
+  echo "Release acceptance failed: readiness, worker stability, or fresh heartbeats were not proven" >&2
+  return 1
+}
+
 restore_previous_release() {
   echo "Deployment failed after activation; restoring previous release" >&2
   rsync -a --delete \
@@ -60,10 +121,11 @@ restore_previous_release() {
     --exclude='nginx/letsencrypt/' --exclude='db-data/' --exclude='rustfs-data/' \
     "$rollback_dir/" "$app_dir/"
   compose build
-  compose --profile observability up -d --no-build
-  sleep 10
-  curl --fail --silent --show-error -A 'Mozilla/5.0' "https://api.$base_domain/api/health/ready" >/dev/null
-  echo "Previous release restored and readiness confirmed" >&2
+  rollback_sha="$(awk -F= '$1 == "RELEASE_SHA" { print $2; exit }' "$app_dir/.release.env")"
+  rollback_activation_epoch="$(date -u +%s)"
+  compose --profile observability up -d --no-build --force-recreate
+  wait_for_release_health "$rollback_sha" "$rollback_activation_epoch"
+  echo "Previous release restored with worker stability and fresh heartbeats confirmed" >&2
 }
 
 finish() {
@@ -122,21 +184,9 @@ rsync -a --delete \
   "$stage_dir/" "$app_dir/"
 printf '%s\n' "$release_sha" > "$app_dir/.deployed-commit"
 
+activation_epoch="$(date -u +%s)"
 compose --profile observability up -d --no-build --force-recreate
-sleep 10
-readiness_payload="$(curl --fail --silent --show-error -A 'Mozilla/5.0' "https://api.$base_domain/api/health/ready")"
-printf '%s' "$readiness_payload" | python3 -c '
-import json
-import sys
-
-expected_sha = sys.argv[1]
-payload = json.load(sys.stdin)
-if payload.get("release") != expected_sha:
-    raise SystemExit("Live readiness release does not match the deployed release")
-' "$release_sha"
-test "$(docker inspect -f '{{.State.Health.Status}}' alphatrade-app)" = healthy
-test "$(docker inspect -f '{{.State.Health.Status}}' alphatrade-auth)" = healthy
-test "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://$base_domain/")" = 200
+wait_for_release_health "$release_sha" "$activation_epoch"
 deployment_mutated=false
 if cleanup_result="$("$app_dir/scripts/cleanup-post-deploy-storage.sh")"; then
   printf 'Post-deployment storage cleanup: %s\n' "$cleanup_result"

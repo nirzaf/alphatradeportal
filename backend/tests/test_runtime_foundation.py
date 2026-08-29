@@ -568,6 +568,14 @@ def test_production_release_is_staged_health_gated_and_rollback_capable():
     assert "restore_previous_release" in deployment
     assert "trap finish EXIT" in deployment
     assert "AUTOMATIC ROLLBACK FAILED" in deployment
+    assert "wait_for_release_health" in deployment
+    assert "service_is_stable worker" in deployment
+    assert "service_is_stable worker-media" in deployment
+    assert "service_is_stable worker-maintenance" in deployment
+    assert "RestartCount" in deployment
+    assert "worker_heartbeats" in deployment
+    assert "heartbeat_at >= to_timestamp" in deployment
+    assert deployment.count("wait_for_release_health") >= 3
     assert '"$stage_dir/.release.env"' in deployment
     assert '"$app_dir/.release.env"' in deployment
     assert ".env" in deployment
@@ -585,7 +593,7 @@ def test_release_runs_scoped_storage_cleanup_only_after_health_gates():
         encoding="utf-8"
     )
 
-    health_gate = deployment.index("test \"$(curl --silent")
+    health_gate = deployment.rindex('wait_for_release_health "$release_sha"')
     rollback_disabled = deployment.index("deployment_mutated=false", health_gate)
     cleanup_call = deployment.index("cleanup-post-deploy-storage.sh", rollback_disabled)
     assert health_gate < rollback_disabled < cleanup_call

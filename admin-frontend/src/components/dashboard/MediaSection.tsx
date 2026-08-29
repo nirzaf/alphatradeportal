@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AsyncButton, Dialog, IconButton, isAbortError, Toast, useLanguage, useToast } from "@alphatrade/shared";
-import type { MediaAssetItem } from "@alphatrade/shared";
+import type { MediaAssetItem, TranslationKey } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import {
   deleteMediaAsset,
   enhanceMediaAsset,
@@ -37,6 +38,43 @@ import {
   Upload,
   X,
 } from "lucide-react";
+
+function enhancementErrorTranslationKey(code: string | null | undefined): TranslationKey {
+  const normalized = (code || "").trim().toUpperCase();
+  if (normalized === "IMAGE_DISPATCH_UNCERTAIN") return "enhancementErrorDispatchUncertain";
+  if (
+    normalized.includes("AUTH") ||
+    normalized.includes("NOT_CONFIGURED") ||
+    normalized.includes("CREDENTIAL")
+  ) return "enhancementErrorProviderConfiguration";
+  if (
+    normalized.includes("RATE_LIMIT") ||
+    normalized.includes("PROVIDER_UNAVAILABLE") ||
+    normalized.includes("MODEL_UNAVAILABLE") ||
+    normalized.includes("BATCH_FAILED")
+  ) return "enhancementErrorProviderUnavailable";
+  if (
+    normalized.includes("SOURCE_IMAGE") ||
+    normalized.includes("IMAGE_SOURCE") ||
+    normalized.includes("SOURCE_CHECKSUM")
+  ) return "enhancementErrorSource";
+  if (
+    normalized.includes("MODEL_RETURNED") ||
+    normalized.includes("OUTPUT") ||
+    normalized.includes("OPTIMIZED_IMAGE_STORAGE")
+  ) return "enhancementErrorOutput";
+  if (
+    normalized.includes("EXECUTION_SPEC") ||
+    normalized.includes("PROVENANCE") ||
+    normalized.includes("MODEL_NOT_ALLOWED") ||
+    normalized.includes("PROVIDER_NOT_IMPLEMENTED")
+  ) return "enhancementErrorRequestInvalid";
+  return "enhancementErrorGeneric";
+}
+
+function isSafeEnhancementRetry(code: string | null | undefined): boolean {
+  return (code || "").trim().toUpperCase() !== "IMAGE_DISPATCH_UNCERTAIN";
+}
 
 export default function MediaSection({ initialAssetId = null }: { initialAssetId?: number | null }) {
   const { t, language, formatDate } = useLanguage();
@@ -257,7 +295,11 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
       setTimeout(() => setSyncMessage(""), 6000);
     } catch (err) {
       if (isAbortError(err)) return;
-      setEnhanceError(err instanceof Error ? err.message : t("unableQueueImageEnhancements"));
+      setEnhanceError(
+        err instanceof RequestError && err.code
+          ? t(enhancementErrorTranslationKey(err.code))
+          : t("unableQueueImageEnhancements"),
+      );
     } finally {
       setIsEnhancing(false);
     }
@@ -304,6 +346,16 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
   const selectedEnhancementProgressStatus = selectedAsset && isEnhancementInProgress(selectedAsset.enhancementStatus)
     ? selectedAsset.enhancementStatus
     : null;
+  const persistedEnhancementError = selectedAsset?.enhancementStatus === "failed"
+    ? selectedAsset.enhancementError
+    : null;
+  const enhancementFailureMessage = enhanceError || (
+    persistedEnhancementError
+      ? t(enhancementErrorTranslationKey(persistedEnhancementError))
+      : ""
+  );
+  const enhancementRetryAllowed = selectedAsset?.enhancementStatus === "failed"
+    && isSafeEnhancementRetry(persistedEnhancementError);
 
   return (
     <div
@@ -794,16 +846,18 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                     <small className="block text-[11px] text-purple-700 leading-tight">{t("imageEnhancementDesc")}</small>
                   </div>
 
-                  <button
-                    type="button"
-                    className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
-                    disabled={isEnhancing || ["queued", "processing"].includes(selectedAsset.enhancementStatus)}
-                    onClick={() => void handleTriggerEnhance(selectedAsset.id)}
-                    title={t("enhanceWithAI")}
-                    aria-label={t("enhanceWithAI")}
-                  >
-                    <Sparkles size={15} aria-hidden="true" />
-                  </button>
+                  {selectedAsset.enhancementStatus !== "failed" && (
+                    <button
+                      type="button"
+                      className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
+                      disabled={isEnhancing || ["queued", "processing"].includes(selectedAsset.enhancementStatus)}
+                      onClick={() => void handleTriggerEnhance(selectedAsset.id)}
+                      title={t("enhanceWithAI")}
+                      aria-label={t("enhanceWithAI")}
+                    >
+                      <Sparkles size={15} aria-hidden="true" />
+                    </button>
+                  )}
                 </div>
 
                 {(isEnhancing || selectedEnhancementProgressStatus) && (
@@ -818,7 +872,11 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                   </div>
                 )}
 
-                {enhanceError && <small className="block text-xs font-semibold text-red-600">{enhanceError}</small>}
+                {enhancementFailureMessage && (
+                  <small className="block text-xs font-semibold leading-relaxed text-red-600" role="alert">
+                    {enhancementFailureMessage}
+                  </small>
+                )}
 
                 <div className="text-[11px] font-semibold text-purple-800" role="status">
                   {selectedAsset.enhancementStatus === "queued" && t("enhancementQueued")}
@@ -828,6 +886,18 @@ export default function MediaSection({ initialAssetId = null }: { initialAssetId
                   {selectedAsset.enhancementStatus === "failed" && t("enhancementFailed")}
                   {selectedAsset.enhancementStatus === "not_started" && t("enhancementNotStarted")}
                 </div>
+
+                {enhancementRetryAllowed && (
+                  <button
+                    type="button"
+                    className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-purple-300 bg-white px-4 text-xs font-bold text-purple-800 transition-colors hover:bg-purple-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 disabled:opacity-50"
+                    disabled={isEnhancing}
+                    onClick={() => void handleTriggerEnhance(selectedAsset.id)}
+                  >
+                    <RefreshCw className={isEnhancing ? "animate-spin" : ""} size={14} aria-hidden="true" />
+                    {t("retryImageEnhancement")}
+                  </button>
+                )}
 
                 {selectedAsset.enhancementStatus === "ready" && selectedAsset.enhancedUrl && (
                   <button

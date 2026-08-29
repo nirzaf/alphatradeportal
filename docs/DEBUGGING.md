@@ -98,7 +98,8 @@ FastAPI request logs and outbox rows can preserve correlation/entity IDs. A
 worker cycle may use its own correlation ID, so continue through the entity ID,
 outbox ID, or job ID when the original request ID stops appearing.
 
-Vector/Loki ingests `ckc-worker-1` and `alphatrade-health-monitor`. Direct
+Vector/Loki ingests `ckc-worker-1`, `ckc-worker-media-1`, and
+`ckc-worker-maintenance-1` plus `alphatrade-health-monitor`. Direct
 bounded Compose worker logs remain useful when Loki/Vector is unavailable or
 when confirming process startup and restart behavior.
 
@@ -160,7 +161,9 @@ test.
 | Inventory drift | Runtime effective `enable_inventory`, order lines, product stock/reserved values | Confirm one lifecycle path and full reservation semantics; do not infer behavior from static env alone |
 | Email/SMS delayed | Outbox status, attempt, due time, safe provider code | Distinguish queued, claimed, failed, and provider-accepted states |
 | Image/media/invoice cleanup job stuck | Job/asset status, attempt or archive timestamps | Check direct worker logs and stale-lease/archived-object recovery |
-| Worker appears up but no progress | Process state and restart count | Inspect direct worker logs and queue/lease timestamps; no Docker healthcheck exists |
+| Enhancement shows `IMAGE_EXECUTION_SPEC_INVALID` | Job execution-spec hash, requested model/provider, claim generation, and dispatch status | Confirm the immutable claim reached the hardened processor; never rebuild the claim with an empty execution spec |
+| Enhancement dispatch is uncertain | `dispatch_status`, provider timestamps, and job generation | Do not retry; preserve the row and escalate for Super Admin review to avoid a duplicate paid request |
+| Worker appears up but no progress | Process state, restart count, and `worker_heartbeats` | Inspect all three direct worker logs and queue/lease timestamps; no Docker healthcheck exists |
 | Logs missing from Loki | Vector container allowlist | Worker, RustFS, and Grafana require direct Compose logs |
 | Release unhealthy | Deployment stage and `.deployed-commit` | Determine pre- or post-activation failure and automatic rollback result |
 | Data missing after source rollback | Migration and storage evidence | Source rollback does not restore PostgreSQL or RustFS |
@@ -178,10 +181,14 @@ failed migration or data-integrity incident.
 From `/opt/ckc`:
 
 ```bash
-docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' ckc-worker-1
-docker compose --env-file .env --env-file .release.env -p ckc \
-  -f docker-compose.yml -f docker-compose.prod.yml \
-  logs --no-color --since=15m --tail=500 worker
+COMPOSE=(docker compose --env-file .env --env-file .release.env -p ckc \
+  -f docker-compose.yml -f docker-compose.prod.yml)
+for service in worker worker-media worker-maintenance; do
+  id="$("${COMPOSE[@]}" ps -q "$service")"
+  docker inspect -f 'status={{.State.Status}} restarts={{.RestartCount}}' "$id"
+done
+"${COMPOSE[@]}" logs --no-color --since=15m --tail=500 \
+  worker worker-media worker-maintenance
 ```
 
 Do not call the worker healthy. Verify process stability, loop startup, claim

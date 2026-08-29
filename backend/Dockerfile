@@ -28,6 +28,11 @@ COPY backend/alembic.ini .
 COPY scripts/seed-db.py ./scripts/seed-db.py
 COPY scripts/init-rustfs-bucket.py ./scripts/init-rustfs-bucket.py
 
+# Validate the exact installed dependency graph used by the API and all worker
+# groups. This catches packaging drift (for example a missing PDF renderer)
+# before an image can ever be activated in production.
+RUN python -m pip check && python -m app.runtime_smoke
+
 # Create non-root user
 RUN addgroup --system appgroup && \
     adduser --system --ingroup appgroup appuser && \

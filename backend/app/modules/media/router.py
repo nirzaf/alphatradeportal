@@ -35,6 +35,7 @@ from app.platform.storage.mai_image import supports_batch_image
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.queueing import record_job_terminal
 from app.platform.storage.image_processing import (
+    ImageEnhancementError,
     MAX_ANIMATED_FRAMES,
     MAX_DECODED_PIXELS,
     enqueue_derived_asset_cleanup,
@@ -583,13 +584,18 @@ async def enhance_media_asset(
     if asset.enhancement_status in {"queued", "processing", "provider_pending"}:
         return _format_media_out(asset)
 
-    queued_job_id = await enqueue_media_asset(
-        db,
-        asset,
-        model=model,
-        requested_by=admin.id,
-        execution_values=values,
-    )
+    try:
+        queued_job_id = await enqueue_media_asset(
+            db,
+            asset,
+            model=model,
+            requested_by=admin.id,
+            execution_values=values,
+        )
+    except ImageEnhancementError as error:
+        if str(error) == "IMAGE_DISPATCH_UNCERTAIN":
+            raise HTTPException(status_code=409, detail=str(error)) from error
+        raise
     # enqueue_media_asset() flushes the server-managed updated_at column. An
     # async SQLAlchemy flush can expire that attribute, so refresh the row
     # explicitly before formatting the response instead of allowing Pydantic
