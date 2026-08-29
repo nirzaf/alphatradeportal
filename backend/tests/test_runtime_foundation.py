@@ -20,6 +20,7 @@ from app.platform.auth.access import (
     SUPER_ADMIN_ELEVATION_TTL_SECONDS,
     SUPER_ADMIN_STEP_UP_TTL_SECONDS,
     require_active_user,
+    require_buyer_portal_access,
     require_recent_super_admin,
     require_role,
     require_super_admin,
@@ -352,6 +353,26 @@ async def test_active_user_and_role_gates_cover_admin_and_super_admin_paths():
         is super_admin
     )
     assert await require_role("buyer")(buyer, {}) is buyer
+
+
+@pytest.mark.asyncio
+async def test_buyer_portal_access_allows_only_buyers_and_elevated_super_admins():
+    buyer = make_user(role="buyer")
+    admin = make_user(role="admin")
+    super_admin = make_user(role="super_admin")
+    now = int(datetime.now(timezone.utc).timestamp())
+    elevated = {
+        "super_admin_elevated": True,
+        "super_admin_elevated_at": now,
+        "super_admin_elevated_until": now + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
+    }
+
+    assert await require_buyer_portal_access(buyer, {}) is buyer
+    assert await require_buyer_portal_access(super_admin, elevated) is super_admin
+    with pytest.raises(HTTPException, match="INSUFFICIENT_PERMISSION"):
+        await require_buyer_portal_access(admin, {"mfa": True})
+    with pytest.raises(HTTPException, match="SUPER_ADMIN_ELEVATION_REQUIRED"):
+        await require_buyer_portal_access(super_admin, {})
 
 
 @pytest.mark.asyncio

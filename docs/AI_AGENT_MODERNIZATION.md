@@ -11,6 +11,14 @@ tooling and client decisions. Runtime behavior, business rules, authentication,
 release-gate ownership, and deployment semantics remain unchanged by the
 accepted phases.
 
+For authorized browser-based diagnosis, the AI agent may directly open the
+Buyer, Admin, and Super Admin portal addresses in one authenticated browser
+session. It must first confirm the elevated Super Admin state, then follow
+[PORTAL_ACCESS.md](./PORTAL_ACCESS.md); it must not persist credentials, OTPs,
+cookies, or bearer tokens. Backend authorization remains the source of truth,
+so this browser capability does not imply Buyer impersonation or permission to
+perform Buyer-only ownership-scoped writes.
+
 ## Phase 0 report
 
 | Field                   | Result                                                                                                                                                                                                |

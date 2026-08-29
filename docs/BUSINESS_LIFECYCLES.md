@@ -9,12 +9,12 @@ are deliberately separate concepts.
 
 ## 1. Actors
 
-| Actor         | Lifecycle authority                                                                                                                                                                                                                                                                  |
-| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Buyer         | Completes phone-first onboarding, submits orders, and cancels an owned order before dispatch.                                                                                                                                                                                        |
-| Admin         | Reviews Buyer accounts and orders, alters quantities, records fulfilment and shipment details, and manages catalog publication. An email-OTP-verified Admin session is required.                                                                                                     |
-| Super Admin   | Uses recent elevated access for exceptional Buyer administration and approved/rejected order-decision overrides.                                                                                                                                                                     |
-| System worker | Drains durable communication outboxes, runs catalog analytics retention and private feedback-artifact cleanup, runs product/media/upload work, expires submitted-order reservations, removes archived invoice cache objects, and commits bounded mail-transaction retention batches. |
+| Actor         | Lifecycle authority                                                                                                                                                                                                                                                                          |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Buyer         | Completes phone-first onboarding, submits orders, and cancels an owned order before dispatch.                                                                                                                                                                                                |
+| Admin         | Reviews Buyer accounts and orders, alters quantities, records fulfilment and shipment details, and manages catalog publication. An email-OTP-verified Admin session is required.                                                                                                             |
+| Super Admin   | Uses recent elevated access for exceptional Buyer administration, approved/rejected order-decision overrides, and support reproduction in the Buyer dashboard/catalog and Admin portal. Cross-portal support access does not impersonate another Buyer or relax Buyer-only ownership checks. |
+| System worker | Drains durable communication outboxes, runs catalog analytics retention and private feedback-artifact cleanup, runs product/media/upload work, expires submitted-order reservations, removes archived invoice cache objects, and commits bounded mail-transaction retention batches.         |
 
 ## 2. Buyer identity lifecycle
 
@@ -262,7 +262,10 @@ Admin operations require an active Admin profile and the current email-OTP gate
 (`mfa: true` remains the JWT compatibility claim). Super Admin privileged writes
 also require recent elevation, explicit reason, and typed confirmation. Buyer
 account restrictions are enforced from current portal state on every protected
-request; session revocation is secondary defense.
+request; session revocation is secondary defense. An elevated Super Admin may
+read the Buyer dashboard for the authenticated account to reproduce a support
+issue, but Buyer-only order, analytics, feedback, and ownership-scoped writes
+remain restricted.
 
 ## 16. Payment boundary
 

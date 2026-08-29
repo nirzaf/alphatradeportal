@@ -189,4 +189,14 @@ describe("Buyer app workflow navigation", () => {
     render(<App />);
     await waitFor(() => expect(window.location.search).toBe("?q=tea"));
   });
+
+  it("renders the Buyer dashboard for a Super Admin support session", async () => {
+    activeBuyer.role = "super_admin";
+    window.history.replaceState({}, "", "/?view=buyer");
+    render(<App />);
+
+    expect(screen.getByRole("button", { name: "Open orders" })).toBeTruthy();
+    await waitFor(() => expect(window.location.search).toContain("view=buyer"));
+    activeBuyer.role = "buyer";
+  });
 });

@@ -47,6 +47,7 @@ export { default as IconButton, type IconButtonProps } from "./components/common
 export { default as Tooltip, type TooltipProps } from "./components/common/Tooltip";
 export { isAbortError } from "./api/client";
 export { cn } from "./utils/cn";
+export { resolvePortalUrl, type PortalName } from "./portal-urls";
 export { Button, type ButtonProps } from "./components/ui/Button";
 export { TextInput, type TextInputProps } from "./components/ui/TextInput";
 export { Select, type SelectProps } from "./components/ui/Select";
