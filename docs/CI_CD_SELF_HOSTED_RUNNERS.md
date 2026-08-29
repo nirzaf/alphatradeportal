@@ -143,7 +143,11 @@ For PostgreSQL-backed auth and static frontend images, script-free frozen
 installs are intentional when no package lifecycle output is required. If a
 future package needs a build script, provision and validate its toolchain in
 the image build rather than downloading headers or compiling during deployment
-or test startup. A pnpm version update alone is not a diagnosis; use the
+or test startup. Because pnpm 12 can automatically run an install before a
+`pnpm run` command when it judges dependencies out of sync, the Auth image
+disables `verify-deps-before-run` after its explicit frozen install. This keeps
+the later TypeScript build and migration entrypoint non-mutating. A pnpm
+version update alone is not a diagnosis; use the
 failed step output to distinguish resolver, lifecycle, network, and runner
 architecture failures.
 

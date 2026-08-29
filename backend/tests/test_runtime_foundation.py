@@ -37,6 +37,13 @@ from .conftest import FakeResult, FakeSession, make_user
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 
 
+def test_auth_image_disables_pnpm_hidden_pre_run_install():
+    dockerfile = (REPOSITORY_ROOT / "auth-service" / "Dockerfile").read_text(encoding="utf-8")
+
+    assert dockerfile.count("ENV pnpm_config_verify_deps_before_run=false") == 2
+    assert "pnpm install --frozen-lockfile --ignore-scripts --filter alpha-trade-auth-service..." in dockerfile
+
+
 def test_production_usesend_requires_a_dedicated_webhook_secret():
     base = {
         "environment": "production",

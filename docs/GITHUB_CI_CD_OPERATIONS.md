@@ -120,6 +120,9 @@ The release invariant is now:
 - PostgreSQL-backed auth and static frontend images install with
   `--frozen-lockfile --ignore-scripts` when their dependency scripts are not
   needed.
+- The Auth image disables pnpm 12's `verify-deps-before-run` auto-install after
+  that explicit frozen install, so build and migration commands cannot trigger
+  a second dependency mutation with lifecycle scripts enabled.
 - The E2E image installs dependencies once during image construction.
 - The E2E runtime command only invokes Playwright; it never reinstalls the
   workspace or pnpm.
