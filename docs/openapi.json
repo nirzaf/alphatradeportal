@@ -12914,20 +12914,20 @@
             "minimum": 1.0,
             "title": "Width"
           },
-          "mimeType": {
+          "type": {
             "type": "string",
             "enum": [
               "image/webp",
               "image/avif"
             ],
-            "title": "Mimetype"
+            "title": "Type"
           }
         },
         "type": "object",
         "required": [
           "url",
           "width",
-          "mimeType"
+          "type"
         ],
         "title": "ResponsiveImageSource"
       },

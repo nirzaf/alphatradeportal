@@ -59,7 +59,7 @@ SORTABLE_FIELDS = {"price", "name", "created_at", "featured_rank"}
 class ResponsiveImageSource(BaseModel):
     url: str
     width: int = Field(ge=1)
-    mimeType: Literal["image/webp", "image/avif"]
+    type: Literal["image/webp", "image/avif"]
 
 
 class CatalogPageResponse(BaseModel):

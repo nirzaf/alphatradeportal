@@ -58,6 +58,42 @@ def test_product_mutations_never_enqueue_image_enhancement_automatically():
         assert "enqueue_product_images" not in inspect.getsource(handler)
 
 
+def test_catalog_product_row_matches_responsive_image_source_contract():
+    image = ProductImage(
+        id=11,
+        product_id=7,
+        url="https://cdn.example/source.jpg",
+        position=0,
+        responsive_sources=[
+            {
+                "url": "https://cdn.example/variants/320.webp",
+                "width": 320,
+                "height": 180,
+                "type": "image/webp",
+            }
+        ],
+        responsive_source_url="https://cdn.example/source.jpg",
+    )
+    product = Product(
+        id=7,
+        sku="SKU-7",
+        name="Product",
+        category="Other",
+        pack="",
+        price=1,
+        stock=1,
+        minimum_order=1,
+        order_increment=1,
+        show_stock_to_buyers=False,
+    )
+    product.images = [image]
+
+    row = catalog_service.catalog_product_row(product, include_inventory=False)
+    response_product = products.CatalogPageResponse.CatalogProduct.model_validate(row)
+
+    assert response_product.imageSources[0].type == "image/webp"
+
+
 @pytest.mark.asyncio
 async def test_sync_product_images_preserves_identity_and_enhancement_when_reordered():
     front = ProductImage(id=11, product_id=7, url="https://cdn.example/front.jpg", position=0)
