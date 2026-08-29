@@ -144,12 +144,21 @@ async def test_get_media_asset_not_found():
 async def test_update_media_asset():
     asset = make_media_asset(id=1)
     db = FakeSession([FakeResult(asset)])
+    db.flush = AsyncMock()
+    db.refresh = AsyncMock()
+    db.commit = AsyncMock()
     admin = make_user(role="admin")
     req = Request({"type": "http", "method": "PATCH", "path": "/api/admin/media/1", "headers": []})
-    
+
     updated = await update_media_asset(1, MediaUpdateRequest(title="New Title", alt_text="New Alt"), req, db, admin)
+
     assert updated.title == "New Title"
     assert updated.altText == "New Alt"
+    db.flush.assert_awaited_once_with()
+    db.refresh.assert_awaited_once_with(asset, attribute_names=["updated_at"])
+    db.commit.assert_not_awaited()
+    assert len(db.added) == 1
+    assert db.added[0].event_type == "media_asset_updated"
 
 
 @pytest.mark.asyncio
