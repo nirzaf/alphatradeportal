@@ -114,7 +114,7 @@ def main() -> None:
         path_item = spec["paths"].get(route.path)
         if path_item is None:
             continue
-        for method in route.methods:
+        for method in route.methods or ():
             op = path_item.get(method.lower())
             if op is None:
                 continue

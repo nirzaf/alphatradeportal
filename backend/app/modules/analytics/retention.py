@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from typing import Any, cast
 
 from sqlalchemy import delete, select
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.analytics.models import CatalogAnalyticsEvent
@@ -34,4 +36,4 @@ async def cleanup_catalog_analytics_batch(
     result = await db.execute(
         delete(CatalogAnalyticsEvent).where(CatalogAnalyticsEvent.id.in_(ids))
     )
-    return int(result.rowcount or 0)
+    return int(cast(CursorResult[Any], result).rowcount or 0)
