@@ -2,8 +2,10 @@
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+from typing import Any, cast
 
 from sqlalchemy import case, insert, or_, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.media.models import MediaAsset
@@ -133,7 +135,7 @@ async def mark_invoice_cache_pending(db: AsyncSession, asset_id: int) -> bool:
         )
         .values(status="invoice_cache_pending", updated_at=datetime.now(timezone.utc))
     )
-    return bool(result.rowcount)
+    return bool(cast(CursorResult[Any], result).rowcount)
 
 
 async def mark_invoice_cache_active(
@@ -154,7 +156,7 @@ async def mark_invoice_cache_active(
             updated_at=datetime.now(timezone.utc),
         )
     )
-    return bool(result.rowcount)
+    return bool(cast(CursorResult[Any], result).rowcount)
 
 
 async def finalize_invoice_cache_batch(
@@ -248,7 +250,7 @@ async def restore_archived_invoice_cache_asset(db: AsyncSession, asset_id: int) 
         )
         .values(status="archived", updated_at=datetime.now(timezone.utc))
     )
-    return bool(result.rowcount)
+    return bool(cast(CursorResult[Any], result).rowcount)
 
 
 async def mark_invoice_cache_deleted(db: AsyncSession, asset_id: int) -> bool:
@@ -264,4 +266,4 @@ async def mark_invoice_cache_deleted(db: AsyncSession, asset_id: int) -> bool:
             updated_at=datetime.now(timezone.utc),
         )
     )
-    return bool(result.rowcount)
+    return bool(cast(CursorResult[Any], result).rowcount)

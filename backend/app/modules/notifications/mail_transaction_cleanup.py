@@ -1,8 +1,10 @@
 """Bounded retention cleanup for provider mail lifecycle events."""
 
 from datetime import datetime, timedelta, timezone
+from typing import Any, cast
 
 from sqlalchemy import delete, select
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.notifications.models import MailTransactionEvent
@@ -43,7 +45,7 @@ async def cleanup_mail_transaction_events(
     result = await db.execute(
         delete(MailTransactionEvent).where(MailTransactionEvent.id.in_(event_ids))
     )
-    deleted = int(result.rowcount or 0)
+    deleted = int(cast(CursorResult[Any], result).rowcount or 0)
     await db.flush()
     return deleted
 
