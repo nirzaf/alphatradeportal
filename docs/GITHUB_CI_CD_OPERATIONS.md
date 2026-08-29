@@ -132,9 +132,11 @@ mandatory before release.
 
 The phase gate runs `check:quality-ratchet`, which compares normalized
 ESLint/Pyright JSON snapshots with `scripts/quality-baseline.json`. Errors,
-new warning category/file pairs, and warning increases fail the gate. Warning
-reductions require the checked-in baseline to be lowered in the same reviewed
-change; a baseline increase is not an accepted way to make a release green.
+new warning category/file pairs, and warning increases fail the gate. The
+checked-in snapshot is a ceiling, so reductions are accepted without a
+baseline-only change; a baseline increase is not an accepted way to make a
+release green. This keeps the gate stable when dependency type information
+removes existing warnings on one runner but not another.
 
 Blocking Playwright uses native `failOnFlakyTests`. A test that passes only
 after a retry fails the blocking command even though the retry can preserve

@@ -36,8 +36,9 @@ Prettier policy, central ESLint, pinned Ruff lint/format checks, the gradual
 Pyright profile, the checked-in warning ratchet, standalone shared-package and
 portal/auth typechecks, and the existing documentation, OpenAPI, and
 localization gates. The ratchet records warning counts by tool, file, and rule:
-errors are always blocking, new warning category/file pairs are blocking, and
-existing warning counts may only decrease. Neither gate skips tests, relaxes
+errors are always blocking, new warning category/file pairs and per-pair
+increases are blocking, and the checked-in snapshot is a ceiling so reductions
+are accepted. Neither gate skips tests, relaxes
 coverage, or permits issue/user-controlled code.
 
 ## Playwright suites
@@ -80,10 +81,11 @@ never replaces `npm run test:ci` or Release Gate.
 ## Quality-debt baseline
 
 The current ratchet baseline is stored in
-[`scripts/quality-baseline.json`](../scripts/quality-baseline.json) and is
-updated only when a phase intentionally removes warnings. It is not a license
-to add warnings or errors, and changes to the baseline require the same review
-evidence as source changes.
+[`scripts/quality-baseline.json`](../scripts/quality-baseline.json). It is a
+ceiling rather than a required exact count: a phase may reduce warnings without
+an otherwise-empty baseline edit, but it is not a license to add warnings or
+errors. Any deliberate baseline change requires the same review evidence as
+source changes.
 
 ## Coverage policy
 
