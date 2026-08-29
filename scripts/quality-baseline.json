@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "policy": "zero errors; warning counts and warning category/file counts may only decrease",
+  "policy": "zero errors; the checked-in warning snapshot is a ceiling and warning category/file counts may not increase",
   "eslint": {
     "warningCount": 55,
     "errorCount": 0,

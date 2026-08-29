@@ -123,9 +123,10 @@ production.
 
 Run `npm run check:agent` first. If the warning ratchet fails, compare the
 normalized JSON snapshot with `scripts/quality-baseline.json`; fix the warning
-or make a deliberate, reviewable baseline reduction. Do not increase the
-baseline, add an ignore, or convert a blocking test to quarantine. If a
-blocking E2E test passes only after a retry, treat the run as failed and use
+or investigate the tool/dependency environment. The checked-in snapshot is a
+ceiling: reductions are accepted, while new warning pairs and per-pair
+increases remain blocking. Do not increase the baseline, add an ignore, or
+convert a blocking test to quarantine. If a blocking E2E test passes only after a retry, treat the run as failed and use
 the failure artifacts plus the zero-retry stability command to diagnose the
 race.
 

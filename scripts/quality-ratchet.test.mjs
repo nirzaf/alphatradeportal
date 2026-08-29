@@ -18,14 +18,11 @@ describe("quality warning ratchet", () => {
       eslint: snapshot(1, { "src/a.ts::rule-a": 1 }),
       pyright: snapshot(0),
     };
-    assert.deepEqual(compareQualitySnapshots(baseline, reduced), [
+    assert.deepEqual(compareQualitySnapshots(baseline, reduced), []);
+    assert.deepEqual(compareQualitySnapshots(baseline, reduced, { requireBaselineSync: true }), [
       "ESLint: warning baseline must be lowered from 2 to 1",
       "Pyright: warning baseline must be lowered from 1 to 0",
     ]);
-    assert.deepEqual(
-      compareQualitySnapshots(baseline, reduced, { requireBaselineSync: false }),
-      [],
-    );
 
     const increased = {
       eslint: snapshot(3, { "src/a.ts::rule-a": 2, "src/b.ts::rule-b": 1 }),

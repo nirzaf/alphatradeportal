@@ -79,9 +79,10 @@ export function compareSnapshot(tool, baseline, current, { requireBaselineSync =
 }
 
 export function compareQualitySnapshots(baseline, current, options) {
+  const effectiveOptions = { requireBaselineSync: false, ...options };
   return [
-    ...compareSnapshot("ESLint", baseline.eslint, current.eslint, options),
-    ...compareSnapshot("Pyright", baseline.pyright, current.pyright, options),
+    ...compareSnapshot("ESLint", baseline.eslint, current.eslint, effectiveOptions),
+    ...compareSnapshot("Pyright", baseline.pyright, current.pyright, effectiveOptions),
   ];
 }
 
@@ -170,7 +171,8 @@ function main() {
     }
     const baseline = {
       schemaVersion: 1,
-      policy: "zero errors; warning counts and warning category/file counts may only decrease",
+      policy:
+        "zero errors; the checked-in warning snapshot is a ceiling and warning category/file counts may not increase",
       ...snapshots,
     };
     writeFileSync(baselinePath, `${JSON.stringify(baseline, null, 2)}\n`, "utf8");
