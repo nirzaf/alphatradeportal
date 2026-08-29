@@ -83,6 +83,75 @@ async def test_order_side_effects_commit_together(api_client):
     }
 
 
+async def test_media_metadata_update_returns_refreshed_timestamp_and_audit(api_client):
+    async with async_session.begin() as session:
+        asset_id = await session.scalar(
+            text(
+                """
+                INSERT INTO media_assets
+                    (filename, object_key, public_url, mime_type, size_bytes,
+                     width, height, title, alt_text, status, enhancement_status)
+                VALUES
+                    ('metadata.png', 'media/integration/metadata.png',
+                     'https://cdn.example.test/media/integration/metadata.png',
+                     'image/png', 1024, 300, 300, 'Before', 'Before alt',
+                     'active', 'not_started')
+                RETURNING id
+                """
+            )
+        )
+
+    response = await api_client.patch(
+        f"/api/admin/media/{asset_id}",
+        headers=ADMIN_HEADERS,
+        json={"title": "Updated title", "alt_text": "Updated alt"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["title"] == "Updated title"
+    assert response.json()["altText"] == "Updated alt"
+    assert response.json()["updatedAt"]
+    assert await scalar(
+        f"SELECT count(*) FROM audit_events WHERE event_type='media_asset_updated' "
+        f"AND target_id='{asset_id}'"
+    ) == 1
+
+
+async def test_media_metadata_update_rolls_back_when_audit_fails(api_client, monkeypatch):
+    async with async_session.begin() as session:
+        asset_id = await session.scalar(
+            text(
+                """
+                INSERT INTO media_assets
+                    (filename, object_key, public_url, mime_type, size_bytes,
+                     title, status, enhancement_status)
+                VALUES
+                    ('rollback.png', 'media/integration/rollback.png',
+                     'https://cdn.example.test/media/integration/rollback.png',
+                     'image/png', 1024, 'Before', 'active', 'not_started')
+                RETURNING id
+                """
+            )
+        )
+
+    async def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("forced media audit failure")
+
+    monkeypatch.setattr("app.modules.media.router.record_audit_event", fail_audit)
+    response = await api_client.patch(
+        f"/api/admin/media/{asset_id}",
+        headers=ADMIN_HEADERS,
+        json={"title": "Must roll back", "alt_text": "Must roll back"},
+    )
+
+    assert response.status_code == 500
+    assert await scalar(f"SELECT title FROM media_assets WHERE id={asset_id}") == "Before"
+    assert await scalar(
+        f"SELECT count(*) FROM audit_events WHERE event_type='media_asset_updated' "
+        f"AND target_id='{asset_id}'"
+    ) == 0
+
+
 async def test_database_failure_rolls_back_every_order_side_effect(api_client, monkeypatch):
     async def fail_audit(*_args, **_kwargs):
         raise RuntimeError("forced audit failure")
