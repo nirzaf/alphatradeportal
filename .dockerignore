@@ -5,6 +5,8 @@ buyers-frontend/node_modules
 buyers-frontend/dist
 admin-frontend/node_modules
 admin-frontend/dist
+super-admin-frontend/node_modules
+super-admin-frontend/dist
 packages/*/node_modules
 auth-service/node_modules
 auth-service/dist
