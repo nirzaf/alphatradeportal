@@ -2,7 +2,6 @@ FROM ubuntu:24.04
 
 ARG RUNNER_VERSION
 ARG NODE_VERSION=24.19.0
-ARG PNPM_VERSION=12.1.0
 ARG RUNNER_ARCH=x64
 ARG NODE_ARCH=x64
 ENV DEBIAN_FRONTEND=noninteractive
@@ -17,7 +16,6 @@ RUN test -n "$RUNNER_VERSION" \
     && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
     && rm /tmp/node.tar.xz \
     && corepack enable \
-    && corepack install --global "pnpm@$PNPM_VERSION" \
     && ln -s /usr/bin/python3 /usr/local/bin/python \
     && mkdir -p /home/runner/.local/share/pnpm /home/runner/.cache/pip \
     && chown -R runner:runner /home/runner/.local /home/runner/.cache \
