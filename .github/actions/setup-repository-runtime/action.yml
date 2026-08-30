@@ -1,0 +1,29 @@
+name: Set up repository runtime
+description: Select and verify the Node.js and pnpm versions pinned by the repository
+
+runs:
+  using: composite
+  steps:
+    - name: Use repository Node.js runtime
+      uses: actions/setup-node@v6
+      with:
+        node-version-file: .nvmrc
+        package-manager-cache: false
+    - name: Enable and verify repository pnpm runtime
+      shell: bash
+      run: |
+        set -euo pipefail
+        corepack enable
+        expected_node="$(tr -d '[:space:]' < .nvmrc)"
+        package_manager="$(node -p 'require("./package.json").packageManager')"
+        case "$package_manager" in
+          pnpm@*) ;;
+          *) echo "package.json must pin pnpm via packageManager" >&2; exit 1 ;;
+        esac
+        expected_pnpm="${package_manager#pnpm@}"
+        expected_pnpm="${expected_pnpm%%+*}"
+        actual_node="$(node --version)"
+        actual_pnpm="$(corepack pnpm --version)"
+        test "${actual_node#v}" = "${expected_node#v}"
+        test "$actual_pnpm" = "$expected_pnpm"
+        printf 'node=%s\npnpm=%s\n' "$actual_node" "$actual_pnpm"
