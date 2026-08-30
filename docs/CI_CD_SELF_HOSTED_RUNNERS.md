@@ -44,7 +44,7 @@ The source-controlled runner Compose file requires:
 - GitHub Actions runner version 2.327.1 or newer (required by Node 24-based
   JavaScript actions);
 - the source-controlled Node.js 24.19.0 runner runtime;
-- the source-controlled pnpm 12.0.0 runtime (with workflow fallback for an
+- the source-controlled pnpm 12.1.0 runtime (with workflow fallback for an
   older runner image);
 - matching runner and Node architecture build arguments (`x64` by default;
   use `RUNNER_ARCH=arm64 NODE_ARCH=arm64` on ARM64 runner hosts);

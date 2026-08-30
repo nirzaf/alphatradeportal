@@ -47,8 +47,8 @@ jobs:
           package-manager-cache: false
       - name: Ensure repository pnpm runtime
         run: |
-          if ! command -v pnpm >/dev/null 2>&1 || [ "$(pnpm --version)" != "12.0.0" ]; then
-            npm install --global pnpm@12.0.0
+          if ! command -v pnpm >/dev/null 2>&1 || [ "$(pnpm --version)" != "12.1.0" ]; then
+            npm install --global pnpm@12.1.0
           fi
       - name: Verify runner toolchains
         run: |
@@ -103,8 +103,8 @@ jobs:
           package-manager-cache: false
       - name: Ensure repository pnpm runtime
         run: |
-          if ! command -v pnpm >/dev/null 2>&1 || [ "$(pnpm --version)" != "12.0.0" ]; then
-            npm install --global pnpm@12.0.0
+          if ! command -v pnpm >/dev/null 2>&1 || [ "$(pnpm --version)" != "12.1.0" ]; then
+            npm install --global pnpm@12.1.0
           fi
       - name: Verify runner toolchains
         run: |

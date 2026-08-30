@@ -387,7 +387,7 @@ PostgreSQL; a supervised worker retries archived cache-object deletion.
 ### Prerequisites
 
 - Docker and Docker Compose v2
-- Node.js 24.19.0, npm 11, and pnpm 12.0.0
+- Node.js 24.19.0, npm 11, and pnpm 12.1.0
 - Python 3.12+
 
 ### 1. Configure environment

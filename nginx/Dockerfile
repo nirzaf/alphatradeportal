@@ -15,7 +15,7 @@ ENV VITE_APP_VERSION=${VITE_APP_VERSION}
 # avoid an unnecessary native download/build on the production host.
 RUN apk add --no-cache libstdc++ \
     && corepack enable \
-    && corepack prepare pnpm@12.0.0 --activate
+    && corepack prepare pnpm@12.1.0 --activate
 WORKDIR /build
 
 # Workspace manifests first for layer caching.

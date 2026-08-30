@@ -115,7 +115,7 @@ npm run test:operational
 
 ## Container dependency-install invariant
 
-The repository pins Node.js `24.19.0` and pnpm `12.0.0` in the root manifest,
+The repository pins Node.js `24.19.0` and pnpm `12.1.0` in the root manifest,
 `.nvmrc`, CI, and the container build files. A package-manager upgrade is not
 by itself evidence of a package-manager failure. When a release is slow or a
 container build fails, inspect the failing command and dependency lifecycle

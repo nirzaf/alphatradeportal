@@ -61,7 +61,7 @@ jobs:
             python -m pip install --disable-pip-version-check \
               -r backend/requirements.txt \
               -r backend/requirements-test.txt
-            npm install --global pnpm@12.0.0
+            npm install --global pnpm@12.1.0
             pnpm install --frozen-lockfile
       - run:
           name: Verify exact source and coverage base
