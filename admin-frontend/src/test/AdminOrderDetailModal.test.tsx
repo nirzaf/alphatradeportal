@@ -165,7 +165,9 @@ describe("admin order detail", () => {
     const approvalRefresh = new Promise<typeof approvedOrder>((resolve) => {
       resolveApprovalRefresh = resolve;
     });
-    orderApi.getAdminOrder.mockResolvedValueOnce(submittedOrder).mockReturnValueOnce(approvalRefresh);
+    orderApi.getAdminOrder
+      .mockResolvedValueOnce(submittedOrder)
+      .mockReturnValueOnce(approvalRefresh);
     orderApi.approveOrder.mockResolvedValue({ status: "approved" });
 
     render(
