@@ -160,6 +160,29 @@ describe("admin order detail", () => {
     expect(orderApi.getAdminOrder).toHaveBeenCalledTimes(3);
   });
 
+  it("keeps status transitions disabled until the post-approval refresh completes", async () => {
+    let resolveApprovalRefresh!: (value: typeof approvedOrder) => void;
+    const approvalRefresh = new Promise<typeof approvedOrder>((resolve) => {
+      resolveApprovalRefresh = resolve;
+    });
+    orderApi.getAdminOrder.mockResolvedValueOnce(submittedOrder).mockReturnValueOnce(approvalRefresh);
+    orderApi.approveOrder.mockResolvedValue({ status: "approved" });
+
+    render(
+      <LanguageProvider>
+        <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    await screen.findByText("Ceylon Tea");
+    fireEvent.click(screen.getByRole("button", { name: /^Approve$/i }));
+    const statusSelect = (await screen.findByLabelText(/Update status/i)) as HTMLSelectElement;
+    expect(statusSelect.disabled).toBe(true);
+
+    resolveApprovalRefresh(approvedOrder);
+    await waitFor(() => expect(statusSelect.disabled).toBe(false));
+  });
+
   it("freezes commercial quantities after approval while keeping fulfillment editable", async () => {
     orderApi.getAdminOrder.mockResolvedValue(approvedOrder);
     render(

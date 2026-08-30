@@ -707,7 +707,8 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   value={nextStatus}
                   onChange={(e) => setNextStatus(e.target.value)}
                   aria-label={t("updateStatus")}
-                  className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  disabled={busy || loadingDetail}
+                  className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   <option value="">{t("status")}…</option>
                   {options.map((option) => (
@@ -732,7 +733,10 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   type="button"
                   className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors shadow-2xs"
                   disabled={
-                    busy || !nextStatus || (nextStatus === "cancelled" && !cancelReason.trim())
+                    busy ||
+                    loadingDetail ||
+                    !nextStatus ||
+                    (nextStatus === "cancelled" && !cancelReason.trim())
                   }
                   onClick={() => {
                     const action = () =>
