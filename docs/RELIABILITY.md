@@ -1,7 +1,7 @@
 # Reliability contract and failure model
 
 > **Status:** Current implemented guarantees and known gaps
-> **Last code audit:** 2026-08-29
+> **Last code audit:** 2026-08-30
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)

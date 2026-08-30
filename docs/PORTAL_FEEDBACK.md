@@ -1,7 +1,7 @@
 # Portal Feedback
 
 > **Status:** Current implementation
-> **Last code audit:** 2026-08-26
+> **Last code audit:** 2026-08-30
 > **Owner:** Backend feedback module, shared feedback dialog, private artifacts, and Super Admin portal
 > **Migration:** `037_feedback_artifact_retention`
 

@@ -2,7 +2,7 @@
 
 > **Status:** Current executable-check guide
 >
-> **Last source audit:** 2026-08-23
+> **Last source audit:** 2026-08-30
 >
 > **Expected migration head:** `045_image_queue_hardening`
 >

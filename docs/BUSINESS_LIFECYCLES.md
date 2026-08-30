@@ -1,6 +1,6 @@
 # Business Lifecycles
 
-> **Authority:** current executable lifecycle reference, audited 2026-08-23.
+> **Authority:** current executable lifecycle reference, audited 2026-08-30.
 > Backend migration head: `045_image_queue_hardening`.
 
 This document describes the business state machines implemented by the portal.

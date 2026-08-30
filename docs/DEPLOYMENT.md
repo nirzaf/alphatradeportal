@@ -1,7 +1,7 @@
 # Production deployment runbook
 
 > **Status:** Current production release runbook
-> **Last code audit:** 2026-08-29
+> **Last code audit:** 2026-08-30
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 
@@ -89,8 +89,7 @@ contract, build, Docker-backed coverage, PostgreSQL integration, and blocking
 Playwright E2E as separate visible blocking jobs before Production CD. The
 PostgreSQL integration gate uses the repository's disposable test database
 path. Quarantine E2E is scheduled/manual warn-only in a separate workflow and
-does not delay CD. The inactive CircleCI configuration has no release workflows.
-Run the
+does not delay CD. Run the
 local gate before pushing a release candidate:
 
 ```bash

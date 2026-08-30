@@ -1,6 +1,7 @@
 # Performance architecture and operating contract
 
 > Documentation map: [README](./README.md)
+> Last code audit: 2026-08-30
 > Backend migration head: `045_image_queue_hardening`
 
 This document records the production performance controls implemented for the
@@ -130,12 +131,12 @@ The 30 percent latency target and Core Web Vitals targets remain rollout
 acceptance checks. They are not claimed by this source-only implementation and
 must be measured with production-like data before and after release.
 
-## Local verification evidence
+## Historical local verification evidence
 
-The implementation was verified on 2026-08-27 against source baseline
+The implementation below was verified on 2026-08-27 against source baseline
 `8f65144900e6204dced0cb792261eaa5e4514e81`:
 
-- `npm run check:docs` passed with migration head
+- At that time, `npm run check:docs` passed with migration head
   `044_image_model_provenance`.
 - `npm run check:api-contract` confirmed generated TypeScript matches the
   checked-in OpenAPI document.

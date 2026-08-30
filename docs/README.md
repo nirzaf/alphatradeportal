@@ -2,7 +2,7 @@
 
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
-> **Last code audit:** 2026-08-29
+> **Last code audit:** 2026-08-30
 > **Current backend migration head:** `045_image_queue_hardening`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is
@@ -58,7 +58,6 @@ state as proof of the current checkout.
 | [Production deployment](./PRODUCTION_DEPLOYMENT.md)                         | Compact production configuration reference                                             | Production variables, providers, database profile, or certificate strategy changes                                                         |
 | [Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md)                       | Runner trust boundaries and setup                                                      | Runner images, labels, mounts, credentials, or workflow behavior changes                                                                   |
 | [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)                     | Active GitHub self-hosted release operations                                           | CI/CD trigger or recovery process changes                                                                                                  |
-| [CircleCI CI/CD](./CIRCLECI_CI_CD.md)                                       | Inactive CircleCI fallback configuration                                               | CircleCI config, deployment context, SSH key, or provider ownership changes                                                                |
 | [VPS infrastructure](./VPS-INFRASTRUCTURE.md)                               | Host topology, ports, projects, and preservation boundaries                            | VPS services, ports, tunnel, storage, or security posture changes                                                                          |
 | [Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md)                 | Daily health/log observation and escalation loop                                       | Logging, Loki, diagnostics, or maintenance procedures change                                                                               |
 | [Debugging](./DEBUGGING.md)                                                 | Safe request-to-provider troubleshooting workflow                                      | Error contracts, diagnostics, health checks, or service boundaries change                                                                  |
@@ -133,7 +132,7 @@ commands into another Markdown file.
 | Buyer/Admin/Super Admin UX                         | `PROJECT_FEATURES.md`, root README, relevant audit or operator guide                       |
 | Email/SMS template or provider                     | `EMAIL_TEMPLATES.md`, API/feature docs, reliability and deployment docs                    |
 | Worker, retry, timeout, or shutdown behavior       | `RELIABILITY.md`, `DEBUGGING.md`, deployment and architecture docs                         |
-| Compose, Nginx, tunnel, runner, or backup behavior | Deployment, production, VPS, runner, CI/CD, CircleCI, and maintenance docs                 |
+| Compose, Nginx, tunnel, runner, or backup behavior | Deployment, production, VPS, runner, CI/CD, and maintenance docs                           |
 | AWS monitoring or cloud credentials                | `AWS_MONITORING.md`, deployment, production, VPS, and CI/CD docs                           |
 | Test or root command                               | Root README, `AGENTS.md`, affected runbook, and this handbook                              |
 

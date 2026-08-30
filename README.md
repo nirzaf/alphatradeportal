@@ -2,7 +2,7 @@
 
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
-> **Documentation status:** audited against the current codebase on 2026-08-23.
+> **Documentation status:** audited against the current codebase on 2026-08-30.
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 

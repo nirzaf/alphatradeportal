@@ -2,8 +2,9 @@
 
 > **Status:** Local implementation and final qualification complete 2026-08-30; exact-SHA release promotion follows the repository's normal Release Gate and Production CD path. Prior modernization phases are retained below as historical evidence.
 > **Audit date:** 2026-08-30
-> **Baseline source SHA:** `912d8b40fca8f5b40f39575289497e9b55fd3f96` (`origin/main` at continuation start)
-> **Working branch:** `codex/admin-enhancement-notification-deep-link`
+> **Baseline source SHA:** `912d8b40fca8f5b40f39575289497e9b55fd3f96` (`origin/main` at continuation start; historical reference)
+> **Current source:** `main` release candidate; the exact SHA is recorded by the commit and Release Gate
+> **Working branch:** `main`
 > **Scope:** zero-debt TypeScript/Pyright ratchet enforcement, admin image-enhancement notification deep links, and release qualification; production release evidence remains in the exact-SHA CI/CD records
 
 This document records the current continuation of the AI-agent modernization
@@ -26,15 +27,15 @@ perform Buyer-only ownership-scoped writes.
 
 ## Current continuation report
 
-| Field                      | Result                                                                                                                                  |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| Starting source SHA        | `912d8b40fca8f5b40f39575289497e9b55fd3f96`                                                                                              |
-| Ending source SHA          | Recorded by the release commit after final diff review                                                                                  |
-| Starting worktree          | Clean `main` checkout matched `origin/main` at the baseline SHA                                                                         |
-| Current worktree           | Dedicated branch with intended type-safety and notification deep-link changes; local qualification complete                             |
-| Production mutation        | None during local qualification; production changes remain limited to the exact-SHA CD path                                             |
-| Remote repository mutation | Release publication is handled by the normal branch workflow; no branch-protection or repository-policy mutation is part of this report |
-| Deployment                 | Production status is verified through the exact-SHA Release Gate and Production CD records, not inferred from local qualification       |
+| Field                      | Result                                                                                                                                              |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Starting source SHA        | `912d8b40fca8f5b40f39575289497e9b55fd3f96`                                                                                                          |
+| Ending source SHA          | Recorded by the release commit and exact-SHA Release Gate                                                                                           |
+| Starting worktree          | Clean `main` checkout matched `origin/main` at the baseline SHA                                                                                     |
+| Current worktree           | `main` checkout with pnpm 12.1.0 dependency/runtime synchronization and documentation aligned to the current codebase; local qualification complete |
+| Production mutation        | None during local qualification; production changes remain limited to the exact-SHA CD path                                                         |
+| Remote repository mutation | Release publication is handled by the normal branch workflow; no branch-protection or repository-policy mutation is part of this report             |
+| Deployment                 | Production status is verified through the exact-SHA Release Gate and Production CD records, not inferred from local qualification                   |
 
 ### Current phase classification
 
@@ -351,7 +352,7 @@ production performance claims.
 | Command                                                | Result                             | Observed result                                                                                                                                         |
 | ------------------------------------------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `git fetch origin main`                                | PASS                               | `origin/main` matched the baseline checkout.                                                                                                            |
-| `npm run check:docs`                                   | PASS                               | 41 tracked Markdown files; current migration head `045_image_queue_hardening`.                                                                          |
+| `npm run check:docs`                                   | PASS                               | 43 tracked Markdown files after removing the obsolete CircleCI guide; current migration head `045_image_queue_hardening`.                               |
 | `npm run check:api-contract`                           | PASS                               | Generated API types matched `docs/openapi.json`.                                                                                                        |
 | `npm run check:i18n`                                   | PASS                               | 10 shared localization tests passed.                                                                                                                    |
 | `npm run check:compose`                                | PASS with required CI placeholders | Direct invocation correctly refused missing required values; a rerun with safe CI-only placeholder values passed and reported a database ceiling of 49. |
