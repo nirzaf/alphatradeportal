@@ -11,9 +11,6 @@ RUN apt-get update \
     postgresql-client \
   && rm -rf /var/lib/apt/lists/*
 
-RUN corepack enable \
-    && corepack install --global pnpm@12.1.0
-
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY buyers-frontend/package.json buyers-frontend/package.json
 COPY admin-frontend/package.json admin-frontend/package.json
@@ -24,8 +21,8 @@ COPY auth-service/package.json auth-service/package.json
 # The image already contains all test dependencies; skipping lifecycle scripts
 # avoids rebuilding Better Auth's unused native SQLite peer during container
 # startup while retaining the Playwright and PostgreSQL clients.
-RUN pnpm install --frozen-lockfile --ignore-scripts
+RUN corepack pnpm install --frozen-lockfile --ignore-scripts
 
 COPY . .
 
-CMD ["pnpm", "exec", "playwright", "test"]
+CMD ["corepack", "pnpm", "exec", "playwright", "test"]

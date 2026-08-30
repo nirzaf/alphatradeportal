@@ -42,11 +42,11 @@ jobs:
           git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
           git checkout --detach "${GITHUB_SHA}"
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Set up repository runtime
+        uses: ./.github/actions/setup-repository-runtime
       - name: Verify runner Docker toolchain
         run: |
           node --version
-          corepack enable
-          test "$(corepack pnpm --version)" = "12.1.0"
           docker compose version
       - name: Protect the active CI Docker workload from scheduled cleanup
         run: |
