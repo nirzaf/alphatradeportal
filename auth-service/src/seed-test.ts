@@ -1,4 +1,5 @@
 import { hashPassword } from "better-auth/crypto";
+import { credentialAccountIdentity } from "./account-identity.js";
 import { database } from "./auth.js";
 
 const password = process.env.E2E_PASSWORD ?? "TestingPassword12!";
@@ -64,6 +65,7 @@ const passwordHash = await hashPassword(password);
 
 for (const identity of identities) {
   const email = identity.email.toLowerCase().trim();
+  const accountIdentity = credentialAccountIdentity(identity.id);
   await database.query(
     `INSERT INTO auth_users (id,name,email,email_verified,created_at,updated_at)
      VALUES ($1,$2,$3,true,NOW(),NOW())
@@ -74,9 +76,16 @@ for (const identity of identities) {
     identity.id,
   ]);
   await database.query(
-    `INSERT INTO auth_accounts (id,user_id,account_id,provider_id,password,created_at,updated_at)
-     VALUES ($1,$2,$2,'credential',$3,NOW(),NOW())`,
-    [crypto.randomUUID(), identity.id, passwordHash],
+    `INSERT INTO auth_accounts (id,user_id,account_id,provider_id,issuer,password,created_at,updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6,NOW(),NOW())`,
+    [
+      crypto.randomUUID(),
+      identity.id,
+      accountIdentity.accountId,
+      accountIdentity.providerId,
+      accountIdentity.issuer,
+      passwordHash,
+    ],
   );
   await database.query(
     `INSERT INTO portal_users (auth_user_id,business_name,contact_name,email,phone,role,status,district,business_type,last_active_at)

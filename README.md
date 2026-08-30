@@ -134,6 +134,8 @@ AlphaTradeBuyersPortal/
 │   │   ├── otp-trace.ts            # Test-only structured OTP logging and file sinks for automated test environments
 │   │   ├── phone.ts                # Phone number masking and validation helpers
 │   │   ├── sms.ts                  # Text.lk SMS provider client
+│   │   ├── account-identity.ts      # Canonical Better Auth credential account identity
+│   │   ├── migrate-account-identity.ts # Fail-closed Better Auth 1.7 account backfill
 │   │   ├── seed-admin.ts           # Admin user seeding script
 │   │   ├── seed-test.ts            # E2E test fixture seeding (buyer, admin, super-admin)
 │   │   └── migrate-super-admin.ts  # Super Admin migration helper (run by auth:migrate)
@@ -376,7 +378,8 @@ PostgreSQL; a supervised worker retries archived cache-object deletion.
 
 - **auth_users** – Auth identities (email, password, verified status)
 - **auth_sessions** – Browser sessions (7-day expiry, Admin email-OTP verification and Super Admin elevation timestamps)
-- **auth_accounts** – OAuth provider accounts
+- **auth_accounts** – Credential account links keyed by the Better Auth 1.7
+  issuer/account ID identity (`local:credential`, linked auth-user ID)
 - **auth_verifications** – Email verification tokens
 - **auth_jwks** – EdDSA key pairs for JWT signing
 - **auth_two_factor** – Legacy/compatibility TOTP enrollment data retained by the Better Auth plugin; not the current Admin or Super Admin login gate
@@ -389,6 +392,13 @@ PostgreSQL; a supervised worker retries archived cache-object deletion.
 - Docker and Docker Compose v2
 - Node.js 24.19.0, npm 11, and pnpm 12.1.0
 - Python 3.12+
+
+`npm run auth:migrate` runs the repository-owned, fail-closed Better Auth 1.7
+credential-account backfill before the version-matched `auth` CLI schema
+migration. It refuses unexpected provider IDs, duplicate credential accounts,
+or issuer/account-ID collisions instead of guessing identity ownership. The
+Admin/Super Admin migration helper runs only after that schema migration
+succeeds.
 
 ### 1. Configure environment
 
