@@ -789,6 +789,18 @@ def test_every_workflow_job_using_pnpm_sets_up_the_repository_runtime_first():
     assert "12.1.0" not in action
 
 
+def test_container_runtimes_defer_to_the_repository_pnpm_pin():
+    e2e_image = (REPOSITORY_ROOT / "e2e" / "Dockerfile").read_text(encoding="utf-8")
+    runner_image = (REPOSITORY_ROOT / "infra" / "github-runners" / "Dockerfile.runner").read_text(
+        encoding="utf-8"
+    )
+
+    for image in (e2e_image, runner_image):
+        assert "corepack enable" in image
+        assert "corepack install --global" not in image
+    assert e2e_image.index("COPY package.json") < e2e_image.index("RUN pnpm install")
+
+
 def test_ci_runner_persists_only_dedicated_dependency_download_caches():
     runner_compose = (
         REPOSITORY_ROOT / "infra" / "github-runners" / "docker-compose.runners.yml"

@@ -11,8 +11,7 @@ RUN apt-get update \
     postgresql-client \
   && rm -rf /var/lib/apt/lists/*
 
-RUN corepack enable \
-    && corepack install --global pnpm@12.1.0
+RUN corepack enable
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY buyers-frontend/package.json buyers-frontend/package.json
