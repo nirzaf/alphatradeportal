@@ -40,15 +40,8 @@ jobs:
           git checkout --detach "${GITHUB_SHA}"
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
           git update-ref refs/remotes/origin/main "${GITHUB_SHA}^1"
-      - name: Use repository Node.js runtime
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - name: Enable repository pnpm runtime
-        run: |
-          corepack enable
-          test "$(corepack pnpm --version)" = "12.1.0"
+      - name: Set up repository runtime
+        uses: ./.github/actions/setup-repository-runtime
       - name: Verify runner toolchains
         run: |
           python --version
@@ -94,15 +87,8 @@ jobs:
           git checkout --detach "${GITHUB_SHA}"
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
           git update-ref refs/remotes/origin/main "${GITHUB_SHA}^1"
-      - name: Use repository Node.js runtime
-        uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - name: Enable repository pnpm runtime
-        run: |
-          corepack enable
-          test "$(corepack pnpm --version)" = "12.1.0"
+      - name: Set up repository runtime
+        uses: ./.github/actions/setup-repository-runtime
       - name: Verify runner toolchains
         run: |
           python --version
@@ -156,6 +142,8 @@ jobs:
           git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
           git checkout --detach "${GITHUB_SHA}"
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Set up repository runtime
+        uses: ./.github/actions/setup-repository-runtime
       - name: Verify runner Docker toolchain
         run: |
           node --version
@@ -210,6 +198,8 @@ jobs:
           git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
           git checkout --detach "${GITHUB_SHA}"
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Set up repository runtime
+        uses: ./.github/actions/setup-repository-runtime
       - name: Verify runner Docker toolchain
         run: |
           node --version

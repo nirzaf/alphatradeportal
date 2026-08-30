@@ -766,6 +766,29 @@ def test_release_workflows_keep_blocking_gates_parallel_and_quarantine_separate(
     assert "continue-on-error: true" in quarantine
 
 
+def test_every_workflow_job_using_pnpm_sets_up_the_repository_runtime_first():
+    runtime_action = "uses: ./.github/actions/setup-repository-runtime"
+    for workflow_path in sorted((REPOSITORY_ROOT / ".github" / "workflows").glob("*.yml")):
+        workflow = workflow_path.read_text(encoding="utf-8")
+        job_starts = list(re.finditer(r"(?m)^  [a-zA-Z0-9_-]+:\n", workflow))
+        for index, job_start in enumerate(job_starts):
+            job_end = (
+                job_starts[index + 1].start() if index + 1 < len(job_starts) else len(workflow)
+            )
+            job = workflow[job_start.start() : job_end]
+            pnpm = re.search(r"\bpnpm\b", job)
+            if pnpm:
+                assert runtime_action in job[: pnpm.start()], workflow_path
+
+    action = (
+        REPOSITORY_ROOT / ".github" / "actions" / "setup-repository-runtime" / "action.yml"
+    ).read_text(encoding="utf-8")
+    assert "node-version-file: .nvmrc" in action
+    assert 'require("./package.json").packageManager' in action
+    assert "corepack pnpm --version" in action
+    assert "12.1.0" not in action
+
+
 def test_ci_runner_persists_only_dedicated_dependency_download_caches():
     runner_compose = (
         REPOSITORY_ROOT / "infra" / "github-runners" / "docker-compose.runners.yml"
