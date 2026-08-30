@@ -34,8 +34,13 @@ export default function MfaSetupScreen() {
       const result = await authClient.twoFactor.enable({ password, issuer: "ALPHA TRADE CENTRE" });
       if (result.error) setError(result.error.message || t("mfaSetupFailed"));
       else {
-        setUri(result.data.totpURI);
-        setBackupCodes(result.data.backupCodes);
+        const data = result.data as {
+          method?: string;
+          totpURI?: string;
+          backupCodes?: string[];
+        };
+        if (data.totpURI) setUri(data.totpURI);
+        if (data.backupCodes) setBackupCodes(data.backupCodes);
       }
     } catch {
       setError(t("mfaSetupFailed"));
