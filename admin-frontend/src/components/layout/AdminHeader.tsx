@@ -7,6 +7,7 @@ import {
   Tooltip,
   resolvePortalUrl,
   useLanguage,
+  useNotifications,
 } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
@@ -43,6 +44,7 @@ export default function AdminHeader({
   onFeedback,
 }: Props) {
   const { t } = useLanguage();
+  const notificationQuery = useNotifications(user.id, 20, { pollIntervalMs: 5_000 });
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   async function handleLogout() {
@@ -62,7 +64,7 @@ export default function AdminHeader({
       .join("")
       .slice(0, 2)
       .toUpperCase() || "AD";
-  const unreadCount = portalData.unreadNotifications ?? 0;
+  const unreadCount = notificationQuery.data?.unreadCount ?? portalData.unreadNotifications ?? 0;
 
   return (
     <>
