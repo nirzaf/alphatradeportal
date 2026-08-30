@@ -477,6 +477,16 @@ Production migrations must therefore be backward-compatible with the previous
 application release, or the release needs a separately approved database
 backup and recovery plan.
 
+The current `auth:migrate` cutover is ordered and fail-closed. It locks the
+existing `auth_accounts` table, inventories the credential-only provider data,
+rejects duplicates or unexpected providers, backfills Better Auth 1.7's
+required `local:credential` issuer and stable linked-user account ID, enforces
+the compound unique identity, and commits atomically. The version-matched 1.7
+`auth` CLI then reconciles the remaining schema before the Super Admin helper
+runs. A fresh database skips the backfill and is created directly by that CLI.
+Retain a restorable PostgreSQL backup through the rollback window because the
+source rollback wrapper intentionally does not reverse this schema change.
+
 ## Manual source recovery
 
 Use this only when the wrapper reports that automatic rollback failed. Set the

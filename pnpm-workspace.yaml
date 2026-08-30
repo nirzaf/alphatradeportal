@@ -9,3 +9,7 @@ allowBuilds:
   better-sqlite3: true
   esbuild: true
   sharp: true
+packageExtensions:
+  react-qr-code@2.2.0:
+    peerDependencies:
+      "@types/react": "*"

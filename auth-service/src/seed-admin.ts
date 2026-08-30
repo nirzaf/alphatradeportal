@@ -1,6 +1,7 @@
 import { config } from "./config.js";
 import { database } from "./auth.js";
 import { hashPassword } from "better-auth/crypto";
+import { credentialAccountIdentity } from "./account-identity.js";
 
 async function seedIdentity(prefix: "ADMIN" | "SUPER_ADMIN" | "BUYER", fallbackName: string) {
   const email = process.env[`SEED_${prefix}_EMAIL`]?.trim().toLowerCase();
@@ -22,13 +23,21 @@ async function seedIdentity(prefix: "ADMIN" | "SUPER_ADMIN" | "BUYER", fallbackN
     );
   }
   const passwordHash = await hashPassword(password);
+  const accountIdentity = credentialAccountIdentity(userId);
   await database.query(
     "DELETE FROM auth_accounts WHERE user_id = $1 AND provider_id = 'credential'",
     [userId],
   );
   await database.query(
-    "INSERT INTO auth_accounts (id, user_id, account_id, provider_id, password, created_at, updated_at) VALUES ($1,$2,$3,'credential',$4,NOW(),NOW())",
-    [crypto.randomUUID(), userId, userId, passwordHash],
+    "INSERT INTO auth_accounts (id, user_id, account_id, provider_id, issuer, password, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,NOW(),NOW())",
+    [
+      crypto.randomUUID(),
+      userId,
+      accountIdentity.accountId,
+      accountIdentity.providerId,
+      accountIdentity.issuer,
+      passwordHash,
+    ],
   );
   console.log(JSON.stringify({ authUserId: userId, email, environment: config.environment }));
 }
