@@ -21,7 +21,20 @@ if (!Number.isInteger(retries) || retries < 0 || retries > 2) {
 }
 const apiProxyTarget = process.env.TEST_APP_URL ?? "http://127.0.0.1:8000";
 const authProxyTarget = process.env.TEST_AUTH_URL ?? "http://127.0.0.1:3000";
-const viteProxyEnvironment = `API_PROXY_TARGET=${apiProxyTarget} AUTH_PROXY_TARGET=${authProxyTarget}`;
+const viteServerEnvironment = {
+  API_PROXY_TARGET: apiProxyTarget,
+  AUTH_PROXY_TARGET: authProxyTarget,
+};
+
+function viteWebServer(directory: string, port: number) {
+  return {
+    command:
+      `cd ${directory} && exec node node_modules/vite/bin/vite.js --host 127.0.0.1 ${forceViteDeps}`.trim(),
+    env: viteServerEnvironment,
+    url: `http://127.0.0.1:${port}`,
+    reuseExistingServer: !process.env.CI,
+  };
+}
 
 const browserDevices = {
   chromium: devices["Desktop Chrome"],
@@ -113,23 +126,8 @@ export default defineConfig({
   },
   projects,
   webServer: [
-    {
-      command:
-        `${viteProxyEnvironment} pnpm --filter alpha-trade-portal run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
-      url: "http://127.0.0.1:5173",
-      reuseExistingServer: !process.env.CI,
-    },
-    {
-      command:
-        `${viteProxyEnvironment} pnpm --filter alpha-trade-admin run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
-      url: "http://127.0.0.1:5174",
-      reuseExistingServer: !process.env.CI,
-    },
-    {
-      command:
-        `${viteProxyEnvironment} pnpm --filter alpha-trade-super-admin run dev --host 127.0.0.1 ${forceViteDeps}`.trim(),
-      url: "http://127.0.0.1:5175",
-      reuseExistingServer: !process.env.CI,
-    },
+    viteWebServer("buyers-frontend", 5173),
+    viteWebServer("admin-frontend", 5174),
+    viteWebServer("super-admin-frontend", 5175),
   ],
 });
