@@ -26,7 +26,7 @@ try {
   const expectedContract = readFileSync(temporaryPath);
   if (!committedContract.equals(expectedContract)) {
     process.stderr.write(
-      "Generated API types are stale. Run `npm run generate:api` and include the result.\n",
+      "Generated API types are stale. Run `pnpm run generate:api` and include the result.\n",
     );
     process.exit(1);
   }

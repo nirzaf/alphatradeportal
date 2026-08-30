@@ -45,6 +45,8 @@ jobs:
       - name: Verify runner Docker toolchain
         run: |
           node --version
+          corepack enable
+          test "$(corepack pnpm --version)" = "12.1.0"
           docker compose version
       - name: Protect the active CI Docker workload from scheduled cleanup
         run: |
@@ -53,7 +55,7 @@ jobs:
             --label com.alphatrade.ci.lock=true \
             alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Run quarantine suite
-        run: npm run test:e2e:quarantine
+        run: pnpm run test:e2e:quarantine
       - name: Upload quarantine artifacts
         if: failure()
         uses: actions/upload-artifact@v6

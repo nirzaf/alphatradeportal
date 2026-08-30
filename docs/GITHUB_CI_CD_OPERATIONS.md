@@ -34,24 +34,24 @@ Pull-request CI never deploys. The runner trust boundary is documented separatel
 
 ## Gate ownership
 
-| Layer                                    | What it proves                                                                                                                              | What it does not prove                                                                     |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Fast GitHub CI                           | Pull-request unit tests/typechecks, docs/API contract, builds, and Compose configuration                                                    | Docker-backed coverage, PostgreSQL integration, browser E2E, restore drill, live providers |
-| `Release Gate` / local `npm run test:ci` | Push-to-main documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E in independent blocking jobs | Production state and restore drill                                                         |
-| Local `npm run test:operational`         | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available                          | Production backup, Neon, SharePoint credentials, provider recovery                         |
-| Production CD                            | Exact-source validation, staged build, activation, migration/startup, and bounded health gates                                              | Automatic database backup/downgrade, worker progress, complete business smoke test         |
+| Layer                                     | What it proves                                                                                                                              | What it does not prove                                                                     |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Fast GitHub CI                            | Pull-request unit tests/typechecks, docs/API contract, builds, and Compose configuration                                                    | Docker-backed coverage, PostgreSQL integration, browser E2E, restore drill, live providers |
+| `Release Gate` / local `pnpm run test:ci` | Push-to-main documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E in independent blocking jobs | Production state and restore drill                                                         |
+| Local `pnpm run test:operational`         | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available                          | Production backup, Neon, SharePoint credentials, provider recovery                         |
+| Production CD                             | Exact-source validation, staged build, activation, migration/startup, and bounded health gates                                              | Automatic database backup/downgrade, worker progress, complete business smoke test         |
 
 The release gate is mandatory before pushing a production candidate:
 
 ```bash
-npm run test:ci
+pnpm run test:ci
 ```
 
 Run the operational drill separately when database, migration, backup, or
 restore behavior changes:
 
 ```bash
-npm run test:operational
+pnpm run test:operational
 ```
 
 ## Fast CI workflow
@@ -66,10 +66,10 @@ candidate SHA.
 
 The fast workflow runs:
 
-- `npm run check:phase` for the repository-owned agent quality gate;
+- `pnpm run check:phase` for the repository-owned agent quality gate;
 - backend non-integration tests;
 - shared, Buyer, Admin, Super Admin, and auth-service checks;
-- `npm run check:docs` and `npm run check:api-contract`;
+- `pnpm run check:docs` and `pnpm run check:api-contract`;
 - all application builds; and
 - test and production Compose configuration validation.
 
@@ -80,7 +80,7 @@ CD. Quarantine E2E runs from `quarantine.yml` on a schedule or manual dispatch
 and is warn-only. The operational restore drill is also manual and cannot
 authorize deployment.
 
-The Release Gate quality job runs the same `npm run check:phase` command before
+The Release Gate quality job runs the same `pnpm run check:phase` command before
 its documentation, contract, and build checks. This keeps toolchain failures
 visible on pull requests and on the exact SHA that can trigger production CD;
 the gate does not rely on a developer's global ESLint, Ruff, Pyright, or
@@ -119,14 +119,14 @@ equivalent namespacing), plus CPU, memory, disk, and cleanup-capacity checks.
 The fast local loop is intentionally separate from release qualification:
 
 ```bash
-npm run check:agent
-npm run test:affected -- --base origin/main --dry-run
+pnpm run check:agent
+pnpm run test:affected -- --base origin/main --dry-run
 ```
 
 `test:affected` prints the reason for every selected check and uses a
 conservative full-gate selection for authentication, shared API/query state,
 migrations, workflows, Compose, infrastructure, root manifests, and unknown
-paths. It is advisory only; `npm run check:phase` and `npm run test:ci` remain
+paths. It is advisory only; `pnpm run check:phase` and `pnpm run test:ci` remain
 mandatory before release.
 
 The phase gate runs `check:quality-ratchet`, which compares normalized
@@ -192,14 +192,14 @@ The release invariant is now:
 - The E2E image installs dependencies once during image construction.
 - The E2E runtime command only invokes Playwright; it never reinstalls the
   workspace or pnpm.
-- `npm run check:compose` fails if the E2E command contains a runtime
+- `pnpm run check:compose` fails if the E2E command contains a runtime
   dependency installation.
 
 When this failure signature appears, inspect the actual Dockerfile and Compose
 command first. Keep native compilation out of production images unless the
 service truly needs it and the toolchain/build is deliberately provisioned.
-Validate with `npm run check:compose`, the three affected Docker builds, and
-then the complete `npm run test:ci`/Release Gate. Do not solve it by silently
+Validate with `pnpm run check:compose`, the three affected Docker builds, and
+then the complete `pnpm run test:ci`/Release Gate. Do not solve it by silently
 downgrading pnpm or by adding a redundant install at container startup.
 
 ## Production CD selection

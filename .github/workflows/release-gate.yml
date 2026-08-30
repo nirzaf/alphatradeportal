@@ -45,16 +45,14 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Ensure repository pnpm runtime
+      - name: Enable repository pnpm runtime
         run: |
-          if ! command -v pnpm >/dev/null 2>&1 || [ "$(pnpm --version)" != "12.1.0" ]; then
-            npm install --global pnpm@12.1.0
-          fi
+          corepack enable
+          test "$(corepack pnpm --version)" = "12.1.0"
       - name: Verify runner toolchains
         run: |
           python --version
           node --version
-          npm --version
           pnpm --version
       - name: Create isolated Python environment
         run: |
@@ -65,13 +63,13 @@ jobs:
           python -m pip install --disable-pip-version-check -r backend/requirements.txt -r backend/requirements-test.txt
           pnpm install --frozen-lockfile --prefer-offline --store-dir /home/runner/.local/share/pnpm/store
       - name: Run agent phase quality checks
-        run: npm run check:phase
+        run: pnpm run check:phase
       - name: Run documentation, contract, and build checks
         run: |
-          npm run check:docs
-          npm run check:i18n
-          npm run check:api-contract
-          npm run build
+          pnpm run check:docs
+          pnpm run check:i18n
+          pnpm run check:api-contract
+          pnpm run build
 
   coverage:
     name: Coverage and changed-line gate
@@ -101,11 +99,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           package-manager-cache: false
-      - name: Ensure repository pnpm runtime
+      - name: Enable repository pnpm runtime
         run: |
-          if ! command -v pnpm >/dev/null 2>&1 || [ "$(pnpm --version)" != "12.1.0" ]; then
-            npm install --global pnpm@12.1.0
-          fi
+          corepack enable
+          test "$(corepack pnpm --version)" = "12.1.0"
       - name: Verify runner toolchains
         run: |
           python --version
@@ -120,7 +117,7 @@ jobs:
           python -m pip install --disable-pip-version-check -r backend/requirements.txt -r backend/requirements-test.txt
           pnpm install --frozen-lockfile --prefer-offline --store-dir /home/runner/.local/share/pnpm/store
       - name: Run coverage and changed-line gate
-        run: npm run test:coverage
+        run: pnpm run test:coverage
       - name: Upload coverage artifacts
         if: failure()
         continue-on-error: true
@@ -170,7 +167,7 @@ jobs:
             --label com.alphatrade.ci.lock=true \
             alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Run disposable PostgreSQL integration gate
-        run: npm run test:integration
+        run: pnpm run test:integration
       - name: Upload integration artifacts
         if: failure()
         continue-on-error: true
@@ -224,7 +221,7 @@ jobs:
             --label com.alphatrade.ci.lock=true \
             alpine:3.21 sh -c 'while :; do sleep 60; done'
       - name: Run blocking Playwright gate
-        run: npm run test:e2e:blocking
+        run: pnpm run test:e2e:blocking
       - name: Upload blocking artifacts
         if: failure()
         continue-on-error: true

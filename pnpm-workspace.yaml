@@ -4,6 +4,14 @@ packages:
   - super-admin-frontend
   - packages/shared
   - auth-service
+
+# Keep one workspace virtual store for all packages in this monorepo. The
+# content-addressable pnpm store is shared across every project on the machine,
+# while the workspace-local virtual store preserves TypeScript/Vite resolution
+# and isolated dependency graphs.
+virtualStoreType: project
+nodeLinker: isolated
+preferOffline: true
 allowBuilds:
   "@prisma/client": true
   better-sqlite3: true

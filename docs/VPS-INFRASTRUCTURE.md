@@ -290,7 +290,7 @@ Docker prune or accesses the co-located L4L stack.
 Run from `/opt/ckc` without shell tracing:
 
 ```bash
-npm run diagnose -- --production
+pnpm run diagnose -- --production
 cat .deployed-commit
 docker ps --format '{{.ID}}\t{{.Names}}\t{{.Status}}' | awk '$2 ~ /^l4l-/'
 ss -lntup

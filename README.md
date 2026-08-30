@@ -24,7 +24,7 @@ are:
 - [`docs/PORTAL_ACCESS.md`](docs/PORTAL_ACCESS.md) — Super Admin cross-portal
   support access and authenticated browser-debugging procedure.
 
-Run `npm run check:docs` after changing routes, behavior, migrations, commands,
+Run `pnpm run check:docs` after changing routes, behavior, migrations, commands,
 or documentation. Historical test counts are evidence for their dated audit,
 not a substitute for the current release gates.
 
@@ -390,10 +390,13 @@ PostgreSQL; a supervised worker retries archived cache-object deletion.
 ### Prerequisites
 
 - Docker and Docker Compose v2
-- Node.js 24.19.0, npm 11, and pnpm 12.1.0
+- Node.js 24.19.0 and pnpm 12.1.0. pnpm is the repository package manager;
+  it uses one shared workspace virtual store and a machine-level
+  content-addressable cache while keeping workspace `node_modules` isolated
+  through symlinks.
 - Python 3.12+
 
-`npm run auth:migrate` runs the repository-owned, fail-closed Better Auth 1.7
+`pnpm run auth:migrate` runs the repository-owned, fail-closed Better Auth 1.7
 credential-account backfill before the version-matched `auth` CLI schema
 migration. It refuses unexpected provider IDs, duplicate credential accounts,
 or issuer/account-ID collisions instead of guessing identity ownership. The
@@ -449,7 +452,7 @@ Creates the admin account and (optionally) demo buyer data. Set `SEED_INCLUDE_DE
 
 ### Observability stack
 
-Start Grafana, Loki, and Vector for end-to-end request tracing across `backend`, `auth-service`, `nginx`, PostgreSQL, the background worker, and the health monitor. Vector includes `ckc-worker-1` and `alphatrade-health-monitor`; the production `npm start` workflow enables this profile automatically so the Super Admin live-log console remains available:
+Start Grafana, Loki, and Vector for end-to-end request tracing across `backend`, `auth-service`, `nginx`, PostgreSQL, the background worker, and the health monitor. Vector includes `ckc-worker-1` and `alphatrade-health-monitor`; the production `pnpm start` workflow enables this profile automatically so the Super Admin live-log console remains available:
 
 ```bash
 # local-only: Loki and Grafana bind to 127.0.0.1 on ports 3100 and 3001
@@ -496,13 +499,13 @@ For faster iteration, run the Vite dev servers separately from the pnpm workspac
 pnpm install
 
 # Buyer portal (port 5173)
-npm run dev:buyers-frontend   # → http://localhost:5173 (proxies /api to :8000)
+pnpm run dev:buyers-frontend   # → http://localhost:5173 (proxies /api to :8000)
 
 # Admin console (port 5174)
-npm run dev:admin-frontend    # → http://localhost:5174 (proxies /api to :8000)
+pnpm run dev:admin-frontend    # → http://localhost:5174 (proxies /api to :8000)
 
 # Super Admin portal (port 5175)
-npm run dev:super-admin-frontend  # → http://localhost:5175 (proxies /api to :8000)
+pnpm run dev:super-admin-frontend  # → http://localhost:5175 (proxies /api to :8000)
 ```
 
 ## Testing
@@ -517,45 +520,45 @@ python3 -m venv .venv
 python -m pip install -r backend/requirements-test.txt
 ```
 
-Run `npm run test` for the fast unit, component, typecheck, and backend suite. The production gate commands are:
+Run `pnpm run test` for the fast unit, component, typecheck, and backend suite. The production gate commands are:
 
-| Command                                     | Purpose                                                                                                                                                                                                          |
-| ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm run check:docs`                        | Validate every tracked Markdown file, links, documentation-index coverage, portable paths, and migration-head references                                                                                         |
-| `npm run check:api-contract`                | Regenerate the shared OpenAPI client and fail if committed types drift                                                                                                                                           |
-| `npm run check:agent`                       | Run fast agent safety checks, intentional lint-violation tests, syntax checks, and E2E TypeScript compilation                                                                                                    |
-| `npm run check:phase`                       | Run the full modernization quality gate: formatting, ESLint, Ruff, Pyright, warning ratchet, workspace typechecks, docs, API contract, and localization checks                                                   |
-| `npm run format:check`                      | Verify the repository-owned Prettier policy                                                                                                                                                                      |
-| `npm run lint:ts` / `npm run lint:py`       | Run central TypeScript ESLint (with the canonical warning ratchet) and Python Ruff checks                                                                                                                        |
-| `npm run typecheck:py`                      | Run the gradual repository Pyright profile                                                                                                                                                                       |
-| `npm run test:integration`                  | Build an isolated PostgreSQL test stack, apply every Alembic migration, and run transactional/concurrency tests                                                                                                  |
-| `npm run test:e2e`                          | Start PostgreSQL, Mailpit, Better Auth, and FastAPI test services and run all Playwright journeys                                                                                                                |
-| `npm run test:e2e:blocking`                 | Run blocking smoke/regression Playwright journeys, excluding quarantine-tagged tests                                                                                                                             |
-| `npm run test:e2e:critical:stability`       | Run fixed critical Admin/Buyer journeys for at least 10 isolated, consecutive no-retry iterations; a retry is never accepted as stability evidence                                                               |
-| `npm run test:e2e:quarantine`               | Run quarantine-tagged Playwright tests as a warn-only diagnostic suite                                                                                                                                           |
-| `npm run test:affected -- --base <git-ref>` | Print and optionally run conservative checks mapped from changed paths; this is advisory and never replaces `npm run test:ci`                                                                                    |
-| `npm run check:quality-ratchet`             | Compare ESLint/Pyright warning category/file counts with the checked-in non-increasing baseline                                                                                                                  |
-| `npm run test:coverage`                     | Enforce global service floors plus 80% executable changed-line coverage against `origin/main`                                                                                                                    |
-| `npm run test:ci`                           | Run documentation checks, build, coverage, PostgreSQL integration, and the blocking Chromium browser gate                                                                                                        |
-| `npm run test:operational`                  | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records                                                                                                                |
-| `npm run diagnose -- --correlation-id <id>` | Print a read-only sanitized health, Compose, migration, entity, and focused-log diagnostic snapshot; trusted automation may use the production-only fixed-schema incident mode documented in `docs/DEBUGGING.md` |
+| Command                                      | Purpose                                                                                                                                                                                                          |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm run check:docs`                        | Validate every tracked Markdown file, links, documentation-index coverage, portable paths, and migration-head references                                                                                         |
+| `pnpm run check:api-contract`                | Regenerate the shared OpenAPI client and fail if committed types drift                                                                                                                                           |
+| `pnpm run check:agent`                       | Run fast agent safety checks, intentional lint-violation tests, syntax checks, and E2E TypeScript compilation                                                                                                    |
+| `pnpm run check:phase`                       | Run the full modernization quality gate: formatting, ESLint, Ruff, Pyright, warning ratchet, workspace typechecks, docs, API contract, and localization checks                                                   |
+| `pnpm run format:check`                      | Verify the repository-owned Prettier policy                                                                                                                                                                      |
+| `pnpm run lint:ts` / `pnpm run lint:py`      | Run central TypeScript ESLint (with the canonical warning ratchet) and Python Ruff checks                                                                                                                        |
+| `pnpm run typecheck:py`                      | Run the gradual repository Pyright profile                                                                                                                                                                       |
+| `pnpm run test:integration`                  | Build an isolated PostgreSQL test stack, apply every Alembic migration, and run transactional/concurrency tests                                                                                                  |
+| `pnpm run test:e2e`                          | Start PostgreSQL, Mailpit, Better Auth, and FastAPI test services and run all Playwright journeys                                                                                                                |
+| `pnpm run test:e2e:blocking`                 | Run blocking smoke/regression Playwright journeys, excluding quarantine-tagged tests                                                                                                                             |
+| `pnpm run test:e2e:critical:stability`       | Run fixed critical Admin/Buyer journeys for at least 10 isolated, consecutive no-retry iterations; a retry is never accepted as stability evidence                                                               |
+| `pnpm run test:e2e:quarantine`               | Run quarantine-tagged Playwright tests as a warn-only diagnostic suite                                                                                                                                           |
+| `pnpm run test:affected -- --base <git-ref>` | Print and optionally run conservative checks mapped from changed paths; this is advisory and never replaces `pnpm run test:ci`                                                                                   |
+| `pnpm run check:quality-ratchet`             | Compare ESLint/Pyright warning category/file counts with the checked-in non-increasing baseline                                                                                                                  |
+| `pnpm run test:coverage`                     | Enforce global service floors plus 80% executable changed-line coverage against `origin/main`                                                                                                                    |
+| `pnpm run test:ci`                           | Run documentation checks, build, coverage, PostgreSQL integration, and the blocking Chromium browser gate                                                                                                        |
+| `pnpm run test:operational`                  | Dump and restore the seeded PostgreSQL database into a fresh database and verify critical records                                                                                                                |
+| `pnpm run diagnose -- --correlation-id <id>` | Print a read-only sanitized health, Compose, migration, entity, and focused-log diagnostic snapshot; trusted automation may use the production-only fixed-schema incident mode documented in `docs/DEBUGGING.md` |
 
 Super Admin release checks are part of the same local gate. They cover the
 seven-day elevated session, typed confirmations, last-operator concurrency
 protection, atomic order overrides, batch session revocation, read-only and
 redacted database inspection, filtered log/audit exports, password recovery,
-and the Super Admin browser journey. Run `npm run test:ci` locally before
+and the Super Admin browser journey. Run `pnpm run test:ci` locally before
 pushing; deploy only the exact commit that passed. Apply Alembic through the
 current head, `045_image_queue_hardening`, before recreating the API service.
 Migration 033 replaces the legacy product categories and moves existing
 products without a supplied mapping into `GENERAL HOUSEHOLDS`.
 
-The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) under the fixed `alphatrade-test` project name and generate fresh database/service credentials for each run. PostgreSQL, Mailpit, and RustFS use disposable storage and test-only credentials. A deterministic failing Resend endpoint proves automatic SMTP fallback through Mailpit, and Gemini workers do not start. The isolated stack enables the temporary `OTP_TRACE_ENABLED` agent aid: Buyer, Admin, and Super Admin codes are emitted as structured `test_otp_trace` events in `test-auth` logs and may be read with `npm run test:otp -- <recipient> [purpose]`. For automation, set `OTP_TRACE_LOG_FILE` to a mounted file, or override `TEST_AUTH_COMPOSE_FILE` and `TEST_AUTH_CONTAINER_NAME` when reading compose logs. It also disables Better Auth's per-IP limiter because every browser reaches auth from one disposable Docker gateway. The auth service rejects OTP tracing or a disabled limiter when `ENVIRONMENT=production`; ordinary and production SMS diagnostics remain masked and never contain OTP values. Browser coverage includes administrator image upload through staged RustFS storage and buyer catalog rendering. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there.
+The Docker-backed commands use only [`docker-compose.test.yml`](docker-compose.test.yml) under the fixed `alphatrade-test` project name and generate fresh database/service credentials for each run. PostgreSQL, Mailpit, and RustFS use disposable storage and test-only credentials. A deterministic failing Resend endpoint proves automatic SMTP fallback through Mailpit, and Gemini workers do not start. The isolated stack enables the temporary `OTP_TRACE_ENABLED` agent aid: Buyer, Admin, and Super Admin codes are emitted as structured `test_otp_trace` events in `test-auth` logs and may be read with `pnpm run test:otp -- <recipient> [purpose]`. For automation, set `OTP_TRACE_LOG_FILE` to a mounted file, or override `TEST_AUTH_COMPOSE_FILE` and `TEST_AUTH_CONTAINER_NAME` when reading compose logs. It also disables Better Auth's per-IP limiter because every browser reaches auth from one disposable Docker gateway. The auth service rejects OTP tracing or a disabled limiter when `ENVIRONMENT=production`; ordinary and production SMS diagnostics remain masked and never contain OTP values. Browser coverage includes administrator image upload through staged RustFS storage and buyer catalog rendering. On a host where Docker networking is unavailable, `TEST_DATABASE_URL` lets the integration suite use an already-isolated PostgreSQL database, while `TEST_DATABASE_PSQL_URL` enables the same local backup/restore drill. Browser diagnostics and service logs are retained under `.test-artifacts/` when a run fails, while the restore drill always writes its compact report there.
 
 For AI/automation runs, set either:
 
 ```bash
-E2E_AUTONOMOUS_OTP=true npm run test:e2e
+E2E_AUTONOMOUS_OTP=true pnpm run test:e2e
 ```
 
 to pull OTP values from structured `test_otp_trace` logs instead of Mailpit. This path is intended only for disposable test stacks and does not affect production behavior.
@@ -566,19 +569,19 @@ ADMIN_URL="https://admin.staging.example.com" \
 TEST_AUTH_URL="https://api-staging.example.com" \
 TEST_APP_URL="https://api-staging.example.com/api" \
 E2E_OTP_SOURCE=logs \
-npm run test:e2e
+pnpm run test:e2e
 ```
 
 Or use the dedicated scripts:
 
 ```bash
-npm run test:e2e:agent
+pnpm run test:e2e:agent
 ```
 
 Equivalent to:
 
 ```bash
-npm run test:e2e:logs-otp
+pnpm run test:e2e:logs-otp
 ```
 
 to do the same with one command.
@@ -694,34 +697,34 @@ Daily production observation and remediation follow [`docs/MAINTAINER_LOG_OPERAT
 | `docker compose --profile seed run --rm seed`          | Seed database with admin + optional demo data                                                                               |
 | `docker compose exec app alembic upgrade head`         | Run pending database migrations                                                                                             |
 | `docker compose exec app alembic downgrade -1`         | Roll back the last migration                                                                                                |
-| `npm run build`                                        | Build all services (three frontends, backend, auth-service)                                                                 |
-| `npm run check:docs`                                   | Validate the complete tracked Markdown set and current migration-head ownership                                             |
-| `npm run check:api-contract`                           | Verify generated TypeScript API types match `docs/openapi.json`                                                             |
-| `npm run check:agent`                                  | Run fast agent safety, syntax, compile, and intentional tooling-violation checks                                            |
-| `npm run check:phase`                                  | Run the full modernization quality gate before a phase is accepted                                                          |
-| `npm run format:check`                                 | Verify repository-owned Prettier formatting                                                                                 |
-| `npm run lint:ts` / `npm run lint:py`                  | Run central ESLint diagnostics with the canonical warning ratchet and Ruff lint checks                                      |
-| `npm run typecheck:py`                                 | Run the gradual Pyright profile                                                                                             |
-| `npm run test`                                         | Run backend pytest, buyer/admin/super-admin frontend checks, and auth checks                                                |
-| `npm run test:integration`                             | Run real-PostgreSQL migration, race, rollback, import, and Unicode tests                                                    |
-| `npm run test:e2e`                                     | Run isolated cross-service authentication and Playwright journeys                                                           |
-| `npm run test:e2e:blocking`                            | Run blocking smoke/regression Playwright journeys                                                                           |
-| `npm run test:e2e:quarantine`                          | Run warn-only quarantine-tagged Playwright tests                                                                            |
-| `npm run test:coverage`                                | Enforce service and changed-line coverage floors                                                                            |
-| `npm run test:ci`                                      | Run the complete local release gate, including documentation checks                                                         |
-| `npm run test:operational`                             | Execute the PostgreSQL backup/restore drill; exercises the test RustFS bucket and reference checks when Docker is available |
-| `npm run storage:health`                               | Record root-disk and dedicated CI-cache health and send a transition/recovery alert when configured                         |
-| `npm run storage:cleanup`                              | Run the guarded cleanup limited to the dedicated AlphaTrade CI Docker daemon and deployment source-backup retention         |
-| `npm run backup:postgres`                              | Create an encrypted historical PostgreSQL archive and `rclone copy` it off-host (`scripts/backup-postgres-archive.sh`)      |
-| `npm run backup:media`                                 | Recent append-preserving RustFS → SharePoint copy (`--max-age 48h --no-traverse`)                                           |
-| `npm run backup:media:reconcile`                       | Full append-preserving RustFS → SharePoint reconcile without an age filter                                                  |
-| `npm run backup:verify`                                | One-way `rclone check --one-way --size-only` for the media bucket                                                           |
-| `npm run backup:verify:media-references`               | Verify database image references resolve to objects in RustFS (`scripts/verify-media-references.py`)                        |
-| `npm run backup:health`                                | Fail when required backup status files are stale (`scripts/check-backup-health.py`)                                         |
-| `npm run build:buyers-frontend`                        | Build the buyer SPA through the pnpm workspace                                                                              |
-| `npm run build:admin-frontend`                         | Build the Admin Console SPA through the pnpm workspace                                                                      |
-| `npm run build:super-admin-frontend`                   | Build the Super Admin SPA through the pnpm workspace                                                                        |
-| `npm run db:seed`                                      | Seed PostgreSQL via `scripts/seed-db.py`                                                                                    |
+| `pnpm run build`                                       | Build all services (three frontends, backend, auth-service)                                                                 |
+| `pnpm run check:docs`                                  | Validate the complete tracked Markdown set and current migration-head ownership                                             |
+| `pnpm run check:api-contract`                          | Verify generated TypeScript API types match `docs/openapi.json`                                                             |
+| `pnpm run check:agent`                                 | Run fast agent safety, syntax, compile, and intentional tooling-violation checks                                            |
+| `pnpm run check:phase`                                 | Run the full modernization quality gate before a phase is accepted                                                          |
+| `pnpm run format:check`                                | Verify repository-owned Prettier formatting                                                                                 |
+| `pnpm run lint:ts` / `pnpm run lint:py`                | Run central ESLint diagnostics with the canonical warning ratchet and Ruff lint checks                                      |
+| `pnpm run typecheck:py`                                | Run the gradual Pyright profile                                                                                             |
+| `pnpm run test`                                        | Run backend pytest, buyer/admin/super-admin frontend checks, and auth checks                                                |
+| `pnpm run test:integration`                            | Run real-PostgreSQL migration, race, rollback, import, and Unicode tests                                                    |
+| `pnpm run test:e2e`                                    | Run isolated cross-service authentication and Playwright journeys                                                           |
+| `pnpm run test:e2e:blocking`                           | Run blocking smoke/regression Playwright journeys                                                                           |
+| `pnpm run test:e2e:quarantine`                         | Run warn-only quarantine-tagged Playwright tests                                                                            |
+| `pnpm run test:coverage`                               | Enforce service and changed-line coverage floors                                                                            |
+| `pnpm run test:ci`                                     | Run the complete local release gate, including documentation checks                                                         |
+| `pnpm run test:operational`                            | Execute the PostgreSQL backup/restore drill; exercises the test RustFS bucket and reference checks when Docker is available |
+| `pnpm run storage:health`                              | Record root-disk and dedicated CI-cache health and send a transition/recovery alert when configured                         |
+| `pnpm run storage:cleanup`                             | Run the guarded cleanup limited to the dedicated AlphaTrade CI Docker daemon and deployment source-backup retention         |
+| `pnpm run backup:postgres`                             | Create an encrypted historical PostgreSQL archive and `rclone copy` it off-host (`scripts/backup-postgres-archive.sh`)      |
+| `pnpm run backup:media`                                | Recent append-preserving RustFS → SharePoint copy (`--max-age 48h --no-traverse`)                                           |
+| `pnpm run backup:media:reconcile`                      | Full append-preserving RustFS → SharePoint reconcile without an age filter                                                  |
+| `pnpm run backup:verify`                               | One-way `rclone check --one-way --size-only` for the media bucket                                                           |
+| `pnpm run backup:verify:media-references`              | Verify database image references resolve to objects in RustFS (`scripts/verify-media-references.py`)                        |
+| `pnpm run backup:health`                               | Fail when required backup status files are stale (`scripts/check-backup-health.py`)                                         |
+| `pnpm run build:buyers-frontend`                       | Build the buyer SPA through the pnpm workspace                                                                              |
+| `pnpm run build:admin-frontend`                        | Build the Admin Console SPA through the pnpm workspace                                                                      |
+| `pnpm run build:super-admin-frontend`                  | Build the Super Admin SPA through the pnpm workspace                                                                        |
+| `pnpm run db:seed`                                     | Seed PostgreSQL via `scripts/seed-db.py`                                                                                    |
 | `PYTHONPATH=backend python3 scripts/export_openapi.py` | Regenerate OpenAPI spec                                                                                                     |
 | `python3 scripts/sync_media_assets.py`                 | Synchronize media library assets with RustFS storage                                                                        |
 

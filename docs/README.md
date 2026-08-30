@@ -142,8 +142,8 @@ Run the documentation gate before committing documentation or code that
 changes documented behavior:
 
 ```bash
-npm run check:docs
-npm run check:api-contract
+pnpm run check:docs
+pnpm run check:api-contract
 ```
 
 `check:docs` validates every tracked Markdown file, its single top-level title,
@@ -154,10 +154,10 @@ require:
 
 ```bash
 PYTHONPATH=backend python3 scripts/export_openapi.py
-npm run generate:api
+pnpm run generate:api
 ```
 
-Use `npm run test:ci` for the complete local release gate. Do not replace that
+Use `pnpm run test:ci` for the complete local release gate. Do not replace that
 gate with stale test counts recorded in an audit document.
 
 ## Documentation writing rules
