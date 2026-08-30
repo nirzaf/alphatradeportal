@@ -23,6 +23,6 @@ release. Record the tested language, browser, viewport, release SHA, and date.
       for Sinhala and Tamil on mobile and desktop.
 - [ ] Attach screenshots and note any glossary exceptions for product approval.
 
-Automated prerequisites: `npm run check:i18n`, backend non-integration tests,
-auth-service typecheck/tests, frontend typechecks, `npm run check:docs`, and
-`npm run check:api-contract` must pass before UAT is scheduled.
+Automated prerequisites: `pnpm run check:i18n`, backend non-integration tests,
+auth-service typecheck/tests, frontend typechecks, `pnpm run check:docs`, and
+`pnpm run check:api-contract` must pass before UAT is scheduled.

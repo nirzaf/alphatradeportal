@@ -38,10 +38,10 @@ database restore, or L4L access beyond the identity-only check described below.
 From `/opt/ckc`:
 
 ```bash
-npm run diagnose -- --production
-npm run diagnose -- --production --correlation-id corr-example-1234
-npm run diagnose -- --production --order-id AT-EXAMPLE
-npm run diagnose -- --production --job-id 42
+pnpm run diagnose -- --production
+pnpm run diagnose -- --production --correlation-id corr-example-1234
+pnpm run diagnose -- --production --order-id AT-EXAMPLE
+pnpm run diagnose -- --production --job-id 42
 ```
 
 The Python diagnostic does not open or print `.env`. Docker Compose invoked by
@@ -259,8 +259,8 @@ Manual execution is allowed only through the scoped scripts:
 
 ```bash
 cd /opt/ckc
-npm run storage:health
-npm run storage:cleanup
+pnpm run storage:health
+pnpm run storage:cleanup
 ```
 
 The cleanup must report `active CI workload` rather than prune when a release
@@ -285,8 +285,8 @@ Once the cause is established:
 
 1. Reproduce locally or with a bounded read-only request.
 2. Add a regression test where practical.
-3. Run checks proportional to the change; use `npm run test:ci` for a release
-   candidate and `npm run test:operational` for database/recovery changes.
+3. Run checks proportional to the change; use `pnpm run test:ci` for a release
+   candidate and `pnpm run test:operational` for database/recovery changes.
 4. Push the reviewed commit to `main`.
 5. Let successful `Release Gate` trigger `Production CD` through `workflow_run`.
 6. Verify `.deployed-commit`, canonical readiness, migration, worker state,

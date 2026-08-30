@@ -35,9 +35,9 @@ if (missingScripts.length > 0) {
 run(process.execPath, ["--check", "scripts/check-agent.mjs"]);
 run(process.execPath, ["--check", "scripts/test-agent-tooling.mjs"]);
 run(process.execPath, ["--check", "scripts/lint-ts.mjs"]);
-run("npm", ["run", "test:agent-tooling"]);
-run("npm", ["run", "test:quality-ratchet"]);
-run("npm", ["run", "test:affected:unit"]);
+run("pnpm", ["run", "test:agent-tooling"]);
+run("pnpm", ["run", "test:quality-ratchet"]);
+run("pnpm", ["run", "test:affected:unit"]);
 run("git", ["diff", "--check"]);
 run("python3", ["-m", "compileall", "-q", "backend/app", "scripts/seed-db.py"]);
 run("pnpm", ["exec", "tsc", "-p", "tsconfig.e2e.json", "--noEmit"]);

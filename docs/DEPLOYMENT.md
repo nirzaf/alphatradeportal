@@ -47,7 +47,7 @@ The production path is automatic and exact-commit based:
 1. GitHub Release Gate checks out the exact `GITHUB_SHA` on the
    `alphatrade-ci` self-hosted runner.
 2. Before pushing or merging the deployment-triggering change, the developer
-   or operator runs `npm run test:e2e:blocking` locally and confirms it passes.
+   or operator runs `pnpm run test:e2e:blocking` locally and confirms it passes.
 3. The GitHub Release Gate runs documentation/localization, API contract, and
    build checks alongside independent blocking coverage, PostgreSQL integration,
    and Playwright jobs. Every blocking job must succeed.
@@ -70,10 +70,10 @@ Gate for that same SHA before the production runner is allowed to proceed.
 | Gate                      | Current scope                                                                                                                                                           |
 | ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GitHub self-hosted CI/CD  | Documentation/localization, API contract, build, coverage, PostgreSQL integration, blocking Playwright E2E, and exact-SHA `main` deployment                             |
-| Local pre-release check   | `npm run test:e2e:blocking`; blocking Playwright E2E is run locally before a deployment-triggering change is pushed or merged                                           |
-| Agent phase quality       | `npm run check:phase`; deterministic formatting, lint, gradual type, workspace, documentation, API, and localization checks before release qualification                |
-| Release gate              | GitHub `Release Gate` / local `npm run test:ci`: documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E                      |
-| Operational restore drill | `npm run test:operational`; isolated test data only and separate from `test:ci`                                                                                         |
+| Local pre-release check   | `pnpm run test:e2e:blocking`; blocking Playwright E2E is run locally before a deployment-triggering change is pushed or merged                                          |
+| Agent phase quality       | `pnpm run check:phase`; deterministic formatting, lint, gradual type, workspace, documentation, API, and localization checks before release qualification               |
+| Release gate              | GitHub `Release Gate` / local `pnpm run test:ci`: documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E                     |
+| Operational restore drill | `pnpm run test:operational`; isolated test data only and separate from `test:ci`                                                                                        |
 | Production CD             | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates |
 
 Production starts separate `worker` (`WORKER_GROUP=notification`),
@@ -93,10 +93,10 @@ does not delay CD. Run the
 local gate before pushing a release candidate:
 
 ```bash
-npm run check:phase
-npm run check:docs
-npm run check:api-contract
-npm run test:ci
+pnpm run check:phase
+pnpm run check:docs
+pnpm run check:api-contract
+pnpm run test:ci
 ```
 
 `check:phase` is also executed by pull-request CI and the self-hosted Release
@@ -109,7 +109,7 @@ Run the isolated restore drill when changing migrations, database startup,
 backup logic, or restore logic:
 
 ```bash
-npm run test:operational
+pnpm run test:operational
 ```
 
 ## Container dependency-install invariant
@@ -146,7 +146,7 @@ or CI dependency installation:
 ```bash
 docker compose -f docker-compose.test.yml config --quiet
 docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
-npm run check:compose
+pnpm run check:compose
 docker build --target runtime -f auth-service/Dockerfile .
 docker build --target apps-build -f nginx/Dockerfile .
 docker build -f e2e/Dockerfile .
@@ -166,15 +166,15 @@ Before pushing to `main`:
 - Confirm repository-owned agent gates and warning debt are green:
 
 ```bash
-npm run check:agent
-npm run check:phase
-npm run check:docs
-npm run check:api-contract
+pnpm run check:agent
+pnpm run check:phase
+pnpm run check:docs
+pnpm run check:api-contract
 ```
 
-- Use `npm run test:affected -- --base origin/main --dry-run` only to shorten
+- Use `pnpm run test:affected -- --base origin/main --dry-run` only to shorten
   local feedback. Its output explains the selected checks, but it never
-  replaces `npm run test:ci`, Release Gate, or the blocking E2E suite.
+  replaces `pnpm run test:ci`, Release Gate, or the blocking E2E suite.
 - For changes to authentication, shared API/query state, migrations,
   workflows, Compose, infrastructure, or root manifests, the affected-test
   selector deliberately chooses the complete phase and release gates.
@@ -182,7 +182,7 @@ npm run check:api-contract
   command is the required focused evidence for critical journey changes:
 
 ```bash
-npm run test:e2e:critical:stability
+pnpm run test:e2e:critical:stability
 ```
 
 - Ordinary Release Gate and quarantine diagnostic artifacts are failure-only
@@ -549,7 +549,7 @@ test -s "$BACKUP_FILE"
 Re-run migration, readiness, authentication, order, invoice, worker, and
 provider smoke checks before reopening the incident.
 
-`npm run test:operational` is an isolated test-data restore drill. It validates
+`pnpm run test:operational` is an isolated test-data restore drill. It validates
 the PostgreSQL records and, when the test RustFS service is available, the
 original/optimized media objects and their database references. It does not
 validate a production dump, the Neon target, or SharePoint credentials.

@@ -43,8 +43,8 @@ function addCheck(checks, command, reason) {
 }
 
 function addFullValidation(checks, path, reason) {
-  addCheck(checks, "npm run check:phase", reason);
-  addCheck(checks, "npm run test:ci", `${path} requires the full release test gate`);
+  addCheck(checks, "pnpm run check:phase", reason);
+  addCheck(checks, "pnpm run test:ci", `${path} requires the full release test gate`);
 }
 
 export function selectAffectedChecks(changedFiles) {
@@ -54,20 +54,20 @@ export function selectAffectedChecks(changedFiles) {
     const reason = `${path} changes repository-owned validation scope`;
 
     if (path.startsWith("docs/") || path === "README.md" || path === "AGENTS.md") {
-      addCheck(checks, "npm run check:docs", `${path} is documentation or agent guidance`);
+      addCheck(checks, "pnpm run check:docs", `${path} is documentation or agent guidance`);
     }
     if (path.startsWith(".github/") || path.startsWith("scripts/")) {
-      addCheck(checks, "npm run check:agent", `${path} changes repository automation or tooling`);
+      addCheck(checks, "pnpm run check:agent", `${path} changes repository automation or tooling`);
     }
     if (path.startsWith("backend/") || path.endsWith(".py")) {
-      addCheck(checks, "npm run test:backend", `${path} changes backend code or tests`);
-      addCheck(checks, "npm run lint:py", `${path} changes Python code`);
-      addCheck(checks, "npm run typecheck:py", `${path} changes Python code`);
+      addCheck(checks, "pnpm run test:backend", `${path} changes backend code or tests`);
+      addCheck(checks, "pnpm run lint:py", `${path} changes Python code`);
+      addCheck(checks, "pnpm run typecheck:py", `${path} changes Python code`);
     }
     if (path.startsWith("backend/app/migrations/") || path.includes("integration")) {
       addCheck(
         checks,
-        "npm run test:integration",
+        "pnpm run test:integration",
         `${path} changes schema or integration behavior`,
       );
     }
@@ -132,16 +132,16 @@ export function selectAffectedChecks(changedFiles) {
       );
     }
     if (path.startsWith("e2e/") || path === "playwright.config.ts") {
-      addCheck(checks, "npm run build:e2e", `${path} changes browser-test configuration`);
-      addCheck(checks, "npm run test:e2e:blocking", `${path} changes blocking browser coverage`);
+      addCheck(checks, "pnpm run build:e2e", `${path} changes browser-test configuration`);
+      addCheck(checks, "pnpm run test:e2e:blocking", `${path} changes blocking browser coverage`);
     }
     if (
       path.startsWith("docker-compose") ||
       path.startsWith("nginx/") ||
       path.startsWith("infra/")
     ) {
-      addCheck(checks, "npm run check:compose", `${path} changes runtime topology`);
-      addCheck(checks, "npm run build:infra", `${path} changes infrastructure automation`);
+      addCheck(checks, "pnpm run check:compose", `${path} changes runtime topology`);
+      addCheck(checks, "pnpm run build:infra", `${path} changes infrastructure automation`);
     }
 
     const requiresFullValidation =
@@ -164,12 +164,12 @@ export function selectAffectedChecks(changedFiles) {
   if (unknownFiles.length > 0) {
     addCheck(
       checks,
-      "npm run check:phase",
+      "pnpm run check:phase",
       `unknown paths require the full quality gate: ${unknownFiles.join(", ")}`,
     );
     addCheck(
       checks,
-      "npm run test:ci",
+      "pnpm run test:ci",
       `unknown paths require the full release test gate: ${unknownFiles.join(", ")}`,
     );
   }
@@ -177,7 +177,7 @@ export function selectAffectedChecks(changedFiles) {
   if (changedFiles.length === 0) {
     addCheck(
       checks,
-      "npm run check:agent",
+      "pnpm run check:agent",
       "no changed files were detected; run the deterministic preflight",
     );
   }

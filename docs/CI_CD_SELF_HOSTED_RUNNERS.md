@@ -44,8 +44,8 @@ The source-controlled runner Compose file requires:
 - GitHub Actions runner version 2.327.1 or newer (required by Node 24-based
   JavaScript actions);
 - the source-controlled Node.js 24.19.0 runner runtime;
-- the source-controlled pnpm 12.1.0 runtime (with workflow fallback for an
-  older runner image);
+- the source-controlled pnpm 12.1.0 runtime. Workflows enable Corepack and
+  verify the version from the repository `packageManager` field before use;
 - matching runner and Node architecture build arguments (`x64` by default;
   use `RUNNER_ARCH=arm64 NODE_ARCH=arm64` on ARM64 runner hosts);
 - short-lived CI and production registration tokens;
@@ -93,6 +93,13 @@ downloads while a miss still resolves from the lockfile and requirements. The
 workflows pass the mounted pnpm store explicitly as
 `/home/runner/.local/share/pnpm/store`, so the cache cannot be bypassed by a
 runner-image default-path change.
+
+Developer workspaces use one pnpm virtual store for this monorepo with isolated
+linking: all workspace packages share `node_modules/.pnpm`, while each package
+retains safe dependency symlinks. The machine-level content-addressed store is
+also reused across projects. A literal global virtual store is not enabled
+because TypeScript/Vite bundler resolution can require package-local transitive
+links; no job shares mutable `node_modules` directories across checkouts.
 The volumes may be removed deliberately during runner maintenance when the
 host needs storage reclamation; they are disposable acceleration only and are
 not a source of build correctness.
@@ -133,7 +140,7 @@ operational restore drill remains manual and warn-only.
 
 The self-hosted runner must build dependencies in the relevant image layer and
 reuse them at container startup. In particular, `test-e2e` must not run a
-second `npm install` or `pnpm install` after the image starts. Reinstalling the
+second `pnpm install` after the image starts. Reinstalling the
 workspace can execute optional native lifecycle scripts such as
 `better-sqlite3`; on an Alpine image, a prebuild timeout can fall back to a
 missing Python/compiler/Node-header toolchain and make an otherwise healthy
@@ -155,7 +162,7 @@ The Compose topology contract checks the E2E startup command for this
 regression. Before changing dependency or Docker configuration, run:
 
 ```bash
-npm run check:compose
+  pnpm run check:compose
 docker build --target runtime -f auth-service/Dockerfile .
 docker build --target apps-build -f nginx/Dockerfile .
 docker build -f e2e/Dockerfile .
@@ -166,7 +173,7 @@ docker build -f e2e/Dockerfile .
 Before pushing a production candidate:
 
 ```bash
-npm run test:ci
+  pnpm run test:ci
 ```
 
 This runs documentation validation, builds, coverage, PostgreSQL integration,
@@ -174,7 +181,7 @@ and Playwright E2E. It does not include the restore drill. Run that separately
 for migration, database, backup, or restore changes:
 
 ```bash
-npm run test:operational
+pnpm run test:operational
 ```
 
 The source-controlled `Release Gate` workflow runs on pushes to `main` and
@@ -183,7 +190,7 @@ blocking Playwright E2E jobs run independently on isolated Compose project
 names, then the workflow succeeds only when every blocking job succeeds.
 Production CD still waits for the successful push-triggered workflow. Browser
 E2E is also the documented local pre-release check; the local command is
-`npm run test:e2e:blocking`.
+`pnpm run test:e2e:blocking`.
 
 The separate [`quarantine.yml`](../.github/workflows/quarantine.yml) workflow
 is scheduled or manually dispatched and remains warn-only. It is deliberately

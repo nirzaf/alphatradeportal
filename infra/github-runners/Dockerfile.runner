@@ -16,7 +16,8 @@ RUN test -n "$RUNNER_VERSION" \
     && curl -fsSL -o /tmp/node.tar.xz "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-linux-$NODE_ARCH.tar.xz" \
     && tar -xJf /tmp/node.tar.xz -C /usr/local --strip-components=1 \
     && rm /tmp/node.tar.xz \
-    && npm install --global "pnpm@$PNPM_VERSION" \
+    && corepack enable \
+    && corepack install --global "pnpm@$PNPM_VERSION" \
     && ln -s /usr/bin/python3 /usr/local/bin/python \
     && mkdir -p /home/runner/.local/share/pnpm /home/runner/.cache/pip \
     && chown -R runner:runner /home/runner/.local /home/runner/.cache \

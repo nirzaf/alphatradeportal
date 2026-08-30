@@ -14,8 +14,7 @@ ENV VITE_APP_VERSION=${VITE_APP_VERSION}
 # static build does not use SQLite, so skip dependency lifecycle scripts and
 # avoid an unnecessary native download/build on the production host.
 RUN apk add --no-cache libstdc++ \
-    && corepack enable \
-    && corepack prepare pnpm@12.1.0 --activate
+    && corepack enable
 WORKDIR /build
 
 # Workspace manifests first for layer caching.
