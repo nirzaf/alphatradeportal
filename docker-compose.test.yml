@@ -297,9 +297,9 @@ services:
       - -lc
       - |
         if [ "${E2E_SUITE:-all}" = "quarantine" ]; then
-          pnpm exec playwright test --pass-with-no-tests
+          corepack pnpm exec playwright test --pass-with-no-tests
         else
-          pnpm exec playwright test
+          corepack pnpm exec playwright test
         fi
     depends_on:
       test-app:

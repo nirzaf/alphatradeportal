@@ -802,6 +802,10 @@ def test_container_runtimes_defer_to_the_repository_pnpm_pin():
     assert "PNPM_VERSION" not in runner_image
     assert "corepack install --global" not in runner_image
 
+    test_compose = (REPOSITORY_ROOT / "docker-compose.test.yml").read_text(encoding="utf-8")
+    e2e_service = test_compose.split("  test-e2e:", 1)[1]
+    assert e2e_service.count("corepack pnpm exec playwright test") == 2
+
 
 def test_ci_runner_persists_only_dedicated_dependency_download_caches():
     runner_compose = (
