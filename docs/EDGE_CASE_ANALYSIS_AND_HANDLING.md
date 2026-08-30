@@ -5,7 +5,7 @@
 ## Document status
 
 This is a **historical engineering snapshot dated 2026-08-15**, followed by a
-source-verified current delta dated 2026-08-21. Historical test counts and
+source-verified current delta dated 2026-08-30. Historical test counts and
 observations are retained as evidence of that review only; they are not current
 release, deployment, provider, or browser proof. When a historical statement
 conflicts with the current delta, the current delta is authoritative.
@@ -38,7 +38,7 @@ Those numbers must not be copied into a current release report without rerunning
 the commands. The historical review also predated the current order,
 communication-ledger, and reliability behavior summarized below.
 
-## 2. Current delta: 2026-08-21
+## 2. Current delta: 2026-08-30
 
 ### 2.1 Registration and onboarding
 
@@ -172,10 +172,15 @@ Authoritative sources:
 - Migration `024_communication_ledger` adds the metadata-only
   `communication_delivery_events` ledger with a unique delivery key for
   provider-accepted communication accounting and replay suppression.
-- The current Alembic head is `044_image_model_provenance`. Migration 025
-  adds database invariants for catalog, order, adjustment, and outbox state;
+- The current Alembic head is `045_image_queue_hardening`. Migration 025 adds
+  database invariants for catalog, order, adjustment, and outbox state;
   migrations 038–041 add hot indexes, claim ownership, durable campaign fan-out,
-  and responsive-image lifecycle state while preserving earlier behavior.
+  and responsive-image lifecycle state; migration 042 adds restart-safe Gemini
+  Batch API metadata and cost controls; migration 043 adds the global MAI
+  request throttle and enhancement requester ownership; migration 044 adds
+  image-model provenance; and migration 045 adds generation-aware queue
+  fencing, immutable source and candidate cleanup state, durable worker
+  heartbeats, and hardened queue constraints/indexes.
 - Email/SMS and media/image work run through durable queues handled by the
   dedicated backend worker. Claims, retry timing, terminal failure, and stale
   claim recovery are persisted rather than held only in process memory.
@@ -187,6 +192,7 @@ Authoritative sources:
 [`backend/app/migrations/versions/024_communication_ledger.py`](../backend/app/migrations/versions/024_communication_ledger.py),
 [`backend/app/migrations/versions/030_business_lifecycle_hardening.py`](../backend/app/migrations/versions/030_business_lifecycle_hardening.py),
 [`backend/app/migrations/versions/025_reliability_invariants.py`](../backend/app/migrations/versions/025_reliability_invariants.py),
+[`backend/app/migrations/versions/045_image_queue_hardening.py`](../backend/app/migrations/versions/045_image_queue_hardening.py),
 [`backend/app/worker.py`](../backend/app/worker.py), and
 [`packages/shared/src/i18n.tsx`](../packages/shared/src/i18n.tsx).
 

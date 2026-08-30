@@ -1,7 +1,7 @@
 # Production configuration reference
 
 > **Status:** Current source-controlled production reference
-> **Last code audit:** 2026-08-23
+> **Last code audit:** 2026-08-30
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)

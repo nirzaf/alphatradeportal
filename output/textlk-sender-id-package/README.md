@@ -14,7 +14,7 @@ email OTP elevation. Email OTP and all other email use the auth-service's
 selected Resend HTTPS or SMTP provider; they are unrelated to this package. Do
 not add API tokens, passwords, OTP values, or provider credentials here.
 
-## Current portal context (HEAD `a131564e`)
+## Current portal context (main release candidate)
 
 The Buyer Portal now presents phone verification through an accessible
 segmented six-digit OTP control with paste and keyboard navigation. This is a

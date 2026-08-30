@@ -2,7 +2,7 @@
 
 > **Status:** Current procedure
 >
-> **Last source audit:** 2026-08-23
+> **Last source audit:** 2026-08-30
 >
 > **Current migration baseline:** `045_image_queue_hardening`
 >
@@ -46,7 +46,7 @@ git status --short
 python3 scripts/migration_head.py
 ```
 
-The expected head for this 2026-08-28 baseline is
+The expected head for this 2026-08-30 baseline is
 `045_image_queue_hardening`. If the helper reports another head, update all
 current architecture and reliability documents from the new migration before
 continuing. Preserve unrelated worktree changes; do not clean or reset them.

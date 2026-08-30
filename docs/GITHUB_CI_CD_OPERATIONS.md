@@ -1,7 +1,7 @@
 # GitHub CI and production CD operations
 
 > **Status:** Current GitHub self-hosted release-operations guide
-> **Last code audit:** 2026-08-29
+> **Last code audit:** 2026-08-30
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Canonical release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -13,8 +13,7 @@ runbook's staging, health, rollback, backup, or recovery commands.
 
 Automatic CI/CD is currently owned by the GitHub self-hosted workflows. The
 workflows run on the `alphatrade-ci` and `alphatrade-prod` runners and deploy
-only the exact successful `main` push SHA. The CircleCI configuration is
-retained but has no active workflows.
+only the exact successful `main` push SHA.
 
 ## Release model
 
