@@ -795,10 +795,12 @@ def test_container_runtimes_defer_to_the_repository_pnpm_pin():
         encoding="utf-8"
     )
 
-    for image in (e2e_image, runner_image):
-        assert "corepack enable" in image
-        assert "corepack install --global" not in image
-    assert e2e_image.index("COPY package.json") < e2e_image.index("RUN pnpm install")
+    assert "corepack install --global" not in e2e_image
+    assert "RUN corepack pnpm install" in e2e_image
+    assert 'CMD ["corepack", "pnpm", "exec", "playwright", "test"]' in e2e_image
+    assert e2e_image.index("COPY package.json") < e2e_image.index("RUN corepack pnpm install")
+    assert "PNPM_VERSION" not in runner_image
+    assert "corepack install --global" not in runner_image
 
 
 def test_ci_runner_persists_only_dedicated_dependency_download_caches():
