@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
 const request = vi.fn();
-vi.mock("@alphatrade/shared/api", () => ({ request }));
+vi.mock("@alphatrade/shared/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@alphatrade/shared/api")>();
+  return { ...actual, request };
+});
 
 const { submitOrder } = await import("@/api/orders");
 

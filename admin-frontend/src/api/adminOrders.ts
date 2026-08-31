@@ -1,5 +1,5 @@
-import { request } from "@alphatrade/shared/api";
-import type { AdminOrderListResponse, AdminOrderRow, OrderDetail } from "@alphatrade/shared";
+import { mapOrderDetail, request, type OrderDetailWire } from "@alphatrade/shared/api";
+import type { AdminOrderListResponse, AdminOrderRow } from "@alphatrade/shared";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -96,7 +96,7 @@ export function listAdminOrders(
 }
 
 export function getAdminOrder(orderId: number) {
-  return request<OrderDetail>(`/admin/orders/${orderId}`);
+  return request<OrderDetailWire>(`/admin/orders/${orderId}`).then(mapOrderDetail);
 }
 
 export type AlterOrderPayload = {
