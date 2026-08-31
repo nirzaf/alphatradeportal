@@ -30,4 +30,36 @@ describe("portal API", () => {
     await getBuyerDashboard(signal);
     expect(request).toHaveBeenCalledWith("/buyer/dashboard", { signal });
   });
+
+  it("maps decimal dashboard and reporting fields into numeric view models", async () => {
+    request.mockResolvedValueOnce({
+      categories: [],
+      retention: [{ periodDays: 30, rate: "42.50", snapshotDate: "2026-08-31" }],
+      userRetention: [],
+      orders: [
+        {
+          id: "AT-7",
+          date: "2026-08-31",
+          amount: "1250.50",
+          status: "approved",
+          items: 2,
+        },
+      ],
+      stats: {
+        activeBuyers: 3,
+        pendingBuyers: 1,
+        totalOrders: 4,
+        grossOrderValue: "9000.75",
+        totalProducts: 12,
+        inStockProducts: 10,
+      },
+    });
+
+    await expect(getBuyerDashboard()).resolves.toMatchObject({
+      retention: [{ rate: 42.5 }],
+      orders: [{ amount: 1250.5, invoice_available: false, invoice_generated_at: null }],
+      stats: { grossOrderValue: 9000.75 },
+      unreadNotifications: 0,
+    });
+  });
 });
