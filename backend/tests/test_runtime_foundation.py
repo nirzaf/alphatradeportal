@@ -580,6 +580,27 @@ def test_operational_probes_use_readiness_and_observability_is_loopback_only():
     assert "proxy_pass http://fastapi/api/health/ready;" in nginx_api
 
 
+def test_auth_readiness_is_bootstrapped_and_used_by_compose_and_backend():
+    compose = (REPOSITORY_ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+    test_compose = (REPOSITORY_ROOT / "docker-compose.test.yml").read_text(encoding="utf-8")
+    auth_migration = (
+        REPOSITORY_ROOT / "auth-service" / "src" / "migrate-super-admin.ts"
+    ).read_text(encoding="utf-8")
+    auth_app = (REPOSITORY_ROOT / "auth-service" / "src" / "app.ts").read_text(encoding="utf-8")
+    backend_health = (
+        REPOSITORY_ROOT / "backend" / "app" / "platform" / "http" / "health.py"
+    ).read_text(encoding="utf-8")
+
+    assert "http://localhost:3000/health/ready" in compose
+    assert "http://localhost:3000/health/ready" in test_compose
+    assert "assertAuthJwtCapability(auth)" in auth_migration
+    assert 'app.get("/health/live"' in auth_app
+    assert 'app.get("/health/ready"' in auth_app
+    assert "FROM auth_sessions AS s JOIN auth_users AS u" in auth_app
+    assert "FROM auth_jwks" in auth_app
+    assert 'f"{settings.auth_service_url}/health/ready"' in backend_health
+
+
 def test_isolated_e2e_stack_uses_disposable_providers_and_no_production_secrets():
     test_compose = (REPOSITORY_ROOT / "docker-compose.test.yml").read_text(encoding="utf-8")
     e2e_script = (REPOSITORY_ROOT / "scripts" / "run-e2e-tests.sh").read_text(encoding="utf-8")

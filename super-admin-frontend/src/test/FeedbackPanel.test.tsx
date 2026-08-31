@@ -55,6 +55,9 @@ const detail = {
   internalNotes: "Initial triage",
   resolvedAt: null,
   resolvedByUserId: null,
+  artifactStatus: "legacy_missing" as const,
+  diagnosticEventCount: 0,
+  diagnosticErrorCount: 0,
 };
 
 describe("FeedbackPanel", () => {

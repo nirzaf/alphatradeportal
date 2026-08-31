@@ -255,6 +255,15 @@ export function createAuthService(options: AuthFactoryOptions) {
   });
 }
 
+export type AuthService = ReturnType<typeof createAuthService>;
+
+export async function assertAuthJwtCapability(auth: AuthService): Promise<void> {
+  const subject = "auth-readiness";
+  const signed = await auth.api.signJWT({ body: { payload: { sub: subject } } });
+  const verified = await auth.api.verifyJWT({ body: { token: signed.token } });
+  if (verified.payload?.sub !== subject) throw new Error("AUTH_JWT_CAPABILITY_UNAVAILABLE");
+}
+
 type JsonRecord = Record<string, unknown>;
 
 function asRecord(value: unknown): JsonRecord | null {

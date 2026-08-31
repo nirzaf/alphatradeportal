@@ -338,8 +338,9 @@ describe("buyer catalog and cart", () => {
     vi.mocked(submitOrder).mockResolvedValue({
       ok: true,
       order_number: "AT-TEST",
-      total: 100,
+      total: "100.00",
       items: 1,
+      priceWarnings: [],
     });
     const showToast = vi.fn();
 

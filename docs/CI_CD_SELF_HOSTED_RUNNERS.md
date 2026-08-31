@@ -251,7 +251,7 @@ Operators must separately verify when relevant:
 - worker process, restart count, queue state, and logs;
 - PostgreSQL, RustFS, Loki, Vector, and Grafana;
 - Nginx configuration;
-- FastAPI host-port exposure; and
+- absence of unexpected FastAPI host-port exposure; and
 - unchanged L4L identities.
 
 The worker has no Docker healthcheck. Vector/Loki includes `ckc-worker-1` and
@@ -307,12 +307,13 @@ containers, and removes only unreferenced dangling images labeled for the
 `ckc` Compose project. It does not globally prune the shared production Docker
 daemon and cannot roll back an already healthy release if cleanup fails.
 
-## Reproducibility caveat
+## RustFS runtime reproducibility
 
-The application images are built from the exact staged commit, but the base
-Compose model currently references `rustfs/rustfs:latest`. A release may
-therefore resolve a different RustFS image without source changes. Capture its
-resolved digest and replace the floating tag in a future infrastructure change.
+The application images are built from the exact staged commit, and RustFS is
+pinned to the healthy production identity observed on 2026-08-31:
+`rustfs/rustfs@sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`
+(`1.0.0-beta.12`). The Compose topology gate requires the base, merged
+production, and disposable-test models to use one matching immutable digest.
 
 ## Verification checklist
 

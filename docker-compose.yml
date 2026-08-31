@@ -121,7 +121,7 @@ services:
           "CMD",
           "node",
           "-e",
-          "fetch('http://localhost:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
+          "fetch('http://localhost:3000/health/ready').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))",
         ]
       interval: 15s
       timeout: 5s
@@ -354,7 +354,8 @@ services:
     restart: "no"
 
   rustfs:
-    image: rustfs/rustfs:latest
+    # RustFS 1.0.0-beta.12; matches the healthy production image observed 2026-08-31.
+    image: rustfs/rustfs@sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21
     container_name: alphatrade-rustfs
     restart: unless-stopped
     environment:

@@ -192,15 +192,17 @@ retention and duplicate behavior require provider-specific evidence.
 
 ## Health model
 
-| Check                  | What it proves                                           | What it does not prove                                            |
-| ---------------------- | -------------------------------------------------------- | ----------------------------------------------------------------- |
-| `/api/v1/health`       | FastAPI process and release metadata                     | Dependencies or business paths                                    |
-| `/api/v1/health/live`  | FastAPI process is responsive                            | PostgreSQL, auth, providers, worker                               |
-| `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service process health | Auth DB/session/JWKS, object storage, providers, worker, frontend |
-| Auth `/health`         | Auth process and release metadata                        | Auth DB, session writes, JWT/JWKS correctness                     |
-| App Docker health      | Compatibility readiness route succeeds                   | Full business flow                                                |
-| Auth Docker health     | Auth process route succeeds                              | Full auth flow                                                    |
-| Worker process state   | Supervisor process is running                            | Queue progress or provider acceptance                             |
+| Check                  | What it proves                                         | What it does not prove                                          |
+| ---------------------- | ------------------------------------------------------ | --------------------------------------------------------------- |
+| `/api/v1/health`       | FastAPI process and release metadata                   | Dependencies or business paths                                  |
+| `/api/v1/health/live`  | FastAPI process is responsive                          | PostgreSQL, auth, providers, worker                             |
+| `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service readiness    | Object storage, providers, worker, frontend, real login flow    |
+| Auth `/health`         | Compatibility process and release metadata             | Dependencies or authentication behavior                         |
+| Auth `/health/live`    | Auth process is responsive                             | Database, session, or JWT/JWKS capability                       |
+| Auth `/health/ready`   | Bounded DB/session-schema probes and EdDSA sign/verify | Real user/session mutation, OTP, mail/SMS, or provider behavior |
+| App Docker health      | Backend readiness route succeeds                       | Full business flow                                              |
+| Auth Docker health     | Auth readiness route succeeds                          | Full login/OTP flow                                             |
+| Worker process state   | Supervisor process is running                          | Queue progress or provider acceptance                           |
 
 The production deployment wrapper gates:
 
@@ -243,6 +245,21 @@ claim.
 
 ## Release safety
 
+Alembic revisions 001–045 are frozen by a checked-in SHA-256 baseline. Every
+new revision declares a literal classification, previous-release compatibility,
+destructive operations, downgrade strategy, Recovery Point requirement, and
+release strategy. The standard-library checker validates that metadata, rejects
+invalid graphs and obvious destructive/opaque operations marked safe, and runs
+inside `check:phase`.
+
+Before build or live mutation, the production wrapper compares the staged tree
+with `/opt/ckc`. Existing migration modification/removal and new `high_risk`
+revisions fail closed. High-risk metadata can be structurally valid for review,
+but it never authorizes automatic CD; only the separately approved
+Recovery-Point-controlled procedure in [DEPLOYMENT.md](./DEPLOYMENT.md) can own
+such a release. V1 Recovery Point staging remains metadata-only and is not
+misrepresented as a restore guarantee.
+
 Production release sequence:
 
 1. Successful push CI selects an exact SHA.
@@ -250,13 +267,15 @@ Production release sequence:
 3. The wrapper verifies the archive hash and extracts to
    `/opt/ckc-deploy-staging/<sha>`.
 4. Production environment and staged Compose are validated.
-5. Staged source is built before live mutation.
-6. Previous source is snapshotted.
-7. Protected `rsync -a --delete` activates the exact staged tree while
+5. Migration safety is compared with the deployed source before build or live
+   mutation.
+6. Staged source is built before live mutation.
+7. Previous source is snapshotted.
+8. Protected `rsync -a --delete` activates the exact staged tree while
    preserving secrets, backups, certificates, caches, and local data paths.
-8. `.deployed-commit` is written and the production stack starts with
+9. `.deployed-commit` is written and the production stack starts with
    observability.
-9. Automated gates accept or reject the release.
+10. Automated gates accept or reject the release.
 
 Failure before activation leaves live source unchanged. Failure after activation
 triggers previous-source restoration, rebuild, stack restart, and public
@@ -327,13 +346,15 @@ arbitrary message text or every IP address is safe to export.
 - Worker has no Docker healthcheck; Vector/Loki does ingest `ckc-worker-1` and
   `alphatrade-health-monitor`, while direct process/restart and queue checks
   remain necessary for worker health.
-- Auth health does not verify auth database, session, or JWKS behavior.
+- Auth readiness verifies schema access and JWT/JWKS capability without
+  creating a real user or session; authenticated login and OTP remain separate
+  smoke tests.
 - Automated CD creates no pre-migration database dump.
 - Source rollback does not roll back database schema or data.
 - Neon mirror remains a destructive warm copy, not retained point-in-time
   history; retained recovery requires the encrypted archive workflow and
   independent restore verification.
-- RustFS uses `rustfs/rustfs:latest`, reducing release reproducibility;
+- RustFS is pinned to the production-observed `1.0.0-beta.12` image digest;
   SharePoint/rclone tenant provisioning and version-history policy must still
   be completed and verified on the production tenant.
 - The optional Certbot profile publishes port 80 and conflicts with L4L Caddy.

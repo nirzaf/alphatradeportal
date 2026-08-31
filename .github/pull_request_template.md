@@ -5,6 +5,8 @@
 - Behavioral scope:
 - Risk and rollback notes:
 - Migration or API contract impact: None / describe below
+- Migration safety result: No migration / revision, classification, and checker output
+- High-risk recovery-controlled release evidence: Not applicable / Recovery Point and validation IDs
 
 ## Verification
 

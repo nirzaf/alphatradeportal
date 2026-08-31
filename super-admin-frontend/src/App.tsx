@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
-import type { SubmitEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BrowserRouter, useInRouterContext, useLocation, useSearchParams } from "react-router-dom";
 import {
@@ -57,6 +56,11 @@ import {
 import * as api from "@/api/superAdmin";
 import SuperAdminNavigation, { SuperAdminNavTrigger } from "@/components/SuperAdminNavigation";
 import {
+  ConfirmationDialog,
+  ReprocessImageEnhancementsDialog,
+  type PrivilegedAction,
+} from "@/components/PrivilegedActionDialogs";
+import {
   useSuperAdminAudit,
   useSuperAdminHealth,
   useSuperAdminOrders,
@@ -108,11 +112,6 @@ const sectionPreload: Partial<Record<Section, () => Promise<unknown>>> = {
   },
   recovery: loadRecoveryPanel,
   feedback: loadFeedbackPanel,
-};
-type PrivilegedAction = {
-  title: string;
-  confirmation: string;
-  run: (input: api.Confirmation) => Promise<unknown>;
 };
 const sections: Section[] = [
   "overview",
@@ -2063,179 +2062,6 @@ function Portal(props: { user: User; onStepUpRequired: () => void }) {
     <BrowserRouter>
       <PortalContent {...props} />
     </BrowserRouter>
-  );
-}
-
-function ReprocessImageEnhancementsDialog({
-  onClose,
-  onConfirm,
-}: {
-  onClose: () => void;
-  onConfirm: (ids: number[]) => void;
-}) {
-  const { t } = useLanguage();
-  const [rawIds, setRawIds] = useState("");
-  const [validationError, setValidationError] = useState("");
-
-  function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = rawIds
-      .split(",")
-      .map((value) => value.trim())
-      .filter(Boolean);
-    const ids = values.map(Number);
-    const valid =
-      values.length > 0 &&
-      values.every(
-        (value, index) => /^\d+$/.test(value) && Number.isSafeInteger(ids[index]) && ids[index] > 0,
-      );
-    const uniqueIds = [...new Set(ids)];
-    if (!valid || uniqueIds.length > 100) {
-      setValidationError(t("invalidProductIds"));
-      return;
-    }
-    onConfirm(uniqueIds);
-  }
-
-  return (
-    <Dialog
-      kicker={t("superAdminPortal")}
-      title={t("reprocessImageEnhancements")}
-      closeLabel={t("close")}
-      onClose={onClose}
-    >
-      <form className="space-y-5" onSubmit={submit}>
-        <div className="grid gap-1.5">
-          <label htmlFor="reprocess-product-ids" className="text-sm font-bold text-ink">
-            {t("productIds")}
-          </label>
-          <input
-            id="reprocess-product-ids"
-            name="reprocess-product-ids"
-            autoComplete="off"
-            inputMode="numeric"
-            value={rawIds}
-            onChange={(event) => {
-              setRawIds(event.target.value);
-              setValidationError("");
-            }}
-            placeholder={t("productIdsPlaceholder")}
-            aria-describedby="reprocess-product-ids-hint reprocess-product-ids-error"
-            aria-invalid={Boolean(validationError)}
-            className="min-h-11 w-full rounded-lg border border-border bg-white px-3 text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20 aria-invalid:border-error"
-          />
-          <p id="reprocess-product-ids-hint" className="text-xs leading-5 text-ink-muted">
-            {t("productIdsHint")}
-          </p>
-          {validationError && (
-            <p
-              id="reprocess-product-ids-error"
-              className="text-xs font-semibold text-error-text"
-              role="alert"
-            >
-              {validationError}
-            </p>
-          )}
-        </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="min-h-11 rounded-lg border border-border bg-white px-4 text-xs font-bold text-ink-muted hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-          >
-            {t("cancel")}
-          </button>
-          <AsyncButton type="submit" className="min-h-11">
-            {t("continue")}
-          </AsyncButton>
-        </div>
-      </form>
-    </Dialog>
-  );
-}
-
-function ConfirmationDialog({
-  action,
-  pending,
-  onClose,
-  onConfirm,
-}: {
-  action: PrivilegedAction;
-  pending: boolean;
-  onClose: () => void;
-  onConfirm: (input: api.Confirmation) => Promise<void>;
-}) {
-  const { t } = useLanguage();
-  const [reason, setReason] = useState("");
-  const [confirmation, setConfirmation] = useState("");
-  const valid =
-    reason.trim().length >= 10 &&
-    reason.trim().length <= 500 &&
-    confirmation.trim().toLocaleLowerCase() === action.confirmation.toLocaleLowerCase();
-  return (
-    <Dialog
-      kicker={t("superAdminPortal")}
-      title={action.title}
-      closeLabel={t("close")}
-      onClose={onClose}
-    >
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (valid)
-            void onConfirm({
-              reason: reason.trim(),
-              confirmation: confirmation.trim(),
-            });
-        }}
-      >
-        <p>{t("confirmAction")}</p>
-        <label className="grid gap-1.5 text-sm font-bold text-ink">
-          {t("superAdminReason")}
-          <textarea
-            name="confirmation-reason"
-            autoComplete="off"
-            minLength={10}
-            maxLength={500}
-            required
-            disabled={pending}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-            className="w-full resize-y rounded-lg border border-border p-2.5 text-ink bg-white focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_var(--color-brand-soft)] focus-visible:outline-none"
-          />
-        </label>
-        <label className="mt-4 grid gap-1.5 text-sm font-bold text-ink">
-          {t("typeConfirmation", { phrase: action.confirmation })}
-          <input
-            name="typed-confirmation"
-            autoComplete="off"
-            required
-            disabled={pending}
-            value={confirmation}
-            onChange={(event) => setConfirmation(event.target.value)}
-            className="w-full h-11 rounded-lg border border-border p-2.5 text-ink bg-white focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_var(--color-brand-soft)] focus-visible:outline-none"
-          />
-        </label>
-        <div className="flex justify-end gap-2 border-t border-border pt-[15px]">
-          <button
-            type="button"
-            disabled={pending}
-            onClick={onClose}
-            className="min-h-11 border border-border bg-white text-ink-muted rounded-md px-3.5 py-2.5 text-xs hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-60"
-          >
-            {t("cancel")}
-          </button>
-          <AsyncButton
-            className="bg-error-soft text-error-text border border-error/20 rounded-md hover:bg-error-soft/80"
-            type="submit"
-            disabled={!valid}
-            pending={pending}
-          >
-            {t("confirm")}
-          </AsyncButton>
-        </div>
-      </form>
-    </Dialog>
   );
 }
 

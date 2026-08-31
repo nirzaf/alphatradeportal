@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -68,6 +69,20 @@ def assert_no_runtime_dependency_install(config: dict, name: str) -> None:
         )
 
 
+def assert_pinned_rustfs_image(*configs: tuple[dict, str]) -> str:
+    images = {str(service(config, name).get("image", "")) for config, name in configs}
+    if len(images) != 1:
+        raise AssertionError(
+            f"RustFS image references must match across environments: {images!r}"
+        )
+    image = next(iter(images))
+    if not re.fullmatch(r"rustfs/rustfs@sha256:[0-9a-f]{64}", image):
+        raise AssertionError(
+            "RustFS must use one immutable rustfs/rustfs@sha256 digest in production and tests"
+        )
+    return image
+
+
 def normalized_ports(ports: list[object]) -> set[str]:
     values = set()
     for port in ports:
@@ -86,6 +101,11 @@ def main() -> int:
     test = compose_config("docker-compose.test.yml")
 
     assert_no_runtime_dependency_install(test, "test-e2e")
+    rustfs_image = assert_pinned_rustfs_image(
+        (production, "rustfs"),
+        (local, "rustfs"),
+        (test, "test-rustfs"),
+    )
 
     assert_no_host_ports(production, "app")
     assert_no_host_ports(production, "db")
@@ -201,8 +221,8 @@ def main() -> int:
 
     print(
         "Compose topology contract passed: production app/database/RustFS are unpublished, "
-        "Nginx is loopback-only, worker roles are isolated, and the database ceiling is "
-        f"{configured_ceiling}."
+        "Nginx is loopback-only, worker roles are isolated, RustFS is digest-pinned "
+        f"({rustfs_image}), and the database ceiling is {configured_ceiling}."
     )
     return 0
 

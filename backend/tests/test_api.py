@@ -81,6 +81,8 @@ def test_liveness_reports_release_identity(client):
 
 
 def test_readiness_reports_both_healthy_dependencies(client, monkeypatch):
+    requested_urls = []
+
     class HealthyAuthResponse:
         status_code = 200
 
@@ -94,7 +96,8 @@ def test_readiness_reports_both_healthy_dependencies(client, monkeypatch):
         async def __aexit__(self, *_args):
             return None
 
-        async def get(self, _url, **_kwargs):
+        async def get(self, url, **_kwargs):
+            requested_urls.append(url)
             return HealthyAuthResponse()
 
     monkeypatch.setattr("app.platform.http.health.httpx.AsyncClient", HealthyAuthClient)
@@ -104,6 +107,7 @@ def test_readiness_reports_both_healthy_dependencies(client, monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["checks"] == {"database": "ok", "auth_service": "ok"}
+    assert requested_urls == ["http://auth-service:3000/health/ready"]
 
 
 def test_failed_response_log_reuses_response_correlation_id(client, caplog):
@@ -170,6 +174,9 @@ def test_readiness_returns_503_when_database_is_unavailable(client, monkeypatch)
 
 
 def test_readiness_returns_503_when_auth_service_is_unavailable(client, monkeypatch):
+    class UnavailableAuthResponse:
+        status_code = 503
+
     class UnavailableAuthClient:
         def __init__(self, **_kwargs):
             pass
@@ -180,8 +187,8 @@ def test_readiness_returns_503_when_auth_service_is_unavailable(client, monkeypa
         async def __aexit__(self, *_args):
             return None
 
-        async def get(self, _url):
-            raise TimeoutError("auth service unavailable")
+        async def get(self, _url, **_kwargs):
+            return UnavailableAuthResponse()
 
     monkeypatch.setattr("app.platform.http.health.httpx.AsyncClient", UnavailableAuthClient)
     queue_session(client, FakeResult(value=1))

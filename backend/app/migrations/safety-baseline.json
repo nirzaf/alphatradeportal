@@ -1,0 +1,185 @@
+{
+  "frozenMigrations": {
+    "001_initial.py": {
+      "revision": "001",
+      "sha256": "621e4dbcc1104efa3e15c965ffc54eb33987e8543cfba0d4a1969fe33d855933"
+    },
+    "002_production_auth.py": {
+      "revision": "002",
+      "sha256": "33d1d3f8cb4faeda8ffe72bb49f76fe1005d21a5c7d07f59fac364a60c17db50"
+    },
+    "003_phase2_ordering.py": {
+      "revision": "003",
+      "sha256": "1e99547ce1a93dbba19dc7422e48ce8d099c40dddf29428c06d9720b1f662b4a"
+    },
+    "004_super_admin.py": {
+      "revision": "004_super_admin",
+      "sha256": "836da8b5eb099bca8a25edd32de972d3eede07e4752dc8ef9609b5347d195253"
+    },
+    "005_product_images_categories.py": {
+      "revision": "005_catalog_media",
+      "sha256": "e50638946a23ad2344346099976fc563e27f393ac70f81c5069c86f8064a795d"
+    },
+    "006_image_enhancement.py": {
+      "revision": "006_image_enhancement",
+      "sha256": "1aa3510f611608eaae17680915c6fcaba95375ca1735259461d4a6413729b2af"
+    },
+    "007_user_language_preference.py": {
+      "revision": "007_user_language_preference",
+      "sha256": "fa0cbe27aa98d57b0ac4457f9855b2a08f9378c50529777455b54d4474a8f390"
+    },
+    "008_mobile_buyer_auth.py": {
+      "revision": "008_mobile_buyer_auth",
+      "sha256": "1c66c02afe00eabff0f7c0c60cff484fcfde42ab372fb7103f76ea9dd7ed67b5"
+    },
+    "009_image_enhancement_approval.py": {
+      "revision": "009_image_enhancement_approval",
+      "sha256": "72dfa242c89514451dfc7cb0df316a35915e5fd5bea0e0a8a7c9db99e7560a00"
+    },
+    "010_super_admin_history_role.py": {
+      "revision": "010_super_admin_history_role",
+      "sha256": "fc3a43c004ba3ee730364d97c871ca196ee9b9bdadc220f6dbc76a8d1698125e"
+    },
+    "011_catalog_performance_indexes.py": {
+      "revision": "011_catalog_performance_indexes",
+      "sha256": "fb3787c8caa24cca08b7ced07df1aa69d53141689dadc7469eade1202faaa4dc"
+    },
+    "012_postgres_performance_observability.py": {
+      "revision": "012_pg18_performance",
+      "sha256": "1b60860e8ee5f94744e2a9e111eeae302f190619654315c14547fb089ea84af9"
+    },
+    "013_staged_product_uploads.py": {
+      "revision": "013_staged_product_uploads",
+      "sha256": "3fe2993e368f574f9583b00747a77a0ab6ffe58df0b52b5c32140b294996b4b6"
+    },
+    "014_product_optimistic_lock.py": {
+      "revision": "014_product_optimistic_lock",
+      "sha256": "ca7a0aba19952d0091e8cc7d73bbe73111c3fc23d51bd4a0e16e8467a0240de2"
+    },
+    "015_add_outbox_correlation_fields.py": {
+      "revision": "015_add_outbox_ctx",
+      "sha256": "fb13398059d65c5303092f29196da9dd3cbab4cb7fdc192074de105ab74aa23a"
+    },
+    "016_product_description.py": {
+      "revision": "016_product_description",
+      "sha256": "4ec3df3c77aa3bcd5904ca7421ab5d66c4dd503bc9b66688e31a824227e4b4a1"
+    },
+    "017_add_outbox_processing_state.py": {
+      "revision": "017_add_outbox_processing_state",
+      "sha256": "befb84a0250aebccce44d17d6203a68994a3bbd097e9efabf144adfa06c4bcfd"
+    },
+    "018_outbox_retry_schedule.py": {
+      "revision": "018_outbox_retry_schedule",
+      "sha256": "6c5d29ef24db7f0720552c15d7516312b0f937f2737e6a1a0aa741c49ff59a8f"
+    },
+    "019_identity_normalization.py": {
+      "revision": "019_identity_normalization",
+      "sha256": "f6742afb2a4be8b81c49e6d9c3acc6d86a2f26c09752c8f9b58d6ed7c982fbf1"
+    },
+    "020_media_library.py": {
+      "revision": "020_media_library",
+      "sha256": "d92ca621b9e6844a9bfbbce668a60e21747ba428e8a146dbf0fd4daa973d2be8"
+    },
+    "021_invoices_and_sms_outbox.py": {
+      "revision": "021_invoices_and_sms_outbox",
+      "sha256": "f4cce71963c154d52ebe975971e71d19c0c15774f4d216f88ccaca140f264e4a"
+    },
+    "022_buyer_billing_address.py": {
+      "revision": "022_buyer_billing_address",
+      "sha256": "68a1c22f00eb8805810057a34f2814fe5e3c02ed59812730de33f41d1a7747f1"
+    },
+    "023_feature_improvements.py": {
+      "revision": "023_feature_improvements",
+      "sha256": "04beeb9e095cd64168192d6fad866dfb72f7007538c30d2fb980a0bbabcd5ff7"
+    },
+    "024_communication_ledger.py": {
+      "revision": "024_communication_ledger",
+      "sha256": "0d947d7971de9277c2a05f7c19c5181b7b5b04f60eb5e0050cf8070af0bbf0b5"
+    },
+    "025_reliability_invariants.py": {
+      "revision": "025_reliability_invariants",
+      "sha256": "f3fa06aed616cb036e3d443d564526f8bfd1bbfe849846505527ae68d64bc786"
+    },
+    "026_localized_catalog_content.py": {
+      "revision": "026_localized_catalog_content",
+      "sha256": "6c31041c4ec5a470cfda9999d324271375992e269cb6a283f6a383a9267de431"
+    },
+    "027_localized_notifications.py": {
+      "revision": "027_localized_notifications",
+      "sha256": "e4905b2d65a05fb86103384a56884461d9557598ae7e3bef418fe22ee2d70dc1"
+    },
+    "028_localized_sms_outbox.py": {
+      "revision": "028_localized_sms_outbox",
+      "sha256": "0c6ba871d971664b527dcb0217c084134c5c157226acc0950b9f7ed21b95dd81"
+    },
+    "029_catalog_search_localized_indexes.py": {
+      "revision": "029_localized_search_indexes",
+      "sha256": "cc6f162206342b00a44c3d70493c80d9383b768283bcacc645fb0222d2498f83"
+    },
+    "030_business_lifecycle_hardening.py": {
+      "revision": "030_business_lifecycle",
+      "sha256": "524af1352c16dc7eaf11511b12deaff6939f8fd4a443c738da1ee8780049baba"
+    },
+    "031_mail_transaction_events.py": {
+      "revision": "031_mail_transaction_events",
+      "sha256": "7cb3470469e3c60b51bd609bff99757788f43265c3d88def843677e3df926a9a"
+    },
+    "032_mail_transaction_correlation.py": {
+      "revision": "032_mail_transaction_correlation",
+      "sha256": "38349d1d8c550e42cfbb80f3c597fa79d358613578b1770fc8082e834ddf218f"
+    },
+    "033_catalog_category_refresh.py": {
+      "revision": "033_catalog_category_refresh",
+      "sha256": "53e1e4bee89723fe29d6fc854f47a98ef81858f0910d75239ef8492e35682e28"
+    },
+    "034_catalog_analytics.py": {
+      "revision": "034_catalog_analytics",
+      "sha256": "584bbc7cbb2451c0b9eea9126368561679c3f898a772a6a78f8aaf16383c70df"
+    },
+    "035_portal_feedback.py": {
+      "revision": "035_portal_feedback",
+      "sha256": "0e8edaaa3f2da7d5b9704008aa3d6721b4de34fc4acbf43cca2b9d34366cdcbf"
+    },
+    "036_feedback_artifacts.py": {
+      "revision": "036_feedback_artifacts",
+      "sha256": "400fc0617513381a574670fabcf51bbb868ccd02e9e699fe8b4fd42b9ce1e128"
+    },
+    "037_feedback_artifact_retention.py": {
+      "revision": "037_feedback_artifact_retention",
+      "sha256": "918791400382b74bcdac2c52e0cd42f1f4bc3ad4b7e5628eb602544e07009645"
+    },
+    "038_performance_hot_path_indexes.py": {
+      "revision": "038_performance_hot_path_indexes",
+      "sha256": "76b2d902ef7d1982f5fbe1e949c7af4598324be5b9fbe6f1580ad2575d6189c9"
+    },
+    "039_outbox_claim_ownership.py": {
+      "revision": "039_outbox_claim_ownership",
+      "sha256": "91a795f007726b72f509b6c4bc3f61174647bc4f103642415f14fd29d925a026"
+    },
+    "040_campaign_fanout_jobs.py": {
+      "revision": "040_campaign_fanout_jobs",
+      "sha256": "339faafdce46fd1cf5283a53448ff7e35289fe1aef9c86c4a2542304e7990bfa"
+    },
+    "041_responsive_image_derivatives.py": {
+      "revision": "041_responsive_image_derivatives",
+      "sha256": "0376c05f3bff4800692c86b6c727332063bf12bc6e7d9cf50d8304906e4c768c"
+    },
+    "042_gemini_batch_cost_controls.py": {
+      "revision": "042_gemini_batch_cost_controls",
+      "sha256": "8bc9079170bf44f98fd14faaa9f22691786ca4cf045bb9c516796e37a5187d86"
+    },
+    "043_mai_queue_notifications.py": {
+      "revision": "043_mai_queue_notifications",
+      "sha256": "223d06aeaa39e0e054dd59f793c732d196b4cc6a731b25465c0259380554e897"
+    },
+    "044_image_model_provenance.py": {
+      "revision": "044_image_model_provenance",
+      "sha256": "bb96e2c3985314a671c585029713d9554e49ee97c2e82ee2443ca0467d2cccd9"
+    },
+    "045_image_queue_hardening.py": {
+      "revision": "045_image_queue_hardening",
+      "sha256": "499f9f2185c24929d66335993b1b5b3accdac8d0958a2dbc0b9b38477724e62a"
+    }
+  },
+  "schemaVersion": 1
+}

@@ -129,11 +129,11 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 
 ### System (public)
 
-| Method | Path                   | Purpose                                      |
-| ------ | ---------------------- | -------------------------------------------- |
-| GET    | `/api/v1/health`       | Process-liveness compatibility response      |
-| GET    | `/api/v1/health/live`  | Liveness (process up, no dependency checks)  |
-| GET    | `/api/v1/health/ready` | Readiness (PostgreSQL + auth-service usable) |
+| Method | Path                   | Purpose                                              |
+| ------ | ---------------------- | ---------------------------------------------------- |
+| GET    | `/api/v1/health`       | Process-liveness compatibility response              |
+| GET    | `/api/v1/health/live`  | Liveness (process up, no dependency checks)          |
+| GET    | `/api/v1/health/ready` | Readiness (PostgreSQL + auth DB/session/JWKS usable) |
 
 ### Users & onboarding
 
@@ -498,9 +498,10 @@ image URLs, and records access in the Super Admin audit trail.
   IDs, and can be released with
   `POST /api/v1/admin/upload/product-images/release`.
 - `/api/v1/health` and `/api/v1/health/live` are process-liveness probes.
-  `/api/v1/health/ready` checks PostgreSQL and the auth service and returns `503`
-  when either dependency is unavailable; Docker, Nginx `/health`, deployment,
-  and acceptance checks use readiness.
+  `/api/v1/health/ready` checks PostgreSQL and auth-service `/health/ready`
+  (database, session schema, and EdDSA sign/verify) and returns `503` when a
+  dependency is unavailable; Docker, Nginx `/health`, deployment, and
+  acceptance checks use readiness.
 - The order lifecycle (`submitted → approved/rejected`, `approved → processing`,
   `processing → dispatched`, `dispatched → delivered`, with cancellation from
   `submitted`, `approved`, or `processing`), optional idempotency keys, invoice

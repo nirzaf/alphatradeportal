@@ -8,7 +8,7 @@ import {
   rejectOrder,
   updateFulfillment,
   updateOrderStatus,
-} from "@/api/adminOrders";
+} from "@/api/adminOrderDetail";
 import { Dialog, localizeStatus, useLanguage, type TranslationKey } from "@alphatrade/shared";
 import { AlertCircle, Check, Edit3, RotateCcw, Trash2, X } from "lucide-react";
 
