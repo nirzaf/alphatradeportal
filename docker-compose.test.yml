@@ -29,7 +29,8 @@ services:
       - /tmp
 
   test-rustfs:
-    image: rustfs/rustfs:latest
+    # RustFS 1.0.0-beta.12; keep disposable tests on the production image identity.
+    image: rustfs/rustfs@sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21
     environment:
       RUSTFS_ACCESS_KEY: local-test-rustfs
       RUSTFS_SECRET_KEY: local-test-rustfs-secret
