@@ -3,7 +3,7 @@ from typing import Annotated, Callable
 
 from fastapi import Depends, HTTPException, status
 
-from app.platform.auth.dependencies import get_current_portal_user
+from app.platform.auth.dependencies import get_current_portal_user, get_current_stream_user
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
 
@@ -40,9 +40,7 @@ def _require_valid_super_admin_elevation(identity: CurrentIdentity) -> None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=error)
 
 
-async def require_active_user(
-    current_user: Annotated[AuthenticatedUser, Depends(get_current_portal_user)],
-) -> AuthenticatedUser:
+def _ensure_active_user(current_user: AuthenticatedUser) -> AuthenticatedUser:
     if current_user.status != "active":
         detail = {
             "pending": "ACCOUNT_PENDING_APPROVAL",
@@ -56,7 +54,20 @@ async def require_active_user(
     return current_user
 
 
+async def require_active_user(
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_portal_user)],
+) -> AuthenticatedUser:
+    return _ensure_active_user(current_user)
+
+
+async def require_active_stream_user(
+    current_user: Annotated[AuthenticatedUser, Depends(get_current_stream_user)],
+) -> AuthenticatedUser:
+    return _ensure_active_user(current_user)
+
+
 ActiveUser = Annotated[AuthenticatedUser, Depends(require_active_user)]
+ActiveStreamUser = Annotated[AuthenticatedUser, Depends(require_active_stream_user)]
 
 
 def require_role(role: str) -> Callable[..., object]:
@@ -134,10 +145,12 @@ RecentSuperAdmin = Annotated[AuthenticatedUser, Depends(require_recent_super_adm
 
 __all__ = [
     "ActiveUser",
+    "ActiveStreamUser",
     "Admin",
     "RecentSuperAdmin",
     "SuperAdmin",
     "require_active_user",
+    "require_active_stream_user",
     "require_buyer_portal_access",
     "require_recent_super_admin",
     "require_role",

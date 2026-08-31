@@ -29,6 +29,7 @@ class Session:
         self.results = list(results)
         self.objects = objects or {}
         self.statements = []
+        self.added = []
         self.commits = 0
 
     async def execute(self, statement, *_args, **_kwargs):
@@ -40,6 +41,9 @@ class Session:
 
     async def get(self, model, object_id):
         return self.objects.get((model, object_id))
+
+    def add(self, instance):
+        self.added.append(instance)
 
 
 class SessionContext:

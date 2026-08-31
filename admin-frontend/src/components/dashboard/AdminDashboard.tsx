@@ -191,8 +191,14 @@ function AdminDashboardContent({
   const [productStatusSaving, setProductStatusSaving] = useState(false);
   const [categoryToggleRequest, setCategoryToggleRequest] = useState<ProductCategory | null>(null);
   const [productFormDirty, setProductFormDirty] = useState(false);
+  const productFormDirtyRef = useRef(false);
   const [productCloseRequest, setProductCloseRequest] = useState<"add" | "edit" | null>(null);
   const [pickerTarget, setPickerTarget] = useState<"new" | "edit" | null>(null);
+
+  function updateProductFormDirty(value: boolean) {
+    productFormDirtyRef.current = value;
+    setProductFormDirty(value);
+  }
 
   const buyerQuery = useAdminBuyers(
     { page: buyerPage, search: buyerSearch.trim(), status: buyerStatus },
@@ -254,7 +260,7 @@ function AdminDashboardContent({
     const detail = editProductQuery.data;
     const productId = editingProduct?.id;
     if (!detail || productId === undefined || detail.id !== productId) return;
-    if (productFormDirty) {
+    if (productFormDirtyRef.current) {
       setEditingProduct((current) =>
         current?.id === detail.id && current.updatedAt === undefined
           ? { ...current, updatedAt: detail.updatedAt }
@@ -634,7 +640,7 @@ function AdminDashboardContent({
     setSelectedEnhancementIds([]);
     setEnhancementAction(false);
     setProductFormErrors({});
-    setProductFormDirty(false);
+    updateProductFormDirty(false);
   }
 
   function closeAddProduct() {
@@ -652,7 +658,7 @@ function AdminDashboardContent({
     clearPendingPreviews();
     setProductFormErrors({});
     setSkuAvailable(null);
-    setProductFormDirty(false);
+    updateProductFormDirty(false);
     setNewProduct({
       sku: "",
       name: "",
@@ -854,7 +860,7 @@ function AdminDashboardContent({
   function openEditProduct(product: AdminProductDetail) {
     ++dialogGeneration.current;
     setCatalogError("");
-    setProductFormDirty(false);
+    updateProductFormDirty(false);
     setEditingProduct({
       ...product,
       description: product.description ?? "",
@@ -1625,7 +1631,7 @@ function AdminDashboardContent({
                   setCatalogError("");
                   setProductFormErrors({});
                   setStagedUploads([]);
-                  setProductFormDirty(false);
+                  updateProductFormDirty(false);
                   setShowAddProduct(true);
                 }}
                 onOpenProduct={openProductDetails}
@@ -1675,7 +1681,7 @@ function AdminDashboardContent({
                       imageUploading={imageUploading}
                       pendingPreviews={pendingPreviews}
                       onFieldChange={(field, value) => {
-                        setProductFormDirty(true);
+                        updateProductFormDirty(true);
                         setNewProduct((product) => ({
                           ...product,
                           [field]: value,
@@ -1686,7 +1692,7 @@ function AdminDashboardContent({
                         }));
                       }}
                       onLocalizedFieldChange={(language: Language, field, value) => {
-                        setProductFormDirty(true);
+                        updateProductFormDirty(true);
                         setNewProduct((product) => ({
                           ...product,
                           localized: {
@@ -1696,18 +1702,18 @@ function AdminDashboardContent({
                         }));
                       }}
                       onToggleShowStock={(show) => {
-                        setProductFormDirty(true);
+                        updateProductFormDirty(true);
                         setNewProduct((product) => ({
                           ...product,
                           show_stock_to_buyers: show,
                         }));
                       }}
                       onImageUpload={(event) => {
-                        setProductFormDirty(true);
+                        updateProductFormDirty(true);
                         handleImageUpload(event);
                       }}
                       onRemoveImage={(url) => {
-                        setProductFormDirty(true);
+                        updateProductFormDirty(true);
                         removeStagedImage(url);
                         setNewProduct((product) => ({
                           ...product,
@@ -1771,7 +1777,7 @@ function AdminDashboardContent({
                       imageAssets={imageEnhancements}
                       pendingPreviews={pendingPreviews}
                       onFieldChange={(field: ProductFormField, value) => {
-                        setProductFormDirty(true);
+                        updateProductFormDirty(true);
                         setEditingProduct((product) =>
                           product ? { ...product, [field]: value } : null,
                         );
@@ -1781,7 +1787,7 @@ function AdminDashboardContent({
                         }));
                       }}
                       onLocalizedFieldChange={(language: Language, field, value) => {
-                        setProductFormDirty(true);
+                        updateProductFormDirty(true);
                         setEditingProduct((product) =>
                           product
                             ? {
@@ -1795,17 +1801,17 @@ function AdminDashboardContent({
                         );
                       }}
                       onToggleShowStock={(show) => {
-                        setProductFormDirty(true);
+                        updateProductFormDirty(true);
                         setEditingProduct((product) =>
                           product ? { ...product, show_stock_to_buyers: show } : null,
                         );
                       }}
                       onImageUpload={(event) => {
-                        setProductFormDirty(true);
+                        updateProductFormDirty(true);
                         handleEditImageUpload(event);
                       }}
                       onRemoveImage={(url) => {
-                        setProductFormDirty(true);
+                        updateProductFormDirty(true);
                         removeStagedImage(url);
                         setEditingProduct((product) =>
                           product

@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.buyers.public import User
 from app.modules.inventory.public import release_reservations_for_items
-from app.modules.notifications.public import Notification, queue_email
+from app.modules.notifications.public import create_notification, queue_email
 from app.modules.orders.lifecycle import OrderLifecycleError, transition_order_lifecycle
 from app.modules.orders.models import Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
 from app.modules.orders.schemas import (
@@ -663,18 +663,17 @@ async def alter_order(
 
     # Queue in-app notification & email for buyer
     modified_buyer = await _buyer_user(db, order)
-    db.add(
-        Notification(
-            user_id=order.buyer_id,
-            type="order_status",
-            title=f"Order {order.order_number} modified by administration",
-            body=history_reason,
-            title_key="notificationOrderProcessingTitle",
-            body_key="notificationOrderProcessingBody",
-            variables_json={"orderNumber": order.order_number},
-            entity_type="order",
-            entity_id=order.order_number,
-        )
+    await create_notification(
+        db,
+        user_id=order.buyer_id,
+        notification_type="order_status",
+        title=f"Order {order.order_number} modified by administration",
+        body=history_reason,
+        title_key="notificationOrderProcessingTitle",
+        body_key="notificationOrderProcessingBody",
+        variables={"orderNumber": order.order_number},
+        entity_type="order",
+        entity_id=order.order_number,
     )
 
     await queue_email(

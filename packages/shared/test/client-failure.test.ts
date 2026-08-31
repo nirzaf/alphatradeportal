@@ -14,7 +14,13 @@ vi.mock("../src/auth/auth-client", () => ({
   authClient: { signOut: tokenMocks.signOut },
 }));
 
-import { RequestError, request, requestFile, requestFormData } from "../src/api/client";
+import {
+  RequestError,
+  request,
+  requestFile,
+  requestFormData,
+  requestStream,
+} from "../src/api/client";
 
 describe("shared API failure diagnostics", () => {
   beforeEach(() => {
@@ -77,5 +83,41 @@ describe("shared API failure diagnostics", () => {
       code: "DIAGNOSTICS_INVALID",
       status: 422,
     });
+  });
+
+  it("uses the bearer transport for SSE without putting the token in the URL", async () => {
+    const fetchMock = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("event: notification.changed\ndata: {}\n\n", {
+        status: 200,
+        headers: { "Content-Type": "text/event-stream" },
+      }),
+    );
+
+    await requestStream("/notifications/stream");
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/notifications/stream",
+      expect.objectContaining({
+        credentials: "include",
+        headers: expect.objectContaining({
+          Accept: "text/event-stream",
+          Authorization: "Bearer test-token",
+        }),
+      }),
+    );
+    expect(String(fetchMock.mock.calls[0]?.[0])).not.toContain("test-token");
+  });
+
+  it("refreshes the access token once after a stream 401", async () => {
+    tokenMocks.getAccessToken.mockResolvedValueOnce("expired").mockResolvedValueOnce("fresh");
+    const fetchMock = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }))
+      .mockResolvedValueOnce(new Response(": keepalive\n\n", { status: 200 }));
+
+    await requestStream("/notifications/stream");
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(tokenMocks.getAccessToken).toHaveBeenLastCalledWith(true);
   });
 });

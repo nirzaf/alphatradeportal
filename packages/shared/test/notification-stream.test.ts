@@ -1,0 +1,72 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  consumeNotificationStream,
+  NOTIFICATION_CHANGED_EVENT,
+  SseParser,
+} from "../src/api/notification-stream";
+
+describe("notification SSE parser", () => {
+  it("handles comments, split CRLF boundaries, and multiple events", () => {
+    const events: Array<{ event: string; data: string }> = [];
+    const parser = new SseParser((event) => events.push(event));
+
+    parser.push(": keepalive\r\nevent: notification.changed\r");
+    parser.push("\ndata: first\r\n\r\nevent: other\n");
+    parser.push("data: ignored\n\n");
+    parser.end();
+
+    expect(events).toEqual([
+      { event: NOTIFICATION_CHANGED_EVENT, data: "first" },
+      { event: "other", data: "ignored" },
+    ]);
+  });
+
+  it("ignores malformed or unknown fields without crashing", () => {
+    const onEvent = vi.fn();
+    const parser = new SseParser(onEvent);
+
+    expect(() => {
+      parser.push("unknown-field\n:event comment\ndata: ok\n\n");
+      parser.push("event: notification.changed\ndata: line one\ndata: line two\n\n");
+      parser.end();
+    }).not.toThrow();
+
+    expect(onEvent).toHaveBeenCalledWith({ event: "message", data: "ok" });
+    expect(onEvent).toHaveBeenCalledWith({
+      event: NOTIFICATION_CHANGED_EVENT,
+      data: "line one\nline two",
+    });
+  });
+
+  it("consumes fetch chunks and dispatches only notification changes", async () => {
+    const changed = vi.fn();
+    const chunks = ["event: other\ndata: ignored\n\neve", "nt: notification.changed\ndata: {}\n\n"];
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder();
+        for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
+        controller.close();
+      },
+    });
+
+    await consumeNotificationStream(new Response(stream), new AbortController().signal, changed);
+
+    expect(changed).toHaveBeenCalledOnce();
+  });
+
+  it("cancels a pending reader when the stream signal is aborted", async () => {
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const controller = new AbortController();
+    const consuming = consumeNotificationStream(new Response(stream), controller.signal, vi.fn());
+
+    controller.abort();
+
+    await expect(consuming).rejects.toMatchObject({ name: "AbortError" });
+    expect(cancelled).toBe(true);
+  });
+});

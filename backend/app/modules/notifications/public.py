@@ -22,9 +22,12 @@ from app.modules.notifications.outbox import (
     try_deliver,
     try_deliver_sms,
 )
+from app.modules.notifications.realtime import notification_listener as _notification_listener
 from app.modules.notifications.service import create_notification
 from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.notifications.usesend_webhook import USESEND_EVENT_TYPES
+
+notification_listener = _notification_listener
 
 __all__ = [
     "EmailOutbox",

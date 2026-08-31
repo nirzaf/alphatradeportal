@@ -24,7 +24,11 @@ from app.modules.feedback import super_admin_router as super_admin_feedback
 from app.modules.media import router as media
 from app.modules.notifications import router as notifications
 from app.modules.notifications import webhook_router as provider_webhooks
-from app.modules.notifications.public import create_notification, notify_image_enhancement_ready
+from app.modules.notifications.public import (
+    create_notification,
+    notification_listener,
+    notify_image_enhancement_ready,
+)
 from app.modules.orders import admin_router as admin_orders
 from app.modules.orders import router as orders
 from app.modules.reporting import admin_buyers_router as reporting_admin_buyers
@@ -71,6 +75,9 @@ register_image_enhancement_notifier(notify_image_enhancement_ready)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    listener_started = settings.environment.lower() != "test"
+    if listener_started:
+        await notification_listener.start()
     log_event(
         action="server.started",
         status=200,
@@ -88,6 +95,8 @@ async def lifespan(app: FastAPI):
             component="server",
             message="Backend service shutdown started",
         )
+        if listener_started:
+            await notification_listener.stop()
         await close_http_clients()
         await close_cpu_executor()
         await engine.dispose()

@@ -2,11 +2,19 @@ export {
   request,
   requestFile,
   requestFormData,
+  requestStream,
   RequestError,
   isAbortError,
   type FileResponse,
   type RequestOptions,
 } from "./client";
+export {
+  consumeNotificationStream,
+  NOTIFICATION_CHANGED_EVENT,
+  NOTIFICATION_STREAM_PATH,
+  SseParser,
+  type SseEvent,
+} from "./notification-stream";
 export { API_BASE_URL, resolveApiBaseURL } from "./base-url";
 export * from "./auth";
 export * from "./portal";
