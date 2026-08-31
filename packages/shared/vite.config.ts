@@ -9,10 +9,12 @@ export default defineConfig({
       include: [
         "src/index.ts",
         "src/api/client.ts",
+        "src/api/auth.ts",
         "src/api/catalog.ts",
         "src/api/analytics.ts",
         "src/api/feedback.ts",
         "src/api/notifications.ts",
+        "src/api/orderDetail.ts",
         "src/api/portal.ts",
         "src/api/base-url.ts",
         "src/api/businessContent.ts",
