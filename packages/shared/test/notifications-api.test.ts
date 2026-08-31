@@ -23,6 +23,40 @@ describe("notifications API", () => {
     expect(request).toHaveBeenCalledWith("/notifications?limit=10", { signal });
   });
 
+  it("normalizes generated notification defaults for UI consumers", async () => {
+    request.mockResolvedValue({
+      notifications: [
+        {
+          id: 7,
+          type: "image_enhancement_completed",
+          title: "Enhancement complete",
+          created_at: "2026-08-31T00:00:00Z",
+        },
+      ],
+    });
+
+    await expect(getNotifications()).resolves.toEqual({
+      notifications: [
+        {
+          id: 7,
+          type: "image_enhancement_completed",
+          title: "Enhancement complete",
+          body: null,
+          title_key: null,
+          body_key: null,
+          variables: null,
+          entity_type: null,
+          entity_id: null,
+          read: false,
+          created_at: "2026-08-31T00:00:00Z",
+        },
+      ],
+      unreadCount: 0,
+      totalCount: null,
+      nextPage: null,
+    });
+  });
+
   it("marks a notification read through the shared client", async () => {
     await markNotificationRead(42);
 
