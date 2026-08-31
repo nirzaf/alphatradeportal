@@ -101,6 +101,7 @@ for release decisions.
 
 | Document                                                                 | Classification                        | Purpose                                                                                 |
 | ------------------------------------------------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------- |
+| [Ponytail over-engineering audit](./PONYTAIL_AUDIT.md)                   | Point-in-time audit                   | Ranked, non-applied complexity and bloat cuts for the 2026-08-30 repository snapshot    |
 | [Code review](./CODE_REVIEW.md)                                          | Historical review                     | Findings, dispositions, and remediation history                                         |
 | [Phase 2 architectural audit](./PHASE2_ARCHITECTURAL_AUDIT.md)           | Historical audit                      | Ordering-phase architecture outcome                                                     |
 | [Mobile responsiveness audit](./MOBILE_RESPONSIVENESS_AUDIT.md)          | Historical audit with reusable checks | Viewport findings and authenticated browser recipe                                      |
