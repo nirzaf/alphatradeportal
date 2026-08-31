@@ -27,17 +27,13 @@ function eventLabel(value: string) {
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-function detailSummary(details: Record<string, string> | null) {
+function detailSummary(details: Record<string, unknown> | null) {
   if (!details) return "—";
-  return (
-    details.reason ||
-    details.message ||
-    details.subType ||
-    details.url ||
-    details.platform ||
-    details.type ||
-    "—"
-  );
+  for (const key of ["reason", "message", "subType", "url", "platform", "type"]) {
+    const value = details[key];
+    if (typeof value === "string" && value) return value;
+  }
+  return "—";
 }
 
 function formatTimestamp(value: string) {

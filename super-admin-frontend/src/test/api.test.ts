@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { request, getAccessToken } = vi.hoisted(() => ({
   request: vi.fn().mockResolvedValue({ ok: true }),
@@ -15,6 +15,32 @@ import * as api from "@/api/superAdmin";
 const confirmation = { reason: "Approved security operation", confirmation: "CONFIRM" };
 
 describe("Super Admin API client", () => {
+  beforeEach(() => {
+    request.mockReset();
+    request.mockImplementation(async (path: string) => {
+      if (path.startsWith("/super-admin/database/entities/products/records"))
+        return {
+          entity: "products",
+          items: [],
+          page: 1,
+          limit: 25,
+          totalCount: 0,
+          nextPage: null,
+        };
+      if (path.startsWith("/super-admin/logs?")) return { service: "app", limit: 200, results: [] };
+      if (path.startsWith("/super-admin/communications/transactions"))
+        return {
+          items: [],
+          page: 1,
+          limit: 25,
+          totalCount: 0,
+          nextPage: null,
+          eventCounts: {},
+        };
+      return { ok: true };
+    });
+  });
+
   afterEach(() => vi.unstubAllGlobals());
 
   it("builds filtered reads and all privileged mutation payloads", async () => {
@@ -49,6 +75,91 @@ describe("Super Admin API client", () => {
       "/super-admin/users/bulk-status",
       expect.objectContaining({ method: "POST" }),
     );
+  });
+
+  it("normalizes optional generated read-model fields at the UI boundary", async () => {
+    request.mockResolvedValueOnce({
+      items: [
+        {
+          sourceType: "product",
+          imageId: 4,
+          label: "Tea",
+          originalUrl: "/original.jpg",
+          modelVerificationStatus: "pending",
+          status: "queued",
+          attempts: 0,
+        },
+      ],
+      page: 1,
+      limit: 25,
+      totalCount: 1,
+    });
+    await expect(api.imageEnhancementAudit()).resolves.toMatchObject({
+      nextPage: null,
+      items: [
+        {
+          jobId: null,
+          candidateUrl: null,
+          modelVerificationMethods: [],
+          lastError: null,
+        },
+      ],
+    });
+
+    request.mockResolvedValueOnce({
+      items: [
+        {
+          id: 8,
+          providerEmailId: "mail-8",
+          eventType: "email.sent",
+          status: "sent",
+          recipientCount: 1,
+          occurredAt: "2026-08-31T00:00:00Z",
+          attempt: 1,
+        },
+      ],
+      page: 1,
+      limit: 25,
+      totalCount: 1,
+      nextPage: null,
+      eventCounts: { "email.sent": 1 },
+    });
+    await expect(api.mailTransactions()).resolves.toMatchObject({
+      items: [{ sender: null, recipient: null, details: null }],
+    });
+
+    request.mockResolvedValueOnce({
+      entity: "products",
+      items: [{ id: "4", values: { sku: "TEA-4" } }],
+      page: 1,
+      limit: 25,
+      totalCount: 1,
+      nextPage: null,
+    });
+    await expect(api.databaseRecords("products")).resolves.toMatchObject({
+      items: [{ redactedFields: [], truncatedFields: [] }],
+    });
+
+    request.mockResolvedValueOnce({
+      service: "app",
+      limit: 200,
+      results: [{ ts: "1", message: "ready" }],
+    });
+    await expect(api.logs()).resolves.toMatchObject({ results: [{ labels: {} }] });
+
+    request.mockResolvedValueOnce({
+      status: "healthy",
+      checkedAt: "2026-08-31T00:00:00Z",
+      recoveryQuarantine: false,
+      checks: [
+        { name: "database", status: "healthy", warningAfterSeconds: 60, criticalAfterSeconds: 120 },
+      ],
+      rpo: {},
+      rto: {},
+    });
+    await expect(api.recoverySummary()).resolves.toMatchObject({
+      checks: [{ completedAt: null, ageSeconds: null }],
+    });
   });
 
   it("downloads safe audit exports and reports failures", async () => {
