@@ -40,6 +40,29 @@ def test_auth_proxy_precedes_general_api_proxy_and_forwards_https_scheme():
     assert "proxy_set_header X-Forwarded-Proto $fwd_proto;" in nginx
 
 
+def test_notification_stream_proxy_is_explicitly_unbuffered_and_long_lived():
+    nginx = (REPOSITORY_ROOT / "nginx" / "snippets" / "api.conf").read_text(encoding="utf-8")
+    development_nginx = (REPOSITORY_ROOT / "nginx" / "nginx.dev.conf").read_text(encoding="utf-8")
+
+    for configuration, proto in ((nginx, "$fwd_proto"), (development_nginx, "$scheme")):
+        for path in ("/api/notifications/stream", "/api/v1/notifications/stream"):
+            start = configuration.index(f"location = {path}")
+            end = configuration.find("location /api/", start)
+            if end < 0:
+                end = len(configuration)
+            location = configuration[start:end]
+            assert "proxy_pass http://fastapi" in location
+            assert "proxy_http_version 1.1;" in location
+            assert "proxy_buffering off;" in location
+            assert "proxy_cache off;" in location
+            assert "proxy_read_timeout 540s;" in location
+            assert "proxy_send_timeout 540s;" in location
+            assert f"proxy_set_header X-Forwarded-Proto {proto};" in location
+            assert "proxy_set_header Authorization $http_authorization;" in location
+            assert "limit_req zone=api_limit" in location
+            assert "location /api/" not in location
+
+
 def test_frontends_do_not_bypass_the_shared_api_base():
     direct_same_origin_call = "fetch(`/api/"
     frontend_roots = [

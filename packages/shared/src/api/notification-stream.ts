@@ -1,0 +1,126 @@
+export const NOTIFICATION_STREAM_PATH = "/notifications/stream";
+export const NOTIFICATION_CHANGED_EVENT = "notification.changed";
+
+export type SseEvent = {
+  event: string;
+  data: string;
+};
+
+type SseEventHandler = (event: SseEvent) => void;
+
+/** Small WHATWG SSE parser that is safe to feed arbitrary fetch chunks. */
+export class SseParser {
+  private buffer = "";
+  private eventName = "";
+  private dataLines: string[] = [];
+
+  constructor(private readonly onEvent: SseEventHandler) {}
+
+  push(chunk: string): void {
+    this.buffer += chunk;
+    this.consumeLines(false);
+  }
+
+  end(): void {
+    this.consumeLines(true);
+    this.dispatch();
+  }
+
+  private consumeLines(finalChunk: boolean): void {
+    while (true) {
+      const lineBreakIndex = this.buffer.search(/[\r\n]/);
+      if (lineBreakIndex < 0) break;
+      const lineBreak = this.buffer[lineBreakIndex];
+      if (lineBreak === "\r" && lineBreakIndex === this.buffer.length - 1 && !finalChunk) {
+        // Keep a trailing CR until the next chunk so a split CRLF is one line
+        // ending rather than an empty line followed by a second ending.
+        break;
+      }
+      const lineEnd =
+        lineBreak === "\r" && this.buffer[lineBreakIndex + 1] === "\n"
+          ? lineBreakIndex + 2
+          : lineBreakIndex + 1;
+      const line = this.buffer.slice(0, lineBreakIndex);
+      this.buffer = this.buffer.slice(lineEnd);
+      this.consumeLine(line);
+    }
+
+    if (finalChunk && this.buffer) {
+      const line = this.buffer;
+      this.buffer = "";
+      this.consumeLine(line);
+    }
+  }
+
+  private consumeLine(line: string): void {
+    if (line === "") {
+      this.dispatch();
+      return;
+    }
+    if (line.startsWith(":")) return;
+
+    const separator = line.indexOf(":");
+    const field = separator < 0 ? line : line.slice(0, separator);
+    let value = separator < 0 ? "" : line.slice(separator + 1);
+    if (value.startsWith(" ")) value = value.slice(1);
+
+    if (field === "event") {
+      this.eventName = value;
+    } else if (field === "data") {
+      this.dataLines.push(value);
+    }
+    // id/retry and unknown fields are intentionally ignored.  They are valid
+    // SSE input but have no role in this transient invalidation stream.
+  }
+
+  private dispatch(): void {
+    if (!this.eventName && this.dataLines.length === 0) return;
+    const event = {
+      event: this.eventName || "message",
+      data: this.dataLines.join("\n"),
+    };
+    this.eventName = "";
+    this.dataLines = [];
+    this.onEvent(event);
+  }
+}
+
+export async function consumeNotificationStream(
+  response: Response,
+  signal: AbortSignal,
+  onChanged: () => void,
+): Promise<void> {
+  if (!response.body) throw new Error("Notification stream has no response body");
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  const parser = new SseParser((event) => {
+    if (event.event === NOTIFICATION_CHANGED_EVENT) onChanged();
+  });
+  let completed = false;
+  const cancelReaderOnAbort = () => {
+    void reader.cancel().catch(() => undefined);
+  };
+  signal.addEventListener("abort", cancelReaderOnAbort, { once: true });
+
+  try {
+    while (true) {
+      if (signal.aborted) {
+        throw new DOMException("The user aborted a request.", "AbortError");
+      }
+      const { done, value } = await reader.read();
+      if (signal.aborted) {
+        throw new DOMException("The user aborted a request.", "AbortError");
+      }
+      if (done) break;
+      parser.push(decoder.decode(value, { stream: true }));
+    }
+    parser.push(decoder.decode());
+    parser.end();
+    completed = true;
+  } finally {
+    signal.removeEventListener("abort", cancelReaderOnAbort);
+    if (!completed) await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+  }
+}

@@ -247,10 +247,20 @@ Assets referenced by `product_images` cannot be deleted.
 
 ### Notifications
 
-| Method | Path                                           | Purpose                                                    |
-| ------ | ---------------------------------------------- | ---------------------------------------------------------- |
-| GET    | `/api/v1/notifications`                        | Notifications for the current user, including unread count |
-| PATCH  | `/api/v1/notifications/{notification_id}/read` | Mark one as read                                           |
+The notification rows in PostgreSQL are the durable source of truth. The SSE
+stream and PostgreSQL `NOTIFY` channel carry only an ephemeral state-change
+wake-up; clients refetch the existing REST resource for notification contents,
+unread counts, pagination, read state, and localization. The stream is
+authenticated, scoped to the active user from the bearer identity, sends a
+25-second comment heartbeat, and closes before the current JWT `exp` so the
+client can reconnect with a fresh token. It is intentionally excluded from
+the generated JSON OpenAPI client contract because it returns an event stream.
+
+| Method | Path                                           | Purpose                                                                                     |
+| ------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| GET    | `/api/v1/notifications`                        | Notifications for the current user, including unread count                                  |
+| PATCH  | `/api/v1/notifications/{notification_id}/read` | Mark one as read                                                                            |
+| GET    | `/api/v1/notifications/stream`                 | Authenticated SSE `notification.changed` wake-up; `/api/notifications/stream` is compatible |
 
 ### Auth — Super Admin OTP (auth-service)
 

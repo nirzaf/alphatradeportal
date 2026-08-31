@@ -44,7 +44,7 @@ export default function AdminHeader({
   onFeedback,
 }: Props) {
   const { t } = useLanguage();
-  const notificationQuery = useNotifications(user.id, 20, { pollIntervalMs: 5_000 });
+  const notificationQuery = useNotifications(user.id, 20, { realtime: true });
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   async function handleLogout() {

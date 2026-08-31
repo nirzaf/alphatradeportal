@@ -3,6 +3,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.notifications.models import Notification
+from app.modules.notifications.realtime import publish_notification_changed
 
 
 async def create_notification(
@@ -31,3 +32,4 @@ async def create_notification(
             entity_id=entity_id,
         )
     )
+    await publish_notification_changed(db, user_id)

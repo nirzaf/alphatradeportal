@@ -23,7 +23,11 @@ export {
   type CatalogReadFilters,
   type CatalogReadOptions,
 } from "./hooks/useCatalogData";
-export { useNotifications, type UseNotificationsOptions } from "./hooks/useNotifications";
+export {
+  useNotifications,
+  useNotificationRealtime,
+  type UseNotificationsOptions,
+} from "./hooks/useNotifications";
 export {
   useAsyncAction,
   type AsyncActionStatus,

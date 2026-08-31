@@ -147,6 +147,73 @@ export async function request<T>(
   return res.json();
 }
 
+export async function requestStream(
+  path: string,
+  options?: RequestOptions,
+  retried = false,
+): Promise<Response> {
+  const { suppressUnauthorizedRedirect, ...fetchOptions } = options ?? {};
+  const token = await getAccessToken(retried);
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      ...fetchOptions,
+      credentials: "include",
+      headers: {
+        Accept: "text/event-stream",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...fetchOptions.headers,
+      },
+    });
+  } catch (cause) {
+    if (isAbortError(cause, fetchOptions.signal)) {
+      throw cause instanceof DOMException && cause.name === "AbortError"
+        ? cause
+        : new DOMException("The user aborted a request.", "AbortError");
+    }
+    const error = new RequestError("Network request failed");
+    recordApiFailure({
+      method: String(fetchOptions.method || "GET"),
+      path,
+      name: error.name,
+      stack: error.stack,
+    });
+    throw error;
+  }
+  if (response.status === 401 && !retried) return requestStream(path, options, true);
+  if (response.status === 401) {
+    recordApiFailure({
+      method: String(fetchOptions.method || "GET"),
+      path,
+      status: 401,
+      code: "UNAUTHORIZED",
+      requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"),
+      name: "RequestError",
+    });
+    if (!suppressUnauthorizedRedirect) {
+      await resetSessionQueryCache();
+      clearAccessToken();
+      await authClient.signOut().catch(() => undefined);
+      window.location.href = "/";
+    }
+    throw new RequestError("Unauthorized", 401);
+  }
+  if (!response.ok) {
+    const error = await parseError(response, "Notification stream request failed");
+    recordApiFailure({
+      method: String(fetchOptions.method || "GET"),
+      path,
+      status: error.status,
+      code: error.code,
+      requestId: error.requestId,
+      name: error.name,
+      stack: error.stack,
+    });
+    throw error;
+  }
+  return response;
+}
+
 export type FileResponse = {
   blob: Blob;
   filename: string | null;

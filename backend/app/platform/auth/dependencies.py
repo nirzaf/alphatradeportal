@@ -6,7 +6,7 @@ from sqlalchemy import String, column, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.auth.jwt_verifier import CurrentIdentity
-from app.platform.database.database import get_db
+from app.platform.database.database import async_session, get_db
 from app.platform.observability.observability import log_event, set_context
 
 UserLoader = Callable[[str, AsyncSession], Awaitable[Any | None]]
@@ -18,10 +18,7 @@ def register_user_loader(loader: UserLoader | None) -> None:
     _user_loader = loader
 
 
-async def get_current_portal_user(
-    identity: CurrentIdentity,
-    db: Annotated[AsyncSession, Depends(get_db)],
-) -> Any:
+async def resolve_current_portal_user(identity: CurrentIdentity, db: AsyncSession) -> Any:
     auth_user_id = identity.get("sub")
     if not auth_user_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing subject")
@@ -72,6 +69,31 @@ async def get_current_portal_user(
     return user
 
 
+async def get_current_portal_user(
+    identity: CurrentIdentity,
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> Any:
+    return await resolve_current_portal_user(identity, db)
+
+
+async def get_current_stream_user(identity: CurrentIdentity) -> Any:
+    """Resolve and close the auth DB session before an SSE body starts."""
+    async with async_session() as db:
+        try:
+            user = await resolve_current_portal_user(identity, db)
+            await db.commit()
+            return user
+        except Exception:
+            await db.rollback()
+            raise
+
+
 CurrentUser = Annotated[Any, Depends(get_current_portal_user)]
 
-__all__ = ["CurrentUser", "get_current_portal_user", "register_user_loader"]
+__all__ = [
+    "CurrentUser",
+    "get_current_portal_user",
+    "get_current_stream_user",
+    "register_user_loader",
+    "resolve_current_portal_user",
+]

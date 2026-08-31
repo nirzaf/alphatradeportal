@@ -58,7 +58,7 @@ beforeEach(() => {
 });
 
 describe("AdminHeader notifications", () => {
-  it("polls notifications and shows the live unread count while the menu is closed", () => {
+  it("uses realtime notifications and shows the live unread count while the menu is closed", () => {
     render(
       <LanguageProvider>
         <AdminHeader
@@ -73,7 +73,7 @@ describe("AdminHeader notifications", () => {
     );
 
     expect(notificationMocks.useNotifications).toHaveBeenCalledWith(user.id, 20, {
-      pollIntervalMs: 5_000,
+      realtime: true,
     });
 
     const notificationButton = screen.getByRole("button", { name: "Notifications" });

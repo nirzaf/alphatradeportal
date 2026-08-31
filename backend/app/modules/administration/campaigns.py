@@ -13,7 +13,12 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.modules.administration.campaign_models import CampaignJob, CampaignRecipient
 from app.modules.buyers.public import User
-from app.modules.notifications.public import EmailOutbox, Notification, SmsOutbox, campaign_sms
+from app.modules.notifications.public import (
+    EmailOutbox,
+    SmsOutbox,
+    campaign_sms,
+    create_notification,
+)
 from app.platform.database.database import async_session
 from app.platform.observability.observability import log_event
 from app.platform.observability.redaction import redact_text
@@ -184,23 +189,19 @@ async def _process_campaign_batch(lease: CampaignLease) -> str:
                 insert(CampaignRecipient),
                 [{"campaign_job_id": job.id, "buyer_id": buyer.id} for buyer in pending_buyers],
             )
-            await session.execute(
-                insert(Notification),
-                [
-                    {
-                        "user_id": buyer.id,
-                        "type": "campaign",
-                        "title": template["notification_title"],
-                        "body": template["notification_body"],
-                        "title_key": "notificationCampaignTitle",
-                        "body_key": "notificationCampaignBody",
-                        "variables_json": {"campaignType": job.campaign_type},
-                        "entity_type": "campaign",
-                        "entity_id": job.id,
-                    }
-                    for buyer in pending_buyers
-                ],
-            )
+            for buyer in pending_buyers:
+                await create_notification(
+                    session,
+                    user_id=buyer.id,
+                    notification_type="campaign",
+                    title=template["notification_title"],
+                    body=template["notification_body"],
+                    title_key="notificationCampaignTitle",
+                    body_key="notificationCampaignBody",
+                    variables={"campaignType": job.campaign_type},
+                    entity_type="campaign",
+                    entity_id=job.id,
+                )
             sms_rows = [
                 {
                     "recipient": buyer.phone.strip(),

@@ -67,6 +67,7 @@ branch protection remains external configuration.
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Request identity                          | Nginx, FastAPI, auth-service, and the email outbox preserve the original business `x-correlation-id`; worker cycles remain a separate parent/job ID                                                                                                                                                                                                    | Worker may continue under a new cycle ID; trace the original business correlation through outbox, auth, provider metadata, and webhook ledger                                                                                            |
 | Business transactions                     | Request-scoped commit/rollback, row locks, ordered locking, idempotency uniqueness, and atomic business/audit/notification/outbox writes                                                                                                                                                                                                               | Provider I/O is deliberately outside the transaction                                                                                                                                                                                     |
+| Realtime notifications                    | Notification inserts and unread-to-read transitions issue transactional PostgreSQL `pg_notify` wake-ups; one dedicated listener per FastAPI process fans out bounded, coalescing user queues to authenticated SSE streams                                                                                                                              | `NOTIFY` and SSE are ephemeral; the existing notification REST API remains authoritative and the client keeps a 60-second safety refresh                                                                                                 |
 | Canonical lifecycles                      | Buyer and Order status writers share owning-feature services; same-state calls are no-ops and every real Order transition creates one history/audit/notification/email set                                                                                                                                                                             | Operation-specific audits may accompany, but not duplicate, a transition                                                                                                                                                                 |
 | Order commercial/fulfilment serialization | Commercial quantities are mutable only while submitted; approval freezes invoice-bearing quantities/prices/totals. Fulfilment and dispatch both lock Order first, then deterministically ordered OrderItem rows before mutation                                                                                                                        | Fulfilment quantities remain operational shipment data and do not revise invoices                                                                                                                                                        |
 | Reservation expiry authority              | Expiry selects only stale submitted orders with `inventory_reservation_active IS TRUE`, independent of the current runtime flag, and delegates cancellation to the canonical lifecycle                                                                                                                                                                 | False markers are inert; the database rejects NULL ownership markers                                                                                                                                                                     |
@@ -113,6 +114,30 @@ Production CD starts migration services through Compose dependencies. It does
 not create a pre-migration dump or run a downgrade. Production migrations must
 remain compatible with the previous release until source rollback is no longer
 needed, or a separately approved database recovery plan must exist.
+
+## Realtime notification delivery
+
+An in-app notification is written to the existing `notifications` table in the
+same transaction as its business change. The notification service then executes
+`pg_notify` on the request transaction with only the affected internal user ID;
+PostgreSQL delivers that signal only after a successful commit, and a rollback
+does not create a committed wake-up. The dedicated `asyncpg` listener is
+outside the SQLAlchemy request pool and is owned by the FastAPI lifespan.
+
+The listener fans out a bounded, coalescing in-process wake-up to the active
+user's SSE stream. The browser event contains only `notification.changed` with
+an empty data object. React Query invalidates the existing notification query,
+which refetches the REST endpoint for authoritative rows and unread state. A
+60-second REST refresh, reconnect refresh, and browser-online recovery preserve
+correctness across lost `NOTIFY` events, PostgreSQL/FastAPI restarts, proxy
+disconnects, browser sleep, and multiple tabs. The stream uses a 25-second
+heartbeat and is bounded below the verified JWT expiry; no token is placed in a
+query string.
+
+If PostgreSQL `LISTEN` is unavailable, the HTTP API remains available while the
+listener retries with bounded exponential backoff. Listener connection changes
+are logged as low-cardinality structured events; heartbeat and notification
+payloads are not logged.
 
 ## Outbox and worker semantics
 
@@ -183,6 +208,7 @@ transaction. A later-batch failure therefore cannot roll back earlier commits.
 | UseSend                  | Bounded request; Resend fallback once                                                                                                                                                                                                                                            | Durable email outbox                                                                                                                                                                |
 | Text.lk                  | Bounded request and response validation                                                                                                                                                                                                                                          | OTP fails clearly; business SMS outbox retries                                                                                                                                      |
 | Object storage           | Bounded connect/read with limited attempts                                                                                                                                                                                                                                       | Owning upload/job state                                                                                                                                                             |
+| Notification SSE         | 25-second heartbeat, 540-second proxy read/send window, and a stream lifetime bounded below JWT expiry                                                                                                                                                                           | Browser reconnect with bounded backoff plus the active query's 60-second REST safety refresh                                                                                        |
 | Image providers          | Gemini uses bounded requests with persisted attempt/lease and durable Batch API references; default Flash Lite 1K jobs poll without holding a database lease. Microsoft Foundry MAI 2.5 Flash uses bounded immediate image-edit requests because no MAI Batch API is documented. | Product/media worker policy; provider credentials stay server-side; terminal jobs re-enter bounded retry while transient Gemini polling failures preserve the existing provider job |
 | Loki query               | Bounded timeout, window, result count, and response size                                                                                                                                                                                                                         | Operator narrows or retries query                                                                                                                                                   |
 

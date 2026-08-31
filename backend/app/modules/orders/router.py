@@ -26,7 +26,7 @@ from app.modules.inventory.public import (
     reserve_stock_for_items,
 )
 from app.modules.media.public import get_active_invoice_cache_asset
-from app.modules.notifications.public import Notification, queue_email
+from app.modules.notifications.public import create_notification, queue_email
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf, invoice_render_inputs
 from app.modules.orders.invoice_tokens import verify_invoice_token
 from app.modules.orders.lifecycle import (
@@ -137,21 +137,20 @@ async def _notify_admins_new_order(db: AsyncSession, order: Order, total_items: 
     )
     admins = admin_result.scalars().all()
     for admin in admins:
-        db.add(
-            Notification(
-                user_id=admin.id,
-                type="new_order",
-                title=f"New Order #{order.order_number}",
-                body=f"Buyer {order.business_name or 'Buyer'} ({order.contact_name or 'contact unavailable'}) placed order #{order.order_number} ({total_items} items, LKR {order.total_amount:.2f}).",
-                title_key="notificationNewOrderTitle",
-                body_key="notificationNewOrderBody",
-                variables_json={
-                    "orderNumber": order.order_number,
-                    "businessName": order.business_name or "Buyer",
-                },
-                entity_type="order",
-                entity_id=order.order_number,
-            )
+        await create_notification(
+            db,
+            user_id=admin.id,
+            notification_type="new_order",
+            title=f"New Order #{order.order_number}",
+            body=f"Buyer {order.business_name or 'Buyer'} ({order.contact_name or 'contact unavailable'}) placed order #{order.order_number} ({total_items} items, LKR {order.total_amount:.2f}).",
+            title_key="notificationNewOrderTitle",
+            body_key="notificationNewOrderBody",
+            variables={
+                "orderNumber": order.order_number,
+                "businessName": order.business_name or "Buyer",
+            },
+            entity_type="order",
+            entity_id=order.order_number,
         )
         if admin.email and "@" in admin.email and not admin.email.endswith("@alphatrade.invalid"):
             await queue_email(
@@ -182,18 +181,17 @@ async def _notify_admins_cancelled_order(
     )
     admins = admin_result.scalars().all()
     for admin in admins:
-        db.add(
-            Notification(
-                user_id=admin.id,
-                type="order_cancelled",
-                title=f"Order #{order.order_number} Cancelled",
-                body=f"Order #{order.order_number} by {order.business_name or 'Buyer'} ({order.contact_name or 'contact unavailable'}) was cancelled: {reason or 'Cancelled by buyer'}.",
-                title_key="notificationOrderCancelledTitle",
-                body_key="notificationOrderCancelledBody",
-                variables_json={"orderNumber": order.order_number},
-                entity_type="order",
-                entity_id=order.order_number,
-            )
+        await create_notification(
+            db,
+            user_id=admin.id,
+            notification_type="order_cancelled",
+            title=f"Order #{order.order_number} Cancelled",
+            body=f"Order #{order.order_number} by {order.business_name or 'Buyer'} ({order.contact_name or 'contact unavailable'}) was cancelled: {reason or 'Cancelled by buyer'}.",
+            title_key="notificationOrderCancelledTitle",
+            body_key="notificationOrderCancelledBody",
+            variables={"orderNumber": order.order_number},
+            entity_type="order",
+            entity_id=order.order_number,
         )
         if admin.email and "@" in admin.email and not admin.email.endswith("@alphatrade.invalid"):
             await queue_email(
@@ -387,18 +385,17 @@ async def create_order(
                 detail="IDEMPOTENCY_KEY_CONFLICT",
             ) from exc
 
-    db.add(
-        Notification(
-            user_id=buyer.id,
-            type="order_created",
-            title=f"Order {order_number} received",
-            body="Your order is awaiting administrative review.",
-            title_key="notificationOrderReceivedTitle",
-            body_key="notificationOrderReceivedBody",
-            variables_json={"orderNumber": order_number},
-            entity_type="order",
-            entity_id=order_number,
-        )
+    await create_notification(
+        db,
+        user_id=buyer.id,
+        notification_type="order_created",
+        title=f"Order {order_number} received",
+        body="Your order is awaiting administrative review.",
+        title_key="notificationOrderReceivedTitle",
+        body_key="notificationOrderReceivedBody",
+        variables={"orderNumber": order_number},
+        entity_type="order",
+        entity_id=order_number,
     )
     await record_audit_event(
         db,

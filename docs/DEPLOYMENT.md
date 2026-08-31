@@ -443,6 +443,33 @@ not install AWS credentials on the VPS. Use the explicit smoke test documented
 in [AWS monitoring](./AWS_MONITORING.md) to verify create/comment/close without
 starting production diagnostics.
 
+## Realtime notification operation
+
+FastAPI owns one dedicated PostgreSQL `LISTEN` connection per application
+process. It is separate from the SQLAlchemy request pool, starts and stops with
+the FastAPI lifespan, and retries PostgreSQL disconnects with bounded
+exponential backoff. A listener outage does not make ordinary HTTP requests
+unavailable: authenticated clients continue using the notification REST query,
+its 60-second safety refresh, and reconnect refresh.
+
+The production Nginx configuration has focused unbuffered locations for both
+`/api/notifications/stream` and `/api/v1/notifications/stream`. Both preserve
+the bearer and correlation/request headers, use HTTP/1.1, and allow 540 seconds
+between upstream reads/sends. This is longer than the 25-second SSE heartbeat
+and the server's JWT-bounded stream lifetime. Verify the effective proxy config
+after a release without printing secrets:
+
+```bash
+docker exec alphatrade-nginx nginx -t
+docker logs --since=10m alphatrade-app 2>&1 \
+  | grep -E 'notifications\.listener\.(connected|unavailable)'
+```
+
+The listener log is connection-level evidence only. Do not use it as proof that
+a particular notification was delivered; verify the authenticated REST state
+and the browser stream/reconnect behavior instead. Never add a bearer token to
+an SSE URL or log a PostgreSQL `NOTIFY` payload.
+
 ## Service and port expectations
 
 | Service                                   | Expected production exposure                                                |
