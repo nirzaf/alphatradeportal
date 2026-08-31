@@ -192,9 +192,13 @@ pnpm run test:e2e:critical:stability
 
 ```bash
 PYTHONPATH=backend python3 scripts/migration_head.py
+pnpm run check:migrations
 ```
 
-The result must be `045_image_queue_hardening`.
+The head must be `045_image_queue_hardening`, and the migration-safety command
+must return a JSON result with `"status": "passed"`. Revisions 001–045 are
+frozen by `backend/app/migrations/safety-baseline.json`; every later revision
+must carry the literal safety declaration described below.
 
 - Confirm production environment validation still passes without printing the
   file:
@@ -227,23 +231,26 @@ The deployment wrapper performs these operations:
 5. Creates staged `.release.env` metadata containing `APP_VERSION`,
    `RELEASE_SHA`, and `DEPLOYED_AT`.
 6. Validates the staged production Compose model.
-7. Builds the exact staged source before changing `/opt/ckc`.
-8. Creates `/opt/ckc/deploy-backups/pre-<release-sha>.tar.gz` from the previous
+7. Compares the staged and currently deployed migration trees. It validates the
+   safety metadata and graph, rejects changed/deleted existing revisions, and
+   blocks high-risk revisions before any build or live mutation.
+8. Builds the exact staged source before changing `/opt/ckc`.
+9. Creates `/opt/ckc/deploy-backups/pre-<release-sha>.tar.gz` from the previous
    source tree. This is a source rollback snapshot, not a database or RustFS
    backup.
-9. Activates the staged tree using `rsync -a --delete` while protecting `.env`,
-   `deploy-backups/`, `backups/`, certificate/cache directories, `db-data/`, and
-   `rustfs-data/`.
-10. Writes the release SHA to `/opt/ckc/.deployed-commit`.
-11. Runs the `ckc` production stack with the observability profile and
+10. Activates the staged tree using `rsync -a --delete` while protecting `.env`,
+    `deploy-backups/`, `backups/`, certificate/cache directories, `db-data/`, and
+    `rustfs-data/`.
+11. Writes the release SHA to `/opt/ckc/.deployed-commit`.
+12. Runs the `ckc` production stack with the observability profile and
     `--no-build`. Compose dependency conditions run `auth-migrate` and `migrate`
     before dependent services become available.
-12. Performs the automated health gates below. In a bounded 90-second window,
+13. Performs the automated health gates below. In a bounded 90-second window,
     two consecutive samples must prove exact release readiness, public Buyer,
     Admin, and Super Admin HTTP 200 responses, healthy app/auth containers, all
     three workers running with zero restarts, and fresh post-activation
     `notification`, `media`, and `maintenance` heartbeats.
-13. After readiness succeeds and automatic rollback is no longer required,
+14. After readiness succeeds and automatic rollback is no longer required,
     runs scoped best-effort storage maintenance: it keeps the five newest valid
     `pre-<sha>.tar.gz` source snapshots, fully prunes the idle dedicated CI
     Docker daemon, and removes only exited `ckc` one-shot helpers and
@@ -483,6 +490,67 @@ Automatic rollback does not:
 Production migrations must therefore be backward-compatible with the previous
 application release, or the release needs a separately approved database
 backup and recovery plan.
+
+### Migration safety metadata and automatic-CD boundary
+
+`scripts/check_migration_safety.py` enforces the migration policy without
+importing or executing migration modules. It parses their literal Alembic graph
+and `migration_safety` declarations, recognizes obvious destructive Alembic and
+raw-SQL operations, requires a reversible downgrade for automatic-safe changes,
+and emits bounded JSON evidence. `pnpm run check:phase` runs the tree check.
+
+New migrations must declare all fields explicitly, for example:
+
+```python
+migration_safety = {
+    "revision": "046_example",
+    "classification": "expand",
+    "previous_release_compatible": True,
+    "destructive_operations": [],
+    "downgrade_strategy": "reversible",
+    "requires_recovery_point": False,
+    "recovery_strategy": "automatic",
+}
+```
+
+`expand` and `compatible_data` are the only automatic classifications. Existing
+migration files are immutable: the production wrapper rejects any migration
+already present in the deployed source that is changed, removed, or renamed.
+The checked-in 001–045 baseline is bootstrapped only when the deployed and
+staged migration sets are byte-identical.
+
+A structurally valid `high_risk` declaration must state that the previous
+release is incompatible, name the destructive/incompatible operations, require
+a Recovery Point, and select `recovery_controlled_release`. That declaration
+does not authorize deployment: the automatic wrapper always exits before build
+or activation when such a revision is newly staged.
+
+### Recovery-controlled high-risk release procedure
+
+High-risk migrations cannot use the normal Release Gate → Production CD path.
+They require a separately authorized operator change with all of the following
+evidence recorded before any writer is stopped or schema is changed:
+
+1. The migration checker accepts the declaration, while its automatic-release
+   mode proves the release is blocked as high risk.
+2. The existing host backup jobs produce a fresh Recovery Point whose status is
+   `verified`, database archive is available, database and media checksums are
+   present, migration head matches the currently deployed pre-change head, and
+   application release SHA matches `.deployed-commit`.
+3. The Recovery Point is staged and validated through the existing recovery
+   control plane; the Recovery Point ID and validation job ID are retained in
+   the change evidence.
+4. The tested plan explicitly fences FastAPI, auth-service, every worker, and
+   PostgreSQL/RustFS writers; defines the database restore, previous-source
+   compatibility, session/invoice invalidation, queue quarantine, and public
+   maintenance behavior; and names the rollback decision point.
+5. A human operator performs the separately approved maintenance release and
+   post-change verification. No repository automation currently bypasses the
+   automatic high-risk block or claims that V1 metadata-only staging performs a
+   production restore.
+
+A PR checkbox, same-host source archive, Neon warm copy, or unverified backup
+statement is not Recovery Point evidence.
 
 The current `auth:migrate` cutover is ordered and fail-closed. It locks the
 existing `auth_accounts` table, inventories the credential-only provider data,
