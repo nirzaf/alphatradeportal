@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.modules.administration import business_content_router as business_content
+from app.modules.administration import communications_router as communications
 from app.modules.administration import recovery_router
 from app.modules.administration import router as super_admin
 from app.modules.administration import system_logs_router as system_logs
@@ -128,6 +129,7 @@ app.include_router(provider_webhooks.router)
 app.include_router(uploads.router)
 app.include_router(media.router)
 app.include_router(super_admin.router)
+app.include_router(communications.router)
 app.include_router(recovery_router.router)
 app.include_router(analytics.router)
 app.include_router(feedback.router)

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import pytest
-from app.modules.administration.router import mail_transactions
+from app.modules.administration.communications_router import mail_transactions
 from fastapi import HTTPException
 from starlette.requests import Request
 
