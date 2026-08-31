@@ -21,6 +21,8 @@ const requiredScripts = [
   "lint:py",
   "typecheck:py",
   "test:agent-tooling",
+  "check:migrations",
+  "test:migration-safety",
   "test:quality-ratchet",
   "test:affected:unit",
 ];
@@ -38,7 +40,9 @@ run(process.execPath, ["--check", "scripts/lint-ts.mjs"]);
 run("pnpm", ["run", "test:agent-tooling"]);
 run("pnpm", ["run", "test:quality-ratchet"]);
 run("pnpm", ["run", "test:affected:unit"]);
+run("pnpm", ["run", "test:migration-safety"]);
 run("git", ["diff", "--check"]);
+run("python3", ["-m", "py_compile", "scripts/check_migration_safety.py"]);
 run("python3", ["-m", "compileall", "-q", "backend/app", "scripts/seed-db.py"]);
 run("pnpm", ["exec", "tsc", "-p", "tsconfig.e2e.json", "--noEmit"]);
 

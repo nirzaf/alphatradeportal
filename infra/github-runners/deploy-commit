@@ -160,6 +160,12 @@ chmod 644 "$stage_dir/.release.env"
 docker compose --env-file "$app_dir/.env" --env-file "$stage_dir/.release.env" -p ckc \
   -f "$stage_dir/docker-compose.yml" -f "$stage_dir/docker-compose.prod.yml" config --quiet
 
+# Compare staged migrations with the deployed source before build or activation.
+python3 "$stage_dir/scripts/check_migration_safety.py" \
+  --root "$stage_dir" \
+  --base-root "$app_dir" \
+  --automatic-release
+
 # Build the exact release before mutating the live source tree.
 docker compose --env-file "$app_dir/.env" --env-file "$stage_dir/.release.env" -p ckc \
   -f "$stage_dir/docker-compose.yml" -f "$stage_dir/docker-compose.prod.yml" build
