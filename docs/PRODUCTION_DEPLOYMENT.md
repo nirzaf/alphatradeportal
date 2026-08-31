@@ -1,7 +1,7 @@
 # Production configuration reference
 
 > **Status:** Current source-controlled production reference
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-08-31
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
@@ -32,7 +32,7 @@ rewrite except for auth-service routes.
 | `db`            | `alphatrade-db`      | PostgreSQL 18.4; Docker healthcheck enabled                                                                                                                                            |
 | `auth-migrate`  | `ckc-auth-migrate-1` | Better Auth one-shot migration                                                                                                                                                         |
 | `migrate`       | `ckc-migrate-1`      | Alembic one-shot migration                                                                                                                                                             |
-| `auth-service`  | `alphatrade-auth`    | Better Auth/Hono; Docker health probes process `/health`                                                                                                                               |
+| `auth-service`  | `alphatrade-auth`    | Better Auth/Hono; Docker health probes dependency-aware `/health/ready`                                                                                                                |
 | `app`           | `alphatrade-app`     | FastAPI; Docker health probes dependency readiness                                                                                                                                     |
 | `worker`        | `ckc-worker-1`       | Dedicated background supervisor for outbox, analytics retention, feedback-artifact reconciliation, enhancement, expiry, and invoice cleanup; Docker healthcheck intentionally disabled |
 | `rustfs`        | `alphatrade-rustfs`  | S3-compatible object storage; healthcheck enabled                                                                                                                                      |
@@ -50,13 +50,17 @@ queue state, and lease progress—not a `healthy` label.
 | ---------------------------- | ------- | --------------------------------------------------------------------------------- |
 | `127.0.0.1:8081→80`          | Nginx   | Cloudflare Tunnel origin and approved public path                                 |
 | `127.0.0.1:8443→443` TCP/UDP | Nginx   | Local HTTPS and SSH-tunnel diagnostics only; not the configured Cloudflare origin |
-| `0.0.0.0:8000→8000`          | FastAPI | Inherited from base Compose; known exposure risk, not approved ingress            |
 | `127.0.0.1:3001→3000`        | Grafana | Loopback only                                                                     |
 | `127.0.0.1:3100→3100`        | Loki    | Loopback only                                                                     |
 
-PostgreSQL, RustFS, auth-service, and worker have no production host ports.
-Until the app port is removed by a production override, host firewall policy
-must prevent public access to 8000.
+FastAPI, PostgreSQL, RustFS, auth-service, and workers have no production host
+ports. Their service ports are reachable only inside the Compose network;
+Nginx is the AlphaTrade ingress owner.
+
+These are the bindings produced by merging `docker-compose.yml` with
+`docker-compose.prod.yml`. The base file alone is the local-development
+topology and publishes FastAPI `8000`, PostgreSQL `5432`, RustFS `9000/9001`,
+and Nginx `8080`; those local bindings are not production exposure evidence.
 
 The optional `certificates` profile publishes `80:80` for Certbot. Do not start
 that profile on the production VPS while the unrelated L4L Caddy instance owns
@@ -117,8 +121,10 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
   `FEEDBACK_NOTIFICATION_EMAIL` remains an internal server-side setting.
 - `GEMINI_API_KEY` remains server-side and may be absent when enhancement is
   disabled.
-- RustFS currently uses `rustfs/rustfs:latest`. Record the resolved digest for
-  each release; the floating tag is a reproducibility risk.
+- RustFS `1.0.0-beta.12` is pinned to
+  `rustfs/rustfs@sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`,
+  the healthy production identity observed on 2026-08-31. Base, merged
+  production, and disposable-test Compose must retain digest parity.
 
 ## Migration ownership
 
@@ -159,12 +165,14 @@ Do not use `down --volumes`. Do not include the `certificates` profile.
 
 ## Health checks
 
-| Route                  | Meaning                                                          |
-| ---------------------- | ---------------------------------------------------------------- |
-| `/api/v1/health`       | FastAPI process metadata; no dependency checks                   |
-| `/api/v1/health/live`  | FastAPI process liveness; no dependency checks                   |
-| `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service process-health request |
-| auth-service `/health` | Auth process and release metadata only                           |
+| Route                        | Meaning                                                     |
+| ---------------------------- | ----------------------------------------------------------- |
+| `/api/v1/health`             | FastAPI process metadata; no dependency checks              |
+| `/api/v1/health/live`        | FastAPI process liveness; no dependency checks              |
+| `/api/v1/health/ready`       | Bounded PostgreSQL query and auth-service readiness request |
+| auth-service `/health`       | Compatibility process and release metadata                  |
+| auth-service `/health/live`  | Auth process liveness only                                  |
+| auth-service `/health/ready` | Auth DB/session schema plus EdDSA sign/verify readiness     |
 
 Set `BASE_DOMAIN` in the shell and use the canonical paths:
 
@@ -180,9 +188,9 @@ curl -fsS \
 A direct HTTP request to 8081 without `X-Forwarded-Proto: https` receives an
 HTTPS redirect and does not prove application health.
 
-Readiness does not prove JWKS retrieval, login, OTP, Admin elevation, object
-storage, provider delivery, worker progress, or frontend behavior. Smoke-test
-those paths when affected by a release.
+Readiness does not prove the public JWKS retrieval path, login, OTP, Admin
+elevation, object storage, provider delivery, worker progress, or frontend
+behavior. Smoke-test those paths when affected by a release.
 
 ## Logging and observability
 
@@ -278,11 +286,10 @@ containers, or change host ports 80/443.
 
 ## Known production risks
 
-- FastAPI remains host-published on all interfaces at port 8000.
-- RustFS uses a floating image tag.
 - SharePoint/rclone tenant provisioning and version-history policy must still
   be completed and verified on the production tenant.
-- Auth-service health does not check its database or JWKS behavior.
+- Auth-service readiness checks its database, session schema, and current EdDSA
+  sign/verify capability, but not public JWKS retrieval or a real login flow.
 - Worker has no Docker healthcheck; centralized Vector/Loki logging includes
   `ckc-worker-1` and `alphatrade-health-monitor` but does not replace queue and
   restart-state checks.

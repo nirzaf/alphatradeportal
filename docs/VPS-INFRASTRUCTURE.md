@@ -1,7 +1,7 @@
 # VPS infrastructure and isolation model
 
 > **Status:** Current source-controlled topology; live state requires observation
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-08-31
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -15,10 +15,10 @@ file.
 
 Two production projects share the VPS:
 
-| Project            | Repository-owned path | Host-port ownership                              | Operator rule                                 |
-| ------------------ | --------------------- | ------------------------------------------------ | --------------------------------------------- |
-| AlphaTrade / `ckc` | `/opt/ckc`            | Nginx loopback 8081/8443; FastAPI currently 8000 | In scope for this repository                  |
-| `l4l`              | Outside `/opt/ckc`    | Public 80/443 through its Caddy service          | Out of scope; do not mutate or deeply inspect |
+| Project            | Repository-owned path | Host-port ownership                                        | Operator rule                                 |
+| ------------------ | --------------------- | ---------------------------------------------------------- | --------------------------------------------- |
+| AlphaTrade / `ckc` | `/opt/ckc`            | Nginx 8081/8443 and observability 3001/3100, loopback-only | In scope for this repository                  |
+| `l4l`              | Outside `/opt/ckc`    | Public 80/443 through its Caddy service                    | Out of scope; do not mutate or deeply inspect |
 
 Never use AlphaTrade release commands against the L4L project. Never restart
 L4L, enter its containers, inspect its logs/files/configuration, or alter its
@@ -40,13 +40,14 @@ for the AlphaTrade change.
 | `80`, `443`, `443/udp`       | L4L Caddy            | Existing public L4L ingress; unavailable to AlphaTrade                          |
 | `127.0.0.1:8081→80`          | `alphatrade-nginx`   | Cloudflare Tunnel target for AlphaTrade                                         |
 | `127.0.0.1:8443→443` TCP/UDP | `alphatrade-nginx`   | Loopback HTTPS and SSH-tunnel diagnostics, not the configured Cloudflare target |
-| `0.0.0.0:8000→8000`          | `alphatrade-app`     | Inherited base binding; known risk, not approved ingress                        |
 | `127.0.0.1:3001→3000`        | `alphatrade-grafana` | Private operator UI                                                             |
 | `127.0.0.1:3100→3100`        | `alphatrade-loki`    | Private log API                                                                 |
 
-PostgreSQL, auth-service, worker, and RustFS are internal-only in production.
-The app port 8000 should be removed by a future production override; until then
-the host firewall must block public access.
+FastAPI, PostgreSQL, auth-service, workers, and RustFS are internal-only in the
+merged production topology. Nginx reaches FastAPI at `app:8000` and auth at
+`auth-service:3000` over the Compose network. The local-development base file
+publishes FastAPI, PostgreSQL, and RustFS ports for developer access, but
+`docker-compose.prod.yml` explicitly removes those host bindings.
 
 Portal feedback is stored in the AlphaTrade PostgreSQL database and delivered
 through the existing worker-owned email outbox. The worker also reconciles
@@ -84,7 +85,7 @@ without that header are redirected.
 | `db`                 | `alphatrade-db`             | Long-running, healthcheck enabled                                           |
 | `auth-migrate`       | `ckc-auth-migrate-1`        | Successful one-shot migration                                               |
 | `migrate`            | `ckc-migrate-1`             | Successful one-shot migration                                               |
-| `auth-service`       | `alphatrade-auth`           | Long-running, process healthcheck                                           |
+| `auth-service`       | `alphatrade-auth`           | Long-running, dependency-aware readiness healthcheck                        |
 | `app`                | `alphatrade-app`            | Long-running, readiness healthcheck                                         |
 | `worker`             | `ckc-worker-1`              | Long-running, no Docker healthcheck                                         |
 | `worker-media`       | `ckc-worker-media-1`        | Long-running media/PDF work, no Docker healthcheck                          |
@@ -185,7 +186,7 @@ Canonical backend routes are:
 
 - `/api/v1/health` — process metadata;
 - `/api/v1/health/live` — process liveness;
-- `/api/v1/health/ready` — PostgreSQL query plus auth-service process health.
+- `/api/v1/health/ready` — PostgreSQL query plus auth-service readiness.
 
 Origin and public checks:
 
@@ -198,8 +199,10 @@ curl -fsS \
 curl -fsS "https://api.${BASE_DOMAIN}/api/v1/health/ready"
 ```
 
-Auth-service `/health` reports process and release metadata only. It does not
-probe its database, session flow, or JWKS behavior.
+Auth-service `/health` remains process/release compatibility and
+`/health/live` is process-only. Internal `/health/ready` performs bounded
+database/session-schema probes plus EdDSA sign/verify against the
+`auth:migrate`-provisioned key; it never creates users, sessions, or OTPs.
 
 ## Logging topology
 
@@ -250,9 +253,10 @@ the target and a restore independently and use the encrypted archive for
 point-in-time recovery. Media backups use `rclone copy` (not `sync`) so
 destination-only historical objects survive source deletion; verify with
 `scripts/verify-rustfs-backup.sh` and `scripts/verify-media-references.py` using
-the systemd templates in `infra/systemd/`. RustFS also uses
-`rustfs/rustfs:latest`, so resolved image digests should be captured in release
-evidence.
+the systemd templates in `infra/systemd/`. RustFS `1.0.0-beta.12` is pinned to
+the production-observed digest
+`sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`;
+the release must retain that identity unless an intentional update is validated.
 
 The root-owned `alphatrade-recovery-controller.service` exposes a fixed,
 newline-delimited JSON protocol through
@@ -310,9 +314,9 @@ owned by [AWS monitoring](./AWS_MONITORING.md), outside host systemd scheduling.
 
 ## Current source-level risks
 
-- FastAPI is host-published on `0.0.0.0:8000`.
 - The Certbot profile conflicts with L4L port 80.
-- RustFS uses a floating image tag; media recovery depends on the operator-provisioned SharePoint/rclone path and version-history policy.
+- Media recovery still depends on the operator-provisioned SharePoint/rclone
+  path and version-history policy.
 - Neon mirror remains a destructive warm copy; retained recovery depends on the encrypted archive workflow.
 - Worker lacks a Docker healthcheck; Vector/Loki centrally ingests
   `ckc-worker-1` and `alphatrade-health-monitor`, while process/restart and

@@ -4,6 +4,7 @@ import type {
   ProductImageAsset,
   LocalizedCategoryValues,
 } from "@alphatrade/shared";
+import type { components } from "@alphatrade/shared/api/generated";
 
 export type AdminProductDetail = {
   id: number;
@@ -33,7 +34,10 @@ export type AdminProductDetail = {
   updatedAt?: string;
 };
 
-export type StagedProductUpload = { id: string; url: string; mimeType: string; size: number };
+export type StagedProductUpload = components["schemas"]["StagedUploadOut"];
+type ProductUploadWire = components["schemas"]["UploadResponse"];
+export type ProductUploadResponse = Omit<ProductUploadWire, "ok"> & { ok: boolean };
+type BulkMutationResponse = components["schemas"]["BulkMutationResponse"];
 export type AdminProductListResponse = {
   items: AdminProductDetail[];
   page: number;
@@ -76,7 +80,7 @@ export function bulkImportProducts(
     stock: number;
   }>,
 ) {
-  return request<{ ok: boolean; count: number }>("/admin/catalog", {
+  return request<BulkMutationResponse>("/admin/catalog", {
     method: "PUT",
     body: JSON.stringify({ products }),
   });
@@ -85,19 +89,23 @@ export function bulkImportProducts(
 export async function uploadProductImage(
   file: File,
   signal?: AbortSignal,
-): Promise<{ ok: boolean; urls: string[]; uploads: StagedProductUpload[] }> {
+): Promise<ProductUploadResponse> {
   const formData = new FormData();
   formData.append("file", file);
-  return requestFormData("/admin/upload/product-image", formData, { signal });
+  return requestFormData<ProductUploadWire>("/admin/upload/product-image", formData, {
+    signal,
+  }).then((response) => ({ ...response, ok: response.ok ?? true }));
 }
 
 export async function uploadProductImages(
   files: File[],
   signal?: AbortSignal,
-): Promise<{ ok: boolean; urls: string[]; uploads: StagedProductUpload[] }> {
+): Promise<ProductUploadResponse> {
   const formData = new FormData();
   files.forEach((file) => formData.append("files", file));
-  return requestFormData("/admin/upload/product-images", formData, { signal });
+  return requestFormData<ProductUploadWire>("/admin/upload/product-images", formData, {
+    signal,
+  }).then((response) => ({ ...response, ok: response.ok ?? true }));
 }
 
 export function releaseProductUploads(uploadIds: string[]) {

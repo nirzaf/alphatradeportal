@@ -158,14 +158,15 @@ when confirming process startup and restart behavior.
 
 Canonical backend health routes:
 
-| Route                  | Meaning                                                     |
-| ---------------------- | ----------------------------------------------------------- |
-| `/api/v1/health`       | FastAPI process and release metadata                        |
-| `/api/v1/health/live`  | FastAPI process liveness                                    |
-| `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service `/health` request |
+| Route                  | Meaning                                                           |
+| ---------------------- | ----------------------------------------------------------------- |
+| `/api/v1/health`       | FastAPI process and release metadata                              |
+| `/api/v1/health/live`  | FastAPI process liveness                                          |
+| `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service `/health/ready` request |
 
-Auth-service `/health` proves process availability and release metadata only.
-It does not probe auth database access, session creation, or JWKS behavior.
+Auth-service `/health` proves process/release compatibility and `/health/live`
+is process-only. `/health/ready` checks database and session-schema access plus
+EdDSA sign/verify without creating a user or session.
 
 Production origin check:
 

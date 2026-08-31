@@ -3,7 +3,6 @@ import { useQuery } from "@tanstack/react-query";
 import {
   queryKeys,
   type AdminOrderListResponse,
-  type BuyerRow,
   type MediaAssetItem,
   type MediaListResponse,
   type ProductImageAsset,
@@ -22,18 +21,6 @@ import {
 import { getMediaAsset, listMediaAssets, type ListMediaParams } from "@/api/media";
 import { getBusinessContent, type BusinessContentValues } from "@/api/businessContent";
 
-function normalizeBuyers(response: AdminBuyerListResponse): AdminBuyerListResponse {
-  return {
-    ...response,
-    buyers: response.buyers.map((buyer): BuyerRow => ({
-      ...buyer,
-      spend: Number(buyer.spend),
-      orders: Number(buyer.orders),
-      lastActive: buyer.lastActive || "",
-    })),
-  };
-}
-
 export function useAdminBuyers(filters: AdminBuyerFilters, enabled: boolean) {
   const queryFilters = {
     page: filters.page ?? 1,
@@ -45,7 +32,7 @@ export function useAdminBuyers(filters: AdminBuyerFilters, enabled: boolean) {
     enabled,
     staleTime: 5_000,
     retry: 0,
-    queryFn: ({ signal }) => getBuyers(queryFilters, signal).then(normalizeBuyers),
+    queryFn: ({ signal }) => getBuyers(queryFilters, signal),
   });
 }
 

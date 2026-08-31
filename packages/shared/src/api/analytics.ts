@@ -1,36 +1,16 @@
 import { request } from "./client";
+import type { components } from "./generated";
 
-export type CatalogAnalyticsEventType =
-  | "catalog_view"
-  | "catalog_search"
-  | "category_selected"
-  | "filter_changed"
-  | "product_view"
-  | "favourite_toggled"
-  | "add_to_cart"
-  | "remove_from_cart"
-  | "cart_opened"
-  | "checkout_started"
-  | "promo_impression"
-  | "promo_clicked";
-
-export type CatalogAnalyticsEvent = {
-  eventId: string;
-  sessionId: string;
-  eventType: CatalogAnalyticsEventType;
-  productId?: number;
-  category?: string;
-  quantity?: number;
-  searchTerm?: string;
-  resultCount?: number;
-  deviceClass?: "mobile" | "tablet" | "desktop" | "unknown";
-  metadata?: Record<string, string | number | boolean | null>;
-};
+export type CatalogAnalyticsEvent = components["schemas"]["CatalogAnalyticsEventIn"];
+export type CatalogAnalyticsEventType = CatalogAnalyticsEvent["eventType"];
+type CatalogAnalyticsAccepted = components["schemas"]["CatalogAnalyticsAccepted"];
+type CatalogAnalyticsBatch = components["schemas"]["CatalogAnalyticsBatch"];
 
 export function sendCatalogAnalytics(events: CatalogAnalyticsEvent[]) {
-  return request<{ accepted: number; duplicates: number }>("/analytics/events", {
+  const body: CatalogAnalyticsBatch = { events };
+  return request<CatalogAnalyticsAccepted>("/analytics/events", {
     method: "POST",
-    body: JSON.stringify({ events }),
+    body: JSON.stringify(body),
     suppressUnauthorizedRedirect: true,
   });
 }

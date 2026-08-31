@@ -22,7 +22,7 @@ import type {
 } from "./communication-metrics.js";
 import { communicationAlreadyAccepted } from "./delivery-ledger.js";
 import { SUPER_ADMIN_ELEVATION_TTL_SECONDS } from "./auth-policy.js";
-import type { createAuthService } from "./auth-factory.js";
+import { assertAuthJwtCapability, type AuthService } from "./auth-factory.js";
 
 type CorrelationContext = {
   requestId: string;
@@ -34,8 +34,6 @@ type AuthEnvironment = {
     requestContext?: CorrelationContext;
   };
 };
-
-type AuthService = ReturnType<typeof createAuthService>;
 
 type DatabaseQueryResult<T> = {
   rows: T[];
@@ -66,6 +64,13 @@ type AuthAppDependencies = {
   config: typeof productionConfig;
   sendTemplateMail: TrackedMailSender;
   smsGateway: SmsGateway | TrackedSmsGateway;
+  readinessTimeoutMs?: number;
+};
+
+type AuthReadinessChecks = {
+  database: "ok" | "unavailable";
+  session_store: "ok" | "unavailable";
+  jwks: "ok" | "unavailable";
 };
 
 const SENSITIVE_KEY =
@@ -261,6 +266,7 @@ export function createAuthApp({
   config,
   sendTemplateMail,
   smsGateway,
+  readinessTimeoutMs = 2_000,
 }: AuthAppDependencies) {
   const app = new Hono<AuthEnvironment>();
   const configuredSecrets = [
@@ -345,15 +351,89 @@ export function createAuthApp({
     );
   });
 
-  app.get("/health", (c) =>
-    c.json({
-      status: "ok",
-      service: "auth-service",
-      version: config.appVersion || "unknown",
-      release: config.releaseSha || "unknown",
-      deployed_at: config.deployedAt || "unknown",
-    }),
-  );
+  const serviceMetadata = {
+    service: "auth-service",
+    version: config.appVersion || "unknown",
+    release: config.releaseSha || "unknown",
+    deployed_at: config.deployedAt || "unknown",
+  };
+
+  async function bounded<T>(operation: Promise<T>): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("AUTH_READINESS_TIMEOUT")), readinessTimeoutMs);
+    });
+    try {
+      return await Promise.race([operation, timeout]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
+  app.get("/health", (c) => c.json({ status: "ok", ...serviceMetadata }));
+
+  app.get("/health/live", (c) => c.json({ status: "live", ...serviceMetadata }));
+
+  app.get("/health/ready", async (c) => {
+    const checks: AuthReadinessChecks = {
+      database: "unavailable",
+      session_store: "unavailable",
+      jwks: "unavailable",
+    };
+    const unavailable = (dependency: keyof AuthReadinessChecks, error: unknown) => {
+      safeLog(
+        "warn",
+        c,
+        resolveRequestContext(c),
+        config.environment,
+        "failure",
+        "auth.health.readiness",
+        503,
+        "Auth readiness dependency unavailable",
+        { dependency, error_type: error instanceof Error ? error.name : "UnknownError" },
+        configuredSecrets,
+      );
+    };
+
+    try {
+      await bounded(database.query("SELECT 1"));
+      checks.database = "ok";
+    } catch (error) {
+      unavailable("database", error);
+      return c.json({ status: "not_ready", checks, ...serviceMetadata }, 503);
+    }
+
+    try {
+      await bounded(
+        database.query(
+          "SELECT s.id, s.token, s.user_id, s.expires_at, u.id FROM auth_sessions AS s JOIN auth_users AS u ON u.id=s.user_id LIMIT 0",
+        ),
+      );
+      checks.session_store = "ok";
+    } catch (error) {
+      unavailable("session_store", error);
+    }
+
+    try {
+      // Better Auth lazily creates a key while signing. auth:migrate provisions
+      // one first; this guard keeps recurring readiness checks read-only.
+      const keys = await bounded(
+        database.query<{ id: string }>(
+          "SELECT id FROM auth_jwks WHERE (expires_at IS NULL OR expires_at > NOW()) AND (alg IS NULL OR alg='EdDSA') AND public_key <> '' AND private_key <> '' ORDER BY created_at DESC LIMIT 1",
+        ),
+      );
+      if (!keys.rows[0]) throw new Error("AUTH_JWKS_UNAVAILABLE");
+      await bounded(assertAuthJwtCapability(auth));
+      checks.jwks = "ok";
+    } catch (error) {
+      unavailable("jwks", error);
+    }
+
+    const ready = Object.values(checks).every((value) => value === "ok");
+    return ready
+      ? c.json({ status: "ready", checks, ...serviceMetadata })
+      : c.json({ status: "not_ready", checks, ...serviceMetadata }, 503);
+  });
 
   function codeHash(sessionId: string, code: string): string {
     return createHmac("sha256", config.secret).update(`${sessionId}:${code}`).digest("hex");

@@ -82,15 +82,16 @@ state as proof of the current checkout.
 
 ## Architecture documents
 
-| Document                                                                         | Classification                            | Purpose                                                        |
-| -------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------- |
-| [Architecture understanding](./architecture/architecture-understanding.md)       | Current                                   | System context, containers, modules, flows, and data topology  |
-| [System model summary](./architecture/system-model.summary.md)                   | Current                                   | Compact architecture model and confidence summary              |
-| [System model evidence](./architecture/system-model.evidence.md)                 | Current                                   | Claim-to-source evidence index                                 |
-| [Living architecture checks](./architecture/living-architecture-checks.md)       | Current                                   | Repeatable model and staleness checks                          |
-| [Regeneration summary](./architecture/regeneration-summary.md)                   | Current procedure                         | How and when to refresh architecture artifacts                 |
-| [Architecture health report](./architecture/architecture-health-report.md)       | Historical audit with current addendum    | Original model-quality review and subsequent corrections       |
-| [Modular-monolith final report](./architecture/modular-monolith-final-report.md) | Historical closeout with current addendum | Refactor rationale, final boundaries, and enforcement evidence |
+| Document                                                                               | Classification                            | Purpose                                                           |
+| -------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------- |
+| [Architecture understanding](./architecture/architecture-understanding.md)             | Current                                   | System context, containers, modules, flows, and data topology     |
+| [System model summary](./architecture/system-model.summary.md)                         | Current                                   | Compact architecture model and confidence summary                 |
+| [System model evidence](./architecture/system-model.evidence.md)                       | Current                                   | Claim-to-source evidence index                                    |
+| [Living architecture checks](./architecture/living-architecture-checks.md)             | Current                                   | Repeatable model and staleness checks                             |
+| [Frontend API transport inventory](./architecture/frontend-api-transport-inventory.md) | Current                                   | Endpoint response ownership, generated mappings, and OpenAPI gaps |
+| [Regeneration summary](./architecture/regeneration-summary.md)                         | Current procedure                         | How and when to refresh architecture artifacts                    |
+| [Architecture health report](./architecture/architecture-health-report.md)             | Historical audit with current addendum    | Original model-quality review and subsequent corrections          |
+| [Modular-monolith final report](./architecture/modular-monolith-final-report.md)       | Historical closeout with current addendum | Refactor rationale, final boundaries, and enforcement evidence    |
 
 ## Review and historical records
 

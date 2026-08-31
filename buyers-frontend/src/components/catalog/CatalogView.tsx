@@ -54,17 +54,6 @@ function toBackendSort(sort: CatalogFilters["sort"]): string {
   return "featured_rank";
 }
 
-function normalizeProductRow(product: Product): Product {
-  return {
-    ...product,
-    price: Number(product.price),
-    oldPrice: product.oldPrice == null ? undefined : Number(product.oldPrice),
-    stock: product.stock != null ? Number(product.stock) : null,
-    inStock: product.inStock ?? (product.stock != null ? Number(product.stock) > 0 : true),
-    min: Number(product.min || 1),
-  };
-}
-
 function parseCatalogState(params = new URLSearchParams(window.location.search)): UrlFilterState {
   const sort = params.get("sort") ?? "Featured";
   const sortValue =
@@ -268,8 +257,7 @@ function CatalogViewContent({
     for (const page of catalogPages) {
       const rawProducts = page?.products ?? page?.items ?? [];
       if (!Array.isArray(rawProducts)) continue;
-      for (const product of rawProducts.map(normalizeProductRow))
-        productMap.set(product.id, product);
+      for (const product of rawProducts) productMap.set(product.id, product);
     }
     return [...productMap.values()];
   }, [catalogPages]);
@@ -303,8 +291,7 @@ function CatalogViewContent({
     const newPages = catalogPages.slice(loadedCatalogPageCountRef.current);
     for (const page of newPages) {
       const rawProducts = page?.products ?? page?.items ?? [];
-      const normalized = Array.isArray(rawProducts) ? rawProducts.map(normalizeProductRow) : [];
-      onCatalogProductsLoaded?.(normalized);
+      onCatalogProductsLoaded?.(Array.isArray(rawProducts) ? rawProducts : []);
     }
     loadedCatalogPageCountRef.current = catalogPages.length;
   }, [catalogPages, catalogReadFilters, onCatalogProductsLoaded]);
