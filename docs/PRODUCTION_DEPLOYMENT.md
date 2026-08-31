@@ -1,7 +1,7 @@
 # Production configuration reference
 
 > **Status:** Current source-controlled production reference
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-08-31
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
@@ -50,13 +50,17 @@ queue state, and lease progress—not a `healthy` label.
 | ---------------------------- | ------- | --------------------------------------------------------------------------------- |
 | `127.0.0.1:8081→80`          | Nginx   | Cloudflare Tunnel origin and approved public path                                 |
 | `127.0.0.1:8443→443` TCP/UDP | Nginx   | Local HTTPS and SSH-tunnel diagnostics only; not the configured Cloudflare origin |
-| `0.0.0.0:8000→8000`          | FastAPI | Inherited from base Compose; known exposure risk, not approved ingress            |
 | `127.0.0.1:3001→3000`        | Grafana | Loopback only                                                                     |
 | `127.0.0.1:3100→3100`        | Loki    | Loopback only                                                                     |
 
-PostgreSQL, RustFS, auth-service, and worker have no production host ports.
-Until the app port is removed by a production override, host firewall policy
-must prevent public access to 8000.
+FastAPI, PostgreSQL, RustFS, auth-service, and workers have no production host
+ports. Their service ports are reachable only inside the Compose network;
+Nginx is the AlphaTrade ingress owner.
+
+These are the bindings produced by merging `docker-compose.yml` with
+`docker-compose.prod.yml`. The base file alone is the local-development
+topology and publishes FastAPI `8000`, PostgreSQL `5432`, RustFS `9000/9001`,
+and Nginx `8080`; those local bindings are not production exposure evidence.
 
 The optional `certificates` profile publishes `80:80` for Certbot. Do not start
 that profile on the production VPS while the unrelated L4L Caddy instance owns
@@ -280,7 +284,6 @@ containers, or change host ports 80/443.
 
 ## Known production risks
 
-- FastAPI remains host-published on all interfaces at port 8000.
 - RustFS uses a floating image tag.
 - SharePoint/rclone tenant provisioning and version-history policy must still
   be completed and verified on the production tenant.

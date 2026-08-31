@@ -1,7 +1,7 @@
 # VPS infrastructure and isolation model
 
 > **Status:** Current source-controlled topology; live state requires observation
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-08-31
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -15,10 +15,10 @@ file.
 
 Two production projects share the VPS:
 
-| Project            | Repository-owned path | Host-port ownership                              | Operator rule                                 |
-| ------------------ | --------------------- | ------------------------------------------------ | --------------------------------------------- |
-| AlphaTrade / `ckc` | `/opt/ckc`            | Nginx loopback 8081/8443; FastAPI currently 8000 | In scope for this repository                  |
-| `l4l`              | Outside `/opt/ckc`    | Public 80/443 through its Caddy service          | Out of scope; do not mutate or deeply inspect |
+| Project            | Repository-owned path | Host-port ownership                                        | Operator rule                                 |
+| ------------------ | --------------------- | ---------------------------------------------------------- | --------------------------------------------- |
+| AlphaTrade / `ckc` | `/opt/ckc`            | Nginx 8081/8443 and observability 3001/3100, loopback-only | In scope for this repository                  |
+| `l4l`              | Outside `/opt/ckc`    | Public 80/443 through its Caddy service                    | Out of scope; do not mutate or deeply inspect |
 
 Never use AlphaTrade release commands against the L4L project. Never restart
 L4L, enter its containers, inspect its logs/files/configuration, or alter its
@@ -40,13 +40,14 @@ for the AlphaTrade change.
 | `80`, `443`, `443/udp`       | L4L Caddy            | Existing public L4L ingress; unavailable to AlphaTrade                          |
 | `127.0.0.1:8081→80`          | `alphatrade-nginx`   | Cloudflare Tunnel target for AlphaTrade                                         |
 | `127.0.0.1:8443→443` TCP/UDP | `alphatrade-nginx`   | Loopback HTTPS and SSH-tunnel diagnostics, not the configured Cloudflare target |
-| `0.0.0.0:8000→8000`          | `alphatrade-app`     | Inherited base binding; known risk, not approved ingress                        |
 | `127.0.0.1:3001→3000`        | `alphatrade-grafana` | Private operator UI                                                             |
 | `127.0.0.1:3100→3100`        | `alphatrade-loki`    | Private log API                                                                 |
 
-PostgreSQL, auth-service, worker, and RustFS are internal-only in production.
-The app port 8000 should be removed by a future production override; until then
-the host firewall must block public access.
+FastAPI, PostgreSQL, auth-service, workers, and RustFS are internal-only in the
+merged production topology. Nginx reaches FastAPI at `app:8000` and auth at
+`auth-service:3000` over the Compose network. The local-development base file
+publishes FastAPI, PostgreSQL, and RustFS ports for developer access, but
+`docker-compose.prod.yml` explicitly removes those host bindings.
 
 Portal feedback is stored in the AlphaTrade PostgreSQL database and delivered
 through the existing worker-owned email outbox. The worker also reconciles
@@ -312,7 +313,6 @@ owned by [AWS monitoring](./AWS_MONITORING.md), outside host systemd scheduling.
 
 ## Current source-level risks
 
-- FastAPI is host-published on `0.0.0.0:8000`.
 - The Certbot profile conflicts with L4L port 80.
 - RustFS uses a floating image tag; media recovery depends on the operator-provisioned SharePoint/rclone path and version-history policy.
 - Neon mirror remains a destructive warm copy; retained recovery depends on the encrypted archive workflow.
