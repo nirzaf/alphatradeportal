@@ -4,11 +4,11 @@ from uuid import uuid4
 
 import httpx
 import pytest
-from app.database import async_session, engine
 from app.modules.administration.schemas import LogEntryOut
 from app.modules.notifications import outbox as outbox_service
 from app.modules.notifications import worker as notifications_worker
 from app.modules.orders.invoice_tokens import generate_invoice_token
+from app.platform.database.database import async_session, engine
 from sqlalchemy import text
 
 pytestmark = pytest.mark.integration

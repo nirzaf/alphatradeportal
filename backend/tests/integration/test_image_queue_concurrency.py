@@ -1,11 +1,11 @@
 import asyncio
 
 import pytest
-from app.database import async_session
 from app.modules.catalog import image_enhancement
 from app.modules.catalog.image_enhancement import enqueue_product_images
 from app.modules.media.media_enhancement import enqueue_media_asset
 from app.modules.media.models import MediaAsset, MediaAssetJob
+from app.platform.database.database import async_session
 from app.platform.observability.worker_heartbeat import WorkerHeartbeat, touch_worker_heartbeat
 from app.platform.storage.image_processing import storage_object_is_referenced
 from sqlalchemy import select, text

@@ -3,7 +3,6 @@ import io
 from datetime import datetime, timezone
 
 import pytest
-from app.config import settings
 from app.modules.catalog import image_enhancement
 from app.modules.catalog.image_enhancement import (
     JOB_DONE,
@@ -16,9 +15,7 @@ from app.modules.catalog.image_enhancement import (
     STATUS_QUEUED,
     ImageEnhancementError,
     _download_original,
-    _extract_generated_image,
     _generate_image,
-    _prepare_web_image,
     _process_job,
     _upload_optimized,
     delete_derived_asset,
@@ -29,6 +26,12 @@ from app.modules.catalog.image_enhancement import (
     review_product_images,
 )
 from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
+from app.platform.settings.config import settings
+from app.platform.storage.image_processing import (
+    detect_image_format,
+    extract_generated_image,
+    prepare_web_image,
+)
 from app.platform.storage.image_provenance import ImageGenerationEvidence
 from botocore.exceptions import ClientError
 from PIL import Image
@@ -57,14 +60,21 @@ class Response:
 
 
 def test_generated_image_is_extracted_from_inline_response_data():
-    assert _extract_generated_image(Response()) == b"generated-image"
+    assert extract_generated_image(Response()) == b"generated-image"
+
+
+def test_image_format_is_detected_by_the_platform_helper():
+    source = io.BytesIO()
+    Image.new("RGB", (20, 20), "white").save(source, format="PNG")
+
+    assert detect_image_format(source.getvalue()) == "PNG"
 
 
 def test_web_output_is_square_webp_with_white_canvas():
     source = io.BytesIO()
     Image.new("RGBA", (800, 400), (230, 20, 30, 255)).save(source, format="PNG")
 
-    output, width, height = _prepare_web_image(source.getvalue(), 1200, 88)
+    output, width, height = prepare_web_image(source.getvalue(), 1200, 88)
 
     assert (width, height) == (1200, 1200)
     with Image.open(io.BytesIO(output)) as image:
@@ -483,14 +493,14 @@ def test_generated_image_handles_base64_and_missing_candidates():
             ]
         },
     )()
-    assert _extract_generated_image(response) == b"decoded-image"
+    assert extract_generated_image(response) == b"decoded-image"
     with pytest.raises(ImageEnhancementError, match="MODEL_RETURNED_NO_IMAGE"):
-        _extract_generated_image(type("Empty", (), {"candidates": None})())
+        extract_generated_image(type("Empty", (), {"candidates": None})())
 
 
 def test_web_output_rejects_invalid_provider_bytes():
     with pytest.raises(ImageEnhancementError, match="MODEL_RETURNED_INVALID_IMAGE"):
-        _prepare_web_image(b"not-an-image", 1200, 88)
+        prepare_web_image(b"not-an-image", 1200, 88)
 
 
 @pytest.mark.asyncio
@@ -611,7 +621,7 @@ async def test_process_job_commits_candidate_and_removes_superseded_asset(monkey
         ),
     )
     monkeypatch.setattr(
-        image_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1200, 1200)
+        image_enhancement, "prepare_web_image", lambda *_args: (b"webp", 1200, 1200)
     )
     monkeypatch.setattr(
         image_enhancement,
@@ -698,7 +708,7 @@ async def test_process_job_finishes_existing_batch_without_redownloading_source(
         lambda _url: pytest.fail("persisted batches must not re-download the source"),
     )
     monkeypatch.setattr(
-        image_enhancement, "_prepare_web_image", lambda *_args: (b"webp", 1024, 1024)
+        image_enhancement, "prepare_web_image", lambda *_args: (b"webp", 1024, 1024)
     )
     monkeypatch.setattr(
         image_enhancement,

@@ -2,9 +2,9 @@ import asyncio
 from datetime import datetime, timezone
 
 import pytest
-from app.config import settings
-from app.database import async_session
 from app.modules.orders.reservation_expiry import release_expired_reservations
+from app.platform.database.database import async_session
+from app.platform.settings.config import settings
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.exc import TimeoutError as SqlAlchemyTimeoutError

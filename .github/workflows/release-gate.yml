@@ -57,12 +57,8 @@ jobs:
           pnpm install --frozen-lockfile --prefer-offline --store-dir /home/runner/.local/share/pnpm/store
       - name: Run agent phase quality checks
         run: pnpm run check:phase
-      - name: Run documentation, contract, and build checks
-        run: |
-          pnpm run check:docs
-          pnpm run check:i18n
-          pnpm run check:api-contract
-          pnpm run build
+      - name: Run aggregate build
+        run: pnpm run build
 
   coverage:
     name: Coverage and changed-line gate

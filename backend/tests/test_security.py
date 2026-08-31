@@ -3,9 +3,9 @@ from datetime import datetime, timedelta, timezone
 
 import jwt
 import pytest
-from app.config import settings
 from app.platform.auth.jwks_cache import JwksCache
 from app.platform.auth.jwt_verifier import verify_access_token
+from app.platform.settings.config import settings
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 

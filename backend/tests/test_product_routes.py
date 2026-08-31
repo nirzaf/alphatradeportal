@@ -2,7 +2,6 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-from app.config import settings
 from app.modules.catalog import products_router as products
 from app.modules.catalog.models import (
     Product,
@@ -30,6 +29,7 @@ from app.modules.catalog.products_router import (
     sku_availability,
     update_product_status,
 )
+from app.platform.settings.config import settings
 from fastapi import HTTPException
 from starlette.requests import Request
 

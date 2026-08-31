@@ -2,10 +2,10 @@ import asyncio
 
 import asyncpg
 import pytest
-from app.config import settings
-from app.database import async_session
 from app.modules.notifications.realtime import NOTIFICATION_CHANNEL, _asyncpg_dsn
 from app.modules.notifications.service import create_notification
+from app.platform.database.database import async_session
+from app.platform.settings.config import settings
 
 pytestmark = pytest.mark.integration
 

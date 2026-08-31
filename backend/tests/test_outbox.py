@@ -74,8 +74,10 @@ async def test_sms_outbox_marks_entry_failed_after_retry_budget(monkeypatch):
 
 
 async def test_outbox_backlog_snapshot_emits_warning(caplog, monkeypatch):
-    monkeypatch.setattr("app.config.settings.outbox_pending_warning_threshold", 50)
-    monkeypatch.setattr("app.config.settings.outbox_failed_warning_threshold", 1)
+    monkeypatch.setattr(
+        "app.platform.settings.config.settings.outbox_pending_warning_threshold", 50
+    )
+    monkeypatch.setattr("app.platform.settings.config.settings.outbox_failed_warning_threshold", 1)
     observed_at = datetime(2026, 8, 27, 12, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(outbox_service, "_utcnow", lambda: observed_at)
     oldest_email = observed_at

@@ -7,7 +7,9 @@ from .conftest import FakeSession
 
 
 def test_structured_redaction_removes_credentials_from_nested_payloads(monkeypatch):
-    monkeypatch.setattr("app.config.settings.internal_mail_token", "mail-token-value")
+    monkeypatch.setattr(
+        "app.platform.settings.config.settings.internal_mail_token", "mail-token-value"
+    )
     payload = {
         "password": "BuyerPassword12!",
         "nested": {

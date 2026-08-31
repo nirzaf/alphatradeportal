@@ -10,7 +10,6 @@ from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import pytest
-from app.config import settings
 from app.modules.catalog.models import Product
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import Notification
@@ -19,6 +18,7 @@ from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderSta
 from app.modules.orders.router import _payload_hash
 from app.modules.orders.schemas import OrderCreate
 from app.platform.observability.audit import AuditEvent
+from app.platform.settings.config import settings
 from sqlalchemy.exc import IntegrityError
 
 from .conftest import FakeResult, FakeSession, make_user
