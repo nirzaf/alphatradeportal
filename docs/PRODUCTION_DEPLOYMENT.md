@@ -32,7 +32,7 @@ rewrite except for auth-service routes.
 | `db`            | `alphatrade-db`      | PostgreSQL 18.4; Docker healthcheck enabled                                                                                                                                            |
 | `auth-migrate`  | `ckc-auth-migrate-1` | Better Auth one-shot migration                                                                                                                                                         |
 | `migrate`       | `ckc-migrate-1`      | Alembic one-shot migration                                                                                                                                                             |
-| `auth-service`  | `alphatrade-auth`    | Better Auth/Hono; Docker health probes process `/health`                                                                                                                               |
+| `auth-service`  | `alphatrade-auth`    | Better Auth/Hono; Docker health probes dependency-aware `/health/ready`                                                                                                                |
 | `app`           | `alphatrade-app`     | FastAPI; Docker health probes dependency readiness                                                                                                                                     |
 | `worker`        | `ckc-worker-1`       | Dedicated background supervisor for outbox, analytics retention, feedback-artifact reconciliation, enhancement, expiry, and invoice cleanup; Docker healthcheck intentionally disabled |
 | `rustfs`        | `alphatrade-rustfs`  | S3-compatible object storage; healthcheck enabled                                                                                                                                      |
@@ -159,12 +159,14 @@ Do not use `down --volumes`. Do not include the `certificates` profile.
 
 ## Health checks
 
-| Route                  | Meaning                                                          |
-| ---------------------- | ---------------------------------------------------------------- |
-| `/api/v1/health`       | FastAPI process metadata; no dependency checks                   |
-| `/api/v1/health/live`  | FastAPI process liveness; no dependency checks                   |
-| `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service process-health request |
-| auth-service `/health` | Auth process and release metadata only                           |
+| Route                        | Meaning                                                     |
+| ---------------------------- | ----------------------------------------------------------- |
+| `/api/v1/health`             | FastAPI process metadata; no dependency checks              |
+| `/api/v1/health/live`        | FastAPI process liveness; no dependency checks              |
+| `/api/v1/health/ready`       | Bounded PostgreSQL query and auth-service readiness request |
+| auth-service `/health`       | Compatibility process and release metadata                  |
+| auth-service `/health/live`  | Auth process liveness only                                  |
+| auth-service `/health/ready` | Auth DB/session schema plus EdDSA sign/verify readiness     |
 
 Set `BASE_DOMAIN` in the shell and use the canonical paths:
 
@@ -180,9 +182,9 @@ curl -fsS \
 A direct HTTP request to 8081 without `X-Forwarded-Proto: https` receives an
 HTTPS redirect and does not prove application health.
 
-Readiness does not prove JWKS retrieval, login, OTP, Admin elevation, object
-storage, provider delivery, worker progress, or frontend behavior. Smoke-test
-those paths when affected by a release.
+Readiness does not prove the public JWKS retrieval path, login, OTP, Admin
+elevation, object storage, provider delivery, worker progress, or frontend
+behavior. Smoke-test those paths when affected by a release.
 
 ## Logging and observability
 
@@ -282,7 +284,8 @@ containers, or change host ports 80/443.
 - RustFS uses a floating image tag.
 - SharePoint/rclone tenant provisioning and version-history policy must still
   be completed and verified on the production tenant.
-- Auth-service health does not check its database or JWKS behavior.
+- Auth-service readiness checks its database, session schema, and current EdDSA
+  sign/verify capability, but not public JWKS retrieval or a real login flow.
 - Worker has no Docker healthcheck; centralized Vector/Loki logging includes
   `ckc-worker-1` and `alphatrade-health-monitor` but does not replace queue and
   restart-state checks.

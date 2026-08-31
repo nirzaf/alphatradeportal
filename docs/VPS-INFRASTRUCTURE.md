@@ -84,7 +84,7 @@ without that header are redirected.
 | `db`                 | `alphatrade-db`             | Long-running, healthcheck enabled                                           |
 | `auth-migrate`       | `ckc-auth-migrate-1`        | Successful one-shot migration                                               |
 | `migrate`            | `ckc-migrate-1`             | Successful one-shot migration                                               |
-| `auth-service`       | `alphatrade-auth`           | Long-running, process healthcheck                                           |
+| `auth-service`       | `alphatrade-auth`           | Long-running, dependency-aware readiness healthcheck                        |
 | `app`                | `alphatrade-app`            | Long-running, readiness healthcheck                                         |
 | `worker`             | `ckc-worker-1`              | Long-running, no Docker healthcheck                                         |
 | `worker-media`       | `ckc-worker-media-1`        | Long-running media/PDF work, no Docker healthcheck                          |
@@ -185,7 +185,7 @@ Canonical backend routes are:
 
 - `/api/v1/health` — process metadata;
 - `/api/v1/health/live` — process liveness;
-- `/api/v1/health/ready` — PostgreSQL query plus auth-service process health.
+- `/api/v1/health/ready` — PostgreSQL query plus auth-service readiness.
 
 Origin and public checks:
 
@@ -198,8 +198,10 @@ curl -fsS \
 curl -fsS "https://api.${BASE_DOMAIN}/api/v1/health/ready"
 ```
 
-Auth-service `/health` reports process and release metadata only. It does not
-probe its database, session flow, or JWKS behavior.
+Auth-service `/health` remains process/release compatibility and
+`/health/live` is process-only. Internal `/health/ready` performs bounded
+database/session-schema probes plus EdDSA sign/verify against the
+`auth:migrate`-provisioned key; it never creates users, sessions, or OTPs.
 
 ## Logging topology
 

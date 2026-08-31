@@ -111,9 +111,10 @@ Health semantics:
 
 - `/api/v1/health` and `/api/v1/health/live` prove FastAPI process liveness.
 - `/api/v1/health/ready` performs a bounded PostgreSQL query and calls
-  auth-service `/health`.
-- Auth-service `/health` proves only the auth process and release metadata.
-- Readiness does not prove JWKS, login, OTP, object storage, providers, worker
+  auth-service `/health/ready`.
+- Auth-service `/health/ready` checks its database, required session schema,
+  and EdDSA sign/verify capability without creating a user or session.
+- Readiness does not prove login, OTP, object storage, providers, worker
   progress, or frontend behavior.
 
 ## Worker state

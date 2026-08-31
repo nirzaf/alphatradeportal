@@ -192,15 +192,17 @@ retention and duplicate behavior require provider-specific evidence.
 
 ## Health model
 
-| Check                  | What it proves                                           | What it does not prove                                            |
-| ---------------------- | -------------------------------------------------------- | ----------------------------------------------------------------- |
-| `/api/v1/health`       | FastAPI process and release metadata                     | Dependencies or business paths                                    |
-| `/api/v1/health/live`  | FastAPI process is responsive                            | PostgreSQL, auth, providers, worker                               |
-| `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service process health | Auth DB/session/JWKS, object storage, providers, worker, frontend |
-| Auth `/health`         | Auth process and release metadata                        | Auth DB, session writes, JWT/JWKS correctness                     |
-| App Docker health      | Compatibility readiness route succeeds                   | Full business flow                                                |
-| Auth Docker health     | Auth process route succeeds                              | Full auth flow                                                    |
-| Worker process state   | Supervisor process is running                            | Queue progress or provider acceptance                             |
+| Check                  | What it proves                                         | What it does not prove                                          |
+| ---------------------- | ------------------------------------------------------ | --------------------------------------------------------------- |
+| `/api/v1/health`       | FastAPI process and release metadata                   | Dependencies or business paths                                  |
+| `/api/v1/health/live`  | FastAPI process is responsive                          | PostgreSQL, auth, providers, worker                             |
+| `/api/v1/health/ready` | Bounded PostgreSQL query and auth-service readiness    | Object storage, providers, worker, frontend, real login flow    |
+| Auth `/health`         | Compatibility process and release metadata             | Dependencies or authentication behavior                         |
+| Auth `/health/live`    | Auth process is responsive                             | Database, session, or JWT/JWKS capability                       |
+| Auth `/health/ready`   | Bounded DB/session-schema probes and EdDSA sign/verify | Real user/session mutation, OTP, mail/SMS, or provider behavior |
+| App Docker health      | Backend readiness route succeeds                       | Full business flow                                              |
+| Auth Docker health     | Auth readiness route succeeds                          | Full login/OTP flow                                             |
+| Worker process state   | Supervisor process is running                          | Queue progress or provider acceptance                           |
 
 The production deployment wrapper gates:
 
@@ -327,7 +329,9 @@ arbitrary message text or every IP address is safe to export.
 - Worker has no Docker healthcheck; Vector/Loki does ingest `ckc-worker-1` and
   `alphatrade-health-monitor`, while direct process/restart and queue checks
   remain necessary for worker health.
-- Auth health does not verify auth database, session, or JWKS behavior.
+- Auth readiness verifies schema access and JWT/JWKS capability without
+  creating a real user or session; authenticated login and OTP remain separate
+  smoke tests.
 - Automated CD creates no pre-migration database dump.
 - Source rollback does not roll back database schema or data.
 - Neon mirror remains a destructive warm copy, not retained point-in-time
