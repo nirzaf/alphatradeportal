@@ -1,5 +1,45 @@
 import { request, requestFormData } from "@alphatrade/shared/api";
 import type { MediaAssetItem, MediaListResponse } from "@alphatrade/shared";
+import type { components } from "@alphatrade/shared/api/generated";
+
+type MediaAssetWire = components["schemas"]["MediaAssetOut"];
+type MediaListWire = components["schemas"]["MediaListResponse"];
+type MediaUploadWire = components["schemas"]["MediaUploadResponse"];
+type MediaSyncResponse = components["schemas"]["MediaSyncResponse"];
+type MediaUpdateRequest = components["schemas"]["MediaUpdateRequest"];
+type MediaEnhanceReviewRequest = components["schemas"]["MediaEnhanceReviewRequest"];
+
+function mapEnhancementStatus(value: string): MediaAssetItem["enhancementStatus"] {
+  switch (value) {
+    case "not_started":
+    case "queued":
+    case "processing":
+    case "ready":
+    case "approved":
+    case "failed":
+      return value;
+    default:
+      return "failed";
+  }
+}
+
+function mapMediaAsset(asset: MediaAssetWire): MediaAssetItem {
+  return {
+    ...asset,
+    width: asset.width ?? null,
+    height: asset.height ?? null,
+    title: asset.title ?? null,
+    altText: asset.altText ?? null,
+    enhancedUrl: asset.enhancedUrl ?? null,
+    candidateUrl: asset.candidateUrl ?? null,
+    approvedUrl: asset.approvedUrl ?? null,
+    generation: asset.generation ?? 1,
+    jobId: asset.jobId ?? null,
+    enhancementStatus: mapEnhancementStatus(asset.enhancementStatus),
+    enhancementError: asset.enhancementError ?? null,
+    usageCount: asset.usageCount ?? 0,
+  };
+}
 
 export type ListMediaParams = {
   page?: number;
@@ -18,28 +58,35 @@ export function listMediaAssets(params: ListMediaParams = {}, signal?: AbortSign
   if (params.sort) query.set("sort", params.sort);
 
   const qs = query.toString();
-  return request<MediaListResponse>(`/admin/media${qs ? `?${qs}` : ""}`, { signal });
+  return request<MediaListWire>(`/admin/media${qs ? `?${qs}` : ""}`, { signal }).then(
+    (response): MediaListResponse => ({
+      ...response,
+      items: response.items.map(mapMediaAsset),
+      nextPage: response.nextPage ?? null,
+    }),
+  );
 }
 
 export function uploadMediaFiles(files: File[], signal?: AbortSignal) {
   const formData = new FormData();
   files.forEach((file) => formData.append("files", file));
-  return requestFormData<{ ok: boolean; items: MediaAssetItem[] }>(
-    "/admin/media/upload",
-    formData,
-    { signal },
+  return requestFormData<MediaUploadWire>("/admin/media/upload", formData, { signal }).then(
+    (response) => ({
+      ok: response.ok ?? true,
+      items: response.items.map(mapMediaAsset),
+    }),
   );
 }
 
 export function getMediaAsset(id: number, signal?: AbortSignal) {
-  return request<MediaAssetItem>(`/admin/media/${id}`, { signal });
+  return request<MediaAssetWire>(`/admin/media/${id}`, { signal }).then(mapMediaAsset);
 }
 
-export function updateMediaAsset(id: number, updates: { title?: string; alt_text?: string }) {
-  return request<MediaAssetItem>(`/admin/media/${id}`, {
+export function updateMediaAsset(id: number, updates: MediaUpdateRequest) {
+  return request<MediaAssetWire>(`/admin/media/${id}`, {
     method: "PATCH",
     body: JSON.stringify(updates),
-  });
+  }).then(mapMediaAsset);
 }
 
 export function deleteMediaAsset(id: number) {
@@ -49,29 +96,25 @@ export function deleteMediaAsset(id: number) {
 }
 
 export function enhanceMediaAsset(id: number) {
-  return request<MediaAssetItem>(`/admin/media/${id}/enhance`, {
+  return request<MediaAssetWire>(`/admin/media/${id}/enhance`, {
     method: "POST",
-  });
+  }).then(mapMediaAsset);
 }
 
 export function reviewMediaEnhancement(
   id: number,
-  decision: "approve" | "revert",
-  expected?: { generation?: number; job_id?: number },
+  decision: MediaEnhanceReviewRequest["decision"],
+  expected?: Omit<MediaEnhanceReviewRequest, "decision">,
 ) {
-  return request<MediaAssetItem>(`/admin/media/${id}/enhance/apply`, {
+  const body: MediaEnhanceReviewRequest = { decision, ...expected };
+  return request<MediaAssetWire>(`/admin/media/${id}/enhance/apply`, {
     method: "POST",
-    body: JSON.stringify({ decision, ...expected }),
-  });
+    body: JSON.stringify(body),
+  }).then(mapMediaAsset);
 }
 
 export function syncCatalogMedia() {
-  return request<{
-    ok: boolean;
-    syncedCount: number;
-    skippedCount: number;
-    totalMediaCount: number;
-  }>("/admin/media/sync", {
+  return request<MediaSyncResponse>("/admin/media/sync", {
     method: "POST",
   });
 }
