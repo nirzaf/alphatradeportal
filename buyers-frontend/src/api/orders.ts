@@ -4,6 +4,8 @@ import type { components } from "@alphatrade/shared";
 
 type OrderListWire = components["schemas"]["OrderListResponse"];
 type OrderDetailWire = components["schemas"]["OrderDetailOut"];
+type OrderItemCreate = components["schemas"]["OrderItemCreate"];
+type OrderCreateResponse = components["schemas"]["OrderCreateResponse"];
 
 function createIdempotencyKey(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
@@ -47,11 +49,8 @@ function toOrderDetail(order: OrderDetailWire): OrderDetail {
   };
 }
 
-export function submitOrder(
-  items: Array<{ product_id: number; quantity: number }>,
-  idempotencyKey = createIdempotencyKey(),
-) {
-  return request<{ ok: boolean; order_number: string; total: number; items: number }>("/orders", {
+export function submitOrder(items: OrderItemCreate[], idempotencyKey = createIdempotencyKey()) {
+  return request<OrderCreateResponse>("/orders", {
     method: "POST",
     headers: { "Idempotency-Key": idempotencyKey },
     body: JSON.stringify({ items }),
