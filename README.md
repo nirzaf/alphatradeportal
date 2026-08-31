@@ -188,7 +188,9 @@ AlphaTradeBuyersPortal/
 ├── packages/shared/                # @alphatrade/shared workspace package
 │   └── src/
 │       ├── index.ts                # Barrel exports
-│       ├── i18n.tsx                # LanguageProvider, useLanguage, translations (en/ta/si)
+│       ├── i18n.tsx                # LanguageProvider, useLanguage, locale runtime
+│       ├── i18n/
+│       │   └── translations.ts     # Static English/Tamil/Sinhala dictionaries
 │       ├── auth/
 │       │   ├── auth-client.ts      # Better Auth React client (JWT + 2FA plugins)
 │       │   ├── token-manager.ts    # In-memory JWT access token management
