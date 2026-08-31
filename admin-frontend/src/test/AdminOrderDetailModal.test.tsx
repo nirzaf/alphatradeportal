@@ -13,7 +13,7 @@ const orderApi = vi.hoisted(() => ({
   updateFulfillment: vi.fn(),
   updateOrderStatus: vi.fn(),
 }));
-vi.mock("@/api/adminOrders", () => orderApi);
+vi.mock("@/api/adminOrderDetail", () => orderApi);
 
 const submittedOrder = {
   id: 21,
