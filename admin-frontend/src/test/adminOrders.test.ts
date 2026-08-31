@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { request } from "@alphatrade/shared/api";
-import { listAdminOrders } from "@/api/adminOrders";
+import { getAdminOrder, listAdminOrders } from "@/api/adminOrders";
 
-vi.mock("@alphatrade/shared/api", () => ({ request: vi.fn() }));
+vi.mock("@alphatrade/shared/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@alphatrade/shared/api")>();
+  return { ...actual, request: vi.fn() };
+});
 
 describe("admin orders API client", () => {
   beforeEach(() => {
@@ -113,5 +116,41 @@ describe("admin orders API client", () => {
     await expect(listAdminOrders()).resolves.toMatchObject({
       items: [{ business: null }],
     });
+  });
+
+  it("maps the generated order-detail transport into numeric UI values", async () => {
+    vi.mocked(request).mockResolvedValue({
+      order_number: "AT-42",
+      status: "approved",
+      total: "1250.50",
+      currency: "LKR",
+      created_at: "2026-08-31T00:00:00Z",
+      items: [
+        {
+          id: 9,
+          product_id: 3,
+          quantity: 2,
+          unit_price: "625.25",
+          original_price: null,
+          line_total: "1250.50",
+          fulfilled: 0,
+        },
+      ],
+      history: [],
+    });
+
+    await expect(getAdminOrder(42)).resolves.toMatchObject({
+      total: 1250.5,
+      business: null,
+      items: [
+        {
+          unit_price: 625.25,
+          original_price: null,
+          line_total: 1250.5,
+          sku: null,
+        },
+      ],
+    });
+    expect(request).toHaveBeenCalledWith("/admin/orders/42");
   });
 });
