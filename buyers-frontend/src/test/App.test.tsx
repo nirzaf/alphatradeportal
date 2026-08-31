@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
+import { useSearchParams } from "react-router-dom";
 import type { Product } from "@alphatrade/shared";
 
 const activeBuyer = {
@@ -37,24 +38,70 @@ const deepLinkedItem = {
 };
 
 vi.mock("@/components/layout/Header", () => ({
-  default: ({ onOpenBuyerSection }: { onOpenBuyerSection: (section: "orders") => void }) => (
-    <button type="button" onClick={() => onOpenBuyerSection("orders")}>
-      Open orders
-    </button>
+  default: ({
+    onOpenBuyerSection,
+    setView,
+  }: {
+    onOpenBuyerSection: (section: "orders") => void;
+    setView: (view: "catalog") => void;
+  }) => (
+    <>
+      <button type="button" onClick={() => onOpenBuyerSection("orders")}>
+        Open orders
+      </button>
+      <button type="button" onClick={() => setView("catalog")}>
+        Open catalog
+      </button>
+    </>
   ),
 }));
 
-vi.mock("@/components/catalog/CatalogView", () => ({
-  default: ({ onProductClick }: { onProductClick: (product: Product) => void }) => (
-    <button
-      type="button"
-      onClick={() => onProductClick({ id: 7, name: "Catalog item" } as Product)}
-    >
-      Open product
-    </button>
-  ),
+vi.mock("@/components/catalog/CatalogView", () => {
+  function CatalogViewMock({
+    onProductClick,
+    searchQuery,
+    setSearchQuery,
+  }: {
+    onProductClick: (product: Product) => void;
+    searchQuery: string;
+    setSearchQuery: (query: string) => void;
+  }) {
+    const [, setSearchParams] = useSearchParams();
+
+    useEffect(() => {
+      setSearchParams(
+        (current) => {
+          const params = new URLSearchParams(current);
+          if (searchQuery) params.set("q", searchQuery);
+          else params.delete("q");
+          return params.toString() === current.toString() ? current : params;
+        },
+        { replace: true },
+      );
+    }, [searchQuery, setSearchParams]);
+
+    return (
+      <div data-testid="catalog-view">
+        <button
+          type="button"
+          onClick={() => onProductClick({ id: 7, name: "Catalog item" } as Product)}
+        >
+          Open product
+        </button>
+        <input
+          aria-label="Search products"
+          value={searchQuery}
+          onChange={(event) => setSearchQuery(event.target.value)}
+        />
+      </div>
+    );
+  }
+
+  return { default: CatalogViewMock };
+});
+vi.mock("@/components/dashboard/buyer/BuyerDashboard", () => ({
+  default: () => <div data-testid="buyer-view" />,
 }));
-vi.mock("@/components/dashboard/buyer/BuyerDashboard", () => ({ default: () => null }));
 vi.mock("@/components/catalog/CartDrawer", () => ({ default: () => null }));
 vi.mock("@/components/catalog/ProductDetailDrawer", () => ({
   default: ({ product, onClose }: { product: { name: string }; onClose: () => void }) => (
@@ -173,7 +220,10 @@ describe("Buyer app workflow navigation", () => {
     expect(window.location.search).toContain("product=7");
 
     fireEvent.click(closeProductButton);
-    expect(window.location.search).toBe("?q=tea&category=Tea");
+    await waitFor(() => {
+      expect(window.location.search).toBe("?q=tea&category=Tea");
+      expect(screen.queryByRole("button", { name: "Close product" })).toBeNull();
+    });
   });
 
   it("restores a deep-linked product and preserves URL filters", async () => {
@@ -184,8 +234,29 @@ describe("Buyer app workflow navigation", () => {
     expect(window.location.search).toContain("q=tea");
     expect(window.location.search).toContain("category=Tea");
     fireEvent.click(screen.getByRole("button", { name: "Close product" }));
-    expect(window.location.search).not.toContain("product=42");
-    expect(window.location.search).toContain("q=tea");
+    await waitFor(() => {
+      expect(window.location.search).not.toContain("product=42");
+      expect(window.location.search).toContain("q=tea");
+      expect(screen.queryByRole("button", { name: "Close product" })).toBeNull();
+    });
+  });
+
+  it("keeps catalog search on the Catalog tab after leaving My Orders", async () => {
+    window.history.replaceState({}, "", "/?view=buyer&buyerSection=orders");
+    render(<App />);
+
+    expect(screen.getByTestId("buyer-view")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open catalog" }));
+
+    const search = await screen.findByRole("textbox", { name: "Search products" });
+    fireEvent.change(search, { target: { value: "tea" } });
+
+    await waitFor(() => {
+      expect(window.location.search).toContain("q=tea");
+      expect(window.location.search).not.toContain("view=buyer");
+      expect(screen.getByTestId("catalog-view")).toBeTruthy();
+      expect(screen.queryByTestId("buyer-view")).toBeNull();
+    });
   });
 
   it("removes an invalid product query without crashing", async () => {
