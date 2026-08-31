@@ -251,7 +251,7 @@ Operators must separately verify when relevant:
 - worker process, restart count, queue state, and logs;
 - PostgreSQL, RustFS, Loki, Vector, and Grafana;
 - Nginx configuration;
-- FastAPI host-port exposure; and
+- absence of unexpected FastAPI host-port exposure; and
 - unchanged L4L identities.
 
 The worker has no Docker healthcheck. Vector/Loki includes `ckc-worker-1` and

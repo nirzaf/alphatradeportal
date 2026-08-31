@@ -1,7 +1,7 @@
 # Production deployment runbook
 
 > **Status:** Current production release runbook
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-08-31
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 
@@ -438,13 +438,18 @@ starting production diagnostics.
 
 ## Service and port expectations
 
-| Service                                  | Expected production exposure                                                                            |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `alphatrade-nginx`                       | `127.0.0.1:8081→80`, `127.0.0.1:8443→443` TCP and UDP                                                   |
-| `alphatrade-app`                         | Currently inherits `0.0.0.0:8000→8000`; this is a known risk and is not an approved public ingress path |
-| `alphatrade-grafana`                     | `127.0.0.1:3001→3000`                                                                                   |
-| `alphatrade-loki`                        | `127.0.0.1:3100→3100`                                                                                   |
-| PostgreSQL, auth-service, worker, RustFS | No production host ports                                                                                |
+| Service                                   | Expected production exposure                                                |
+| ----------------------------------------- | --------------------------------------------------------------------------- |
+| `alphatrade-nginx`                        | `127.0.0.1:8081→80`, `127.0.0.1:8443→443` TCP and UDP                       |
+| `alphatrade-app`                          | No host port; Nginx reaches `app:8000` only on the internal Compose network |
+| `alphatrade-grafana`                      | `127.0.0.1:3001→3000`                                                       |
+| `alphatrade-loki`                         | `127.0.0.1:3100→3100`                                                       |
+| PostgreSQL, auth-service, workers, RustFS | No production host ports                                                    |
+
+The local-development base Compose file publishes FastAPI `8000`, PostgreSQL
+`5432`, RustFS `9000/9001`, and Nginx `8080`. The production override removes
+the application/data-service bindings and replaces Nginx ingress with the
+loopback-only bindings above.
 
 The `certificates` Compose profile publishes host port 80 for Certbot. Do not
 activate that profile on this co-hosted VPS while L4L Caddy owns port 80. The
