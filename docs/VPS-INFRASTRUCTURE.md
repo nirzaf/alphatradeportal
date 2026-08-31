@@ -253,9 +253,10 @@ the target and a restore independently and use the encrypted archive for
 point-in-time recovery. Media backups use `rclone copy` (not `sync`) so
 destination-only historical objects survive source deletion; verify with
 `scripts/verify-rustfs-backup.sh` and `scripts/verify-media-references.py` using
-the systemd templates in `infra/systemd/`. RustFS also uses
-`rustfs/rustfs:latest`, so resolved image digests should be captured in release
-evidence.
+the systemd templates in `infra/systemd/`. RustFS `1.0.0-beta.12` is pinned to
+the production-observed digest
+`sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`;
+the release must retain that identity unless an intentional update is validated.
 
 The root-owned `alphatrade-recovery-controller.service` exposes a fixed,
 newline-delimited JSON protocol through
@@ -314,7 +315,8 @@ owned by [AWS monitoring](./AWS_MONITORING.md), outside host systemd scheduling.
 ## Current source-level risks
 
 - The Certbot profile conflicts with L4L port 80.
-- RustFS uses a floating image tag; media recovery depends on the operator-provisioned SharePoint/rclone path and version-history policy.
+- Media recovery still depends on the operator-provisioned SharePoint/rclone
+  path and version-history policy.
 - Neon mirror remains a destructive warm copy; retained recovery depends on the encrypted archive workflow.
 - Worker lacks a Docker healthcheck; Vector/Loki centrally ingests
   `ckc-worker-1` and `alphatrade-health-monitor`, while process/restart and

@@ -354,7 +354,7 @@ arbitrary message text or every IP address is safe to export.
 - Neon mirror remains a destructive warm copy, not retained point-in-time
   history; retained recovery requires the encrypted archive workflow and
   independent restore verification.
-- RustFS uses `rustfs/rustfs:latest`, reducing release reproducibility;
+- RustFS is pinned to the production-observed `1.0.0-beta.12` image digest;
   SharePoint/rclone tenant provisioning and version-history policy must still
   be completed and verified on the production tenant.
 - The optional Certbot profile publishes port 80 and conflicts with L4L Caddy.

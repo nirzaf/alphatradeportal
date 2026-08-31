@@ -121,8 +121,10 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
   `FEEDBACK_NOTIFICATION_EMAIL` remains an internal server-side setting.
 - `GEMINI_API_KEY` remains server-side and may be absent when enhancement is
   disabled.
-- RustFS currently uses `rustfs/rustfs:latest`. Record the resolved digest for
-  each release; the floating tag is a reproducibility risk.
+- RustFS `1.0.0-beta.12` is pinned to
+  `rustfs/rustfs@sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`,
+  the healthy production identity observed on 2026-08-31. Base, merged
+  production, and disposable-test Compose must retain digest parity.
 
 ## Migration ownership
 
@@ -284,7 +286,6 @@ containers, or change host ports 80/443.
 
 ## Known production risks
 
-- RustFS uses a floating image tag.
 - SharePoint/rclone tenant provisioning and version-history policy must still
   be completed and verified on the production tenant.
 - Auth-service readiness checks its database, session schema, and current EdDSA

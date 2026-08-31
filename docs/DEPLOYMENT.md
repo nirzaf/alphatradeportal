@@ -647,9 +647,11 @@ destination-only historical objects survive source deletion. Install the
 systemd templates in `infra/systemd/`, configure root-only
 `/etc/ckc-backup.env` and `rclone.conf`, and run the one-way checks plus
 `scripts/verify-media-references.py`. SharePoint version history and tenant
-provisioning remain operator-owned. RustFS also uses the floating
-`rustfs/rustfs:latest` image tag, so record the resolved image digest for
-releases and incident evidence.
+provisioning remain operator-owned. RustFS `1.0.0-beta.12` is pinned to the
+production-observed digest
+`sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`;
+release evidence must confirm that exact image identity until an intentional,
+separately validated update changes the repository pin.
 
 ## Secrets and persistent files
 
