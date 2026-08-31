@@ -21,9 +21,9 @@ const buyerResponse = {
       district: "Colombo",
       type: "Retailer",
       status: "active",
-      spend: "1250.50",
-      orders: "4",
-      lastActive: null,
+      spend: 1250.5,
+      orders: 4,
+      lastActive: "",
     },
   ],
   page: 2,
@@ -57,7 +57,7 @@ describe("useAdminData", () => {
     adminApi.listAdminOrders.mockReset();
   });
 
-  it("normalizes buyer metrics and uses a typed, cancellable query key", async () => {
+  it("loads mapped buyer metrics with a typed, cancellable query key", async () => {
     adminApi.getBuyers.mockResolvedValue(buyerResponse);
     const filters = { page: 2, search: "shop", status: "active" };
     const { result } = renderHook(() => useAdminBuyers(filters, true), {
