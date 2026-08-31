@@ -56,32 +56,31 @@ export type ImageEnhancementSummary = {
   failed: number;
   lastError: string | null;
 };
-export type ImageEnhancementUsageDay = {
-  date: string;
-  requested: number;
-  providerAttempts: number;
-  completed: number;
-  failed: number;
-};
-export type ImageEnhancementUsage = {
-  dateFrom: string;
-  dateTo: string;
-  requested: number;
-  providerAttempts: number;
-  completed: number;
-  failed: number;
-  queued: number;
-  processing: number;
-  statusBreakdown: Record<string, number>;
-  daily: ImageEnhancementUsageDay[];
-};
-export type ImageEnhancementVerificationStatus = "pending" | "verified" | "unverified" | "mismatch";
-export type ImageEnhancementAuditItem = {
-  sourceType: "product" | "media";
-  imageId: number;
+export type ImageEnhancementUsageDay = components["schemas"]["ImageEnhancementUsageDay"];
+export type ImageEnhancementUsage = components["schemas"]["ImageEnhancementUsageOut"];
+type ImageEnhancementAuditItemWire = components["schemas"]["ImageEnhancementAuditItemOut"];
+type ImageEnhancementAuditPageWire = components["schemas"]["ImageEnhancementAuditListOut"];
+type ImageEnhancementAuditNullableKey =
+  | "jobId"
+  | "outputUrl"
+  | "candidateUrl"
+  | "approvedUrl"
+  | "requestedModel"
+  | "executedModel"
+  | "providerModel"
+  | "provider"
+  | "lastError"
+  | "createdAt"
+  | "processedAt"
+  | "reviewedAt"
+  | "reviewedBy";
+export type ImageEnhancementVerificationStatus =
+  ImageEnhancementAuditItemWire["modelVerificationStatus"];
+export type ImageEnhancementAuditItem = Omit<
+  ImageEnhancementAuditItemWire,
+  ImageEnhancementAuditNullableKey | "modelVerificationMethods"
+> & {
   jobId: number | null;
-  label: string;
-  originalUrl: string;
   outputUrl: string | null;
   candidateUrl: string | null;
   approvedUrl: string | null;
@@ -89,21 +88,18 @@ export type ImageEnhancementAuditItem = {
   executedModel: string | null;
   providerModel: string | null;
   provider: string | null;
-  modelVerificationStatus: ImageEnhancementVerificationStatus;
   modelVerificationMethods: string[];
-  status: string;
-  attempts: number;
   lastError: string | null;
   createdAt: string | null;
   processedAt: string | null;
   reviewedAt: string | null;
   reviewedBy: number | null;
 };
-export type ImageEnhancementAuditPage = {
+export type ImageEnhancementAuditPage = Omit<
+  ImageEnhancementAuditPageWire,
+  "items" | "nextPage"
+> & {
   items: ImageEnhancementAuditItem[];
-  page: number;
-  limit: number;
-  totalCount: number;
   nextPage: number | null;
 };
 export type ImageEnhancementAuditFilters = {
@@ -115,36 +111,22 @@ export type ImageEnhancementAuditFilters = {
   source?: "product" | "media";
   image_id?: number;
 };
-export type CommunicationUsage = {
-  dateFrom: string;
-  dateTo: string;
-  emailSent: number;
-  smsSent: number;
-  totalSent: number;
-};
-export type MailTransaction = {
-  id: number;
-  providerEmailId: string;
-  eventType: string;
-  status: string;
+export type CommunicationUsage = components["schemas"]["CommunicationUsageOut"];
+type MailTransactionWire = components["schemas"]["MailTransactionEventOut"];
+type MailTransactionPageWire = components["schemas"]["MailTransactionListOut"];
+type MailTransactionNullableKey =
+  "sender" | "recipient" | "subject" | "template" | "deliveryKey" | "correlationId" | "details";
+export type MailTransaction = Omit<MailTransactionWire, MailTransactionNullableKey> & {
   sender: string | null;
   recipient: string | null;
-  recipientCount: number;
   subject: string | null;
   template: string | null;
   deliveryKey: string | null;
   correlationId: string | null;
-  details: Record<string, string> | null;
-  occurredAt: string;
-  attempt: number;
+  details: Record<string, unknown> | null;
 };
-export type MailTransactionPage = {
+export type MailTransactionPage = Omit<MailTransactionPageWire, "items"> & {
   items: MailTransaction[];
-  page: number;
-  limit: number;
-  totalCount: number;
-  nextPage: number | null;
-  eventCounts: Record<string, number>;
 };
 export type CockpitSummary = components["schemas"]["CockpitSummary"];
 export type QueueSummary = components["schemas"]["DeliveryQueue"];
@@ -160,34 +142,19 @@ export type AuditFilters = {
   date_from?: string;
   date_to?: string;
 };
-export type DatabaseEntity = {
-  key: string;
-  fields: string[];
-  searchFields: string[];
-  filterFields: string[];
-  sortFields: string[];
-  defaultSort: string;
-  actions: string[];
-};
-export type DatabaseRecord = {
-  id: string;
-  values: Record<string, unknown>;
+export type DatabaseEntity = components["schemas"]["DatabaseEntityOut"];
+type DatabaseRecordWire = components["schemas"]["DatabaseRecordOut"];
+type DatabaseRecordPageWire = components["schemas"]["DatabaseRecordListOut"];
+export type DatabaseRecord = Omit<DatabaseRecordWire, "redactedFields" | "truncatedFields"> & {
   redactedFields: string[];
   truncatedFields: string[];
 };
-export type DatabaseRecordPage = {
-  entity: string;
+export type DatabaseRecordPage = Omit<DatabaseRecordPageWire, "items"> & {
   items: DatabaseRecord[];
-  page: number;
-  limit: number;
-  totalCount: number;
-  nextPage: number | null;
 };
-export type LogEntry = {
-  ts: string;
-  service?: string | null;
-  level?: string | null;
-  message: string;
+type LogEntryWire = components["schemas"]["LogEntryOut"];
+type LogQueryWire = components["schemas"]["LogQueryOut"];
+export type LogEntry = Omit<LogEntryWire, "labels"> & {
   labels: Record<string, string>;
 };
 export type LogFilters = {
@@ -199,15 +166,8 @@ export type LogFilters = {
   cursor?: string;
   limit?: number;
 };
-export type LogQuery = {
-  service: string;
-  level?: string | null;
-  from?: string | null;
-  to?: string | null;
-  query?: string | null;
-  limit: number;
+export type LogQuery = Omit<LogQueryWire, "results"> & {
   results: LogEntry[];
-  cursor?: string | null;
 };
 export type LogTrace = {
   correlation_id: string;
@@ -217,47 +177,17 @@ export type LogTrace = {
   duration_ms: number;
   events: Array<{ ts: string; service?: string | null; level?: string | null; message: unknown }>;
 };
-export type RecoveryCheck = {
-  name: string;
-  status: "healthy" | "degraded" | "critical" | "unknown";
+type RecoveryCheckWire = components["schemas"]["RecoveryCheckOut"];
+type RecoverySummaryWire = components["schemas"]["RecoverySummaryOut"];
+export type RecoveryCheck = Omit<RecoveryCheckWire, "completedAt" | "ageSeconds"> & {
   completedAt: string | null;
   ageSeconds: number | null;
-  warningAfterSeconds: number;
-  criticalAfterSeconds: number;
 };
-export type RecoverySummary = {
-  status: "healthy" | "degraded" | "critical" | "unknown";
-  checkedAt: string;
-  recoveryQuarantine: boolean;
+export type RecoverySummary = Omit<RecoverySummaryWire, "checks"> & {
   checks: RecoveryCheck[];
-  rpo: Record<string, number>;
-  rto: Record<string, string>;
 };
-export type RecoveryPoint = {
-  schemaVersion: number;
-  recoveryPointId: string;
-  status: "verified" | "incomplete";
-  createdAt: string;
-  database: Record<string, unknown>;
-  media: Record<string, unknown>;
-  verification: Record<string, unknown>;
-  applicationReleaseSha: string;
-  checksums: Record<string, string>;
-};
-export type RecoveryJob = {
-  jobId: string;
-  operation?: string;
-  state: string;
-  recoveryPointId?: string | null;
-  requestedAt?: string | null;
-  startedAt?: string | null;
-  updatedAt?: string | null;
-  finishedAt?: string | null;
-  metadataOnly?: boolean;
-  message?: string | null;
-  failure?: string | null;
-  productionModified?: boolean | null;
-};
+export type RecoveryPoint = components["schemas"]["RecoveryPointOut"];
+export type RecoveryJob = components["schemas"]["RecoveryJobOut"];
 export type RecoveryOperation =
   | "sync_media"
   | "reconcile_media"
@@ -269,28 +199,9 @@ export type FeedbackStatus = components["schemas"]["FeedbackDetail"]["status"];
 export type FeedbackSource = components["schemas"]["FeedbackDetail"]["sourcePortal"];
 export type FeedbackCategory = components["schemas"]["FeedbackDetail"]["category"];
 export type FeedbackListItem = components["schemas"]["FeedbackListItem"];
-export type FeedbackPage = { items: FeedbackListItem[] } & PageMeta;
-export type FeedbackAttachment = {
-  id: number;
-  kind: "screenshot" | "diagnostics";
-  filename: string;
-  mimeType: string;
-  sizeBytes: number;
-  sha256: string;
-  width?: number | null;
-  height?: number | null;
-  createdAt: string;
-};
-type GeneratedFeedbackDetail = components["schemas"]["FeedbackDetail"];
-export type FeedbackDetail = Omit<
-  GeneratedFeedbackDetail,
-  "artifactStatus" | "diagnosticEventCount" | "diagnosticErrorCount" | "attachments"
-> & {
-  artifactStatus?: "complete" | "diagnostics_only" | "legacy_missing" | "expired";
-  diagnosticEventCount?: number;
-  diagnosticErrorCount?: number;
-  attachments?: FeedbackAttachment[];
-};
+export type FeedbackPage = components["schemas"]["FeedbackListOut"];
+export type FeedbackAttachment = components["schemas"]["FeedbackAttachmentOut"];
+export type FeedbackDetail = components["schemas"]["FeedbackDetail"];
 export type FeedbackFilters = {
   page?: number;
   status?: FeedbackStatus;
@@ -307,6 +218,77 @@ function queryString(values: Record<string, string | number | undefined>) {
     if (value !== undefined && value !== "") params.set(key, String(value));
   });
   return params.toString();
+}
+
+function mapImageEnhancementAudit(
+  response: ImageEnhancementAuditPageWire,
+): ImageEnhancementAuditPage {
+  return {
+    ...response,
+    items: response.items.map((item) => ({
+      ...item,
+      jobId: item.jobId ?? null,
+      outputUrl: item.outputUrl ?? null,
+      candidateUrl: item.candidateUrl ?? null,
+      approvedUrl: item.approvedUrl ?? null,
+      requestedModel: item.requestedModel ?? null,
+      executedModel: item.executedModel ?? null,
+      providerModel: item.providerModel ?? null,
+      provider: item.provider ?? null,
+      modelVerificationMethods: item.modelVerificationMethods ?? [],
+      lastError: item.lastError ?? null,
+      createdAt: item.createdAt ?? null,
+      processedAt: item.processedAt ?? null,
+      reviewedAt: item.reviewedAt ?? null,
+      reviewedBy: item.reviewedBy ?? null,
+    })),
+    nextPage: response.nextPage ?? null,
+  };
+}
+
+function mapMailTransactions(response: MailTransactionPageWire): MailTransactionPage {
+  return {
+    ...response,
+    items: response.items.map((item) => ({
+      ...item,
+      sender: item.sender ?? null,
+      recipient: item.recipient ?? null,
+      subject: item.subject ?? null,
+      template: item.template ?? null,
+      deliveryKey: item.deliveryKey ?? null,
+      correlationId: item.correlationId ?? null,
+      details: item.details ?? null,
+    })),
+  };
+}
+
+function mapDatabaseRecords(response: DatabaseRecordPageWire): DatabaseRecordPage {
+  return {
+    ...response,
+    items: response.items.map((item) => ({
+      ...item,
+      redactedFields: item.redactedFields ?? [],
+      truncatedFields: item.truncatedFields ?? [],
+    })),
+  };
+}
+
+function mapLogs(response: LogQueryWire): LogQuery {
+  return {
+    ...response,
+    results: response.results.map((entry) => ({ ...entry, labels: entry.labels ?? {} })),
+  };
+}
+
+function mapRecoverySummary(response: RecoverySummaryWire): RecoverySummary {
+  return {
+    ...response,
+    checks: response.checks.map((check) => ({
+      ...check,
+      completedAt: check.completedAt ?? null,
+      ageSeconds: check.ageSeconds ?? null,
+    })),
+  };
 }
 
 export const users = (filters: UserFilters = {}, options?: RequestInit) =>
@@ -364,10 +346,10 @@ export const imageEnhancementAudit = (
   filters: ImageEnhancementAuditFilters = {},
   options?: RequestInit,
 ) =>
-  request<ImageEnhancementAuditPage>(
+  request<ImageEnhancementAuditPageWire>(
     `/super-admin/image-enhancements/audit?${queryString({ ...filters, page: filters.page ?? 1, limit: filters.limit ?? 25 })}`,
     options,
-  );
+  ).then(mapImageEnhancementAudit);
 export const communicationUsage = (
   filters: { date_from?: string; date_to?: string; month?: string } = {},
   options?: RequestInit,
@@ -387,10 +369,10 @@ export const mailTransactions = (
   } = {},
   options?: RequestInit,
 ) =>
-  request<MailTransactionPage>(
+  request<MailTransactionPageWire>(
     `/super-admin/communications/transactions?${queryString({ ...filters, page: filters.page ?? 1, limit: filters.limit ?? 25 })}`,
     options,
-  );
+  ).then(mapMailTransactions);
 export const cockpitSummary = (
   filters: { date_from?: string; date_to?: string; month?: string } = {},
   options?: RequestInit,
@@ -398,7 +380,10 @@ export const cockpitSummary = (
 export const settings = (options?: RequestInit) =>
   request<{ values: Record<string, unknown> }>("/super-admin/settings", options);
 export const databaseEntities = (options?: RequestInit) =>
-  request<{ entities: DatabaseEntity[] }>("/super-admin/database/entities", options);
+  request<components["schemas"]["DatabaseEntityListOut"]>(
+    "/super-admin/database/entities",
+    options,
+  );
 export const databaseRecords = (
   entity: string,
   filters: {
@@ -411,27 +396,30 @@ export const databaseRecords = (
   } = {},
   options?: RequestInit,
 ) =>
-  request<DatabaseRecordPage>(
+  request<DatabaseRecordPageWire>(
     `/super-admin/database/entities/${encodeURIComponent(entity)}/records?${queryString({ ...filters, page: filters.page ?? 1, limit: 25 })}`,
     options,
-  );
+  ).then(mapDatabaseRecords);
 export const logSources = (options?: RequestInit) =>
-  request<{ sources: string[] }>("/super-admin/logs/sources", options);
+  request<components["schemas"]["LogSourceOut"]>("/super-admin/logs/sources", options);
 export const logs = (filters: LogFilters = {}, options?: RequestInit) =>
-  request<LogQuery>(
+  request<LogQueryWire>(
     `/super-admin/logs?${queryString({ ...filters, limit: filters.limit ?? 200 })}`,
     options,
-  );
+  ).then(mapLogs);
 export const logTrace = (correlationId: string, options?: RequestInit) =>
   request<LogTrace>(`/system/logs/${encodeURIComponent(correlationId)}`, options);
 export const recoverySummary = (options?: RequestInit) =>
-  request<RecoverySummary>("/super-admin/backups/summary", options);
+  request<RecoverySummaryWire>("/super-admin/backups/summary", options).then(mapRecoverySummary);
 export const recoveryPoints = (options?: RequestInit) =>
-  request<{ items: RecoveryPoint[]; totalCount: number }>("/super-admin/recovery-points", options);
+  request<components["schemas"]["RecoveryPointListOut"]>("/super-admin/recovery-points", options);
 export const recoveryJobs = (options?: RequestInit) =>
-  request<{ items: RecoveryJob[]; totalCount: number }>("/super-admin/backups/jobs", options);
+  request<components["schemas"]["RecoveryJobListOut"]>("/super-admin/backups/jobs", options);
 export const recoveryJob = (jobId: string, options?: RequestInit) =>
-  request<RecoveryJob>(`/super-admin/backups/jobs/${encodeURIComponent(jobId)}`, options);
+  request<components["schemas"]["RecoveryJobOut"]>(
+    `/super-admin/backups/jobs/${encodeURIComponent(jobId)}`,
+    options,
+  );
 
 const confirmedBody = (confirmation: Confirmation, extra: Record<string, unknown> = {}) =>
   JSON.stringify({ ...extra, ...confirmation });
@@ -505,17 +493,14 @@ export const validateRecoveryJob = (jobId: string, confirmation: Confirmation) =
     body: confirmedBody(confirmation),
   });
 export const feedback = (filters: FeedbackFilters = {}, options?: RequestInit) =>
-  request<{ items: FeedbackListItem[] } & PageMeta>(
+  request<components["schemas"]["FeedbackListOut"]>(
     `/super-admin/feedback?${queryString({ ...filters, page: filters.page ?? 1, limit: 25 })}`,
     options,
   );
 export const feedbackDetail = (id: number, options?: RequestInit) =>
-  request<FeedbackDetail>(`/super-admin/feedback/${id}`, options);
-export const updateFeedback = (
-  id: number,
-  body: { status?: FeedbackStatus; internalNotes?: string | null },
-) =>
-  request<FeedbackDetail>(`/super-admin/feedback/${id}`, {
+  request<components["schemas"]["FeedbackDetail"]>(`/super-admin/feedback/${id}`, options);
+export const updateFeedback = (id: number, body: components["schemas"]["FeedbackUpdateIn"]) =>
+  request<components["schemas"]["FeedbackDetail"]>(`/super-admin/feedback/${id}`, {
     method: "PATCH",
     body: JSON.stringify(body),
   });
