@@ -7,20 +7,15 @@ an independent candidate and is selected for buyers only after admin approval.
 from __future__ import annotations
 
 import asyncio
-import base64
-import binascii
 import hashlib
-import io
 import json
 import time
 import uuid
-import warnings
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from botocore.exceptions import BotoCoreError, ClientError
-from PIL import Image, ImageOps, UnidentifiedImageError
 
 try:
     import pillow_heif
@@ -62,8 +57,6 @@ from app.platform.settings.runtime_values import (
     get_runtime_values as get_values,
 )
 from app.platform.storage.image_processing import (
-    MAX_ANIMATED_FRAMES,
-    MAX_DECODED_PIXELS,
     NON_RETRYABLE_ERROR_CODES,
     ImageEnhancementError,
     clear_image_generation_evidence,
@@ -77,6 +70,7 @@ from app.platform.storage.image_processing import (
     poll_gemini_batch,
     prepare_gemini_input,
     prepare_image_provider_input,
+    prepare_web_image,
     submit_gemini_batch,
 )
 from app.platform.storage.image_provenance import (
@@ -1020,83 +1014,6 @@ async def _download_original(url: str) -> tuple[bytes, str]:
     )
 
 
-def _detect_image_format(data: bytes) -> str:
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data)) as image:
-                if image.width * image.height > MAX_DECODED_PIXELS:
-                    raise ImageEnhancementError("SOURCE_IMAGE_PIXEL_LIMIT_EXCEEDED")
-                if getattr(image, "n_frames", 1) > MAX_ANIMATED_FRAMES:
-                    raise ImageEnhancementError("SOURCE_IMAGE_FRAME_LIMIT_EXCEEDED")
-                image.load()
-                return (image.format or "").upper()
-    except (
-        ImageEnhancementError,
-        UnidentifiedImageError,
-        Image.DecompressionBombError,
-        Image.DecompressionBombWarning,
-        OSError,
-        ValueError,
-    ) as exc:
-        raise ImageEnhancementError("SOURCE_IMAGE_INVALID") from exc
-
-
-def _extract_generated_image(response: Any) -> bytes:
-    for candidate in response.candidates or []:
-        content = getattr(candidate, "content", None)
-        for part in getattr(content, "parts", []) or []:
-            inline_data = getattr(part, "inline_data", None)
-            data = getattr(inline_data, "data", None) if inline_data else None
-            if data:
-                try:
-                    generated = (
-                        base64.b64decode(data, validate=True) if isinstance(data, str) else data
-                    )
-                except (binascii.Error, TypeError, ValueError) as exc:
-                    raise ImageEnhancementError("MODEL_RETURNED_INVALID_IMAGE") from exc
-                if not generated or len(generated) > MAX_MODEL_BYTES:
-                    raise ImageEnhancementError("MODEL_RETURNED_INVALID_IMAGE")
-                return generated
-    raise ImageEnhancementError("MODEL_RETURNED_NO_IMAGE")
-
-
-def _prepare_web_image(data: bytes, output_size: int, quality: int) -> tuple[bytes, int, int]:
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            with Image.open(io.BytesIO(data)) as image:
-                if image.width * image.height > MAX_DECODED_PIXELS:
-                    raise ImageEnhancementError("MODEL_IMAGE_PIXEL_LIMIT_EXCEEDED")
-                if getattr(image, "n_frames", 1) > MAX_ANIMATED_FRAMES:
-                    raise ImageEnhancementError("MODEL_IMAGE_FRAME_LIMIT_EXCEEDED")
-                image.load()
-                rgb_image = image.convert("RGBA")
-    except (
-        ImageEnhancementError,
-        UnidentifiedImageError,
-        Image.DecompressionBombError,
-        Image.DecompressionBombWarning,
-        OSError,
-        ValueError,
-    ) as exc:
-        raise ImageEnhancementError("MODEL_RETURNED_INVALID_IMAGE") from exc
-
-    background = Image.new("RGBA", rgb_image.size, (255, 255, 255, 255))
-    if "A" in rgb_image.getbands():
-        background.alpha_composite(rgb_image)
-    else:
-        background.paste(rgb_image)
-    square = ImageOps.contain(
-        background.convert("RGB"), (output_size, output_size), Image.Resampling.LANCZOS
-    )
-    canvas = Image.new("RGB", (output_size, output_size), "white")
-    canvas.paste(square, ((output_size - square.width) // 2, (output_size - square.height) // 2))
-    output = io.BytesIO()
-    canvas.save(output, format="WEBP", quality=quality, method=6)
-    return output.getvalue(), output_size, output_size
-
-
 _get_s3_client = get_s3_client
 
 
@@ -1480,7 +1397,7 @@ async def _process_job(
                 except ModelProvenanceError as error:
                     raise ImageEnhancementError(error.code) from error
         optimized, width, height = await run_cpu_bound(
-            _prepare_web_image,
+            prepare_web_image,
             generated,
             output_size,
             output_quality,

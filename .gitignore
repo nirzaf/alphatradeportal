@@ -11,6 +11,7 @@ coverage/
 playwright-report/
 test-results/
 .test-artifacts/
+/test-artifacts/
 .venv/
 .env*
 !.env.example
@@ -50,9 +51,14 @@ graphify-out/
 # Scratch directory
 scratch/
 
+/chrome-cli-*.png
+/chrome-final-*.png
+/chrome-fixed-*.png
+/chrome-flow-*.png
+/exec-*-transparent.png
+
 # Super admin build output
 super-admin-frontend/dist
 super-admin-frontend/.vite
 
 .runner-cache/
-

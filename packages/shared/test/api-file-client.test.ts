@@ -42,6 +42,7 @@ describe("requestFile", () => {
         headers: expect.objectContaining({ Authorization: "Bearer buyer-jwt" }),
       }),
     );
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).not.toHaveProperty("Content-Type");
     expect(result.filename).toBe("Invoice-AT-123.pdf");
     expect(result.blob.type).toBe("application/pdf");
   });
@@ -59,5 +60,20 @@ describe("requestFile", () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(tokenMocks.getAccessToken).toHaveBeenLastCalledWith(true);
+  });
+
+  it("decodes UTF-8 filenames from Content-Disposition", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response("%PDF-test", {
+        status: 200,
+        headers: {
+          "Content-Disposition": "attachment; filename*=UTF-8''Invoice%20r%C3%A9sum%C3%A9.pdf",
+        },
+      }),
+    );
+
+    await expect(requestFile("/orders/AT-123/invoice")).resolves.toMatchObject({
+      filename: "Invoice résumé.pdf",
+    });
   });
 });

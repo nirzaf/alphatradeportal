@@ -80,91 +80,62 @@ export type RequestOptions = RequestInit & {
   suppressUnauthorizedRedirect?: boolean;
 };
 
-export async function request<T>(
-  path: string,
-  options?: RequestOptions,
-  retried = false,
-): Promise<T> {
-  const { suppressUnauthorizedRedirect, ...fetchOptions } = options ?? {};
-  const token = await getAccessToken(retried);
-  let res: Response;
-  try {
-    res = await fetch(`${API_BASE_URL}${path}`, {
-      ...fetchOptions,
-      credentials: "include",
-      headers: {
-        "Content-Type": "application/json",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...fetchOptions.headers,
-      },
-    });
-  } catch (cause) {
-    if (isAbortError(cause, fetchOptions.signal)) {
-      throw cause instanceof DOMException && cause.name === "AbortError"
-        ? cause
-        : new DOMException("The user aborted a request.", "AbortError");
+type TransportPolicy = {
+  fallbackMessage: string;
+  defaultHeaders?: Record<string, string>;
+  method?: string;
+  body?: BodyInit | null;
+  allowUnauthorizedSuppression?: boolean;
+};
+
+function mergeHeaders(
+  defaultHeaders: Record<string, string>,
+  callerHeaders?: HeadersInit,
+): Record<string, string> {
+  const headers = { ...defaultHeaders };
+  const applyHeader = (name: string, value: string) => {
+    for (const existingName of Object.keys(headers)) {
+      if (existingName.toLowerCase() === name.toLowerCase()) delete headers[existingName];
     }
-    const error = new RequestError("Network request failed");
-    recordApiFailure({
-      method: String(fetchOptions.method || "GET"),
-      path,
-      name: error.name,
-      stack: error.stack,
-    });
-    throw error;
+    headers[name] = value;
+  };
+
+  if (callerHeaders instanceof Headers) {
+    callerHeaders.forEach(applyHeader);
+  } else if (Array.isArray(callerHeaders)) {
+    for (const [name, value] of callerHeaders) applyHeader(name, value);
+  } else if (callerHeaders) {
+    for (const [name, value] of Object.entries(callerHeaders)) applyHeader(name, value);
   }
-  if (res.status === 401 && !retried) return request<T>(path, options, true);
-  if (res.status === 401) {
-    recordApiFailure({
-      method: String(fetchOptions.method || "GET"),
-      path,
-      status: 401,
-      code: "UNAUTHORIZED",
-      requestId: res.headers.get("x-request-id") || res.headers.get("x-correlation-id"),
-      name: "RequestError",
-    });
-    if (!suppressUnauthorizedRedirect) {
-      await resetSessionQueryCache();
-      clearAccessToken();
-      await authClient.signOut().catch(() => undefined);
-      window.location.href = "/";
-    }
-    throw new RequestError("Unauthorized", 401);
-  }
-  if (!res.ok) {
-    const error = await parseError(res, "Request failed");
-    recordApiFailure({
-      method: String(fetchOptions.method || "GET"),
-      path,
-      status: error.status,
-      code: error.code,
-      requestId: error.requestId,
-      name: error.name,
-      stack: error.stack,
-    });
-    throw error;
-  }
-  return res.json();
+  return headers;
 }
 
-export async function requestStream(
+async function executeRequest(
   path: string,
-  options?: RequestOptions,
-  retried = false,
+  options: RequestOptions | undefined,
+  policy: TransportPolicy,
+  retried: boolean,
 ): Promise<Response> {
   const { suppressUnauthorizedRedirect, ...fetchOptions } = options ?? {};
   const token = await getAccessToken(retried);
+  const method = String(policy.method || fetchOptions.method || "GET");
+  const requestOptions: RequestInit = {
+    ...fetchOptions,
+    credentials: "include",
+    headers: mergeHeaders(
+      {
+        ...(policy.defaultHeaders ?? {}),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      fetchOptions.headers,
+    ),
+  };
+  if (policy.method) requestOptions.method = policy.method;
+  if (policy.body !== undefined) requestOptions.body = policy.body;
+
   let response: Response;
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...fetchOptions,
-      credentials: "include",
-      headers: {
-        Accept: "text/event-stream",
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...fetchOptions.headers,
-      },
-    });
+    response = await fetch(`${API_BASE_URL}${path}`, requestOptions);
   } catch (cause) {
     if (isAbortError(cause, fetchOptions.signal)) {
       throw cause instanceof DOMException && cause.name === "AbortError"
@@ -172,25 +143,23 @@ export async function requestStream(
         : new DOMException("The user aborted a request.", "AbortError");
     }
     const error = new RequestError("Network request failed");
-    recordApiFailure({
-      method: String(fetchOptions.method || "GET"),
-      path,
-      name: error.name,
-      stack: error.stack,
-    });
+    recordApiFailure({ method, path, name: error.name, stack: error.stack });
     throw error;
   }
-  if (response.status === 401 && !retried) return requestStream(path, options, true);
+
+  if (response.status === 401 && !retried) {
+    return executeRequest(path, options, policy, true);
+  }
   if (response.status === 401) {
     recordApiFailure({
-      method: String(fetchOptions.method || "GET"),
+      method,
       path,
       status: 401,
       code: "UNAUTHORIZED",
       requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"),
       name: "RequestError",
     });
-    if (!suppressUnauthorizedRedirect) {
+    if (!(policy.allowUnauthorizedSuppression && suppressUnauthorizedRedirect)) {
       await resetSessionQueryCache();
       clearAccessToken();
       await authClient.signOut().catch(() => undefined);
@@ -199,9 +168,9 @@ export async function requestStream(
     throw new RequestError("Unauthorized", 401);
   }
   if (!response.ok) {
-    const error = await parseError(response, "Notification stream request failed");
+    const error = await parseError(response, policy.fallbackMessage);
     recordApiFailure({
-      method: String(fetchOptions.method || "GET"),
+      method,
       path,
       status: error.status,
       code: error.code,
@@ -212,6 +181,41 @@ export async function requestStream(
     throw error;
   }
   return response;
+}
+
+export async function request<T>(
+  path: string,
+  options?: RequestOptions,
+  retried = false,
+): Promise<T> {
+  const response = await executeRequest(
+    path,
+    options,
+    {
+      fallbackMessage: "Request failed",
+      defaultHeaders: { "Content-Type": "application/json" },
+      allowUnauthorizedSuppression: true,
+    },
+    retried,
+  );
+  return (await response.json()) as T;
+}
+
+export async function requestStream(
+  path: string,
+  options?: RequestOptions,
+  retried = false,
+): Promise<Response> {
+  return executeRequest(
+    path,
+    options,
+    {
+      fallbackMessage: "Notification stream request failed",
+      defaultHeaders: { Accept: "text/event-stream" },
+      allowUnauthorizedSuppression: true,
+    },
+    retried,
+  );
 }
 
 export type FileResponse = {
@@ -232,61 +236,12 @@ export async function requestFile(
   options?: RequestInit,
   retried = false,
 ): Promise<FileResponse> {
-  const token = await getAccessToken(retried);
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...options,
-      credentials: "include",
-      headers: {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        ...options?.headers,
-      },
-    });
-  } catch (cause) {
-    if (isAbortError(cause, options?.signal)) {
-      throw cause instanceof DOMException && cause.name === "AbortError"
-        ? cause
-        : new DOMException("The user aborted a request.", "AbortError");
-    }
-    const error = new RequestError("Network request failed");
-    recordApiFailure({
-      method: String(options?.method || "GET"),
-      path,
-      name: error.name,
-      stack: error.stack,
-    });
-    throw error;
-  }
-  if (response.status === 401 && !retried) return requestFile(path, options, true);
-  if (response.status === 401) {
-    recordApiFailure({
-      method: String(options?.method || "GET"),
-      path,
-      status: 401,
-      code: "UNAUTHORIZED",
-      requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"),
-      name: "RequestError",
-    });
-    await resetSessionQueryCache();
-    clearAccessToken();
-    await authClient.signOut().catch(() => undefined);
-    window.location.href = "/";
-    throw new RequestError("Unauthorized", 401);
-  }
-  if (!response.ok) {
-    const error = await parseError(response, "File request failed");
-    recordApiFailure({
-      method: String(options?.method || "GET"),
-      path,
-      status: error.status,
-      code: error.code,
-      requestId: error.requestId,
-      name: error.name,
-      stack: error.stack,
-    });
-    throw error;
-  }
+  const response = await executeRequest(
+    path,
+    options,
+    { fallbackMessage: "File request failed" },
+    retried,
+  );
   return { blob: await response.blob(), filename: responseFilename(response) };
 }
 
@@ -296,54 +251,11 @@ export async function requestFormData<T>(
   options?: RequestInit,
   retried = false,
 ): Promise<T> {
-  const token = await getAccessToken(retried);
-  let response: Response;
-  try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
-      ...options,
-      method: "POST",
-      body,
-      credentials: "include",
-      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...options?.headers },
-    });
-  } catch (cause) {
-    if (isAbortError(cause, options?.signal)) {
-      throw cause instanceof DOMException && cause.name === "AbortError"
-        ? cause
-        : new DOMException("The user aborted a request.", "AbortError");
-    }
-    const error = new RequestError("Network request failed");
-    recordApiFailure({ method: "POST", path, name: error.name, stack: error.stack });
-    throw error;
-  }
-  if (response.status === 401 && !retried) return requestFormData<T>(path, body, options, true);
-  if (response.status === 401) {
-    recordApiFailure({
-      method: "POST",
-      path,
-      status: 401,
-      code: "UNAUTHORIZED",
-      requestId: response.headers.get("x-request-id") || response.headers.get("x-correlation-id"),
-      name: "RequestError",
-    });
-    await resetSessionQueryCache();
-    clearAccessToken();
-    await authClient.signOut().catch(() => undefined);
-    window.location.href = "/";
-    throw new RequestError("Unauthorized", 401);
-  }
-  if (!response.ok) {
-    const error = await parseError(response, "Upload failed");
-    recordApiFailure({
-      method: "POST",
-      path,
-      status: error.status,
-      code: error.code,
-      requestId: error.requestId,
-      name: error.name,
-      stack: error.stack,
-    });
-    throw error;
-  }
-  return response.json();
+  const response = await executeRequest(
+    path,
+    options,
+    { fallbackMessage: "Upload failed", method: "POST", body },
+    retried,
+  );
+  return (await response.json()) as T;
 }

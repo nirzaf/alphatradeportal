@@ -9,10 +9,10 @@ endpoint, and the buyer portal payload.
 from decimal import Decimal
 
 import pytest
-from app.config import settings
 from app.modules.catalog.models import Product
 from app.modules.catalog.products_router import _product_out, _product_row
 from app.modules.catalog.service import catalog_product_row
+from app.platform.settings.config import settings
 
 from .conftest import FakeResult, FakeSession, make_user
 

@@ -1,10 +1,10 @@
 import pytest
-from app.database import async_session, engine
 from app.modules.administration import campaigns
 from app.modules.administration.campaign_models import CampaignJob, CampaignRecipient
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import Notification
 from app.modules.notifications.sms_outbox import SmsOutbox
+from app.platform.database.database import async_session, engine
 from sqlalchemy import func, select, text
 
 pytestmark = pytest.mark.integration

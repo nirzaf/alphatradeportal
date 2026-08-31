@@ -9,10 +9,10 @@ os.environ.setdefault("ENVIRONMENT", "test")
 # Explicit invoice signing secret for tests: invoice tokens fail closed without one
 os.environ.setdefault("INVOICE_SIGNING_SECRET", "test-invoice-signing-secret-2f8c1a9d")
 os.environ.setdefault("USESEND_WEBHOOK_SECRET", "test-usesend-webhook-secret-32-bytes")
-from app.database import get_db
 from app.main import app
 from app.modules.administration.runtime_settings import SystemSetting
 from app.modules.buyers.models import User
+from app.platform.database.database import get_db
 from fastapi.testclient import TestClient
 
 

@@ -1,7 +1,7 @@
 from uuid import uuid4
 
 import pytest
-from app.database import async_session
+from app.platform.database.database import async_session
 from sqlalchemy import text
 
 from .test_postgres_flows import BUYER_HEADERS, product_id

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ast
 import importlib
-import sys
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -666,36 +665,14 @@ def test_reporting_does_not_perform_business_writes():
     assert violations == [], "Reporting performs business writes:\n" + "\n".join(violations)
 
 
-def test_root_compat_aliases_are_not_active_dependencies():
-    """Root compatibility aliases must stay inert re-exports, never imported by active app code."""
+def test_root_compat_aliases_are_removed_from_active_dependencies():
+    """Removed root compatibility paths must not return to active app code."""
     app_root = Path(__file__).parents[1]
-    aliases = {
-        "app/config.py": "app.platform.settings.config",
-        "app/database.py": "app.platform.database.database",
-        "app/dependencies.py": "app.modules.buyers.dependencies",
-    }
-
-    for rel_path, canonical in aliases.items():
-        alias_file = app_root / rel_path
-        assert alias_file.exists(), f"compatibility alias missing: {rel_path}"
-        text = alias_file.read_text(encoding="utf-8")
-        assert (
-            "Compatibility alias" in text and "sys.modules[__name__] = _implementation" in text
-        ), f"{rel_path} is no longer a pure compatibility alias"
-        module_name = rel_path.replace("/", ".")[:-3]
-        imported = importlib.import_module(module_name)
-        assert imported.__name__ == canonical, (
-            f"alias {module_name} no longer resolves to {canonical}"
-        )
-        assert module_name in sys.modules and sys.modules[module_name] is imported
+    aliases = ("app/config.py", "app/database.py", "app/dependencies.py")
+    assert all(not (app_root / rel_path).exists() for rel_path in aliases)
 
     violations = []
     for source in (app_root / "app").rglob("*.py"):
-        if (
-            source.name in {"config.py", "database.py", "dependencies.py"}
-            and source.parent == app_root / "app"
-        ):
-            continue
         code = source.read_text(encoding="utf-8")
         for imp in get_all_imports(code, source, app_root):
             if imp.resolved_module in {"app.config", "app.database", "app.dependencies"}:

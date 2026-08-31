@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.feedback.schemas import (
     FeedbackCategory,
+    FeedbackSource,
     FeedbackSubmissionIn,
     FeedbackSubmissionOut,
     ScreenshotCaptureFailureCode,
@@ -57,6 +58,48 @@ async def _read_upload_bounded(upload: UploadFile, maximum_bytes: int) -> bytes:
     return b"".join(chunks)
 
 
+async def _submit_feedback(
+    *,
+    request: Request,
+    db: AsyncSession,
+    submitter: AuthenticatedUser,
+    source_portal: FeedbackSource,
+    category: FeedbackCategory,
+    subject: str,
+    message: str,
+    page_path: str | None,
+    client_release_sha: str | None,
+    screenshot_failure_code: ScreenshotCaptureFailureCode | None,
+    screenshot: UploadFile | None,
+    diagnostics: UploadFile,
+) -> FeedbackSubmissionOut:
+    await _validate_form_keys(request)
+    body = FeedbackSubmissionIn(
+        category=category, subject=subject, message=message, pagePath=page_path
+    )
+    diagnostics_raw = await _read_upload_bounded(
+        diagnostics, settings.feedback_diagnostics_max_bytes
+    )
+    screenshot_raw = (
+        await _read_upload_bounded(screenshot, settings.feedback_screenshot_upload_max_bytes)
+        if screenshot is not None
+        else None
+    )
+    entry = await create_feedback(
+        db,
+        submitter,
+        source_portal,
+        body,
+        settings,
+        diagnostics_raw=diagnostics_raw,
+        screenshot_raw=screenshot_raw,
+        screenshot_failure_code=screenshot_failure_code,
+        client_release_sha=client_release_sha,
+        request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id"),
+    )
+    return to_submission_out(entry)
+
+
 @router.post("/feedback", response_model=FeedbackSubmissionOut, status_code=status.HTTP_201_CREATED)
 async def submit_buyer_feedback(
     request: Request,
@@ -73,29 +116,20 @@ async def submit_buyer_feedback(
     screenshot: UploadFile | None = File(default=None),
     diagnostics: UploadFile = File(...),
 ) -> FeedbackSubmissionOut:
-    await _validate_form_keys(request)
-    body = FeedbackSubmissionIn(
-        category=category, subject=subject, message=message, pagePath=page_path
-    )
-    entry = await create_feedback(
-        db,
-        buyer,
-        "buyer",
-        body,
-        settings,
-        diagnostics_raw=await _read_upload_bounded(
-            diagnostics, settings.feedback_diagnostics_max_bytes
-        ),
-        screenshot_raw=await _read_upload_bounded(
-            screenshot, settings.feedback_screenshot_upload_max_bytes
-        )
-        if screenshot
-        else None,
-        screenshot_failure_code=screenshot_failure_code,
+    return await _submit_feedback(
+        request=request,
+        db=db,
+        submitter=buyer,
+        source_portal="buyer",
+        category=category,
+        subject=subject,
+        message=message,
+        page_path=page_path,
         client_release_sha=client_release_sha,
-        request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id"),
+        screenshot_failure_code=screenshot_failure_code,
+        screenshot=screenshot,
+        diagnostics=diagnostics,
     )
-    return to_submission_out(entry)
 
 
 @router.post(
@@ -116,26 +150,17 @@ async def submit_admin_feedback(
     screenshot: UploadFile | None = File(default=None),
     diagnostics: UploadFile = File(...),
 ) -> FeedbackSubmissionOut:
-    await _validate_form_keys(request)
-    body = FeedbackSubmissionIn(
-        category=category, subject=subject, message=message, pagePath=page_path
-    )
-    entry = await create_feedback(
-        db,
-        admin,
-        "admin",
-        body,
-        settings,
-        diagnostics_raw=await _read_upload_bounded(
-            diagnostics, settings.feedback_diagnostics_max_bytes
-        ),
-        screenshot_raw=await _read_upload_bounded(
-            screenshot, settings.feedback_screenshot_upload_max_bytes
-        )
-        if screenshot
-        else None,
-        screenshot_failure_code=screenshot_failure_code,
+    return await _submit_feedback(
+        request=request,
+        db=db,
+        submitter=admin,
+        source_portal="admin",
+        category=category,
+        subject=subject,
+        message=message,
+        page_path=page_path,
         client_release_sha=client_release_sha,
-        request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id"),
+        screenshot_failure_code=screenshot_failure_code,
+        screenshot=screenshot,
+        diagnostics=diagnostics,
     )
-    return to_submission_out(entry)

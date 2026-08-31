@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
-from app.config import settings
 from app.modules.administration import runtime_settings
 from app.modules.administration.runtime_settings import SystemSetting
 from app.modules.catalog.models import Product, ProductImage, ProductImageEnhancement
@@ -26,7 +25,7 @@ from app.platform.auth.access import (
     require_super_admin,
 )
 from app.platform.settings import runtime_values as platform_runtime_values
-from app.platform.settings.config import Settings
+from app.platform.settings.config import Settings, settings
 from app.platform.settings.secrets import decrypt_secret, encrypt_secret
 from fastapi import HTTPException
 from sqlalchemy.dialects import postgresql

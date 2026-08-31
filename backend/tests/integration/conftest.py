@@ -1,8 +1,8 @@
 import time
 
 import pytest
-from app.database import engine
 from app.main import app
+from app.platform.database.database import engine
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 

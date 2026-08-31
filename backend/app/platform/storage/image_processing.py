@@ -354,7 +354,7 @@ async def fetch_image_source(
 
     if not content:
         raise ImageEnhancementError("SOURCE_IMAGE_UNAVAILABLE")
-    detected_format = await run_cpu_bound(_detect_image_format, content)
+    detected_format = await run_cpu_bound(detect_image_format, content)
     mime_type = _mime_type_for_image_format(detected_format)
     if mime_type is None:
         raise ImageEnhancementError("SOURCE_IMAGE_UNSUPPORTED_FORMAT")
@@ -432,7 +432,7 @@ def get_image_generation_evidence() -> ImageGenerationEvidence | None:
     return _image_generation_evidence.get()
 
 
-def _detect_image_format(data: bytes) -> str:
+def detect_image_format(data: bytes) -> str:
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
@@ -482,9 +482,6 @@ def extract_generated_image(response: Any) -> bytes:
                     raise ImageEnhancementError("MODEL_RETURNED_INVALID_IMAGE")
                 return generated
     raise ImageEnhancementError("MODEL_RETURNED_NO_IMAGE")
-
-
-_extract_generated_image = extract_generated_image
 
 
 def prepare_web_image(data: bytes, output_size: int, quality: int) -> tuple[bytes, int, int]:

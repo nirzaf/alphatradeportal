@@ -1,4 +1,19 @@
-import "dotenv/config";
+import { loadEnvFile } from "node:process";
+
+function hasErrorCode(cause: unknown, expectedCode: string): boolean {
+  return typeof cause === "object" && cause !== null && Reflect.get(cause, "code") === expectedCode;
+}
+
+function loadOptionalEnvFile(path = ".env"): void {
+  try {
+    loadEnvFile(path);
+  } catch (cause) {
+    if (hasErrorCode(cause, "ENOENT")) return;
+    throw cause;
+  }
+}
+
+loadOptionalEnvFile();
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
