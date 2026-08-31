@@ -1,30 +1,162 @@
 import { request } from "./client";
-import type { PortalData, RetentionRow, UserRetentionRow } from "../types";
+import type { components } from "./generated";
+import type {
+  LocalizedCategoryValues,
+  LocalizedProductValues,
+  OrderRow,
+  PortalData,
+  PortalStats,
+  Product,
+  RetentionRow,
+  UserRetentionRow,
+} from "../types";
+
+type PortalWire = components["schemas"]["PortalResponse"];
+type BuyerDashboardWire = components["schemas"]["BuyerDashboardResponse"];
+type ProductRowWire = components["schemas"]["ProductRow"];
+type RetentionRowWire = components["schemas"]["RetentionRow"];
+type OrderRowWire = components["schemas"]["OrderRow"];
+type PortalStatsWire = components["schemas"]["PortalStats"];
+type UserRetentionRowWire = components["schemas"]["UserRetentionRow"];
+type AdminRetentionWire = components["schemas"]["AdminRetentionResponse"];
+type BuyerDashboardView = Omit<PortalData, "products">;
+
+function mapLocalizedProductValues(
+  value: ProductRowWire["localized"],
+): LocalizedProductValues | null {
+  if (!value) return null;
+  const localized: LocalizedProductValues = {};
+  for (const language of ["en", "ta", "si"] as const) {
+    const fields = value[language];
+    if (!fields) continue;
+    localized[language] = {
+      ...(typeof fields.name === "string" ? { name: fields.name } : {}),
+      ...(typeof fields.description === "string" ? { description: fields.description } : {}),
+      ...(typeof fields.pack === "string" ? { pack: fields.pack } : {}),
+    };
+  }
+  return localized;
+}
+
+function mapLocalizedCategoryValues(
+  value: ProductRowWire["categoryLocalized"],
+): LocalizedCategoryValues | null {
+  if (!value) return null;
+  return {
+    ...(typeof value.en === "string" ? { en: value.en } : {}),
+    ...(typeof value.ta === "string" ? { ta: value.ta } : {}),
+    ...(typeof value.si === "string" ? { si: value.si } : {}),
+  };
+}
+
+function mapProduct(product: ProductRowWire): Product {
+  const stock = product.stock ?? null;
+  return {
+    id: product.id,
+    sku: product.sku,
+    name: product.name,
+    description: product.description ?? "",
+    localized: mapLocalizedProductValues(product.localized),
+    category: product.category,
+    categoryLocalized: mapLocalizedCategoryValues(product.categoryLocalized),
+    pack: product.pack,
+    price: Number(product.price),
+    oldPrice: product.oldPrice == null ? undefined : Number(product.oldPrice),
+    stock,
+    inStock: product.inStock ?? (stock === null || stock > 0),
+    availability: product.availability === "out_of_stock" ? "out_of_stock" : "in_stock",
+    showStockToBuyers: product.showStockToBuyers ?? false,
+    image: product.image ?? null,
+    images: product.images ?? [],
+    badge: product.badge ?? undefined,
+    min: product.min,
+  };
+}
+
+function mapRetention(row: RetentionRowWire): RetentionRow {
+  return { ...row, rate: Number(row.rate) };
+}
+
+function mapOrder(order: OrderRowWire): OrderRow {
+  return {
+    ...order,
+    amount: Number(order.amount),
+    buyer: order.buyer ?? undefined,
+    invoice_available: order.invoice_available ?? false,
+    invoice_generated_at: order.invoice_generated_at ?? null,
+  };
+}
+
+function mapUserRetention(row: UserRetentionRowWire): UserRetentionRow {
+  return { ...row, lastActive: row.lastActive ?? null };
+}
+
+function mapStats(stats: PortalStatsWire | null | undefined): PortalStats | null {
+  return stats ? { ...stats, grossOrderValue: Number(stats.grossOrderValue) } : null;
+}
+
+function mapCategoryLocalized(
+  value: PortalWire["categoryLocalized"] | BuyerDashboardWire["categoryLocalized"],
+): Record<string, LocalizedCategoryValues> | undefined {
+  if (!value) return undefined;
+  return Object.fromEntries(
+    Object.entries(value).map(([category, localized]) => [
+      category,
+      {
+        ...(typeof localized.en === "string" ? { en: localized.en } : {}),
+        ...(typeof localized.ta === "string" ? { ta: localized.ta } : {}),
+        ...(typeof localized.si === "string" ? { si: localized.si } : {}),
+      },
+    ]),
+  );
+}
+
+function mapBuyerDashboard(response: BuyerDashboardWire): BuyerDashboardView {
+  return {
+    categories: response.categories ?? [],
+    categoryLocalized: mapCategoryLocalized(response.categoryLocalized),
+    retention: (response.retention ?? []).map(mapRetention),
+    userRetention: (response.userRetention ?? []).map(mapUserRetention),
+    orders: (response.orders ?? []).map(mapOrder),
+    stats: mapStats(response.stats),
+    unreadNotifications: response.unreadNotifications ?? 0,
+  };
+}
+
+function mapPortal(response: PortalWire): PortalData {
+  return {
+    products: (response.products ?? []).map(mapProduct),
+    categories: response.categories ?? [],
+    categoryLocalized: mapCategoryLocalized(response.categoryLocalized),
+    retention: (response.retention ?? []).map(mapRetention),
+    userRetention: (response.userRetention ?? []).map(mapUserRetention),
+    orders: (response.orders ?? []).map(mapOrder),
+    stats: mapStats(response.stats),
+    unreadNotifications: response.unreadNotifications ?? 0,
+  };
+}
 
 export function getPortalData(signal?: AbortSignal) {
-  return signal ? request<PortalData>("/portal", { signal }) : request<PortalData>("/portal");
+  const response = signal
+    ? request<PortalWire>("/portal", { signal })
+    : request<PortalWire>("/portal");
+  return response.then(mapPortal);
 }
 
 export function getBuyerDashboard(signal?: AbortSignal) {
-  return signal
-    ? request<Omit<PortalData, "products">>("/buyer/dashboard", { signal })
-    : request<Omit<PortalData, "products">>("/buyer/dashboard");
+  const response = signal
+    ? request<BuyerDashboardWire>("/buyer/dashboard", { signal })
+    : request<BuyerDashboardWire>("/buyer/dashboard");
+  return response.then(mapBuyerDashboard);
 }
 
 export function getAdminRetention(signal?: AbortSignal) {
-  return signal
-    ? request<{
-        retention: RetentionRow[];
-        users: UserRetentionRow[];
-        page: number;
-        limit: number;
-        totalCount: number;
-      }>("/admin/reporting/retention?limit=20", { signal })
-    : request<{
-        retention: RetentionRow[];
-        users: UserRetentionRow[];
-        page: number;
-        limit: number;
-        totalCount: number;
-      }>("/admin/reporting/retention?limit=20");
+  const response = signal
+    ? request<AdminRetentionWire>("/admin/reporting/retention?limit=20", { signal })
+    : request<AdminRetentionWire>("/admin/reporting/retention?limit=20");
+  return response.then((data) => ({
+    ...data,
+    retention: (data.retention ?? []).map(mapRetention),
+    users: (data.users ?? []).map(mapUserRetention),
+  }));
 }
