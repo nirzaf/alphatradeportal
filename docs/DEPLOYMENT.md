@@ -295,10 +295,12 @@ The first route is a compatibility alias. Canonical operator routes are:
 - `/api/v1/health` — backend process metadata only.
 - `/api/v1/health/live` — backend liveness only.
 - `/api/v1/health/ready` — bounded PostgreSQL query plus auth-service
-  process-health request.
+  dependency-readiness request.
 
-Auth-service `/health` does not prove its database, session operations, or JWKS
-fetch path. Those require separate smoke tests.
+Auth-service `/health` remains process compatibility and `/health/live` is
+process-only. `/health/ready` checks database access, required session schema,
+and the migration-provisioned EdDSA key through sign/verify. Real login, OTP,
+mail/SMS, and provider behavior remain separate smoke tests.
 
 Workers intentionally have no Docker healthcheck. The deployment wrapper
 requires each process to be running with zero restarts and requires a fresh

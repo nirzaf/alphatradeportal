@@ -272,8 +272,10 @@ code is available. Responses propagate `x-correlation-id` and `x-request-id`;
 full exception classification remains server-side and redacted.
 
 `/api/v1/health/live` is process-only. `/api/v1/health/ready` performs bounded
-PostgreSQL and auth-service checks and returns release metadata without
-secrets or topology details. The FastAPI lifespan disposes its engine, the
+PostgreSQL and auth-service dependency checks and returns release metadata
+without secrets or topology details. Auth `/health/ready` covers database and
+session-schema access plus pre-provisioned EdDSA sign/verify without creating
+users, sessions, or OTPs. The FastAPI lifespan disposes its engine, the
 worker cancels its supervised tasks and disposes its engine, and the auth
 service closes HTTP once, drains its pool, and forces a bounded exit if close
 hangs. Production Compose gives app, worker, auth, and Nginx 30 seconds to stop.

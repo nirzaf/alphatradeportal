@@ -258,7 +258,7 @@ application flows.
 | ANY        | `/api/auth/*`                                             | Public/session                | Better Auth email/mobile sign-in, buyer registration/recovery, email verification, Admin/Super Admin email OTP, JWT and sessions; Nginx routes this prefix to auth-service before `/api/*` |
 | GET        | `/api/v1/health`                                          | Public                        | Compatibility process-liveness check                                                                                                                                                       |
 | GET        | `/api/v1/health/live`                                     | Public                        | Process liveness only                                                                                                                                                                      |
-| GET        | `/api/v1/health/ready`                                    | Public                        | Bounded PostgreSQL + auth-service dependency check and release identity                                                                                                                    |
+| GET        | `/api/v1/health/ready`                                    | Public                        | Bounded PostgreSQL + dependency-aware auth readiness and release identity                                                                                                                  |
 | GET        | `/api/v1/users/me`                                        | Session                       | Current portal profile and status                                                                                                                                                          |
 | GET        | `/api/v1/users/active`                                    | Session                       | Whether the current account is active                                                                                                                                                      |
 | PATCH      | `/api/v1/users/me/profile`                                | Session                       | Update own profile fields                                                                                                                                                                  |
@@ -653,6 +653,13 @@ The production Nginx configuration provides:
 ## Authentication
 
 Better Auth owns credentials and browser sessions. The shared package (`@alphatrade/shared`) provides the auth client, token manager, and API client that all three buyer, admin, and super-admin SPAs import. React keeps the Better Auth session in a secure HttpOnly cookie and requests a short-lived in-memory JWT for FastAPI calls. FastAPI validates the JWT through Better Auth JWKS, loads the current `portal_users` row, and enforces status, role, session verification/elevation, and ownership. Nginx sends `/api/auth/*` to the auth service and the broader `/api/*` namespace to FastAPI; production Compose builds set `VITE_API_URL=/api` so browser session/auth requests remain same-origin, while the direct `api.<VITE_BASE_DOMAIN>` host remains available for health, JWKS, and documented API operations.
+
+Auth-service `/health` remains the compatibility process endpoint and
+`/health/live` is process-only. Its internal `/health/ready` route performs
+bounded database and session-schema probes, then exercises the pre-provisioned
+EdDSA key through Better Auth sign/verify without creating users or sessions.
+`auth:migrate` provisions that key at its explicit migration boundary so
+recurring health checks remain read-only.
 
 Buyer registration requires a successful Text.lk SMS delivery before the account is retained. The optional email receives the same code as a supplemental copy but cannot replace SMS. After the one-time mobile verification, normal buyer sign-in uses mobile number and password; an unverified sign-in returns to the OTP screen and requests a fresh code.
 

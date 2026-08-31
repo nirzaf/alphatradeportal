@@ -1,4 +1,5 @@
-import { database } from "./auth.js";
+import { auth, database } from "./auth.js";
+import { assertAuthJwtCapability } from "./auth-factory.js";
 import { normalizeSriLankanMobile } from "./phone.js";
 
 await database.query(
@@ -74,4 +75,7 @@ console.info(
   `Buyer phone backfill: ${migratedPhones} migrated; ${missingOrInvalidPhones} missing/invalid, ` +
     `${duplicatePhones} duplicate, ${alreadyUsedPhones} already used`,
 );
+// Provision and exercise Better Auth's lazily created key once at the explicit
+// migration boundary so health polling never needs to mutate JWKS state.
+await assertAuthJwtCapability(auth);
 await database.end();

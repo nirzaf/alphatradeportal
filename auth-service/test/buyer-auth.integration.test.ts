@@ -2,7 +2,11 @@ import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 import { createAuthApp } from "../src/app.js";
-import { buildJwtPayload, createAuthService } from "../src/auth-factory.js";
+import {
+  assertAuthJwtCapability,
+  buildJwtPayload,
+  createAuthService,
+} from "../src/auth-factory.js";
 import type { SmsGateway, SmsPurpose } from "../src/sms.js";
 import { renderTemplate } from "../src/templates.js";
 
@@ -30,6 +34,11 @@ type HarnessOptions = {
   secureCookies?: boolean;
   cookieDomain?: string;
   failAuthHandler?: boolean;
+  failReadinessDatabase?: boolean;
+  failReadinessJwt?: boolean;
+  missingReadinessJwt?: boolean;
+  hangReadinessDatabase?: boolean;
+  readinessTimeoutMs?: number;
 };
 
 async function createHarness(options: HarnessOptions = {}) {
@@ -55,6 +64,27 @@ async function createHarness(options: HarnessOptions = {}) {
 
   const portalDatabase = {
     async query<T = unknown>(sql: string, values: unknown[] = []) {
+      if (sql === "SELECT 1") {
+        if (options.hangReadinessDatabase) await new Promise<never>(() => undefined);
+        if (options.failReadinessDatabase) throw new Error("DATABASE_UNAVAILABLE");
+        return { rows: [{ present: 1 }] as T[], rowCount: 1 };
+      }
+      if (sql.startsWith("SELECT s.id, s.token")) {
+        database
+          .prepare(
+            "SELECT s.id, s.token, s.user_id, s.expires_at, u.id FROM auth_sessions AS s JOIN auth_users AS u ON u.id=s.user_id LIMIT 0",
+          )
+          .all();
+        return { rows: [] as T[], rowCount: 0 };
+      }
+      if (sql.startsWith("SELECT id FROM auth_jwks")) {
+        const row = database
+          .prepare(
+            "SELECT id FROM auth_jwks WHERE (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP) AND (alg IS NULL OR alg='EdDSA') AND public_key <> '' AND private_key <> '' ORDER BY created_at DESC LIMIT 1",
+          )
+          .get() as T | undefined;
+        return { rows: (row ? [row] : []) as T[], rowCount: row ? 1 : 0 };
+      }
       if (sql.startsWith("SELECT 1 FROM auth_users")) {
         const row = database
           .prepare(
@@ -128,6 +158,11 @@ async function createHarness(options: HarnessOptions = {}) {
     rateLimit: { enabled: true, window: 60, max: options.rateLimitMax ?? 100, storage: "memory" },
   });
   await (await auth.$context).runMigrations();
+  await assertAuthJwtCapability(auth);
+  if (options.missingReadinessJwt) database.prepare("DELETE FROM auth_jwks").run();
+  if (options.failReadinessJwt) {
+    database.prepare("UPDATE auth_jwks SET private_key='not-json'").run();
+  }
   if (options.failAuthHandler) {
     auth.handler = async () => {
       throw new Error("forced auth handler failure");
@@ -161,6 +196,7 @@ async function createHarness(options: HarnessOptions = {}) {
       mailCalls.push({ template, to, data, context });
     },
     smsGateway,
+    readinessTimeoutMs: options.readinessTimeoutMs,
   });
 
   async function post(
@@ -507,6 +543,78 @@ test("auth health exposes low-cardinality release identity", async (t) => {
   assert.equal(healthPayload.service, "auth-service");
   assert.equal(typeof healthPayload.version, "string");
   assert.equal(typeof healthPayload.release, "string");
+});
+
+test("auth readiness succeeds only when database, session, and JWKS capabilities work", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+
+  const result = await harness.get("/health/ready");
+
+  assert.equal(result.response.status, 200);
+  assert.deepEqual(requireJsonObject(result.payload).checks, {
+    database: "ok",
+    session_store: "ok",
+    jwks: "ok",
+  });
+});
+
+test("auth liveness stays up while database readiness fails", async (t) => {
+  const harness = await createHarness({ failReadinessDatabase: true });
+  t.after(() => harness.database.close());
+
+  const live = await harness.get("/health/live");
+  const ready = await harness.get("/health/ready");
+
+  assert.equal(live.response.status, 200);
+  assert.equal(requireJsonObject(live.payload).status, "live");
+  assert.equal(ready.response.status, 503);
+  assert.deepEqual(requireJsonObject(ready.payload).checks, {
+    database: "unavailable",
+    session_store: "unavailable",
+    jwks: "unavailable",
+  });
+});
+
+test("auth readiness fails when the persisted JWKS cannot sign and verify", async (t) => {
+  const harness = await createHarness({ failReadinessJwt: true });
+  t.after(() => harness.database.close());
+
+  const result = await harness.get("/health/ready");
+
+  assert.equal(result.response.status, 503);
+  assert.deepEqual(requireJsonObject(result.payload).checks, {
+    database: "ok",
+    session_store: "ok",
+    jwks: "unavailable",
+  });
+});
+
+test("auth readiness does not lazily create a missing JWKS key", async (t) => {
+  const harness = await createHarness({ missingReadinessJwt: true });
+  t.after(() => harness.database.close());
+
+  const result = await harness.get("/health/ready");
+  const keyCount = harness.database.prepare("SELECT count(*) AS count FROM auth_jwks").get() as {
+    count: number;
+  };
+
+  assert.equal(result.response.status, 503);
+  assert.equal(keyCount.count, 0);
+});
+
+test("auth readiness bounds a hanging database probe", async (t) => {
+  const harness = await createHarness({
+    hangReadinessDatabase: true,
+    readinessTimeoutMs: 10,
+  });
+  t.after(() => harness.database.close());
+  const startedAt = Date.now();
+
+  const result = await harness.get("/health/ready");
+
+  assert.equal(result.response.status, 503);
+  assert.ok(Date.now() - startedAt < 500);
 });
 
 test("auth service logs the response correlation ID and failure outcome consistently", async (t) => {
