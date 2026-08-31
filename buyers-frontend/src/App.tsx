@@ -50,9 +50,7 @@ function AppContent() {
   const { toast, showToast } = useToast();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [view, setViewState] = useState<"catalog" | "buyer">(() =>
-    searchParams.get("view") === "buyer" ? "buyer" : "catalog",
-  );
+  const view: "catalog" | "buyer" = searchParams.get("view") === "buyer" ? "buyer" : "catalog";
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
@@ -75,27 +73,29 @@ function AppContent() {
 
   const updateQuery = useCallback(
     (updates: Record<string, string | undefined>, replace = true) => {
-      const params = new URLSearchParams(searchParams);
-      Object.entries(updates).forEach(([key, value]) => {
-        if (!value) params.delete(key);
-        else params.set(key, value);
-      });
-      const query = params.toString();
-      setSearchParams(query, { replace });
+      setSearchParams(
+        (current) => {
+          const params = new URLSearchParams(current);
+          Object.entries(updates).forEach(([key, value]) => {
+            if (!value) params.delete(key);
+            else params.set(key, value);
+          });
+          return params.toString() === current.toString() ? current : params;
+        },
+        { replace },
+      );
     },
-    [searchParams, setSearchParams],
+    [setSearchParams],
   );
 
   const setView = useCallback(
     (next: "catalog" | "buyer") => {
-      setViewState(next);
       updateQuery({ view: next === "buyer" ? next : undefined });
     },
     [updateQuery],
   );
   const openBuyerSection = useCallback(
     (section: "overview" | "orders" | "saved") => {
-      setViewState("buyer");
       updateQuery({
         view: "buyer",
         buyerSection: section === "overview" ? undefined : section,
@@ -115,15 +115,8 @@ function AppContent() {
 
   const closeProduct = useCallback(() => {
     setSelectedProduct(null);
-    const params = new URLSearchParams(window.location.search);
-    params.delete("product");
-    const query = params.toString();
-    window.history.replaceState(
-      window.history.state,
-      "",
-      `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`,
-    );
-  }, []);
+    updateQuery({ product: undefined });
+  }, [updateQuery]);
   const setSearchQuery = useCallback((next: string) => {
     setSearchQueryState(next);
   }, []);
@@ -154,8 +147,6 @@ function AppContent() {
   }, []);
 
   useEffect(() => {
-    const urlView = searchParams.get("view") === "buyer" ? "buyer" : "catalog";
-    setViewState((current) => (current === urlView ? current : urlView));
     const urlQ = searchParams.get("q") ?? "";
     setSearchQueryState((current) => (current === urlQ ? current : urlQ));
     const orderNumber = searchParams.get("buyerOrder");
