@@ -31,6 +31,7 @@ export default defineConfig({
         "src/diagnostics/screenshot.ts",
         "src/diagnostics/types.ts",
         "src/i18n.tsx",
+        "src/i18n/translations.ts",
         "src/hooks/useBusinessContent.ts",
         "src/hooks/useCatalogData.ts",
         "src/hooks/useNotifications.ts",
