@@ -37,6 +37,7 @@ export type AdminProductDetail = {
 export type StagedProductUpload = components["schemas"]["StagedUploadOut"];
 type ProductUploadWire = components["schemas"]["UploadResponse"];
 export type ProductUploadResponse = Omit<ProductUploadWire, "ok"> & { ok: boolean };
+type BulkMutationResponse = components["schemas"]["BulkMutationResponse"];
 export type AdminProductListResponse = {
   items: AdminProductDetail[];
   page: number;
@@ -79,7 +80,7 @@ export function bulkImportProducts(
     stock: number;
   }>,
 ) {
-  return request<{ ok: boolean; count: number }>("/admin/catalog", {
+  return request<BulkMutationResponse>("/admin/catalog", {
     method: "PUT",
     body: JSON.stringify({ products }),
   });
