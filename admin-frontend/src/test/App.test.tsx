@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
+import type { NotificationDestination } from "@alphatrade/shared/api";
 import App from "@/App";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
 import { listAdminOrders } from "@/api/adminOrders";
@@ -120,6 +121,60 @@ vi.mock("@alphatrade/shared/api", () => ({
   ProfileModal: () => <div>Profile modal</div>,
 }));
 
+vi.mock("@alphatrade/shared/components/common/NotificationMenu", () => ({
+  default: ({
+    onNavigate,
+    onClose,
+  }: {
+    onNavigate: (destination: NotificationDestination) => void;
+    onClose: () => void;
+  }) => (
+    <div role="dialog" aria-label="Mock notifications">
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate({ kind: "order", orderNumber: "AT-NOTIFY-7" });
+          onClose();
+        }}
+      >
+        Notify order
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate({
+            kind: "buyer",
+            buyerId: 2,
+            search: "Pending Shop",
+            status: "pending",
+          });
+          onClose();
+        }}
+      >
+        Notify buyer
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate({ kind: "productImage", productId: 1 });
+          onClose();
+        }}
+      >
+        Notify product image
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate({ kind: "mediaAsset", assetId: 42 });
+          onClose();
+        }}
+      >
+        Notify media asset
+      </button>
+    </div>
+  ),
+}));
+
 vi.mock("@/api/buyers", () => ({
   getBuyers: vi.fn().mockResolvedValue({
     buyers: [
@@ -220,6 +275,10 @@ vi.mock("@/api/catalog", () => ({
 vi.mock("@/api/media", () => mediaMocks);
 
 describe("admin application workflows", () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   beforeEach(() => {
     cleanup();
     vi.clearAllMocks();
@@ -435,6 +494,84 @@ describe("admin application workflows", () => {
     await waitFor(() => expect(screen.queryByLabelText("Media Details")).toBeNull());
     expect(window.location.search).toContain("section=media");
     expect(window.location.search).not.toContain("mediaAssetId");
+  });
+
+  it("routes typed order and buyer notifications through the URL state", async () => {
+    window.history.replaceState(null, "", "/?section=overview&catalogSearch=keep");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notify order" }));
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("section")).toBe("orders");
+      expect(params.get("orderSearch")).toBe("AT-NOTIFY-7");
+      expect(params.get("catalogSearch")).toBe("keep");
+      expect(params.get("orderPage")).toBeNull();
+    });
+    await waitFor(() =>
+      expect(listAdminOrders).toHaveBeenCalledWith(
+        expect.objectContaining({ search: "AT-NOTIFY-7" }),
+        expect.any(AbortSignal),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notify buyer" }));
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("section")).toBe("buyers");
+      expect(params.get("buyerSearch")).toBe("Pending Shop");
+      expect(params.get("buyerStatus")).toBe("pending");
+      expect(params.get("catalogSearch")).toBe("keep");
+    });
+  });
+
+  it("routes typed product-image notifications to the catalog detail", async () => {
+    window.history.replaceState(null, "", "/?section=overview");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notify product image" }));
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("section")).toBe("catalog");
+      expect(params.get("productId")).toBe("1");
+      expect(params.get("reviewImageId")).toBeNull();
+      expect(params.get("reviewIntent")).toBeNull();
+    });
+    expect(await screen.findByRole("button", { name: "Edit product" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Edit product" })).toBeNull());
+  });
+
+  it("routes typed media-asset notifications to the media inspector", async () => {
+    window.history.replaceState(null, "", "/?section=overview");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notify media asset" }));
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("section")).toBe("media");
+      expect(params.get("mediaAssetId")).toBe("42");
+    });
+    const inspector = await screen.findByLabelText("Media Details");
+    expect(inspector).toBeTruthy();
+    fireEvent.click(within(inspector).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByLabelText("Media Details")).toBeNull());
   });
 
   it("sends buyer and catalog filters to paginated APIs", async () => {

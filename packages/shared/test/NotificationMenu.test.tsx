@@ -131,9 +131,10 @@ describe("NotificationMenu", () => {
     fireEvent.click(screen.getByText("New order AT-0000000007"));
 
     await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(501));
-    expect(handleNavigate).toHaveBeenCalledWith(
-      expect.stringContaining("orderSearch=AT-0000000007"),
-    );
+    expect(handleNavigate).toHaveBeenCalledWith({
+      kind: "order",
+      orderNumber: "AT-0000000007",
+    });
     expect(handleRefresh).toHaveBeenCalled();
   });
 
@@ -160,7 +161,7 @@ describe("NotificationMenu", () => {
       <LanguageProvider>
         <NotificationMenu
           user={mockBuyerUser}
-          portalData={mockPortalDataEmpty}
+          portalData={mockPortalDataWithPending}
           onClose={handleClose}
           onNavigate={handleNavigate}
         />
@@ -172,10 +173,84 @@ describe("NotificationMenu", () => {
     );
 
     await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(601));
-    expect(handleNavigate).toHaveBeenCalledWith(
-      "view=buyer&buyerSection=orders&buyerOrder=AT-77453E224E",
-    );
+    expect(handleNavigate).toHaveBeenCalledWith({
+      kind: "order",
+      orderNumber: "AT-77453E224E",
+    });
     expect(handleClose).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: /View all orders/i }));
+    expect(handleNavigate).toHaveBeenLastCalledWith({ kind: "order", orderNumber: "ORD-991" });
+  });
+
+  it("routes a buyer notification to the buyer destination", async () => {
+    getNotifications.mockResolvedValueOnce({
+      notifications: [
+        {
+          id: 607,
+          type: "buyer_status",
+          title: "Buyer account update",
+          body: "Your buyer account was updated.",
+          entity_type: "buyer",
+          entity_id: "101",
+          read: false,
+          created_at: "2026-08-19T07:00:00Z",
+        },
+      ],
+      unreadCount: 1,
+    });
+    const handleNavigate = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockBuyerUser}
+          portalData={mockPortalDataEmpty}
+          onClose={vi.fn()}
+          onNavigate={handleNavigate}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /Buyer account update/i }));
+    await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(607));
+    expect(handleNavigate).toHaveBeenCalledWith({ kind: "buyer", buyerId: 101 });
+  });
+
+  it("restores an unread notification when marking it read fails", async () => {
+    getNotifications.mockResolvedValueOnce({
+      notifications: [
+        {
+          id: 608,
+          type: "order_status",
+          title: "Order could not be updated",
+          body: "Please try again.",
+          entity_type: "order",
+          entity_id: "ORD-FAIL",
+          read: false,
+          created_at: "2026-08-19T07:00:00Z",
+        },
+      ],
+      unreadCount: 1,
+    });
+    markNotificationRead.mockRejectedValueOnce(new Error("network error"));
+    const handleNavigate = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockBuyerUser}
+          portalData={mockPortalDataEmpty}
+          onClose={vi.fn()}
+          onNavigate={handleNavigate}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /Order could not be updated/i }));
+    await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(608));
+    expect(handleNavigate).not.toHaveBeenCalled();
+    expect(screen.getByText("Order could not be updated")).toBeTruthy();
   });
 
   it("routes a completed image enhancement notification to the media inspector", async () => {
@@ -214,8 +289,132 @@ describe("NotificationMenu", () => {
     );
 
     await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(602));
-    expect(handleNavigate).toHaveBeenCalledWith("section=media&mediaAssetId=42");
+    expect(handleNavigate).toHaveBeenCalledWith({ kind: "mediaAsset", assetId: 42 });
     expect(handleClose).toHaveBeenCalled();
+  });
+
+  it("emits typed feedback and product-image destinations", async () => {
+    getNotifications.mockResolvedValueOnce({
+      notifications: [
+        {
+          id: 603,
+          type: "feedback_created",
+          title: "New feedback",
+          body: "A buyer left feedback.",
+          entity_type: "feedback",
+          entity_id: "42",
+          read: false,
+          created_at: "2026-08-19T07:00:00Z",
+        },
+        {
+          id: 604,
+          type: "image_enhancement_ready",
+          title: "Product image ready",
+          body: "Review the product image.",
+          entity_type: "product_image",
+          entity_id: "19",
+          read: false,
+          created_at: "2026-08-19T07:01:00Z",
+        },
+      ],
+      unreadCount: 2,
+    });
+    const handleNavigate = vi.fn();
+    const handleClose = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockAdminUser}
+          portalData={mockPortalDataEmpty}
+          onClose={handleClose}
+          onNavigate={handleNavigate}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByText("Activity"));
+    fireEvent.click(await screen.findByRole("button", { name: /New feedback/ }));
+    await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(603));
+    expect(handleNavigate).toHaveBeenCalledWith({ kind: "feedback", feedbackId: 42 });
+
+    fireEvent.click(await screen.findByRole("button", { name: /Product image ready/ }));
+    await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(604));
+    expect(handleNavigate).toHaveBeenCalledWith({ kind: "productImage", productId: 19 });
+    expect(handleClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("marks malformed numeric entities read without navigating", async () => {
+    getNotifications.mockResolvedValueOnce({
+      notifications: [
+        {
+          id: 605,
+          type: "image_enhancement_ready",
+          title: "Image ready",
+          body: "Review the image.",
+          entity_type: "media_asset",
+          entity_id: "-3",
+          read: false,
+          created_at: "2026-08-19T07:00:00Z",
+        },
+      ],
+      unreadCount: 1,
+    });
+    const handleNavigate = vi.fn();
+    const handleClose = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockAdminUser}
+          portalData={mockPortalDataEmpty}
+          onClose={handleClose}
+          onNavigate={handleNavigate}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByText("Activity"));
+    fireEvent.click(await screen.findByRole("button", { name: /Image ready/ }));
+    await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(605));
+    expect(handleNavigate).not.toHaveBeenCalled();
+    expect(handleClose).not.toHaveBeenCalled();
+  });
+
+  it("marks campaigns read without navigating", async () => {
+    getNotifications.mockResolvedValueOnce({
+      notifications: [
+        {
+          id: 606,
+          type: "campaign",
+          title: "New campaign",
+          body: "A new campaign is available.",
+          entity_type: "campaign",
+          entity_id: "campaign-1",
+          read: false,
+          created_at: "2026-08-19T07:00:00Z",
+        },
+      ],
+      unreadCount: 1,
+    });
+    const handleNavigate = vi.fn();
+    const handleClose = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockBuyerUser}
+          portalData={mockPortalDataEmpty}
+          onClose={handleClose}
+          onNavigate={handleNavigate}
+        />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: /New campaign/ }));
+    await waitFor(() => expect(markNotificationRead).toHaveBeenCalledWith(606));
+    expect(handleNavigate).not.toHaveBeenCalled();
+    expect(handleClose).not.toHaveBeenCalled();
   });
 
   it("renders pending approval requests for staff users and allows navigation", () => {
@@ -239,7 +438,20 @@ describe("NotificationMenu", () => {
     expect(screen.getByText("Pending review")).toBeTruthy();
 
     fireEvent.click(screen.getByText("Review"));
-    expect(handleNavigate).toHaveBeenCalledWith(expect.stringContaining("section=buyers"));
+    expect(handleNavigate).toHaveBeenCalledWith({
+      kind: "buyer",
+      buyerId: 101,
+      search: "City Grocers",
+      status: "pending",
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Review approvals/i }));
+    expect(handleNavigate).toHaveBeenLastCalledWith({
+      kind: "buyer",
+      buyerId: 101,
+      search: "City Grocers",
+      status: "pending",
+    });
   });
 
   it("includes email-unverified buyers in staff pending approvals", () => {
@@ -259,6 +471,7 @@ describe("NotificationMenu", () => {
             ],
           }}
           onClose={vi.fn()}
+          onNavigate={vi.fn()}
         />
       </LanguageProvider>,
     );
@@ -287,7 +500,7 @@ describe("NotificationMenu", () => {
     expect(screen.getByText("processing")).toBeTruthy();
 
     fireEvent.click(screen.getByText("Order #ORD-991"));
-    expect(handleNavigate).toHaveBeenCalledWith(expect.stringContaining("section=orders"));
+    expect(handleNavigate).toHaveBeenCalledWith({ kind: "order", orderNumber: "ORD-991" });
   });
 
   it("renders empty state when there are no approval requests for staff", () => {
@@ -299,6 +512,7 @@ describe("NotificationMenu", () => {
           user={mockAdminUser}
           portalData={mockPortalDataEmpty}
           onClose={handleClose}
+          onNavigate={vi.fn()}
         />
       </LanguageProvider>,
     );
@@ -321,6 +535,7 @@ describe("NotificationMenu", () => {
           user={mockAdminUser}
           portalData={mockPortalDataEmpty}
           onClose={handleClose}
+          onNavigate={vi.fn()}
         />
       </LanguageProvider>,
     );

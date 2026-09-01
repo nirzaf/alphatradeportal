@@ -35,6 +35,7 @@ import {
   useAdminProduct,
 } from "@/hooks/useAdminData";
 import ProductFormFields from "./ProductFormFields";
+import type { ImageReviewContext } from "./ProductDetailModal";
 import type { ProductFormErrors, ProductFormField, ProductFormState } from "./ProductFormFields";
 import {
   readAdminQuery,
@@ -105,6 +106,14 @@ type EditingProduct = Omit<AdminProductDetail, "price" | "stock"> & {
   show_stock_to_buyers: boolean;
 };
 
+function imageSelectionForReview(
+  assets: readonly ProductImageAsset[],
+  review: ImageReviewContext | null,
+): number[] {
+  if (!review) return assets.map((image) => image.imageId);
+  return assets.some((image) => image.imageId === review.imageId) ? [review.imageId] : [];
+}
+
 function AdminDashboardContent({
   portalData,
   isFetching,
@@ -118,18 +127,29 @@ function AdminDashboardContent({
   const { t, language } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
-  const queryState = useMemo(() => readAdminQuery(), []);
+  const queryState = useMemo(
+    () => readAdminQuery(new URLSearchParams(location.search)),
+    [location.search],
+  );
   const queryClient = useQueryClient();
-  const [section, setSectionState] = useState<AdminSection>(queryState.section);
-  const [buyerSearch, setBuyerSearchState] = useState(queryState.buyerSearch);
-  const [buyerStatus, setBuyerStatusState] = useState(queryState.buyerStatus);
-  const [catalogSearch, setCatalogSearchState] = useState(queryState.catalogSearch);
-  const [catalogCategory, setCatalogCategoryState] = useState(queryState.catalogCategory);
-  const [catalogStock, setCatalogStockState] = useState(queryState.catalogStock);
-  const [catalogActivity, setCatalogActivityState] = useState(queryState.catalogActivity);
-  const [catalogPage, setCatalogPageState] = useState(queryState.catalogPage);
-  const [selectedProductId, setSelectedProductId] = useState<number | null>(queryState.productId);
-  const [mediaAssetId, setMediaAssetId] = useState<number | null>(queryState.mediaAssetId);
+  const {
+    section,
+    buyerSearch,
+    buyerStatus,
+    buyerPage,
+    orderSearch,
+    orderStatus: orderStatusFilter,
+    orderPage,
+    catalogSearch,
+    catalogCategory,
+    catalogStock,
+    catalogActivity,
+    catalogPage,
+    productId: selectedProductId,
+    mediaAssetId,
+    reviewImageId,
+    reviewIntent,
+  } = queryState;
   const reopenProductIdAfterEdit = useRef<number | null>(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState<EditingProduct | null>(null);
@@ -161,7 +181,6 @@ function AdminDashboardContent({
     si: "",
     ta: "",
   });
-  const [buyerPage, setBuyerPageState] = useState(queryState.buyerPage);
   const [buyerActionId, setBuyerActionId] = useState<number | null>(null);
   const [actionError, setActionError] = useState("");
   const [catalogError, setCatalogError] = useState("");
@@ -172,10 +191,9 @@ function AdminDashboardContent({
   const enhancementActionRef = useRef(false);
   const [enhancementReviewAction, setEnhancementReviewAction] = useState(false);
   const [selectedEnhancementIds, setSelectedEnhancementIds] = useState<number[]>([]);
+  const [imageReviewContext, setImageReviewContext] = useState<ImageReviewContext | null>(null);
+  const reviewActionRef = useRef<HTMLButtonElement | null>(null);
 
-  const [orderStatusFilter, setOrderStatusFilterState] = useState(queryState.orderStatus);
-  const [orderSearch, setOrderSearchState] = useState(queryState.orderSearch);
-  const [orderPage, setOrderPage] = useState(queryState.orderPage);
   const [selectedOrderId, setSelectedOrderId] = useState<number | null>(null);
   const [statusRequest, setStatusRequest] = useState<{
     id: number;
@@ -243,9 +261,10 @@ function AdminDashboardContent({
       : catalogError;
   const categoriesLoading = categoriesQuery.isFetching;
   const enhancementProductId = newProductId ?? editingProduct?.id ?? null;
+  const editingProductId = editingProduct?.id ?? null;
   const enhancementQuery = useAdminImageEnhancements(enhancementProductId);
   const enhancementLoading = enhancementQuery.isPending;
-  const editProductQuery = useAdminProduct(editingProduct?.id ?? null, Boolean(editingProduct));
+  const editProductQuery = useAdminProduct(editingProductId, Boolean(editingProduct));
   const productDetailLoading = editProductQuery.isPending;
   const productDetailError = editProductQuery.error
     ? catalogErrorMessage(editProductQuery.error, t("unableLoadProductImages"))
@@ -268,7 +287,7 @@ function AdminDashboardContent({
       );
       if (detail.imageAssets) {
         setImageEnhancements(detail.imageAssets);
-        setSelectedEnhancementIds(detail.imageAssets.map((image) => image.imageId));
+        setSelectedEnhancementIds(imageSelectionForReview(detail.imageAssets, imageReviewContext));
       }
       return;
     }
@@ -294,9 +313,9 @@ function AdminDashboardContent({
     );
     if (detail.imageAssets) {
       setImageEnhancements(detail.imageAssets);
-      setSelectedEnhancementIds(detail.imageAssets.map((image) => image.imageId));
+      setSelectedEnhancementIds(imageSelectionForReview(detail.imageAssets, imageReviewContext));
     }
-  }, [editProductQuery.data, editingProduct?.id, productFormDirty]);
+  }, [editProductQuery.data, editingProduct?.id, imageReviewContext, productFormDirty]);
 
   async function refreshCatalog() {
     await queryClient.invalidateQueries({ queryKey: ["admin", "catalog"] });
@@ -371,14 +390,11 @@ function AdminDashboardContent({
   }
 
   function updateQuery(updates: Record<string, AdminQueryUpdate>) {
-    const query = updateAdminQuery(window.location.search, updates);
+    const query = updateAdminQuery(location.search, updates);
     navigate(`${location.pathname}${query ? `?${query}` : ""}`, { replace: true });
   }
 
   function setSection(next: AdminSection) {
-    setSectionState(next);
-    setSelectedProductId(next === "catalog" ? selectedProductId : null);
-    setMediaAssetId(next === "media" ? mediaAssetId : null);
     updateQuery({
       section: next,
       productId: next === "catalog" ? (selectedProductId ?? undefined) : undefined,
@@ -388,67 +404,47 @@ function AdminDashboardContent({
   }
 
   function openProductDetails(product: AdminProductDetail) {
-    setSelectedProductId(product.id);
-    setSectionState("catalog");
-    updateQuery({ section: "catalog", productId: product.id });
+    updateQuery({
+      section: "catalog",
+      productId: product.id,
+      reviewImageId: undefined,
+      reviewIntent: undefined,
+    });
   }
 
   function closeProductDetails() {
-    setSelectedProductId(null);
-    updateQuery({ productId: undefined });
+    updateQuery({ productId: undefined, reviewImageId: undefined, reviewIntent: undefined });
   }
 
   function clearMediaAssetSelection() {
-    setMediaAssetId(null);
     updateQuery({ mediaAssetId: undefined });
   }
 
   function setBuyerSearch(value: string) {
-    setBuyerSearchState(value);
-    setBuyerPageState(1);
     updateQuery({ buyerSearch: value, buyerPage: 1 });
   }
   function setBuyerStatus(value: string) {
-    setBuyerStatusState(value);
-    setBuyerPageState(1);
     updateQuery({ buyerStatus: value, buyerPage: 1 });
   }
   function setOrderSearch(value: string) {
-    setOrderSearchState(value);
-    setOrderPage(1);
     updateQuery({ orderSearch: value, orderPage: 1 });
   }
   function setOrderStatusFilter(value: string) {
-    setOrderStatusFilterState(value);
-    setOrderPage(1);
     updateQuery({ orderStatus: value, orderPage: 1 });
   }
   function setCatalogSearch(value: string) {
-    setCatalogSearchState(value);
-    setCatalogPageState(1);
     updateQuery({ catalogSearch: value, catalogPage: 1 });
   }
   function setCatalogCategory(value: string) {
-    setCatalogCategoryState(value);
-    setCatalogPageState(1);
     updateQuery({ catalogCategory: value, catalogPage: 1 });
   }
   function setCatalogStock(value: boolean) {
-    setCatalogStockState(value);
-    setCatalogPageState(1);
-    updateQuery({ catalogStock: value, catalogPage: 1 });
+    updateQuery({ catalogStock: value ? "in" : undefined, catalogPage: 1 });
   }
   function setCatalogActivity(value: "active" | "archived" | "all") {
-    setCatalogActivityState(value);
-    setCatalogPageState(1);
     updateQuery({ catalogActivity: value, catalogPage: 1 });
   }
   function clearCatalogFilters() {
-    setCatalogSearchState("");
-    setCatalogCategoryState("");
-    setCatalogStockState(false);
-    setCatalogActivityState("active");
-    setCatalogPageState(1);
     updateQuery({
       catalogSearch: "",
       catalogCategory: "",
@@ -457,28 +453,6 @@ function AdminDashboardContent({
       catalogPage: 1,
     });
   }
-
-  useEffect(() => {
-    const handlePopState = () => {
-      const next = readAdminQuery();
-      setSectionState(next.section);
-      setBuyerSearchState(next.buyerSearch);
-      setBuyerStatusState(next.buyerStatus);
-      setBuyerPageState(next.buyerPage);
-      setOrderSearchState(next.orderSearch);
-      setOrderStatusFilterState(next.orderStatus);
-      setOrderPage(next.orderPage);
-      setCatalogSearchState(next.catalogSearch);
-      setCatalogCategoryState(next.catalogCategory);
-      setCatalogStockState(next.catalogStock);
-      setCatalogActivityState(next.catalogActivity);
-      setCatalogPageState(next.catalogPage);
-      setSelectedProductId(next.productId);
-      setMediaAssetId(next.mediaAssetId);
-    };
-    window.addEventListener("popstate", handlePopState);
-    return () => window.removeEventListener("popstate", handlePopState);
-  }, []);
 
   useEffect(() => {
     const firstActive = categories.find((category) => category.active)?.name ?? "";
@@ -638,6 +612,7 @@ function AdminDashboardContent({
     clearPendingPreviews();
     setImageEnhancements([]);
     setSelectedEnhancementIds([]);
+    setImageReviewContext(null);
     setEnhancementAction(false);
     setProductFormErrors({});
     updateProductFormDirty(false);
@@ -654,6 +629,7 @@ function AdminDashboardContent({
     setNewProductId(null);
     setImageEnhancements([]);
     setSelectedEnhancementIds([]);
+    setImageReviewContext(null);
     setEnhancementAction(false);
     clearPendingPreviews();
     setProductFormErrors({});
@@ -672,7 +648,6 @@ function AdminDashboardContent({
       localized: {},
     });
     if (shouldRefreshCatalog) {
-      setCatalogPageState(1);
       void refreshCatalog();
     }
   }
@@ -857,10 +832,13 @@ function AdminDashboardContent({
     );
   }
 
-  function openEditProduct(product: AdminProductDetail) {
+  function openEditProduct(product: AdminProductDetail, review: ImageReviewContext | null = null) {
     ++dialogGeneration.current;
     setCatalogError("");
     updateProductFormDirty(false);
+    const imageAssets = product.imageAssets ?? [];
+    const reviewTarget =
+      review && imageAssets.some((image) => image.imageId === review.imageId) ? review : null;
     setEditingProduct({
       ...product,
       description: product.description ?? "",
@@ -871,9 +849,22 @@ function AdminDashboardContent({
       images:
         product.imageAssets?.map((image) => image.originalUrl) ?? normalizeProductImages(product),
     });
-    setImageEnhancements(product.imageAssets ?? []);
-    setSelectedEnhancementIds((product.imageAssets ?? []).map((image) => image.imageId));
+    setImageEnhancements(imageAssets);
+    setImageReviewContext(review);
+    setSelectedEnhancementIds(
+      review
+        ? reviewTarget
+          ? [reviewTarget.imageId]
+          : []
+        : imageAssets.map((image) => image.imageId),
+    );
   }
+
+  useEffect(() => {
+    if (editingProductId === null || !imageReviewContext || !imageEnhancements.length) return;
+    const frame = window.requestAnimationFrame(() => reviewActionRef.current?.focus());
+    return () => window.cancelAnimationFrame(frame);
+  }, [editingProductId, imageEnhancements, imageReviewContext]);
 
   function enhancementStatusLabel(status: ProductImageAsset["status"], stale = false) {
     if (stale) return t("enhancementStalled");
@@ -1011,10 +1002,12 @@ function AdminDashboardContent({
               const selectionDisabled =
                 ["queued", "pending_approval"].includes(item.status) ||
                 (item.status === "processing" && !item.stale);
+              const isRequestedReviewImage = imageReviewContext?.imageId === item.imageId;
               return (
                 <article
                   key={item.imageId}
-                  className="p-3 rounded-xl border border-purple-100 bg-white shadow-2xs space-y-2.5"
+                  className={`p-3 rounded-xl border bg-white shadow-2xs space-y-2.5 ${isRequestedReviewImage ? "border-brand ring-2 ring-brand/25" : "border-purple-100"}`}
+                  data-review-image={isRequestedReviewImage ? "true" : undefined}
                 >
                   <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
                     <input
@@ -1081,6 +1074,16 @@ function AdminDashboardContent({
                       <button
                         type="button"
                         className="flex-1 min-h-11 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
+                        ref={
+                          isRequestedReviewImage && imageReviewContext?.intent === "approve"
+                            ? reviewActionRef
+                            : undefined
+                        }
+                        data-review-action={
+                          isRequestedReviewImage && imageReviewContext?.intent === "approve"
+                            ? "approve"
+                            : undefined
+                        }
                         disabled={enhancementReviewAction}
                         onClick={() => void reviewEnhancements("approve", [item.imageId])}
                       >
@@ -1089,6 +1092,16 @@ function AdminDashboardContent({
                       <button
                         type="button"
                         className="flex-1 min-h-11 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        ref={
+                          isRequestedReviewImage && imageReviewContext?.intent === "reject"
+                            ? reviewActionRef
+                            : undefined
+                        }
+                        data-review-action={
+                          isRequestedReviewImage && imageReviewContext?.intent === "reject"
+                            ? "reject"
+                            : undefined
+                        }
                         disabled={enhancementReviewAction}
                         onClick={() => void reviewEnhancements("reject", [item.imageId])}
                       >
@@ -1182,7 +1195,6 @@ function AdminDashboardContent({
       const productIdToReopen = reopenProductIdAfterEdit.current;
       reopenProductIdAfterEdit.current = null;
       if (productIdToReopen !== null) {
-        setSelectedProductId(productIdToReopen);
         updateQuery({ productId: productIdToReopen });
       }
     } catch (error) {
@@ -1359,8 +1371,8 @@ function AdminDashboardContent({
           </div>
 
           <button
-            onMouseEnter={() => void adminSectionPreload.orders()}
-            onFocus={() => void adminSectionPreload.orders()}
+            onMouseEnter={() => void adminSectionPreload.overview()}
+            onFocus={() => void adminSectionPreload.overview()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "overview" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
@@ -1377,8 +1389,8 @@ function AdminDashboardContent({
           </button>
 
           <button
-            onMouseEnter={() => void adminSectionPreload.buyers()}
-            onFocus={() => void adminSectionPreload.buyers()}
+            onMouseEnter={() => void adminSectionPreload.orders()}
+            onFocus={() => void adminSectionPreload.orders()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "orders" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
@@ -1395,8 +1407,8 @@ function AdminDashboardContent({
           </button>
 
           <button
-            onMouseEnter={() => void adminSectionPreload.catalog()}
-            onFocus={() => void adminSectionPreload.catalog()}
+            onMouseEnter={() => void adminSectionPreload.buyers()}
+            onFocus={() => void adminSectionPreload.buyers()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "buyers" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
@@ -1413,8 +1425,8 @@ function AdminDashboardContent({
           </button>
 
           <button
-            onMouseEnter={() => void adminSectionPreload.media()}
-            onFocus={() => void adminSectionPreload.media()}
+            onMouseEnter={() => void adminSectionPreload.catalog()}
+            onFocus={() => void adminSectionPreload.catalog()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "catalog" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
@@ -1431,8 +1443,8 @@ function AdminDashboardContent({
           </button>
 
           <button
-            onMouseEnter={() => void adminSectionPreload["business-content"]()}
-            onFocus={() => void adminSectionPreload["business-content"]()}
+            onMouseEnter={() => void adminSectionPreload.media()}
+            onFocus={() => void adminSectionPreload.media()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "media" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
@@ -1449,8 +1461,8 @@ function AdminDashboardContent({
           </button>
 
           <button
-            onMouseEnter={() => void adminSectionPreload.manual()}
-            onFocus={() => void adminSectionPreload.manual()}
+            onMouseEnter={() => void adminSectionPreload["business-content"]()}
+            onFocus={() => void adminSectionPreload["business-content"]()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "business-content" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
@@ -1468,6 +1480,8 @@ function AdminDashboardContent({
 
           <button
             data-testid="admin-manual-nav"
+            onMouseEnter={() => void adminSectionPreload.manual()}
+            onFocus={() => void adminSectionPreload.manual()}
             className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
               navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "manual" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
@@ -1565,7 +1579,6 @@ function AdminDashboardContent({
               onStatus={setOrderStatusFilter}
               onOpenOrder={setSelectedOrderId}
               onPage={(page) => {
-                setOrderPage(page);
                 updateQuery({ orderPage: page });
               }}
             />
@@ -1585,7 +1598,6 @@ function AdminDashboardContent({
               onSearch={setBuyerSearch}
               onStatus={setBuyerStatus}
               onPage={(page) => {
-                setBuyerPageState(page);
                 updateQuery({ buyerPage: page });
               }}
               onBuyerStatus={requestBuyerStatus}
@@ -1622,7 +1634,6 @@ function AdminDashboardContent({
                 onActivity={setCatalogActivity}
                 onClearFilters={clearCatalogFilters}
                 onPage={(page) => {
-                  setCatalogPageState(page);
                   updateQuery({ catalogPage: page });
                 }}
                 onManageCategories={() => setShowCategories(true)}
@@ -1645,12 +1656,16 @@ function AdminDashboardContent({
               {selectedProductId !== null && (
                 <ProductDetailModal
                   productId={selectedProductId}
-                  openForReview={Boolean(queryState.reviewImageId && queryState.reviewIntent)}
+                  review={
+                    reviewImageId !== null && reviewIntent
+                      ? { imageId: reviewImageId, intent: reviewIntent }
+                      : null
+                  }
                   onClose={closeProductDetails}
-                  onEdit={(product) => {
+                  onEdit={(product, review) => {
                     reopenProductIdAfterEdit.current = product.id;
                     closeProductDetails();
-                    void openEditProduct(product);
+                    void openEditProduct(product, review);
                   }}
                 />
               )}

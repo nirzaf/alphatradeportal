@@ -46,6 +46,7 @@ import {
 } from "@alphatrade/shared";
 import { NotificationMenu, RequestError } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
+import type { NotificationDestination } from "@alphatrade/shared/api";
 import {
   authClient,
   getAccessTokenClaims,
@@ -100,6 +101,7 @@ type Section =
   | "communications"
   | "recovery"
   | "feedback";
+type SuperAdminQueryUpdate = string | number | undefined;
 const sectionPreload: Partial<Record<Section, () => Promise<unknown>>> = {
   overview: loadCockpitOverview,
   database: loadDatabasePanel,
@@ -156,6 +158,17 @@ type ImageProviderOption = {
   requestIntervalSeconds: number;
   models: Array<{ id: string; label: string }>;
 };
+
+type PendingNavigation = {
+  params: URLSearchParams;
+  replace: boolean;
+};
+
+function positiveSafeInteger(value: string | null): number | null {
+  if (!value || !/^\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
 
 function AppContent() {
   const location = useLocation();
@@ -726,38 +739,35 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
   const querySection = searchParams.get("section");
-  const [section, setSection] = useState<Section>(
-    isSection(querySection) ? querySection : "overview",
-  );
-  const pageFromQuery = (key: string) => Math.max(1, Number(searchParams.get(key)) || 1);
-  const [userPage, setUserPage] = useState(() => pageFromQuery("userPage"));
-  const [orderPage, setOrderPage] = useState(() => pageFromQuery("orderPage"));
-  const [auditPage, setAuditPage] = useState(() => pageFromQuery("auditPage"));
-  const [feedbackId, setFeedbackId] = useState<number | null>(() => {
-    const value = Number(searchParams.get("feedbackId"));
-    return Number.isInteger(value) && value > 0 ? value : null;
-  });
-  const [settingsDirty, setSettingsDirty] = useState(false);
-  const [pendingNavigation, setPendingNavigation] = useState<Section | null>(null);
-  const [userFilters, setUserFilters] = useState({
+  const section: Section = isSection(querySection) ? querySection : "overview";
+  const pageFromQuery = (key: string) => {
+    return positiveSafeInteger(searchParams.get(key)) ?? 1;
+  };
+  const userPage = pageFromQuery("userPage");
+  const orderPage = pageFromQuery("orderPage");
+  const auditPage = pageFromQuery("auditPage");
+  const feedbackId = positiveSafeInteger(searchParams.get("feedbackId"));
+  const userFilters = {
     search: searchParams.get("userSearch") ?? "",
     role: searchParams.get("userRole") ?? "",
     status: searchParams.get("userStatus") ?? "",
-  });
-  const [orderFilters, setOrderFilters] = useState({
+  };
+  const orderFilters = {
     search: searchParams.get("orderSearch") ?? "",
     decision: searchParams.get("orderDecision") ?? "",
-  });
-  const [auditFilters, setAuditFilters] = useState({
+  };
+  const auditFilters = {
     source: searchParams.get("auditSource") ?? "",
     event_type: searchParams.get("auditEventType") ?? "",
     actor: searchParams.get("auditActor") ?? "",
     target: searchParams.get("auditTarget") ?? "",
     date_from: searchParams.get("auditFrom") ?? "",
     date_to: searchParams.get("auditTo") ?? "",
-  });
+  };
   const [selected, setSelected] = useState<number[]>([]);
   const [settings, setSettings] = useState<Record<string, unknown>>({});
+  const [settingsDirty, setSettingsDirty] = useState(false);
+  const [pendingNavigation, setPendingNavigation] = useState<PendingNavigation | null>(null);
   const [action, setAction] = useState<PrivilegedAction | null>(null);
   const [reprocessDialogOpen, setReprocessDialogOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -811,43 +821,39 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
       ? activeQueryError.message
       : t("unableLoad")
     : "";
+  const updateRouteParams = useCallback(
+    (updates: Record<string, SuperAdminQueryUpdate>, replace = true): void => {
+      setSearchParams(
+        (current) => {
+          const next = new URLSearchParams(current);
+          for (const [key, value] of Object.entries(updates)) {
+            const isDefaultPage =
+              ["userPage", "orderPage", "auditPage"].includes(key) && value === 1;
+            const isDefaultSection = key === "section" && value === "overview";
+            if (value === undefined || value === "" || isDefaultPage || isDefaultSection)
+              next.delete(key);
+            else next.set(key, String(value));
+          }
+          return next.toString() === current.toString() ? current : next;
+        },
+        { replace },
+      );
+    },
+    [setSearchParams],
+  );
+
+  const previousUserRoute = useRef<string | null>(null);
   useEffect(() => {
-    const next = new URLSearchParams(searchParams);
-    next.set("section", section);
-    next.set("userPage", String(userPage));
-    next.set("orderPage", String(orderPage));
-    next.set("auditPage", String(auditPage));
-    next.set("userSearch", userFilters.search);
-    next.set("userRole", userFilters.role);
-    next.set("userStatus", userFilters.status);
-    next.set("orderSearch", orderFilters.search);
-    next.set("orderDecision", orderFilters.decision);
-    next.set("auditSource", auditFilters.source);
-    next.set("auditEventType", auditFilters.event_type);
-    next.set("auditActor", auditFilters.actor);
-    next.set("auditTarget", auditFilters.target);
-    next.set("auditFrom", auditFilters.date_from);
-    next.set("auditTo", auditFilters.date_to);
-    if (feedbackId) next.set("feedbackId", String(feedbackId));
-    else next.delete("feedbackId");
-    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
-  }, [
-    section,
-    userPage,
-    orderPage,
-    auditPage,
-    userFilters,
-    orderFilters,
-    auditFilters,
-    feedbackId,
-    searchParams,
-    setSearchParams,
-  ]);
-  useEffect(() => {
-    const value = Number(searchParams.get("feedbackId"));
-    const next = Number.isInteger(value) && value > 0 ? value : null;
-    setFeedbackId((current) => (current === next ? current : next));
-  }, [searchParams]);
+    const currentUserRoute = JSON.stringify([
+      userPage,
+      userFilters.search,
+      userFilters.role,
+      userFilters.status,
+    ]);
+    if (previousUserRoute.current !== null && previousUserRoute.current !== currentUserRoute)
+      setSelected([]);
+    previousUserRoute.current = currentUserRoute;
+  }, [userFilters.role, userFilters.search, userFilters.status, userPage]);
   const navTriggerRef = useRef<HTMLButtonElement>(null);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => window.localStorage.getItem("atc.superadmin.sidebarCollapsed") === "1",
@@ -972,30 +978,48 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
               : value === "not_configured"
                 ? t("notConfigured")
                 : value;
-  const navigate = (next: Section) => {
-    if (section === "settings" && settingsDirty && next !== "settings") {
-      setPendingNavigation(next);
-      return;
-    }
-    setSection(next);
-    if (next !== "feedback") setFeedbackId(null);
-    setSearchParams({ section: next }, { replace: true });
+  const commitNavigation = (params: URLSearchParams, replace: boolean) => {
+    setSearchParams(params, { replace });
     setMobileNavOpen(false);
   };
-  const handleNotificationNavigate = (queryOrSection: string) => {
-    const params = new URLSearchParams(queryOrSection.replace(/^\?/, ""));
-    const nextSection = params.get("section");
-    if (nextSection && isSection(nextSection)) {
-      setSection(nextSection);
-      const feedbackQuery = Number(params.get("feedbackId"));
-      setFeedbackId(
-        nextSection === "feedback" && Number.isInteger(feedbackQuery) && feedbackQuery > 0
-          ? feedbackQuery
-          : null,
-      );
-      setSearchParams(params, { replace: false });
-      setMobileNavOpen(false);
+  const requestNavigation = (params: URLSearchParams, replace: boolean) => {
+    if (section === "settings" && settingsDirty && params.toString() !== searchParams.toString()) {
+      setPendingNavigation({ params, replace });
+      return;
     }
+    commitNavigation(params, replace);
+  };
+  const navigate = (next: Section) => {
+    const params = new URLSearchParams();
+    if (next !== "overview") params.set("section", next);
+    requestNavigation(params, true);
+  };
+  const handleNotificationNavigate = (destination: NotificationDestination) => {
+    const params = new URLSearchParams(searchParams);
+    switch (destination.kind) {
+      case "order":
+        params.set("section", "orders");
+        params.set("orderSearch", destination.orderNumber);
+        params.delete("orderPage");
+        break;
+      case "buyer":
+        params.set("section", "users");
+        params.delete("userPage");
+        if (destination.search !== undefined) params.set("userSearch", destination.search);
+        if (destination.status !== undefined) params.set("userStatus", destination.status);
+        break;
+      case "feedback":
+        params.set("section", "feedback");
+        params.set("feedbackId", String(destination.feedbackId));
+        break;
+      case "productImage":
+        params.set("section", "enhancement");
+        break;
+      case "mediaAsset":
+        params.set("section", "enhancement");
+        break;
+    }
+    requestNavigation(params, false);
   };
   const notificationPortalData: PortalData = {
     products: [],
@@ -1164,7 +1188,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      setUserPage(1);
+                      updateRouteParams({ userPage: 1 });
                       void load();
                     }}
                   >
@@ -1176,10 +1200,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         aria-label={t("searchUsers")}
                         value={userFilters.search}
                         onChange={(event) =>
-                          setUserFilters((current) => ({
-                            ...current,
-                            search: event.target.value,
-                          }))
+                          updateRouteParams({ userSearch: event.target.value, userPage: 1 })
                         }
                         placeholder={`${t("searchUsers")}…`}
                         className="w-full border-0 outline-none bg-transparent text-ink text-[13px]"
@@ -1191,10 +1212,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       aria-label={t("role")}
                       value={userFilters.role}
                       onChange={(event) =>
-                        setUserFilters((current) => ({
-                          ...current,
-                          role: event.target.value,
-                        }))
+                        updateRouteParams({ userRole: event.target.value, userPage: 1 })
                       }
                       className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
                     >
@@ -1209,10 +1227,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       aria-label={t("status")}
                       value={userFilters.status}
                       onChange={(event) =>
-                        setUserFilters((current) => ({
-                          ...current,
-                          status: event.target.value,
-                        }))
+                        updateRouteParams({ userStatus: event.target.value, userPage: 1 })
                       }
                       className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
                     >
@@ -1463,7 +1478,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   page={userPage}
                   pageSize={10}
                   totalCount={userTotal}
-                  onPageChange={setUserPage}
+                  onPageChange={(value) => updateRouteParams({ userPage: value })}
                   disabled={loading}
                 />
               </>
@@ -1475,7 +1490,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      setOrderPage(1);
+                      updateRouteParams({ orderPage: 1 });
                       void load();
                     }}
                   >
@@ -1485,10 +1500,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       aria-label={t("searchOrders")}
                       value={orderFilters.search}
                       onChange={(event) =>
-                        setOrderFilters((current) => ({
-                          ...current,
-                          search: event.target.value,
-                        }))
+                        updateRouteParams({ orderSearch: event.target.value, orderPage: 1 })
                       }
                       placeholder={`${t("searchOrders")}…`}
                       className="min-h-11 flex-1 min-w-[280px] max-w-[470px] px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
@@ -1499,10 +1511,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       aria-label={t("status")}
                       value={orderFilters.decision}
                       onChange={(event) =>
-                        setOrderFilters((current) => ({
-                          ...current,
-                          decision: event.target.value,
-                        }))
+                        updateRouteParams({ orderDecision: event.target.value, orderPage: 1 })
                       }
                       className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
                     >
@@ -1604,7 +1613,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   page={orderPage}
                   pageSize={10}
                   totalCount={orderTotal}
-                  onPageChange={setOrderPage}
+                  onPageChange={(value) => updateRouteParams({ orderPage: value })}
                   disabled={loading}
                 />
               </>
@@ -1623,7 +1632,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                     className="flex flex-wrap items-center gap-2.5 p-4 border-b border-border"
                     onSubmit={(event) => {
                       event.preventDefault();
-                      setAuditPage(1);
+                      updateRouteParams({ auditPage: 1 });
                       void load();
                     }}
                   >
@@ -1633,10 +1642,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       aria-label={t("source")}
                       value={auditFilters.source}
                       onChange={(event) =>
-                        setAuditFilters((current) => ({
-                          ...current,
-                          source: event.target.value,
-                        }))
+                        updateRouteParams({ auditSource: event.target.value, auditPage: 1 })
                       }
                       className="min-h-11 border border-border rounded-lg px-3 bg-white text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand/20"
                     >
@@ -1650,10 +1656,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       aria-label={t("eventType")}
                       value={auditFilters.event_type}
                       onChange={(event) =>
-                        setAuditFilters((current) => ({
-                          ...current,
-                          event_type: event.target.value,
-                        }))
+                        updateRouteParams({ auditEventType: event.target.value, auditPage: 1 })
                       }
                       placeholder={`${t("eventType")}…`}
                       className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
@@ -1664,10 +1667,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       aria-label={t("actorId")}
                       value={auditFilters.actor}
                       onChange={(event) =>
-                        setAuditFilters((current) => ({
-                          ...current,
-                          actor: event.target.value,
-                        }))
+                        updateRouteParams({ auditActor: event.target.value, auditPage: 1 })
                       }
                       placeholder={`${t("actorId")}…`}
                       className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
@@ -1678,10 +1678,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       aria-label={t("target")}
                       value={auditFilters.target}
                       onChange={(event) =>
-                        setAuditFilters((current) => ({
-                          ...current,
-                          target: event.target.value,
-                        }))
+                        updateRouteParams({ auditTarget: event.target.value, auditPage: 1 })
                       }
                       placeholder={`${t("target")}…`}
                       className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
@@ -1693,10 +1690,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       type="datetime-local"
                       value={auditFilters.date_from}
                       onChange={(event) =>
-                        setAuditFilters((current) => ({
-                          ...current,
-                          date_from: event.target.value,
-                        }))
+                        updateRouteParams({ auditFrom: event.target.value, auditPage: 1 })
                       }
                       className="min-h-11 px-3 rounded-lg border border-border text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
                     />
@@ -1707,10 +1701,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       type="datetime-local"
                       value={auditFilters.date_to}
                       onChange={(event) =>
-                        setAuditFilters((current) => ({
-                          ...current,
-                          date_to: event.target.value,
-                        }))
+                        updateRouteParams({ auditTo: event.target.value, auditPage: 1 })
                       }
                       className="min-h-11 px-3 rounded-lg border border-border bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_rgba(237,28,36,.12)] focus-visible:outline-none"
                     />
@@ -1782,7 +1773,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   page={auditPage}
                   pageSize={10}
                   totalCount={auditTotal}
-                  onPageChange={setAuditPage}
+                  onPageChange={(value) => updateRouteParams({ auditPage: value })}
                   disabled={loading}
                 />
               </>
@@ -1945,12 +1936,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
               <FeedbackPanel
                 selectedFeedbackId={feedbackId}
                 onSelectFeedback={(id) => {
-                  setFeedbackId(id);
-                  const next = new URLSearchParams(searchParams);
-                  next.set("section", "feedback");
-                  if (id) next.set("feedbackId", String(id));
-                  else next.delete("feedbackId");
-                  setSearchParams(next, { replace: true });
+                  updateRouteParams({ section: "feedback", feedbackId: id ?? undefined });
                 }}
                 onStepUpRequired={onStepUpRequired}
               />
@@ -2026,9 +2012,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   const next = pendingNavigation;
                   setPendingNavigation(null);
                   setSettingsDirty(false);
-                  setSection(next);
-                  setSearchParams({ section: next }, { replace: true });
-                  setMobileNavOpen(false);
+                  commitNavigation(next.params, next.replace);
                 }}
               >
                 {t("discardChanges")}

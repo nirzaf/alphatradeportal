@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import type { BusinessContent, PortalData, User } from "@alphatrade/shared";
+import type { BusinessContent, PortalData, Product, User } from "@alphatrade/shared";
 import {
   localizeStatus,
+  localizeCategory,
   ResponsiveTable,
   resolveLocalizedText,
   useLanguage,
@@ -92,7 +92,14 @@ type Props = {
   setView: (v: "catalog" | "buyer") => void;
   setTrackingOrder: (order: TrackingOrder) => void;
   businessContent: BusinessContent;
+  favoriteIds?: readonly number[];
+  favoriteProducts?: Product[];
+  favoriteProductsLoading?: boolean;
+  favoriteProductsError?: boolean;
+  onOpenProduct?: (product: Product) => void;
 };
+
+type BuyerSection = "overview" | "orders" | "saved" | "reorders";
 
 export default function BuyerDashboard({
   user,
@@ -101,52 +108,40 @@ export default function BuyerDashboard({
   setView,
   setTrackingOrder,
   businessContent,
+  favoriteIds = [],
+  favoriteProducts = [],
+  favoriteProductsLoading = false,
+  favoriteProductsError = false,
+  onOpenProduct = () => undefined,
 }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const isSuperAdminSupport = user.role === "super_admin";
   const [searchParams, setSearchParams] = useSearchParams();
-  type BuyerSection = "overview" | "orders" | "saved" | "reorders";
-  const queryState = useMemo(() => {
-    const params = searchParams;
-    const requestedSection = params.get("buyerSection") as BuyerSection | null;
-    const validSections: BuyerSection[] = ["overview", "orders", "saved", "reorders"];
-    return {
-      section: validSections.includes(requestedSection as BuyerSection)
-        ? (requestedSection as BuyerSection)
-        : "overview",
-      orderSearch: params.get("buyerOrderSearch") ?? "",
-    };
-  }, [searchParams]);
-  const [section, setSectionState] = useState<BuyerSection>(queryState.section);
-  const [orderSearch, setOrderSearchState] = useState(queryState.orderSearch);
+  const requestedSection = searchParams.get("buyerSection") as BuyerSection | null;
+  const validSections: BuyerSection[] = ["overview", "orders", "saved", "reorders"];
+  const section: BuyerSection = validSections.includes(requestedSection as BuyerSection)
+    ? (requestedSection as BuyerSection)
+    : "overview";
+  const orderSearch = searchParams.get("buyerOrderSearch") ?? "";
 
   function updateQuery(updates: Record<string, string | undefined>) {
-    const params = new URLSearchParams(searchParams);
-    Object.entries(updates).forEach(([key, value]) =>
-      value ? params.set(key, value) : params.delete(key),
+    setSearchParams(
+      (current) => {
+        const params = new URLSearchParams(current);
+        Object.entries(updates).forEach(([key, value]) =>
+          value ? params.set(key, value) : params.delete(key),
+        );
+        return params.toString() === current.toString() ? current : params;
+      },
+      { replace: true },
     );
-    const query = params.toString();
-    setSearchParams(query, { replace: true });
   }
   function setSection(next: BuyerSection) {
-    setSectionState(next);
     updateQuery({ buyerSection: next === "overview" ? undefined : next });
   }
   function setOrderSearch(next: string) {
-    setOrderSearchState(next);
     updateQuery({ buyerOrderSearch: next });
   }
-  useEffect(() => {
-    const params = searchParams;
-    const requestedSection = params.get("buyerSection") as BuyerSection | null;
-    const validSections: BuyerSection[] = ["overview", "orders", "saved", "reorders"];
-    setSectionState(
-      validSections.includes(requestedSection as BuyerSection)
-        ? (requestedSection as BuyerSection)
-        : "overview",
-    );
-    setOrderSearchState(params.get("buyerOrderSearch") ?? "");
-  }, [searchParams]);
 
   const liveOrders = portalData.orders.map((o) => ({
     id: o.id,
@@ -607,20 +602,68 @@ export default function BuyerDashboard({
                 />
               </section>
             )}
-            {section === "saved" && (
-              <div className="py-16 text-center text-slate-400 space-y-3 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs">
-                <Heart size={36} className="mx-auto text-slate-300" />
-                <h3 className="font-display font-bold text-sm text-ink">{t("noSavedProducts")}</h3>
-                <p className="text-xs text-slate-500 max-w-xs mx-auto">{t("saveProductsDesc")}</p>
-                <button
-                  type="button"
-                  className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                  onClick={() => setView("catalog")}
+            {section === "saved" &&
+              (favoriteProductsLoading && favoriteProducts.length === 0 ? (
+                <div
+                  className="py-16 text-center text-slate-400 space-y-3 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs"
+                  role="status"
+                  aria-live="polite"
                 >
-                  {t("browseCatalog")}
-                </button>
-              </div>
-            )}
+                  <RefreshCw size={36} className="mx-auto animate-spin text-slate-300" />
+                  <p className="text-sm font-bold text-ink">{t("loadingPortal")}</p>
+                </div>
+              ) : favoriteProductsError && favoriteProducts.length === 0 ? (
+                <div
+                  className="py-16 text-center text-red-700 space-y-3 bg-white rounded-2xl border border-red-200 p-8 shadow-2xs"
+                  role="alert"
+                >
+                  <p className="text-sm font-bold">{t("unableLoadCatalog")}</p>
+                </div>
+              ) : favoriteIds.length === 0 ? (
+                <div className="py-16 text-center text-slate-400 space-y-3 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs">
+                  <Heart size={36} className="mx-auto text-slate-300" />
+                  <h3 className="font-display font-bold text-sm text-ink">
+                    {t("noSavedProducts")}
+                  </h3>
+                  <p className="text-xs text-slate-500 max-w-xs mx-auto">{t("saveProductsDesc")}</p>
+                  <button
+                    type="button"
+                    className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    onClick={() => setView("catalog")}
+                  >
+                    {t("browseCatalog")}
+                  </button>
+                </div>
+              ) : favoriteProducts.length > 0 ? (
+                <section
+                  className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+                  aria-label={t("savedProducts")}
+                >
+                  {favoriteProducts.map((product) => (
+                    <button
+                      key={product.id}
+                      type="button"
+                      className="min-h-28 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-2xs transition-colors hover:border-brand/40 hover:bg-brand-soft/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      onClick={() => onOpenProduct(product)}
+                      aria-label={`${t("productDetail")}: ${product.name}`}
+                    >
+                      <span className="block truncate font-display text-sm font-extrabold text-ink">
+                        {product.name}
+                      </span>
+                      <span className="mt-1 block text-xs font-medium text-slate-500">
+                        {localizeCategory(product.category, language)}
+                      </span>
+                      <span className="mt-3 block text-sm font-extrabold tabular-nums text-brand">
+                        {formatCurrency(product.price)}
+                      </span>
+                    </button>
+                  ))}
+                </section>
+              ) : (
+                <div className="py-16 text-center text-slate-400 space-y-3 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs">
+                  <p className="text-sm font-bold text-ink">{t("unableLoadCatalog")}</p>
+                </div>
+              ))}
             {section === "reorders" && (
               <div className="py-16 text-center text-slate-400 space-y-3 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs">
                 <RefreshCw size={36} className="mx-auto text-slate-300" />

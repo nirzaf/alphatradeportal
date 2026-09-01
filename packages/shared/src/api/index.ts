@@ -26,5 +26,8 @@ export * from "./feedback";
 export * from "./orderDetail";
 export { usePortalData } from "../hooks/usePortalData";
 export { DEFAULT_BUSINESS_CONTENT, useBusinessContent } from "../hooks/useBusinessContent";
-export { default as NotificationMenu } from "../components/common/NotificationMenu";
+export {
+  default as NotificationMenu,
+  type NotificationDestination,
+} from "../components/common/NotificationMenu";
 export { default as ProfileModal } from "../components/common/ProfileModal";

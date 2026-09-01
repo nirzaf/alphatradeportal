@@ -97,18 +97,37 @@ describe("buyer catalog and cart", () => {
       configurable: true,
       get: () => 390,
     });
-    return render(
-      <CatalogView
-        categories={["Beverages", "Rice"]}
-        searchQuery=""
-        setSearchQuery={vi.fn()}
-        onProductClick={vi.fn()}
-        onDeliveryPolicy={vi.fn()}
-        onSupplierAssurance={vi.fn()}
-        {...overrides}
-      />,
-      { wrapper: Providers },
-    );
+    function CatalogHarness() {
+      const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
+      return (
+        <CatalogView
+          categories={["Beverages", "Rice"]}
+          searchQuery=""
+          setSearchQuery={vi.fn()}
+          onProductClick={vi.fn()}
+          onDeliveryPolicy={vi.fn()}
+          onSupplierAssurance={vi.fn()}
+          favoriteIds={overrides.favoriteIds ?? favoriteIds}
+          favoriteProducts={
+            overrides.favoriteProducts ??
+            products.filter((product) => favoriteIds.includes(product.id))
+          }
+          favoriteProductsLoading={overrides.favoriteProductsLoading ?? false}
+          favoriteProductsError={overrides.favoriteProductsError ?? false}
+          onToggleFavorite={
+            overrides.onToggleFavorite ??
+            ((productId) =>
+              setFavoriteIds((current) =>
+                current.includes(productId)
+                  ? current.filter((id) => id !== productId)
+                  : [...current, productId],
+              ))
+          }
+          {...overrides}
+        />
+      );
+    }
+    return render(<CatalogHarness />, { wrapper: Providers });
   };
 
   it("shows eight product skeleton cards while the first catalog page loads", () => {
@@ -160,6 +179,11 @@ describe("buyer catalog and cart", () => {
         onProductClick={onProductClick}
         onDeliveryPolicy={onDeliveryPolicy}
         onSupplierAssurance={onSupplierAssurance}
+        favoriteIds={[]}
+        favoriteProducts={[]}
+        favoriteProductsLoading={false}
+        favoriteProductsError={false}
+        onToggleFavorite={vi.fn()}
       />,
       { wrapper: Providers },
     );
@@ -208,6 +232,11 @@ describe("buyer catalog and cart", () => {
           onProductClick={(product) => setSearchParams({ product: String(product.id) })}
           onDeliveryPolicy={vi.fn()}
           onSupplierAssurance={vi.fn()}
+          favoriteIds={[]}
+          favoriteProducts={[]}
+          favoriteProductsLoading={false}
+          favoriteProductsError={false}
+          onToggleFavorite={vi.fn()}
         />
       );
     }
@@ -251,6 +280,11 @@ describe("buyer catalog and cart", () => {
         onProductClick={vi.fn()}
         onDeliveryPolicy={vi.fn()}
         onSupplierAssurance={vi.fn()}
+        favoriteIds={[]}
+        favoriteProducts={[]}
+        favoriteProductsLoading={false}
+        favoriteProductsError={false}
+        onToggleFavorite={vi.fn()}
       />,
     );
 
@@ -275,6 +309,11 @@ describe("buyer catalog and cart", () => {
         onProductClick={vi.fn()}
         onDeliveryPolicy={vi.fn()}
         onSupplierAssurance={vi.fn()}
+        favoriteIds={[]}
+        favoriteProducts={[]}
+        favoriteProductsLoading={false}
+        favoriteProductsError={false}
+        onToggleFavorite={vi.fn()}
       />,
     );
 
@@ -332,6 +371,40 @@ describe("buyer catalog and cart", () => {
 
     fireEvent.click(screen.getAllByRole("button", { name: /^Add to cart$/i })[0]);
     expect(screen.getByRole("button", { name: /Decrease Ceylon Tea/i })).toBeTruthy();
+  });
+
+  it("renders a saved product by ID without scanning or paginating the normal catalog", async () => {
+    const savedProduct = { ...products[0], id: 75, name: "Saved product 75" };
+    const onProductClick = vi.fn();
+    window.history.replaceState(null, "", "/?category=Favourites");
+
+    renderCatalog({
+      favoriteIds: [75],
+      favoriteProducts: [savedProduct],
+      onProductClick,
+    });
+
+    expect(mockedGetCatalogPage).not.toHaveBeenCalled();
+    expect(await screen.findByText("Saved product 75")).toBeTruthy();
+    expect(screen.queryByText("No favorites yet")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /View details: Saved product 75/i }));
+    expect(onProductClick).toHaveBeenCalledWith(savedProduct);
+  });
+
+  it("renders an empty favourites state and returns to the catalog", () => {
+    window.history.replaceState(null, "", "/?category=Favourites");
+    renderCatalog();
+
+    expect(screen.getByText("No favourite items yet")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Browse catalog" }));
+    expect(window.location.search).not.toContain("category=Favourites");
+  });
+
+  it("reports a saved-product lookup error", () => {
+    window.history.replaceState(null, "", "/?category=Favourites");
+    renderCatalog({ favoriteIds: [75], favoriteProductsError: true });
+
+    expect(screen.getByText(/Unable to load catalog products/)).toBeTruthy();
   });
 
   it("submits and clears a populated cart", async () => {

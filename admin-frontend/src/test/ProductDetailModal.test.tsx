@@ -55,7 +55,7 @@ describe("ProductDetailModal", () => {
 
     render(
       <LanguageProvider>
-        <ProductDetailModal productId={42} onClose={onClose} onEdit={onEdit} />
+        <ProductDetailModal productId={42} onClose={onClose} onEdit={onEdit} review={null} />
       </LanguageProvider>,
     );
 
@@ -97,7 +97,7 @@ describe("ProductDetailModal", () => {
     // Check edit button triggering onEdit
     const editBtn = screen.getByRole("button", { name: "Edit product" });
     fireEvent.click(editBtn);
-    expect(onEdit).toHaveBeenCalledWith(mockProduct);
+    expect(onEdit).toHaveBeenCalledWith(mockProduct, null);
   });
 
   it("opens fullscreen lightbox viewer from the semantic product-image button", async () => {
@@ -105,7 +105,7 @@ describe("ProductDetailModal", () => {
 
     render(
       <LanguageProvider>
-        <ProductDetailModal productId={42} onClose={onClose} onEdit={onEdit} />
+        <ProductDetailModal productId={42} onClose={onClose} onEdit={onEdit} review={null} />
       </LanguageProvider>,
     );
 
@@ -130,7 +130,7 @@ describe("ProductDetailModal", () => {
 
     render(
       <LanguageProvider>
-        <ProductDetailModal productId={999} onClose={onClose} onEdit={onEdit} />
+        <ProductDetailModal productId={999} onClose={onClose} onEdit={onEdit} review={null} />
       </LanguageProvider>,
     );
 
@@ -141,5 +141,33 @@ describe("ProductDetailModal", () => {
     expect(screen.getByText("Network error")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Back to catalog" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("passes a deep-linked review target to edit without submitting it", async () => {
+    const review = { imageId: 12, intent: "reject" as const };
+    const reviewProduct = {
+      ...mockProduct,
+      imageAssets: [
+        {
+          imageId: 12,
+          position: 0,
+          originalUrl: "https://cdn.example/tea-main.webp",
+          optimizedUrl: null,
+          candidateUrl: "https://cdn.example/tea-candidate.webp",
+          status: "pending_approval" as const,
+          attempts: 1,
+        },
+      ],
+    };
+    vi.mocked(getProductDetail).mockResolvedValue(reviewProduct);
+
+    render(
+      <LanguageProvider>
+        <ProductDetailModal productId={42} onClose={onClose} onEdit={onEdit} review={review} />
+      </LanguageProvider>,
+    );
+
+    await waitFor(() => expect(onEdit).toHaveBeenCalledWith(reviewProduct, review));
+    expect(onEdit).toHaveBeenCalledOnce();
   });
 });

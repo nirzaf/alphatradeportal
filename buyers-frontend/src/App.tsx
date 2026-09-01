@@ -8,12 +8,14 @@ import {
   PortalSupportAccessGate,
   resolveLocalizedText,
   useCatalogProduct,
+  useCatalogProductsByIds,
   useLanguage,
   useToast,
   type Product,
 } from "@alphatrade/shared";
 import { getAccessTokenClaims } from "@alphatrade/shared/auth";
 import { submitBuyerFeedback } from "@alphatrade/shared/api";
+import type { NotificationDestination } from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
 import Header from "@/components/layout/Header";
 import CatalogView from "@/components/catalog/CatalogView";
@@ -35,6 +37,36 @@ const TrackingDrawer = lazy(() => import("@/components/common/TrackingDrawer"));
 const FeedbackDialog = lazy(() => import("@alphatrade/shared/components/common/FeedbackDialog"));
 const ProfileModal = lazy(() => import("@alphatrade/shared/components/common/ProfileModal"));
 
+const FAVORITES_STORAGE_KEY = "atc.buyer.favorites";
+
+function normalizeFavoriteIds(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  const ids: number[] = [];
+  const seen = new Set<number>();
+  for (const candidate of value) {
+    if (
+      typeof candidate !== "number" ||
+      !Number.isFinite(candidate) ||
+      !Number.isInteger(candidate) ||
+      candidate <= 0
+    )
+      continue;
+    if (seen.has(candidate)) continue;
+    seen.add(candidate);
+    ids.push(candidate);
+  }
+  return ids;
+}
+
+function readFavoriteIds(): number[] {
+  try {
+    const stored = window.localStorage.getItem(FAVORITES_STORAGE_KEY);
+    return stored ? normalizeFavoriteIds(JSON.parse(stored) as unknown) : [];
+  } catch {
+    return [];
+  }
+}
+
 function AppContent() {
   const { t, language } = useLanguage();
   const { user, loading: authLoading, logout } = useAuth();
@@ -47,6 +79,7 @@ function AppContent() {
   const { portalData, isFetching, error } = usePortalData(canLoadBuyerPortal);
   const { content: businessContent } = useBusinessContent(!!user);
   const [catalogProductCache, setCatalogProductCache] = useState<Product[]>([]);
+  const [favoriteIds, setFavoriteIds] = useState<number[]>(readFavoriteIds);
   const { toast, showToast } = useToast();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -57,7 +90,7 @@ function AppContent() {
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
   const [showDeliveryPolicy, setShowDeliveryPolicy] = useState(false);
   const [showSupplierAssurance, setShowSupplierAssurance] = useState(false);
-  const [trackingOrder, setTrackingOrder] = useState<TrackingOrder | null>(null);
+  const [selectedTrackingOrder, setSelectedTrackingOrder] = useState<TrackingOrder | null>(null);
   const [searchQuery, setSearchQueryState] = useState(() => searchParams.get("q") ?? "");
   const rawProductId = searchParams.get("product");
   const parsedProductId = Number(rawProductId);
@@ -66,6 +99,11 @@ function AppContent() {
       ? parsedProductId
       : null;
   const productDetailQuery = useCatalogProduct(productId);
+  const canLoadFavoriteProducts =
+    canLoadBuyerPortal && user?.status === "active" && user.role === "buyer";
+  const favoriteProductsQuery = useCatalogProductsByIds(favoriteIds, canLoadFavoriteProducts);
+  const favoriteProducts = favoriteProductsQuery.products;
+  const favoriteProductIdsKey = favoriteProducts.map((product) => product.id).join(",");
   const activeProduct =
     productId === null
       ? null
@@ -104,6 +142,21 @@ function AppContent() {
     [updateQuery],
   );
 
+  const handleNotificationNavigate = useCallback(
+    (destination: NotificationDestination) => {
+      if (destination.kind !== "order") return;
+      updateQuery(
+        {
+          view: "buyer",
+          buyerSection: "orders",
+          buyerOrder: destination.orderNumber,
+        },
+        false,
+      );
+    },
+    [updateQuery],
+  );
+
   const openProduct = useCallback(
     (product: Product) => {
       setSelectedProduct(product);
@@ -117,6 +170,13 @@ function AppContent() {
     setSelectedProduct(null);
     updateQuery({ product: undefined });
   }, [updateQuery]);
+  const openTrackingOrder = useCallback(
+    (order: TrackingOrder) => {
+      setSelectedTrackingOrder(order);
+      updateQuery({ buyerOrder: order.id }, false);
+    },
+    [updateQuery],
+  );
   const setSearchQuery = useCallback((next: string) => {
     setSearchQueryState(next);
   }, []);
@@ -149,11 +209,20 @@ function AppContent() {
   useEffect(() => {
     const urlQ = searchParams.get("q") ?? "";
     setSearchQueryState((current) => (current === urlQ ? current : urlQ));
-    const orderNumber = searchParams.get("buyerOrder");
-    if (orderNumber) {
-      setTrackingOrder((current) => (current?.id === orderNumber ? current : { id: orderNumber }));
-    }
   }, [searchParams]);
+
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favoriteIds));
+    } catch {
+      // Local preference persistence is best effort.
+    }
+  }, [favoriteIds]);
+
+  useEffect(() => {
+    if (favoriteProducts.length === 0) return;
+    appendCatalogProducts(favoriteProducts);
+  }, [appendCatalogProducts, favoriteProductIdsKey, favoriteProducts]);
 
   useEffect(() => {
     if (!rawProductId) {
@@ -191,9 +260,26 @@ function AppContent() {
   ]);
 
   const closeTrackingOrder = useCallback(() => {
-    setTrackingOrder(null);
+    setSelectedTrackingOrder(null);
     updateQuery({ buyerOrder: undefined });
   }, [updateQuery]);
+  const trackingOrderId = searchParams.get("buyerOrder");
+  const activeTrackingOrder: TrackingOrder | null =
+    trackingOrderId === null
+      ? null
+      : selectedTrackingOrder?.id === trackingOrderId
+        ? selectedTrackingOrder
+        : { id: trackingOrderId };
+  const toggleFavorite = useCallback((productId: number) => {
+    setFavoriteIds((current) => {
+      const added = !current.includes(productId);
+      trackCatalogEvent("favourite_toggled", {
+        productId,
+        metadata: { state: added ? "added" : "removed" },
+      });
+      return added ? [...current, productId] : current.filter((value) => value !== productId);
+    });
+  }, []);
 
   if (location.pathname === "/reset-password")
     return (
@@ -259,6 +345,7 @@ function AppContent() {
           onLogout={logout}
           onProfile={() => setShowProfileModal(true)}
           onFeedback={() => setShowFeedbackDialog(true)}
+          onNotificationNavigate={handleNotificationNavigate}
           businessContent={businessContent}
           view={view}
         />
@@ -285,6 +372,11 @@ function AppContent() {
                 setSearchQuery={setSearchQuery}
                 onCatalogProductsLoaded={appendCatalogProducts}
                 onProductClick={openProduct}
+                favoriteIds={favoriteIds}
+                favoriteProducts={favoriteProducts}
+                favoriteProductsLoading={favoriteProductsQuery.isPending}
+                favoriteProductsError={Boolean(favoriteProductsQuery.error)}
+                onToggleFavorite={toggleFavorite}
                 onDeliveryPolicy={() => setShowDeliveryPolicy(true)}
                 onSupplierAssurance={() => setShowSupplierAssurance(true)}
                 businessContent={businessContent}
@@ -297,7 +389,12 @@ function AppContent() {
                 portalData={portalData}
                 isFetching={isFetching}
                 setView={setView}
-                setTrackingOrder={setTrackingOrder}
+                setTrackingOrder={openTrackingOrder}
+                favoriteIds={favoriteIds}
+                favoriteProducts={favoriteProducts}
+                favoriteProductsLoading={favoriteProductsQuery.isPending}
+                favoriteProductsError={Boolean(favoriteProductsQuery.error)}
+                onOpenProduct={openProduct}
                 businessContent={businessContent}
               />
             )}
@@ -342,7 +439,9 @@ function AppContent() {
             )}
           </Suspense>
           <Suspense fallback={null}>
-            {trackingOrder && <TrackingDrawer order={trackingOrder} onClose={closeTrackingOrder} />}
+            {activeTrackingOrder && (
+              <TrackingDrawer order={activeTrackingOrder} onClose={closeTrackingOrder} />
+            )}
           </Suspense>
           {toast && <Toast message={toast} />}
           {error && (

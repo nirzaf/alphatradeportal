@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import {
   AsyncButton,
   BrandLogo,
@@ -9,8 +9,8 @@ import {
   useLanguage,
   useNotifications,
 } from "@alphatrade/shared";
-import { NotificationMenu } from "@alphatrade/shared/api";
 import type { PortalData, User } from "@alphatrade/shared";
+import type { NotificationDestination } from "@alphatrade/shared/api";
 import {
   Activity,
   Bell,
@@ -22,6 +22,10 @@ import {
   X,
 } from "lucide-react";
 
+const NotificationMenu = lazy(
+  () => import("@alphatrade/shared/components/common/NotificationMenu"),
+);
+
 type Props = {
   user: User;
   portalData: PortalData;
@@ -31,6 +35,7 @@ type Props = {
   navOpen: boolean;
   onPortalRefresh?: () => void | Promise<void>;
   onFeedback?: () => void;
+  onNotificationNavigate: (destination: NotificationDestination) => void;
 };
 
 export default function AdminHeader({
@@ -42,6 +47,7 @@ export default function AdminHeader({
   navOpen,
   onPortalRefresh,
   onFeedback,
+  onNotificationNavigate,
 }: Props) {
   const { t } = useLanguage();
   const notificationQuery = useNotifications(user.id, 20, { realtime: true });
@@ -194,12 +200,15 @@ export default function AdminHeader({
           </AsyncButton>
         </div>
         {notificationsOpen && (
-          <NotificationMenu
-            user={user}
-            portalData={portalData}
-            onClose={() => setNotificationsOpen(false)}
-            onRefresh={onPortalRefresh}
-          />
+          <Suspense fallback={null}>
+            <NotificationMenu
+              user={user}
+              portalData={portalData}
+              onClose={() => setNotificationsOpen(false)}
+              onNavigate={onNotificationNavigate}
+              onRefresh={onPortalRefresh}
+            />
+          </Suspense>
         )}
       </header>
     </>

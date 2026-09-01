@@ -19,7 +19,9 @@ export { queryKeys } from "./query/keys";
 export {
   useCatalogData,
   useCatalogProduct,
+  useCatalogProductsByIds,
   type CatalogPageParam,
+  type CatalogProductsByIdResult,
   type CatalogReadFilters,
   type CatalogReadOptions,
 } from "./hooks/useCatalogData";

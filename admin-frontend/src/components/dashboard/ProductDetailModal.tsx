@@ -21,23 +21,25 @@ import {
   TrendingDown,
 } from "lucide-react";
 
+export type ImageReviewIntent = "approve" | "reject";
+
+export type ImageReviewContext = {
+  imageId: number;
+  intent: ImageReviewIntent;
+};
+
 type Props = {
   productId: number;
   onClose: () => void;
-  onEdit: (product: AdminProductDetail) => void;
-  openForReview?: boolean;
+  onEdit: (product: AdminProductDetail, review: ImageReviewContext | null) => void;
+  review: ImageReviewContext | null;
 };
 
 function imageUrlForAsset(asset: ProductImageAsset) {
   return asset.status === "approved" && asset.optimizedUrl ? asset.optimizedUrl : asset.originalUrl;
 }
 
-export default function ProductDetailModal({
-  productId,
-  onClose,
-  onEdit,
-  openForReview = false,
-}: Props) {
+export default function ProductDetailModal({ productId, onClose, onEdit, review }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const productQuery = useAdminProduct(productId);
   const product = productQuery.data ?? null;
@@ -46,13 +48,15 @@ export default function ProductDetailModal({
   const [copiedSku, setCopiedSku] = useState(false);
   const loading = productQuery.isPending;
   const error = productQuery.error instanceof Error ? productQuery.error.message : "";
-  const reviewOpened = useRef(false);
+  const reviewOpened = useRef<string | null>(null);
 
   useEffect(() => {
-    if (!openForReview || !product || reviewOpened.current) return;
-    reviewOpened.current = true;
-    onEdit(product);
-  }, [onEdit, openForReview, product]);
+    if (!review || !product) return;
+    const reviewKey = `${productId}:${review.imageId}:${review.intent}`;
+    if (reviewOpened.current === reviewKey) return;
+    reviewOpened.current = reviewKey;
+    onEdit(product, review);
+  }, [onEdit, product, productId, review]);
 
   useEffect(() => setSelectedImage(0), [productId]);
 
@@ -144,7 +148,7 @@ export default function ProductDetailModal({
             <button
               type="button"
               className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-xl bg-brand hover:bg-brand-dark active:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs"
-              onClick={() => onEdit(product)}
+              onClick={() => onEdit(product, null)}
             >
               <Edit3 size={14} aria-hidden="true" />
               <span className="hidden sm:inline">{t("editProductActionLabel")}</span>
@@ -632,7 +636,7 @@ export default function ProductDetailModal({
               <button
                 type="button"
                 className="inline-flex items-center gap-1.5 min-h-11 px-4.5 rounded-xl bg-brand hover:bg-brand-dark active:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                onClick={() => onEdit(product)}
+                onClick={() => onEdit(product, null)}
               >
                 <Edit3 size={15} aria-hidden="true" /> {t("editProductActionLabel")}
               </button>

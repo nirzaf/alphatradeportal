@@ -8,6 +8,7 @@ import {
   useLanguage,
 } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
+import type { NotificationDestination } from "@alphatrade/shared/api";
 import type { BusinessContent, PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import {
@@ -35,6 +36,7 @@ type Props = {
   onLogout: () => void | Promise<void>;
   onProfile: () => void;
   onFeedback?: () => void;
+  onNotificationNavigate?: (destination: NotificationDestination) => void;
   businessContent: BusinessContent;
   view?: "catalog" | "buyer";
 };
@@ -48,6 +50,7 @@ export default function Header({
   onLogout,
   onProfile,
   onFeedback,
+  onNotificationNavigate = () => undefined,
   businessContent,
   view = "catalog",
 }: Props) {
@@ -404,6 +407,7 @@ export default function Header({
             user={user}
             portalData={portalData}
             onClose={() => setNotificationsOpen(false)}
+            onNavigate={onNotificationNavigate}
           />
         )}
       </header>
