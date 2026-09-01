@@ -325,6 +325,7 @@ describe("buyer UI release coverage", () => {
     "[NAV-BUYER-010] localizes saved product cards ($language)",
     ({ language, name, category }) => {
       window.history.replaceState(null, "", "/?buyerSection=saved");
+      const onOpenProduct = vi.fn();
       render(
         <BrowserRouter>
           <BuyerDashboard
@@ -336,7 +337,7 @@ describe("buyer UI release coverage", () => {
             businessContent={buyerBusinessContent}
             favoriteIds={[savedProduct.id]}
             favoriteProducts={[savedProduct]}
-            onOpenProduct={vi.fn()}
+            onOpenProduct={onOpenProduct}
           />
         </BrowserRouter>,
         {
@@ -348,7 +349,43 @@ describe("buyer UI release coverage", () => {
 
       expect(screen.getByText(name)).toBeTruthy();
       expect(screen.getByText(category)).toBeTruthy();
-      expect(screen.getByRole("button", { name: new RegExp(name) })).toBeTruthy();
+      const productButton = screen.getByRole("button", { name: new RegExp(name) });
+      expect(productButton).toBeTruthy();
+      fireEvent.click(productButton);
+      expect(onOpenProduct).toHaveBeenCalledWith(savedProduct);
+      expect(screen.queryByText("Saved product 75")).toBeNull();
     },
   );
+
+  it("keeps a localized saved-product name when its category falls back to English", () => {
+    window.history.replaceState(null, "", "/?buyerSection=saved");
+    const fallbackProduct: Product = {
+      ...savedProduct,
+      categoryLocalized: { en: "Beverages" },
+    };
+    render(
+      <BrowserRouter>
+        <BuyerDashboard
+          user={buyerUser}
+          portalData={buyerPortalData}
+          isFetching={false}
+          setView={vi.fn()}
+          setTrackingOrder={vi.fn()}
+          businessContent={buyerBusinessContent}
+          favoriteIds={[fallbackProduct.id]}
+          favoriteProducts={[fallbackProduct]}
+          onOpenProduct={vi.fn()}
+        />
+      </BrowserRouter>,
+      {
+        wrapper: ({ children }) => (
+          <LanguageProvider fixedLanguage="ta">{children}</LanguageProvider>
+        ),
+      },
+    );
+
+    expect(screen.getByText("சேமித்த தேநீர்")).toBeTruthy();
+    expect(screen.getByText("Beverages")).toBeTruthy();
+    expect(screen.queryByText("Saved product 75")).toBeNull();
+  });
 });

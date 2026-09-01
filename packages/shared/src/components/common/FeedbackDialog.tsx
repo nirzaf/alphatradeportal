@@ -168,6 +168,11 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
     }
   }
 
+  const diagnosticEventCount = diagnosticSnapshot?.events.length ?? 0;
+  const detailedErrorEventCount =
+    diagnosticSnapshot?.events.filter((event) => Boolean(event.stack || event.componentStack))
+      .length ?? 0;
+
   if (!open) return null;
   return (
     <Dialog
@@ -214,17 +219,10 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
             </button>
           )}
           <p className="mt-1">
-            {diagnosticSnapshot?.events.length ?? 0} {t("feedbackDiagnosticEvents")} ·{" "}
-            {diagnosticSnapshot?.events.filter((event) =>
-              Boolean(event.stack || event.componentStack),
-            ).length ?? 0}{" "}
-            {t(
-              diagnosticSnapshot?.events.some((event) =>
-                Boolean(event.stack || event.componentStack),
-              )
-                ? "feedbackStacksPresent"
-                : "feedbackStacksAbsent",
-            )}
+            {diagnosticEventCount} {t("feedbackDiagnosticEvents")} ·{" "}
+            {detailedErrorEventCount > 0
+              ? `${detailedErrorEventCount} ${t("feedbackStacksPresent")}`
+              : t("feedbackStacksAbsent")}
           </p>
         </div>
         <Select

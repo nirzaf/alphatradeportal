@@ -14,11 +14,14 @@ const submittedFeedback = {
   createdAt: "2026-08-23T00:00:00Z",
 };
 
-function renderDialog(submitFeedback = vi.fn().mockResolvedValue(submittedFeedback)) {
+function renderDialog(
+  submitFeedback = vi.fn().mockResolvedValue(submittedFeedback),
+  language: "en" | "ta" | "si" = "en",
+) {
   const onClose = vi.fn();
   const onSubmitted = vi.fn();
   render(
-    <LanguageProvider fixedLanguage="en">
+    <LanguageProvider fixedLanguage={language}>
       <FeedbackDialog
         open
         onClose={onClose}
@@ -73,5 +76,41 @@ describe("FeedbackDialog", () => {
     );
     expect(onSubmitted).toHaveBeenCalledWith(submittedFeedback);
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    {
+      language: "ta" as const,
+      privacy:
+        "இந்த பயன்பாட்டின் திரைப்பிடிப்பும் தொழில்நுட்பத் தகவல்களும் Super Admin-க்கு அனுப்பப்படும். கடவுச்சொற்கள், டோக்கன்கள், படிவத்தில் உள்ள மதிப்புகள் மற்றும் தொடர்பு விவரங்கள் மறைக்கப்படும்.",
+      acknowledgement:
+        "இந்த திரைப்பிடிப்பும் தொழில்நுட்ப அறிக்கையும் அனுப்பப்படுவதைப் புரிந்துகொண்டு ஒப்புக்கொள்கிறேன்.",
+      absent: "விரிவான பிழை விவரங்கள் இல்லை",
+      contactDetails: "தொடர்பு விவரங்கள்",
+    },
+    {
+      language: "si" as const,
+      privacy:
+        "මෙම යෙදුමේ තිරපිටපතක් සහ තාක්ෂණික තොරතුරු Super Admin වෙත යවනු ලැබේ. මුරපද, ටෝකන, පෝරම අගයන් සහ සම්බන්ධතා තොරතුරු ආවරණය කරනු ලැබේ.",
+      acknowledgement: "මෙම තිරපිටපත සහ තාක්ෂණික වාර්තාව යැවෙන බව තේරුම් ගෙන මම එකඟ වෙමි.",
+      absent: "විස්තරාත්මක දෝෂ තොරතුරු නොමැත",
+      contactDetails: "සම්බන්ධතා තොරතුරු",
+    },
+  ])(
+    "shows complete $language consent wording",
+    async ({ language, privacy, acknowledgement, contactDetails }) => {
+      renderDialog(undefined, language);
+
+      expect(await screen.findByText(privacy)).toBeTruthy();
+      expect(screen.getByText(new RegExp(contactDetails))).toBeTruthy();
+      expect(screen.getByText(acknowledgement)).toBeTruthy();
+    },
+  );
+
+  it("shows the absent detailed-error label without a misleading zero count", async () => {
+    renderDialog(undefined, "ta");
+
+    await waitFor(() => expect(screen.getByText(/விரிவான பிழை விவரங்கள் இல்லை/)).toBeTruthy());
+    expect(screen.queryByText(/0 விரிவான பிழை விவரங்கள் இல்லை/)).toBeNull();
   });
 });

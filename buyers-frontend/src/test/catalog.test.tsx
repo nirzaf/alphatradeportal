@@ -467,9 +467,16 @@ describe("buyer catalog and cart", () => {
     },
   ])(
     "uses localized cart fields and falls back per field ($language)",
-    ({ language, localized, expectedName, expectedPack }) => {
+    async ({ language, localized, expectedName, expectedPack }) => {
       const localizedProduct: Product = { ...products[0], localized };
       const showToast = vi.fn();
+      vi.mocked(submitOrder).mockResolvedValue({
+        ok: true,
+        order_number: "AT-LOCALIZED",
+        total: "100.00",
+        items: 1,
+        priceWarnings: [],
+      });
 
       function CartHarness() {
         const cart = useCart();
@@ -497,7 +504,34 @@ describe("buyer catalog and cart", () => {
       expect(screen.getByRole("img", { name: expectedName })).toBeTruthy();
       expect(screen.getByText(expectedName)).toBeTruthy();
       expect(screen.getByText(expectedPack)).toBeTruthy();
-      expect(screen.getAllByRole("button", { name: new RegExp(expectedName) })).toHaveLength(3);
+      const localizedControls = screen.getAllByRole("button", { name: new RegExp(expectedName) });
+      expect(localizedControls).toHaveLength(3);
+      fireEvent.click(localizedControls[0]);
+      const copy =
+        language === "ta"
+          ? {
+              removeConfirmation: `உங்கள் கார்ட்டிலிருந்து ${expectedName} ஐ அகற்றவா?`,
+              cancel: "ரத்து செய்",
+              submitOrder: "ஆர்டரை சமர்ப்பிக்கவும்",
+              confirmSubmitOrder: "உறுதிசெய்து ஆர்டரை சமர்ப்பிக்கவும்",
+            }
+          : {
+              removeConfirmation: `${expectedName} ඔබේ කාට් එකෙන් ඉවත් කරන්නද?`,
+              cancel: "අවලංගු කරන්න",
+              submitOrder: "ඇණවුම ඉදිරිපත් කරන්න",
+              confirmSubmitOrder: "තහවුරු කර ඇණවුම ඉදිරිපත් කරන්න",
+            };
+      expect(screen.getByText(copy.removeConfirmation)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: copy.cancel }));
+
+      fireEvent.click(screen.getByRole("button", { name: copy.submitOrder }));
+      fireEvent.click(screen.getByRole("button", { name: copy.confirmSubmitOrder }));
+      await waitFor(() =>
+        expect(submitOrder).toHaveBeenCalledWith(
+          [{ product_id: localizedProduct.id, quantity: 1 }],
+          expect.stringMatching(/^buyer-order-/),
+        ),
+      );
     },
   );
 
