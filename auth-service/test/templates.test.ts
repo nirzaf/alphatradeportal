@@ -440,3 +440,88 @@ test("image enhancement mail compares both images and uses review-only action li
   assert.match(rendered.html, /only saved after you confirm it there/);
   assert.doesNotMatch(rendered.html, /\/image-enhancements\/review/);
 });
+
+test("every mail template has a localized Tamil and Sinhala definition", () => {
+  for (const language of ["si", "ta"] as const) {
+    for (const template of MAIL_TEMPLATE_NAMES) {
+      const rendered = renderTemplate(
+        template,
+        "recipient@example.com",
+        { ...sampleData[template], language },
+        brandContext,
+      );
+      assert.match(rendered.subject, /[\u0d80-\u0dff\u0b80-\u0bff]/u, `${language}:${template}`);
+      assert.match(rendered.html, /[\u0d80-\u0dff\u0b80-\u0bff]/u, `${language}:${template}`);
+      assert.match(rendered.text, /[\u0d80-\u0dff\u0b80-\u0bff]/u, `${language}:${template}`);
+      assert.doesNotMatch(rendered.html, /\b(?:null|undefined)\b/i, `${language}:${template}`);
+      assert.doesNotMatch(rendered.text, /\b(?:null|undefined)\b/i, `${language}:${template}`);
+    }
+  }
+});
+
+test("localized mail preserves dynamic values while translating static labels", () => {
+  const sinhalaOrder = renderTemplate(
+    "order-status-update",
+    "buyer@example.com",
+    {
+      ...sampleData["order-status-update"],
+      language: "si",
+      reason: "Carrier collected the order.",
+    },
+    brandContext,
+  );
+  assert.match(sinhalaOrder.subject, /ඇණවුම #AT-100/);
+  assert.match(sinhalaOrder.subject, /බෙදාහැරීමට පිටත් කර ඇත/);
+  assert.match(sinhalaOrder.text, /ඇණවුම් යොමුව: #AT-100/);
+  assert.match(sinhalaOrder.text, /වත්මන් තත්ත්වය: බෙදාහැරීමට පිටත් කර ඇත/);
+  assert.match(sinhalaOrder.text, /Carrier collected the order\./);
+  assert.doesNotMatch(sinhalaOrder.text, /Order reference|Current status/);
+
+  const tamilOrder = renderTemplate(
+    "order-status-update",
+    "buyer@example.com",
+    {
+      ...sampleData["order-status-update"],
+      language: "ta",
+      reason: "Carrier collected the order.",
+    },
+    brandContext,
+  );
+  assert.match(tamilOrder.subject, /ஆர்டர் #AT-100/);
+  assert.match(tamilOrder.subject, /விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது/);
+  assert.match(tamilOrder.text, /ஆர்டர் குறிப்பு: #AT-100/);
+  assert.match(tamilOrder.text, /தற்போதைய நிலை: விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது/);
+  assert.match(tamilOrder.text, /Carrier collected the order\./);
+  assert.doesNotMatch(tamilOrder.text, /Order reference|Current status/);
+
+  for (const language of ["si", "ta"] as const) {
+    const feedback = renderTemplate(
+      "feedback-notification",
+      "ops@example.com",
+      {
+        ...sampleData["feedback-notification"],
+        language,
+        subject: "Search issue <keep>",
+        message: "The catalogue search does not show matching products.",
+      },
+      brandContext,
+    );
+    assert.match(feedback.subject, /Search issue &lt;keep&gt;|Search issue <keep>/);
+    assert.match(feedback.text, /#42/);
+    assert.match(feedback.text, /Search issue <keep>/);
+    assert.match(feedback.text, /The catalogue search does not show matching products\./);
+    assert.match(feedback.text, /feedback|ප්‍රතිචාර|கருத்து/i);
+
+    const enhancement = renderTemplate(
+      "image-enhancement-ready",
+      "admin@example.com",
+      { ...sampleData["image-enhancement-ready"], language },
+      brandContext,
+    );
+    assert.match(enhancement.text, /original\.webp/);
+    assert.match(enhancement.text, /enhanced\.webp/);
+    assert.match(enhancement.text, /reviewIntent=approve/);
+    assert.match(enhancement.text, /reviewIntent=reject/);
+    assert.doesNotMatch(enhancement.text, /Original image:|Enhanced image:/);
+  }
+});
