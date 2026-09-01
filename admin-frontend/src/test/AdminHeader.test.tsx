@@ -68,6 +68,7 @@ describe("AdminHeader notifications", () => {
           onProfile={() => undefined}
           onMenu={() => undefined}
           navOpen={false}
+          onNotificationNavigate={() => undefined}
         />
       </LanguageProvider>,
     );

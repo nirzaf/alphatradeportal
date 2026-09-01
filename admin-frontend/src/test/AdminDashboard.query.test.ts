@@ -46,4 +46,22 @@ describe("Admin dashboard deep-link state", () => {
 
     expect(query).toBe("productId=7&buyerSearch=shop");
   });
+
+  it("falls back for invalid pagination, IDs, and catalog activity values", () => {
+    const query = readAdminQuery(
+      new URLSearchParams(
+        "buyerPage=0&orderPage=-2&catalogPage=2.5&productId=NaN&mediaAssetId=Infinity&reviewImageId=3.5&catalogActivity=unknown",
+      ),
+    );
+
+    expect(query).toMatchObject({
+      buyerPage: 1,
+      orderPage: 1,
+      catalogPage: 1,
+      productId: null,
+      mediaAssetId: null,
+      reviewImageId: null,
+      catalogActivity: "active",
+    });
+  });
 });

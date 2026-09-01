@@ -180,6 +180,11 @@ vi.mock("@alphatrade/shared", () => ({
   }),
   useToast: () => ({ toast: null, showToast: vi.fn() }),
   useCatalogProduct: mockedUseCatalogProduct,
+  useCatalogProductsByIds: () => ({
+    products: [],
+    isPending: false,
+    error: null,
+  }),
 }));
 
 import App from "@/App";

@@ -28,6 +28,11 @@ type Props = {
   setSearchQuery: (query: string) => void;
   onCatalogProductsLoaded?: (items: Product[]) => void;
   businessContent?: BusinessContent;
+  favoriteIds: readonly number[];
+  favoriteProducts: Product[];
+  favoriteProductsLoading: boolean;
+  favoriteProductsError: boolean;
+  onToggleFavorite: (productId: number) => void;
 };
 
 type CatalogFilters = {
@@ -79,39 +84,23 @@ function CatalogViewContent({
   setSearchQuery,
   onCatalogProductsLoaded,
   businessContent = DEFAULT_BUSINESS_CONTENT,
+  favoriteIds,
+  favoriteProducts,
+  favoriteProductsLoading,
+  favoriteProductsError,
+  onToggleFavorite,
 }: Props) {
   const { add, decrease, getProductQty, setProductQty } = useCart();
   const [searchParams, setSearchParams] = useSearchParams();
   const { t, language, formatNumber } = useLanguage();
-  const [favorites, setFavorites] = useState<number[]>(() => {
-    try {
-      const stored = window.localStorage.getItem("atc.buyer.favorites");
-      return stored ? JSON.parse(stored) : [];
-    } catch {
-      return [];
-    }
-  });
-  const favoriteIds = useMemo(() => new Set(favorites), [favorites]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.setItem("atc.buyer.favorites", JSON.stringify(favorites));
-    } catch {
-      // Local preference persistence is best effort.
-    }
-  }, [favorites]);
+  const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
   const [mobileFilters, setMobileFilters] = useState(false);
   const [filtersCollapsed, setFiltersCollapsed] = useState(
     () => window.localStorage.getItem("atc.buyer.filtersCollapsed") === "1",
   );
   const [searchDebounced, setSearchDebounced] = useState(searchQuery);
-  const [filters, setFilters] = useState<CatalogFilters>({
-    category: DEFAULT_CATEGORY,
-    sort: "Featured",
-    inStockOnly: false,
-    specialOffersOnly: false,
-  });
+  const filters = useMemo(() => parseCatalogState(searchParams), [searchParams]);
 
   const catalogViewTrackedRef = useRef(false);
   const lastSearchEventRef = useRef<string | null>(null);
@@ -125,26 +114,6 @@ function CatalogViewContent({
     const timeout = window.setTimeout(() => setSearchDebounced(searchQuery), delay);
     return () => window.clearTimeout(timeout);
   }, [searchQuery]);
-
-  useEffect(() => {
-    const state = parseCatalogState(searchParams);
-    setFilters((prev) => {
-      if (
-        prev.category === state.category &&
-        prev.sort === state.sort &&
-        prev.inStockOnly === state.inStockOnly &&
-        prev.specialOffersOnly === state.specialOffersOnly
-      ) {
-        return prev;
-      }
-      return {
-        category: state.category,
-        sort: state.sort,
-        inStockOnly: state.inStockOnly,
-        specialOffersOnly: state.specialOffersOnly,
-      };
-    });
-  }, [searchParams]);
 
   const updateQuery = useCallback(
     (updates: Record<string, string | undefined>) => {
@@ -169,7 +138,6 @@ function CatalogViewContent({
         trackCatalogEvent("category_selected", { category: next });
       }
       setSearchQuery("");
-      setFilters((prev) => ({ ...prev, category: next }));
       updateQuery({ category: next === DEFAULT_CATEGORY ? undefined : next, q: undefined });
     },
     [filters.category, setSearchQuery, updateQuery],
@@ -182,7 +150,6 @@ function CatalogViewContent({
           category: filters.category,
           metadata: { sort: next },
         });
-      setFilters((prev) => ({ ...prev, sort: next }));
       updateQuery({ sort: next === "Featured" ? undefined : next });
     },
     [filters.category, filters.sort, updateQuery],
@@ -195,7 +162,6 @@ function CatalogViewContent({
           category: filters.category,
           metadata: { inStock: value },
         });
-      setFilters((prev) => ({ ...prev, inStockOnly: value }));
       updateQuery({ stock: value ? "1" : undefined });
     },
     [filters.category, filters.inStockOnly, updateQuery],
@@ -208,7 +174,6 @@ function CatalogViewContent({
           category: filters.category,
           metadata: { specialOffers: value },
         });
-      setFilters((prev) => ({ ...prev, specialOffersOnly: value }));
       updateQuery({ offers: value ? "1" : undefined });
     },
     [filters.category, filters.specialOffersOnly, updateQuery],
@@ -216,13 +181,6 @@ function CatalogViewContent({
 
   const clearFilters = useCallback(() => {
     setSearchQuery("");
-    const nextState: CatalogFilters = {
-      category: DEFAULT_CATEGORY,
-      sort: "Featured",
-      inStockOnly: false,
-      specialOffersOnly: false,
-    };
-    setFilters(nextState);
     updateQuery({
       q: undefined,
       category: undefined,
@@ -247,7 +205,8 @@ function CatalogViewContent({
     [filters, searchDebounced],
   );
   const catalogQuery = useCatalogData(catalogReadFilters, {
-    pageSize: filters.category === "Favourites" ? 50 : PAGE_SIZE,
+    pageSize: PAGE_SIZE,
+    enabled: filters.category !== "Favourites",
   });
   const catalogPageData = catalogQuery.data?.pages;
   const catalogPages = useMemo(() => catalogPageData ?? [], [catalogPageData]);
@@ -262,15 +221,26 @@ function CatalogViewContent({
     return [...productMap.values()];
   }, [catalogPages]);
   const facets = firstCatalogPage?.facets;
-  const totalCount = firstCatalogPage?.totalCount ?? facets?.totalCount ?? items.length;
+  const totalCount =
+    filters.category === "Favourites"
+      ? favoriteIds.length
+      : (firstCatalogPage?.totalCount ?? facets?.totalCount ?? items.length);
   const inStockCount = facets?.inStockCount ?? 0;
   const offerCount = facets?.offerCount ?? 0;
   const categoryCounts = facets?.categoryCounts ?? {};
-  const loading = catalogQuery.isPending;
-  const loadingMore = catalogQuery.isFetchingNextPage;
-  const errorMessage = catalogQuery.error ? "unableLoadCatalog" : "";
+  const loading =
+    filters.category === "Favourites" ? favoriteProductsLoading : catalogQuery.isPending;
+  const loadingMore = filters.category === "Favourites" ? false : catalogQuery.isFetchingNextPage;
+  const errorMessage =
+    filters.category === "Favourites"
+      ? favoriteProductsError
+        ? "unableLoadCatalog"
+        : ""
+      : catalogQuery.error
+        ? "unableLoadCatalog"
+        : "";
   const { fetchNextPage, hasNextPage } = catalogQuery;
-  const hasMore = Boolean(hasNextPage);
+  const hasMore = filters.category !== "Favourites" && Boolean(hasNextPage);
 
   const loadMore = useCallback(async () => {
     if (loadMoreInFlightRef.current || !hasNextPage) return;
@@ -289,12 +259,13 @@ function CatalogViewContent({
       loadedCatalogPageCountRef.current = 0;
     }
     const newPages = catalogPages.slice(loadedCatalogPageCountRef.current);
+    if (filters.category === "Favourites") return;
     for (const page of newPages) {
       const rawProducts = page?.products ?? page?.items ?? [];
       onCatalogProductsLoaded?.(Array.isArray(rawProducts) ? rawProducts : []);
     }
     loadedCatalogPageCountRef.current = catalogPages.length;
-  }, [catalogPages, catalogReadFilters, onCatalogProductsLoaded]);
+  }, [catalogPages, catalogReadFilters, filters.category, onCatalogProductsLoaded]);
 
   useEffect(() => {
     if (!firstCatalogPage) return;
@@ -325,28 +296,15 @@ function CatalogViewContent({
   }, [facets, filters, firstCatalogPage, items.length, searchDebounced]);
 
   useEffect(() => {
-    updateQuery({
-      q: searchDebounced || undefined,
-      category: filters.category === DEFAULT_CATEGORY ? undefined : filters.category,
-      sort: filters.sort === "Featured" ? undefined : filters.sort,
-      stock: filters.inStockOnly ? "1" : undefined,
-      offers: filters.specialOffersOnly ? "1" : undefined,
-    });
-  }, [
-    filters.category,
-    filters.sort,
-    filters.inStockOnly,
-    filters.specialOffersOnly,
-    searchDebounced,
-    updateQuery,
-  ]);
+    updateQuery({ q: searchDebounced || undefined });
+  }, [searchDebounced, updateQuery]);
 
   const displayedItems = useMemo(() => {
     if (filters.category === "Favourites") {
-      return items.filter((product) => favoriteIds.has(product.id));
+      return favoriteProducts;
     }
     return items;
-  }, [items, favoriteIds, filters.category]);
+  }, [favoriteProducts, filters.category, items]);
 
   const activeFilters = useMemo(() => {
     const chips: { key: string; label: string; remove: () => void }[] = [];
@@ -396,16 +354,7 @@ function CatalogViewContent({
     setSearchQuery,
   ]);
 
-  const toggleFavorite = useCallback((productId: number) => {
-    setFavorites((current) => {
-      const added = !current.includes(productId);
-      trackCatalogEvent("favourite_toggled", {
-        productId,
-        metadata: { state: added ? "added" : "removed" },
-      });
-      return added ? [...current, productId] : current.filter((value) => value !== productId);
-    });
-  }, []);
+  const toggleFavorite = onToggleFavorite;
 
   const handleAddToCart = useCallback(
     (product: Product, quantityToAdd: number) => {
@@ -467,7 +416,7 @@ function CatalogViewContent({
           categoryCounts={categoryCounts}
           selectedCategory={filters.category}
           totalCount={totalCount}
-          favoritesCount={favorites.length}
+          favoritesCount={favoriteIds.length}
           onSelectCategory={setCategory}
           inStockOnly={filters.inStockOnly}
           onToggleInStockOnly={setInStockOnly}
@@ -494,7 +443,7 @@ function CatalogViewContent({
           {/* Toolbar */}
           <CatalogToolbar
             category={filters.category}
-            totalCount={filters.category === "Favourites" ? displayedItems.length : totalCount}
+            totalCount={filters.category === "Favourites" ? favoriteIds.length : totalCount}
             itemsCount={displayedItems.length}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
@@ -504,7 +453,7 @@ function CatalogViewContent({
             activeFilterCount={activeFilters.length}
             categories={categories}
             categoryCounts={categoryCounts}
-            favouritesCount={favorites.length}
+            favouritesCount={favoriteIds.length}
             onSelectCategory={setCategory}
             compactCategoryVisible={filtersCollapsed}
           />
@@ -532,7 +481,7 @@ function CatalogViewContent({
           )}
 
           {/* Skeletons on Initial Load */}
-          {loading && items.length === 0 ? (
+          {loading && displayedItems.length === 0 ? (
             <div
               className="productGrid grid auto-rows-fr grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 w-full"
               aria-busy="true"
@@ -558,7 +507,7 @@ function CatalogViewContent({
           ) : null}
 
           {/* Error Message */}
-          {errorMessage && !loading ? (
+          {errorMessage && !loading && displayedItems.length === 0 ? (
             <div
               role="alert"
               aria-live="assertive"
@@ -585,7 +534,7 @@ function CatalogViewContent({
                 >
                   <ProductCard
                     product={product}
-                    isFavorite={favoriteIds.has(product.id)}
+                    isFavorite={favoriteIdSet.has(product.id)}
                     onToggleFavorite={toggleFavorite}
                     onProductClick={onProductClick}
                     onAddToCart={handleAddToCart}
@@ -598,16 +547,18 @@ function CatalogViewContent({
             </div>
           ) : !loading && !errorMessage ? (
             filters.category === "Favourites" ? (
-              <EmptyState
-                icon={<Heart size={28} className="text-brand fill-brand/20" />}
-                title={t("noFavoritesYet")}
-                description={t("noFavoritesDesc")}
-                action={
-                  <Button variant="secondary" onClick={() => setCategory(DEFAULT_CATEGORY)}>
-                    {t("browseCatalog")}
-                  </Button>
-                }
-              />
+              favoriteIds.length === 0 ? (
+                <EmptyState
+                  icon={<Heart size={28} className="text-brand fill-brand/20" />}
+                  title={t("noFavoritesYet")}
+                  description={t("noFavoritesDesc")}
+                  action={
+                    <Button variant="secondary" onClick={() => setCategory(DEFAULT_CATEGORY)}>
+                      {t("browseCatalog")}
+                    </Button>
+                  }
+                />
+              ) : null
             ) : (
               <EmptyState
                 icon={<Search size={28} />}

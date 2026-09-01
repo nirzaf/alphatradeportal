@@ -11,28 +11,41 @@ const ADMIN_SECTIONS: readonly AdminSection[] = [
   "business-content",
 ];
 
+function parsePositiveInteger(value: string | null): number | null {
+  if (!value || !/^\d+$/.test(value)) return null;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function parsePage(value: string | null): number {
+  return parsePositiveInteger(value) ?? 1;
+}
+
 export type AdminQueryUpdate = string | number | boolean | undefined;
 
 export function readAdminQuery(params = new URLSearchParams(window.location.search)) {
   const requestedSection = params.get("section");
+  const requestedActivity = params.get("catalogActivity");
   return {
     section: ADMIN_SECTIONS.includes(requestedSection as AdminSection)
       ? (requestedSection as AdminSection)
       : "overview",
     buyerSearch: params.get("buyerSearch") ?? "",
     buyerStatus: params.get("buyerStatus") ?? "",
-    buyerPage: Number(params.get("buyerPage") ?? "1") || 1,
+    buyerPage: parsePage(params.get("buyerPage")),
     orderSearch: params.get("orderSearch") ?? "",
     orderStatus: params.get("orderStatus") ?? "",
-    orderPage: Number(params.get("orderPage") ?? "1") || 1,
+    orderPage: parsePage(params.get("orderPage")),
     catalogSearch: params.get("catalogSearch") ?? "",
     catalogCategory: params.get("catalogCategory") ?? "",
     catalogStock: params.get("catalogStock") === "in",
-    catalogActivity: (params.get("catalogActivity") as "active" | "archived" | "all") || "active",
-    catalogPage: Number(params.get("catalogPage") ?? "1") || 1,
-    productId: Number(params.get("productId") ?? "") || null,
-    mediaAssetId: Number(params.get("mediaAssetId") ?? "") || null,
-    reviewImageId: Number(params.get("reviewImageId") ?? "") || null,
+    catalogActivity: (requestedActivity === "archived" || requestedActivity === "all"
+      ? requestedActivity
+      : "active") as "active" | "archived" | "all",
+    catalogPage: parsePage(params.get("catalogPage")),
+    productId: parsePositiveInteger(params.get("productId")),
+    mediaAssetId: parsePositiveInteger(params.get("mediaAssetId")),
+    reviewImageId: parsePositiveInteger(params.get("reviewImageId")),
     reviewIntent:
       params.get("reviewIntent") === "approve" || params.get("reviewIntent") === "reject"
         ? (params.get("reviewIntent") as "approve" | "reject")

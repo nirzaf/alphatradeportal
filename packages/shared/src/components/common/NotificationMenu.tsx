@@ -22,11 +22,23 @@ import {
   X,
 } from "lucide-react";
 
+export type NotificationDestination =
+  | { kind: "order"; orderNumber: string }
+  | {
+      kind: "buyer";
+      buyerId: number;
+      search?: string;
+      status?: string;
+    }
+  | { kind: "feedback"; feedbackId: number }
+  | { kind: "productImage"; productId: number }
+  | { kind: "mediaAsset"; assetId: number };
+
 type Props = {
   user: User;
   portalData: PortalData;
   onClose: () => void;
-  onNavigate?: (pathOrQuery: string) => void;
+  onNavigate: (destination: NotificationDestination) => void;
   onRefresh?: () => void | Promise<void>;
 };
 
@@ -108,19 +120,14 @@ export default function NotificationMenu({
     };
   }, [onClose]);
 
-  function handleNavigate(queryOrSection: string) {
+  function handleNavigate(destination: NotificationDestination) {
+    onNavigate(destination);
     onClose();
-    if (onNavigate) {
-      onNavigate(queryOrSection);
-      return;
-    }
-    const url = queryOrSection.startsWith("?") ? queryOrSection : `?${queryOrSection}`;
-    window.history.pushState(null, "", url);
-    window.dispatchEvent(new PopStateEvent("popstate"));
   }
 
-  async function markRead(notification: NotificationItem) {
-    if (notification.read || markingId !== null) return;
+  async function markRead(notification: NotificationItem): Promise<boolean> {
+    if (notification.read) return true;
+    if (markingId !== null) return false;
     setMarkingId(notification.id);
     updateNotificationData((current) => ({
       ...current,
@@ -132,6 +139,7 @@ export default function NotificationMenu({
     try {
       await markNotificationRead(notification.id);
       void onRefresh?.();
+      return true;
     } catch {
       updateNotificationData((current) => ({
         ...current,
@@ -140,9 +148,42 @@ export default function NotificationMenu({
         ),
         unreadCount: current.unreadCount + 1,
       }));
+      return false;
     } finally {
       setMarkingId(null);
     }
+  }
+
+  function positiveInteger(value: string | null): number | null {
+    if (!value || !/^\d+$/.test(value)) return null;
+    const parsed = Number(value);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+  }
+
+  function destinationForNotification(
+    notification: NotificationItem,
+  ): NotificationDestination | null {
+    const entityId = notification.entity_id?.trim() || "";
+    if (notification.entity_type === "order" && entityId) {
+      return { kind: "order", orderNumber: entityId };
+    }
+    if (notification.entity_type === "buyer") {
+      const buyerId = positiveInteger(entityId);
+      return buyerId === null ? null : { kind: "buyer", buyerId };
+    }
+    if (notification.entity_type === "feedback") {
+      const feedbackId = positiveInteger(entityId);
+      return feedbackId === null ? null : { kind: "feedback", feedbackId };
+    }
+    if (notification.entity_type === "product_image") {
+      const productId = positiveInteger(entityId);
+      return productId === null ? null : { kind: "productImage", productId };
+    }
+    if (notification.entity_type === "media_asset") {
+      const assetId = positiveInteger(entityId);
+      return assetId === null ? null : { kind: "mediaAsset", assetId };
+    }
+    return null;
   }
 
   async function handleMarkAllAsRead() {
@@ -178,23 +219,15 @@ export default function NotificationMenu({
   }
 
   async function handleStaffNotificationClick(notification: NotificationItem) {
-    await markRead(notification);
-    if (notification.entity_type === "order" && notification.entity_id) {
-      handleNavigate(`section=orders&orderSearch=${encodeURIComponent(notification.entity_id)}`);
-    } else if (notification.entity_type === "product_image" && notification.entity_id) {
-      handleNavigate(`section=catalog&productId=${encodeURIComponent(notification.entity_id)}`);
-    } else if (notification.entity_type === "media_asset" && notification.entity_id) {
-      handleNavigate(`section=media&mediaAssetId=${encodeURIComponent(notification.entity_id)}`);
-    }
+    if (!(await markRead(notification))) return;
+    const destination = destinationForNotification(notification);
+    if (destination) handleNavigate(destination);
   }
 
   async function handleBuyerNotificationClick(notification: NotificationItem) {
-    await markRead(notification);
-    if (notification.entity_type === "order" && notification.entity_id) {
-      handleNavigate(
-        `view=buyer&buyerSection=orders&buyerOrder=${encodeURIComponent(notification.entity_id)}`,
-      );
-    }
+    if (!(await markRead(notification))) return;
+    const destination = destinationForNotification(notification);
+    if (destination) handleNavigate(destination);
   }
 
   function renderStaffNotification(notification: NotificationItem) {
@@ -465,9 +498,12 @@ export default function NotificationMenu({
                         <button
                           type="button"
                           onClick={() =>
-                            handleNavigate(
-                              `section=buyers&buyerStatus=pending&buyerSearch=${encodeURIComponent(buyer.business)}`,
-                            )
+                            handleNavigate({
+                              kind: "buyer",
+                              buyerId: buyer.id,
+                              search: buyer.business,
+                              status: "pending",
+                            })
                           }
                           className="inline-flex items-center gap-1 text-[11px] font-extrabold text-brand hover:text-brand-dark cursor-pointer transition-colors"
                         >
@@ -503,9 +539,7 @@ export default function NotificationMenu({
               <button
                 type="button"
                 key={order.id}
-                onClick={() =>
-                  handleNavigate(`section=orders&orderSearch=${encodeURIComponent(order.id)}`)
-                }
+                onClick={() => handleNavigate({ kind: "order", orderNumber: order.id })}
                 className="w-full p-3 px-4 text-left hover:bg-slate-50/90 transition-colors flex items-center gap-3 group cursor-pointer"
               >
                 <span className="size-8 rounded-xl bg-slate-100 text-slate-700 grid place-items-center shrink-0 group-hover:bg-brand-soft group-hover:text-brand transition-colors">
@@ -677,7 +711,16 @@ export default function NotificationMenu({
           <button
             type="button"
             className="w-full min-h-11 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-            onClick={() => handleNavigate("section=buyers&buyerStatus=pending")}
+            onClick={() => {
+              const buyer = pendingApprovals[0];
+              if (!buyer) return;
+              handleNavigate({
+                kind: "buyer",
+                buyerId: buyer.id,
+                search: buyer.business,
+                status: "pending",
+              });
+            }}
           >
             <UserCheck size={14} aria-hidden="true" />
             <span>{t("reviewApprovals")}</span>
@@ -687,7 +730,11 @@ export default function NotificationMenu({
           <button
             type="button"
             className="w-full min-h-11 rounded-xl bg-white hover:bg-slate-100/80 text-slate-800 border border-slate-200/80 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-            onClick={() => handleNavigate("section=orders")}
+            onClick={() => {
+              const order = recentOrders[0];
+              if (!order) return;
+              handleNavigate({ kind: "order", orderNumber: order.id });
+            }}
           >
             <PackageCheck size={14} aria-hidden="true" />
             <span>{t("viewAllOrders")}</span>

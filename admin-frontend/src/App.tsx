@@ -1,5 +1,5 @@
-import { lazy, Suspense, useState } from "react";
-import { BrowserRouter, useLocation } from "react-router-dom";
+import { lazy, Suspense, useCallback, useState } from "react";
+import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
 import {
   AsyncButton,
   PortalSupportAccessGate,
@@ -8,13 +8,19 @@ import {
   useToast,
 } from "@alphatrade/shared";
 import { getAccessTokenClaims, useAuth } from "@alphatrade/shared/auth";
-import { usePortalData, ProfileModal, submitAdminFeedback } from "@alphatrade/shared/api";
+import {
+  usePortalData,
+  ProfileModal,
+  submitAdminFeedback,
+  type NotificationDestination,
+} from "@alphatrade/shared/api";
 import LoginScreen from "@/components/auth/LoginScreen";
 import AdminEmailOtpScreen from "@/components/auth/AdminEmailOtpScreen";
 import ResetPasswordScreen from "@/components/auth/ResetPasswordScreen";
 import AdminHeader from "@/components/layout/AdminHeader";
 import AdminDashboard from "@/components/dashboard/AdminDashboard";
 import AdminAuthShell from "@/components/auth/AdminAuthShell";
+import { updateAdminQuery } from "@/components/dashboard/adminDashboardQuery";
 
 const FeedbackDialog = lazy(() => import("@alphatrade/shared/components/common/FeedbackDialog"));
 
@@ -60,11 +66,50 @@ function AppContent() {
   const { portalData, isFetching, error, refetch } = usePortalData(canLoadAdminPortal, true);
   const { toast, showToast } = useToast();
   const location = useLocation();
+  const navigate = useNavigate();
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
   const [adminNavOpen, setAdminNavOpen] = useState(false);
   const [adminNavCollapsed, setAdminNavCollapsed] = useState(
     () => window.localStorage.getItem("atc.admin.navCollapsed") === "1",
+  );
+  const handleNotificationNavigate = useCallback(
+    (destination: NotificationDestination) => {
+      let updates: Record<string, string | number | boolean | undefined>;
+      switch (destination.kind) {
+        case "order":
+          updates = {
+            section: "orders",
+            orderSearch: destination.orderNumber,
+            orderPage: undefined,
+          };
+          break;
+        case "buyer":
+          updates = {
+            section: "buyers",
+            buyerPage: undefined,
+            ...(destination.search !== undefined ? { buyerSearch: destination.search } : {}),
+            ...(destination.status !== undefined ? { buyerStatus: destination.status } : {}),
+          };
+          break;
+        case "productImage":
+          updates = {
+            section: "catalog",
+            productId: destination.productId,
+            reviewImageId: undefined,
+            reviewIntent: undefined,
+          };
+          break;
+        case "mediaAsset":
+          updates = { section: "media", mediaAssetId: destination.assetId };
+          break;
+        case "feedback":
+          return;
+      }
+      const query = updateAdminQuery(location.search, updates);
+      navigate(`${location.pathname}${query ? `?${query}` : ""}`, { replace: false });
+    },
+    [location.pathname, location.search, navigate],
   );
 
   if (location.pathname === "/reset-password") return <ResetPasswordScreen />;
@@ -100,6 +145,7 @@ function AppContent() {
         onLogout={() => void logout()}
         onProfile={() => setShowProfileModal(true)}
         onFeedback={() => setShowFeedbackDialog(true)}
+        onNotificationNavigate={handleNotificationNavigate}
         onPortalRefresh={refetch}
         navOpen={adminNavOpen}
         onMenu={() => setAdminNavOpen((value) => !value)}

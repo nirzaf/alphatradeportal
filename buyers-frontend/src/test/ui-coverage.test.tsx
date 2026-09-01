@@ -1,9 +1,17 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LanguageProvider, type Product } from "@alphatrade/shared";
+import {
+  LanguageProvider,
+  type BusinessContent,
+  type PortalData,
+  type Product,
+  type User,
+} from "@alphatrade/shared";
+import { BrowserRouter } from "react-router-dom";
 import { CartProvider } from "@/contexts/CartContext";
 import { CatalogSidebar } from "@/components/catalog/CatalogSidebar";
 import ProductDetailDrawer from "@/components/catalog/ProductDetailDrawer";
+import BuyerDashboard from "@/components/dashboard/buyer/BuyerDashboard";
 import PhoneEnrollmentScreen from "@/components/auth/PhoneEnrollmentScreen";
 import ResetPasswordScreen from "@/components/auth/ResetPasswordScreen";
 import AdminRedirectScreen from "@/components/auth/AdminRedirectScreen";
@@ -41,6 +49,26 @@ const products: Product[] = [
     min: 1,
   },
 ];
+
+const buyerUser: Pick<User, "name"> & Partial<Pick<User, "role">> = {
+  name: "Trade Buyer",
+  role: "buyer",
+};
+const buyerPortalData: PortalData = {
+  products: [],
+  categories: [],
+  retention: [],
+  userRetention: [],
+  orders: [],
+  stats: null,
+  unreadNotifications: 0,
+};
+const buyerBusinessContent = {} as BusinessContent;
+const savedProduct: Product = {
+  ...products[0],
+  id: 75,
+  name: "Saved product 75",
+};
 
 afterEach(() => {
   cleanup();
@@ -176,5 +204,108 @@ describe("buyer UI release coverage", () => {
     expect(screen.getByText("Verified")).toBeTruthy();
     fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("renders saved-product loading and error states", () => {
+    window.history.replaceState(null, "", "/?buyerSection=saved");
+    render(
+      <BrowserRouter>
+        <BuyerDashboard
+          user={buyerUser}
+          portalData={buyerPortalData}
+          isFetching={false}
+          setView={vi.fn()}
+          setTrackingOrder={vi.fn()}
+          businessContent={buyerBusinessContent}
+          favoriteIds={[75]}
+          favoriteProducts={[]}
+          favoriteProductsLoading
+        />
+      </BrowserRouter>,
+      { wrapper: LanguageProvider },
+    );
+    expect(screen.getByRole("status")).toBeTruthy();
+
+    cleanup();
+    window.history.replaceState(null, "", "/?buyerSection=saved");
+    render(
+      <BrowserRouter>
+        <BuyerDashboard
+          user={buyerUser}
+          portalData={buyerPortalData}
+          isFetching={false}
+          setView={vi.fn()}
+          setTrackingOrder={vi.fn()}
+          businessContent={buyerBusinessContent}
+          favoriteIds={[75]}
+          favoriteProducts={[]}
+          favoriteProductsError
+        />
+      </BrowserRouter>,
+      { wrapper: LanguageProvider },
+    );
+    expect(screen.getByRole("alert")).toBeTruthy();
+  });
+
+  it("renders empty and populated saved products", () => {
+    window.history.replaceState(null, "", "/?buyerSection=saved");
+    const setView = vi.fn();
+    render(
+      <BrowserRouter>
+        <BuyerDashboard
+          user={buyerUser}
+          portalData={buyerPortalData}
+          isFetching={false}
+          setView={setView}
+          setTrackingOrder={vi.fn()}
+          businessContent={buyerBusinessContent}
+        />
+      </BrowserRouter>,
+      { wrapper: LanguageProvider },
+    );
+    expect(screen.getByText("No saved products")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Browse catalog/i }));
+    expect(setView).toHaveBeenCalledWith("catalog");
+
+    cleanup();
+    window.history.replaceState(null, "", "/?buyerSection=saved");
+    const onOpenProduct = vi.fn();
+    render(
+      <BrowserRouter>
+        <BuyerDashboard
+          user={buyerUser}
+          portalData={buyerPortalData}
+          isFetching={false}
+          setView={vi.fn()}
+          setTrackingOrder={vi.fn()}
+          businessContent={buyerBusinessContent}
+          favoriteIds={[savedProduct.id]}
+          favoriteProducts={[savedProduct]}
+          onOpenProduct={onOpenProduct}
+        />
+      </BrowserRouter>,
+      { wrapper: LanguageProvider },
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Product details: Saved product 75/i }));
+    expect(onOpenProduct).toHaveBeenCalledWith(savedProduct);
+
+    cleanup();
+    window.history.replaceState(null, "", "/?buyerSection=saved");
+    render(
+      <BrowserRouter>
+        <BuyerDashboard
+          user={buyerUser}
+          portalData={buyerPortalData}
+          isFetching={false}
+          setView={vi.fn()}
+          setTrackingOrder={vi.fn()}
+          businessContent={buyerBusinessContent}
+          favoriteIds={[savedProduct.id]}
+          favoriteProducts={[]}
+        />
+      </BrowserRouter>,
+      { wrapper: LanguageProvider },
+    );
+    expect(screen.getByText(/Unable to load catalog products/)).toBeTruthy();
   });
 });

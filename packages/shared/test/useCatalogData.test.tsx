@@ -8,7 +8,11 @@ const { getCatalogPage, getCatalogProduct } = vi.hoisted(() => ({
 
 vi.mock("../src/api", () => ({ getCatalogPage, getCatalogProduct }));
 
-import { useCatalogData, useCatalogProduct } from "../src/hooks/useCatalogData";
+import {
+  useCatalogData,
+  useCatalogProduct,
+  useCatalogProductsByIds,
+} from "../src/hooks/useCatalogData";
 import { createQueryWrapper } from "./queryTestUtils";
 
 const filters = {
@@ -80,5 +84,62 @@ describe("useCatalogData", () => {
     });
     await waitFor(() => expect(result.current.data).toEqual(product));
     expect(getCatalogProduct).toHaveBeenCalledWith(7, expect.any(AbortSignal));
+  });
+
+  it("normalizes saved IDs, preserves input order, and uses shared product query keys", async () => {
+    getCatalogProduct.mockImplementation(async (productId: number) => ({
+      id: productId,
+      name: `Product ${productId}`,
+    }));
+
+    const { result } = renderHook(
+      () => useCatalogProductsByIds([9, 5, 9, -1, 2.5, 0, Number.NaN] as number[]),
+      { wrapper: createQueryWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    expect(result.current.products.map((product) => product.id)).toEqual([9, 5]);
+    expect(result.current.error).toBeNull();
+    expect(getCatalogProduct.mock.calls.map(([productId]) => productId)).toEqual([9, 5]);
+  });
+
+  it("does not fetch in disabled mode", () => {
+    const { result } = renderHook(() => useCatalogProductsByIds([7, 8], false), {
+      wrapper: createQueryWrapper(),
+    });
+
+    expect(result.current).toEqual({ products: [], isPending: false, error: null });
+    expect(getCatalogProduct).not.toHaveBeenCalled();
+  });
+
+  it("returns partial success and the first detail error", async () => {
+    getCatalogProduct.mockImplementation(async (productId: number) => {
+      if (productId === 5) throw new Error("Product 5 unavailable");
+      return { id: productId, name: `Product ${productId}` };
+    });
+
+    const { result } = renderHook(() => useCatalogProductsByIds([5, 9, 11]), {
+      wrapper: createQueryWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    expect(result.current.products.map((product) => product.id)).toEqual([9, 11]);
+    expect(result.current.error).toEqual(new Error("Product 5 unavailable"));
+  });
+
+  it("deduplicates concurrent detail reads through the existing cache key", async () => {
+    getCatalogProduct.mockResolvedValue({ id: 42, name: "Shared product" });
+
+    const { result } = renderHook(
+      () => ({
+        first: useCatalogProductsByIds([42]),
+        second: useCatalogProductsByIds([42]),
+      }),
+      { wrapper: createQueryWrapper() },
+    );
+
+    await waitFor(() => expect(result.current.first.products).toHaveLength(1));
+    expect(result.current.second.products).toHaveLength(1);
+    expect(getCatalogProduct).toHaveBeenCalledTimes(1);
   });
 });

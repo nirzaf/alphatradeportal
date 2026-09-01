@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
+import type { NotificationDestination } from "@alphatrade/shared/api";
 import App from "@/App";
 import * as api from "@/api/superAdmin";
 
@@ -302,6 +303,74 @@ vi.mock("@/api/superAdmin", () => ({
   exportLogs: vi.fn(),
 }));
 
+vi.mock("@alphatrade/shared/api", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@alphatrade/shared/api")>();
+  return {
+    ...actual,
+    NotificationMenu: ({
+      onNavigate,
+      onClose,
+    }: {
+      onNavigate: (destination: NotificationDestination) => void;
+      onClose: () => void;
+    }) => (
+      <div role="dialog" aria-label="Mock notifications">
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate({ kind: "order", orderNumber: "AT-SUPER-7" });
+            onClose();
+          }}
+        >
+          Notify order
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate({ kind: "buyer", buyerId: 7 });
+            onClose();
+          }}
+        >
+          Notify buyer
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate({ kind: "feedback", feedbackId: 72 });
+            onClose();
+          }}
+        >
+          Notify feedback
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate({ kind: "productImage", productId: 19 });
+            onClose();
+          }}
+        >
+          Notify product image
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onNavigate({ kind: "mediaAsset", assetId: 23 });
+            onClose();
+          }}
+        >
+          Notify media asset
+        </button>
+      </div>
+    ),
+  };
+});
+
+vi.mock("@/components/FeedbackPanel", () => ({
+  default: ({ selectedFeedbackId }: { selectedFeedbackId: number | null }) => (
+    <div data-testid="feedback-panel">Selected feedback: {selectedFeedbackId ?? "none"}</div>
+  ),
+}));
+
 describe("super-admin portal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -365,6 +434,109 @@ describe("super-admin portal", () => {
     ).toBe("false");
     expect(document.querySelector("#super-admin-navigation")?.className).toContain("md:w-full");
     expect(window.localStorage.getItem("atc.superadmin.sidebarCollapsed")).toBe("1");
+  });
+
+  it("derives route filters from the URL and follows later history changes", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/?section=users&userPage=2&userSearch=Acme&userStatus=pending_approval",
+    );
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+
+    await screen.findByRole("heading", { name: "All users", level: 1 });
+    await waitFor(() =>
+      expect(api.users).toHaveBeenCalledWith(
+        { page: 2, search: "Acme", role: "", status: "pending_approval" },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      ),
+    );
+
+    window.history.pushState(null, "", "/?section=orders&orderPage=3&orderSearch=AT-123");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+    await screen.findByRole("heading", { name: "Orders", level: 1 });
+    await waitFor(() =>
+      expect(api.orders).toHaveBeenCalledWith(
+        { page: 3, search: "AT-123", decision: "" },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      ),
+    );
+  });
+
+  it("routes typed notifications to the supported Super Admin workspaces", async () => {
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(screen.getByRole("button", { name: "Notify order" }));
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("section")).toBe("orders");
+      expect(params.get("orderSearch")).toBe("AT-SUPER-7");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(screen.getByRole("button", { name: "Notify buyer" }));
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get("section")).toBe("users"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(screen.getByRole("button", { name: "Notify feedback" }));
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("section")).toBe("feedback");
+      expect(params.get("feedbackId")).toBe("72");
+    });
+    expect(await screen.findByText("Selected feedback: 72")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(screen.getByRole("button", { name: "Notify product image" }));
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get("section")).toBe("enhancement"),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(screen.getByRole("button", { name: "Notify media asset" }));
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get("section")).toBe("enhancement"),
+    );
+  });
+
+  it("keeps a complete notification destination behind the dirty settings guard", async () => {
+    window.history.replaceState(null, "", "/?section=settings");
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    await screen.findByRole("heading", { name: "System settings", level: 1 });
+    fireEvent.click(screen.getAllByRole("checkbox")[0]);
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(screen.getByRole("button", { name: "Notify feedback" }));
+
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("section")).toBe("settings");
+      expect(params.get("feedbackId")).toBeNull();
+    });
+    expect(screen.getByRole("button", { name: "Discard changes" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("section")).toBe("feedback");
+      expect(params.get("feedbackId")).toBe("72");
+    });
+    expect(await screen.findByText("Selected feedback: 72")).toBeTruthy();
   });
 
   it("supports date-range reporting controls in the overview", async () => {
