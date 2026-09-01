@@ -8,6 +8,7 @@ export {
   localizeStatus,
   localizeErrorCode,
   localeForLanguage,
+  isTranslationKey,
   useLanguage,
   type Language,
   type TranslationKey,

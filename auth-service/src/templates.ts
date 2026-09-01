@@ -716,7 +716,7 @@ function localizedStatus(value: string, language: SupportedMailLocale): string {
     submitted: { en: "submitted", si: "ඉදිරිපත් කර ඇත", ta: "சமர்ப்பிக்கப்பட்டது" },
     approved: { en: "approved", si: "අනුමත කර ඇත", ta: "அங்கீகரிக்கப்பட்டது" },
     rejected: { en: "rejected", si: "ප්‍රතික්ෂේප කර ඇත", ta: "நிராகரிக்கப்பட்டது" },
-    processing: { en: "processing", si: "සකස් කරමින් පවතී", ta: "செயலாக்கத்தில் உள்ளது" },
+    processing: { en: "processing", si: "සකස් කරමින් පවතී", ta: "செயலாக்கப்படுகிறது" },
     dispatched: {
       en: "dispatched",
       si: "බෙදාහැරීමට පිටත් කර ඇත",
@@ -729,7 +729,6 @@ function localizedStatus(value: string, language: SupportedMailLocale): string {
 }
 
 type MailUiLabels = {
-  defaultRecipient: string;
   buttonFallback: string;
   rightsReserved: string;
   originalImage: string;
@@ -805,7 +804,6 @@ type MailFallbackCopy = {
 
 const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
   en: {
-    defaultRecipient: "there",
     buttonFallback: "If the button does not work, copy and paste this link into your browser:",
     rightsReserved: "All rights reserved.",
     originalImage: "Original image",
@@ -869,7 +867,6 @@ const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
     promotionalBanner: "Promotional banner",
   },
   si: {
-    defaultRecipient: "ඔබ",
     buttonFallback: "බොත්තම ක්‍රියා නොකරන්නේ නම්, මෙම සබැඳිය බ්‍රවුසරයට පිටපත් කර අලවන්න:",
     rightsReserved: "සියලු හිමිකම් ඇවිරිණි.",
     originalImage: "මුල් රූපය",
@@ -933,7 +930,6 @@ const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
     promotionalBanner: "ප්‍රචාරණ බැනරය",
   },
   ta: {
-    defaultRecipient: "உங்களுக்கு",
     buttonFallback:
       "பொத்தான் வேலை செய்யவில்லை என்றால், இந்த இணைப்பை உங்கள் உலாவியில் நகலெடுத்து ஒட்டவும்:",
     rightsReserved: "அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.",
@@ -1340,11 +1336,11 @@ export function renderTemplate(
   const definition = definitionForLocale(template, language);
   const fallback = MAIL_FALLBACK_COPY[language];
   const labels = MAIL_UI_LABELS[language];
-  const name =
-    stringValue(data.name) ||
-    stringValue(data.buyerName) ||
-    stringValue(data.businessName) ||
-    labels.defaultRecipient;
+  const recipientName =
+    stringValue(data.name) || stringValue(data.buyerName) || stringValue(data.businessName);
+  const greetingLine = recipientName
+    ? `${labels.greeting} ${recipientName},`
+    : `${labels.greeting},`;
   const code = stringValue(data.code);
   const websiteUrl = safeWebUrl(context.websiteUrl) || DEFAULT_WEBSITE_URL;
   const buyerPortalUrl = safeWebUrl(context.buyerPortalUrl) || websiteUrl;
@@ -1380,7 +1376,7 @@ export function renderTemplate(
   const text = [
     definition.title,
     "",
-    `${labels.greeting} ${name},`,
+    greetingLine,
     "",
     definition.message,
     detailText ? `\n${detailText}` : "",
@@ -1433,7 +1429,7 @@ export function renderTemplate(
             <td class="email-pad" style="padding:36px 42px 34px;">
               <div style="margin-bottom:10px;color:${BRAND_RED_DARK};font-size:11px;font-weight:700;letter-spacing:1.5px;line-height:16px;text-transform:uppercase;">${escapeHtml(labels.officialNotification)}</div>
               <h1 class="email-title" style="margin:0 0 22px;color:${BRAND_BLACK};font-size:29px;font-weight:700;line-height:36px;">${escapeHtml(definition.title)}</h1>
-              <p style="margin:0 0 16px;color:#171717;font-size:15px;line-height:24px;">${escapeHtml(labels.greeting)} ${escapeHtml(name)},</p>
+              <p style="margin:0 0 16px;color:#171717;font-size:15px;line-height:24px;">${escapeHtml(greetingLine)}</p>
               <p style="margin:0;color:#3d4654;font-size:15px;line-height:24px;">${escapeHtml(definition.message)}</p>
               ${promoBannerHtml}
               ${detailsHtml(details)}

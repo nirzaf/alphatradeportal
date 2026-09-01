@@ -6,6 +6,7 @@ import {
   formatDateForLanguage,
   formatDateTimeForLanguage,
   formatNumberForLanguage,
+  isTranslationKey,
   statusNames,
   translate,
   translationDictionaries,
@@ -42,7 +43,7 @@ describe("translation contract", () => {
   });
 
   it("keeps runtime dictionaries Unicode-safe and free of known literal terminology", () => {
-    const malformed = ["ප්ර", "ක්ර", "ව්යා", "විද්ය", "සත්යා", "ශ්රී", "අවශ්ය", "මූල්ය"];
+    const malformed = ["ප්ර", "ක්ර", "ව්යා", "විද්ය", "සත්යා", "ශ්රී", "අවශ්ය", "මූල්ය", "ද්ර"];
     const forbidden = [
       "කරත්තය",
       "සාප්පු කරත්තය",
@@ -85,7 +86,7 @@ describe("translation contract", () => {
   });
 
   it("keeps the canonical Sinhala source free of known malformed sequences", () => {
-    const malformed = ["ප්ර", "ක්ර", "ව්යා", "විද්ය", "සත්යා", "ශ්රී", "මූල්ය", "අවශ්ය"];
+    const malformed = ["ප්ර", "ක්ර", "ව්යා", "විද්ය", "සත්යා", "ශ්රී", "මූල්ය", "අවශ්ය", "ද්ර"];
     for (const [key, value] of Object.entries(translations.si)) {
       expect(value, `si:${key}`).toBe(value.normalize("NFC"));
       for (const sequence of malformed) expect(value, `si:${key}`).not.toContain(sequence);
@@ -152,6 +153,40 @@ describe("translation contract", () => {
     expect(translate("si", "confirmCancelOrderDesc", { id: "AT-1" })).toContain("තොගය නිදහස්");
     expect(translate("ta", "allCaughtUp")).toBe("புதிய அறிவிப்புகள் எதுவும் இல்லை");
     expect(normalizeSinhalaText("අවශ්ය ප්රවෘත්තිය")).toBe("අවශ්‍ය ප්‍රවෘත්තිය");
+  });
+
+  it("keeps practical lifecycle, consent, and recovery wording aligned", () => {
+    expect(statusNames.ta).toMatchObject({
+      processing: "செயலாக்கப்படுகிறது",
+      dispatched: "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது",
+      delivered: "வழங்கப்பட்டுள்ளது",
+    });
+    expect(statusNames.si).toMatchObject({
+      processing: "සකස් කරමින් පවතී",
+      approved: "අනුමත කර ඇත",
+      dispatched: "බෙදාහැරීමට පිටත් කර ඇත",
+      delivered: "භාර දී ඇත",
+      cancelled: "අවලංගු කර ඇත",
+    });
+    expect(translate("si", "resetLinkInvalid")).toBe(
+      "මෙම මුරපද නැවත සැකසුම් සබැඳිය වලංගු නොවේ හෝ කල් ඉකුත් වී ඇත.",
+    );
+    expect(translate("si", "reviewOrderDescription", { amount: "රු. 10,000" })).toContain(
+      "ඇණවුමක් ඉදිරිපත් කිරීමට",
+    );
+    expect(translate("si", "orderSubmitted", { id: "AT-1" })).toContain("ඉදිරිපත් කරන ලදී");
+    expect(translate("si", "noOrders")).toContain("ඉදිරිපත් කර නැත");
+    expect(translate("ta", "feedbackPrivacyNotice")).toContain("தொடர்பு விவரங்கள்");
+    expect(translate("si", "feedbackPrivacyNotice")).toContain("සම්බන්ධතා තොරතුරු");
+    expect(translate("ta", "feedbackPrivacyAcknowledgement")).toContain("புரிந்துகொண்டு");
+    expect(translate("si", "feedbackPrivacyAcknowledgement")).toContain("තේරුම් ගෙන");
+    expect(translate("si", "feedbackArtifactStorageUnavailable")).not.toContain("කලාකෘති");
+    expect(translate("ta", "feedbackArtifactStorageUnavailable")).not.toContain("கலைப்பொருட்கள்");
+  });
+
+  it("recognizes only keys present in the canonical English dictionary", () => {
+    expect(isTranslationKey("notificationOrderDeliveredBody")).toBe(true);
+    expect(isTranslationKey("notificationFutureBody")).toBe(false);
   });
 
   it("resolves dynamic localized content with an English fallback", () => {

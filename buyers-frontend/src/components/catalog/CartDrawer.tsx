@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import type { Product } from "@alphatrade/shared";
-import { useLanguage } from "@alphatrade/shared";
+import { resolveLocalizedProductField, useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { submitOrder } from "@/api/orders";
@@ -23,7 +23,7 @@ function createSubmissionKey(): string {
 
 export default function CartDrawer({ products, onClose, showToast, paymentDisclaimer }: Props) {
   const { items: cart, cartCount, cartTotal, add, decrease, remove, clear } = useCart();
-  const { t, formatCurrency, formatNumber } = useLanguage();
+  const { t, language, formatCurrency, formatNumber } = useLanguage();
   const effectivePaymentDisclaimer = paymentDisclaimer ?? t("paymentSeparately");
   const submitAction = useAsyncAction();
   const [reviewOpen, setReviewOpen] = useState(false);
@@ -31,6 +31,9 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
   const submissionRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const productCount = Object.keys(cart).length;
+  const removalProductName = removalProduct
+    ? resolveLocalizedProductField(removalProduct.localized, language, "name", removalProduct.name)
+    : "";
 
   async function handleSubmitOrder() {
     if (cartCount === 0 || submitAction.isPending) return;
@@ -80,30 +83,35 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
           Object.entries(cart).map(([id, qty]) => {
             const p = products.find((x) => x.id === +id);
             if (!p) return null;
+            const displayName = resolveLocalizedProductField(p.localized, language, "name", p.name);
+            const displayPack = resolveLocalizedProductField(p.localized, language, "pack", p.pack);
             return (
               <div className="py-3.5 flex gap-3.5 items-start" key={id}>
                 <img
                   className="size-16 rounded-xl object-contain p-1 bg-slate-100 shrink-0 border border-slate-200"
                   src={p.images?.[0] ?? p.image ?? ""}
-                  alt={p.name}
+                  alt={displayName}
                   width={82}
                   height={82}
                   loading="lazy"
                 />
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-start justify-between gap-2">
-                    <h4 className="font-display font-bold text-xs text-ink truncate" title={p.name}>
-                      {p.name}
+                    <h4
+                      className="font-display font-bold text-xs text-ink truncate"
+                      title={displayName}
+                    >
+                      {displayName}
                     </h4>
                     <IconButton
                       className="size-11 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 grid place-items-center cursor-pointer transition-colors shrink-0"
                       variant="danger"
-                      label={t("removeCartItemAction", { name: p.name })}
+                      label={t("removeCartItemAction", { name: displayName })}
                       icon={<Trash2 size={14} />}
                       onClick={() => setRemovalProduct(p)}
                     />
                   </div>
-                  <small className="block text-[11px] text-slate-500">{p.pack}</small>
+                  <small className="block text-[11px] text-slate-500">{displayPack}</small>
                   <div className="flex items-center justify-between pt-1">
                     <b className="font-display font-extrabold text-sm text-ink tabular-nums">
                       {formatCurrency(p.price * qty)}
@@ -111,7 +119,7 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
                     <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
                       <IconButton
                         className="size-11 rounded-none bg-transparent hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors"
-                        label={t("decreaseProductAction", { name: p.name })}
+                        label={t("decreaseProductAction", { name: displayName })}
                         icon={<Minus size={12} />}
                         onClick={() => decrease(p.id)}
                       />
@@ -120,7 +128,7 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
                       </b>
                       <IconButton
                         className="size-11 rounded-none bg-transparent hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors"
-                        label={t("increaseProductAction", { name: p.name })}
+                        label={t("increaseProductAction", { name: displayName })}
                         icon={<Plus size={12} />}
                         onClick={() => add(p.id)}
                       />
@@ -224,7 +232,7 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
             }}
           >
             <p className="text-sm leading-6 text-slate-600">
-              {t("removeCartItemConfirm", { name: removalProduct.name })}
+              {t("removeCartItemConfirm", { name: removalProductName })}
             </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button

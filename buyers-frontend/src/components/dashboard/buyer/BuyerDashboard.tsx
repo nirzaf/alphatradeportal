@@ -4,6 +4,7 @@ import {
   localizeStatus,
   localizeCategory,
   ResponsiveTable,
+  resolveLocalizedProductField,
   resolveLocalizedText,
   useLanguage,
 } from "@alphatrade/shared";
@@ -639,25 +640,33 @@ export default function BuyerDashboard({
                   className="grid grid-cols-1 sm:grid-cols-2 gap-4"
                   aria-label={t("savedProducts")}
                 >
-                  {favoriteProducts.map((product) => (
-                    <button
-                      key={product.id}
-                      type="button"
-                      className="min-h-28 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-2xs transition-colors hover:border-brand/40 hover:bg-brand-soft/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                      onClick={() => onOpenProduct(product)}
-                      aria-label={`${t("productDetail")}: ${product.name}`}
-                    >
-                      <span className="block truncate font-display text-sm font-extrabold text-ink">
-                        {product.name}
-                      </span>
-                      <span className="mt-1 block text-xs font-medium text-slate-500">
-                        {localizeCategory(product.category, language)}
-                      </span>
-                      <span className="mt-3 block text-sm font-extrabold tabular-nums text-brand">
-                        {formatCurrency(product.price)}
-                      </span>
-                    </button>
-                  ))}
+                  {favoriteProducts.map((product) => {
+                    const displayName = resolveLocalizedProductField(
+                      product.localized,
+                      language,
+                      "name",
+                      product.name,
+                    );
+                    return (
+                      <button
+                        key={product.id}
+                        type="button"
+                        className="min-h-28 rounded-2xl border border-slate-200 bg-white p-4 text-left shadow-2xs transition-colors hover:border-brand/40 hover:bg-brand-soft/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        onClick={() => onOpenProduct(product)}
+                        aria-label={`${t("productDetail")}: ${displayName}`}
+                      >
+                        <span className="block truncate font-display text-sm font-extrabold text-ink">
+                          {displayName}
+                        </span>
+                        <span className="mt-1 block text-xs font-medium text-slate-500">
+                          {localizeCategory(product.category, language, product.categoryLocalized)}
+                        </span>
+                        <span className="mt-3 block text-sm font-extrabold tabular-nums text-brand">
+                          {formatCurrency(product.price)}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </section>
               ) : (
                 <div className="py-16 text-center text-slate-400 space-y-3 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs">

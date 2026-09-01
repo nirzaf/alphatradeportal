@@ -37,7 +37,7 @@ def test_order_approval_sms_preserves_order_and_urls_in_tamil() -> None:
         "ta",
     )
     assert "#AT-2048" in message
-    assert "ஆர்டர் அங்கீகரிக்கப்பட்டுள்ளது" in message
+    assert "ஆர்டர் அங்கீகரிக்கப்பட்டது" in message
     assert "https://example.test/invoice/AT-2048" in message
     assert "https://example.test/orders/AT-2048" in message
 
@@ -64,8 +64,27 @@ def test_order_status_sms_uses_practical_sinhala_status_copy() -> None:
 def test_order_status_sms_uses_practical_tamil_status_copy() -> None:
     message = order_status_sms("AT-2048", "dispatched", "Carrier collected the order.", "ta")
     assert "#AT-2048" in message
-    assert "ஆர்டர் நிலை: அனுப்பப்பட்டது." in message
+    assert "ஆர்டர் நிலை: விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது." in message
     assert "காரணம்: Carrier collected the order." in message
+
+
+def test_order_status_sms_covers_the_full_localized_order_lifecycle() -> None:
+    expected = {
+        "submitted": ("ඉදිරිපත් කර ඇත", "சமர்ப்பிக்கப்பட்டது"),
+        "approved": ("අනුමත කර ඇත", "அங்கீகரிக்கப்பட்டது"),
+        "rejected": ("ප්‍රතික්ෂේප කර ඇත", "நிராகரிக்கப்பட்டது"),
+        "processing": ("සකස් කරමින් පවතී", "செயலாக்கப்படுகிறது"),
+        "dispatched": ("බෙදාහැරීමට පිටත් කර ඇත", "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது"),
+        "delivered": ("භාර දී ඇත", "வழங்கப்பட்டுள்ளது"),
+        "cancelled": ("අවලංගු කර ඇත", "ரத்து செய்யப்பட்டது"),
+    }
+    for status, (sinhala, tamil) in expected.items():
+        sinhala_message = order_status_sms("AT-2048", status, "Keep this reason.", "si")
+        tamil_message = order_status_sms("AT-2048", status, "Keep this reason.", "ta")
+        assert sinhala in sinhala_message
+        assert tamil in tamil_message
+        assert "Keep this reason." in sinhala_message
+        assert "Keep this reason." in tamil_message
 
 
 def test_campaign_sms_preserves_sinhala_url_for_new_products() -> None:
