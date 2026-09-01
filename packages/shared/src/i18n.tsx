@@ -64,86 +64,12 @@ export function normalizeSinhalaText(value: string): string {
   );
 }
 
-const LOCALIZED_CRITICAL_OVERRIDES: Readonly<
-  Partial<Record<Language, Partial<Record<TranslationKey, string>>>>
-> = {
-  si: {
-    signOut: "ගිණුමෙන් පිටවන්න",
-    addToCart: "කාට් එකට එක් කරන්න",
-    removeCartItemAction: "කාට් එකෙන් ඉවත් කරන්න: {name}",
-    shoppingCart: "කාට් එක",
-    cart: "කාට් එක",
-    removeFromCart: "කාට් එකෙන් ඉවත් කරන්න",
-    cartEmpty: "ඔබේ කාට් එක හිස්ය",
-    submitOrder: "ඇණවුම ඉදිරිපත් කරන්න",
-    discountPercentage: "{percent}% වට්ටම",
-    shipment: "බෙදාහැරීමේ පිටත් කිරීම",
-    cockpitViewed: "මෙහෙයුම් පුවරුව බැලුවා",
-    campaignType: "ප්‍රචාරණ වර්ගය",
-    broadcastToAllBuyers: "සියලු ගැනුම්කරුවන්ට දැනුම්දීම යවන්න",
-    paymentDisclaimer: "ගෙවීම් පිළිබඳ දැනුම්දීම",
-    emailOutbox: "යැවීමට නියමිත ඊමේල් පෝලිම",
-    databaseEmailOutbox: "යැවීමට නියමිත ඊමේල් පෝලිම",
-    registrationOtpSent:
-      "ඔබගේ ජංගම අංකයට සහ ලබා දී ඇති ඊමේල් ලිපිනයට (තිබේ නම්) සත්‍යාපන කේතයක් යවා ඇත.",
-    accountAlreadyExistsSignIn:
-      "මෙම ගිණුම දැනටමත් ලියාපදිංචි කර ඇත. පිවිසෙන්න හෝ මුරපදය නැවත සකසන්න.",
-    accessUnavailableDesc:
-      "ඔබගේ පෝර්ටල් ප්‍රවේශය දැනට ලබාගත නොහැක. මෙය වැරදි යැයි සිතන්නේ නම් පරිපාලකයෙකු අමතන්න.",
-    confirmCancelOrderDesc:
-      "#{id} ඇණවුම අවලංගු කිරීමට ඔබට විශ්වාසද? මෙම ක්‍රියාවෙන් අදාළ තොගය නිදහස් වන අතර එය නැවත හැරවිය නොහැක.",
-    secureSessionNotice: "සංකේතනය කළ, මෙම සැසියට පමණක් සම්බන්ධ සත්‍යාපනය",
-    resetLinkInvalid: "මෙම මුරපද නැවත සැකසුම් සබැඳිය වලංගු නැත හෝ කල් ඉකුත් වී ඇත.",
-    allCaughtUp: "නව දැනුම්දීම් නොමැත",
-    broadcastConfirmTitle: "ප්‍රචාරණ දැනුම්දීම තහවුරු කරන්න",
-    broadcastSuccess:
-      "දැනුම්දීම යවා ඇත: යෙදුම් දැනුම්දීම් {notifications}ක් සාදා, SMS {sms}ක් සහ ඊමේල් පණිවිඩ {email}ක් පෝලිමට එක් කර ඇත.",
-    broadcastInactiveBanner: "දැනුම්දීම යැවීමට පෙර බැනරය සක්‍රිය කරන්න.",
-  },
-  ta: {
-    signOut: "கணக்கிலிருந்து வெளியேறவும்",
-    addToCart: "கார்ட்டில் சேர்க்கவும்",
-    removeCartItemAction: "கார்ட்டிலிருந்து அகற்றவும்: {name}",
-    shoppingCart: "கார்ட்",
-    cart: "கார்ட்",
-    removeFromCart: "கார்ட்டிலிருந்து அகற்றவும்",
-    cartEmpty: "உங்கள் கார்ட் காலியாக உள்ளது",
-    submitOrder: "ஆர்டரை சமர்ப்பிக்கவும்",
-    discountPercentage: "{percent}% தள்ளுபடி",
-    shipment: "விநியோகத்திற்காக அனுப்புதல்",
-    emailOutbox: "அனுப்ப வேண்டிய மின்னஞ்சல் வரிசை",
-    databaseEmailOutbox: "அனுப்ப வேண்டிய மின்னஞ்சல் வரிசை",
-    campaignType: "பிரச்சார வகை",
-    broadcastToAllBuyers: "அனைத்து வாங்குபவர்களுக்கும் அறிவிப்பை அனுப்பவும்",
-    paymentDisclaimer: "கட்டணம் தொடர்பான அறிவிப்பு",
-    registrationOtpSent:
-      "உங்கள் கைபேசி எண்ணுக்கும் (மின்னஞ்சல் வழங்கப்பட்டிருந்தால்) அந்த மின்னஞ்சலுக்கும் சரிபார்ப்புக் குறியீடு அனுப்பப்பட்டுள்ளது.",
-    accountAlreadyExistsSignIn:
-      "இந்தக் கணக்கு ஏற்கனவே பதிவு செய்யப்பட்டுள்ளது. உள்நுழையவும் அல்லது கடவுச்சொல்லை மீட்டமைக்கவும்.",
-    accessUnavailableDesc:
-      "உங்கள் போர்டல் அணுகல் தற்போது கிடைக்கவில்லை. இது தவறு என நினைத்தால் நிர்வாகியைத் தொடர்பு கொள்ளவும்.",
-    confirmCancelOrderDesc:
-      "ஆர்டர் #{id} ஐ ரத்து செய்ய உறுதியாக உள்ளீர்களா? இந்தச் செயல் தொடர்புடைய கையிருப்பை விடுவிக்கும்; இதை மாற்ற முடியாது.",
-    secureSessionNotice: "குறியாக்கப்பட்ட, இந்த அமர்வுக்கே உரிய சரிபார்ப்பு",
-    resetLinkInvalid:
-      "இந்தக் கடவுச்சொல் மீட்டமைப்பு இணைப்பு செல்லுபடியாகாது அல்லது காலாவதியாகிவிட்டது.",
-    allCaughtUp: "புதிய அறிவிப்புகள் எதுவும் இல்லை",
-    broadcastConfirmTitle: "பிரச்சார அறிவிப்பை உறுதிப்படுத்தவும்",
-    broadcastSuccess:
-      "அறிவிப்பு அனுப்பப்பட்டது: {notifications} செயலி அறிவிப்புகள் உருவாக்கப்பட்டன; {sms} SMS மற்றும் {email} மின்னஞ்சல்கள் வரிசைப்படுத்தப்பட்டன.",
-    broadcastInactiveBanner: "அறிவிப்பை அனுப்புவதற்கு முன் பேனரைச் செயல்படுத்தவும்.",
-  },
-};
-
 function resolvedDictionary(language: Language): Record<string, string> {
   const source = translations[language] as Record<string, string>;
-  const overrides = LOCALIZED_CRITICAL_OVERRIDES[language] ?? {};
   const resolved = Object.fromEntries(
     Object.entries(source).map(([key, value]) => [
       key,
-      language === "si"
-        ? normalizeSinhalaText(overrides[key as TranslationKey] ?? value)
-        : (overrides[key as TranslationKey] ?? value),
+      language === "si" ? normalizeSinhalaText(value) : value,
     ]),
   );
   return resolved;

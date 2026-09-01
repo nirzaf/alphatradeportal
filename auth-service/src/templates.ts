@@ -312,7 +312,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       title: "අයදුම්පත ලැබී ඇත",
       preheader: "ඔබගේ ගැනුම්කරු අයදුම්පත දැන් සමාලෝචනය සඳහා බලා සිටී.",
       message:
-        "ALPHA TRADE CENTRE ගැනුම්කරු ගිණුමක් සඳහා අයදුම් කිරීම ගැන ස්තුතියි. ඔබගේ අයදුම්පත දැන් පරිපාලක අනුමැතිය සඳහා බලා සිටී.",
+        "ALPHA TRADE CENTRE ගැනුම්කරු ගිණුමක් සඳහා අයදුම් කිරීම ගැන ස්තුතියි. ඔබගේ අයදුම්පත දැන් Admin අනුමැතිය සඳහා බලා සිටී.",
     },
     "application-approved": {
       subject: "ඔබගේ ALPHA TRADE CENTRE ගිණුම අනුමත කර ඇත",
@@ -335,7 +335,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       preheader: "ඔබගේ පෝර්ටල ප්‍රවේශය අත්හිටුවා ඇත.",
       message:
         "ඔබගේ පෝර්ටල ප්‍රවේශය අත්හිටුවා ඇත. පහත විස්තර බලන්න; සහාය අවශ්‍ය නම් ALPHA TRADE CENTRE අමතන්න.",
-      securityNote: "පරිපාලකයෙකු ගිණුම නැවත සක්‍රීය කරන තුරු ප්‍රවේශය ලබාගත නොහැක.",
+      securityNote: "Admin කෙනෙකු ගිණුම නැවත සක්‍රීය කරන තුරු ප්‍රවේශය ලබාගත නොහැක.",
     },
     "account-disabled": {
       subject: "ඔබගේ ALPHA TRADE CENTRE ගිණුම අක්‍රීය කර ඇත",
@@ -343,7 +343,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       preheader: "ඔබගේ ගැනුම්කරු ගිණුම අක්‍රීය කර ඇත.",
       message:
         "ඔබගේ ගැනුම්කරු ගිණුම දැනට භාවිත කළ නොහැක. පහත විස්තර බලන්න; තීරණය නැවත සලකා බැලීමට අවශ්‍ය නම් ALPHA TRADE CENTRE සහාය අමතන්න.",
-      securityNote: "පරිපාලකයෙකු ගිණුම නැවත සක්‍රීය කරන තුරු ප්‍රවේශය ලබාගත නොහැක.",
+      securityNote: "Admin කෙනෙකු ගිණුම නැවත සක්‍රීය කරන තුරු ප්‍රවේශය ලබාගත නොහැක.",
     },
     "account-reactivated": {
       subject: "ඔබගේ ALPHA TRADE CENTRE ගිණුම නැවත සක්‍රීය කර ඇත",
@@ -374,15 +374,15 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       subject: "සමාලෝචනය සඳහා නව තොග ඇණවුමක් ඉදිරිපත් කර ඇත",
       title: "නව ඇණවුමක් ලැබී ඇත",
       preheader: "ගැනුම්කරුවෙකු නව තොග ඇණවුමක් ඉදිරිපත් කර ඇති අතර එය සමාලෝචනය කළ යුතුය.",
-      message: "ගැනුම්කරුවෙකු පරිපාලන අනුමැතිය සහ සැකසීම සඳහා නව තොග ඇණවුමක් ඉදිරිපත් කර ඇත.",
-      actionLabel: "පරිපාලක කොන්සෝලය විවෘත කරන්න",
+      message: "ගැනුම්කරුවෙකු Admin අනුමැතිය සහ සැකසීම සඳහා නව තොග ඇණවුමක් ඉදිරිපත් කර ඇත.",
+      actionLabel: "Admin Console විවෘත කරන්න",
     },
     "admin-order-cancelled": {
       subject: "ගැනුම්කරු තොග ඇණවුමක් අවලංගු කර ඇත",
       title: "ගැනුම්කරු ඇණවුම අවලංගු කර ඇත",
       preheader: "අනුමැතියට පෙර ගැනුම්කරුවෙකු ඇණවුමක් අවලංගු කර ඇත.",
       message: "ගැනුම්කරු තම ඉදිරිපත් කළ ඇණවුම අවලංගු කර ඇත. වෙන් කළ තොගය නිදහස් කර ඇත.",
-      actionLabel: "පරිපාලක කොන්සෝලය විවෘත කරන්න",
+      actionLabel: "Admin Console විවෘත කරන්න",
     },
     "super-admin-otp": {
       subject: "ඔබගේ ALPHA TRADE CENTRE Super Admin සත්‍යාපන කේතය",
@@ -405,7 +405,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       title: "බහු-සාධක සත්‍යාපනය නැවත සකසා ඇත",
       preheader: "ඔබගේ ගිණුමේ MFA ක්‍රම නැවත සකසා ඇත.",
       message:
-        "Super Administrator කෙනෙකු ඔබගේ සත්‍යාපකය සහ උපස්ථ කේත නැවත සකසා ඇත. පරිපාලක විශේෂාංග භාවිත කිරීමට පෙර නැවත පිවිස MFA සකසන්න.",
+        "Super Admin කෙනෙකු ඔබගේ සත්‍යාපකය සහ උපස්ථ කේත නැවත සකසා ඇත. Admin විශේෂාංග භාවිත කිරීමට පෙර නැවත පිවිස MFA සකසන්න.",
       securityNote: "මෙම වෙනස අනපේක්ෂිත නම්, වහාම ALPHA TRADE CENTRE අමතන්න.",
     },
     "promo-new-products": {
@@ -426,6 +426,14 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       actionLabel: "දීමනා බලන්න",
       defaultAction: "buyer-portal",
     },
+    "feedback-notification": {
+      subject: "නව පෝර්ටල් ප්‍රතිචාරයක් ලැබී ඇත",
+      title: "පෝර්ටල් ප්‍රතිචාරයක් ලැබී ඇත",
+      preheader: "නව ප්‍රතිචාරයක් Super Admin සමාලෝචනය සඳහා ඇත.",
+      message:
+        "Alpha Trade Centre පෝර්ටල් පරිශීලකයෙකුගෙන් ප්‍රතිචාරයක් ලැබී ඇත. පහත විස්තර සමාලෝචනය කරන්න.",
+      actionLabel: "Super Admin Portal හි ප්‍රතිචාරය විවෘත කරන්න",
+    },
     "image-enhancement-ready": {
       subject: "වැඩිදියුණු කළ රූපය සමාලෝචනයට සූදානම්",
       title: "වැඩිදියුණු කළ රූපය සූදානම්",
@@ -433,6 +441,14 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       message:
         "ඔබගේ පෝලිම්ගත රූප වැඩිදියුණු කිරීම සම්පූර්ණයි. රූප දෙක සසඳා, ප්‍රතිඵලය අනුමත කිරීමට හෝ ප්‍රතික්ෂේප කිරීමට ආරක්ෂිත Admin Console විවෘත කරන්න.",
       actionLabel: "Admin Console හි සමාලෝචනය කරන්න",
+    },
+    "system-alert": {
+      subject: "AlphaTradeCentre පද්ධති දැනුම්දීම",
+      title: "ගබඩා ධාරිතා තත්ත්වය පරීක්ෂා කරන්න",
+      preheader: "AlphaTradeCentre මෙහෙයුම් ගබඩා සීමාවේ වෙනසක් සිදු වී ඇත.",
+      message:
+        "ස්වයංක්‍රීය ගබඩා නිරීක්ෂණය තත්ත්ව වෙනසක් හඳුනාගෙන ඇත. පහත තහවුරු කළ විස්තර බලන්න සහ වත්මන් මෙහෙයුම් තත්ත්වය සඳහා Backup & Recovery විවෘත කරන්න.",
+      actionLabel: "Backup & Recovery විවෘත කරන්න",
     },
   },
   ta: {
@@ -486,7 +502,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       title: "விண்ணப்பம் பெறப்பட்டது",
       preheader: "உங்கள் வாங்குபவர் விண்ணப்பம் இப்போது பரிசீலனைக்காக காத்திருக்கிறது.",
       message:
-        "ALPHA TRADE CENTRE வாங்குபவர் கணக்கிற்கு விண்ணப்பித்ததற்கு நன்றி. உங்கள் விண்ணப்பம் நிர்வாக அனுமதிக்காக காத்திருக்கிறது.",
+        "ALPHA TRADE CENTRE வாங்குபவர் கணக்கிற்கு விண்ணப்பித்ததற்கு நன்றி. உங்கள் விண்ணப்பம் Admin அனுமதிக்காக காத்திருக்கிறது.",
     },
     "application-approved": {
       subject: "உங்கள் ALPHA TRADE CENTRE கணக்கு அனுமதிக்கப்பட்டது",
@@ -510,7 +526,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       preheader: "உங்கள் போர்டல் அணுகல் இடைநிறுத்தப்பட்டுள்ளது.",
       message:
         "உங்கள் போர்டல் அணுகல் இடைநிறுத்தப்பட்டுள்ளது. கீழே உள்ள விவரங்களைப் பார்த்து, உதவி தேவைப்பட்டால் ALPHA TRADE CENTRE-ஐத் தொடர்புகொள்ளவும்.",
-      securityNote: "நிர்வாகி கணக்கை மீண்டும் செயல்படுத்தும் வரை அணுகல் கிடைக்காது.",
+      securityNote: "Admin கணக்கை மீண்டும் செயல்படுத்தும் வரை அணுகல் கிடைக்காது.",
     },
     "account-disabled": {
       subject: "உங்கள் ALPHA TRADE CENTRE கணக்கு முடக்கப்பட்டுள்ளது",
@@ -518,7 +534,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       preheader: "உங்கள் வாங்குபவர் கணக்கு முடக்கப்பட்டுள்ளது.",
       message:
         "உங்கள் வாங்குபவர் கணக்கு தற்போது பயன்படுத்த முடியாது. கீழே உள்ள விவரங்களைப் பார்த்து, முடிவை மறுபரிசீலனை செய்ய விரும்பினால் ALPHA TRADE CENTRE உதவியைத் தொடர்புகொள்ளவும்.",
-      securityNote: "நிர்வாகி கணக்கை மீண்டும் செயல்படுத்தும் வரை அணுகல் கிடைக்காது.",
+      securityNote: "Admin கணக்கை மீண்டும் செயல்படுத்தும் வரை அணுகல் கிடைக்காது.",
     },
     "account-reactivated": {
       subject: "உங்கள் ALPHA TRADE CENTRE கணக்கு மீண்டும் செயல்படுத்தப்பட்டது",
@@ -552,8 +568,8 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       title: "புதிய ஆர்டர் பெறப்பட்டது",
       preheader: "ஒரு வாங்குபவர் பரிசீலனை தேவைப்படும் புதிய ஆர்டரைச் சமர்ப்பித்துள்ளார்.",
       message:
-        "ஒரு வாங்குபவர் நிர்வாக அனுமதி மற்றும் செயலாக்கத்திற்காக புதிய மொத்த விற்பனை ஆர்டரைச் சமர்ப்பித்துள்ளார்.",
-      actionLabel: "நிர்வாகக் கன்சோலைத் திறக்கவும்",
+        "ஒரு வாங்குபவர் Admin அனுமதி மற்றும் செயலாக்கத்திற்காக புதிய மொத்த விற்பனை ஆர்டரைச் சமர்ப்பித்துள்ளார்.",
+      actionLabel: "Admin Console-ஐத் திறக்கவும்",
     },
     "admin-order-cancelled": {
       subject: "வாங்குபவர் மொத்த விற்பனை ஆர்டரை ரத்து செய்துள்ளார்",
@@ -561,7 +577,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       preheader: "அனுமதிக்கு முன் வாங்குபவர் ஒரு ஆர்டரை ரத்து செய்துள்ளார்.",
       message:
         "வாங்குபவர் சமர்ப்பித்த ஆர்டரை ரத்து செய்துள்ளார். ஒதுக்கப்பட்ட கையிருப்பு விடுவிக்கப்பட்டது.",
-      actionLabel: "நிர்வாகக் கன்சோலைத் திறக்கவும்",
+      actionLabel: "Admin Console-ஐத் திறக்கவும்",
     },
     "super-admin-otp": {
       subject: "உங்கள் ALPHA TRADE CENTRE Super Admin சரிபார்ப்புக் குறியீடு",
@@ -585,7 +601,7 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       title: "பல காரணி சரிபார்ப்பு மீட்டமைக்கப்பட்டது",
       preheader: "உங்கள் கணக்கிலுள்ள MFA முறைகள் மீட்டமைக்கப்பட்டன.",
       message:
-        "Super Administrator ஒருவர் உங்கள் authenticator மற்றும் backup codes-ஐ மீட்டமைத்துள்ளார். நிர்வாக அம்சங்களைப் பயன்படுத்துவதற்கு முன் உள்நுழைந்து MFA-ஐ மீண்டும் அமைக்கவும்.",
+        "Super Admin ஒருவர் உங்கள் authenticator மற்றும் backup codes-ஐ மீட்டமைத்துள்ளார். Admin அம்சங்களைப் பயன்படுத்துவதற்கு முன் உள்நுழைந்து MFA-ஐ மீண்டும் அமைக்கவும்.",
       securityNote:
         "இந்த மாற்றத்தை நீங்கள் எதிர்பார்க்கவில்லை என்றால், உடனடியாக ALPHA TRADE CENTRE-ஐத் தொடர்புகொள்ளவும்.",
     },
@@ -607,6 +623,14 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       actionLabel: "சலுகைகளைப் பார்க்கவும்",
       defaultAction: "buyer-portal",
     },
+    "feedback-notification": {
+      subject: "புதிய போர்டல் கருத்து பெறப்பட்டது",
+      title: "போர்டல் கருத்து பெறப்பட்டது",
+      preheader: "புதிய கருத்தை Super Admin பரிசீலிக்க வேண்டும்.",
+      message:
+        "Alpha Trade Centre போர்டல் பயனரிடமிருந்து ஒரு கருத்து பெறப்பட்டுள்ளது. கீழுள்ள விவரங்களைப் பரிசீலிக்கவும்.",
+      actionLabel: "Super Admin Portal-இல் கருத்தைத் திறக்கவும்",
+    },
     "image-enhancement-ready": {
       subject: "மேம்படுத்தப்பட்ட படம் பரிசீலனைக்குத் தயாராக உள்ளது",
       title: "மேம்படுத்தப்பட்ட படம் தயாராக உள்ளது",
@@ -614,6 +638,14 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       message:
         "வரிசைப்படுத்தப்பட்ட பட மேம்பாடு முடிந்தது. இரண்டு படங்களையும் ஒப்பிட்டு, முடிவை அனுமதிக்க அல்லது நிராகரிக்க பாதுகாப்பான Admin Console-ஐத் திறக்கவும்.",
       actionLabel: "Admin Console-இல் பரிசீலிக்கவும்",
+    },
+    "system-alert": {
+      subject: "AlphaTradeCentre கணினி அறிவிப்பு",
+      title: "சேமிப்பக நிலையைச் சரிபார்க்கவும்",
+      preheader: "AlphaTradeCentre செயல்பாட்டு சேமிப்பக வரம்பில் மாற்றம் ஏற்பட்டுள்ளது.",
+      message:
+        "தானியங்கி சேமிப்பக கண்காணிப்பு நிலை மாற்றத்தைக் கண்டறிந்துள்ளது. கீழுள்ள உறுதிப்படுத்தப்பட்ட விவரங்களைப் பார்த்து, தற்போதைய செயல்பாட்டு நிலைக்காக Backup & Recovery-ஐத் திறக்கவும்.",
+      actionLabel: "Backup & Recovery-ஐத் திறக்கவும்",
     },
   },
 };
@@ -697,6 +729,47 @@ function localizedStatus(value: string, language: SupportedMailLocale): string {
 }
 
 type MailUiLabels = {
+  defaultRecipient: string;
+  buttonFallback: string;
+  rightsReserved: string;
+  originalImage: string;
+  enhancedImage: string;
+  reviewToApprove: string;
+  reviewToReject: string;
+  enhancementSecurity: string;
+  feedbackReference: string;
+  sourcePortal: string;
+  category: string;
+  status: string;
+  submittedAt: string;
+  subject: string;
+  message: string;
+  submittedBy: string;
+  email: string;
+  role: string;
+  submitterUserId: string;
+  page: string;
+  screenshot: string;
+  diagnosticJson: string;
+  diagnosticEvents: string;
+  clientRelease: string;
+  severity: string;
+  rootDiskUsage: string;
+  diskAvailable: string;
+  ciCacheUsage: string;
+  checkedAt: string;
+  recommendedAction: string;
+  buyerPortal: string;
+  adminPortal: string;
+  portal: string;
+  notAvailable: string;
+  newStatus: string;
+  unknown: string;
+  order: string;
+  feedbackSubjectPrefix: string;
+  systemSubjectPrefix: string;
+  storage: string;
+  feedbackReceived: string;
   businessAccount: string;
   orderReference: string;
   currentStatus: string;
@@ -732,6 +805,48 @@ type MailFallbackCopy = {
 
 const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
   en: {
+    defaultRecipient: "there",
+    buttonFallback: "If the button does not work, copy and paste this link into your browser:",
+    rightsReserved: "All rights reserved.",
+    originalImage: "Original image",
+    enhancedImage: "Enhanced image",
+    reviewToApprove: "Review to approve",
+    reviewToReject: "Review to reject",
+    enhancementSecurity:
+      "For security, these buttons open the authenticated Admin Console. The decision is only saved after you confirm it there.",
+    feedbackReference: "Feedback reference",
+    sourcePortal: "Source portal",
+    category: "Category",
+    status: "Status",
+    submittedAt: "Submitted at",
+    subject: "Subject",
+    message: "Message",
+    submittedBy: "Submitted by",
+    email: "Email",
+    role: "Role",
+    submitterUserId: "Submitter portal user ID",
+    page: "Page",
+    screenshot: "Screenshot",
+    diagnosticJson: "Diagnostic JSON",
+    diagnosticEvents: "Diagnostic events",
+    clientRelease: "Client release",
+    severity: "Severity",
+    rootDiskUsage: "Root disk usage",
+    diskAvailable: "Disk available",
+    ciCacheUsage: "CI cache usage",
+    checkedAt: "Checked at",
+    recommendedAction: "Recommended action",
+    buyerPortal: "Buyer Portal",
+    adminPortal: "Admin Portal",
+    portal: "Portal",
+    notAvailable: "not available",
+    newStatus: "new",
+    unknown: "unknown",
+    order: "Order",
+    feedbackSubjectPrefix: "AlphaTradeCentre Feedback",
+    systemSubjectPrefix: "AlphaTradeCentre System",
+    storage: "Storage",
+    feedbackReceived: "Feedback received",
     businessAccount: "Business account",
     orderReference: "Order reference",
     currentStatus: "Current status",
@@ -754,6 +869,48 @@ const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
     promotionalBanner: "Promotional banner",
   },
   si: {
+    defaultRecipient: "ඔබ",
+    buttonFallback: "බොත්තම ක්‍රියා නොකරන්නේ නම්, මෙම සබැඳිය බ්‍රවුසරයට පිටපත් කර අලවන්න:",
+    rightsReserved: "සියලු හිමිකම් ඇවිරිණි.",
+    originalImage: "මුල් රූපය",
+    enhancedImage: "වැඩිදියුණු කළ රූපය",
+    reviewToApprove: "අනුමත කිරීමට සමාලෝචනය කරන්න",
+    reviewToReject: "ප්‍රතික්ෂේප කිරීමට සමාලෝචනය කරන්න",
+    enhancementSecurity:
+      "ආරක්ෂාව සඳහා මෙම බොත්තම් සත්‍යාපිත Admin Console විවෘත කරයි. තීරණය එහිදී තහවුරු කළ පසුව පමණක් සුරැකේ.",
+    feedbackReference: "ප්‍රතිචාර යොමුව",
+    sourcePortal: "මූලාශ්‍ර පෝර්ටලය",
+    category: "ප්‍රවර්ගය",
+    status: "තත්ත්වය",
+    submittedAt: "ඉදිරිපත් කළ වේලාව",
+    subject: "විෂය",
+    message: "පණිවිඩය",
+    submittedBy: "ඉදිරිපත් කළේ",
+    email: "ඊමේල්",
+    role: "භූමිකාව",
+    submitterUserId: "ඉදිරිපත් කළ පෝර්ටල් පරිශීලක ID",
+    page: "පිටුව",
+    screenshot: "තිරපිටපත",
+    diagnosticJson: "Diagnostic JSON",
+    diagnosticEvents: "Diagnostic සිදුවීම්",
+    clientRelease: "Client release",
+    severity: "බරපතළකම",
+    rootDiskUsage: "Root disk භාවිතය",
+    diskAvailable: "ලබාගත හැකි disk ඉඩ",
+    ciCacheUsage: "CI cache භාවිතය",
+    checkedAt: "පරීක්ෂා කළ වේලාව",
+    recommendedAction: "නිර්දේශිත ක්‍රියාව",
+    buyerPortal: "ගැනුම්කරු පෝර්ටලය",
+    adminPortal: "Admin Portal",
+    portal: "පෝර්ටලය",
+    notAvailable: "ලබාගත නොහැක",
+    newStatus: "නව",
+    unknown: "නොදනී",
+    order: "ඇණවුම",
+    feedbackSubjectPrefix: "AlphaTradeCentre ප්‍රතිචාරය",
+    systemSubjectPrefix: "AlphaTradeCentre පද්ධතිය",
+    storage: "ගබඩා",
+    feedbackReceived: "ප්‍රතිචාරයක් ලැබී ඇත",
     businessAccount: "ව්‍යාපාර ගිණුම",
     orderReference: "ඇණවුම් යොමුව",
     currentStatus: "වත්මන් තත්ත්වය",
@@ -776,6 +933,49 @@ const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
     promotionalBanner: "ප්‍රචාරණ බැනරය",
   },
   ta: {
+    defaultRecipient: "உங்களுக்கு",
+    buttonFallback:
+      "பொத்தான் வேலை செய்யவில்லை என்றால், இந்த இணைப்பை உங்கள் உலாவியில் நகலெடுத்து ஒட்டவும்:",
+    rightsReserved: "அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.",
+    originalImage: "அசல் படம்",
+    enhancedImage: "மேம்படுத்தப்பட்ட படம்",
+    reviewToApprove: "அனுமதிக்கப் பரிசீலிக்கவும்",
+    reviewToReject: "நிராகரிக்கப் பரிசீலிக்கவும்",
+    enhancementSecurity:
+      "பாதுகாப்புக்காக, இந்தப் பொத்தான்கள் அங்கீகரிக்கப்பட்ட Admin Console-ஐத் திறக்கும். அங்கே உறுதிப்படுத்திய பிறகே முடிவு சேமிக்கப்படும்.",
+    feedbackReference: "கருத்து குறிப்பு",
+    sourcePortal: "மூல போர்டல்",
+    category: "வகை",
+    status: "நிலை",
+    submittedAt: "சமர்ப்பித்த நேரம்",
+    subject: "தலைப்பு",
+    message: "செய்தி",
+    submittedBy: "சமர்ப்பித்தவர்",
+    email: "மின்னஞ்சல்",
+    role: "பங்கு",
+    submitterUserId: "சமர்ப்பித்த போர்டல் பயனர் ID",
+    page: "பக்கம்",
+    screenshot: "திரைப்பிடிப்பு",
+    diagnosticJson: "Diagnostic JSON",
+    diagnosticEvents: "Diagnostic events",
+    clientRelease: "Client release",
+    severity: "தீவிரம்",
+    rootDiskUsage: "Root disk பயன்பாடு",
+    diskAvailable: "கிடைக்கும் disk இடம்",
+    ciCacheUsage: "CI cache பயன்பாடு",
+    checkedAt: "சரிபார்த்த நேரம்",
+    recommendedAction: "பரிந்துரைக்கப்படும் செயல்",
+    buyerPortal: "வாங்குபவர் போர்டல்",
+    adminPortal: "Admin Portal",
+    portal: "போர்டல்",
+    notAvailable: "கிடைக்கவில்லை",
+    newStatus: "புதியது",
+    unknown: "தெரியவில்லை",
+    order: "ஆர்டர்",
+    feedbackSubjectPrefix: "AlphaTradeCentre கருத்து",
+    systemSubjectPrefix: "AlphaTradeCentre கணினி",
+    storage: "சேமிப்பகம்",
+    feedbackReceived: "கருத்து பெறப்பட்டது",
     businessAccount: "வணிகக் கணக்கு",
     orderReference: "ஆர்டர் குறிப்பு",
     currentStatus: "தற்போதைய நிலை",
@@ -874,7 +1074,14 @@ function templateDetails(
     ]);
   }
   if (template === "order-status-update") {
-    details.push([labels.currentStatus, readableStatus(status || fallback.missingStatus)]);
+    details.push([
+      labels.currentStatus,
+      status
+        ? localizedStatus(status, language)
+        : language === "en"
+          ? readableStatus(fallback.missingStatus)
+          : fallback.missingStatus,
+    ]);
   }
   if (["application-rejected", "account-suspended", "account-disabled"].includes(template)) {
     details.push([labels.reasonUpdate, reason || fallback.missingDecisionReason]);
@@ -928,7 +1135,11 @@ function templateDetails(
   if (template === "feedback-notification") {
     const source = stringValue(data.sourcePortal);
     const sourceLabel =
-      source === "buyer" ? "Buyer Portal" : source === "admin" ? "Admin Portal" : "Portal";
+      source === "buyer"
+        ? labels.buyerPortal
+        : source === "admin"
+          ? labels.adminPortal
+          : labels.portal;
     const category = readableStatus(stringValue(data.category) || "general");
     const feedbackId = stringValue(data.feedbackId);
     const submittedAt = stringValue(data.submittedAt);
@@ -944,37 +1155,37 @@ function templateDetails(
     const diagnosticEventCount = stringValue(data.diagnosticEventCount);
     const clientReleaseSha = stringValue(data.clientReleaseSha);
     const submitterUserId = stringValue(data.submitterUserId);
-    if (feedbackId) details.push(["Feedback reference", `#${feedbackId}`]);
-    details.push(["Source portal", sourceLabel]);
-    details.push(["Category", category]);
-    details.push(["Status", stringValue(data.status) || "new"]);
-    if (submittedAt) details.push(["Submitted at", submittedAt]);
-    if (feedbackSubject) details.push(["Subject", feedbackSubject]);
-    if (message) details.push(["Message", message]);
-    if (submitterName) details.push(["Submitted by", submitterName]);
-    if (submitterEmail) details.push(["Email", submitterEmail]);
-    if (submitterRole) details.push(["Role", submitterRole]);
-    if (submitterUserId) details.push(["Submitter portal user ID", submitterUserId]);
-    if (business) details.push(["Business account", business]);
-    if (pagePath) details.push(["Page", pagePath]);
-    details.push(["Screenshot", screenshotStatus || "not available"]);
-    details.push(["Diagnostic JSON", diagnosticsStatus || "not available"]);
-    details.push(["Diagnostic events", diagnosticEventCount || "0"]);
-    if (clientReleaseSha) details.push(["Client release", clientReleaseSha]);
+    if (feedbackId) details.push([labels.feedbackReference, `#${feedbackId}`]);
+    details.push([labels.sourcePortal, sourceLabel]);
+    details.push([labels.category, category]);
+    details.push([labels.status, stringValue(data.status) || labels.newStatus]);
+    if (submittedAt) details.push([labels.submittedAt, submittedAt]);
+    if (feedbackSubject) details.push([labels.subject, feedbackSubject]);
+    if (message) details.push([labels.message, message]);
+    if (submitterName) details.push([labels.submittedBy, submitterName]);
+    if (submitterEmail) details.push([labels.email, submitterEmail]);
+    if (submitterRole) details.push([labels.role, submitterRole]);
+    if (submitterUserId) details.push([labels.submitterUserId, submitterUserId]);
+    if (business) details.push([labels.businessAccount, business]);
+    if (pagePath) details.push([labels.page, pagePath]);
+    details.push([labels.screenshot, screenshotStatus || labels.notAvailable]);
+    details.push([labels.diagnosticJson, diagnosticsStatus || labels.notAvailable]);
+    details.push([labels.diagnosticEvents, diagnosticEventCount || "0"]);
+    if (clientReleaseSha) details.push([labels.clientRelease, clientReleaseSha]);
   }
   if (template === "system-alert") {
-    const severity = readableStatus(stringValue(data.severity) || "unknown");
-    details.push(["Severity", severity]);
+    const severity = readableStatus(stringValue(data.severity) || labels.unknown);
+    details.push([labels.severity, severity]);
     const rootDiskUsage = stringValue(data.rootDiskUsage);
     const diskAvailable = stringValue(data.diskAvailable);
     const ciCacheUsage = stringValue(data.ciCacheUsage);
     const checkedAt = stringValue(data.checkedAt);
     const recommendedAction = stringValue(data.recommendedAction);
-    if (rootDiskUsage) details.push(["Root disk usage", rootDiskUsage]);
-    if (diskAvailable) details.push(["Disk available", diskAvailable]);
-    if (ciCacheUsage) details.push(["CI cache usage", ciCacheUsage]);
-    if (checkedAt) details.push(["Checked at", checkedAt]);
-    if (recommendedAction) details.push(["Recommended action", recommendedAction]);
+    if (rootDiskUsage) details.push([labels.rootDiskUsage, rootDiskUsage]);
+    if (diskAvailable) details.push([labels.diskAvailable, diskAvailable]);
+    if (ciCacheUsage) details.push([labels.ciCacheUsage, ciCacheUsage]);
+    if (checkedAt) details.push([labels.checkedAt, checkedAt]);
+    if (recommendedAction) details.push([labels.recommendedAction, recommendedAction]);
   }
   return details;
 }
@@ -1003,14 +1214,15 @@ function dynamicSubject(
   language: SupportedMailLocale,
 ): string {
   const fallback = MAIL_FALLBACK_COPY[language];
+  const labels = MAIL_UI_LABELS[language];
   const orderNumber = safeHeaderValue(stringValue(data.orderNumber));
   const status = safeHeaderValue(stringValue(data.status));
   if (template === "order-confirmation" && orderNumber) {
     const received = language === "si" ? "ලැබී ඇත" : language === "ta" ? "பெறப்பட்டது" : "received";
-    return `Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} ${received} | ALPHA TRADE CENTRE`;
+    return `${labels.order} ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} ${received} | ALPHA TRADE CENTRE`;
   }
   if (template === "order-status-update" && orderNumber) {
-    return `Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`}: ${status ? localizedStatus(status, language) : fallback.missingStatus} | ALPHA TRADE CENTRE`;
+    return `${labels.order} ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`}: ${status ? localizedStatus(status, language) : fallback.missingStatus} | ALPHA TRADE CENTRE`;
   }
   if (template === "admin-order-submitted" && orderNumber) {
     const alert =
@@ -1020,7 +1232,7 @@ function dynamicSubject(
           ? "புதிய ஆர்டர் அறிவிப்பு"
           : "New Order Alert";
     const submitted = localizedStatus("submitted", language);
-    return `[${alert}] Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} ${submitted} | ALPHA TRADE CENTRE`;
+    return `[${alert}] ${labels.order} ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} ${submitted} | ALPHA TRADE CENTRE`;
   }
   if (template === "admin-order-cancelled" && orderNumber) {
     const heading =
@@ -1031,19 +1243,26 @@ function dynamicSubject(
         : language === "ta"
           ? "வாங்குபவரால் ரத்து செய்யப்பட்டது"
           : "cancelled by buyer";
-    return `[${heading}] Order ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} ${cancelled} | ALPHA TRADE CENTRE`;
+    return `[${heading}] ${labels.order} ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`} ${cancelled} | ALPHA TRADE CENTRE`;
   }
   if (template === "feedback-notification") {
     const source = safeHeaderValue(stringValue(data.sourcePortal));
     const sourceLabel =
-      source === "buyer" ? "Buyer Portal" : source === "admin" ? "Admin Portal" : "Portal";
+      source === "buyer"
+        ? labels.buyerPortal
+        : source === "admin"
+          ? labels.adminPortal
+          : labels.portal;
     const category = safeHeaderValue(readableStatus(stringValue(data.category) || "general"));
-    const subject = safeHeaderValue(stringValue(data.subject)) || "Feedback received";
-    return `[AlphaTradeCentre Feedback] ${sourceLabel} · ${category} · ${subject}`.slice(0, 180);
+    const subject = safeHeaderValue(stringValue(data.subject)) || labels.feedbackReceived;
+    return `[${labels.feedbackSubjectPrefix}] ${sourceLabel} · ${category} · ${subject}`.slice(
+      0,
+      180,
+    );
   }
   if (template === "system-alert") {
     const severity = safeHeaderValue(readableStatus(stringValue(data.severity) || "unknown"));
-    return `[AlphaTradeCentre System] Storage ${severity}`.slice(0, 180);
+    return `[${labels.systemSubjectPrefix}] ${labels.storage} ${severity}`.slice(0, 180);
   }
   return definition.subject;
 }
@@ -1078,7 +1297,11 @@ function codeHtml(code: string, label: string): string {
     </table>`;
 }
 
-function actionHtml(actionLabel: string | undefined, actionUrl: string): string {
+function actionHtml(
+  actionLabel: string | undefined,
+  actionUrl: string,
+  buttonFallback: string,
+): string {
   if (!actionLabel || !actionUrl) return "";
   const escapedUrl = escapeHtml(actionUrl);
   return `
@@ -1089,22 +1312,22 @@ function actionHtml(actionLabel: string | undefined, actionUrl: string): string 
         </td>
       </tr>
     </table>
-    <p style="margin:0 0 22px;color:#697488;font-size:11px;line-height:17px;">If the button does not work, copy and paste this link into your browser:<br><a href="${escapedUrl}" style="color:${BRAND_RED_DARK};text-decoration:underline;overflow-wrap:anywhere;">${escapedUrl}</a></p>`;
+    <p style="margin:0 0 22px;color:#697488;font-size:11px;line-height:17px;">${escapeHtml(buttonFallback)}<br><a href="${escapedUrl}" style="color:${BRAND_RED_DARK};text-decoration:underline;overflow-wrap:anywhere;">${escapedUrl}</a></p>`;
 }
 
-function enhancementReviewHtml(data: TemplateData): string {
+function enhancementReviewHtml(data: TemplateData, labels: MailUiLabels): string {
   const originalUrl = safeWebUrl(stringValue(data.originalImageUrl));
   const enhancedUrl = safeWebUrl(stringValue(data.enhancedImageUrl));
   const approveUrl = safeWebUrl(stringValue(data.approveUrl));
   const rejectUrl = safeWebUrl(stringValue(data.rejectUrl));
   if (!originalUrl || !enhancedUrl) return "";
   const imageCell = (label: string, url: string) =>
-    `<td width="50%" valign="top" style="padding:6px;"><div style="margin-bottom:7px;color:#697488;font-size:11px;font-weight:700;text-transform:uppercase;">${label}</div><img src="${escapeHtml(url)}" width="248" alt="${label}" style="display:block;width:100%;max-width:248px;height:auto;border:1px solid #e4e8ef;border-radius:8px;"></td>`;
+    `<td width="50%" valign="top" style="padding:6px;"><div style="margin-bottom:7px;color:#697488;font-size:11px;font-weight:700;text-transform:uppercase;">${escapeHtml(label)}</div><img src="${escapeHtml(url)}" width="248" alt="${escapeHtml(label)}" style="display:block;width:100%;max-width:248px;height:auto;border:1px solid #e4e8ef;border-radius:8px;"></td>`;
   const button = (label: string, url: string, color: string) =>
     url
-      ? `<td style="padding:6px;"><a href="${escapeHtml(url)}" target="_blank" style="display:inline-block;padding:12px 20px;border-radius:6px;background:${color};color:#fff;font-size:13px;font-weight:700;text-decoration:none;">${label}</a></td>`
+      ? `<td style="padding:6px;"><a href="${escapeHtml(url)}" target="_blank" style="display:inline-block;padding:12px 20px;border-radius:6px;background:${color};color:#fff;font-size:13px;font-weight:700;text-decoration:none;">${escapeHtml(label)}</a></td>`
       : "";
-  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0;background:${BRAND_RED_SOFT};"><tr>${imageCell("Original", originalUrl)}${imageCell("Enhanced", enhancedUrl)}</tr></table><table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;"><tr>${button("Review to approve", approveUrl, BRAND_RED)}${button("Review to reject", rejectUrl, "#3d4654")}</tr></table><p style="margin:-12px 0 20px;color:#697488;font-size:11px;line-height:17px;">For security, these buttons open the authenticated Admin Console. The decision is only saved after you confirm it there.</p>`;
+  return `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0;background:${BRAND_RED_SOFT};"><tr>${imageCell(labels.originalImage, originalUrl)}${imageCell(labels.enhancedImage, enhancedUrl)}</tr></table><table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:0 0 22px;"><tr>${button(labels.reviewToApprove, approveUrl, BRAND_RED)}${button(labels.reviewToReject, rejectUrl, "#3d4654")}</tr></table><p style="margin:-12px 0 20px;color:#697488;font-size:11px;line-height:17px;">${escapeHtml(labels.enhancementSecurity)}</p>`;
 }
 
 export function renderTemplate(
@@ -1116,11 +1339,12 @@ export function renderTemplate(
   const language = data.language === "si" || data.language === "ta" ? data.language : "en";
   const definition = definitionForLocale(template, language);
   const fallback = MAIL_FALLBACK_COPY[language];
+  const labels = MAIL_UI_LABELS[language];
   const name =
     stringValue(data.name) ||
     stringValue(data.buyerName) ||
     stringValue(data.businessName) ||
-    "there";
+    labels.defaultRecipient;
   const code = stringValue(data.code);
   const websiteUrl = safeWebUrl(context.websiteUrl) || DEFAULT_WEBSITE_URL;
   const buyerPortalUrl = safeWebUrl(context.buyerPortalUrl) || websiteUrl;
@@ -1128,7 +1352,6 @@ export function renderTemplate(
   const currentYear = Number.isFinite(context.currentYear)
     ? context.currentYear
     : new Date().getUTCFullYear();
-  const labels = MAIL_UI_LABELS[language];
   const details = templateDetails(template, data, language);
   const actionUrl = actionUrlForTemplate(definition, data, buyerPortalUrl);
   const otpTemplate =
@@ -1148,7 +1371,7 @@ export function renderTemplate(
     definition.actionLabel && actionUrl ? `\n\n${definition.actionLabel}: ${actionUrl}` : "";
   const enhancementText =
     template === "image-enhancement-ready"
-      ? `\n\nOriginal image: ${safeWebUrl(stringValue(data.originalImageUrl))}\nEnhanced image: ${safeWebUrl(stringValue(data.enhancedImageUrl))}\nReview to approve: ${safeWebUrl(stringValue(data.approveUrl))}\nReview to reject: ${safeWebUrl(stringValue(data.rejectUrl))}`
+      ? `\n\n${labels.originalImage}: ${safeWebUrl(stringValue(data.originalImageUrl))}\n${labels.enhancedImage}: ${safeWebUrl(stringValue(data.enhancedImageUrl))}\n${labels.reviewToApprove}: ${safeWebUrl(stringValue(data.approveUrl))}\n${labels.reviewToReject}: ${safeWebUrl(stringValue(data.rejectUrl))}`
       : "";
   const recoveryTextBlock = recoveryText ? `\n\n${recoveryText}` : "";
   const securityText = definition.securityNote
@@ -1171,7 +1394,7 @@ export function renderTemplate(
     "Alpha Trade Centre",
     "",
     `${websiteUrl} | ${supportEmail}`,
-    `© ${currentYear} Alpha Trade Centre. All rights reserved.`,
+    `© ${currentYear} Alpha Trade Centre. ${labels.rightsReserved}`,
     labels.automatedFooter,
   ]
     .join("\n")
@@ -1214,9 +1437,9 @@ export function renderTemplate(
               <p style="margin:0;color:#3d4654;font-size:15px;line-height:24px;">${escapeHtml(definition.message)}</p>
               ${promoBannerHtml}
               ${detailsHtml(details)}
-              ${template === "image-enhancement-ready" ? enhancementReviewHtml(data) : ""}
+              ${template === "image-enhancement-ready" ? enhancementReviewHtml(data, labels) : ""}
               ${codeHtml(code, labels.verificationCode)}
-              ${actionHtml(definition.actionLabel, actionUrl)}
+              ${actionHtml(definition.actionLabel, actionUrl, labels.buttonFallback)}
               ${recoveryText ? `<p style="margin:20px 0 0;color:#697488;font-size:13px;line-height:20px;">${escapeHtml(recoveryText)}</p>` : ""}
               ${definition.securityNote ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin:24px 0 0;"><tr><td style="padding:14px 16px;background:${BRAND_RED_SOFT};color:#651015;font-size:12px;line-height:19px;border-left:3px solid ${BRAND_RED_DARK};"><strong>${escapeHtml(labels.securityNotice)}:</strong> ${escapeHtml(definition.securityNote)}</td></tr></table>` : ""}
               <p style="margin:28px 0 0;color:#3d4654;font-size:14px;line-height:22px;">${escapeHtml(labels.regards)},<br><strong style="color:${BRAND_BLACK};">Alpha Trade Centre</strong></p>
@@ -1225,7 +1448,7 @@ export function renderTemplate(
           <tr>
             <td align="center" style="padding:24px 28px;background:${BRAND_BLACK};color:#d7d9dd;">
               <p style="margin:0 0 8px;font-size:12px;line-height:18px;overflow-wrap:anywhere;"><a href="${escapeHtml(websiteUrl)}" style="color:${BRAND_WHITE};font-weight:700;text-decoration:none;">alphatradecentre.com</a> • <a href="mailto:${escapeHtml(supportEmail)}" style="color:${BRAND_WHITE};font-weight:700;text-decoration:none;">${escapeHtml(supportEmail)}</a></p>
-              <p style="margin:0 0 6px;color:#b8bdc5;font-size:10px;line-height:16px;">© ${currentYear} Alpha Trade Centre. All rights reserved.</p>
+              <p style="margin:0 0 6px;color:#b8bdc5;font-size:10px;line-height:16px;">© ${currentYear} Alpha Trade Centre. ${escapeHtml(labels.rightsReserved)}</p>
               <p style="margin:0;color:#8f959e;font-size:10px;line-height:16px;">${escapeHtml(labels.automatedFooter)}</p>
             </td>
           </tr>

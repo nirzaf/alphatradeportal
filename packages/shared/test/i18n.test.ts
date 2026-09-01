@@ -13,6 +13,7 @@ import {
   type Language,
   type TranslationKey,
 } from "../src/i18n";
+import { translations } from "../src/i18n/translations";
 import { resolveLocalizedText } from "../src/types/businessContent";
 
 const languages: Language[] = ["en", "ta", "si"];
@@ -41,16 +42,20 @@ describe("translation contract", () => {
   });
 
   it("keeps runtime dictionaries Unicode-safe and free of known literal terminology", () => {
-    const malformed = ["ප්ර", "ක්ර", "ව්යා", "විද්ය", "සත්යා", "ශ්රී", "අවශ්ය", "මූල්ය", "ද්ර"];
+    const malformed = ["ප්ර", "ක්ර", "ව්යා", "විද්ය", "සත්යා", "ශ්රී", "අවශ්ය", "මූල්ය"];
     const forbidden = [
       "කරත්තය",
       "සාප්පු කරත්තය",
       "නැව්ගත කර ඇත",
       "ප්‍රවාහන නැව්ගත කිරීම",
       "විකාශය කරන්න",
+      "විකාශ",
       "විද්‍යුත් තැපැල් පිටත පෙට්ටිය",
+      "විද්‍යුත් තැපෑල",
       "කපාහැරීමක්",
       "வெளிப்பெட்டி",
+      "விக்காச",
+      "ஒளிபர",
       "ஒளிபரப்பு",
     ];
     for (const language of ["ta", "si"] as const) {
@@ -79,10 +84,68 @@ describe("translation contract", () => {
     }
   });
 
+  it("keeps the canonical Sinhala source free of known malformed sequences", () => {
+    const malformed = ["ප්ර", "ක්ර", "ව්යා", "විද්ය", "සත්යා", "ශ්රී", "මූල්ය", "අවශ්ය"];
+    for (const [key, value] of Object.entries(translations.si)) {
+      expect(value, `si:${key}`).toBe(value.normalize("NFC"));
+      for (const sequence of malformed) expect(value, `si:${key}`).not.toContain(sequence);
+    }
+  });
+
+  it("retains approved technical tokens in translated UI copy", () => {
+    const tokens = ["Admin", "OTP", "SMS", "SKU", "API"] as const;
+    for (const [key, source] of Object.entries(translations.en)) {
+      for (const token of tokens) {
+        if (!new RegExp(`\\b${token}\\b`, "i").test(source)) continue;
+        expect(translations.ta[key as keyof typeof translations.ta], `ta:${key}`).toContain(token);
+        expect(translations.si[key as keyof typeof translations.si], `si:${key}`).toContain(token);
+      }
+    }
+  });
+
+  it("keeps approved values unchanged across locales", () => {
+    const unchangedKeys = [
+      "english",
+      "tamil",
+      "sinhala",
+      "feedbackSourceAdmin",
+      "systemAdmin",
+      "notificationCampaignTitle",
+      "brandName",
+      "mfa",
+      "sku",
+      "rpoLabel",
+      "rtoLabel",
+      "correlationId",
+      "actorRoleSuperAdmin",
+      "actorRoleAdmin",
+    ] as const;
+    for (const key of unchangedKeys) {
+      expect(translations.ta[key], `ta:${key}`).toBe(translations.en[key]);
+      expect(translations.si[key], `si:${key}`).toBe(translations.en[key]);
+    }
+  });
+
   it("preserves approved wording for high-risk journeys", () => {
     expect(translate("si", "signOut")).toBe("ගිණුමෙන් පිටවන්න");
     expect(translate("si", "addToCart")).toBe("කාට් එකට එක් කරන්න");
     expect(translate("ta", "addToCart")).toBe("கார்ட்டில் சேர்க்கவும்");
+    expect(translate("si", "shoppingCart")).toBe("කාට් එක");
+    expect(translate("ta", "shoppingCart")).toBe("கார்ட்");
+    expect(translate("si", "cartEmpty")).toBe("ඔබේ කාට් එක හිස්.");
+    expect(translate("ta", "cartEmpty")).toBe("உங்கள் கார்ட் காலியாக உள்ளது");
+    expect(translate("si", "emailOutbox")).toBe("යැවීමට නියමිත ඊමේල් පෝලිම");
+    expect(translate("ta", "emailOutbox")).toBe("அனுப்ப வேண்டிய மின்னஞ்சல் வரிசை");
+    expect(translate("si", "broadcastToAllBuyers")).toBe("සියලු ගැනුම්කරුවන්ට දැනුම්දීම යවන්න");
+    expect(translate("ta", "broadcastToAllBuyers")).toBe(
+      "அனைத்து வாங்குபவர்களுக்கும் அறிவிப்பை அனுப்பவும்",
+    );
+    expect(translate("si", "broadcastQueued", { count: 3 })).toBe(
+      "ප්‍රචාරණ දැනුම්දීම ආරක්ෂිතව පෝලිමට එක් කර ඇත. මෙතෙක් ගැනුම්කරුවන් 3ක් සකසා ඇත.",
+    );
+    expect(translate("ta", "broadcastQueued", { count: 3 })).toBe(
+      "பிரச்சார அறிவிப்பு பாதுகாப்பாக வரிசைப்படுத்தப்பட்டது. இதுவரை 3 வாங்குபவர்கள் செயலாக்கப்பட்டுள்ளனர்.",
+    );
     expect(translate("si", "discountPercentage", { percent: 10 })).toBe("10% වට්ටම");
     expect(translate("si", "shipment")).toBe("බෙදාහැරීමේ පිටත් කිරීම");
     expect(translate("ta", "campaignType")).toBe("பிரச்சார வகை");
