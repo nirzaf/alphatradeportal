@@ -24,6 +24,9 @@ release. Record the tested language, browser, viewport, release SHA, and date.
 - [ ] Verify feedback consent copy in Tamil and Sinhala mentions screenshots,
       technical information, masked contact details, and acknowledgement that
       the submission is understood and accepted.
+- [ ] Verify the feedback diagnostic summary uses plain technical-report and
+      detailed-error wording, without developer-only stack-trace terminology or
+      a misleading zero count before the absent-state label.
 - [ ] Verify order, application, campaign, OTP, password-reset, and account
       status email/SMS messages use the recipient preference where available.
 - [ ] Verify email templates without a name use `ආයුබෝවන්,` / `வணக்கம்,` greeting
@@ -31,6 +34,8 @@ release. Record the tested language, browser, viewport, release SHA, and date.
       number, reason, and product name.
 - [ ] Verify missing or unsupported translations fall back to English and do
       not show blank labels, replacement glyphs, or raw translation keys.
+- [ ] Compare the same order status in the Buyer UI, notification, email, and
+      SMS channels and confirm the Sinhala/Tamil terminology is consistent.
 - [ ] Verify keyboard navigation, responsive layout, and readable line wrapping
       for Sinhala and Tamil on mobile and desktop.
 - [ ] Attach screenshots and note any glossary exceptions for product approval.

@@ -502,14 +502,14 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       title: "விண்ணப்பம் பெறப்பட்டது",
       preheader: "உங்கள் வாங்குபவர் விண்ணப்பம் இப்போது பரிசீலனைக்காக காத்திருக்கிறது.",
       message:
-        "ALPHA TRADE CENTRE வாங்குபவர் கணக்கிற்கு விண்ணப்பித்ததற்கு நன்றி. உங்கள் விண்ணப்பம் Admin அனுமதிக்காக காத்திருக்கிறது.",
+        "ALPHA TRADE CENTRE வாங்குபவர் கணக்கிற்கு விண்ணப்பித்ததற்கு நன்றி. உங்கள் விண்ணப்பம் இப்போது Admin அங்கீகாரத்திற்காக காத்திருக்கிறது.",
     },
     "application-approved": {
-      subject: "உங்கள் ALPHA TRADE CENTRE கணக்கு அனுமதிக்கப்பட்டது",
-      title: "உங்கள் வாங்குபவர் கணக்கு அனுமதிக்கப்பட்டது",
+      subject: "உங்கள் ALPHA TRADE CENTRE கணக்கு அங்கீகரிக்கப்பட்டது",
+      title: "உங்கள் வாங்குபவர் கணக்கு அங்கீகரிக்கப்பட்டது",
       preheader: "உங்கள் வாங்குபவர் கணக்கு பயன்படுத்தத் தயாராக உள்ளது.",
       message:
-        "உங்கள் வாங்குபவர் கணக்கு அனுமதிக்கப்பட்டது. இப்போது உள்நுழைந்து மொத்த விற்பனைப் பட்டியலைப் பார்த்து ஆர்டர்களைச் சமர்ப்பிக்கலாம்.",
+        "உங்கள் வாங்குபவர் கணக்கு அங்கீகரிக்கப்பட்டது. இப்போது உள்நுழைந்து மொத்த விற்பனைப் பட்டியலைப் பார்த்து ஆர்டர்களைச் சமர்ப்பிக்கலாம்.",
       actionLabel: "வாங்குபவர் போர்டலைத் திறக்கவும்",
       defaultAction: "buyer-portal",
     },
@@ -716,9 +716,14 @@ function localizedStatus(value: string, language: SupportedMailLocale): string {
     submitted: { en: "submitted", si: "ඉදිරිපත් කර ඇත", ta: "சமர்ப்பிக்கப்பட்டது" },
     approved: { en: "approved", si: "අනුමත කර ඇත", ta: "அங்கீகரிக்கப்பட்டது" },
     rejected: { en: "rejected", si: "ප්‍රතික්ෂේප කර ඇත", ta: "நிராகரிக்கப்பட்டது" },
-    processing: { en: "processing", si: "සකස් කරමින් පවතී", ta: "செயலாக்கப்படுகிறது" },
+    processing: { en: "processing", si: "සැකසෙමින් පවතී", ta: "செயலாக்கத்தில்" },
     dispatched: {
       en: "dispatched",
+      si: "බෙදාහැරීමට පිටත් කර ඇත",
+      ta: "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது",
+    },
+    shipped: {
+      en: "shipped",
       si: "බෙදාහැරීමට පිටත් කර ඇත",
       ta: "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது",
     },
@@ -730,6 +735,7 @@ function localizedStatus(value: string, language: SupportedMailLocale): string {
 
 type MailUiLabels = {
   buttonFallback: string;
+  defaultRecipient: string;
   rightsReserved: string;
   originalImage: string;
   enhancedImage: string;
@@ -805,6 +811,7 @@ type MailFallbackCopy = {
 const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
   en: {
     buttonFallback: "If the button does not work, copy and paste this link into your browser:",
+    defaultRecipient: "there",
     rightsReserved: "All rights reserved.",
     originalImage: "Original image",
     enhancedImage: "Enhanced image",
@@ -868,6 +875,7 @@ const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
   },
   si: {
     buttonFallback: "බොත්තම ක්‍රියා නොකරන්නේ නම්, මෙම සබැඳිය බ්‍රවුසරයට පිටපත් කර අලවන්න:",
+    defaultRecipient: "ඔබ",
     rightsReserved: "සියලු හිමිකම් ඇවිරිණි.",
     originalImage: "මුල් රූපය",
     enhancedImage: "වැඩිදියුණු කළ රූපය",
@@ -932,6 +940,7 @@ const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
   ta: {
     buttonFallback:
       "பொத்தான் வேலை செய்யவில்லை என்றால், இந்த இணைப்பை உங்கள் உலாவியில் நகலெடுத்து ஒட்டவும்:",
+    defaultRecipient: "உங்களுக்கு",
     rightsReserved: "அனைத்து உரிமைகளும் பாதுகாக்கப்பட்டவை.",
     originalImage: "அசல் படம்",
     enhancedImage: "மேம்படுத்தப்பட்ட படம்",
@@ -1336,11 +1345,11 @@ export function renderTemplate(
   const definition = definitionForLocale(template, language);
   const fallback = MAIL_FALLBACK_COPY[language];
   const labels = MAIL_UI_LABELS[language];
-  const recipientName =
+  const suppliedName =
     stringValue(data.name) || stringValue(data.buyerName) || stringValue(data.businessName);
-  const greetingLine = recipientName
-    ? `${labels.greeting} ${recipientName},`
-    : `${labels.greeting},`;
+  const name = suppliedName || labels.defaultRecipient;
+  const greetingLine =
+    suppliedName || language === "en" ? `${labels.greeting} ${name},` : `${labels.greeting},`;
   const code = stringValue(data.code);
   const websiteUrl = safeWebUrl(context.websiteUrl) || DEFAULT_WEBSITE_URL;
   const buyerPortalUrl = safeWebUrl(context.buyerPortalUrl) || websiteUrl;

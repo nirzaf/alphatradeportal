@@ -101,41 +101,44 @@ describe("NotificationMenu", () => {
     markNotificationRead.mockReset().mockResolvedValue({ ok: true });
   });
 
-  it("uses server fallback text for unknown dynamic translation keys", async () => {
-    getNotifications.mockResolvedValueOnce({
-      notifications: [
-        {
-          id: 609,
-          type: "order_status",
-          title: "Future notification title",
-          body: "Future notification body",
-          title_key: "notificationFutureTitle",
-          body_key: "notificationFutureBody",
-          variables: { orderNumber: "AT-900" },
-          entity_type: "order",
-          entity_id: "AT-900",
-          read: false,
-          created_at: "2026-08-19T07:00:00Z",
-        },
-      ],
-      unreadCount: 1,
-    });
+  it.each(["ta", "si"] as const)(
+    "uses server fallback text for unknown dynamic translation keys in %s",
+    async (language) => {
+      getNotifications.mockResolvedValueOnce({
+        notifications: [
+          {
+            id: 609,
+            type: "order_status",
+            title: "Future notification title",
+            body: "Future notification body",
+            title_key: "notificationFutureTitle",
+            body_key: "notificationFutureBody",
+            variables: { orderNumber: "AT-900" },
+            entity_type: "order",
+            entity_id: "AT-900",
+            read: false,
+            created_at: "2026-08-19T07:00:00Z",
+          },
+        ],
+        unreadCount: 1,
+      });
 
-    render(
-      <LanguageProvider language="ta">
-        <NotificationMenu
-          user={mockBuyerUser}
-          portalData={mockPortalDataEmpty}
-          onClose={vi.fn()}
-          onNavigate={vi.fn()}
-        />
-      </LanguageProvider>,
-    );
+      render(
+        <LanguageProvider language={language}>
+          <NotificationMenu
+            user={mockBuyerUser}
+            portalData={mockPortalDataEmpty}
+            onClose={vi.fn()}
+            onNavigate={vi.fn()}
+          />
+        </LanguageProvider>,
+      );
 
-    expect(await screen.findByText("Future notification title")).toBeTruthy();
-    expect(screen.getByText("Future notification body")).toBeTruthy();
-    expect(screen.queryByText(/\[missing:/)).toBeNull();
-  });
+      expect(await screen.findByText("Future notification title")).toBeTruthy();
+      expect(screen.getByText("Future notification body")).toBeTruthy();
+      expect(screen.queryByText(/\[missing:/)).toBeNull();
+    },
+  );
 
   it("localizes known dynamic keys and preserves interpolation values", async () => {
     getNotifications.mockResolvedValueOnce({

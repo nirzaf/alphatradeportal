@@ -73,8 +73,9 @@ def test_order_status_sms_covers_the_full_localized_order_lifecycle() -> None:
         "submitted": ("ඉදිරිපත් කර ඇත", "சமர்ப்பிக்கப்பட்டது"),
         "approved": ("අනුමත කර ඇත", "அங்கீகரிக்கப்பட்டது"),
         "rejected": ("ප්‍රතික්ෂේප කර ඇත", "நிராகரிக்கப்பட்டது"),
-        "processing": ("සකස් කරමින් පවතී", "செயலாக்கப்படுகிறது"),
+        "processing": ("සැකසෙමින් පවතී", "செயலாக்கத்தில்"),
         "dispatched": ("බෙදාහැරීමට පිටත් කර ඇත", "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது"),
+        "shipped": ("බෙදාහැරීමට පිටත් කර ඇත", "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது"),
         "delivered": ("භාර දී ඇත", "வழங்கப்பட்டுள்ளது"),
         "cancelled": ("අවලංගු කර ඇත", "ரத்து செய்யப்பட்டது"),
     }
@@ -120,3 +121,6 @@ def test_default_business_content_uses_practical_localized_terms() -> None:
     assert DEFAULT_LOCALIZED_CONTENT["payment_disclaimer"]["ta"].startswith("ஆர்ட")
     assert "ව්‍යාපාරික" in DEFAULT_LOCALIZED_CONTENT["supplier_assurance_description"]["si"]
     assert "வணிக" in DEFAULT_LOCALIZED_CONTENT["supplier_assurance_description"]["ta"]
+    warehouse_message = DEFAULT_LOCALIZED_CONTENT["warehouse_quality_message"]["ta"]
+    assert warehouse_message == "ஒவ்வொரு தொகுதியும் அனுப்புவதற்கு முன் காலாவதித் தேதி சரிபார்க்கப்படுகிறது."
+    assert "காலாவதி நாளுக்காக" not in warehouse_message

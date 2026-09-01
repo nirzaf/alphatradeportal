@@ -115,7 +115,7 @@ DEFAULT_LOCALIZED_CONTENT: dict[str, dict[str, str]] = {
     "warehouse_quality_message": {
         "en": "Every batch undergoes a shelf-life check before dispatch.",
         "si": "සෑම තොග කාණ්ඩයක්ම බෙදාහැරීමට පෙර කල් ඉකුත් වීමේ දිනය පරීක්ෂා කරයි.",
-        "ta": "ஒவ்வொரு தொகுதியும் அனுப்புவதற்கு முன் காலாவதி நாளுக்காகச் சரிபார்க்கப்படுகிறது.",
+        "ta": "ஒவ்வொரு தொகுதியும் அனுப்புவதற்கு முன் காலாவதித் தேதி சரிபார்க்கப்படுகிறது.",
     },
     "supplier_assurance_description": {
         "en": "We source from verified suppliers and prepare every wholesale order for dependable business purchasing.",

@@ -353,7 +353,7 @@ test("missing promotional and security values fail safely", () => {
     },
     brandContext,
   );
-  assert.match(promo.text, /Hello,/);
+  assert.match(promo.text, /Hello there,/);
   assert.match(promo.text, /https:\/\/alphatradecentre\.com/);
   assert.doesNotMatch(promo.html, /banner\.jpg/);
 
@@ -399,6 +399,76 @@ test("localized mail without a recipient name uses a clean greeting", () => {
       assert.doesNotMatch(rendered.html, /ආයුබோවන් ඔබ|வணக்கம் உங்களுக்கு/);
     }
   }
+});
+
+test("preserves the English fallback and named localized greetings", () => {
+  const english = renderTemplate(
+    "promo-new-products",
+    "recipient@example.com",
+    { language: "en", linkUrl: brandContext.websiteUrl },
+    brandContext,
+  );
+  assert.match(english.text, /Hello there,/);
+  assert.match(english.html, /Hello there,/);
+
+  const tamil = renderTemplate(
+    "application-received",
+    "recipient@example.com",
+    { language: "ta", name: "குமார்" },
+    brandContext,
+  );
+  assert.match(tamil.text, /வணக்கம் குமார்,/);
+  assert.match(tamil.html, /வணக்கம் குமார்,/);
+
+  const sinhala = renderTemplate(
+    "application-received",
+    "recipient@example.com",
+    { language: "si", name: "නිමල්" },
+    brandContext,
+  );
+  assert.match(sinhala.text, /ආයුබෝවන් නිමල්,/);
+  assert.match(sinhala.html, /ආයුබෝවන් නිමල්,/);
+});
+
+test("uses canonical localized order status and application approval wording", () => {
+  const tamilProcessing = renderTemplate(
+    "order-status-update",
+    "buyer@example.com",
+    {
+      language: "ta",
+      name: "குமார்",
+      orderNumber: "AT-2048",
+      status: "processing",
+      reason: "Warehouse is preparing the order.",
+    },
+    brandContext,
+  );
+  assert.match(tamilProcessing.text, /தற்போதைய நிலை: செயலாக்கத்தில்/);
+  assert.match(tamilProcessing.text, /AT-2048/);
+
+  const sinhalaProcessing = renderTemplate(
+    "order-status-update",
+    "buyer@example.com",
+    {
+      language: "si",
+      name: "නිමල්",
+      orderNumber: "AT-2048",
+      status: "processing",
+      reason: "Warehouse is preparing the order.",
+    },
+    brandContext,
+  );
+  assert.match(sinhalaProcessing.text, /වත්මන් තත්ත්වය: සැකසෙමින් පවතී/);
+  assert.match(sinhalaProcessing.text, /Warehouse is preparing the order\./);
+
+  const tamilApproved = renderTemplate(
+    "application-approved",
+    "buyer@example.com",
+    { language: "ta", name: "குமார்" },
+    brandContext,
+  );
+  assert.match(tamilApproved.subject, /அங்கீகரிக்கப்பட்டது/);
+  assert.match(tamilApproved.text, /உங்கள் வாங்குபவர் கணக்கு அங்கீகரிக்கப்பட்டது/);
 });
 
 test("feedback notifications use a safe dynamic subject and escaped details", () => {

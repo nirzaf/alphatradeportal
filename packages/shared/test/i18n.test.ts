@@ -58,6 +58,9 @@ describe("translation contract", () => {
       "விக்காச",
       "ஒளிபர",
       "ஒளிபரப்பு",
+      "கலைப்பொருட்கள்",
+      "නිර්ණය කලාකෘති",
+      "காலாவதி நாளுக்காக",
     ];
     for (const language of ["ta", "si"] as const) {
       for (const [key, value] of Object.entries(translationDictionaries[language])) {
@@ -157,31 +160,103 @@ describe("translation contract", () => {
 
   it("keeps practical lifecycle, consent, and recovery wording aligned", () => {
     expect(statusNames.ta).toMatchObject({
-      processing: "செயலாக்கப்படுகிறது",
+      submitted: "சமர்ப்பிக்கப்பட்டது",
+      approved: "அங்கீகரிக்கப்பட்டது",
+      processing: "செயலாக்கத்தில்",
       dispatched: "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது",
       delivered: "வழங்கப்பட்டுள்ளது",
+      rejected: "நிராகரிக்கப்பட்டது",
+      cancelled: "ரத்து செய்யப்பட்டது",
+      shipped: "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது",
     });
     expect(statusNames.si).toMatchObject({
-      processing: "සකස් කරමින් පවතී",
+      submitted: "ඉදිරිපත් කර ඇත",
       approved: "අනුමත කර ඇත",
+      processing: "සැකසෙමින් පවතී",
       dispatched: "බෙදාහැරීමට පිටත් කර ඇත",
       delivered: "භාර දී ඇත",
+      rejected: "ප්‍රතික්ෂේප කර ඇත",
       cancelled: "අවලංගු කර ඇත",
+      shipped: "බෙදාහැරීමට පිටත් කර ඇත",
     });
     expect(translate("si", "resetLinkInvalid")).toBe(
       "මෙම මුරපද නැවත සැකසුම් සබැඳිය වලංගු නොවේ හෝ කල් ඉකුත් වී ඇත.",
     );
-    expect(translate("si", "reviewOrderDescription", { amount: "රු. 10,000" })).toContain(
-      "ඇණවුමක් ඉදිරිපත් කිරීමට",
+    expect(translate("si", "signInContinue")).toBe("ඔබේ වෙළෙඳ ගිණුමට පිවිසෙන්න.");
+    expect(translate("si", "featured")).toBe("විශේෂ තේරීම්");
+    expect(translate("si", "lowStockWarning", { count: 2 })).toBe("තව 2ක් පමණයි");
+    expect(translate("si", "saveAmount", { amount: "රු. 500" })).toBe("රු. 500ක් ඉතිරි කරන්න");
+    expect(translate("si", "expectedTomorrow")).toBe("හෙට ලැබීමට නියමිතයි");
+    expect(translate("si", "liveOrder")).toBe("වත්මන් ඇණවුම");
+    expect(translate("si", "delivered")).toBe("භාර දී ඇත");
+    expect(translate("si", "reviewOrderDescription", { amount: "රු. 10,000" })).toBe(
+      "ඔබ රු. 10,000 වටිනා තොග ඇණවුමක් ඉදිරිපත් කිරීමට සූදානම්. ඉදිරියට යාමට පෙර විස්තර තහවුරු කරන්න.",
     );
-    expect(translate("si", "orderSubmitted", { id: "AT-1" })).toContain("ඉදිරිපත් කරන ලදී");
-    expect(translate("si", "noOrders")).toContain("ඉදිරිපත් කර නැත");
-    expect(translate("ta", "feedbackPrivacyNotice")).toContain("தொடர்பு விவரங்கள்");
-    expect(translate("si", "feedbackPrivacyNotice")).toContain("සම්බන්ධතා තොරතුරු");
-    expect(translate("ta", "feedbackPrivacyAcknowledgement")).toContain("புரிந்துகொண்டு");
-    expect(translate("si", "feedbackPrivacyAcknowledgement")).toContain("තේරුම් ගෙන");
-    expect(translate("si", "feedbackArtifactStorageUnavailable")).not.toContain("කලාකෘති");
-    expect(translate("ta", "feedbackArtifactStorageUnavailable")).not.toContain("கலைப்பொருட்கள்");
+    expect(translate("si", "confirmSubmitOrder")).toBe("තහවුරු කර ඇණවුම ඉදිරිපත් කරන්න");
+    expect(translate("si", "orderSubmitted", { id: "AT-1" })).toBe(
+      "ඇණවුම #AT-1 සාර්ථකව ඉදිරිපත් කරන ලදී!",
+    );
+    expect(translate("si", "submittedOrders")).toBe("ඉදිරිපත් කළ ඇණවුම්");
+    expect(translate("si", "noOrders")).toBe("තවම කිසිදු ඇණවුමක් ඉදිරිපත් කර නැත.");
+    expect(translate("ta", "errorAccountRejected")).toBe(
+      "உங்கள் வாங்குபவர் விண்ணப்பம் நிராகரிக்கப்பட்டது. உதவி தேவைப்பட்டால் ஆதரவைத் தொடர்புகொள்ளவும்.",
+    );
+    expect(translate("ta", "signingIn")).toBe("உள்நுழைவு நடைபெறுகிறது…");
+    expect(translate("ta", "checkEmailVerifyNotice")).toBe(
+      "கணக்கை உறுதிப்படுத்த மின்னஞ்சலில் உள்ள இணைப்பைத் திறந்து, பின்னர் இங்கு வந்து உள்நுழையவும்.",
+    );
+    expect(translate("ta", "loadMore", { count: 2 })).toBe(
+      "மேலும் தயாரிப்புகளைக் காட்டு (2 மீதம்)",
+    );
+    expect(translate("ta", "liveOrder")).toBe("தற்போதைய ஆர்டர்");
+    expect(translate("ta", "freeDelivery")).toBe("நாடளாவிய இலவச விநியோகம்");
+    expect(translate("ta", "deliveryPolicy")).toBe("விநியோகக் கொள்கை");
+    expect(translate("ta", "freeDeliveryRule", { amount: "ரூ. 50,000" })).toBe(
+      "இலவச விநியோகம்: ரூ. 50,000க்கு மேற்பட்ட மொத்த ஆர்டர்களுக்கு.",
+    );
+    expect(translate("ta", "delivered")).toBe("வழங்கப்பட்டுள்ளது");
+    expect(translate("ta", "warehouseInspectionDesc")).toBe(
+      "ஒவ்வொரு தொகுதியும் அனுப்புவதற்கு முன் காலாவதித் தேதி சரிபார்க்கப்படுகிறது.",
+    );
+    expect(translate("ta", "notificationOrderApprovedTitle", { orderNumber: "AT-1" })).toBe(
+      "ஆர்டர் AT-1 அங்கீகரிக்கப்பட்டது",
+    );
+    expect(translate("ta", "notificationOrderApprovedBody")).toBe(
+      "உங்கள் ஆர்டர் அங்கீகரிக்கப்பட்டுள்ளது; அடுத்து அது செயலாக்கப்படும்.",
+    );
+    expect(translate("ta", "notificationBuyerAccountApprovedTitle")).toBe(
+      "உங்கள் கணக்கு அங்கீகரிக்கப்பட்டது",
+    );
+    expect(translate("ta", "feedbackPrivacyNotice")).toBe(
+      "இந்த பயன்பாட்டின் திரைப்பிடிப்பும் தொழில்நுட்பத் தகவல்களும் Super Admin-க்கு அனுப்பப்படும். கடவுச்சொற்கள், டோக்கன்கள், படிவத்தில் உள்ள மதிப்புகள் மற்றும் தொடர்பு விவரங்கள் மறைக்கப்படும்.",
+    );
+    expect(translate("si", "feedbackPrivacyNotice")).toBe(
+      "මෙම යෙදුමේ තිරපිටපතක් සහ තාක්ෂණික තොරතුරු Super Admin වෙත යවනු ලැබේ. මුරපද, ටෝකන, පෝරම අගයන් සහ සම්බන්ධතා තොරතුරු ආවරණය කරනු ලැබේ.",
+    );
+    expect(translate("ta", "feedbackPrivacyAcknowledgement")).toBe(
+      "இந்த திரைப்பிடிப்பும் தொழில்நுட்ப அறிக்கையும் அனுப்பப்படுவதைப் புரிந்துகொண்டு ஒப்புக்கொள்கிறேன்.",
+    );
+    expect(translate("si", "feedbackPrivacyAcknowledgement")).toBe(
+      "මෙම තිරපිටපත සහ තාක්ෂණික වාර්තාව යැවෙන බව තේරුම් ගෙන මම එකඟ වෙමි.",
+    );
+    expect(translate("ta", "feedbackArtifactStorageUnavailable")).toBe(
+      "தொழில்நுட்ப அறிக்கை கோப்புகள் தற்காலிகமாகக் கிடைக்கவில்லை. பின்னர் மீண்டும் முயற்சிக்கவும்.",
+    );
+    expect(translate("si", "feedbackArtifactStorageUnavailable")).toBe(
+      "තාක්ෂණික වාර්තා ගොනු තාවකාලිකව ලබාගත නොහැක. පසුව නැවත උත්සාහ කරන්න.",
+    );
+    expect(translate("ta", "feedbackStacksPresent")).toBe("விரிவான பிழை விவரங்களுள்ள நிகழ்வுகள்");
+    expect(translate("ta", "feedbackStacksAbsent")).toBe("விரிவான பிழை விவரங்கள் இல்லை");
+    expect(translate("si", "feedbackStacksPresent")).toBe("විස්තරාත්මක දෝෂ තොරතුරු ඇති සිදුවීම්");
+    expect(translate("si", "feedbackStacksAbsent")).toBe("විස්තරාත්මක දෝෂ තොරතුරු නොමැත");
+    expect(translate("ta", "feedbackDiagnosticEvents")).toBe(
+      "தொழில்நுட்ப நிகழ்வுகள் பதிவாகியுள்ளன",
+    );
+    expect(translate("si", "feedbackDiagnosticEvents")).toBe("තාක්ෂණික සිදුවීම් වාර්තා වී ඇත");
+    expect(translate("ta", "feedbackDownloadDiagnostics")).toBe(
+      "தொழில்நுட்ப அறிக்கையைப் பதிவிறக்கவும்",
+    );
+    expect(translate("si", "feedbackDownloadDiagnostics")).toBe("තාක්ෂණික වාර්තාව බාගන්න");
   });
 
   it("recognizes only keys present in the canonical English dictionary", () => {
