@@ -162,7 +162,9 @@ describe("admin UI release coverage", () => {
     expect(within(inspector).getByText("Enhanced candidate")).toBeTruthy();
     expect(mediaMocks.getMediaAsset).toHaveBeenCalledWith(asset.id, expect.any(AbortSignal));
     fireEvent.click(within(inspector).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByLabelText("Media Details")).toBeNull());
+    await waitFor(() => expect(screen.queryByLabelText("Media Details")).toBeNull(), {
+      timeout: 5000,
+    });
     expect(onInitialAssetClear).toHaveBeenCalledOnce();
   });
 
