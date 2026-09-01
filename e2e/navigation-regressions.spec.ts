@@ -1,0 +1,408 @@
+import { expect, test, type Page } from "@playwright/test";
+import {
+  ADMIN_URL,
+  BUYER_URL,
+  SUPER_ADMIN_URL,
+  browserAdminSignIn,
+  browserSuperAdminSignIn,
+  browserSignIn,
+} from "./helpers";
+
+const BUYER_EMAIL = "buyer@e2e.example.com";
+const ADMIN_EMAIL = "admin@e2e.example.com";
+const SUPER_ADMIN_EMAIL = "superadmin@e2e.example.com";
+const TEST_PRODUCT_NAME = "E2E Ceylon Tea";
+const TEST_ORDER_NUMBER = "E2E-RESTORE-001";
+
+type NavigationNotification = {
+  id: number;
+  title: string;
+  entityType: string;
+  entityId: string;
+};
+
+async function mockNotifications(
+  page: Page,
+  notifications: NavigationNotification[],
+): Promise<void> {
+  await page.route(/\/api\/v1\/notifications(?:\/.*)?(?:\?.*)?$/, async (route) => {
+    if (route.request().url().includes("/stream")) {
+      await route.fulfill({ status: 401, contentType: "text/plain", body: "unauthorized" });
+      return;
+    }
+    if (route.request().method() === "PATCH") {
+      await route.fulfill({ json: { ok: true } });
+      return;
+    }
+    const items = notifications.map((notification) => ({
+      id: notification.id,
+      type: "navigation_regression",
+      title: notification.title,
+      body: "Navigation regression fixture",
+      entity_type: notification.entityType,
+      entity_id: notification.entityId,
+      read: false,
+      created_at: "2026-08-31T00:00:00Z",
+    }));
+    await route.fulfill({
+      json: {
+        notifications: items,
+        unreadCount: items.length,
+        totalCount: items.length,
+        nextPage: null,
+      },
+    });
+  });
+}
+
+async function mockNotification(page: Page, notification: NavigationNotification): Promise<void> {
+  await mockNotifications(page, [notification]);
+}
+
+test("@navigation @regression [NAV-BUYER-001 NAV-BUYER-002 NAV-BUYER-003] product deep links stay synchronized through Back, Forward, and close", async ({
+  page,
+}) => {
+  await browserSignIn(page, BUYER_URL, BUYER_EMAIL);
+  await expect(page.getByRole("heading", { name: "All products" })).toBeVisible();
+  await page.goto(`${BUYER_URL}/?q=tea&category=GENERAL%20HOUSEHOLDS&keep=1`);
+
+  const productButton = page.getByRole("button", {
+    name: `View details: ${TEST_PRODUCT_NAME}`,
+  });
+  await expect(productButton).toBeVisible();
+  await productButton.click();
+
+  const productDialog = page.getByRole("dialog", { name: TEST_PRODUCT_NAME });
+  await expect(productDialog).toBeVisible();
+  const productUrl = new URL(page.url());
+  expect(productUrl.searchParams.get("product")).toBeTruthy();
+  expect(productUrl.searchParams.get("keep")).toBe("1");
+
+  await page.goBack();
+  await expect(page.getByRole("dialog", { name: TEST_PRODUCT_NAME })).toHaveCount(0);
+  await expect(page).toHaveURL(/q=tea/);
+
+  await page.goForward();
+  await expect(page.getByRole("dialog", { name: TEST_PRODUCT_NAME })).toBeVisible();
+  await page
+    .getByRole("dialog", { name: TEST_PRODUCT_NAME })
+    .getByRole("button", { name: "Close" })
+    .click();
+  await expect(page.getByRole("dialog", { name: TEST_PRODUCT_NAME })).toHaveCount(0);
+  const closedUrl = new URL(page.url());
+  expect(closedUrl.searchParams.get("product")).toBeNull();
+  expect(closedUrl.searchParams.get("q")).toBe("tea");
+  expect(closedUrl.searchParams.get("category")).toBe("GENERAL HOUSEHOLDS");
+});
+
+test("@navigation @regression [NAV-BUYER-005] catalog search remains visible after My Orders", async ({
+  page,
+}) => {
+  await browserSignIn(page, BUYER_URL, BUYER_EMAIL);
+  await page.getByRole("button", { name: "My orders" }).click();
+  await expect(page.getByRole("heading", { name: "My orders" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Search orders" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Catalog" }).click();
+  const search = page.getByRole("searchbox", { name: /Search products/ });
+  await expect(search).toBeVisible();
+  await search.fill("tea");
+  await expect(search).toHaveValue("tea");
+  await expect.poll(() => new URL(page.url()).searchParams.get("q")).toBe("tea");
+  expect(new URL(page.url()).searchParams.get("view")).toBeNull();
+  await expect(page.getByRole("heading", { name: "All products" })).toBeVisible();
+});
+
+test("@navigation @regression [NAV-BUYER-006 NAV-BUYER-007] catalog deep-link filters rehydrate and follow browser history", async ({
+  page,
+}) => {
+  await browserSignIn(page, BUYER_URL, BUYER_EMAIL);
+  await expect(page.getByRole("heading", { name: "All products" })).toBeVisible();
+  const withStockFilter = `${BUYER_URL}/?q=tea&category=GENERAL%20HOUSEHOLDS&stock=1&offers=1&keep=1`;
+  const withoutStockFilter = `${BUYER_URL}/?q=tea&category=GENERAL%20HOUSEHOLDS&offers=1&keep=1`;
+  await page.goto(withStockFilter);
+
+  await expect(page.getByRole("searchbox", { name: /Search products/ })).toHaveValue("tea");
+  await expect(page.getByRole("checkbox", { name: /In stock/i })).toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Special offers/i })).toBeChecked();
+  expect(new URL(page.url()).searchParams.get("keep")).toBe("1");
+
+  await page.goto(withoutStockFilter);
+  await expect(page.getByRole("checkbox", { name: /In stock/i })).not.toBeChecked();
+  await expect(page.getByRole("checkbox", { name: /Special offers/i })).toBeChecked();
+  await expect.poll(() => new URL(page.url()).searchParams.get("stock")).toBeNull();
+  await page.goBack();
+  await expect(page.getByRole("checkbox", { name: /In stock/i })).toBeChecked();
+  await page.goForward();
+  await expect(page.getByRole("checkbox", { name: /In stock/i })).not.toBeChecked();
+  expect(new URL(page.url()).searchParams.get("keep")).toBe("1");
+});
+
+test("@navigation @regression [NAV-BUYER-004] buyer deep-linked order routes preserve tracking state", async ({
+  page,
+}) => {
+  await browserSignIn(page, BUYER_URL, BUYER_EMAIL);
+  await expect(page.getByRole("heading", { name: "All products" })).toBeVisible();
+  await page.goto(
+    `${BUYER_URL}/?view=buyer&buyerSection=orders&buyerOrder=${TEST_ORDER_NUMBER}&keep=1`,
+  );
+
+  const trackingDialog = page.getByRole("dialog", { name: new RegExp(TEST_ORDER_NUMBER) });
+  await expect(trackingDialog).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("buyerOrder")).toBe(TEST_ORDER_NUMBER);
+  await page.goBack();
+  await expect(page.getByRole("dialog", { name: new RegExp(TEST_ORDER_NUMBER) })).toHaveCount(0);
+  await page.goForward();
+  await expect(trackingDialog).toBeVisible();
+  await trackingDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: new RegExp(TEST_ORDER_NUMBER) })).toHaveCount(0);
+  const closedUrl = new URL(page.url());
+  expect(closedUrl.searchParams.get("buyerOrder")).toBeNull();
+  expect(closedUrl.searchParams.get("keep")).toBe("1");
+});
+
+test("@navigation @regression [NAV-BUYER-012] buyer order notifications open the real tracking destination", async ({
+  page,
+}) => {
+  await mockNotification(page, {
+    id: 9900,
+    title: "Navigation order update",
+    entityType: "order",
+    entityId: TEST_ORDER_NUMBER,
+  });
+  await browserSignIn(page, BUYER_URL, BUYER_EMAIL);
+  await expect(page.getByRole("heading", { name: "All products" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Notifications" }).click();
+  await page.getByRole("tab", { name: "All" }).click();
+  await page.getByRole("button", { name: "Navigation order update" }).click();
+
+  await expect
+    .poll(() => new URL(page.url()).searchParams.get("buyerOrder"))
+    .toBe(TEST_ORDER_NUMBER);
+  const notificationTrackingDialog = page.getByRole("dialog", {
+    name: new RegExp(TEST_ORDER_NUMBER),
+  });
+  await expect(notificationTrackingDialog).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("view")).toBe("buyer");
+  expect(new URL(page.url()).searchParams.get("buyerSection")).toBe("orders");
+});
+
+test("@navigation @regression [NAV-BUYER-004] buyer Tracking action uses the seeded order and follows history", async ({
+  page,
+}) => {
+  await browserSignIn(page, BUYER_URL, BUYER_EMAIL);
+  await expect(page.getByRole("heading", { name: "All products" })).toBeVisible();
+  await page.goto(`${BUYER_URL}/?view=buyer&keep=1`);
+  const trackingButton = page.getByRole("button", {
+    name: new RegExp(`Tracking.*${TEST_ORDER_NUMBER}`),
+  });
+  await expect(trackingButton).toBeVisible();
+
+  const orderRow = page.getByRole("row").filter({ hasText: TEST_ORDER_NUMBER });
+  await expect(orderRow).toBeVisible();
+  await orderRow.getByRole("button", { name: /Tracking/ }).click();
+
+  const trackingDialog = page.getByRole("dialog", { name: new RegExp(TEST_ORDER_NUMBER) });
+  await expect(trackingDialog).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("buyerOrder")).toBe(TEST_ORDER_NUMBER);
+
+  await page.goBack();
+  await expect(trackingDialog).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get("buyerOrder")).toBeNull();
+
+  await page.goForward();
+  await expect(trackingDialog).toBeVisible();
+  await trackingDialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(trackingDialog).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get("buyerOrder")).toBeNull();
+});
+
+test("@navigation @regression [NAV-ADMIN-002 NAV-ADMIN-004 NAV-ADMIN-005] Admin product and review deep links clear stale route context", async ({
+  page,
+}) => {
+  await browserAdminSignIn(page, ADMIN_EMAIL);
+  await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
+
+  await page.goto(`${ADMIN_URL}/?section=catalog&catalogSearch=E2E-TEA&keep=1`);
+  const productLink = page.getByRole("link", {
+    name: `Open product details: ${TEST_PRODUCT_NAME}`,
+  });
+  await expect(productLink).toBeVisible();
+  await productLink.click();
+  const productDialog = page.getByRole("dialog", { name: TEST_PRODUCT_NAME });
+  await expect(productDialog).toBeVisible();
+  const productId = new URL(page.url()).searchParams.get("productId");
+  expect(productId).toBeTruthy();
+  await productDialog.getByRole("button", { name: "Edit product" }).first().click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("productId")).toBeNull();
+  expect(new URL(page.url()).searchParams.get("keep")).toBe("1");
+
+  await page.goto(
+    `${ADMIN_URL}/?section=catalog&productId=${productId}&reviewImageId=999999&reviewIntent=approve&keep=1`,
+  );
+  await expect(page.getByRole("dialog").filter({ has: page.locator("form") })).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("productId")).toBeNull();
+  const clearedReviewUrl = new URL(page.url());
+  expect(clearedReviewUrl.searchParams.get("reviewImageId")).toBeNull();
+  expect(clearedReviewUrl.searchParams.get("reviewIntent")).toBeNull();
+});
+
+test("@navigation @regression [NAV-ADMIN-003] typed Admin notifications open the required workspace", async ({
+  page,
+}) => {
+  await mockNotification(page, {
+    id: 9901,
+    title: "Navigation order ready",
+    entityType: "order",
+    entityId: "E2E-OVERRIDE-001",
+  });
+  await browserAdminSignIn(page, ADMIN_EMAIL);
+  await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Notifications" }).click();
+  await page.getByRole("tab", { name: "Activity" }).click();
+  await page.getByRole("button", { name: "Navigation order ready" }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("orders");
+  const params = new URL(page.url()).searchParams;
+  expect(params.get("orderSearch")).toBe("E2E-OVERRIDE-001");
+});
+
+test("@navigation @regression [NAV-SUPER-001 NAV-SUPER-005] Super Admin URL state follows two-step Back and Forward history", async ({
+  page,
+}) => {
+  await browserSuperAdminSignIn(page, SUPER_ADMIN_EMAIL);
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+
+  await page.goto(`${SUPER_ADMIN_URL}/?section=overview&keep=1`);
+  await page.goto(`${SUPER_ADMIN_URL}/?section=users&userPage=2&keep=1`);
+  await page.goto(`${SUPER_ADMIN_URL}/?section=orders&orderPage=3&keep=1`);
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "All users" })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("heading", { name: "All users" })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("orderPage")).toBe("3");
+});
+
+test("@navigation @regression [NAV-ADMIN-001] Admin section navigation covers Buyers, Orders, Catalog, and Media", async ({
+  page,
+}) => {
+  await browserAdminSignIn(page, ADMIN_EMAIL);
+  await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
+
+  const navigation = page.getByLabel("ADMIN CONSOLE");
+  await navigation.getByRole("button", { name: "Buyer management" }).click();
+  await expect(page.getByRole("table", { name: "Buyer management" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("section")).toBe("buyers");
+
+  await navigation.getByRole("button", { name: "Order management" }).click();
+  await expect(page.getByRole("table", { name: "Order management" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("section")).toBe("orders");
+
+  await navigation.getByRole("button", { name: "Catalog" }).click();
+  await expect(page.getByRole("table", { name: "Catalog management" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("section")).toBe("catalog");
+
+  await navigation.getByRole("button", { name: "Media gallery" }).click();
+  await expect(page.getByRole("heading", { name: "Media gallery" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("section")).toBe("media");
+});
+
+test("@navigation @regression [NAV-SUPER-002] typed Super Admin notifications map to the feedback workspace", async ({
+  page,
+}) => {
+  await mockNotifications(page, [
+    {
+      id: 9902,
+      title: "Navigation feedback ready",
+      entityType: "feedback",
+      entityId: "72",
+    },
+    {
+      id: 9904,
+      title: "Navigation product image ready",
+      entityType: "product_image",
+      entityId: "19",
+    },
+    {
+      id: 9905,
+      title: "Navigation media asset ready",
+      entityType: "media_asset",
+      entityId: "23",
+    },
+  ]);
+  await browserSuperAdminSignIn(page, SUPER_ADMIN_EMAIL);
+  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Notifications" }).click();
+  await page.getByRole("tab", { name: "Activity" }).click();
+  await page.getByRole("button", { name: "Navigation feedback ready" }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("feedback");
+  expect(new URL(page.url()).searchParams.get("feedbackId")).toBe("72");
+
+  for (const title of ["Navigation product image ready", "Navigation media asset ready"]) {
+    await page.getByRole("button", { name: "Notifications" }).click();
+    await page.getByRole("tab", { name: "Activity" }).click();
+    await page.getByRole("button", { name: title }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("enhancement");
+    expect(new URL(page.url()).searchParams.get("productId")).toBeNull();
+    expect(new URL(page.url()).searchParams.get("mediaAssetId")).toBeNull();
+  }
+});
+
+test("@navigation @regression [NAV-SUPER-003 NAV-SUPER-004] dirty Settings guards and retains complete destinations", async ({
+  page,
+}) => {
+  await mockNotifications(page, [
+    {
+      id: 9903,
+      title: "Guarded feedback ready",
+      entityType: "feedback",
+      entityId: "73",
+    },
+    {
+      id: 9906,
+      title: "Guarded order ready",
+      entityType: "order",
+      entityId: "E2E-GUARDED-001",
+    },
+  ]);
+  await browserSuperAdminSignIn(page, SUPER_ADMIN_EMAIL);
+  await page.getByRole("button", { name: "System settings" }).click();
+  await expect(page.getByRole("heading", { name: "System settings" })).toBeVisible();
+  const setting = page.getByRole("checkbox").first();
+  const toggledSettingValue = !(await setting.isChecked());
+  await setting.setChecked(toggledSettingValue);
+
+  const openNotification = async (title: string) => {
+    await page.getByRole("button", { name: "Notifications" }).click();
+    await page.getByRole("tab", { name: "Activity" }).click();
+    await page.getByRole("button", { name: title }).click();
+  };
+
+  await openNotification("Guarded feedback ready");
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("section")).toBe("settings");
+  expect(new URL(page.url()).searchParams.get("feedbackId")).toBeNull();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("heading", { name: "System settings" })).toBeVisible();
+  await expect(setting).toHaveJSProperty("checked", toggledSettingValue);
+
+  await openNotification("Guarded order ready");
+  await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("section")).toBe("settings");
+  expect(new URL(page.url()).searchParams.get("orderSearch")).toBeNull();
+  await page.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("heading", { name: "System settings" })).toBeVisible();
+  await expect(setting).toHaveJSProperty("checked", toggledSettingValue);
+
+  await openNotification("Guarded feedback ready");
+  await page.getByRole("button", { name: "Discard changes" }).click();
+  await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("feedback");
+  expect(new URL(page.url()).searchParams.get("feedbackId")).toBe("73");
+});

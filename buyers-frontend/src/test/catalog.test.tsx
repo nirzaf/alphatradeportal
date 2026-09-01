@@ -149,7 +149,7 @@ describe("buyer catalog and cart", () => {
     expect(setSearchQuery).toHaveBeenNthCalledWith(2, "");
   });
 
-  it("filters, sorts, favorites, and adds catalog products", async () => {
+  it("[NAV-BUYER-007] filters, sorts, favorites, and adds catalog products", async () => {
     const onProductClick = vi.fn();
     const onDeliveryPolicy = vi.fn();
     const onSupplierAssurance = vi.fn();
@@ -373,7 +373,7 @@ describe("buyer catalog and cart", () => {
     expect(screen.getByRole("button", { name: /Decrease Ceylon Tea/i })).toBeTruthy();
   });
 
-  it("renders a saved product by ID without scanning or paginating the normal catalog", async () => {
+  it("[NAV-BUYER-010] renders a saved product by ID without scanning or paginating the normal catalog", async () => {
     const savedProduct = { ...products[0], id: 75, name: "Saved product 75" };
     const onProductClick = vi.fn();
     window.history.replaceState(null, "", "/?category=Favourites");

@@ -74,6 +74,13 @@ describe("realtime notification query integration", () => {
     );
 
     await waitFor(() => expect(onChanged).toBeDefined());
+    expect(apiMocks.requestStream).toHaveBeenCalledWith(
+      "/notifications/stream",
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        suppressUnauthorizedRedirect: true,
+      }),
+    );
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     await act(async () => onChanged?.());
 

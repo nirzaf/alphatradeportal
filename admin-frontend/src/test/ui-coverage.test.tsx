@@ -140,7 +140,7 @@ describe("admin UI release coverage", () => {
     expect(screen.getByRole("row", { name: /Promotion banner/i })).toBeTruthy();
   });
 
-  it("opens the comparison inspector for a media asset from a deep link", async () => {
+  it("[NAV-ADMIN-005] opens the comparison inspector for a media asset from a deep link", async () => {
     mediaMocks.listMediaAssets.mockResolvedValue({
       items: [],
       page: 1,
@@ -168,7 +168,7 @@ describe("admin UI release coverage", () => {
     expect(onInitialAssetClear).toHaveBeenCalledOnce();
   });
 
-  it("clears a comparison inspector when its deep-link target is removed", async () => {
+  it("[NAV-ADMIN-005] clears a comparison inspector when its deep-link target is removed", async () => {
     mediaMocks.listMediaAssets.mockResolvedValue({
       items: [],
       page: 1,
@@ -307,7 +307,7 @@ describe("admin UI release coverage", () => {
     expect(screen.queryByRole("button", { name: "Retry image enhancement" })).toBeNull();
   });
 
-  it("reviews a media enhancement with the current generation and job fence", async () => {
+  it("[NAV-ADMIN-004] reviews a media enhancement with the current generation and job fence", async () => {
     const reviewable = {
       ...asset,
       generation: 2,

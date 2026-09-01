@@ -9,6 +9,10 @@ const forceViteDeps =
   process.env.E2E_FORCE_VITE_DEPS?.trim().toLowerCase() === "true" ? "--force" : "";
 const includeMobile = process.env.E2E_MOBILE?.trim().toLowerCase() !== "false";
 const suite = process.env.E2E_SUITE?.trim().toLowerCase() ?? "all";
+const supportedSuites = new Set(["all", "blocking", "quarantine", "navigation"]);
+if (suite && !supportedSuites.has(suite)) {
+  throw new Error(`Unsupported E2E_SUITE: ${suite}`);
+}
 const stabilityMode = process.env.E2E_STABILITY?.trim().toLowerCase() ?? "";
 if (stabilityMode && stabilityMode !== "critical") {
   throw new Error(`Unsupported E2E_STABILITY mode: ${stabilityMode}`);
@@ -71,6 +75,8 @@ const mobileProfiles = [
 ] as const;
 
 const repeatableProjectTests = /mobile-responsive\.spec\.ts/;
+const navigationProjectTests = /navigation-regressions\.spec\.ts/;
+const projectTestMatch = suite === "navigation" ? navigationProjectTests : repeatableProjectTests;
 
 const projects = requestedBrowsers.flatMap((name, browserIndex) => {
   const browser = name as DeviceMapKey;
@@ -80,7 +86,7 @@ const projects = requestedBrowsers.flatMap((name, browserIndex) => {
     // Stateful end-to-end journeys share one intentionally realistic test
     // database and therefore run once. Additional browser projects exercise
     // the stateless responsive matrix without replaying privileged mutations.
-    ...(browserIndex > 0 ? { testMatch: repeatableProjectTests } : {}),
+    ...(browserIndex > 0 || suite === "navigation" ? { testMatch: projectTestMatch } : {}),
   };
   if (!includeMobile) return [desktop];
   const mobile = mobileProfiles
@@ -92,7 +98,7 @@ const projects = requestedBrowsers.flatMap((name, browserIndex) => {
       const { defaultBrowserType: _defaultBrowserType, ...device } = profile.device;
       return {
         name: `${name}-${profile.name}`,
-        testMatch: repeatableProjectTests,
+        testMatch: projectTestMatch,
         use: {
           ...(browserDevices[browser] ?? browserDevices.chromium),
           ...device,
@@ -109,16 +115,18 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries,
-  failOnFlakyTests: suite === "blocking",
+  failOnFlakyTests: suite === "blocking" || suite === "navigation",
   reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],
   outputDir: "test-results",
-  grepInvert: suite === "blocking" ? /@quarantine/ : undefined,
+  grepInvert: suite === "blocking" || suite === "navigation" ? /@quarantine/ : undefined,
   grep:
-    suite === "quarantine"
-      ? /@quarantine/
-      : stabilityMode === "critical"
-        ? /@agent-critical/
-        : undefined,
+    suite === "navigation"
+      ? /@navigation/
+      : suite === "quarantine"
+        ? /@quarantine/
+        : stabilityMode === "critical"
+          ? /@agent-critical/
+          : undefined,
   use: {
     trace: "on-first-retry",
     screenshot: "only-on-failure",

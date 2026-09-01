@@ -26,6 +26,22 @@ function LanguageProvider({ children }: { children: ReactNode }) {
   );
 }
 
+type AdminTransitionAction = "buyers" | "orders" | "catalog" | "media" | "back" | "forward";
+
+const adminTransitionSequences: ReadonlyArray<{
+  name: string;
+  actions: readonly AdminTransitionAction[];
+}> = [
+  {
+    name: "section-cycle",
+    actions: ["buyers", "orders", "catalog", "media"],
+  },
+  {
+    name: "seeded-history-and-section-cycle",
+    actions: ["back", "forward", "buyers", "catalog", "media"],
+  },
+];
+
 const logout = vi.fn();
 const refetch = vi.fn();
 const mediaMocks = vi.hoisted(() => ({
@@ -443,7 +459,7 @@ describe("admin application workflows", () => {
     expect(selectors[1].closest("span")?.className).toContain("hidden md:inline-flex");
   });
 
-  it("navigates management sections and approves a pending buyer", async () => {
+  it("[NAV-ARCH-006] navigates management sections and approves a pending buyer", async () => {
     render(
       <LanguageProvider>
         <App />
@@ -462,7 +478,7 @@ describe("admin application workflows", () => {
     await screen.findByRole("table", { name: "Catalog management" });
   });
 
-  it("opens the user manual from a deep link and returns to a live section", async () => {
+  it("[NAV-ADMIN-002] opens the user manual from a deep link and returns to a live section", async () => {
     window.history.replaceState(null, "", "/?section=manual");
     render(
       <LanguageProvider>
@@ -478,7 +494,7 @@ describe("admin application workflows", () => {
     await screen.findByRole("table", { name: "Catalog management" });
   });
 
-  it("opens the media comparison inspector from a notification deep link", async () => {
+  it("[NAV-ADMIN-004] opens the media comparison inspector from a notification deep link", async () => {
     window.history.replaceState(null, "", "/?section=media&mediaAssetId=42");
     render(
       <LanguageProvider>
@@ -496,7 +512,7 @@ describe("admin application workflows", () => {
     expect(window.location.search).not.toContain("mediaAssetId");
   });
 
-  it("routes typed order and buyer notifications through the URL state", async () => {
+  it("[NAV-ADMIN-003] routes typed order and buyer notifications through the URL state", async () => {
     window.history.replaceState(null, "", "/?section=overview&catalogSearch=keep");
     render(
       <LanguageProvider>
@@ -531,7 +547,7 @@ describe("admin application workflows", () => {
     });
   });
 
-  it("routes typed product-image notifications to the catalog detail", async () => {
+  it("[NAV-ADMIN-004] routes typed product-image notifications to the catalog detail", async () => {
     window.history.replaceState(null, "", "/?section=overview");
     render(
       <LanguageProvider>
@@ -553,7 +569,28 @@ describe("admin application workflows", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Edit product" })).toBeNull());
   });
 
-  it("routes typed media-asset notifications to the media inspector", async () => {
+  it("[NAV-ADMIN-006] ignores a missing deep-linked review image without selecting or approving a substitute", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/?section=catalog&productId=1&reviewImageId=999&reviewIntent=approve",
+    );
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    await screen.findByRole("heading", { name: "Tea" });
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+
+    await screen.findByRole("heading", { name: "Tea" });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Approve image" })).toBeNull());
+    expect(reviewImageEnhancements).not.toHaveBeenCalled();
+    expect(document.querySelector('[data-review-action="approve"]')).toBeNull();
+  });
+
+  it("[NAV-ADMIN-005] routes typed media-asset notifications to the media inspector", async () => {
     window.history.replaceState(null, "", "/?section=overview");
     render(
       <LanguageProvider>
@@ -574,7 +611,7 @@ describe("admin application workflows", () => {
     await waitFor(() => expect(screen.queryByLabelText("Media Details")).toBeNull());
   });
 
-  it("sends buyer and catalog filters to paginated APIs", async () => {
+  it("[NAV-ADMIN-007] sends buyer and catalog filters to paginated APIs", async () => {
     window.history.replaceState(
       null,
       "",
@@ -591,8 +628,7 @@ describe("admin application workflows", () => {
         expect.any(AbortSignal),
       ),
     );
-    window.history.replaceState(null, "", "/?section=catalog");
-    window.dispatchEvent(new PopStateEvent("popstate"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Catalog" })[0]);
     await waitFor(() =>
       expect(listAdminProducts).toHaveBeenCalledWith(
         expect.objectContaining({ page: 1, activity: "active" }),
@@ -601,7 +637,7 @@ describe("admin application workflows", () => {
     );
   });
 
-  it("restores the order page from the URL and requests that server page", async () => {
+  it("[NAV-ADMIN-002] restores the order page from the URL and requests that server page", async () => {
     window.history.replaceState(
       null,
       "",
@@ -877,7 +913,7 @@ describe("admin application workflows", () => {
     expect(screen.getByText("Queued")).toBeTruthy();
   });
 
-  it("reviews a generated image with its generation and job identity", async () => {
+  it("[NAV-ADMIN-004] reviews a generated image with its generation and job identity", async () => {
     const imageAsset = {
       imageId: 11,
       position: 0,
@@ -934,7 +970,7 @@ describe("admin application workflows", () => {
     expect(refetch).toHaveBeenCalled();
   });
 
-  it("opens a view-only product detail modal from a catalog row and preserves the product query", async () => {
+  it("[NAV-ADMIN-002] opens a view-only product detail modal from a catalog row and preserves the product query", async () => {
     window.history.replaceState(null, "", "/?section=catalog&catalogPage=2");
     render(
       <LanguageProvider>
@@ -953,4 +989,74 @@ describe("admin application workflows", () => {
     await screen.findByRole("heading", { name: "Tea" });
     expect(window.location.search).not.toContain("productId");
   });
+
+  it.each(adminTransitionSequences)(
+    "[NAV-ADMIN-001 NAV-ADMIN-002 NAV-ADMIN-004 NAV-ADMIN-005 NAV-ADMIN-007] preserves Admin route invariants for $name",
+    async ({ actions }) => {
+      window.history.replaceState(null, "", "/?section=buyers&buyerPage=2");
+      if (actions.includes("back")) {
+        window.history.pushState(null, "", "/?section=orders&orderPage=3");
+      }
+      render(
+        <LanguageProvider>
+          <App />
+        </LanguageProvider>,
+      );
+
+      const sectionLabels: Record<string, string> = {
+        overview: "Overview",
+        buyers: "Buyer management",
+        orders: "Order management",
+        catalog: "Catalog",
+        media: "Media gallery",
+      };
+      const assertInvariant = async () => {
+        await waitFor(() => {
+          const params = new URLSearchParams(window.location.search);
+          const section = params.get("section") ?? "overview";
+          const currentButton = screen
+            .getAllByRole("button", { name: sectionLabels[section] })
+            .find((button) => button.getAttribute("aria-current") === "page");
+          expect(currentButton).toBeTruthy();
+          expect(params.has("productId")).toBe(screen.queryByRole("dialog") !== null);
+          expect(params.has("mediaAssetId")).toBe(
+            screen.queryByLabelText("Media Details") !== null,
+          );
+        });
+      };
+
+      await assertInvariant();
+      for (const action of actions) {
+        switch (action) {
+          case "buyers":
+            fireEvent.click(screen.getAllByRole("button", { name: "Buyer management" })[0]);
+            break;
+          case "orders":
+            fireEvent.click(screen.getByRole("button", { name: "Order management" }));
+            break;
+          case "catalog":
+            fireEvent.click(screen.getAllByRole("button", { name: "Catalog" })[0]);
+            break;
+          case "media":
+            fireEvent.click(screen.getByRole("button", { name: "Media gallery" }));
+            break;
+          case "back":
+            {
+              const previousSearch = window.location.search;
+              window.history.back();
+              await waitFor(() => expect(window.location.search).not.toBe(previousSearch));
+            }
+            break;
+          case "forward":
+            {
+              const previousSearch = window.location.search;
+              window.history.forward();
+              await waitFor(() => expect(window.location.search).not.toBe(previousSearch));
+            }
+            break;
+        }
+        await assertInvariant();
+      }
+    },
+  );
 });

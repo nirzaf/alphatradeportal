@@ -20,6 +20,22 @@ function LanguageProvider({
   );
 }
 
+type SuperTransitionAction = "users" | "orders" | "settings" | "feedback" | "back" | "forward";
+
+const superTransitionSequences: ReadonlyArray<{
+  name: string;
+  actions: readonly SuperTransitionAction[];
+}> = [
+  {
+    name: "operational-section-cycle",
+    actions: ["users", "orders", "settings", "feedback"],
+  },
+  {
+    name: "seeded-history-and-section-cycle",
+    actions: ["back", "forward", "users", "orders", "settings"],
+  },
+];
+
 const { logout, login, requestPasswordReset, resetPassword } = vi.hoisted(() => ({
   logout: vi.fn(),
   login: vi.fn(),
@@ -436,18 +452,28 @@ describe("super-admin portal", () => {
     expect(window.localStorage.getItem("atc.superadmin.sidebarCollapsed")).toBe("1");
   });
 
-  it("derives route filters from the URL and follows later history changes", async () => {
+  it("[NAV-SUPER-001 NAV-SUPER-005] derives route filters from the URL and follows later history changes", async () => {
     window.history.replaceState(
       null,
       "",
       "/?section=users&userPage=2&userSearch=Acme&userStatus=pending_approval",
     );
+    window.history.pushState(null, "", "/?section=orders&orderPage=3&orderSearch=AT-123");
     render(
       <LanguageProvider fixedLanguage="en">
         <App />
       </LanguageProvider>,
     );
 
+    await screen.findByRole("heading", { name: "Orders", level: 1 });
+    await waitFor(() =>
+      expect(api.orders).toHaveBeenCalledWith(
+        { page: 3, search: "AT-123", decision: "" },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      ),
+    );
+
+    window.history.back();
     await screen.findByRole("heading", { name: "All users", level: 1 });
     await waitFor(() =>
       expect(api.users).toHaveBeenCalledWith(
@@ -456,18 +482,12 @@ describe("super-admin portal", () => {
       ),
     );
 
-    window.history.pushState(null, "", "/?section=orders&orderPage=3&orderSearch=AT-123");
-    window.dispatchEvent(new PopStateEvent("popstate"));
+    window.history.forward();
     await screen.findByRole("heading", { name: "Orders", level: 1 });
-    await waitFor(() =>
-      expect(api.orders).toHaveBeenCalledWith(
-        { page: 3, search: "AT-123", decision: "" },
-        expect.objectContaining({ signal: expect.any(AbortSignal) }),
-      ),
-    );
+    expect(window.location.search).toContain("orderPage=3");
   });
 
-  it("routes typed notifications to the supported Super Admin workspaces", async () => {
+  it("[NAV-SUPER-002] routes typed notifications to the supported Super Admin workspaces", async () => {
     render(
       <LanguageProvider fixedLanguage="en">
         <App />
@@ -510,7 +530,7 @@ describe("super-admin portal", () => {
     );
   });
 
-  it("keeps a complete notification destination behind the dirty settings guard", async () => {
+  it("[NAV-SUPER-003 NAV-SUPER-004] keeps a complete notification destination behind the dirty settings guard", async () => {
     window.history.replaceState(null, "", "/?section=settings");
     render(
       <LanguageProvider fixedLanguage="en">
@@ -814,6 +834,77 @@ describe("super-admin portal", () => {
       confirmation: "APPLY SETTINGS",
     });
   });
+
+  it.each(superTransitionSequences)(
+    "[NAV-SUPER-001 NAV-SUPER-002 NAV-SUPER-003 NAV-SUPER-005] preserves Super Admin route invariants for $name",
+    async ({ actions }) => {
+      window.history.replaceState(null, "", "/?section=users&userPage=2");
+      if (actions.includes("back")) {
+        window.history.pushState(null, "", "/?section=orders&orderPage=3");
+      }
+      render(
+        <LanguageProvider fixedLanguage="en">
+          <App />
+        </LanguageProvider>,
+      );
+
+      const sectionLabels: Record<string, string> = {
+        overview: "Overview",
+        users: "All users",
+        orders: "Orders",
+        settings: "System settings",
+        feedback: "Feedback",
+      };
+      const assertInvariant = async () => {
+        await waitFor(() => {
+          const params = new URLSearchParams(window.location.search);
+          const section = params.get("section") ?? "overview";
+          const currentButton = screen
+            .getAllByRole("button", { name: sectionLabels[section] })
+            .find((button) => button.getAttribute("aria-current") === "page");
+          expect(currentButton).toBeTruthy();
+          expect(params.has("feedbackId")).toBe(screen.queryByTestId("feedback-panel") !== null);
+          if (section === "settings") {
+            expect(screen.getByRole("heading", { name: "System settings", level: 1 })).toBeTruthy();
+          }
+        });
+      };
+
+      await assertInvariant();
+      for (const action of actions) {
+        switch (action) {
+          case "users":
+            fireEvent.click(screen.getByRole("button", { name: "All users" }));
+            break;
+          case "orders":
+            fireEvent.click(screen.getByRole("button", { name: "Orders" }));
+            break;
+          case "settings":
+            fireEvent.click(screen.getByRole("button", { name: "System settings" }));
+            break;
+          case "feedback":
+            fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+            fireEvent.click(screen.getByRole("button", { name: "Notify feedback" }));
+            break;
+          case "back":
+            {
+              const previousSearch = window.location.search;
+              window.history.back();
+              await waitFor(() => expect(window.location.search).not.toBe(previousSearch));
+            }
+            break;
+          case "forward":
+            {
+              const previousSearch = window.location.search;
+              window.history.forward();
+              await waitFor(() => expect(window.location.search).not.toBe(previousSearch));
+            }
+            break;
+        }
+        await assertInvariant();
+      }
+    },
+  );
 
   it("supports Super Admin email password recovery", async () => {
     window.history.replaceState(null, "", "/reset-password?token=test-token");

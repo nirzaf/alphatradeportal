@@ -14,6 +14,8 @@ export const BUYER_URL =
   process.env.BUYER_URL ?? process.env.E2E_BUYER_URL ?? "http://127.0.0.1:5173";
 export const ADMIN_URL =
   process.env.ADMIN_URL ?? process.env.E2E_ADMIN_URL ?? "http://127.0.0.1:5174";
+export const SUPER_ADMIN_URL =
+  process.env.SUPER_ADMIN_URL ?? process.env.E2E_SUPER_ADMIN_URL ?? "http://127.0.0.1:5175";
 export const AUTH_URL = process.env.TEST_AUTH_URL ?? "http://127.0.0.1:3000";
 export const API_URL = process.env.TEST_APP_URL ?? "http://127.0.0.1:8000";
 export const MAILPIT_URL =
@@ -35,6 +37,84 @@ export async function browserSignIn(page: Page, portalUrl: string, email: string
   await identifier.fill(email);
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
   await page.getByRole("button", { name: /Sign in(?: to portal)?/i }).click();
+}
+
+type PortalAuthState = "portal" | "verification" | "failed";
+
+async function waitForPortalAuthState(page: Page, portalHeading: RegExp): Promise<PortalAuthState> {
+  const verificationCode = page.getByLabel("Verification code", { exact: true });
+  const sendButton = page.getByRole("button", { name: /Send verification code/i });
+  const overview = page.getByRole("heading", { name: portalHeading });
+  const loginError = page.getByRole("alert");
+  let settledState: PortalAuthState | "" = "";
+
+  await expect
+    .poll(
+      async () => {
+        if (await overview.isVisible()) settledState = "portal";
+        else if ((await verificationCode.isVisible()) || (await sendButton.isVisible())) {
+          settledState = "verification";
+        } else if (await loginError.isVisible()) settledState = "failed";
+        else settledState = "";
+        return settledState;
+      },
+      { timeout: 15_000 },
+    )
+    .toMatch(/^(portal|verification|failed)$/);
+  return settledState as PortalAuthState;
+}
+
+async function completePortalEmailVerification(
+  page: Page,
+  email: string,
+  purpose: string,
+  requestedAfter: number,
+  initialState?: PortalAuthState,
+): Promise<void> {
+  const state = initialState ?? (await waitForPortalAuthState(page, /Platform overview|Overview/i));
+  if (state === "portal") return;
+  if (state === "failed") throw new Error(`Portal sign-in failed for ${email}`);
+
+  const sendButton = page.getByRole("button", { name: /Send verification code/i });
+  const verificationCode = page.getByLabel("Verification code", { exact: true });
+  if (await sendButton.isVisible()) await sendButton.click();
+  await expect(verificationCode).toBeVisible();
+  const code = await latestOtp(email, requestedAfter, purpose);
+  await verificationCode.fill(code);
+  await page.getByRole("button", { name: /Verify and continue/i }).click();
+}
+
+export async function browserAdminSignIn(page: Page, email: string): Promise<void> {
+  const requestedAfter = Date.now() - 1_000;
+  await browserSignIn(page, ADMIN_URL, email);
+  const state = await waitForPortalAuthState(page, /Platform overview/i);
+  await completePortalEmailVerification(
+    page,
+    email,
+    "admin-email-verification",
+    requestedAfter,
+    state,
+  );
+  await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
+}
+
+export async function browserSuperAdminSignIn(page: Page, email: string): Promise<void> {
+  const requestedAfter = Date.now() - 1_000;
+  await browserSignIn(page, SUPER_ADMIN_URL, email);
+  let state = await waitForPortalAuthState(page, /^Overview$/i);
+  if (state === "failed") {
+    await page.getByLabel("Password", { exact: true }).fill("TestingPassword13!");
+    await page.getByRole("button", { name: /Sign in(?: to portal)?/i }).click();
+    state = await waitForPortalAuthState(page, /^Overview$/i);
+  }
+  await completePortalEmailVerification(
+    page,
+    email,
+    "super-admin-email-verification",
+    requestedAfter,
+    state,
+  );
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
 }
 
 export async function apiSignIn(request: APIRequestContext, email: string): Promise<void> {

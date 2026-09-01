@@ -67,6 +67,10 @@ export function startNotificationRealtime({
       try {
         const response = await requestStream(NOTIFICATION_STREAM_PATH, {
           signal: controller.signal,
+          // Realtime is an optional background transport. A terminal 401
+          // means this connection cannot be used; it must not log the active
+          // portal session out while the REST query remains authoritative.
+          suppressUnauthorizedRedirect: true,
         });
         if (disposed) break;
 

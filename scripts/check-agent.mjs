@@ -25,6 +25,14 @@ const requiredScripts = [
   "test:migration-safety",
   "test:quality-ratchet",
   "test:affected:unit",
+  "check:navigation-architecture",
+  "check:navigation-requirements",
+  "check:navigation",
+  "test:navigation:tooling",
+  "test:navigation:unit",
+  "test:e2e:navigation",
+  "test:e2e:navigation:cross-browser",
+  "test:navigation",
 ];
 const missingScripts = requiredScripts.filter(
   (scriptName) => !packageManifest.scripts?.[scriptName],
@@ -40,6 +48,8 @@ run(process.execPath, ["--check", "scripts/lint-ts.mjs"]);
 run("pnpm", ["run", "test:agent-tooling"]);
 run("pnpm", ["run", "test:quality-ratchet"]);
 run("pnpm", ["run", "test:affected:unit"]);
+run("pnpm", ["run", "check:navigation"]);
+run("pnpm", ["run", "test:navigation:tooling"]);
 run("pnpm", ["run", "test:migration-safety"]);
 run("git", ["diff", "--check"]);
 run("python3", ["-m", "py_compile", "scripts/check_migration_safety.py"]);

@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isKnownPath, selectAffectedChecks } from "./test-affected.mjs";
+import {
+  isKnownPath,
+  isNavigationAutomationPath,
+  isNavigationSensitivePath,
+  selectAffectedChecks,
+} from "./test-affected.mjs";
 
 const commandsFor = (paths) => [...selectAffectedChecks(paths).keys()];
 
@@ -10,6 +15,9 @@ describe("affected-test selection", () => {
     assert.deepEqual(commands, [
       "pnpm --filter alpha-trade-portal run typecheck",
       "pnpm --filter alpha-trade-portal run test",
+      "pnpm run check:navigation",
+      "pnpm run test:navigation:unit",
+      "pnpm run test:e2e:navigation",
     ]);
   });
 
@@ -17,7 +25,69 @@ describe("affected-test selection", () => {
     assert.deepEqual(commandsFor(["admin-frontend/src/App.tsx"]), [
       "pnpm --filter alpha-trade-admin run typecheck",
       "pnpm --filter alpha-trade-admin run test",
+      "pnpm run check:navigation",
+      "pnpm run test:navigation:unit",
+      "pnpm run test:e2e:navigation",
     ]);
+  });
+
+  it("[NAV-CI-002] selects navigation gates only for navigation-sensitive paths", () => {
+    assert.equal(isNavigationSensitivePath("buyers-frontend/src/App.tsx"), true);
+    assert.equal(
+      isNavigationSensitivePath("buyers-frontend/src/components/catalog/CatalogView.tsx"),
+      true,
+    );
+    assert.equal(isNavigationSensitivePath("buyers-frontend/src/test/catalog.test.tsx"), false);
+    assert.equal(
+      isNavigationSensitivePath("admin-frontend/src/components/dashboard/AdminDashboard.tsx"),
+      true,
+    );
+    assert.equal(isNavigationSensitivePath("super-admin-frontend/src/App.tsx"), true);
+    assert.equal(
+      isNavigationSensitivePath("packages/shared/src/components/common/NotificationMenu.tsx"),
+      true,
+    );
+    assert.equal(isNavigationSensitivePath("packages/shared/src/query/QueryProvider.tsx"), true);
+    assert.equal(isNavigationAutomationPath("e2e/navigation-regressions.spec.ts"), true);
+
+    const buyerTestCommands = commandsFor(["buyers-frontend/src/test/catalog.test.tsx"]);
+    assert.equal(buyerTestCommands.includes("pnpm run test:e2e:navigation"), false);
+
+    const navigationCommands = commandsFor(["buyers-frontend/src/App.tsx"]);
+    assert.ok(navigationCommands.includes("pnpm run check:navigation"));
+    assert.ok(navigationCommands.includes("pnpm run test:navigation:unit"));
+    assert.ok(navigationCommands.includes("pnpm run test:e2e:navigation"));
+  });
+
+  it("[NAV-CI-002] covers shared, portal, E2E, workflow, and conservative paths", () => {
+    const sharedCommands = commandsFor([
+      "packages/shared/src/components/common/NotificationMenu.tsx",
+    ]);
+    assert.ok(sharedCommands.includes("pnpm run check:navigation"));
+
+    const e2eCommands = commandsFor(["e2e/navigation-regressions.spec.ts"]);
+    assert.ok(e2eCommands.includes("pnpm run test:navigation:tooling"));
+    assert.ok(e2eCommands.includes("pnpm run build:e2e"));
+
+    const workflowCommands = commandsFor([".github/workflows/navigation-stability.yml"]);
+    assert.ok(workflowCommands.includes("pnpm run test:navigation:tooling"));
+    assert.ok(workflowCommands.includes("pnpm run build:e2e"));
+    assert.ok(workflowCommands.includes("pnpm run check:phase"));
+
+    assert.equal(commandsFor(["docs/README.md"]).includes("pnpm run test:e2e:navigation"), false);
+    assert.equal(
+      commandsFor(["backend/tests/test_orders.py"]).includes("pnpm run test:e2e:navigation"),
+      false,
+    );
+    assert.deepEqual(
+      commandsFor(["buyers-frontend/src/App.tsx", "admin-frontend/src/App.tsx"]),
+      commandsFor(["admin-frontend/src/App.tsx", "buyers-frontend/src/App.tsx"]),
+    );
+    const duplicateCommands = commandsFor([
+      "buyers-frontend/src/App.tsx",
+      "packages/shared/src/components/common/NotificationMenu.tsx",
+    ]);
+    assert.equal(new Set(duplicateCommands).size, duplicateCommands.length);
   });
 
   it("selects full validation for shared auth, API, and query infrastructure", () => {

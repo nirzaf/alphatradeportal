@@ -86,7 +86,7 @@ describe("useCatalogData", () => {
     expect(getCatalogProduct).toHaveBeenCalledWith(7, expect.any(AbortSignal));
   });
 
-  it("normalizes saved IDs, preserves input order, and uses shared product query keys", async () => {
+  it("[NAV-DATA-001] normalizes saved IDs, preserves input order, and uses shared product query keys", async () => {
     getCatalogProduct.mockImplementation(async (productId: number) => ({
       id: productId,
       name: `Product ${productId}`,
@@ -103,7 +103,7 @@ describe("useCatalogData", () => {
     expect(getCatalogProduct.mock.calls.map(([productId]) => productId)).toEqual([9, 5]);
   });
 
-  it("does not fetch in disabled mode", () => {
+  it("[NAV-DATA-001] does not fetch in disabled mode", () => {
     const { result } = renderHook(() => useCatalogProductsByIds([7, 8], false), {
       wrapper: createQueryWrapper(),
     });
@@ -112,7 +112,7 @@ describe("useCatalogData", () => {
     expect(getCatalogProduct).not.toHaveBeenCalled();
   });
 
-  it("returns partial success and the first detail error", async () => {
+  it("[NAV-DATA-001] returns partial success and the first detail error", async () => {
     getCatalogProduct.mockImplementation(async (productId: number) => {
       if (productId === 5) throw new Error("Product 5 unavailable");
       return { id: productId, name: `Product ${productId}` };

@@ -1,0 +1,73 @@
+name: Navigation Stability
+
+on:
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: navigation-stability-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  navigation-stability:
+    name: Cross-browser navigation stability
+    runs-on: [self-hosted, linux, alphatrade-ci]
+    timeout-minutes: 90
+    env:
+      COMPOSE_PROJECT_NAME: alphatrade-navigation-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+    steps:
+      - name: Clean workspace
+        run: |
+          if [ -d .git ]; then
+            git reset --hard HEAD
+            git clean -ffdx -e .runner-cache/
+          fi
+      - name: Fetch exact source commit
+        run: |
+          if [ ! -d .git ]; then
+            git init
+            git remote add origin "https://github.com/${{ github.repository }}.git"
+          else
+            git remote set-url origin "https://github.com/${{ github.repository }}.git"
+          fi
+          git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
+          git checkout --detach "${GITHUB_SHA}"
+          test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+      - name: Set up repository runtime
+        uses: ./.github/actions/setup-repository-runtime
+      - name: Verify runner Docker toolchain
+        run: |
+          node --version
+          docker compose version
+      - name: Protect the active CI Docker workload from scheduled cleanup
+        run: |
+          docker run -d --pull=missing \
+            --name "${COMPOSE_PROJECT_NAME}-maintenance-lock" \
+            --label com.alphatrade.ci.lock=true \
+            alpine:3.21 sh -c 'while :; do sleep 60; done'
+      - name: Run cross-browser navigation stability suite
+        run: pnpm run test:e2e:navigation:cross-browser
+      - name: Upload navigation stability artifacts
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
+        with:
+          name: navigation-stability-${{ github.sha }}
+          if-no-files-found: ignore
+          retention-days: 3
+          path: |
+            playwright-report/
+            test-results/
+            test-artifacts/
+      - name: Remove workspace state
+        if: always()
+        run: |
+          if [ -x scripts/cleanup-ci-run.sh ]; then
+            scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"
+          fi
+          rm -f .env .env.ci .env.test || true
+          if [ -d .git ]; then git clean -ffdx -e .runner-cache/; fi
