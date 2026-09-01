@@ -128,7 +128,14 @@ function AppContent() {
 
   const setView = useCallback(
     (next: "catalog" | "buyer") => {
-      updateQuery({ view: next === "buyer" ? next : undefined });
+      const updates: Record<string, string | undefined> = {
+        view: next === "buyer" ? next : undefined,
+      };
+      if (next === "catalog") {
+        updates.buyerSection = undefined;
+        updates.buyerOrder = undefined;
+      }
+      updateQuery(updates);
     },
     [updateQuery],
   );

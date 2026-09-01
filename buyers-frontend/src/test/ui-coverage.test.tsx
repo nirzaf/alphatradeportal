@@ -206,7 +206,7 @@ describe("buyer UI release coverage", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it("renders saved-product loading and error states", () => {
+  it("[NAV-BUYER-011] renders saved-product loading and error states", () => {
     window.history.replaceState(null, "", "/?buyerSection=saved");
     render(
       <BrowserRouter>
@@ -247,7 +247,7 @@ describe("buyer UI release coverage", () => {
     expect(screen.getByRole("alert")).toBeTruthy();
   });
 
-  it("renders empty and populated saved products", () => {
+  it("[NAV-BUYER-009] renders empty and populated saved products", () => {
     window.history.replaceState(null, "", "/?buyerSection=saved");
     const setView = vi.fn();
     render(

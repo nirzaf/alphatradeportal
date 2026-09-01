@@ -37,12 +37,43 @@ const deepLinkedItem = {
   images: [],
 };
 
+type BuyerTransitionAction =
+  | "openOrders"
+  | "openCatalog"
+  | "search"
+  | "openProduct"
+  | "closeProduct"
+  | "openTracking"
+  | "closeTracking"
+  | "back"
+  | "forward";
+
+const buyerTransitionSequences: ReadonlyArray<{
+  name: string;
+  actions: readonly BuyerTransitionAction[];
+}> = [
+  {
+    name: "orders-to-catalog-search",
+    actions: ["openOrders", "openCatalog", "search"],
+  },
+  {
+    name: "product-open-back-forward-close",
+    actions: ["openProduct", "back", "forward", "closeProduct"],
+  },
+  {
+    name: "tracking-open-back-forward-close",
+    actions: ["openOrders", "openTracking", "back", "forward", "closeTracking"],
+  },
+];
+
 vi.mock("@/components/layout/Header", () => ({
   default: ({
     onOpenBuyerSection,
+    onNotificationNavigate,
     setView,
   }: {
     onOpenBuyerSection: (section: "orders") => void;
+    onNotificationNavigate: (destination: { kind: "order"; orderNumber: string }) => void;
     setView: (view: "catalog") => void;
   }) => (
     <>
@@ -51,6 +82,12 @@ vi.mock("@/components/layout/Header", () => ({
       </button>
       <button type="button" onClick={() => setView("catalog")}>
         Open catalog
+      </button>
+      <button
+        type="button"
+        onClick={() => onNotificationNavigate({ kind: "order", orderNumber: "ORD-99" })}
+      >
+        Open order notification
       </button>
     </>
   ),
@@ -82,6 +119,7 @@ vi.mock("@/components/catalog/CatalogView", () => {
 
     return (
       <div data-testid="catalog-view">
+        <h2>All products</h2>
         <button
           type="button"
           onClick={() => onProductClick({ id: 7, name: "Catalog item" } as Product)}
@@ -99,13 +137,32 @@ vi.mock("@/components/catalog/CatalogView", () => {
 
   return { default: CatalogViewMock };
 });
-vi.mock("@/components/dashboard/buyer/BuyerDashboard", () => ({
-  default: () => <div data-testid="buyer-view" />,
-}));
+vi.mock("@/components/dashboard/buyer/BuyerDashboard", () => {
+  function BuyerDashboardMock({
+    setTrackingOrder,
+  }: {
+    setTrackingOrder: (order: { id: string }) => void;
+  }) {
+    const [searchParams] = useSearchParams();
+    const ordersVisible = searchParams.get("buyerSection") === "orders";
+    return (
+      <>
+        <div data-testid="buyer-view">
+          <h2>{ordersVisible ? "My orders" : "Buyer dashboard"}</h2>
+        </div>
+        <button type="button" onClick={() => setTrackingOrder({ id: "ORD-42" })}>
+          Open tracking
+        </button>
+      </>
+    );
+  }
+
+  return { default: BuyerDashboardMock };
+});
 vi.mock("@/components/catalog/CartDrawer", () => ({ default: () => null }));
 vi.mock("@/components/catalog/ProductDetailDrawer", () => ({
   default: ({ product, onClose }: { product: { name: string }; onClose: () => void }) => (
-    <div>
+    <div role="dialog" aria-label={`Product ${product.name}`}>
       <span>{product.name}</span>
       <button type="button" onClick={onClose}>
         Close product
@@ -115,7 +172,16 @@ vi.mock("@/components/catalog/ProductDetailDrawer", () => ({
 }));
 vi.mock("@/components/common/DeliveryPolicyModal", () => ({ default: () => null }));
 vi.mock("@/components/common/SupplierAssuranceModal", () => ({ default: () => null }));
-vi.mock("@/components/common/TrackingDrawer", () => ({ default: () => null }));
+vi.mock("@/components/common/TrackingDrawer", () => ({
+  default: ({ order, onClose }: { order: { id: string }; onClose: () => void }) => (
+    <div role="dialog" aria-label={`Tracking ${order.id}`}>
+      <span>Tracking {order.id}</span>
+      <button type="button" onClick={onClose}>
+        Close tracking
+      </button>
+    </div>
+  ),
+}));
 vi.mock("@/components/layout/MobileTabBar", () => ({ default: () => null }));
 
 vi.mock("@/contexts/CartContext", () => ({
@@ -199,7 +265,7 @@ beforeEach(() => {
 });
 
 describe("Buyer app workflow navigation", () => {
-  it("opens the URL-backed My Orders section from the header workflow action", async () => {
+  it("[NAV-BUYER-001] opens the URL-backed My Orders section from the header workflow action", async () => {
     window.history.replaceState({}, "", "/");
     render(<App />);
 
@@ -211,7 +277,7 @@ describe("Buyer app workflow navigation", () => {
     });
   });
 
-  it("opens a product drawer without navigating the catalog", async () => {
+  it("[NAV-BUYER-002] opens and closes a product drawer without navigating the catalog", async () => {
     window.history.replaceState({}, "", "/?q=tea&category=Tea");
     const pushState = vi.spyOn(window.history, "pushState");
     render(<App />);
@@ -231,7 +297,7 @@ describe("Buyer app workflow navigation", () => {
     });
   });
 
-  it("restores a deep-linked product and preserves URL filters", async () => {
+  it("[NAV-BUYER-003] restores and closes a deep-linked product while preserving URL filters", async () => {
     window.history.replaceState({}, "", "/?q=tea&category=Tea&sort=Featured&product=42");
     render(<App />);
 
@@ -246,7 +312,7 @@ describe("Buyer app workflow navigation", () => {
     });
   });
 
-  it("keeps catalog search on the Catalog tab after leaving My Orders", async () => {
+  it("[NAV-BUYER-005] keeps catalog search on the Catalog tab after leaving My Orders", async () => {
     window.history.replaceState({}, "", "/?view=buyer&buyerSection=orders");
     render(<App />);
 
@@ -263,6 +329,109 @@ describe("Buyer app workflow navigation", () => {
       expect(screen.queryByTestId("buyer-view")).toBeNull();
     });
   });
+
+  it("[NAV-BUYER-004] opens and closes a deep-linked tracking drawer through browser history", async () => {
+    window.history.replaceState({}, "", "/?view=buyer&buyerSection=orders&buyerOrder=ORD-42");
+    render(<App />);
+
+    expect(await screen.findByRole("dialog", { name: "Tracking ORD-42" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Close tracking" }));
+    await waitFor(() => {
+      expect(window.location.search).toBe("?view=buyer&buyerSection=orders");
+      expect(screen.queryByRole("dialog", { name: "Tracking ORD-42" })).toBeNull();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Open tracking" }));
+    await waitFor(() => expect(window.location.search).toContain("buyerOrder=ORD-42"));
+    window.history.back();
+    await waitFor(() => expect(window.location.search).toBe("?view=buyer&buyerSection=orders"));
+    expect(screen.queryByRole("dialog", { name: "Tracking ORD-42" })).toBeNull();
+  });
+
+  it("[NAV-BUYER-012] routes an order notification to tracking without dropping context", async () => {
+    window.history.replaceState({}, "", "/?keep=1");
+    render(<App />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open order notification" }));
+
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("view")).toBe("buyer");
+      expect(params.get("buyerSection")).toBe("orders");
+      expect(params.get("buyerOrder")).toBe("ORD-99");
+      expect(params.get("keep")).toBe("1");
+      expect(screen.getByRole("dialog", { name: "Tracking ORD-99" })).toBeTruthy();
+    });
+  });
+
+  it.each(buyerTransitionSequences)(
+    "[NAV-BUYER-001 NAV-BUYER-003 NAV-BUYER-004 NAV-BUYER-005] preserves Buyer route invariants for $name",
+    async ({ actions }) => {
+      window.history.replaceState({}, "", "/");
+      render(<App />);
+
+      const assertInvariant = async () => {
+        await waitFor(() => {
+          const params = new URLSearchParams(window.location.search);
+          const productVisible = screen.queryByRole("dialog", { name: /Product / }) !== null;
+          const trackingVisible = screen.queryByRole("dialog", { name: /Tracking / }) !== null;
+          const buyerVisible = screen.queryByTestId("buyer-view") !== null;
+          const catalogVisible = screen.queryByTestId("catalog-view") !== null;
+          const ordersVisible = screen.queryByRole("heading", { name: "My orders" }) !== null;
+
+          expect(params.has("product")).toBe(productVisible);
+          expect(params.has("buyerOrder")).toBe(trackingVisible);
+          expect(params.get("view") === "buyer").toBe(buyerVisible);
+          expect(!params.has("view")).toBe(catalogVisible);
+          expect(params.get("buyerSection") === "orders").toBe(ordersVisible);
+        });
+      };
+
+      await assertInvariant();
+      for (const action of actions) {
+        switch (action) {
+          case "openOrders":
+            fireEvent.click(screen.getByRole("button", { name: "Open orders" }));
+            break;
+          case "openCatalog":
+            fireEvent.click(screen.getByRole("button", { name: "Open catalog" }));
+            break;
+          case "search":
+            fireEvent.change(screen.getByRole("textbox", { name: "Search products" }), {
+              target: { value: "tea" },
+            });
+            break;
+          case "openProduct":
+            fireEvent.click(screen.getByRole("button", { name: "Open product" }));
+            break;
+          case "closeProduct":
+            fireEvent.click(screen.getByRole("button", { name: "Close product" }));
+            break;
+          case "openTracking":
+            fireEvent.click(screen.getByRole("button", { name: "Open tracking" }));
+            break;
+          case "closeTracking":
+            fireEvent.click(screen.getByRole("button", { name: "Close tracking" }));
+            break;
+          case "back":
+            {
+              const previousSearch = window.location.search;
+              window.history.back();
+              await waitFor(() => expect(window.location.search).not.toBe(previousSearch));
+            }
+            break;
+          case "forward":
+            {
+              const previousSearch = window.location.search;
+              window.history.forward();
+              await waitFor(() => expect(window.location.search).not.toBe(previousSearch));
+            }
+            break;
+        }
+        await assertInvariant();
+      }
+    },
+  );
 
   it("removes an invalid product query without crashing", async () => {
     window.history.replaceState({}, "", "/?product=not-a-number&q=tea");

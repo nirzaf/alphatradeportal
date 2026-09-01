@@ -143,7 +143,7 @@ describe("ProductDetailModal", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("passes a deep-linked review target to edit without submitting it", async () => {
+  it("[NAV-ADMIN-004] passes a deep-linked review target to edit without submitting it", async () => {
     const review = { imageId: 12, intent: "reject" as const };
     const reviewProduct = {
       ...mockProduct,

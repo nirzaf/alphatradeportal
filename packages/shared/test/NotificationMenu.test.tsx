@@ -95,7 +95,7 @@ describe("NotificationMenu", () => {
     markNotificationRead.mockReset().mockResolvedValue({ ok: true });
   });
 
-  it("renders persisted staff notifications, marks them read, and routes to the order workspace", async () => {
+  it("[NAV-NOTIFY-001] renders persisted staff notifications, marks them read, and routes to the order workspace", async () => {
     getNotifications.mockResolvedValueOnce({
       notifications: [
         {
@@ -138,7 +138,7 @@ describe("NotificationMenu", () => {
     expect(handleRefresh).toHaveBeenCalled();
   });
 
-  it("opens the exact order details route when a buyer clicks an order notification", async () => {
+  it("[NAV-BUYER-012] opens the exact order details route when a buyer clicks an order notification", async () => {
     getNotifications.mockResolvedValueOnce({
       notifications: [
         {
@@ -183,7 +183,7 @@ describe("NotificationMenu", () => {
     expect(handleNavigate).toHaveBeenLastCalledWith({ kind: "order", orderNumber: "ORD-991" });
   });
 
-  it("routes a buyer notification to the buyer destination", async () => {
+  it("[NAV-NOTIFY-001] routes a buyer notification to the buyer destination", async () => {
     getNotifications.mockResolvedValueOnce({
       notifications: [
         {
@@ -217,7 +217,7 @@ describe("NotificationMenu", () => {
     expect(handleNavigate).toHaveBeenCalledWith({ kind: "buyer", buyerId: 101 });
   });
 
-  it("restores an unread notification when marking it read fails", async () => {
+  it("[NAV-NOTIFY-003] restores an unread notification when marking it read fails", async () => {
     getNotifications.mockResolvedValueOnce({
       notifications: [
         {
@@ -253,7 +253,7 @@ describe("NotificationMenu", () => {
     expect(screen.getByText("Order could not be updated")).toBeTruthy();
   });
 
-  it("routes a completed image enhancement notification to the media inspector", async () => {
+  it("[NAV-NOTIFY-004] routes a completed image enhancement notification to the media inspector and closes once", async () => {
     getNotifications.mockResolvedValueOnce({
       notifications: [
         {
@@ -293,7 +293,7 @@ describe("NotificationMenu", () => {
     expect(handleClose).toHaveBeenCalled();
   });
 
-  it("emits typed feedback and product-image destinations", async () => {
+  it("[NAV-NOTIFY-001] emits typed feedback and product-image destinations", async () => {
     getNotifications.mockResolvedValueOnce({
       notifications: [
         {
@@ -344,7 +344,7 @@ describe("NotificationMenu", () => {
     expect(handleClose).toHaveBeenCalledTimes(2);
   });
 
-  it("marks malformed numeric entities read without navigating", async () => {
+  it("[NAV-NOTIFY-002] marks malformed numeric entities read without navigating", async () => {
     getNotifications.mockResolvedValueOnce({
       notifications: [
         {
@@ -381,7 +381,7 @@ describe("NotificationMenu", () => {
     expect(handleClose).not.toHaveBeenCalled();
   });
 
-  it("marks campaigns read without navigating", async () => {
+  it("[NAV-NOTIFY-004] marks campaigns read without navigating", async () => {
     getNotifications.mockResolvedValueOnce({
       notifications: [
         {

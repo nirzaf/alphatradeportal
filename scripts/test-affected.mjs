@@ -13,6 +13,39 @@ const rootValidationFiles = new Set([
   "pyrightconfig.json",
 ]);
 
+const navigationSensitivePrefixes = [
+  "buyers-frontend/src/components/layout/",
+  "buyers-frontend/src/components/catalog/",
+  "buyers-frontend/src/components/dashboard/buyer/",
+  "admin-frontend/src/components/layout/",
+  "admin-frontend/src/components/dashboard/",
+  "packages/shared/src/query/",
+];
+
+const navigationSensitiveFiles = new Set([
+  "buyers-frontend/src/App.tsx",
+  "buyers-frontend/src/components/common/TrackingDrawer.tsx",
+  "admin-frontend/src/App.tsx",
+  "super-admin-frontend/src/App.tsx",
+  "super-admin-frontend/src/components/SuperAdminNavigation.tsx",
+  "super-admin-frontend/src/components/FeedbackPanel.tsx",
+  "packages/shared/src/components/common/NotificationMenu.tsx",
+  "packages/shared/src/hooks/useCatalogData.ts",
+  "packages/shared/src/portal-urls.ts",
+]);
+
+const navigationAutomationFiles = new Set([
+  "scripts/navigation-requirements.mjs",
+  "scripts/check-navigation-requirements.mjs",
+  "scripts/check-navigation-architecture.mjs",
+  "scripts/navigation-automation.test.mjs",
+  "playwright.config.ts",
+  "e2e/navigation-regressions.spec.ts",
+  "e2e/helpers.ts",
+  ".github/workflows/ci.yml",
+  ".github/workflows/navigation-stability.yml",
+]);
+
 export function isKnownPath(path) {
   return (
     path.startsWith("docs/") ||
@@ -36,6 +69,17 @@ export function isKnownPath(path) {
   );
 }
 
+export function isNavigationSensitivePath(path) {
+  return (
+    navigationSensitiveFiles.has(path) ||
+    navigationSensitivePrefixes.some((prefix) => path.startsWith(prefix))
+  );
+}
+
+export function isNavigationAutomationPath(path) {
+  return navigationAutomationFiles.has(path);
+}
+
 function addCheck(checks, command, reason) {
   const current = checks.get(command) ?? [];
   current.push(reason);
@@ -45,6 +89,45 @@ function addCheck(checks, command, reason) {
 function addFullValidation(checks, path, reason) {
   addCheck(checks, "pnpm run check:phase", reason);
   addCheck(checks, "pnpm run test:ci", `${path} requires the full release test gate`);
+}
+
+const commandOrder = [
+  "pnpm run check:docs",
+  "pnpm run check:agent",
+  "pnpm run test:backend",
+  "pnpm run lint:py",
+  "pnpm run typecheck:py",
+  "pnpm run test:integration",
+  "pnpm --filter @alphatrade/shared run typecheck",
+  "pnpm --filter @alphatrade/shared run test",
+  "pnpm --filter alpha-trade-portal run typecheck",
+  "pnpm --filter alpha-trade-portal run test",
+  "pnpm --filter alpha-trade-admin run typecheck",
+  "pnpm --filter alpha-trade-admin run test",
+  "pnpm --filter alpha-trade-super-admin run typecheck",
+  "pnpm --filter alpha-trade-super-admin run test",
+  "pnpm --filter alpha-trade-auth-service run typecheck",
+  "pnpm --filter alpha-trade-auth-service run test",
+  "pnpm run check:navigation",
+  "pnpm run test:navigation:tooling",
+  "pnpm run test:navigation:unit",
+  "pnpm run test:e2e:navigation",
+  "pnpm run build:e2e",
+  "pnpm run test:e2e:blocking",
+  "pnpm run check:compose",
+  "pnpm run build:infra",
+  "pnpm run check:phase",
+  "pnpm run test:ci",
+];
+
+function sortChecks(checks) {
+  const rank = new Map(commandOrder.map((command, index) => [command, index]));
+  return new Map(
+    [...checks].sort(
+      ([left], [right]) =>
+        (rank.get(left) ?? commandOrder.length) - (rank.get(right) ?? commandOrder.length),
+    ),
+  );
 }
 
 export function selectAffectedChecks(changedFiles) {
@@ -135,6 +218,23 @@ export function selectAffectedChecks(changedFiles) {
       addCheck(checks, "pnpm run build:e2e", `${path} changes browser-test configuration`);
       addCheck(checks, "pnpm run test:e2e:blocking", `${path} changes blocking browser coverage`);
     }
+    if (isNavigationSensitivePath(path)) {
+      addCheck(checks, "pnpm run check:navigation", `${path} changes navigation-sensitive source`);
+      addCheck(
+        checks,
+        "pnpm run test:navigation:unit",
+        `${path} changes navigation-sensitive source`,
+      );
+      addCheck(
+        checks,
+        "pnpm run test:e2e:navigation",
+        `${path} changes navigation-sensitive source`,
+      );
+    }
+    if (isNavigationAutomationPath(path)) {
+      addCheck(checks, "pnpm run test:navigation:tooling", `${path} changes navigation automation`);
+      addCheck(checks, "pnpm run build:e2e", `${path} changes navigation automation`);
+    }
     if (
       path.startsWith("docker-compose") ||
       path.startsWith("nginx/") ||
@@ -182,7 +282,7 @@ export function selectAffectedChecks(changedFiles) {
     );
   }
 
-  return checks;
+  return sortChecks(checks);
 }
 
 function gitNames(...gitArgs) {
