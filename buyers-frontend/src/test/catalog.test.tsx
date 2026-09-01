@@ -2,7 +2,7 @@ import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BrowserRouter, useSearchParams } from "react-router-dom";
-import { LanguageProvider, QueryProvider, type Product } from "@alphatrade/shared";
+import { LanguageProvider, QueryProvider, type Language, type Product } from "@alphatrade/shared";
 import CatalogView from "@/components/catalog/CatalogView";
 import CartDrawer from "@/components/catalog/CartDrawer";
 import { CartProvider, useCart } from "@/contexts/CartContext";
@@ -446,6 +446,60 @@ describe("buyer catalog and cart", () => {
     );
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining("AT-TEST"));
   });
+
+  it.each([
+    {
+      language: "ta" as const,
+      localized: {
+        ta: { name: "சிலோன் தேநீர்", pack: "பெட்டி" },
+      },
+      expectedName: "சிலோன் தேநீர்",
+      expectedPack: "பெட்டி",
+    },
+    {
+      language: "si" as const,
+      localized: {
+        si: { name: "සිලෝන් තේ" },
+        ta: { pack: "பெட்டி" },
+      },
+      expectedName: "සිලෝන් තේ",
+      expectedPack: "case",
+    },
+  ])(
+    "uses localized cart fields and falls back per field ($language)",
+    ({ language, localized, expectedName, expectedPack }) => {
+      const localizedProduct: Product = { ...products[0], localized };
+      const showToast = vi.fn();
+
+      function CartHarness() {
+        const cart = useCart();
+        return (
+          <>
+            <button onClick={() => cart.add(localizedProduct.id)}>Seed localized cart</button>
+            <CartDrawer products={[localizedProduct]} onClose={vi.fn()} showToast={showToast} />
+          </>
+        );
+      }
+
+      function LocalizedProviders({ children }: { children: React.ReactNode }) {
+        return (
+          <LanguageProvider fixedLanguage={language as Language}>
+            <QueryProvider>
+              <CartProvider products={[localizedProduct]}>{children}</CartProvider>
+            </QueryProvider>
+          </LanguageProvider>
+        );
+      }
+
+      render(<CartHarness />, { wrapper: LocalizedProviders });
+      fireEvent.click(screen.getByRole("button", { name: "Seed localized cart" }));
+
+      expect(screen.getByRole("img", { name: expectedName })).toBeTruthy();
+      expect(screen.getByText(expectedName)).toBeTruthy();
+      expect(screen.getByText(expectedPack)).toBeTruthy();
+      expect(screen.getAllByRole("button", { name: new RegExp(expectedName) })).toHaveLength(3);
+    },
+  );
 
   it("uses one idempotency key for duplicate clicks and a network-ambiguous retry", async () => {
     let rejectSubmission: ((error: Error) => void) | undefined;

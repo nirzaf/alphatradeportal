@@ -353,7 +353,7 @@ test("missing promotional and security values fail safely", () => {
     },
     brandContext,
   );
-  assert.match(promo.text, /Hello there,/);
+  assert.match(promo.text, /Hello,/);
   assert.match(promo.text, /https:\/\/alphatradecentre\.com/);
   assert.doesNotMatch(promo.html, /banner\.jpg/);
 
@@ -374,6 +374,31 @@ test("missing promotional and security values fail safely", () => {
   );
   assert.match(reset.text, /secure link is unavailable/i);
   assert.doesNotMatch(reset.html, /Reset password<\/a>/);
+});
+
+test("localized mail without a recipient name uses a clean greeting", () => {
+  const cases: Array<[MailTemplate, Record<string, string | null>]> = [
+    ["buyer-verification-otp", { code: "123456" }],
+    ["reset-password", { url: "https://alphatradecentre.com/reset-password?token=abc" }],
+    ["application-received", {}],
+    ["promo-new-products", { linkUrl: "https://alphatradecentre.com" }],
+  ];
+
+  for (const language of ["si", "ta"] as const) {
+    for (const [template, data] of cases) {
+      const rendered = renderTemplate(
+        template,
+        "recipient@example.com",
+        { ...data, language },
+        brandContext,
+      );
+      const greeting = language === "si" ? "ආයුබෝවන්," : "வணக்கம்,";
+      assert.match(rendered.text, new RegExp(greeting), `${language}:${template}:text`);
+      assert.match(rendered.html, new RegExp(greeting), `${language}:${template}:html`);
+      assert.doesNotMatch(rendered.text, /ආයුබෝවන් ඔබ|வணக்கம் உங்களுக்கு/);
+      assert.doesNotMatch(rendered.html, /ආයුබோවන් ඔබ|வணக்கம் உங்களுக்கு/);
+    }
+  }
 });
 
 test("feedback notifications use a safe dynamic subject and escaped details", () => {

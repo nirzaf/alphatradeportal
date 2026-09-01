@@ -16,7 +16,7 @@ def order_approval_sms(
     if locale == "si":
         return f"Alpha Trade: #{order_number} ඇණවුම අනුමත කර ඇත. ඉන්වොයිසිය (දින 7ක්): {invoice_url} ඇණවුම බලන්න: {portal_url}"
     if locale == "ta":
-        return f"Alpha Trade: #{order_number} ஆர்டர் அங்கீகரிக்கப்பட்டுள்ளது. இன்வாய்ஸ் (7 நாட்கள்): {invoice_url} ஆர்டரைப் பார்க்க: {portal_url}"
+        return f"Alpha Trade: #{order_number} ஆர்டர் அங்கீகரிக்கப்பட்டது. இன்வாய்ஸ் (7 நாட்கள்): {invoice_url} ஆர்டரைப் பார்க்க: {portal_url}"
     return f"Alpha Trade: Your order #{order_number} has been approved! Download invoice (valid 7 days): {invoice_url} View order: {portal_url}"
 
 
@@ -59,24 +59,31 @@ def order_status_sms(
 ) -> str:
     locale = normalize_locale(language)
     detail = (reason or "").strip()
+    status_key = status.lower()
     if locale == "si":
         label = {
+            "submitted": "ඉදිරිපත් කර ඇත",
+            "approved": "අනුමත කර ඇත",
             "rejected": "ප්‍රතික්ෂේප කර ඇත",
             "processing": "සකස් කරමින් පවතී",
             "dispatched": "බෙදාහැරීමට පිටත් කර ඇත",
+            "shipped": "බෙදාහැරීමට පිටත් කර ඇත",
             "delivered": "භාර දී ඇත",
             "cancelled": "අවලංගු කර ඇත",
-        }.get(status, status)
+        }.get(status_key, status)
         suffix = f" හේතුව: {detail}" if detail else ""
         return f"Alpha Trade: #{order_number} ඇණවුමේ තත්ත්වය: {label}.{suffix}"
     if locale == "ta":
         label = {
+            "submitted": "சமர்ப்பிக்கப்பட்டது",
+            "approved": "அங்கீகரிக்கப்பட்டது",
             "rejected": "நிராகரிக்கப்பட்டது",
             "processing": "செயலாக்கப்படுகிறது",
-            "dispatched": "அனுப்பப்பட்டது",
-            "delivered": "வழங்கப்பட்டது",
+            "dispatched": "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது",
+            "shipped": "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது",
+            "delivered": "வழங்கப்பட்டுள்ளது",
             "cancelled": "ரத்து செய்யப்பட்டது",
-        }.get(status, status)
+        }.get(status_key, status)
         suffix = f" காரணம்: {detail}" if detail else ""
         return f"Alpha Trade: #{order_number} ஆர்டர் நிலை: {label}.{suffix}"
     suffix = f" Reason: {detail}" if detail else ""

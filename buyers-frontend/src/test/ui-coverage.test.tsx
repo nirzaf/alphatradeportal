@@ -68,6 +68,15 @@ const savedProduct: Product = {
   ...products[0],
   id: 75,
   name: "Saved product 75",
+  localized: {
+    ta: { name: "சேமித்த தேநீர்" },
+    si: { name: "සුරැකි තේ" },
+  },
+  categoryLocalized: {
+    en: "Beverages",
+    ta: "பானங்கள்",
+    si: "පාන වර්ග",
+  },
 };
 
 afterEach(() => {
@@ -308,4 +317,38 @@ describe("buyer UI release coverage", () => {
     );
     expect(screen.getByText(/Unable to load catalog products/)).toBeTruthy();
   });
+
+  it.each([
+    { language: "ta" as const, name: "சேமித்த தேநீர்", category: "பானங்கள்" },
+    { language: "si" as const, name: "සුරැකි තේ", category: "පාන වර්ග" },
+  ])(
+    "[NAV-BUYER-010] localizes saved product cards ($language)",
+    ({ language, name, category }) => {
+      window.history.replaceState(null, "", "/?buyerSection=saved");
+      render(
+        <BrowserRouter>
+          <BuyerDashboard
+            user={buyerUser}
+            portalData={buyerPortalData}
+            isFetching={false}
+            setView={vi.fn()}
+            setTrackingOrder={vi.fn()}
+            businessContent={buyerBusinessContent}
+            favoriteIds={[savedProduct.id]}
+            favoriteProducts={[savedProduct]}
+            onOpenProduct={vi.fn()}
+          />
+        </BrowserRouter>,
+        {
+          wrapper: ({ children }) => (
+            <LanguageProvider fixedLanguage={language}>{children}</LanguageProvider>
+          ),
+        },
+      );
+
+      expect(screen.getByText(name)).toBeTruthy();
+      expect(screen.getByText(category)).toBeTruthy();
+      expect(screen.getByRole("button", { name: new RegExp(name) })).toBeTruthy();
+    },
+  );
 });

@@ -10,7 +10,7 @@ describe("localizeStatus", () => {
     expect(localizeStatus("submitted", "en")).toBe("Submitted");
     expect(localizeStatus("approved", "en")).toBe("Approved");
     expect(localizeStatus("rejected", "ta")).toBe("நிராகரிக்கப்பட்டது");
-    expect(localizeStatus("dispatched", "si")).toBe("යවා ඇත");
+    expect(localizeStatus("dispatched", "si")).toBe("බෙදාහැරීමට පිටත් කර ඇත");
     expect(localizeStatus("delivered", "en")).toBe("Delivered");
     expect(localizeStatus("cancelled", "en")).toBe("Cancelled");
   });

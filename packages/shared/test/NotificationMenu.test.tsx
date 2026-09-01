@@ -16,9 +16,15 @@ vi.mock("../src/api/notifications", () => ({
   markNotificationRead,
 }));
 
-function LanguageProvider({ children }: { children: ReactNode }) {
+function LanguageProvider({
+  children,
+  language,
+}: {
+  children: ReactNode;
+  language?: "en" | "si" | "ta";
+}) {
   return (
-    <BaseLanguageProvider>
+    <BaseLanguageProvider fixedLanguage={language}>
       <QueryProvider>{children}</QueryProvider>
     </BaseLanguageProvider>
   );
@@ -93,6 +99,78 @@ describe("NotificationMenu", () => {
     cleanup();
     getNotifications.mockReset().mockResolvedValue({ notifications: [], unreadCount: 0 });
     markNotificationRead.mockReset().mockResolvedValue({ ok: true });
+  });
+
+  it("uses server fallback text for unknown dynamic translation keys", async () => {
+    getNotifications.mockResolvedValueOnce({
+      notifications: [
+        {
+          id: 609,
+          type: "order_status",
+          title: "Future notification title",
+          body: "Future notification body",
+          title_key: "notificationFutureTitle",
+          body_key: "notificationFutureBody",
+          variables: { orderNumber: "AT-900" },
+          entity_type: "order",
+          entity_id: "AT-900",
+          read: false,
+          created_at: "2026-08-19T07:00:00Z",
+        },
+      ],
+      unreadCount: 1,
+    });
+
+    render(
+      <LanguageProvider language="ta">
+        <NotificationMenu
+          user={mockBuyerUser}
+          portalData={mockPortalDataEmpty}
+          onClose={vi.fn()}
+          onNavigate={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByText("Future notification title")).toBeTruthy();
+    expect(screen.getByText("Future notification body")).toBeTruthy();
+    expect(screen.queryByText(/\[missing:/)).toBeNull();
+  });
+
+  it("localizes known dynamic keys and preserves interpolation values", async () => {
+    getNotifications.mockResolvedValueOnce({
+      notifications: [
+        {
+          id: 610,
+          type: "order_status",
+          title: "Order AT-900 rejected",
+          body: "Your order was not approved. Reason: payment review.",
+          title_key: "notificationOrderRejectedTitle",
+          body_key: "notificationOrderRejectedBody",
+          variables: { orderNumber: "AT-900", reason: "payment review" },
+          entity_type: "order",
+          entity_id: "AT-900",
+          read: false,
+          created_at: "2026-08-19T07:00:00Z",
+        },
+      ],
+      unreadCount: 1,
+    });
+
+    render(
+      <LanguageProvider language="si">
+        <NotificationMenu
+          user={mockBuyerUser}
+          portalData={mockPortalDataEmpty}
+          onClose={vi.fn()}
+          onNavigate={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByText("AT-900 ඇණවුම ප්‍රතික්ෂේප කර ඇත")).toBeTruthy();
+    expect(screen.getByText("ඔබගේ ඇණවුම අනුමත නොවීය. හේතුව: payment review")).toBeTruthy();
+    expect(screen.queryByText(/\[missing:/)).toBeNull();
   });
 
   it("[NAV-NOTIFY-001] renders persisted staff notifications, marks them read, and routes to the order workspace", async () => {

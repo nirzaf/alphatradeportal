@@ -96,6 +96,10 @@ export const translationDictionaries: Readonly<Record<Language, TranslationDicti
   si: Object.freeze(resolvedDictionary("si")) as TranslationDictionary,
 };
 
+export function isTranslationKey(value: string): value is TranslationKey {
+  return Object.prototype.hasOwnProperty.call(translationDictionaries.en, value);
+}
+
 const missingTranslationWarnings = new Set<string>();
 
 export function translate(
@@ -353,12 +357,12 @@ export const statusNames: Readonly<Record<Language, Readonly<Record<string, stri
     email_unverified: "அனுமதிக்காக காத்திருக்கிறது",
     disabled: "முடக்கப்பட்டது",
     suspended: "இடைநிறுத்தப்பட்டது",
-    processing: "செயலாக்கத்தில்",
-    shipped: "அனுப்பப்பட்டது",
-    delivered: "டெலிவரி செய்யப்பட்டது",
+    processing: "செயலாக்கப்படுகிறது",
+    shipped: "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது",
+    delivered: "வழங்கப்பட்டுள்ளது",
     submitted: "சமர்ப்பிக்கப்பட்டது",
     approved: "அங்கீகரிக்கப்பட்டது",
-    dispatched: "அனுப்பப்பட்டது",
+    dispatched: "விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது",
     rejected: "நிராகரிக்கப்பட்டது",
     cancelled: "ரத்து செய்யப்பட்டது",
   },
@@ -369,14 +373,14 @@ export const statusNames: Readonly<Record<Language, Readonly<Record<string, stri
     email_unverified: "අනුමැතිය බලාපොරොත්තුවෙන්",
     disabled: "අක්‍රිය කර ඇත",
     suspended: "අත්හිටුවා ඇත",
-    processing: "සැකසෙමින්",
+    processing: "සකස් කරමින් පවතී",
     shipped: "බෙදාහැරීමට පිටත් කර ඇත",
-    delivered: "භාර දෙන ලදී",
+    delivered: "භාර දී ඇත",
     submitted: "ඉදිරිපත් කර ඇත",
-    approved: "අනුමතයි",
-    dispatched: "යවා ඇත",
+    approved: "අනුමත කර ඇත",
+    dispatched: "බෙදාහැරීමට පිටත් කර ඇත",
     rejected: "ප්‍රතික්ෂේප කර ඇත",
-    cancelled: "අවලංගුයි",
+    cancelled: "අවලංගු කර ඇත",
   },
 };
 

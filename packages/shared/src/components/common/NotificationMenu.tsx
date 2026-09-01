@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { NotificationItem, NotificationListResponse, PortalData, User } from "../../types";
-import { useLanguage, type TranslationKey } from "../../i18n";
+import { isTranslationKey, useLanguage } from "../../i18n";
 import { markNotificationRead } from "../../api/notifications";
 import { useNotifications } from "../../hooks/useNotifications";
 import { queryKeys } from "../../query/keys";
@@ -80,7 +80,7 @@ export default function NotificationMenu({
   function localizedNotificationText(notification: NotificationItem, field: "title" | "body") {
     const key = field === "title" ? notification.title_key : notification.body_key;
     const fallback = field === "title" ? notification.title : (notification.body ?? "");
-    if (!key) return fallback;
+    if (!key || !isTranslationKey(key)) return fallback;
     if (field === "title" && key === "notificationCampaignTitle") {
       const campaignKey =
         notification.variables?.campaignType === "new_products"
@@ -95,7 +95,7 @@ export default function NotificationMenu({
           Object.entries(notification.variables).map(([name, value]) => [name, value ?? ""]),
         )
       : undefined;
-    return t(key as TranslationKey, values);
+    return t(key, values);
   }
 
   // Close on Escape or click outside
