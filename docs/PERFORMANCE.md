@@ -1,8 +1,8 @@
 # Performance architecture and operating contract
 
 > Documentation map: [README](./README.md)
-> Last code audit: 2026-08-30
-> Backend migration head: `045_image_queue_hardening`
+> **Last code audit:** 2026-09-03
+> **Backend migration head:** `045_image_queue_hardening`
 
 This document records the production performance controls implemented for the
 single-VPS AlphaTrade deployment. Performance claims require measurements from
@@ -48,8 +48,8 @@ confirms they are redundant after a normal traffic cycle. Migration 039 adds
 outbox claim ownership, migration 040 adds durable campaign fan-out, and the
 migration 041 adds responsive-image metadata and cleanup; migration 042 adds
 restart-safe Gemini Batch API references and cost controls; migration 043 adds
-durable MAI request throttling and requester ownership; the current head,
-migration 044 adds durable requested/provider/executed image-model provenance
+durable MAI request throttling and requester ownership; migration 044 adds
+durable requested/provider/executed image-model provenance
 and verification status; the current head, migration 045, adds generation-aware
 queue fencing, persisted execution specifications and source checksums,
 candidate/approved media projections, durable cleanup guards, immutable-key
@@ -74,7 +74,10 @@ verification, and worker heartbeat telemetry.
 
 Production runs separate `notification`, `media`, and `maintenance` worker
 groups. Notifications own outboxes and campaign fan-out; media owns image/media
-jobs and invoice rendering; maintenance owns expiry and retention work. Pillow
+jobs, image variants, and invoice rendering; maintenance owns expiry and
+retention work. `WORKER_GROUP=core` combines notification and maintenance and
+remains a one-release compatibility role for local operators, so a cleanup
+failure cannot stop provider delivery in production. Pillow
 and PDF processing execute through a bounded media CPU executor outside the
 event loop. Email and SMS delivery use separate bounded concurrency limits
 (default four) with one database session per claimed delivery. Provider I/O
@@ -88,7 +91,7 @@ JWKS, and media downloads. They are closed during graceful shutdown.
 
 Buyer dashboard/drawers, Admin sections/tools, and Super Admin panels load on
 demand behind focused Suspense boundaries. Vite separates React, icons, auth,
-localization, and general vendor code. `npm run check:bundle-size` enforces:
+localization, and general vendor code. `pnpm run check:bundle-size` enforces:
 
 - Buyer entry JavaScript at or below 220 KiB gzip.
 - Admin and Super Admin entry JavaScript at or below 250 KiB gzip.
@@ -136,11 +139,11 @@ must be measured with production-like data before and after release.
 The implementation below was verified on 2026-08-27 against source baseline
 `8f65144900e6204dced0cb792261eaa5e4514e81`:
 
-- At that time, `npm run check:docs` passed with migration head
+- At that time, `pnpm run check:docs` passed with migration head
   `044_image_model_provenance`.
-- `npm run check:api-contract` confirmed generated TypeScript matches the
+- `pnpm run check:api-contract` confirmed generated TypeScript matches the
   checked-in OpenAPI document.
-- `npm run test:ci` passed, including all production builds, incident-bridge
+- `pnpm run test:ci` passed, including all production builds, incident-bridge
   tests, changed-line coverage at 81%, 52 PostgreSQL integration tests, and 158
   Playwright journeys.
 - The isolated migration test upgraded from an empty database through 041,

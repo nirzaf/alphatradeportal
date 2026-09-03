@@ -25,6 +25,7 @@ const requiredScripts = [
   "test:migration-safety",
   "test:quality-ratchet",
   "test:affected:unit",
+  "test:docs-tooling",
   "check:navigation-architecture",
   "check:navigation-requirements",
   "check:navigation",
@@ -48,6 +49,7 @@ run(process.execPath, ["--check", "scripts/lint-ts.mjs"]);
 run("pnpm", ["run", "test:agent-tooling"]);
 run("pnpm", ["run", "test:quality-ratchet"]);
 run("pnpm", ["run", "test:affected:unit"]);
+run("pnpm", ["run", "test:docs-tooling"]);
 run("pnpm", ["run", "check:navigation"]);
 run("pnpm", ["run", "test:navigation:tooling"]);
 run("pnpm", ["run", "test:migration-safety"]);

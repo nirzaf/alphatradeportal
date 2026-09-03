@@ -1,7 +1,7 @@
 # Debugging and incident diagnosis
 
 > **Status:** Current read-only diagnosis guide
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Reliability contract:** [Reliability](./RELIABILITY.md)
 
@@ -25,15 +25,15 @@ cookies, or personal payloads into an artifact.
 From a developer checkout:
 
 ```bash
-npm run diagnose -- --correlation-id corr-example-1234
-npm run diagnose -- --order-id AT-EXAMPLE
-npm run diagnose -- --job-id 42
+pnpm run diagnose -- --correlation-id corr-example-1234
+pnpm run diagnose -- --order-id AT-EXAMPLE
+pnpm run diagnose -- --job-id 42
 ```
 
 From `/opt/ckc`:
 
 ```bash
-npm run diagnose -- --production --correlation-id corr-example-1234
+pnpm run diagnose -- --production --correlation-id corr-example-1234
 ```
 
 The command reports:
@@ -121,7 +121,7 @@ production.
 
 ## Agent-gate failures
 
-Run `npm run check:agent` first. `npm run lint:ts` already enforces the ESLint
+Run `pnpm run check:agent` first. `pnpm run lint:ts` already enforces the ESLint
 section of the canonical warning snapshot while preserving normal diagnostics.
 If the warning ratchet fails, compare the
 normalized JSON snapshot with `scripts/quality-baseline.json`; fix the warning

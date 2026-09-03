@@ -1,9 +1,26 @@
 #!/usr/bin/env node
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
+import {
+  COMMAND_VOCABULARY_EXEMPTIONS,
+  WORKER_LOOP_DOCUMENTATION_TERMS,
+  deriveMailTemplateNames,
+  deriveWorkerLoops,
+  deriveWorkerServices,
+  deriveWorkflowNames,
+  expectedWorkerContainerName,
+  extractTemplateMatrixNames,
+  findBareNpmCommands,
+  findCompetingHeadClaims,
+  findTemplateCountClaims,
+  findTrackedCountClaims,
+  findUndocumentedWorkerLoops,
+  findUnknownScripts,
+} from "./documentation-facts.mjs";
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -27,12 +44,7 @@ function normalizeMarkdownTarget(rawTarget) {
   return withoutTitle.split("#", 1)[0];
 }
 
-const markdownFiles = gitLines("ls-files", "--cached", "--", "*.md")
-  .filter(
-    (relativePath) =>
-      !["docs/GOAL.md", "docs/GOAL_BUYER_CATALOG_UX_ANALYTICS.md"].includes(relativePath),
-  )
-  .sort();
+const markdownFiles = gitLines("ls-files", "--cached", "--", "*.md").sort();
 const presentMarkdownFiles = markdownFiles.filter((relativePath) =>
   existsSync(resolve(repositoryRoot, relativePath)),
 );
@@ -125,7 +137,6 @@ const headOwnedDocuments = [
   "docs/architecture/architecture-understanding.md",
   "docs/architecture/living-architecture-checks.md",
   "docs/architecture/system-model.evidence.md",
-  "docs/architecture/system-model.summary.md",
 ];
 
 for (const relativePath of headOwnedDocuments) {
@@ -220,23 +231,35 @@ for (const nginxPath of ["nginx/snippets/api.conf", "nginx/nginx.dev.conf"]) {
   }
 }
 const workerSource = readFileSync(resolve(repositoryRoot, "backend/app/worker.py"), "utf8");
-for (const loopName of [
-  "outbox",
-  "product_image",
-  "media",
-  "product_upload",
-  "reservation_expiry",
-  "invoice_cleanup",
-  "mail_transaction_cleanup",
-]) {
-  if (!workerSource.includes(`("${loopName}"`)) {
-    failures.push(`backend/app/worker.py: missing supervised loop ${loopName}`);
-  }
+// Derive the supervised loop names instead of hard-coding them, so a new loop
+// cannot be added to the worker without also being documented.
+const derivedWorkerLoops = deriveWorkerLoops(workerSource);
+if (derivedWorkerLoops.length < 7) {
+  failures.push(
+    `backend/app/worker.py: could not derive supervised loops (found ${derivedWorkerLoops.length})`,
+  );
 }
 const workerArchitecture = readFileSync(
   resolve(repositoryRoot, "docs/architecture/architecture-understanding.md"),
   "utf8",
 );
+const workerReliability = readFileSync(resolve(repositoryRoot, "docs/RELIABILITY.md"), "utf8");
+const workerLoopCoverage = findUndocumentedWorkerLoops(
+  derivedWorkerLoops,
+  workerArchitecture,
+  workerReliability,
+);
+for (const loopName of workerLoopCoverage.unmapped) {
+  failures.push(
+    `scripts/documentation-facts.mjs: worker loop ${loopName} has no documentation term mapping`,
+  );
+}
+for (const loopName of workerLoopCoverage.undocumented) {
+  const acceptedTerms = WORKER_LOOP_DOCUMENTATION_TERMS[loopName] ?? [];
+  failures.push(
+    `worker loop ${loopName} is not named in docs/architecture/architecture-understanding.md or docs/RELIABILITY.md (expected one of: ${acceptedTerms.join(", ")})`,
+  );
+}
 for (const requiredWorkerTerm of ["mail-transaction-retention", "invoice-object-cleanup"]) {
   if (!workerArchitecture.includes(requiredWorkerTerm)) {
     failures.push(
@@ -354,6 +377,157 @@ if (vectorIncludedContainers.includes("ckc-worker-1")) {
         `${relativePath}: claims the worker is excluded from Vector/Loki, contradicting vector.toml`,
       );
     }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Derived assertions. Each one reads a source of truth from the checkout so the
+// documentation cannot silently fall behind it. The derivations and matchers
+// live in ./documentation-facts.mjs and are exercised by check-docs.test.mjs.
+// ---------------------------------------------------------------------------
+
+function workspaceScriptNames() {
+  const manifestPaths = [
+    "package.json",
+    "buyers-frontend/package.json",
+    "admin-frontend/package.json",
+    "super-admin-frontend/package.json",
+    "packages/shared/package.json",
+    "auth-service/package.json",
+  ];
+  const scriptsByScope = new Map();
+  for (const relativePath of manifestPaths) {
+    const absolutePath = resolve(repositoryRoot, relativePath);
+    if (!existsSync(absolutePath)) continue;
+    const manifest = JSON.parse(readFileSync(absolutePath, "utf8"));
+    const scope = relativePath === "package.json" ? "root" : manifest.name;
+    if (!scope) continue;
+    scriptsByScope.set(scope, new Set(Object.keys(manifest.scripts ?? {})));
+  }
+  return scriptsByScope;
+}
+
+const scriptsByScope = workspaceScriptNames();
+const derivedTemplateNames = deriveMailTemplateNames(
+  readFileSync(resolve(repositoryRoot, "auth-service/src/templates.ts"), "utf8"),
+);
+if (!derivedTemplateNames.length) {
+  failures.push("auth-service/src/templates.ts: could not derive MAIL_TEMPLATE_NAMES");
+}
+
+const workflowDirectory = resolve(repositoryRoot, ".github/workflows");
+const workflowFiles = existsSync(workflowDirectory)
+  ? readdirSync(workflowDirectory)
+      .filter((entry) => /\.ya?ml$/.test(entry))
+      .sort()
+  : [];
+const workflowNames = deriveWorkflowNames(
+  workflowFiles.map((entry) => readFileSync(resolve(workflowDirectory, entry), "utf8")),
+);
+const cicdOperationsDocument = readFileSync(
+  resolve(repositoryRoot, "docs/GITHUB_CI_CD_OPERATIONS.md"),
+  "utf8",
+);
+const derivedWorkerServices = deriveWorkerServices(
+  readFileSync(resolve(repositoryRoot, "docker-compose.prod.yml"), "utf8"),
+);
+if (!derivedWorkerServices.length) {
+  failures.push("docker-compose.prod.yml: could not derive worker service names");
+}
+const debuggingDocument = readFileSync(resolve(repositoryRoot, "docs/DEBUGGING.md"), "utf8");
+
+for (const relativePath of presentMarkdownFiles) {
+  const markdown = readFileSync(resolve(repositoryRoot, relativePath), "utf8");
+
+  // The repository pins pnpm, so a bare npm command does not work here. Dated
+  // baselines are exempt because they quote the command form of their snapshot.
+  if (!COMMAND_VOCABULARY_EXEMPTIONS.has(relativePath)) {
+    for (const line of findBareNpmCommands(markdown)) {
+      failures.push(
+        `${relativePath}:${line}: uses a bare npm command; this repository requires pnpm`,
+      );
+    }
+  }
+
+  for (const finding of findUnknownScripts(markdown, scriptsByScope)) {
+    failures.push(
+      `${relativePath}:${finding.line}: documents unknown script pnpm run ${finding.script} for workspace ${finding.scope}`,
+    );
+  }
+
+  for (const finding of findTemplateCountClaims(markdown, derivedTemplateNames.length)) {
+    failures.push(
+      `${relativePath}:${finding.line}: claims ${finding.claimed} mail templates; auth-service/src/templates.ts defines ${derivedTemplateNames.length}`,
+    );
+  }
+
+  for (const finding of findCompetingHeadClaims(markdown, migrationHead)) {
+    failures.push(
+      `${relativePath}:${finding.line}: calls revision ${finding.revision} current; the derived head is ${migrationHead}`,
+    );
+  }
+
+  for (const finding of findTrackedCountClaims(markdown, markdownFiles.length)) {
+    failures.push(
+      `${relativePath}:${finding.line}: claims ${finding.claimed} tracked Markdown files; the gate counts ${markdownFiles.length}`,
+    );
+  }
+
+  for (const match of markdown.matchAll(/\.github\/workflows\/([A-Za-z0-9_.-]+\.ya?ml)/g)) {
+    if (!workflowFiles.includes(match[1])) {
+      failures.push(
+        `${relativePath}:${lineNumberAt(markdown, match.index)}: cites absent workflow ${match[1]}`,
+      );
+    }
+  }
+}
+
+// The template catalog must list exactly the derived names.
+const emailTemplateDocument = readFileSync(
+  resolve(repositoryRoot, "docs/EMAIL_TEMPLATES.md"),
+  "utf8",
+);
+const documentedTemplateNames = extractTemplateMatrixNames(emailTemplateDocument);
+if (derivedTemplateNames.length && documentedTemplateNames === null) {
+  failures.push(
+    "docs/EMAIL_TEMPLATES.md: missing the required ## 3. Data Fields template matrix section",
+  );
+} else if (derivedTemplateNames.length) {
+  if (
+    JSON.stringify([...documentedTemplateNames].sort()) !==
+    JSON.stringify([...derivedTemplateNames].sort())
+  ) {
+    failures.push(
+      "docs/EMAIL_TEMPLATES.md: the data-field matrix does not list exactly the MAIL_TEMPLATE_NAMES set",
+    );
+  }
+}
+
+// The workflow inventory must be complete in its owning document.
+for (const [index, entry] of workflowFiles.entries()) {
+  if (!cicdOperationsDocument.includes(entry)) {
+    failures.push(
+      `docs/GITHUB_CI_CD_OPERATIONS.md: missing workflow file .github/workflows/${entry}`,
+    );
+  }
+  const workflowName = workflowNames[index];
+  if (workflowName && !cicdOperationsDocument.includes(workflowName)) {
+    failures.push(
+      `docs/GITHUB_CI_CD_OPERATIONS.md: missing workflow name ${workflowName} from ${entry}`,
+    );
+  }
+}
+
+// Every production worker service must be centrally ingested and documented.
+for (const service of derivedWorkerServices) {
+  const containerName = expectedWorkerContainerName(service);
+  if (!vectorIncludedContainers.includes(containerName)) {
+    failures.push(
+      `observability/vector/vector.toml: central logging must include worker container ${containerName}`,
+    );
+  }
+  if (!debuggingDocument.includes(containerName)) {
+    failures.push(`docs/DEBUGGING.md: must name worker container ${containerName}`);
   }
 }
 

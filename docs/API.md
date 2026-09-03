@@ -461,8 +461,9 @@ image URLs, and records access in the Super Admin audit trail.
 
 - Authentication and business emails are rendered and sent by the auth
   service. Production uses the UseSend HTTPS API; Resend is the supported
-  fallback selected with `MAIL_FALLBACK_PROVIDER`. The same 20 branded English
-  templates provide embedded-logo HTML and plain-text parity, with available
+  fallback selected with `MAIL_FALLBACK_PROVIDER`. The same 23 branded
+  templates, each defined for English, Sinhala, and Tamil, provide
+  embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
 - The backend schema head is `045_image_queue_hardening`. Migration 013 adds

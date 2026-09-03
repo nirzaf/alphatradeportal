@@ -2,7 +2,7 @@
 
 > **Status:** Current source model
 >
-> **Source audit:** 2026-08-30 on current `main`
+> **Last code audit:** 2026-09-03 on current `main`
 >
 > **Backend migration head:** `045_image_queue_hardening`
 >
@@ -57,16 +57,16 @@ and [production Compose](../../docker-compose.prod.yml).
 
 ## 2. Runtime components
 
-| Component                    | Responsibility                                                                                                                                                                                      | Lifecycle boundary                                                                                          |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Buyer/Admin/Super Admin SPAs | Browser interaction and authenticated portal workflows                                                                                                                                              | Built into the Nginx image; each root is wrapped by the shared error boundary                               |
-| Nginx                        | Host routing, static files, API proxy, request IDs, rate limits, CDN proxy                                                                                                                          | Public ingress; `/api/auth/*` is matched before general `/api/*`                                            |
-| `auth-service`               | Better Auth identities, sessions, OTP, EdDSA JWT/JWKS, mail/SMS provider boundary, delivery ledger                                                                                                  | Handles SIGTERM/SIGINT, stops accepting HTTP, drains the database pool, and has a bounded forced-exit timer |
-| FastAPI `app`                | Portal APIs, authorization, business transactions, health/readiness                                                                                                                                 | Thin composition root; no background worker loops                                                           |
-| FastAPI `worker`             | Email/SMS outbox, catalog-analytics retention, private feedback-artifact reconciliation, product-image jobs, media jobs, staged-upload cleanup, reservation expiry, invoice cache rendering/cleanup | One supervised task group; signal-driven cancellation; persisted jobs recover interrupted claims            |
-| PostgreSQL 18.4              | Shared identity, portal, commerce, audit, queue, and reporting data                                                                                                                                 | Alembic for FastAPI schema; Better Auth migration for auth schema                                           |
-| RustFS                       | S3-compatible originals and generated media                                                                                                                                                         | Bounded SDK timeouts and attempts; database/storage compensation is explicit                                |
-| Loki, Vector, Grafana        | Structured log collection, retention, search, and operator dashboards                                                                                                                               | Loopback-only operator services in production                                                               |
+| Component                    | Responsibility                                                                                                                                                                                  | Lifecycle boundary                                                                                                                                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Buyer/Admin/Super Admin SPAs | Browser interaction and authenticated portal workflows                                                                                                                                          | Built into the Nginx image; each root is wrapped by the shared error boundary                                                                                                                                          |
+| Nginx                        | Host routing, static files, API proxy, request IDs, rate limits, CDN proxy                                                                                                                      | Public ingress; `/api/auth/*` is matched before general `/api/*`                                                                                                                                                       |
+| `auth-service`               | Better Auth identities, sessions, OTP, EdDSA JWT/JWKS, mail/SMS provider boundary, delivery ledger                                                                                              | Handles SIGTERM/SIGINT, stops accepting HTTP, drains the database pool, and has a bounded forced-exit timer                                                                                                            |
+| FastAPI `app`                | Portal APIs, authorization, business transactions, notification SSE stream, health/readiness                                                                                                    | Thin composition root; the lifespan starts and stops the notification LISTEN/SSE listener; runs no queue workers                                                                                                       |
+| FastAPI `worker`             | Email/SMS outbox, durable campaign fan-out, product-image and image-variant jobs, media jobs, staged-upload cleanup, reservation expiry, invoice cache rendering/cleanup, and bounded retention | One supervised task group per service; production partitions loops across three services by `WORKER_GROUP` (see [deployment](../DEPLOYMENT.md)); signal-driven cancellation; persisted jobs recover interrupted claims |
+| PostgreSQL 18.4              | Shared identity, portal, commerce, audit, queue, and reporting data                                                                                                                             | Alembic for FastAPI schema; Better Auth migration for auth schema                                                                                                                                                      |
+| RustFS                       | S3-compatible originals and generated media                                                                                                                                                     | Bounded SDK timeouts and attempts; database/storage compensation is explicit                                                                                                                                           |
+| Loki, Vector, Grafana        | Structured log collection, retention, search, and operator dashboards                                                                                                                           | Loopback-only operator services in production                                                                                                                                                                          |
 
 Composition roots: [FastAPI app](../../backend/app/main.py),
 [background worker](../../backend/app/worker.py), and
@@ -80,20 +80,23 @@ layer never imports feature modules. Cross-feature imports must use a reviewed
 `public.py` or `worker.py` facade; routers and roots do not bypass module
 internals.
 
-| Feature module   | Current ownership                                                                                                                                          |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `administration` | Super Admin workflows, runtime settings, business content, bounded database inspection, sanitized system logs, audited maintenance actions                 |
-| `buyers`         | `portal_users`, onboarding, profile, canonical account lifecycle, and user-facing account routes                                                           |
-| `catalog`        | Products, categories, product images, image-enhancement records/jobs, staged product uploads, catalog search and pagination                                |
-| `inventory`      | Stock-adjustment records, ordered product locks, reservation, release, deduction, and decision-override stock effects                                      |
-| `media`          | Media-library assets, invoice-cache asset persistence, and media-enhancement jobs                                                                          |
-| `notifications`  | In-app notifications, email/SMS outboxes, provider-accepted communication ledger, queue claiming and delivery                                              |
-| `orders`         | Orders, items, item-adjustment audit, status history, idempotency, canonical lifecycle, versioned invoices/cleanup, decision overrides, reservation expiry |
-| `reporting`      | Buyer/portal read models, retention snapshots, and the bounded Super Admin cockpit summary                                                                 |
+| Feature module   | Current ownership                                                                                                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `administration` | Super Admin workflows, runtime settings, business content, durable campaign fan-out, bounded database inspection, sanitized system logs, audited maintenance actions                    |
+| `analytics`      | Privacy-safe catalog event ingestion and bounded retention cleanup; standalone, outside the enforced feature DAG                                                                        |
+| `buyers`         | `portal_users`, onboarding, profile, canonical account lifecycle, and user-facing account routes                                                                                        |
+| `catalog`        | Products, categories, product images, image-enhancement records/jobs, responsive image variants, staged product uploads, catalog search and pagination                                  |
+| `feedback`       | Authenticated Buyer/Admin feedback submissions, private artifacts, and paginated artifact cleanup                                                                                       |
+| `inventory`      | Stock-adjustment records, ordered product locks, reservation, release, deduction, and decision-override stock effects                                                                   |
+| `media`          | Media-library assets, invoice-cache asset persistence, and media-enhancement jobs                                                                                                       |
+| `notifications`  | In-app notifications, realtime SSE delivery, email/SMS outboxes, provider-accepted communication ledger, queue claiming and delivery                                                    |
+| `orders`         | Orders, items, item-adjustment audit, status history, idempotency, canonical lifecycle, shared order-detail builder, versioned invoices/cleanup, decision overrides, reservation expiry |
+| `reporting`      | Buyer/portal read models, retention snapshots, and the bounded Super Admin cockpit summary                                                                                              |
 
 Platform packages own JWT authorization, database sessions, HTTP middleware
 and errors, health checks, observability/audit primitives, configuration,
-secret handling, provider adapters, pagination, and object storage.
+secret handling, provider adapters, caching, concurrency, queueing, pagination,
+and object storage.
 
 The exact dependency DAG is executable policy:
 
@@ -101,6 +104,7 @@ The exact dependency DAG is executable policy:
 administration -> buyers, catalog, inventory, media, notifications, orders, reporting
 buyers         -> notifications
 catalog        -> none
+feedback       -> buyers, notifications
 inventory      -> catalog
 media          -> catalog
 notifications  -> none
@@ -108,10 +112,14 @@ orders         -> buyers, inventory, media, notifications
 reporting      -> buyers, catalog, notifications, orders
 ```
 
+The DAG covers nine of the ten feature packages; `analytics` is the standalone
+ingestion/retention package and is deliberately outside the enforced graph.
+
 [Architecture tests](../../backend/tests/test_architecture.py) assert this DAG
 as equality, reject cycles and internal cross-module imports, pin facade
-exports, verify model ownership, keep reporting read-only, and enforce clean
-app/worker composition roots.
+exports, verify model ownership, keep reporting read-only, forbid the removed
+`app/config.py`, `app/database.py`, and `app/dependencies.py` compatibility
+aliases, and enforce clean app/worker composition roots.
 
 ## 4. Authentication and authorization flow
 
@@ -182,19 +190,28 @@ transactions. Buyer and Order lifecycle writes enqueue durable email/SMS rows
 atomically, and the worker performs delivery afterward. Invoice cache deletion
 is also post-commit and retryable; database revocation remains authoritative.
 
-The dedicated worker supervises nine independent loops:
+The dedicated worker supervises eleven queue loops plus one group-scoped
+heartbeat task under a single `asyncio.TaskGroup`. Production partitions them
+across three services with `WORKER_GROUP`; `core` remains a one-release
+compatibility role for local operators.
 
 1. email and SMS outbox flush;
-2. product-image enhancement;
-3. media-library enhancement;
-4. staged-upload cleanup;
-5. order-reservation expiry;
-6. pending-cache invoice rendering and archived `invoice-object-cleanup`;
-7. bounded `mail-transaction-retention` cleanup with one committed SQL batch per
+2. durable `campaign-fanout` drained in resumable keyset batches;
+3. product-image enhancement;
+4. responsive `image-variants` generation and derivative cleanup;
+5. media-library enhancement;
+6. staged-upload cleanup;
+7. order-reservation expiry;
+8. pending-cache invoice rendering and archived `invoice-object-cleanup`;
+9. bounded `mail-transaction-retention` cleanup with one committed SQL batch per
    transaction;
-8. bounded `catalog-analytics-cleanup` retention; and
-9. paginated `feedback-artifact-cleanup`, which scans private storage to
-   completion before deleting only old, unreferenced objects.
+10. bounded `catalog-analytics-cleanup` retention; and
+11. paginated `feedback-artifact-cleanup`, which scans private storage to
+    completion before deleting only old, unreferenced objects.
+
+Group membership: `notification` = loops 1-2; `media` = loops 3, 4, 5, and 8;
+`maintenance` = loops 6, 7, 9, 10, and 11; `core` = `notification` ∪
+`maintenance`. Evidence: [worker composition root](../../backend/app/worker.py).
 
 Email/SMS claims use short transactions and lock-safe claiming. Delivery uses
 detached sessions, records success/failure afterward, recovers rows left in
@@ -302,7 +319,7 @@ operations**. The additions since the modular-refactor snapshot include the
 bounded Super Admin cockpit summary and communication-usage endpoints. Counts
 must be recomputed after route changes; they are not architecture assertions.
 
-Run `npm run check:api-contract` after route or schema changes. The command
+Run `pnpm run check:api-contract` after route or schema changes. The command
 regenerates shared TypeScript types and fails on drift.
 
 ## 10. Diagnostics and observability
@@ -312,7 +329,7 @@ request, correlation, order, and job identifiers as JSON fields. Dynamic IDs
 are not Loki labels. Slow-query logging records operation, table, and duration,
 not SQL values.
 
-`npm run diagnose --` is a read-only, sanitized diagnostic entry point. It can
+`pnpm run diagnose --` is a read-only, sanitized diagnostic entry point. It can
 show release identity, expected and applied migration heads, readiness,
 Compose state, bounded order/job state, and focused logs. It never reads or
 prints `.env`; identifiers are constrained and emails, phones, bearer values,
@@ -324,7 +341,32 @@ Evidence: [diagnostic script](../../scripts/diagnose.py),
 [diagnostic tests](../../backend/tests/test_diagnostics.py), and the
 [debugging guide](../DEBUGGING.md).
 
-## 11. CI, deployment, and rollback
+## 11. Frontend navigation contract
+
+All three SPAs use `react-router-dom` and treat the **URL as the single
+authoritative navigation state**. Component state must not mirror URL state;
+updates that preserve existing parameters use functional search-parameter
+setters, and router-owned code never calls native History APIs or dispatches
+synthetic `PopStateEvent` instances.
+
+The contract is enforced at three tiers:
+
+| Tier    | Mechanism                                                                                                                                                                           | Command                         |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Static  | TypeScript-compiler AST scan of the four production roots against a 40-requirement registry (`NAV-ARCH`, `NAV-NOTIFY`, `NAV-DATA`, `NAV-BUYER`, `NAV-ADMIN`, `NAV-SUPER`, `NAV-CI`) | `pnpm run check:navigation`     |
+| Unit    | Shared navigation and query-state tests (`NotificationMenu`, catalog data, Admin dashboard)                                                                                         | `pnpm run test:navigation:unit` |
+| Browser | `e2e/navigation-regressions.spec.ts` tagged `@navigation`, run as the `navigation` Playwright suite with `failOnFlakyTests`                                                         | `pnpm run test:e2e:navigation`  |
+
+Fast CI runs the browser tier on every pull request; `navigation-stability.yml`
+repeats it across Chromium, Firefox, and WebKit daily as a non-blocking signal.
+
+Evidence: [navigation architecture gate](../../scripts/check-navigation-architecture.mjs),
+[navigation requirements gate](../../scripts/check-navigation-requirements.mjs),
+[requirement registry](../../scripts/navigation-requirements.mjs),
+[Playwright configuration](../../playwright.config.ts), and
+[navigation regressions](../../e2e/navigation-regressions.spec.ts).
+
+## 12. CI, deployment, and rollback
 
 GitHub CI runs on the self-hosted `alphatrade-ci` runner for pull requests and
 manual runs. It fetches the exact event SHA, runs backend and frontend unit and
@@ -338,10 +380,13 @@ contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E
 as independent blocking jobs; every job must pass before the workflow can
 trigger CD. Quarantine E2E is scheduled/manual warn-only in a separate
 workflow.
-The same browser check is run locally with `npm run test:e2e:blocking` before a
-deployment-triggering change; the comprehensive local `npm run test:ci`
-additionally includes it. The fast CI workflow remains limited to
-unit/typecheck/build/documentation/API/Compose checks.
+The same browser check is run locally with `pnpm run test:e2e:blocking` before a
+deployment-triggering change; the comprehensive local `pnpm run test:ci`
+additionally includes it. The fast CI workflow runs
+unit/typecheck/build/documentation/API/Compose checks in `Repository checks`
+and the `@navigation` Playwright regression suite in a second
+`Navigation regression gate` job; it runs neither coverage nor PostgreSQL
+integration.
 
 Production CD starts only after a successful `main` push Release Gate. The
 `alphatrade-prod` runner fetches and verifies that exact successful CI SHA.
@@ -362,25 +407,33 @@ Evidence: [CI workflow](../../.github/workflows/ci.yml),
 [CD workflow](../../.github/workflows/cd.yml), and
 [deploy wrapper](../../infra/github-runners/deploy-commit).
 
-## 12. Test architecture
+## 13. Test architecture
 
-| Layer                            | Purpose                                                                                  | Command or source                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Static architecture              | Exact DAG, facades, roots, model ownership, read-only reporting                          | `npm run test:backend` includes `backend/tests/test_architecture.py` |
-| Backend unit                     | Routes, services, worker behavior, reliability, errors, diagnostics                      | `npm run test:backend`                                               |
-| Frontend/shared unit             | UI behavior, API clients, root providers, ErrorBoundary                                  | `npm run test`                                                       |
-| Auth unit/integration-style      | OTP, JWT/provider boundary, delivery ledger, graceful shutdown                           | `npm run test:auth`                                                  |
-| PostgreSQL integration           | Constraints, concurrency, outbox claims/retry, audit, Super Admin operations             | `npm run test:integration`                                           |
-| Browser E2E                      | Stateful buyer/admin journeys once; responsive matrix across requested profiles          | `npm run test:e2e`                                                   |
-| Coverage                         | Per-package floors plus changed-line coverage when `origin/main` exists                  | `npm run test:coverage`                                              |
-| Operational                      | Backup, restore, migrate-to-derived-head, and data assertions                            | `npm run test:operational`                                           |
-| Active self-hosted release gate  | Documentation/localization, API contract, build, coverage, integration, and blocking E2E | GitHub `Release Gate` workflow                                       |
-| Comprehensive local release gate | Documentation, build, coverage, integration, and blocking E2E                            | `npm run test:ci`                                                    |
+| Layer                            | Purpose                                                                                  | Command or source                                                     |
+| -------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Static architecture              | Exact DAG, facades, roots, model ownership, read-only reporting                          | `pnpm run test:backend` includes `backend/tests/test_architecture.py` |
+| Backend unit                     | Routes, services, worker behavior, reliability, errors, diagnostics                      | `pnpm run test:backend`                                               |
+| Frontend/shared unit             | UI behavior, API clients, root providers, ErrorBoundary                                  | `pnpm run test`                                                       |
+| Auth unit/integration-style      | OTP, JWT/provider boundary, delivery ledger, graceful shutdown                           | `pnpm run test:auth`                                                  |
+| PostgreSQL integration           | Constraints, concurrency, outbox claims/retry, audit, Super Admin operations             | `pnpm run test:integration`                                           |
+| Browser E2E                      | Stateful buyer/admin journeys once; responsive matrix across requested profiles          | `pnpm run test:e2e`                                                   |
+| Coverage                         | Per-package floors plus changed-line coverage when `origin/main` exists                  | `pnpm run test:coverage`                                              |
+| Operational                      | Backup, restore, migrate-to-derived-head, and data assertions                            | `pnpm run test:operational`                                           |
+| Active self-hosted release gate  | Documentation/localization, API contract, build, coverage, integration, and blocking E2E | GitHub `Release Gate` workflow                                        |
+| Comprehensive local release gate | Documentation, build, coverage, integration, and blocking E2E                            | `pnpm run test:ci`                                                    |
 
 Do not copy historical test counts into current release evidence. Record the
 command, source SHA, environment, and result for each new verification run.
 
-## 13. Source-only unknowns
+## 14. Confidence and source-only unknowns
+
+Source-confirmed by this model: routing, modular boundaries, auth policy, order
+lifecycle, inventory timing, migration head and constraints, worker and retry
+behavior, stable errors, readiness, ErrorBoundary roots, auth shutdown, safe
+diagnostics, the generated contract at its dated snapshot, test topology, and
+exact-SHA CI/CD with automatic source rollback.
+
+Runtime-only or unresolved:
 
 - The deployed value of `enable_inventory` cannot be inferred from the
   repository default.
