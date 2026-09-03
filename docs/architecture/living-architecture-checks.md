@@ -36,11 +36,24 @@ test "$(python3 scripts/migration_head.py)" = "045_image_queue_hardening"
 
 The migration helper derives the single head from revision/down-revision
 relationships. Do not hard-code an older revision in restore drills or release
-scripts. Migration 025 remains a historical reliability-invariant source;
+scripts, and do not describe any revision other than the derived head as
+current: `check:docs` now fails on that claim. Migration 025 remains a
+historical reliability-invariant source;
 migration 031 owns the mail transaction ledger, migration 032 adds sanitized
 correlation metadata and search indexes. Migration 033 owns the catalog
 category replacement and product reassignment; migration 034 adds
 privacy-safe buyer catalog analytics.
+
+`check:docs` derives its other facts from the checkout as well — supervised
+worker loops from `backend/app/worker.py`, mail-template names from
+`auth-service/src/templates.ts`, documented command names from the workspace
+manifests, the workflow inventory from `.github/workflows/`, and the production
+worker container set from `docker-compose.prod.yml` plus
+`observability/vector/vector.toml`. The derivations live in
+[documentation facts](../../scripts/documentation-facts.mjs) and are covered by
+[gate fixtures](../../scripts/check-docs.test.mjs) through
+`pnpm run test:docs-tooling`. See the
+[documentation handbook](../README.md) §Validation for the full list.
 
 Evidence: [migration-head helper](../../scripts/migration_head.py),
 [migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py),
