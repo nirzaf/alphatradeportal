@@ -184,9 +184,11 @@ Authoritative sources:
 - Email/SMS and media/image work run through durable queues handled by the
   dedicated backend worker. Claims, retry timing, terminal failure, and stale
   claim recovery are persisted rather than held only in process memory.
-- Shared English, Tamil, and Sinhala dictionaries cover the Buyer and Admin
-  shells, but localization is not complete: Super Admin is English-only and the
-  Buyer onboarding form retains some hard-coded English copy.
+- Shared English, Tamil, and Sinhala dictionaries in
+  `packages/shared/src/i18n/translations.ts` cover the Buyer and Admin shells,
+  but localization is not complete: Super Admin is pinned to English by
+  `<LanguageProvider fixedLanguage="en">`, and the Buyer onboarding form retains
+  hard-coded English example placeholders in `ProfileSetupScreen.tsx`.
 
 Authoritative sources:
 [`backend/app/migrations/versions/024_communication_ledger.py`](../backend/app/migrations/versions/024_communication_ledger.py),
@@ -224,13 +226,14 @@ Authoritative sources:
 ## 4. Evidence boundaries
 
 Source inspection and automated tests establish repository behavior, not live
-provider or production behavior. The fast hosted CI workflow covers the
+provider or production behavior. The fast self-hosted `CI` workflow covers the
 unit/typecheck, documentation/API-contract, build, and Compose checks configured
-there. The separate `Release Gate` workflow covers PostgreSQL integration,
-coverage, PostgreSQL integration, and blocking Playwright E2E before CD.
+there, plus the `@navigation` Playwright regression suite in its second job.
+The separate `Release Gate` workflow covers coverage, PostgreSQL integration,
+and blocking Playwright E2E before CD.
 Blocking Playwright E2E is also the local/manual pre-release browser check
-using `npm run test:e2e:blocking`; backup/restore verification is the separate
-local/manual `npm run test:operational` gate.
+using `pnpm run test:e2e:blocking`; backup/restore verification is the separate
+local/manual `pnpm run test:operational` gate.
 
 Production claims require independent evidence for the deployed commit,
 migration head, Compose health, Nginx/Cloudflare routing, object storage, SMS,

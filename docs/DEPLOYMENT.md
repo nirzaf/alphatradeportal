@@ -1,7 +1,7 @@
 # Production deployment runbook
 
 > **Status:** Current production release runbook
-> **Last code audit:** 2026-08-31
+> **Last code audit:** 2026-09-03
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 
@@ -67,14 +67,15 @@ Gate for that same SHA before the production runner is allowed to proceed.
 
 ## CI, local, and CD scope
 
-| Gate                      | Current scope                                                                                                                                                           |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GitHub self-hosted CI/CD  | Documentation/localization, API contract, build, coverage, PostgreSQL integration, blocking Playwright E2E, and exact-SHA `main` deployment                             |
-| Local pre-release check   | `pnpm run test:e2e:blocking`; blocking Playwright E2E is run locally before a deployment-triggering change is pushed or merged                                          |
-| Agent phase quality       | `pnpm run check:phase`; deterministic formatting, lint, gradual type, workspace, documentation, API, and localization checks before release qualification               |
-| Release gate              | GitHub `Release Gate` / local `pnpm run test:ci`: documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E                     |
-| Operational restore drill | `pnpm run test:operational`; isolated test data only and separate from `test:ci`                                                                                        |
-| Production CD             | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates |
+| Gate                                 | Current scope                                                                                                                                                                      |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub self-hosted CI (PR)           | `Repository checks`: documentation/localization, API contract, builds, Compose validation, and unit/typecheck suites. `Navigation regression gate`: `pnpm run test:e2e:navigation` |
+| GitHub self-hosted Release Gate + CD | Coverage, PostgreSQL integration, blocking Playwright E2E, and exact-SHA `main` deployment                                                                                         |
+| Local pre-release check              | `pnpm run test:e2e:blocking`; blocking Playwright E2E is run locally before a deployment-triggering change is pushed or merged                                                     |
+| Agent phase quality                  | `pnpm run check:phase`; deterministic formatting, lint, gradual type, workspace, documentation, API, and localization checks before release qualification                          |
+| Release gate                         | GitHub `Release Gate` / local `pnpm run test:ci`: documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E                                |
+| Operational restore drill            | `pnpm run test:operational`; isolated test data only and separate from `test:ci`                                                                                                   |
+| Production CD                        | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates            |
 
 Production starts separate `worker` (`WORKER_GROUP=notification`),
 `worker-media` (`WORKER_GROUP=media`), and `worker-maintenance`
@@ -120,25 +121,17 @@ by itself evidence of a package-manager failure. When a release is slow or a
 container build fails, inspect the failing command and dependency lifecycle
 output before changing versions.
 
-The auth service and the static Nginx image use PostgreSQL and static assets;
-they do not use Better Auth's optional native SQLite peer. Their locked image
-installs therefore use `pnpm install --frozen-lockfile --ignore-scripts` so a
-production build cannot unexpectedly download Node headers or compile an
-unused native module. pnpm 12 verifies dependencies before `run` commands and
-defaults to repairing an out-of-sync tree with another install. The Auth build
-and runtime stages therefore set `pnpm_config_verify_deps_before_run=false`:
-the explicit frozen install is the only dependency mutation allowed in those
-stages, and later build/migration scripts cannot silently re-enable lifecycle
-scripts. The E2E image follows the same rule and already contains
-its test dependencies. Its runtime Compose command must only run the test
-runner; it must never run `npm install`, `pnpm install`, or install pnpm again.
-The Compose topology check enforces this E2E startup invariant.
-
-If a future service genuinely requires a dependency lifecycle script, do not
-remove `--ignore-scripts` blindly. First document the required build toolchain,
-make the build deterministic and compatible with the image architecture, and
-prove it with the service's Docker build and startup command. Do not rely on a
-live Node-header download during deployment.
+The release-blocking rules are: locked image installs for the auth service and
+the static Nginx image use `pnpm install --frozen-lockfile --ignore-scripts`;
+those stages set `pnpm_config_verify_deps_before_run=false` so the explicit
+frozen install is the only dependency mutation; the E2E image already contains
+its test dependencies and its runtime Compose command must only run the test
+runner — it must never run `npm install`, `pnpm install`, or install pnpm again;
+and `pnpm run check:compose` enforces that E2E startup invariant. The full
+rationale, including the Alpine `better-sqlite3` lifecycle failure and the
+policy for a future service that genuinely needs a lifecycle script, is owned by
+[GITHUB_CI_CD_OPERATIONS.md](./GITHUB_CI_CD_OPERATIONS.md) §Dependency
+installation guard.
 
 Use this bounded preflight for changes touching package manifests, Dockerfiles,
 or CI dependency installation:

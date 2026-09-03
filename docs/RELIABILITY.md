@@ -1,7 +1,7 @@
 # Reliability contract and failure model
 
 > **Status:** Current implemented guarantees and known gaps
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
@@ -312,14 +312,14 @@ cannot restore provider side effects or RustFS objects.
 
 ## Backup and restore guarantees
 
-| Mechanism                  | Guarantee                                                                                                                                                                            | Limitation                                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| Source snapshot            | Previous tracked application source is available on the same host                                                                                                                    | Excludes DB, RustFS, secrets, and certificates                                                         |
-| Approved PostgreSQL dump   | Logical database recovery artifact when explicitly created and verified                                                                                                              | Not automatic in CD; same-host copy is insufficient                                                    |
-| `npm run test:operational` | Isolated test-data dump/restore and migration-head verification; when Docker is available, also exercises original/optimized RustFS objects plus database-to-object reference checks | Does not validate production, Neon, or SharePoint credentials                                          |
-| Neon mirror script         | Fail-closed (`pipefail` and `ON_ERROR_STOP=1`) destructive full logical mirror to one target                                                                                         | Not retained history; historical recovery comes from `scripts/backup-postgres-archive.sh`              |
-| Encrypted archive          | `scripts/backup-postgres-archive.sh` creates encrypted custom-format archives (`age`) with per-file SHA-256 and hourly/daily/weekly/monthly promotion plus off-host `rclone copy`    | Requires operator-provisioned `AGE_RECIPIENT`, `RCLONE_CONFIG`, and `RCLONE_DB_DEST`                   |
-| RustFS                     | Persistent local volume plus append-preserving off-host copy via `scripts/backup-rustfs-to-sharepoint.sh`                                                                            | Routine `sync` is prohibited; SharePoint version history and tenant provisioning remain operator-owned |
+| Mechanism                   | Guarantee                                                                                                                                                                            | Limitation                                                                                             |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| Source snapshot             | Previous tracked application source is available on the same host                                                                                                                    | Excludes DB, RustFS, secrets, and certificates                                                         |
+| Approved PostgreSQL dump    | Logical database recovery artifact when explicitly created and verified                                                                                                              | Not automatic in CD; same-host copy is insufficient                                                    |
+| `pnpm run test:operational` | Isolated test-data dump/restore and migration-head verification; when Docker is available, also exercises original/optimized RustFS objects plus database-to-object reference checks | Does not validate production, Neon, or SharePoint credentials                                          |
+| Neon mirror script          | Fail-closed (`pipefail` and `ON_ERROR_STOP=1`) destructive full logical mirror to one target                                                                                         | Not retained history; historical recovery comes from `scripts/backup-postgres-archive.sh`              |
+| Encrypted archive           | `scripts/backup-postgres-archive.sh` creates encrypted custom-format archives (`age`) with per-file SHA-256 and hourly/daily/weekly/monthly promotion plus off-host `rclone copy`    | Requires operator-provisioned `AGE_RECIPIENT`, `RCLONE_CONFIG`, and `RCLONE_DB_DEST`                   |
+| RustFS                      | Persistent local volume plus append-preserving off-host copy via `scripts/backup-rustfs-to-sharepoint.sh`                                                                            | Routine `sync` is prohibited; SharePoint version history and tenant provisioning remain operator-owned |
 
 The Neon script is now fail-closed with Bash `set -Eeuo pipefail` and target
 `ON_ERROR_STOP=1`, so every `pg_dump`/`psql` failure fails the job. Historical
@@ -401,11 +401,11 @@ bridge cannot start remediation or bypass Release Gate/Production CD.
 ## Verification commands
 
 ```bash
-npm run check:agent
-npm run check:phase
-npm run test:ci
-npm run test:operational
-npm run diagnose -- --production
+pnpm run check:agent
+pnpm run check:phase
+pnpm run test:ci
+pnpm run test:operational
+pnpm run diagnose -- --production
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 

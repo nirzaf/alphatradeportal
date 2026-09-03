@@ -2,9 +2,9 @@
 
 > **Status:** Current procedure
 >
-> **Last source audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 >
-> **Current migration baseline:** `045_image_queue_hardening`
+> **Backend migration head:** `045_image_queue_hardening`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -46,7 +46,7 @@ git status --short
 python3 scripts/migration_head.py
 ```
 
-The expected head for this 2026-08-30 baseline is
+The expected head for this 2026-09-03 audit is
 `045_image_queue_hardening`. If the helper reports another head, update all
 current architecture and reliability documents from the new migration before
 continuing. Preserve unrelated worktree changes; do not clean or reset them.
@@ -83,7 +83,7 @@ For route or schema changes:
 
 ```bash
 PYTHONPATH=backend python3 scripts/export_openapi.py
-npm run check:api-contract
+pnpm run check:api-contract
 ```
 
 If a document quotes contract size, compute it from `docs/openapi.json` and
@@ -103,15 +103,14 @@ Use this order so summaries never lead evidence:
 3. [Living architecture checks](living-architecture-checks.md)
 4. This regeneration procedure
 5. DOT/SVG assets, only when their edits are authorized
-6. [System-model summary](system-model.summary.md)
 
 Keep each current document focused:
 
 - evidence index: claim-to-source traceability;
-- architecture understanding: complete current model and flows;
+- architecture understanding: complete current model, flows, confidence, and
+  residual unknowns;
 - living checks: executable anti-drift gates;
-- regeneration procedure: maintenance workflow;
-- summary: compact orientation and residual unknowns.
+- regeneration procedure: maintenance workflow.
 
 Do not copy old test totals or deployed SHAs forward. A fresh result needs its
 own date, commit, command, and environment.
@@ -154,24 +153,24 @@ change scope, leave them untouched and add a lag notice to the Markdown model.
 Run the targeted architecture and documentation gates:
 
 ```bash
-npm run check:docs
+pnpm run check:docs
 test "$(python3 scripts/migration_head.py)" = "045_image_queue_hardening"
 PYTHONPATH=backend python3 -m pytest -q backend/tests/test_architecture.py
-npm run check:api-contract
+pnpm run check:api-contract
 git diff --check
 ```
 
 Add proportional behavior checks when code changed:
 
 ```bash
-npm run test
-npm run build
-npm run test:integration
-npm run test:e2e
+pnpm run test
+pnpm run build
+pnpm run test:integration
+pnpm run test:e2e
 ```
 
-Use `npm run test:ci` for the complete local release gate and
-`npm run test:operational` for backup/restore verification. GitHub CI covers
+Use `pnpm run test:ci` for the complete local release gate and
+`pnpm run test:operational` for backup/restore verification. GitHub CI covers
 unit/typecheck/build/documentation/API/Compose checks; it does not replace the
 local Docker-backed integration, E2E, and full coverage gates.
 

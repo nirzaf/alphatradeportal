@@ -65,7 +65,7 @@ so the isolated Compose-backed authenticated E2E workflow was not run here.
 
 ## Remaining verification and risks
 
-- Run `npm run test:e2e` in the repository’s Docker-enabled isolated test
+- Run `pnpm run test:e2e` in the repository’s Docker-enabled isolated test
   environment to verify authenticated mobile journeys, drawer focus/scroll
   behavior, cart interactions, and data-heavy screens.
 - Repeat the authenticated browser journeys at mobile portrait and landscape
@@ -77,7 +77,7 @@ so the isolated Compose-backed authenticated E2E workflow was not run here.
 ## Authenticated E2E execution recipe
 
 The repository already provides a disposable, deterministic authenticated
-stack. On a Docker-enabled test runner, run `npm run test:e2e:logs-otp` from
+stack. On a Docker-enabled test runner, run `pnpm run test:e2e:logs-otp` from
 the repository root. The runner
 builds `docker-compose.test.yml`, applies migrations, seeds the E2E identities
 and catalog data, runs the Playwright journeys, and removes the isolated
@@ -87,5 +87,5 @@ executable, so this recipe was not executed locally.
 
 The current Playwright configuration runs state-mutating journeys once against
 the isolated database and repeats the stateless responsive specification across
-the requested desktop and mobile browser profiles. Use `npm run test:ci` for
+the requested desktop and mobile browser profiles. Use `pnpm run test:ci` for
 the complete local documentation, build, coverage, integration, and E2E gate.

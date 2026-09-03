@@ -1,8 +1,9 @@
 # Sinhala and Tamil Localization Glossary
 
 This glossary is the review baseline for Buyer and Admin portal translations.
-Super Admin remains English-only until its own localization provider and
-dictionaries are implemented.
+Super Admin is pinned to English by `<LanguageProvider fixedLanguage="en">`; the
+shared locale provider is implemented and its English-only dictionaries are an
+intentional product decision, not pending work.
 
 | English concept       | Sinhala                   | Tamil                               | Usage                                                                 |
 | --------------------- | ------------------------- | ----------------------------------- | --------------------------------------------------------------------- |
@@ -50,5 +51,6 @@ traces”. Email greetings without a recipient name must end at the greeting
 wording as `dispatched`.
 Translations are reviewed for Unicode NFC normalization, correct Sinhala/Tamil
 script, no unintended English leakage in critical labels, and no machine-generated
-copy. Super Admin remains English-only as a portal surface; its English terms are
+copy. Super Admin remains English-only as a portal surface by an explicit
+`fixedLanguage="en"` pin; its English terms are
 an intentional exception to the Buyer/Admin localization baseline.

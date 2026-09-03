@@ -2,9 +2,9 @@
 
 > **Status:** Current executable-check guide
 >
-> **Last source audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 >
-> **Expected migration head:** `045_image_queue_hardening`
+> **Backend migration head:** `045_image_queue_hardening`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -17,8 +17,8 @@ with a historical test count or a production screenshot.
 
 | Change                                       | Minimum checks                                                   | Documents to review                                                                         |
 | -------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Any tracked Markdown                         | `npm run check:docs`                                             | [Documentation handbook](../README.md) index and affected current/historical classification |
-| FastAPI route or schema                      | OpenAPI export, `npm run check:api-contract`, backend tests      | [API guide](../API.md), [project features](../PROJECT_FEATURES.md), evidence index          |
+| Any tracked Markdown                         | `pnpm run check:docs`                                            | [Documentation handbook](../README.md) index and affected current/historical classification |
+| FastAPI route or schema                      | OpenAPI export, `pnpm run check:api-contract`, backend tests     | [API guide](../API.md), [project features](../PROJECT_FEATURES.md), evidence index          |
 | Migration or database invariant              | Derived-head check, backend reliability tests, integration tests | Reliability, deployment, architecture understanding/evidence                                |
 | Module import or ownership                   | Architecture test file                                           | Architecture understanding, evidence, modular closeout if historical context changes        |
 | Order transition or inventory effect         | Backend unit plus PostgreSQL integration                         | Project features, API guide, reliability, architecture model                                |
@@ -30,17 +30,30 @@ with a historical test count or a production screenshot.
 ## 2. Documentation and migration baseline
 
 ```bash
-npm run check:docs
+pnpm run check:docs
 test "$(python3 scripts/migration_head.py)" = "045_image_queue_hardening"
 ```
 
 The migration helper derives the single head from revision/down-revision
 relationships. Do not hard-code an older revision in restore drills or release
-scripts. Migration 025 remains a historical reliability-invariant source;
+scripts, and do not describe any revision other than the derived head as
+current: `check:docs` now fails on that claim. Migration 025 remains a
+historical reliability-invariant source;
 migration 031 owns the mail transaction ledger, migration 032 adds sanitized
 correlation metadata and search indexes. Migration 033 owns the catalog
-category replacement and product reassignment; migration 034 is the current
-derived head for privacy-safe buyer catalog analytics.
+category replacement and product reassignment; migration 034 adds
+privacy-safe buyer catalog analytics.
+
+`check:docs` derives its other facts from the checkout as well — supervised
+worker loops from `backend/app/worker.py`, mail-template names from
+`auth-service/src/templates.ts`, documented command names from the workspace
+manifests, the workflow inventory from `.github/workflows/`, and the production
+worker container set from `docker-compose.prod.yml` plus
+`observability/vector/vector.toml`. The derivations live in
+[documentation facts](../../scripts/documentation-facts.mjs) and are covered by
+[gate fixtures](../../scripts/check-docs.test.mjs) through
+`pnpm run test:docs-tooling`. See the
+[documentation handbook](../README.md) §Validation for the full list.
 
 Evidence: [migration-head helper](../../scripts/migration_head.py),
 [migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py),
@@ -54,7 +67,8 @@ PYTHONPATH=backend python3 -m pytest -q backend/tests/test_architecture.py
 
 This suite is the executable architecture contract. It verifies:
 
-- the eight-module dependency DAG exactly, not as a permissive subset;
+- the twenty-edge dependency DAG over the nine enforced feature packages exactly
+  (`analytics` is standalone, outside the enforced graph), not as a permissive subset;
 - no feature cycles;
 - cross-feature imports only through `public.py` or `worker.py`;
 - stable public-facade exports;
@@ -75,20 +89,20 @@ PYTHONPATH=backend python3 -m pytest -q \
   backend/tests/test_reliability_invariants.py \
   backend/tests/test_object_storage.py \
   backend/tests/test_diagnostics.py
-npm run test:auth
+pnpm run test:auth
 ```
 
 The source invariants behind these checks are:
 
-| Invariant                                                                                                                                                                                                                 | Controlling source                                                                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FastAPI root has no worker loops                                                                                                                                                                                          | [FastAPI composition root](../../backend/app/main.py)                                                                                                                       |
-| One worker supervises outbox, catalog-analytics retention, paginated feedback-artifact cleanup, product image, media, upload cleanup, reservation expiry, invoice cleanup, and bounded mail-transaction retention cleanup | [Worker composition root](../../backend/app/worker.py)                                                                                                                      |
-| Outbox claims, stale recovery, exponential scheduling, and five-attempt terminal state are durable                                                                                                                        | [Notification outbox](../../backend/app/modules/notifications/outbox.py)                                                                                                    |
-| Pool/connect/command/readiness timeouts are explicit                                                                                                                                                                      | [Settings](../../backend/app/platform/settings/config.py), [database](../../backend/app/platform/database/database.py), [health](../../backend/app/platform/http/health.py) |
-| RustFS requests have bounded SDK timeouts and attempts                                                                                                                                                                    | [Object storage](../../backend/app/platform/storage/object_storage.py)                                                                                                      |
-| FastAPI, worker, and auth service release resources on shutdown                                                                                                                                                           | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [auth lifecycle](../../auth-service/src/server-lifecycle.ts)                         |
-| Production grants 30 seconds for service shutdown                                                                                                                                                                         | [Production Compose](../../docker-compose.prod.yml)                                                                                                                         |
+| Invariant                                                                                                                                                                                                            | Controlling source                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FastAPI root runs no queue workers; its lifespan starts and stops the notification LISTEN/SSE listener                                                                                                               | [FastAPI composition root](../../backend/app/main.py), [notification realtime](../../backend/app/modules/notifications/realtime.py)                                         |
+| Three production worker services partition eleven supervised loops by `WORKER_GROUP` (`notification`, `media`, `maintenance`); `core` is a one-release local compatibility role — see [deployment](../DEPLOYMENT.md) | [Worker composition root](../../backend/app/worker.py), [production Compose](../../docker-compose.prod.yml)                                                                 |
+| Outbox claims, stale recovery, exponential scheduling, and five-attempt terminal state are durable                                                                                                                   | [Notification outbox](../../backend/app/modules/notifications/outbox.py)                                                                                                    |
+| Pool/connect/command/readiness timeouts are explicit                                                                                                                                                                 | [Settings](../../backend/app/platform/settings/config.py), [database](../../backend/app/platform/database/database.py), [health](../../backend/app/platform/http/health.py) |
+| RustFS requests have bounded SDK timeouts and attempts                                                                                                                                                               | [Object storage](../../backend/app/platform/storage/object_storage.py)                                                                                                      |
+| FastAPI, worker, and auth service release resources on shutdown                                                                                                                                                      | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [auth lifecycle](../../auth-service/src/server-lifecycle.ts)                         |
+| Production grants 30 seconds for service shutdown                                                                                                                                                                    | [Production Compose](../../docker-compose.prod.yml)                                                                                                                         |
 
 ## 5. Order and transaction gate
 
@@ -112,8 +126,8 @@ Run the full backend and PostgreSQL integration layers after changing these
 rules:
 
 ```bash
-npm run test:backend
-npm run test:integration
+pnpm run test:backend
+pnpm run test:integration
 ```
 
 Evidence: [state machine](../../backend/app/modules/orders/state_machine.py),
@@ -128,9 +142,9 @@ All three frontend roots must remain wrapped by the shared localized
 `ErrorBoundary`, and shared request errors must retain server request IDs.
 
 ```bash
-npm run test
-npm run build
-npm run diagnose -- --help
+pnpm run test
+pnpm run build
+pnpm run diagnose -- --help
 ```
 
 `diagnose` is allowed to read release metadata, health, Compose status,
@@ -147,7 +161,7 @@ Evidence: [exception handlers](../../backend/app/platform/http/exceptions.py),
 
 ```bash
 PYTHONPATH=backend python3 scripts/export_openapi.py
-npm run check:api-contract
+pnpm run check:api-contract
 ```
 
 As a dated baseline only, `docs/openapi.json` contained **76 paths and 87 HTTP
@@ -171,18 +185,22 @@ Record the source date and commit beside any count placed in a report.
 
 ## 8. Test-layer and release gate
 
-| Gate                       | Scope                                                                             |
-| -------------------------- | --------------------------------------------------------------------------------- |
-| `npm run test`             | Backend non-integration, shared, three SPAs, auth typecheck/tests                 |
-| `npm run test:coverage`    | Backend and package floors; changed-line coverage when `origin/main` is available |
-| `npm run test:integration` | Disposable/current PostgreSQL schema, constraints, concurrency, durable queues    |
-| `npm run test:e2e`         | Isolated Compose services and stateful browser journeys                           |
-| `npm run test:operational` | Backup/restore and migrate-to-derived-head drill                                  |
-| `npm run test:ci`          | Complete local documentation, build, coverage, integration, and E2E gate          |
+| Gate                        | Scope                                                                             |
+| --------------------------- | --------------------------------------------------------------------------------- |
+| `pnpm run test`             | Backend non-integration, shared, three SPAs, auth typecheck/tests                 |
+| `pnpm run test:coverage`    | Backend and package floors; changed-line coverage when `origin/main` is available |
+| `pnpm run test:integration` | Disposable/current PostgreSQL schema, constraints, concurrency, durable queues    |
+| `pnpm run test:e2e`         | Isolated Compose services and stateful browser journeys                           |
+| `pnpm run test:operational` | Backup/restore and migrate-to-derived-head drill                                  |
+| `pnpm run test:ci`          | Complete local documentation, build, coverage, integration, and E2E gate          |
 
 Fast GitHub CI intentionally runs unit/typecheck/build/documentation/API/Compose
-checks on `alphatrade-ci`. The separate `Release Gate` runs Docker-backed
-integration, E2E, and full coverage before deployment. Production CD is
+checks in `Repository checks` and the `@navigation` Playwright regression suite
+in a second `Navigation regression gate` job, both on `alphatrade-ci`. The
+separate `Release Gate` runs Docker-backed
+integration, blocking E2E, and full coverage before deployment. Scheduled
+`quarantine.yml` and `navigation-stability.yml` runs are non-blocking signals.
+Production CD is
 separate: it runs only after a successful `main` push Release Gate and deploys
 that exact successful SHA.
 

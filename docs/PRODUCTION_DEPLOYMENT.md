@@ -1,7 +1,7 @@
 # Production configuration reference
 
 > **Status:** Current source-controlled production reference
-> **Last code audit:** 2026-08-31
+> **Last code audit:** 2026-09-03
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
@@ -27,19 +27,21 @@ rewrite except for auth-service routes.
 
 ## Services
 
-| Compose service | Runtime name         | Production role and health semantics                                                                                                                                                   |
-| --------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `db`            | `alphatrade-db`      | PostgreSQL 18.4; Docker healthcheck enabled                                                                                                                                            |
-| `auth-migrate`  | `ckc-auth-migrate-1` | Better Auth one-shot migration                                                                                                                                                         |
-| `migrate`       | `ckc-migrate-1`      | Alembic one-shot migration                                                                                                                                                             |
-| `auth-service`  | `alphatrade-auth`    | Better Auth/Hono; Docker health probes dependency-aware `/health/ready`                                                                                                                |
-| `app`           | `alphatrade-app`     | FastAPI; Docker health probes dependency readiness                                                                                                                                     |
-| `worker`        | `ckc-worker-1`       | Dedicated background supervisor for outbox, analytics retention, feedback-artifact reconciliation, enhancement, expiry, and invoice cleanup; Docker healthcheck intentionally disabled |
-| `rustfs`        | `alphatrade-rustfs`  | S3-compatible object storage; healthcheck enabled                                                                                                                                      |
-| `nginx`         | `alphatrade-nginx`   | Static assets and reverse proxy; no Docker healthcheck                                                                                                                                 |
-| `loki`          | `alphatrade-loki`    | Log store; observability profile                                                                                                                                                       |
-| `vector`        | `alphatrade-vector`  | Selected Docker-log forwarding; observability profile                                                                                                                                  |
-| `grafana`       | `alphatrade-grafana` | Operator dashboards; observability profile                                                                                                                                             |
+| Compose service      | Runtime name               | Production role and health semantics                                                                                                                                                                                   |
+| -------------------- | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db`                 | `alphatrade-db`            | PostgreSQL 18.4; Docker healthcheck enabled                                                                                                                                                                            |
+| `auth-migrate`       | `ckc-auth-migrate-1`       | Better Auth one-shot migration                                                                                                                                                                                         |
+| `migrate`            | `ckc-migrate-1`            | Alembic one-shot migration                                                                                                                                                                                             |
+| `auth-service`       | `alphatrade-auth`          | Better Auth/Hono; Docker health probes dependency-aware `/health/ready`                                                                                                                                                |
+| `app`                | `alphatrade-app`           | FastAPI; Docker health probes dependency readiness                                                                                                                                                                     |
+| `worker`             | `ckc-worker-1`             | `WORKER_GROUP=notification` supervisor for the email/SMS outbox and durable campaign fan-out; Docker healthcheck intentionally disabled                                                                                |
+| `worker-media`       | `ckc-worker-media-1`       | `WORKER_GROUP=media` supervisor for product-image, image-variant, media-enhancement, and invoice-object cleanup; Docker healthcheck intentionally disabled                                                             |
+| `worker-maintenance` | `ckc-worker-maintenance-1` | `WORKER_GROUP=maintenance` supervisor for staged-upload cleanup, reservation expiry, mail-transaction retention, catalog-analytics retention, and feedback-artifact cleanup; Docker healthcheck intentionally disabled |
+| `rustfs`             | `alphatrade-rustfs`        | S3-compatible object storage; healthcheck enabled                                                                                                                                                                      |
+| `nginx`              | `alphatrade-nginx`         | Static assets and reverse proxy; no Docker healthcheck                                                                                                                                                                 |
+| `loki`               | `alphatrade-loki`          | Log store; observability profile                                                                                                                                                                                       |
+| `vector`             | `alphatrade-vector`        | Selected Docker-log forwarding; observability profile                                                                                                                                                                  |
+| `grafana`            | `alphatrade-grafana`       | Operator dashboards; observability profile                                                                                                                                                                             |
 
 The worker must be assessed through process state, restart count, startup logs,
 queue state, and lease progress—not a `healthy` label.
@@ -195,45 +197,30 @@ behavior. Smoke-test those paths when affected by a release.
 ## Logging and observability
 
 The always-free production observability profile uses the VPS-hosted
-Vector → Loki → Grafana path. Vector ingests only:
+Vector → Loki → Grafana path. Vector ingests the application, auth, nginx, and
+database containers, all three worker services (`ckc-worker-1`,
+`ckc-worker-media-1`, `ckc-worker-maintenance-1`), `alphatrade-health-monitor`,
+and the Loki/Vector containers themselves; RustFS and Grafana logs stay in
+Compose. The authoritative container list and the daily observation loop are
+owned by
+[`MAINTAINER_LOG_OPERATIONS.md`](./MAINTAINER_LOG_OPERATIONS.md), and the
+bounded Compose-log commands by the same document and
+[`DEBUGGING.md`](./DEBUGGING.md).
 
-- `alphatrade-app`;
-- `alphatrade-auth`;
-- `alphatrade-nginx`;
-- `alphatrade-db`;
-- `alphatrade-loki`;
-- `alphatrade-vector`;
-- `ckc-worker-1`; and
-- `alphatrade-health-monitor`.
+The health monitor runs every five minutes, checks the buyer/Admin/Super Admin
+surfaces plus readiness and JWKS, and emits structured success/failure events.
+It is configured by `HEALTH_MONITOR_PUBLIC`, `HEALTH_MONITOR_INTERVAL_SECONDS`,
+`HEALTH_MONITOR_TIMEOUT_SECONDS`, and `HEALTH_MONITOR_MAX_ATTEMPTS`, and
+requires no cloud credentials. Use the Grafana dashboard panels for worker
+supervision failures, outbox flush failures, backlog warnings, HTTP 5xx signals,
+and health-monitor failures.
 
-It does not ingest RustFS or Grafana. The health monitor runs every five
-minutes, checks the buyer/Admin/Super Admin surfaces plus readiness and JWKS,
-and emits structured success/failure events. Use the Grafana dashboard panels
-for worker supervision failures, outbox flush failures, backlog warnings,
-HTTP 5xx signals, and health-monitor failures. Use production Compose logs for
-RustFS/Grafana diagnosis and detailed worker investigation:
-
-```bash
-cd /opt/ckc
-docker compose --env-file .env --env-file .release.env -p ckc \
-  -f docker-compose.yml -f docker-compose.prod.yml \
-  logs --no-color --tail=200 worker
-```
-
-The health monitor is configured by `HEALTH_MONITOR_PUBLIC`,
-`HEALTH_MONITOR_INTERVAL_SECONDS`, `HEALTH_MONITOR_TIMEOUT_SECONDS`, and
-`HEALTH_MONITOR_MAX_ATTEMPTS`. The local monitor requires no cloud credentials.
-The optional AWS path is documented in `docs/AWS_MONITORING.md`; its Vector
-sink is disabled unless `AWS_CLOUDWATCH_ENABLED=true` is explicitly enabled
-with root-only credentials during an authorized production release.
-
-The optional AWS incident bridge is also off-host and separately provisioned.
-It needs no VPS AWS credential: SNS invokes a least-privilege Lambda, while the
-production runner executes only the deployed read-only diagnostic script after
-the GitHub workflow verifies the dedicated App identity and bridge marker. The
-GitHub App private key remains in one SSM `SecureString`; it is not a production
-Compose setting. Incident artifacts contain fixed metadata only, are capped at
-256 KiB, and expire after three days.
+The optional off-host AWS path — the CloudWatch/SNS/Lambda monitoring layer and
+the sanitized incident bridge, including its SSM `SecureString` App key and
+256 KiB / three-day artifact limits — is provisioned separately and documented
+in [`AWS_MONITORING.md`](./AWS_MONITORING.md). Its Vector sink is disabled
+unless `AWS_CLOUDWATCH_ENABLED=true` is explicitly enabled with root-only
+credentials during an authorized production release.
 
 Use canonical authenticated Super Admin log endpoints under
 `/api/v1/super-admin/logs`. Redaction is defense in depth, not permission to
@@ -244,7 +231,7 @@ include secrets or personal data in logs.
 The deployment source snapshot under `deploy-backups/` is not a database or
 object-storage backup. Automated CD does not run `pg_dump`.
 
-`npm run test:operational` validates an isolated PostgreSQL dump/restore and
+`pnpm run test:operational` validates an isolated PostgreSQL dump/restore and
 checks the dynamically derived migration head. It also exercises the test
 RustFS bucket when Docker is available, including original and optimized media
 objects plus database-to-object reference checks. It does not validate

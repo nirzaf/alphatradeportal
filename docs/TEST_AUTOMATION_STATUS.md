@@ -1,7 +1,7 @@
 # Test Automation Status
 
 > **Status:** Current implementation record
-> **Last updated:** 2026-08-30
+> **Last code audit:** 2026-09-03
 
 This document records the executable test gates and the remaining operational
 boundary. The two supplied pre-change planning documents remain historical
@@ -9,14 +9,16 @@ discovery artifacts; they are not release evidence.
 
 ## Blocking gates
 
-| Gate                        | Command/workflow                             | Purpose                                                                                                     |
-| --------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Fast CI                     | `CI` pull-request workflow                   | Unit tests, typechecks, builds, docs, API contract, and Compose validation                                  |
-| Agent phase quality         | `npm run check:phase` in CI and Release Gate | Prettier, central ESLint, Ruff, gradual Pyright, all workspace typechecks, docs, API contract, and i18n     |
-| Self-hosted release         | GitHub `Release Gate` push-to-main workflow  | Parallel documentation/build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E jobs |
-| Comprehensive local release | `npm run test:ci`                            | Documentation, build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E              |
-| Changed-line coverage       | `npm run test:coverage`                      | Per-service floors plus 80% changed executable-line coverage                                                |
-| Browser smoke/regression    | `npm run test:e2e:blocking`                  | Isolated Chromium journeys excluding quarantine-tagged tests                                                |
+| Gate                        | Command/workflow                                                                | Purpose                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Fast CI                     | `CI` pull-request workflow (`Repository checks` + `Navigation regression gate`) | Unit tests, typechecks, builds, docs, API contract, Compose validation, and the `@navigation` Playwright suite |
+| Navigation regression       | `pnpm run test:e2e:navigation` in CI; `pnpm run test:navigation` locally        | Static AST gate, gate tooling tests, shared navigation unit tests, and the `@navigation` browser suite         |
+| Migration release safety    | `pnpm run check:migrations` and `pnpm run test:migration-safety`                | Deterministic migration-head and reversibility safety checks                                                   |
+| Agent phase quality         | `pnpm run check:phase` in CI and Release Gate                                   | Prettier, central ESLint, Ruff, gradual Pyright, all workspace typechecks, docs, API contract, and i18n        |
+| Self-hosted release         | GitHub `Release Gate` push-to-main workflow                                     | Parallel documentation/build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E jobs    |
+| Comprehensive local release | `pnpm run test:ci`                                                              | Documentation, build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E                 |
+| Changed-line coverage       | `pnpm run test:coverage`                                                        | Per-service floors plus 80% changed executable-line coverage                                                   |
+| Browser smoke/regression    | `pnpm run test:e2e:blocking`                                                    | Isolated Chromium journeys excluding quarantine-tagged tests                                                   |
 
 Production CD consumes only a successful GitHub `Release Gate` workflow for the
 exact `main` push SHA. All blocking jobs must pass; the repository still requires branch protection to mark
@@ -25,24 +27,55 @@ setting.
 
 ## Modernization tooling gates
 
-`npm run check:agent` is the fast, deterministic preflight. It validates the
-agent scripts themselves, rejects intentional ESLint/Ruff violations in
-temporary fixtures, runs the quality-ratchet regression tests, checks the diff
-for whitespace errors, compiles the backend/script Python surface, and
-typechecks the E2E project. It does not replace the application test suites.
+`pnpm run check:agent` is the fast, deterministic preflight. It first asserts
+that every script in its own `requiredScripts` list still exists in
+`package.json`, then
+syntax-checks the agent tooling scripts, runs `pnpm run test:agent-tooling`
+(which rejects intentional ESLint/Ruff violations in temporary fixtures),
+`pnpm run test:quality-ratchet`, `pnpm run test:affected:unit`,
+`pnpm run test:docs-tooling`,
+`pnpm run check:navigation`, `pnpm run test:navigation:tooling`, and
+`pnpm run test:migration-safety`, checks the diff for whitespace errors,
+compiles the backend/script Python surface, and typechecks the E2E project. It
+does not replace the application test suites.
 
-`npm run check:phase` is the fuller phase gate. It runs the repository-owned
-Prettier policy, central ESLint through `scripts/lint-ts.mjs`, pinned Ruff lint/format checks, the gradual
+`pnpm run check:phase` is the fuller phase gate. It runs
+`pnpm run check:agent` and `pnpm run check:migrations` first, then the
+repository-owned Prettier policy, central ESLint through `scripts/lint-ts.mjs`,
+pinned Ruff lint/format checks, the gradual
 Pyright profile, the checked-in warning ratchet, standalone shared-package and
 portal/auth typechecks, and the existing documentation, OpenAPI, and
 localization gates. The ratchet records warning counts by tool, file, and rule:
 errors are always blocking, new warning category/file pairs and per-pair
 increases are blocking, and the checked-in snapshot is a ceiling so reductions
 are accepted. Neither gate skips tests, relaxes
-coverage, or permits issue/user-controlled code. `npm run lint:ts` prints the
+coverage, or permits issue/user-controlled code. `pnpm run lint:ts` prints the
 normal ESLint diagnostics and enforces the ESLint section of the same
 `scripts/quality-baseline.json` snapshot; `--max-warnings` is not a second
 policy.
+
+## Navigation gate family
+
+Portal navigation state is URL-authoritative, and the contract is enforced at
+four tiers rather than by review alone:
+
+| Tier    | Command                                      | What runs                                                                                                                          |
+| ------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Static  | `pnpm run check:navigation-architecture`     | TypeScript-compiler AST scan of `buyers-frontend/src`, `admin-frontend/src`, `super-admin-frontend/src`, and `packages/shared/src` |
+| Static  | `pnpm run check:navigation-requirements`     | Maps the 40-entry `NAV-*` requirement registry to its enforcing test or gate                                                       |
+| Tooling | `pnpm run test:navigation:tooling`           | `node --test` over the two gate scripts and `scripts/navigation-automation.test.mjs`                                               |
+| Unit    | `pnpm run test:navigation:unit`              | Shared `NotificationMenu`/`useCatalogData` plus per-portal `App`, catalog, query-state, and `navigation-regressions` tests         |
+| Browser | `pnpm run test:e2e:navigation`               | `E2E_SUITE=navigation` Chromium run of `e2e/navigation-regressions.spec.ts`, no mobile projects                                    |
+| Browser | `pnpm run test:e2e:navigation:cross-browser` | Same suite across Chromium, Firefox, and WebKit with `E2E_RETRIES=2`                                                               |
+
+`pnpm run test:navigation` is the aggregate of the static, tooling, unit, and
+browser tiers.
+
+`pnpm run test:e2e:native` runs Playwright directly through
+`scripts/run-e2e-tests-native.sh` without Compose. It assumes PostgreSQL,
+Mailpit, RustFS, auth-service, and the backend are already listening on their
+local test ports, and is intended for fast local iteration only; it is not a
+release gate.
 
 ## Playwright suites
 
@@ -52,6 +85,11 @@ policy.
   journeys.
 - `@agent-critical` marks the fixed Buyer order and Admin OTP/rejection/order
   transition journeys used by the local stability command.
+- `@navigation` marks `e2e/navigation-regressions.spec.ts`, the URL-authoritative
+  navigation regressions. `E2E_SUITE=navigation` selects only that spec,
+  disables mobile projects, and enables `failOnFlakyTests`, so a pass on retry is
+  still a failure. It runs in fast CI and in the scheduled cross-browser
+  stability workflow.
 - `@quarantine` is reserved for tests with a documented owner, failure reason,
   and expiry date. Quarantine runs are warn-only; failure artifacts are retained
   only when the job fails.
@@ -60,7 +98,7 @@ policy.
 - Blocking Playwright runs use native `failOnFlakyTests`. A test that passes
   only after a retry is a blocking failure; the CI default retry remains only
   for collecting diagnostic evidence. `E2E_RETRIES` is bounded to 0–2, and
-  `npm run test:e2e:critical:stability` runs the fixed critical journeys with
+  `pnpm run test:e2e:critical:stability` runs the fixed critical journeys with
   zero retries for at least ten fresh disposable-stack iterations.
 - No test is currently quarantined.
 
@@ -75,11 +113,11 @@ CI traffic to accumulate runner storage.
 
 ## Changed-path checks
 
-`npm run test:affected -- --base <git-ref> [--dry-run]` provides a conservative
+`pnpm run test:affected -- --base <git-ref> [--dry-run]` provides a conservative
 changed-path selection for local iteration. It maps backend, shared, portal,
 auth, E2E, infrastructure, documentation, and schema paths to their owning
 checks, treats unknown paths as requiring the full phase and release gates, and
-never replaces `npm run test:ci` or Release Gate.
+never replaces `pnpm run test:ci` or Release Gate.
 
 ## Quality-debt baseline
 
@@ -120,7 +158,7 @@ successful release-gate baseline is recorded.
 
 ## Operational boundary
 
-`npm run test:operational` remains a manual, warn-only backup/restore drill
+`pnpm run test:operational` remains a manual, warn-only backup/restore drill
 against an explicitly isolated target. It is not part of production CD and
 must never be pointed at the live database or media store without separate
 authorization.

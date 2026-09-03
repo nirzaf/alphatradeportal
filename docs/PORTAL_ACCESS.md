@@ -1,7 +1,7 @@
 # Cross-portal support access
 
 > **Status:** Current access and browser-debugging contract
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 > **Documentation map:** [Documentation handbook](./README.md)
 
 ALPHA TRADE CENTRE has three browser applications that share the same

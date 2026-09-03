@@ -1,7 +1,7 @@
 # GitHub CI and production CD operations
 
 > **Status:** Current GitHub self-hosted release-operations guide
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Canonical release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -14,6 +14,21 @@ runbook's staging, health, rollback, backup, or recovery commands.
 Automatic CI/CD is currently owned by the GitHub self-hosted workflows. The
 workflows run on the `alphatrade-ci` and `alphatrade-prod` runners and deploy
 only the exact successful `main` push SHA.
+
+## Workflow inventory
+
+All six workflows live in [`.github/workflows/`](../.github/workflows). Both CI
+and Release Gate run on self-hosted runners; only the incident-authorization
+job uses a GitHub-hosted runner.
+
+| Workflow file                                                               | `name:`                        | Trigger                                                                  | Runner                                                   | Release role                                                                  |
+| --------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------ | -------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| [`ci.yml`](../.github/workflows/ci.yml)                                     | `CI`                           | `pull_request` → `main`; `workflow_dispatch`                             | `alphatrade-ci`                                          | Fast PR gate: `Repository checks` then `Navigation regression gate`           |
+| [`release-gate.yml`](../.github/workflows/release-gate.yml)                 | `Release Gate`                 | `push` → `main`; `workflow_dispatch`                                     | `alphatrade-ci`                                          | Blocking quality, coverage, integration, and blocking-e2e jobs                |
+| [`cd.yml`](../.github/workflows/cd.yml)                                     | `Production CD`                | `workflow_run` on `Release Gate`; `workflow_dispatch` with `release_sha` | `alphatrade-prod`                                        | Exact-SHA staged production deployment                                        |
+| [`quarantine.yml`](../.github/workflows/quarantine.yml)                     | `Quarantine E2E`               | `schedule` 02:17 UTC; `workflow_dispatch`                                | `alphatrade-ci`                                          | Warn-only quarantined Playwright; cannot authorize deployment                 |
+| [`navigation-stability.yml`](../.github/workflows/navigation-stability.yml) | `Navigation Stability`         | `schedule` 02:17 UTC; `workflow_dispatch`                                | `alphatrade-ci`                                          | Cross-browser navigation stability signal; cannot authorize deployment        |
+| [`incident-remediation.yml`](../.github/workflows/incident-remediation.yml) | `Production Incident Evidence` | `issues` opened/reopened by the monitoring bot                           | `ubuntu-latest` (authorize), `alphatrade-prod` (collect) | Sanitized incident evidence bridge; see [AWS monitoring](./AWS_MONITORING.md) |
 
 ## Release model
 
@@ -34,12 +49,12 @@ Pull-request CI never deploys. The runner trust boundary is documented separatel
 
 ## Gate ownership
 
-| Layer                                     | What it proves                                                                                                                              | What it does not prove                                                                     |
-| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| Fast GitHub CI                            | Pull-request unit tests/typechecks, docs/API contract, builds, and Compose configuration                                                    | Docker-backed coverage, PostgreSQL integration, browser E2E, restore drill, live providers |
-| `Release Gate` / local `pnpm run test:ci` | Push-to-main documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E in independent blocking jobs | Production state and restore drill                                                         |
-| Local `pnpm run test:operational`         | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available                          | Production backup, Neon, SharePoint credentials, provider recovery                         |
-| Production CD                             | Exact-source validation, staged build, activation, migration/startup, and bounded health gates                                              | Automatic database backup/downgrade, worker progress, complete business smoke test         |
+| Layer                                     | What it proves                                                                                                                              | What it does not prove                                                                              |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| Fast GitHub CI                            | Pull-request unit tests/typechecks, docs/API contract, builds, Compose configuration, and the `@navigation` Playwright regression suite     | Docker-backed coverage, PostgreSQL integration, blocking browser E2E, restore drill, live providers |
+| `Release Gate` / local `pnpm run test:ci` | Push-to-main documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E in independent blocking jobs | Production state and restore drill                                                                  |
+| Local `pnpm run test:operational`         | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available                          | Production backup, Neon, SharePoint credentials, provider recovery                                  |
+| Production CD                             | Exact-source validation, staged build, activation, migration/startup, and bounded health gates                                              | Automatic database backup/downgrade, worker progress, complete business smoke test                  |
 
 The release gate is mandatory before pushing a production candidate:
 
@@ -64,20 +79,24 @@ same source-identity rule. For changed-line coverage, it points `origin/main`
 at the verified candidate's first parent while keeping the worktree on the
 candidate SHA.
 
-The fast workflow runs:
+The fast workflow runs two jobs on `[self-hosted, linux, alphatrade-ci]`:
 
-- `pnpm run check:phase` for the repository-owned agent quality gate;
-- backend non-integration tests;
-- shared, Buyer, Admin, Super Admin, and auth-service checks;
-- `pnpm run check:docs` and `pnpm run check:api-contract`;
-- all application builds; and
-- test and production Compose configuration validation.
+- `Repository checks` — `pnpm run check:phase` for the repository-owned agent
+  quality gate; backend non-integration tests; shared, Buyer, Admin, Super
+  Admin, and auth-service checks; `pnpm run check:docs` and
+  `pnpm run check:api-contract`; all application builds; and test and
+  production Compose configuration validation.
+- `Navigation regression gate` (`needs: quality`) — `pnpm run test:e2e:navigation`,
+  the `@navigation` Playwright suite against `e2e/navigation-regressions.spec.ts`
+  on Chromium with `failOnFlakyTests`, so a pass on retry still fails.
 
 Coverage, PostgreSQL integration, and blocking E2E run in the separate Release
 Gate workflow on pushes to `main`; quality/build, coverage, integration, and E2E
 are separate blocking jobs and all must succeed before the workflow can trigger
 CD. Quarantine E2E runs from `quarantine.yml` on a schedule or manual dispatch
-and is warn-only. The operational restore drill is also manual and cannot
+and is warn-only. Cross-browser navigation stability runs from
+`navigation-stability.yml` daily at 02:17 UTC and is also not a Release Gate
+job. The operational restore drill is manual and cannot
 authorize deployment.
 
 The Release Gate quality job runs the same `pnpm run check:phase` command before
@@ -90,8 +109,8 @@ formatter installation.
 
 The blocking Release Gate contains four independent jobs:
 
-- `quality`: documentation, localization, API contract, and all repository
-  builds;
+- `quality`: documentation, localization, API contract, and typechecks via
+  `pnpm run check:phase`, followed by all repository builds via `pnpm run build`;
 - `coverage`: package floors and changed-line coverage;
 - `integration`: disposable PostgreSQL migration and integration tests; and
 - `blocking-e2e`: the non-quarantined Playwright suite.
@@ -157,7 +176,8 @@ localization impact, rollback, phase evidence, and production-data disclosure.
 The intended GitHub rules are:
 
 - require a pull request before merging to `main`;
-- require the current PR `CI / Repository checks` job and an up-to-date branch;
+- require both current PR `CI` jobs (`Repository checks` and
+  `Navigation regression gate`) and an up-to-date branch;
 - require CODEOWNERS review for protected operational/data paths where the
   repository plan permits it;
 - block force-push and branch deletion; and

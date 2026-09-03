@@ -1,7 +1,7 @@
 # Maintainer health and log operations
 
 > **Status:** Current read-first production operations guide
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Incident flow:** [Debugging guide](./DEBUGGING.md)
 
@@ -35,20 +35,20 @@ database restore, or L4L access beyond the identity-only check described below.
 
 ## Start with the diagnostic command
 
-From `/opt/ckc`:
+The daily loop always begins with the read-only diagnostic from `/opt/ckc`:
 
 ```bash
 pnpm run diagnose -- --production
 pnpm run diagnose -- --production --correlation-id corr-example-1234
-pnpm run diagnose -- --production --order-id AT-EXAMPLE
-pnpm run diagnose -- --production --job-id 42
 ```
 
-The Python diagnostic does not open or print `.env`. Docker Compose invoked by
-the command may load environment files for interpolation. Do not use `set -x`.
-
-`--job-id` checks only product-image and media-asset job tables. It is not a
-generic worker-queue lookup.
+The command contract, its full flag set (`--order-id`, `--job-id`), and
+everything it reports are owned by [`DEBUGGING.md`](./DEBUGGING.md)
+§Supported diagnostic command. Two operator rules apply here: the Python
+diagnostic does not open or print `.env`, although the Docker Compose it invokes
+may load environment files for interpolation, so never use `set -x`; and
+`--job-id` checks only the product-image and media-asset job tables rather than
+acting as a generic worker-queue lookup.
 
 ## Automated availability incident handoff
 
@@ -146,10 +146,14 @@ Vector currently sends these containers to Loki:
 - `alphatrade-db`;
 - `alphatrade-loki`;
 - `alphatrade-vector`;
-- `ckc-worker-1`; and
+- `ckc-worker-1`;
+- `ckc-worker-media-1`;
+- `ckc-worker-maintenance-1`; and
 - `alphatrade-health-monitor`.
 
-It does not send RustFS or Grafana logs. Use Compose logs for those services.
+All three production worker services are covered, so a cleanup-loop failure is
+visible centrally and not only in Compose logs. Vector does not send RustFS or
+Grafana logs; use Compose logs for those services.
 Worker and health-monitor events are queryable in Loki; direct Compose logs
 remain the fallback for Vector/Loki outages and process-startup evidence.
 

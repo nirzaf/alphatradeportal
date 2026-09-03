@@ -26,3 +26,29 @@
 17. `shrink:` Remove five duplicated release-check command lines. `check:phase` already owns documentation, API-contract, and localization checks, while `test:ci` already owns documentation and API-contract checks. [`package.json`, `.github/workflows/release-gate.yml`, `docs/DEPLOYMENT.md`]
 
 net: -2,536 lines, -6 deps possible.
+
+## Addendum 2026-09-03 — disposition of each finding
+
+The snapshot header above is unchanged and still describes the 2026-08-30 state.
+This addendum records what has since happened, verified against the current
+checkout rather than inferred from commit messages.
+
+| Finding | Current disposition                                                                                                                                                                                                                     |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1       | **Applied** by the 2026-09-03 documentation sync: `docs/GOAL.MD` and `task/TO-DO.MD` deleted. They were tracked but invisible to `check:docs`, whose `*.md` pathspec is case-sensitive.                                                 |
+| 2       | Not verified as applied; the handwritten wire DTOs in the named frontend API modules remain a candidate.                                                                                                                                |
+| 3       | **Applied** by the 2026-09-03 documentation sync: duplicated deployment, CI/CD, maintenance, README, and feature content replaced with links to the owning document.                                                                    |
+| 4       | **Applied** by `c0cceb1`, which rewrote `packages/shared/src/api/client.ts`.                                                                                                                                                            |
+| 5       | **Applied** by `c0cceb1`, which deleted the 13 root-level browser screenshots.                                                                                                                                                          |
+| 6       | **Applied** by `c0cceb1`, which slimmed `catalog/image_enhancement.py` to reuse the platform image-processing helpers.                                                                                                                  |
+| 7       | **Applied** by `c0cceb1`, which added the orders-owned `modules/orders/detail.py` builder shared by the Buyer and Admin routers.                                                                                                        |
+| 8       | Partially applied; `AdminDashboard.tsx` was restructured but the two image-upload handlers were not verified as merged.                                                                                                                 |
+| 9       | **Applied** by `c0cceb1`: `backend/app/config.py`, `app/database.py`, and `app/dependencies.py` no longer exist, and `backend/tests/test_architecture.py:671` now asserts their absence.                                                |
+| 10      | Not applied; the Admin and Super Admin email-OTP verification paths in `auth-service/src/app.ts` remain separate.                                                                                                                       |
+| 11      | **Applied** by `c0cceb1`, which restructured `modules/feedback/router.py`.                                                                                                                                                              |
+| 12      | Partially applied. The unused configuration and `BackgroundTasks` parameters were removed, but `getMyOrders` (`buyers-frontend/src/api/orders.ts:24`) and `recoveryJob` (`super-admin-frontend/src/api/superAdmin.ts:418`) still exist. |
+| 13      | **Not applied**; `backend/app/platform/google_genai.py` is still a 13-line re-export with one consumer.                                                                                                                                 |
+| 14      | **Applied**: `better-auth`, `react-qr-code`, and `@tailwindcss/vite` are no longer declared in the named workspace manifests.                                                                                                           |
+| 15      | **Applied**: `dotenv` is gone from `auth-service`, replaced by Node 24 native environment-file loading with `auth-service/test/config-env-file.test.ts` coverage.                                                                       |
+| 16      | **Applied**: no child workspace declares `packageManager`; corepack resolves the root pin.                                                                                                                                              |
+| 17      | Partially applied; `release-gate.yml` was touched but the duplicated release-check lines were not verified as removed.                                                                                                                  |
