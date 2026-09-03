@@ -94,7 +94,10 @@ describe("command vocabulary drift", () => {
   });
 
   it("rejects a documented script that no manifest declares", () => {
-    const known = new Set(["check:docs", "test:ci"]);
+    const known = new Map([
+      ["root", new Set(["check:docs", "test:ci"])],
+      ["alpha-trade-auth-service", new Set(["auth:migrate"])],
+    ]);
     const findings = findUnknownScripts(
       "Run `pnpm run check:docs` then `pnpm run test:documents`.\n",
       known,
@@ -102,6 +105,21 @@ describe("command vocabulary drift", () => {
     assert.equal(findings.length, 1);
     assert.equal(findings[0].script, "test:documents");
     assert.equal(findings[0].line, 1);
+    assert.equal(findings[0].scope, "root");
+  });
+
+  it("checks filtered commands against the selected workspace", () => {
+    const known = new Map([
+      ["root", new Set(["check:docs"])],
+      ["alpha-trade-auth-service", new Set(["auth:migrate"])],
+    ]);
+    assert.deepEqual(
+      findUnknownScripts("pnpm --filter alpha-trade-auth-service run auth:migrate\n", known),
+      [],
+    );
+    const findings = findUnknownScripts("pnpm run auth:migrate\n", known);
+    assert.equal(findings.length, 1);
+    assert.equal(findings[0].scope, "root");
   });
 });
 

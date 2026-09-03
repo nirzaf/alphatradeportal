@@ -169,7 +169,7 @@ Per-table columns and constraints are owned by the migrations and by
   through symlinks.
 - Python 3.12+
 
-`pnpm run auth:migrate` runs the repository-owned, fail-closed Better Auth 1.7
+`pnpm --filter alpha-trade-auth-service run auth:migrate` runs the repository-owned, fail-closed Better Auth 1.7
 credential-account backfill before the version-matched `auth` CLI schema
 migration. It refuses unexpected provider IDs, duplicate credential accounts,
 or issuer/account-ID collisions instead of guessing identity ownership. The

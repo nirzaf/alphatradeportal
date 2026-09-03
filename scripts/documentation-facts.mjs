@@ -16,7 +16,8 @@ export const COMMAND_VOCABULARY_EXEMPTIONS = new Set([
 /** A line that forbids a command must keep naming it, or the warning is lost. */
 const PROHIBITION_LINE = /never run|must not run|do not run|must never/i;
 const BARE_NPM_COMMAND = /(^|[^pA-Za-z0-9])npm (?:run|start|test|ci|install|exec)\b/;
-const DOCUMENTED_COMMAND = /pnpm run ([a-z0-9][a-z0-9:_-]*)/g;
+const DOCUMENTED_COMMAND =
+  /pnpm(?:(?:\s+--filter\s+([A-Za-z0-9@_./-]+))?)\s+run ([a-z0-9][a-z0-9:_-]*)/g;
 const TRACKED_COUNT_CLAIM = /(\d{2,3})\s+tracked\s+Markdown\s+files/gi;
 const REVISION_TOKEN = /\b(0\d{2})_[a-z0-9_]+|\bmigration\s+(0\d{2})\b/gi;
 const CURRENT_HEAD_CLAIM = /is the current|current derived head|current migration baseline/i;
@@ -92,12 +93,19 @@ export function findBareNpmCommands(markdown) {
   return findings;
 }
 
-/** `pnpm run <name>` invocations whose script is not declared anywhere. */
-export function findUnknownScripts(markdown, knownScripts) {
+/**
+ * `pnpm run <name>` invocations whose script is not declared in the selected
+ * workspace. Unfiltered commands run from the repository root; filtered
+ * commands are checked against the named package.
+ */
+export function findUnknownScripts(markdown, scriptsByScope) {
   const findings = [];
   for (const match of markdown.matchAll(DOCUMENTED_COMMAND)) {
-    if (!knownScripts.has(match[1])) {
-      findings.push({ line: lineNumberAt(markdown, match.index), script: match[1] });
+    const scope = match[1] ?? "root";
+    const script = match[2];
+    const scripts = scriptsByScope.get(scope);
+    if (!scripts?.has(script)) {
+      findings.push({ line: lineNumberAt(markdown, match.index), scope, script });
     }
   }
   return findings;

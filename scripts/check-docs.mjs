@@ -394,17 +394,19 @@ function workspaceScriptNames() {
     "packages/shared/package.json",
     "auth-service/package.json",
   ];
-  const names = new Set();
+  const scriptsByScope = new Map();
   for (const relativePath of manifestPaths) {
     const absolutePath = resolve(repositoryRoot, relativePath);
     if (!existsSync(absolutePath)) continue;
     const manifest = JSON.parse(readFileSync(absolutePath, "utf8"));
-    for (const scriptName of Object.keys(manifest.scripts ?? {})) names.add(scriptName);
+    const scope = relativePath === "package.json" ? "root" : manifest.name;
+    if (!scope) continue;
+    scriptsByScope.set(scope, new Set(Object.keys(manifest.scripts ?? {})));
   }
-  return names;
+  return scriptsByScope;
 }
 
-const knownScripts = workspaceScriptNames();
+const scriptsByScope = workspaceScriptNames();
 const derivedTemplateNames = deriveMailTemplateNames(
   readFileSync(resolve(repositoryRoot, "auth-service/src/templates.ts"), "utf8"),
 );
@@ -446,9 +448,9 @@ for (const relativePath of presentMarkdownFiles) {
     }
   }
 
-  for (const finding of findUnknownScripts(markdown, knownScripts)) {
+  for (const finding of findUnknownScripts(markdown, scriptsByScope)) {
     failures.push(
-      `${relativePath}:${finding.line}: documents unknown script pnpm run ${finding.script}`,
+      `${relativePath}:${finding.line}: documents unknown script pnpm run ${finding.script} for workspace ${finding.scope}`,
     );
   }
 
