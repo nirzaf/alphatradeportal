@@ -213,8 +213,9 @@ gate with stale test counts recorded in an audit document.
 - Prefer stable symbols, routes, and paths over brittle source line numbers.
 - Keep commands executable from the directory stated immediately above them.
 - Write every repository command as `pnpm run <name>`. The root manifest pins
-  `packageManager`, so a bare `npm run` command does not work here; the only
-  acceptable `npm` mention is an explicit prohibition.
+  `packageManager`, so invoking these scripts through npm does not work here;
+  the only acceptable npm mention is an explicit prohibition, which the gate
+  recognizes by its wording.
 - Header metadata uses exactly two keys: `**Last code audit:** <YYYY-MM-DD>` and,
   where the document is migration-head owned,
   ``**Backend migration head:** `<head>` ``. Historical documents keep their
