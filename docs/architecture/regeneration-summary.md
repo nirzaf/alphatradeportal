@@ -83,7 +83,7 @@ For route or schema changes:
 
 ```bash
 PYTHONPATH=backend python3 scripts/export_openapi.py
-npm run check:api-contract
+pnpm run check:api-contract
 ```
 
 If a document quotes contract size, compute it from `docs/openapi.json` and
@@ -154,24 +154,24 @@ change scope, leave them untouched and add a lag notice to the Markdown model.
 Run the targeted architecture and documentation gates:
 
 ```bash
-npm run check:docs
+pnpm run check:docs
 test "$(python3 scripts/migration_head.py)" = "045_image_queue_hardening"
 PYTHONPATH=backend python3 -m pytest -q backend/tests/test_architecture.py
-npm run check:api-contract
+pnpm run check:api-contract
 git diff --check
 ```
 
 Add proportional behavior checks when code changed:
 
 ```bash
-npm run test
-npm run build
-npm run test:integration
-npm run test:e2e
+pnpm run test
+pnpm run build
+pnpm run test:integration
+pnpm run test:e2e
 ```
 
-Use `npm run test:ci` for the complete local release gate and
-`npm run test:operational` for backup/restore verification. GitHub CI covers
+Use `pnpm run test:ci` for the complete local release gate and
+`pnpm run test:operational` for backup/restore verification. GitHub CI covers
 unit/typecheck/build/documentation/API/Compose checks; it does not replace the
 local Docker-backed integration, E2E, and full coverage gates.
 

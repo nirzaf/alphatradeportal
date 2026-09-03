@@ -88,7 +88,7 @@ JWKS, and media downloads. They are closed during graceful shutdown.
 
 Buyer dashboard/drawers, Admin sections/tools, and Super Admin panels load on
 demand behind focused Suspense boundaries. Vite separates React, icons, auth,
-localization, and general vendor code. `npm run check:bundle-size` enforces:
+localization, and general vendor code. `pnpm run check:bundle-size` enforces:
 
 - Buyer entry JavaScript at or below 220 KiB gzip.
 - Admin and Super Admin entry JavaScript at or below 250 KiB gzip.
@@ -136,11 +136,11 @@ must be measured with production-like data before and after release.
 The implementation below was verified on 2026-08-27 against source baseline
 `8f65144900e6204dced0cb792261eaa5e4514e81`:
 
-- At that time, `npm run check:docs` passed with migration head
+- At that time, `pnpm run check:docs` passed with migration head
   `044_image_model_provenance`.
-- `npm run check:api-contract` confirmed generated TypeScript matches the
+- `pnpm run check:api-contract` confirmed generated TypeScript matches the
   checked-in OpenAPI document.
-- `npm run test:ci` passed, including all production builds, incident-bridge
+- `pnpm run test:ci` passed, including all production builds, incident-bridge
   tests, changed-line coverage at 81%, 52 PostgreSQL integration tests, and 158
   Playwright journeys.
 - The isolated migration test upgraded from an empty database through 041,

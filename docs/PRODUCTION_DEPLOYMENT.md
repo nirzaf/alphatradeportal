@@ -246,7 +246,7 @@ include secrets or personal data in logs.
 The deployment source snapshot under `deploy-backups/` is not a database or
 object-storage backup. Automated CD does not run `pg_dump`.
 
-`npm run test:operational` validates an isolated PostgreSQL dump/restore and
+`pnpm run test:operational` validates an isolated PostgreSQL dump/restore and
 checks the dynamically derived migration head. It also exercises the test
 RustFS bucket when Docker is available, including original and optimized media
 objects plus database-to-object reference checks. It does not validate

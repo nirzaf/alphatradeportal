@@ -319,7 +319,7 @@ operations**. The additions since the modular-refactor snapshot include the
 bounded Super Admin cockpit summary and communication-usage endpoints. Counts
 must be recomputed after route changes; they are not architecture assertions.
 
-Run `npm run check:api-contract` after route or schema changes. The command
+Run `pnpm run check:api-contract` after route or schema changes. The command
 regenerates shared TypeScript types and fails on drift.
 
 ## 10. Diagnostics and observability
@@ -329,7 +329,7 @@ request, correlation, order, and job identifiers as JSON fields. Dynamic IDs
 are not Loki labels. Slow-query logging records operation, table, and duration,
 not SQL values.
 
-`npm run diagnose --` is a read-only, sanitized diagnostic entry point. It can
+`pnpm run diagnose --` is a read-only, sanitized diagnostic entry point. It can
 show release identity, expected and applied migration heads, readiness,
 Compose state, bounded order/job state, and focused logs. It never reads or
 prints `.env`; identifiers are constrained and emails, phones, bearer values,
@@ -409,18 +409,18 @@ Evidence: [CI workflow](../../.github/workflows/ci.yml),
 
 ## 13. Test architecture
 
-| Layer                            | Purpose                                                                                  | Command or source                                                    |
-| -------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| Static architecture              | Exact DAG, facades, roots, model ownership, read-only reporting                          | `npm run test:backend` includes `backend/tests/test_architecture.py` |
-| Backend unit                     | Routes, services, worker behavior, reliability, errors, diagnostics                      | `npm run test:backend`                                               |
-| Frontend/shared unit             | UI behavior, API clients, root providers, ErrorBoundary                                  | `npm run test`                                                       |
-| Auth unit/integration-style      | OTP, JWT/provider boundary, delivery ledger, graceful shutdown                           | `npm run test:auth`                                                  |
-| PostgreSQL integration           | Constraints, concurrency, outbox claims/retry, audit, Super Admin operations             | `npm run test:integration`                                           |
-| Browser E2E                      | Stateful buyer/admin journeys once; responsive matrix across requested profiles          | `npm run test:e2e`                                                   |
-| Coverage                         | Per-package floors plus changed-line coverage when `origin/main` exists                  | `npm run test:coverage`                                              |
-| Operational                      | Backup, restore, migrate-to-derived-head, and data assertions                            | `npm run test:operational`                                           |
-| Active self-hosted release gate  | Documentation/localization, API contract, build, coverage, integration, and blocking E2E | GitHub `Release Gate` workflow                                       |
-| Comprehensive local release gate | Documentation, build, coverage, integration, and blocking E2E                            | `npm run test:ci`                                                    |
+| Layer                            | Purpose                                                                                  | Command or source                                                     |
+| -------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Static architecture              | Exact DAG, facades, roots, model ownership, read-only reporting                          | `pnpm run test:backend` includes `backend/tests/test_architecture.py` |
+| Backend unit                     | Routes, services, worker behavior, reliability, errors, diagnostics                      | `pnpm run test:backend`                                               |
+| Frontend/shared unit             | UI behavior, API clients, root providers, ErrorBoundary                                  | `pnpm run test`                                                       |
+| Auth unit/integration-style      | OTP, JWT/provider boundary, delivery ledger, graceful shutdown                           | `pnpm run test:auth`                                                  |
+| PostgreSQL integration           | Constraints, concurrency, outbox claims/retry, audit, Super Admin operations             | `pnpm run test:integration`                                           |
+| Browser E2E                      | Stateful buyer/admin journeys once; responsive matrix across requested profiles          | `pnpm run test:e2e`                                                   |
+| Coverage                         | Per-package floors plus changed-line coverage when `origin/main` exists                  | `pnpm run test:coverage`                                              |
+| Operational                      | Backup, restore, migrate-to-derived-head, and data assertions                            | `pnpm run test:operational`                                           |
+| Active self-hosted release gate  | Documentation/localization, API contract, build, coverage, integration, and blocking E2E | GitHub `Release Gate` workflow                                        |
+| Comprehensive local release gate | Documentation, build, coverage, integration, and blocking E2E                            | `pnpm run test:ci`                                                    |
 
 Do not copy historical test counts into current release evidence. Record the
 command, source SHA, environment, and result for each new verification run.

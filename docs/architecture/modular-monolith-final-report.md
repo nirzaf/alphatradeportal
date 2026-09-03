@@ -187,18 +187,18 @@ file under `app/modules/` and `app/platform/` is reachable from
 
 ## 15. Test suite status
 
-| Suite                                   | Result                                                         |
-| --------------------------------------- | -------------------------------------------------------------- |
-| `backend/tests/test_architecture.py`    | 16 passed                                                      |
-| Backend pytest (`npm run test:backend`) | 287 passed, 30 deselected                                      |
-| Shared Vitest                           | 30 passed                                                      |
-| Buyers-frontend (typecheck + Vitest)    | typecheck ✓, 32 passed                                         |
-| Admin-frontend Vitest                   | 41 passed                                                      |
-| Super-admin-frontend Vitest             | 13 passed                                                      |
-| Auth-service (typecheck + Vitest)       | 45 passed                                                      |
-| `npm run check:api-contract`            | 0 diff                                                         |
-| `npm run build`                         | full pass                                                      |
-| Integration / E2E                       | not executed in this session (no Docker on the verifying host) |
+| Suite                                    | Result                                                         |
+| ---------------------------------------- | -------------------------------------------------------------- |
+| `backend/tests/test_architecture.py`     | 16 passed                                                      |
+| Backend pytest (`pnpm run test:backend`) | 287 passed, 30 deselected                                      |
+| Shared Vitest                            | 30 passed                                                      |
+| Buyers-frontend (typecheck + Vitest)     | typecheck ✓, 32 passed                                         |
+| Admin-frontend Vitest                    | 41 passed                                                      |
+| Super-admin-frontend Vitest              | 13 passed                                                      |
+| Auth-service (typecheck + Vitest)        | 45 passed                                                      |
+| `pnpm run check:api-contract`            | 0 diff                                                         |
+| `pnpm run build`                         | full pass                                                      |
+| Integration / E2E                        | not executed in this session (no Docker on the verifying host) |
 
 ## 16. Enforcement recap (what keeps this from regressing)
 
@@ -227,9 +227,9 @@ file under `app/modules/` and `app/platform/` is reachable from
 ## 18. Re-run instructions
 
 ```bash
-npm run test:backend                          # includes the architecture suite
-npm run generate:api && npm run check:api-contract
-npm run build
+pnpm run test:backend                          # includes the architecture suite
+pnpm run generate:api && pnpm run check:api-contract
+pnpm run build
 ```
 
 ## 19. Rollback plan
@@ -261,7 +261,7 @@ decision under the current deployment runbook.
 - [x] Architecture docs refreshed (this report + `architecture-understanding.md`)
 - [x] `docs/openapi.json` regenerated; API contract gate green
 - [x] Full test suite green; build green
-- [x] All checks wired into the standard `npm run test:backend` flow
+- [x] All checks wired into the standard `pnpm run test:backend` flow
 
 ## 21. Test isolation
 
@@ -287,7 +287,7 @@ and Loki/Vector pipelines are untouched by the refactor.
 ## 24. Risks and follow-ups
 
 - Integration/E2E suites were not executed on this verifying host (Docker
-  unavailable); run `npm run test:integration` and `npm run test:e2e` on a
+  unavailable); run `pnpm run test:integration` and `pnpm run test:e2e` on a
   Docker host before the next production push.
 - `docs/openapi.json` annotation drift (bearer scheme naming, MFA description
   suffixes) exists between the committed spec and the live export; path sets

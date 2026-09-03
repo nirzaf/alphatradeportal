@@ -19,7 +19,7 @@
 > **Snapshot notice:** This is a historical review captured before the current
 > production deployment and later fixes. Use `docs/PROJECT_FEATURES.md` for
 > current feature status, `docs/API.md` plus `docs/openapi.json` for routes, and
-> `npm run test` for a fresh verification. Findings below are retained as audit
+> `pnpm run test` for a fresh verification. Findings below are retained as audit
 > history unless explicitly marked resolved.
 
 > **Current-status update (2026-08-13):** The release verdict, scores, test
@@ -60,7 +60,7 @@
 
 | Snapshot item                                           | Current disposition                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| B1 Vitest environment failure                           | **Resolved** — aggregate frontend Vitest/typecheck workflows are present and were green in the latest verification run; rerun `npm run test` for fresh evidence.                                                                                                                                                                                               |
+| B1 Vitest environment failure                           | **Resolved** — aggregate frontend Vitest/typecheck workflows are present and were green in the latest verification run; rerun `pnpm run test` for fresh evidence.                                                                                                                                                                                              |
 | B2/L3 missing mail-template allowlist entries           | **Resolved** — `order-confirmation` and `order-status-update` are accepted templates.                                                                                                                                                                                                                                                                          |
 | B3/S2/S3 pending/reject UI defects                      | **Resolved** — both pending statuses are recognized and rejection is a reason-confirmed `rejected` transition.                                                                                                                                                                                                                                                 |
 | M1 idempotency CORS mismatch                            | **Resolved** — auth CORS allows `Idempotency-Key`.                                                                                                                                                                                                                                                                                                             |
@@ -108,7 +108,7 @@
 
 ### Blockers (must fix before release)
 
-**B1 — HIGH: `npm run test` fails (admin Vitest, Toast render test)**
+**B1 — HIGH: `pnpm run test` fails (admin Vitest, Toast render test)**
 
 - Symptom: `TypeError: React.act is not a function` in `admin-frontend/src/test/admin.test.tsx`.
 - Root cause: vitest resolves `react@19.2.8` to the **production** CJS build, where `exports.act` is missing (`NODE_ENV=production` → `react.act === undefined`; `NODE_ENV=development` → `function`). `@testing-library/react@16.3.2` requires `React.act`.
@@ -212,7 +212,7 @@ review as the allowlists evolve.
 the 2026-08-06 snapshot. This rating is superseded and was not recalculated by
 the 2026-08-13 documentation audit.**
 
-The core order/auth/audit machinery is excellent and well-tested, but the red `npm run test` (environment-dependent Vitest failure), the silently-failing order confirmation/status-update emails, and the admin "reject → suspends instead of rejects" button are release blockers. The email outbox retry mechanism masks the mail template issue until the retry budget is exhausted.
+The core order/auth/audit machinery is excellent and well-tested, but the red `pnpm run test` (environment-dependent Vitest failure), the silently-failing order confirmation/status-update emails, and the admin "reject → suspends instead of rejects" button are release blockers. The email outbox retry mechanism masks the mail template issue until the retry budget is exhausted.
 
 ---
 
