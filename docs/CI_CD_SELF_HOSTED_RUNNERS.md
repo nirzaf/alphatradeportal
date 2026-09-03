@@ -110,62 +110,38 @@ not a source of build correctness.
 manual dispatch option. Pushes to `main` are owned by the Release Gate so the
 fast checks are not repeated on the release critical path.
 
-When enabled, the jobs are `Repository checks` and `Navigation regression
-gate`. Both run on `[self-hosted, linux, alphatrade-ci]`; `Repository checks`
-has a 45-minute timeout and `Navigation regression gate` a 60-minute timeout
-with `needs: quality`. Each cleans the
-workspace, fetches only the exact `GITHUB_SHA`, checks it out detached, and
-fails before running tests if `HEAD` does not match that SHA. Every job in the
-separate `Release Gate` enforces the same source-identity check.
-The full gate also pins `origin/main` to the checked-out commit's first parent,
-so changed-line coverage compares the candidate with its actual base without
-checking out or testing that base revision.
+The runner-trust facts are the job set and the source-identity rule: the jobs
+are `Repository checks` (45-minute timeout) and `Navigation regression gate`
+(60-minute timeout, `needs: quality`), both on
+`[self-hosted, linux, alphatrade-ci]`. Each cleans the workspace, fetches only
+the exact `GITHUB_SHA`, checks it out detached, and fails before running tests
+if `HEAD` does not match that SHA. Every job in the separate `Release Gate`
+enforces the same source-identity check, and the full gate pins `origin/main`
+to the checked-out commit's first parent so changed-line coverage compares the
+candidate with its actual base without checking out or testing that revision.
 
-Current GitHub CI scope:
-
-- backend non-integration tests;
-- shared package tests;
-- buyer typecheck and tests;
-- Admin typecheck and tests;
-- Super Admin tests;
-- auth-service typecheck and tests;
-- documentation and generated API-contract checks;
-- backend, three frontend, auth-service, and E2E TypeScript builds;
-- test and production Compose configuration validation; and
-- the `@navigation` Playwright regression suite in the second job
-  (`pnpm run test:e2e:navigation`, Chromium only, no retry tolerance for
-  flaky passes).
-
-The fast `CI` workflow does not run coverage or PostgreSQL integration tests,
-and it runs only the navigation Playwright suite. The separate `Release Gate`
-workflow runs the Docker-backed coverage, integration, and blocking Playwright
-stages before CD. The
+What each workflow proves, the complete six-workflow inventory, and the split
+between fast CI, Release Gate, quarantine, and navigation stability are owned by
+[GITHUB_CI_CD_OPERATIONS.md](./GITHUB_CI_CD_OPERATIONS.md). The fast `CI`
+workflow runs neither coverage nor PostgreSQL integration tests, and the
 operational restore drill remains manual and warn-only.
 
 ## Docker dependency-install contract
 
 The self-hosted runner must build dependencies in the relevant image layer and
-reuse them at container startup. In particular, `test-e2e` must not run a
-second `pnpm install` after the image starts. Reinstalling the
-workspace can execute optional native lifecycle scripts such as
-`better-sqlite3`; on an Alpine image, a prebuild timeout can fall back to a
-missing Python/compiler/Node-header toolchain and make an otherwise healthy
-browser suite fail before tests begin.
-
-For PostgreSQL-backed auth and static frontend images, script-free frozen
-installs are intentional when no package lifecycle output is required. If a
-future package needs a build script, provision and validate its toolchain in
-the image build rather than downloading headers or compiling during deployment
-or test startup. Because pnpm 12 can automatically run an install before a
-`pnpm run` command when it judges dependencies out of sync, the Auth image
-disables `verify-deps-before-run` after its explicit frozen install. This keeps
-the later TypeScript build and migration entrypoint non-mutating. A pnpm
-version update alone is not a diagnosis; use the
+reuse them at container startup; `test-e2e` must never run a second
+`pnpm install` after the image starts. The full rationale — the Alpine
+`better-sqlite3` lifecycle failure, script-free frozen installs for
+PostgreSQL-backed auth and static frontend images, and pnpm 12's
+`verify-deps-before-run` auto-install being disabled after that explicit frozen
+install — is owned by
+[GITHUB_CI_CD_OPERATIONS.md](./GITHUB_CI_CD_OPERATIONS.md) §Dependency
+installation guard. A pnpm version update alone is not a diagnosis; read the
 failed step output to distinguish resolver, lifecycle, network, and runner
 architecture failures.
 
-The Compose topology contract checks the E2E startup command for this
-regression. Before changing dependency or Docker configuration, run:
+`pnpm run check:compose` fails if the E2E command contains a runtime dependency
+installation. Before changing dependency or Docker configuration, run:
 
 ```bash
 pnpm run check:compose
@@ -221,26 +197,20 @@ on `main`; no un-gated manual deployment is permitted.
 
 ## Legacy production CD trigger
 
-[`cd.yml`](../.github/workflows/cd.yml) uses `workflow_run`:
+[`cd.yml`](../.github/workflows/cd.yml) uses `workflow_run` with upstream
+workflow `Release Gate`, type `completed`, branch `main`, required conclusion
+`success`, required upstream event `push`, and required upstream head branch
+`main`. The job runs on `[self-hosted, linux, alphatrade-prod]` in the GitHub
+`production` environment, fetches and verifies
+`github.event.workflow_run.head_sha`, then calls
+`bash infra/github-runners/deploy-commit "$RELEASE_SHA"`.
 
-- upstream workflow name: `Release Gate`;
-- type: `completed`;
-- branch: `main`;
-- required conclusion: `success`;
-- required upstream event: `push`; and
-- required upstream head branch: `main`.
-
-The job runs on `[self-hosted, linux, alphatrade-prod]` in the GitHub
-`production` environment. It fetches and verifies
-`github.event.workflow_run.head_sha`, then calls:
-
-```bash
-bash infra/github-runners/deploy-commit "$RELEASE_SHA"
-```
-
-The job is part of the active release path. Its context, SSH-key boundary, and
-exact-SHA hand-off are documented in [DEPLOYMENT.md](./DEPLOYMENT.md).
-Re-running the gate or deployment must continue to use the same reviewed SHA.
+These conditions are the only way the production runner can be reached
+automatically. The workflow's release role is owned by
+[GITHUB_CI_CD_OPERATIONS.md](./GITHUB_CI_CD_OPERATIONS.md), and its context,
+SSH-key boundary, and exact-SHA hand-off by
+[DEPLOYMENT.md](./DEPLOYMENT.md). Re-running the gate or deployment must
+continue to use the same reviewed SHA.
 
 ## Deployment procedure ownership
 
