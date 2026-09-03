@@ -48,7 +48,7 @@ addresses, user-agent strings, or click URL query parameters/fragments.
 
 ## 1. Global Email Design System & Branding Shell
 
-All 22 email templates share a responsive HTML email shell designed to render cleanly in all major email clients (Gmail, Apple Mail, Outlook, Yahoo Mail).
+All 23 email templates share a responsive HTML email shell designed to render cleanly in all major email clients (Gmail, Apple Mail, Outlook, Yahoo Mail). Every template is defined for the three supported mail locales — English (`en`), Sinhala (`si`), and Tamil (`ta`) — through `MAIL_TEMPLATE_NAMES`, `LOCALIZED_TEMPLATE_DEFINITIONS`, `MAIL_UI_LABELS`, and `MAIL_FALLBACK_COPY` in `auth-service/src/templates.ts`; `SupportedMailLocale` is the authoritative locale union.
 
 ### Brand Tokens & Colors
 
@@ -97,7 +97,7 @@ All 22 email templates share a responsive HTML email shell designed to render cl
 
 ---
 
-## 2. Full Catalog of Email Templates (21 Templates)
+## 2. Full Catalog of Email Templates (23 Templates)
 
 ---
 
@@ -490,7 +490,7 @@ All 22 email templates share a responsive HTML email shell designed to render cl
 
 1. **Transactional Outbox Guarantee**:
    - Backend business actions write to `email_outbox` in the same database transaction.
-   - Background worker processes rows asynchronously via `outbox_service.py` with automatic retries, exponential backoff, and scheduled retry timestamps (`next_attempt_at`).
+   - Background worker processes rows asynchronously via `backend/app/modules/notifications/outbox.py` (imported as `outbox_service` in `backend/app/modules/notifications/worker.py`) with automatic retries, exponential backoff, and scheduled retry timestamps (`next_attempt_at`).
 
 2. **Primary Provider (UseSend HTTPS API)**:
    - Centralized sender: `mail@alphatradecentre.com`
