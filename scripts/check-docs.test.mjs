@@ -13,6 +13,7 @@ import {
   deriveWorkerServices,
   deriveWorkflowNames,
   expectedWorkerContainerName,
+  extractTemplateMatrixNames,
   findBareNpmCommands,
   findCompetingHeadClaims,
   findTemplateCountClaims,
@@ -68,6 +69,17 @@ describe("derived documentation facts", () => {
       "Navigation Stability",
     ]);
     assert.deepEqual(deriveWorkflowNames(["on:\n  push: {}\n"]), [""]);
+  });
+
+  it("requires the email data-field matrix to be present and populated", () => {
+    assert.equal(extractTemplateMatrixNames("# Email templates\n"), null);
+    assert.deepEqual(extractTemplateMatrixNames("## 3. Data Fields\n## 4. Delivery\n"), []);
+    assert.deepEqual(
+      extractTemplateMatrixNames(
+        "## 3. Data Fields\n| Name |\n| `verify-email` |\n## 4. Delivery\n",
+      ),
+      ["verify-email"],
+    );
   });
 });
 

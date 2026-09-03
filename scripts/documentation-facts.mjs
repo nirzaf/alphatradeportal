@@ -74,6 +74,13 @@ export function deriveWorkflowNames(workflowSources) {
   return workflowSources.map((source) => source.match(/^name:\s*(.+)$/m)?.[1].trim() ?? "");
 }
 
+/** Template names listed in the required email data-field matrix, or null if absent. */
+export function extractTemplateMatrixNames(markdown) {
+  const section = markdown.split("## 3. Data Fields")[1]?.split("## 4.")[0];
+  if (section === undefined) return null;
+  return [...section.matchAll(/^\|\s*`([a-z0-9-]+)`/gm)].map((match) => match[1]);
+}
+
 /** Production worker Compose service names, hence expected container names. */
 export function deriveWorkerServices(composeSource) {
   return [...composeSource.matchAll(/^ {2}(worker(?:-[a-z]+)?):$/gm)].map((match) => match[1]);

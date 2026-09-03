@@ -13,6 +13,7 @@ import {
   deriveWorkerServices,
   deriveWorkflowNames,
   expectedWorkerContainerName,
+  extractTemplateMatrixNames,
   findBareNpmCommands,
   findCompetingHeadClaims,
   findTemplateCountClaims,
@@ -486,19 +487,15 @@ const emailTemplateDocument = readFileSync(
   resolve(repositoryRoot, "docs/EMAIL_TEMPLATES.md"),
   "utf8",
 );
-const templateMatrixSection = emailTemplateDocument
-  .split("## 3. Data Fields")[1]
-  ?.split("## 4.")[0];
-if (derivedTemplateNames.length && !templateMatrixSection) {
+const documentedTemplateNames = extractTemplateMatrixNames(emailTemplateDocument);
+if (derivedTemplateNames.length && documentedTemplateNames === null) {
   failures.push(
     "docs/EMAIL_TEMPLATES.md: missing the required ## 3. Data Fields template matrix section",
   );
 } else if (derivedTemplateNames.length) {
-  const documentedNames = [...templateMatrixSection.matchAll(/^\|\s*`([a-z0-9-]+)`/gm)].map(
-    (match) => match[1],
-  );
   if (
-    JSON.stringify([...documentedNames].sort()) !== JSON.stringify([...derivedTemplateNames].sort())
+    JSON.stringify([...documentedTemplateNames].sort()) !==
+    JSON.stringify([...derivedTemplateNames].sort())
   ) {
     failures.push(
       "docs/EMAIL_TEMPLATES.md: the data-field matrix does not list exactly the MAIL_TEMPLATE_NAMES set",
