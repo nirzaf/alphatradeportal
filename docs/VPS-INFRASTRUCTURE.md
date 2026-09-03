@@ -1,7 +1,7 @@
 # VPS infrastructure and isolation model
 
 > **Status:** Current source-controlled topology; live state requires observation
-> **Last code audit:** 2026-08-31
+> **Last code audit:** 2026-09-03
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 

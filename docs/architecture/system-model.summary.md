@@ -2,7 +2,7 @@
 
 > **Status:** Current compact source model
 >
-> **Source audit:** 2026-08-30 on current `main`
+> **Last code audit:** 2026-09-03 on current `main`
 >
 > **Backend migration head:** `045_image_queue_hardening`
 >

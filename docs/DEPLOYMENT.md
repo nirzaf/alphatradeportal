@@ -1,7 +1,7 @@
 # Production deployment runbook
 
 > **Status:** Current production release runbook
-> **Last code audit:** 2026-08-31
+> **Last code audit:** 2026-09-03
 > **Backend migration head:** `045_image_queue_hardening`
 > **Documentation map:** [Documentation handbook](./README.md)
 

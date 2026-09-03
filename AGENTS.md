@@ -1,8 +1,8 @@
 # Memory
 
-> **Documentation baseline:** audited against the current codebase on
-> 2026-08-30. Start at [docs/README.md](docs/README.md) for document ownership,
-> authority, historical-snapshot rules, and the required documentation gate.
+> **Last code audit:** 2026-09-03. Start at [docs/README.md](docs/README.md) for
+> document ownership, authority, historical-snapshot rules, and the required
+> documentation gate.
 
 ## Project Overview
 
