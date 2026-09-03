@@ -15,12 +15,13 @@ export const COMMAND_VOCABULARY_EXEMPTIONS = new Set([
 
 /** A line that forbids a command must keep naming it, or the warning is lost. */
 const PROHIBITION_LINE = /never run|must not run|do not run|must never/i;
-const BARE_NPM_COMMAND = /(^|[^pA-Za-z0-9])npm (?:run|start|test|ci|install|exec)\b/;
+const BARE_NPM_COMMAND =
+  /(^|[^pA-Za-z0-9])npm\s+(?:run|start|test|ci|install|exec|update|uninstall|publish|pack|version|audit|outdated|prune|config|link|root|prefix|whoami|help|init|view|search|login|logout|add|remove|dedupe|fund|doctor|cache|completion|query|pkg|explore|owner|team|deprecate|dist-tag|access|token|profile|set|get|edit)\b/i;
 const DOCUMENTED_COMMAND =
   /pnpm(?:(?:\s+--filter\s+([A-Za-z0-9@_./-]+))?)\s+run ([a-z0-9][a-z0-9:_-]*)/g;
 const TRACKED_COUNT_CLAIM = /(\d{2,3})\s+tracked\s+Markdown\s+files/gi;
-const REVISION_TOKEN = /\b(0\d{2})_[a-z0-9_]+|\bmigration\s+(0\d{2})\b/gi;
-const CURRENT_HEAD_CLAIM = /is the current|current derived head|current migration baseline/i;
+const CURRENT_HEAD_CLAIM =
+  /(?:(?:is\s+the\s+)?(?<!then-)\bcurrent(?:\s+[a-z-]+){0,3}\s+(?:head|baseline)(?:\s+is)?\s*(?:[,:;=-]\s*)?(?:migration\s+)?`?(0\d{2})(?:_[a-z0-9_]+)?`?|`?(0\d{2})(?:_[a-z0-9_]+)?`?\s+(?:is\s+)?(?:the\s+)?(?<!then-)\bcurrent(?:\s+[a-z-]+){0,3}\s+(?:head|baseline))/gi;
 
 /** Phrases that state how many mail templates exist. */
 export const TEMPLATE_COUNT_PHRASES = [
@@ -29,6 +30,7 @@ export const TEMPLATE_COUNT_PHRASES = [
   /\b(\d{2,3})\s+branded\s+(?:English\s+)?templates\b/gi,
   /\ball\s+(\d{2,3})\s+auth-service mail templates\b/gi,
   /\b(\d{2,3})\s+(?:professional|trilingual)[a-z ()/]*mail definitions\b/gi,
+  /(?<!\()\b(\d{2,3})\s+templates\b/gi,
 ];
 
 /**
@@ -83,7 +85,7 @@ export function extractTemplateMatrixNames(markdown) {
 
 /** Production worker Compose service names, hence expected container names. */
 export function deriveWorkerServices(composeSource) {
-  return [...composeSource.matchAll(/^ {2}(worker(?:-[a-z]+)?):$/gm)].map((match) => match[1]);
+  return [...composeSource.matchAll(/^ {2}(worker(?:-[a-z0-9]+)*):$/gm)].map((match) => match[1]);
 }
 
 export function expectedWorkerContainerName(serviceName) {
@@ -136,12 +138,11 @@ export function findTemplateCountClaims(markdown, expectedCount) {
 export function findCompetingHeadClaims(markdown, migrationHead) {
   const headNumber = migrationHead.match(/^(\d{3})_/)?.[1] ?? "";
   const findings = [];
-  REVISION_TOKEN.lastIndex = 0;
-  for (const match of markdown.matchAll(REVISION_TOKEN)) {
+  CURRENT_HEAD_CLAIM.lastIndex = 0;
+  for (const match of markdown.matchAll(CURRENT_HEAD_CLAIM)) {
     const revision = match[1] ?? match[2];
     if (!revision) continue;
-    const window = markdown.slice(Math.max(0, match.index - 80), match.index + 80);
-    if (CURRENT_HEAD_CLAIM.test(window) && revision !== headNumber) {
+    if (revision !== headNumber) {
       findings.push({ line: lineNumberAt(markdown, match.index), revision });
     }
   }

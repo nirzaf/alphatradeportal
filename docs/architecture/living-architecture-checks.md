@@ -67,8 +67,8 @@ PYTHONPATH=backend python3 -m pytest -q backend/tests/test_architecture.py
 
 This suite is the executable architecture contract. It verifies:
 
-- the nine-edge dependency DAG over ten feature packages exactly (`analytics`
-  is standalone, outside the enforced graph), not as a permissive subset;
+- the twenty-edge dependency DAG over the nine enforced feature packages exactly
+  (`analytics` is standalone, outside the enforced graph), not as a permissive subset;
 - no feature cycles;
 - cross-feature imports only through `public.py` or `worker.py`;
 - stable public-facade exports;

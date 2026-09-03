@@ -57,7 +57,7 @@ policy.
 ## Navigation gate family
 
 Portal navigation state is URL-authoritative, and the contract is enforced at
-three tiers rather than by review alone:
+four tiers rather than by review alone:
 
 | Tier    | Command                                      | What runs                                                                                                                          |
 | ------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |

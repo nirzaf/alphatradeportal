@@ -95,8 +95,9 @@ cleanup, reservation, and invoice loops.
 The current release path is preserved:
 
 ```text
-push to main
+pull request
   -> self-hosted CI checks (Repository checks, then the Navigation regression gate)
+merge / push to main
   -> self-hosted Release Gate on the exact head SHA
   -> self-hosted Production CD for that same successful SHA
   -> VPS deployment wrapper and acceptance checks

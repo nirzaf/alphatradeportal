@@ -46,7 +46,7 @@ git status --short
 python3 scripts/migration_head.py
 ```
 
-The expected head for this 2026-08-30 baseline is
+The expected head for this 2026-09-03 audit is
 `045_image_queue_hardening`. If the helper reports another head, update all
 current architecture and reliability documents from the new migration before
 continuing. Preserve unrelated worktree changes; do not clean or reset them.

@@ -48,8 +48,8 @@ confirms they are redundant after a normal traffic cycle. Migration 039 adds
 outbox claim ownership, migration 040 adds durable campaign fan-out, and the
 migration 041 adds responsive-image metadata and cleanup; migration 042 adds
 restart-safe Gemini Batch API references and cost controls; migration 043 adds
-durable MAI request throttling and requester ownership; the current head,
-migration 044 adds durable requested/provider/executed image-model provenance
+durable MAI request throttling and requester ownership; migration 044 adds
+durable requested/provider/executed image-model provenance
 and verification status; the current head, migration 045, adds generation-aware
 queue fencing, persisted execution specifications and source checksums,
 candidate/approved media projections, durable cleanup guards, immutable-key
