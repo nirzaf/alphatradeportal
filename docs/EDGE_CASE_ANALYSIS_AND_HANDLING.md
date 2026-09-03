@@ -184,9 +184,11 @@ Authoritative sources:
 - Email/SMS and media/image work run through durable queues handled by the
   dedicated backend worker. Claims, retry timing, terminal failure, and stale
   claim recovery are persisted rather than held only in process memory.
-- Shared English, Tamil, and Sinhala dictionaries cover the Buyer and Admin
-  shells, but localization is not complete: Super Admin is English-only and the
-  Buyer onboarding form retains some hard-coded English copy.
+- Shared English, Tamil, and Sinhala dictionaries in
+  `packages/shared/src/i18n/translations.ts` cover the Buyer and Admin shells,
+  but localization is not complete: Super Admin is pinned to English by
+  `<LanguageProvider fixedLanguage="en">`, and the Buyer onboarding form retains
+  hard-coded English example placeholders in `ProfileSetupScreen.tsx`.
 
 Authoritative sources:
 [`backend/app/migrations/versions/024_communication_ledger.py`](../backend/app/migrations/versions/024_communication_ledger.py),

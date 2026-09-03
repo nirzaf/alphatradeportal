@@ -81,10 +81,13 @@ Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `do
   not inline `fetch`; styling uses **Tailwind CSS 4** (via `@tailwindcss/vite`,
   `@import "tailwindcss"` in `packages/shared/src/styles/app.css`) with modular
   design-token, base, utility, and component files in `packages/shared/src/styles/`.
-- **i18n is mandatory:** buyer/admin user-facing strings belong in
-  `packages/shared/src/i18n.tsx` with English/Tamil/Sinhala parity. Super Admin
-  is currently English-only; do not imply that portal is localized until its
-  provider and dictionaries are implemented. Do not add new hard-coded buyer or
+- **i18n is mandatory:** buyer/admin user-facing string dictionaries belong in
+  `packages/shared/src/i18n/translations.ts` with English/Tamil/Sinhala parity;
+  the locale runtime (provider, hooks, formatters) lives in
+  `packages/shared/src/i18n.tsx`. Super Admin is pinned to English by
+  `<LanguageProvider fixedLanguage="en">` in `super-admin-frontend/src/main.tsx`;
+  its provider is implemented and its English-only dictionaries are intentional,
+  so do not describe that portal as localized. Do not add new hard-coded buyer or
   admin copy.
 - Shared compact controls use `IconButton` and `Tooltip` from `@alphatrade/shared`; keep 44px touch targets, accessible names, visible labels for high-consequence actions, and reduced-motion behavior.
 - Desktop side panels may persist their collapsed state in local storage; mobile navigation/filter panels must remain drawer-based with keyboard Escape handling and focus-safe controls.
