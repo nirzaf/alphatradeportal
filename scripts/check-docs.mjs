@@ -489,7 +489,11 @@ const emailTemplateDocument = readFileSync(
 const templateMatrixSection = emailTemplateDocument
   .split("## 3. Data Fields")[1]
   ?.split("## 4.")[0];
-if (derivedTemplateNames.length && templateMatrixSection) {
+if (derivedTemplateNames.length && !templateMatrixSection) {
+  failures.push(
+    "docs/EMAIL_TEMPLATES.md: missing the required ## 3. Data Fields template matrix section",
+  );
+} else if (derivedTemplateNames.length) {
   const documentedNames = [...templateMatrixSection.matchAll(/^\|\s*`([a-z0-9-]+)`/gm)].map(
     (match) => match[1],
   );
