@@ -13,19 +13,36 @@ checkout, and correct the documentation in the same change.
 
 ## Start here
 
-| Need                                        | Primary document                                                           | Authority                                                   |
-| ------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Product and repository overview             | [Root README](../README.md)                                                | Current                                                     |
-| Coding-agent rules and ownership boundaries | [AGENTS.md](../AGENTS.md)                                                  | Current                                                     |
-| Feature status and code navigation          | [Project features](./PROJECT_FEATURES.md)                                  | Canonical current specification                             |
-| Buyer catalog UX and analytics              | [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md)                    | Current privacy-safe event and aggregate-reporting contract |
-| Buyer/order/inventory/invoice lifecycle     | [Business lifecycles](./BUSINESS_LIFECYCLES.md)                            | Canonical current lifecycle reference                       |
-| Business API                                | [API guide](./API.md) and `openapi.json`                                   | Generated spec is route authority                           |
-| Production release                          | [Deployment runbook](./DEPLOYMENT.md)                                      | Canonical operator procedure                                |
-| Reliability guarantees                      | [Reliability contract](./RELIABILITY.md)                                   | Current                                                     |
-| Incident diagnosis                          | [Debugging guide](./DEBUGGING.md)                                          | Current                                                     |
-| Cross-portal support access                 | [Portal access](./PORTAL_ACCESS.md)                                        | Current role, navigation, and AI-agent browser contract     |
-| Architecture                                | [Architecture understanding](./architecture/architecture-understanding.md) | Current model                                               |
+| Need                                     | Primary document                                                           | Authority |
+| ---------------------------------------- | -------------------------------------------------------------------------- | --------- |
+| Product and repository overview          | [Root README](../README.md)                                                | Current   |
+| Coding-agent rules and command reference | [AGENTS.md](../AGENTS.md)                                                  | Current   |
+| Feature status and code navigation       | [Project features](./PROJECT_FEATURES.md)                                  | Canonical |
+| Buyer catalog UX and analytics           | [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md)                    | Current   |
+| Buyer/order/inventory/invoice lifecycle  | [Business lifecycles](./BUSINESS_LIFECYCLES.md)                            | Canonical |
+| Business API                             | [API guide](./API.md) and [`openapi.json`](./openapi.json)                 | Generated |
+| Production release                       | [Deployment runbook](./DEPLOYMENT.md)                                      | Canonical |
+| CI/CD triggers and gate ownership        | [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)                    | Current   |
+| Reliability guarantees                   | [Reliability contract](./RELIABILITY.md)                                   | Current   |
+| Incident diagnosis                       | [Debugging guide](./DEBUGGING.md)                                          | Current   |
+| Cross-portal support access              | [Portal access](./PORTAL_ACCESS.md)                                        | Current   |
+| Test gates and coverage policy           | [Test automation status](./TEST_AUTOMATION_STATUS.md)                      | Current   |
+| Architecture                             | [Architecture understanding](./architecture/architecture-understanding.md) | Current   |
+
+### Authority vocabulary
+
+The Authority and Classification columns use one closed set of values, so a
+reader and the documentation gate agree on what a document is:
+
+| Value                              | Meaning                                                                                                 |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `Current`                          | Describes the present checkout and must be updated when the behavior it describes changes.              |
+| `Current procedure`                | Describes how to refresh or operate something, rather than what the system is.                          |
+| `Canonical`                        | The single normative source for its subject; other documents link here instead of restating it.         |
+| `Generated`                        | Produced from source; regenerate rather than edit. `openapi.json` is the route authority over `API.md`. |
+| `Historical`                       | Dated evidence. Addenda and link repairs only; never rewrite a dated result to look current.            |
+| `Historical with current addendum` | Dated evidence carrying a prominent correction block that prevents unsafe current use.                  |
+| `Point-in-time audit`              | Dated audit pinned to a named commit SHA; the SHA is part of the evidence and must not change.          |
 
 ## Source-of-truth order
 
@@ -77,20 +94,18 @@ state as proof of the current checkout.
 | [Translation UAT checklist](./localization/TRANSLATION_UAT_CHECKLIST.md)    | Manual localization acceptance journey                                                 | Buyer/Admin localization or locale propagation changes                                                                                     |
 | [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md)                  | Cross-domain resilience behavior                                                       | Ordering, inventory, uploads, messaging, or concurrency semantics change                                                                   |
 | [Test automation status](./TEST_AUTOMATION_STATUS.md)                       | Current blocking gates, coverage policy, and quarantine handling                       | Test workflows, thresholds, E2E suites, or release-gate behavior changes                                                                   |
-| [Test automation baseline](./testing/TEST_AUTOMATION_PHASE0_PRECHANGE.md)   | Historical pre-change audit                                                            | Re-run current tools; never overwrite the dated baseline                                                                                   |
-| [Test automation gap plan](./testing/TEST_AUTOMATION_GAP_PLAN.md)           | Historical implementation plan                                                         | Test gaps, release gates, coverage, or quarantine policy history                                                                           |
 
 ## Architecture documents
 
-| Document                                                                               | Classification                            | Purpose                                                                         |
-| -------------------------------------------------------------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------- |
-| [Architecture understanding](./architecture/architecture-understanding.md)             | Current                                   | System context, containers, modules, flows, data topology, and model confidence |
-| [System model evidence](./architecture/system-model.evidence.md)                       | Current                                   | Claim-to-source evidence index                                                  |
-| [Living architecture checks](./architecture/living-architecture-checks.md)             | Current                                   | Repeatable model and staleness checks                                           |
-| [Frontend API transport inventory](./architecture/frontend-api-transport-inventory.md) | Current                                   | Endpoint response ownership, generated mappings, and OpenAPI gaps               |
-| [Regeneration summary](./architecture/regeneration-summary.md)                         | Current procedure                         | How and when to refresh architecture artifacts                                  |
-| [Architecture health report](./architecture/architecture-health-report.md)             | Historical audit with current addendum    | Original model-quality review and subsequent corrections                        |
-| [Modular-monolith final report](./architecture/modular-monolith-final-report.md)       | Historical closeout with current addendum | Refactor rationale, final boundaries, and enforcement evidence                  |
+| Document                                                                               | Classification                   | Purpose                                                                         |
+| -------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------- |
+| [Architecture understanding](./architecture/architecture-understanding.md)             | Current                          | System context, containers, modules, flows, data topology, and model confidence |
+| [System model evidence](./architecture/system-model.evidence.md)                       | Current                          | Claim-to-source evidence index                                                  |
+| [Living architecture checks](./architecture/living-architecture-checks.md)             | Current                          | Repeatable model and staleness checks                                           |
+| [Frontend API transport inventory](./architecture/frontend-api-transport-inventory.md) | Current                          | Endpoint response ownership, generated mappings, and OpenAPI gaps               |
+| [Regeneration summary](./architecture/regeneration-summary.md)                         | Current procedure                | How and when to refresh architecture artifacts                                  |
+| [Architecture health report](./architecture/architecture-health-report.md)             | Historical with current addendum | Original model-quality review and subsequent corrections                        |
+| [Modular-monolith final report](./architecture/modular-monolith-final-report.md)       | Historical with current addendum | Refactor rationale, final boundaries, and enforcement evidence                  |
 
 ## Review and historical records
 
@@ -98,13 +113,15 @@ These documents preserve the scope and evidence of a specific audit. Their
 dated test results and scores are historical; use the current commands below
 for release decisions.
 
-| Document                                                                 | Classification                        | Purpose                                                                                 |
-| ------------------------------------------------------------------------ | ------------------------------------- | --------------------------------------------------------------------------------------- |
-| [Ponytail over-engineering audit](./PONYTAIL_AUDIT.md)                   | Point-in-time audit                   | Ranked, non-applied complexity and bloat cuts for the 2026-08-30 repository snapshot    |
-| [Code review](./CODE_REVIEW.md)                                          | Historical review                     | Findings, dispositions, and remediation history                                         |
-| [Phase 2 architectural audit](./PHASE2_ARCHITECTURAL_AUDIT.md)           | Historical audit                      | Ordering-phase architecture outcome                                                     |
-| [Mobile responsiveness audit](./MOBILE_RESPONSIVENESS_AUDIT.md)          | Historical audit with reusable checks | Viewport findings and authenticated browser recipe                                      |
-| [VPS infrastructure audit report](../VPS Infrastructure Audit Report.md) | Historical production-host audit      | Point-in-time host posture and remediation evidence; re-verify live state before acting |
+| Document                                                                  | Classification      | Purpose                                                                                         |
+| ------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------- |
+| [Ponytail over-engineering audit](./PONYTAIL_AUDIT.md)                    | Point-in-time audit | Ranked complexity and bloat cuts for the 2026-08-30 snapshot, plus a dated disposition addendum |
+| [Code review](./CODE_REVIEW.md)                                           | Historical          | Findings, dispositions, and remediation history                                                 |
+| [Phase 2 architectural audit](./PHASE2_ARCHITECTURAL_AUDIT.md)            | Historical          | Ordering-phase architecture outcome                                                             |
+| [Mobile responsiveness audit](./MOBILE_RESPONSIVENESS_AUDIT.md)           | Historical          | Viewport findings and the reusable authenticated browser recipe                                 |
+| [Test automation baseline](./testing/TEST_AUTOMATION_PHASE0_PRECHANGE.md) | Point-in-time audit | Pre-change automation audit; re-run current tools, never overwrite the dated baseline           |
+| [Test automation gap plan](./testing/TEST_AUTOMATION_GAP_PLAN.md)         | Historical          | Original gap-closure plan; superseded by [Test automation status](./TEST_AUTOMATION_STATUS.md)  |
+| [VPS infrastructure audit report](../VPS Infrastructure Audit Report.md)  | Point-in-time audit | Point-in-time host posture and remediation evidence; re-verify live state before acting         |
 
 ## Provider submission artifacts
 
@@ -119,23 +136,51 @@ Keep one authoritative procedure per concern. [Deployment](./DEPLOYMENT.md) is
 the only full production release, verification, and rollback procedure;
 [Production configuration](./PRODUCTION_DEPLOYMENT.md) records configuration
 and manual recovery references; [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)
-describes workflow triggers and gate ownership; and [self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md)
-describes runner trust and setup. Link to those pages instead of copying their
-commands into another Markdown file.
+describes workflow triggers, the workflow inventory, and gate ownership; and
+[self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md) describes runner trust and
+setup. The same rule applies to the remaining recurring subjects:
+
+| Subject                                               | Owner                                                                 |
+| ----------------------------------------------------- | --------------------------------------------------------------------- |
+| Full release, verification, preservation, rollback    | [Deployment](./DEPLOYMENT.md)                                         |
+| Workflow triggers, inventory, and gate ownership      | [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)               |
+| Runner trust, images, labels, and caches              | [Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md)                 |
+| Production configuration and service/health matrix    | [Production deployment](./PRODUCTION_DEPLOYMENT.md)                   |
+| Host topology, ports, filesystem, and preservation    | [VPS infrastructure](./VPS-INFRASTRUCTURE.md)                         |
+| Daily health/log observation and escalation           | [Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md)           |
+| Health-route semantics and request-to-provider triage | [Debugging](./DEBUGGING.md)                                           |
+| Invariants, retry policy, failure matrix, guarantees  | [Reliability](./RELIABILITY.md)                                       |
+| Route contracts and error envelope                    | [API guide](./API.md) over generated [`openapi.json`](./openapi.json) |
+| Mail template catalog and delivery ownership          | [Email templates](./EMAIL_TEMPLATES.md)                               |
+| Blocking gates, suites, and coverage policy           | [Test automation status](./TEST_AUTOMATION_STATUS.md)                 |
+| Off-host cloud monitoring and the incident bridge     | [AWS monitoring](./AWS_MONITORING.md)                                 |
+| Complete verbatim command reference                   | [AGENTS.md](../AGENTS.md)                                             |
+| File-level code map                                   | [Project features](./PROJECT_FEATURES.md) §23–§24                     |
+
+Link to the owning page instead of copying its commands or lists into another
+Markdown file. A copy is how the 2026-08-30 audit drift happened: three
+documents carried the same Vector container list and all three had fallen
+behind `observability/vector/vector.toml`.
 
 ## Change-impact map
 
-| Code/config change                                 | Documentation that must be reviewed                                                        |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| FastAPI routes or schemas                          | `API.md`, generated OpenAPI, `PROJECT_FEATURES.md`, architecture evidence                  |
-| Better Auth/Hono routes or policy                  | `API.md`, `PROJECT_FEATURES.md`, registration docs, email templates, architecture evidence |
-| Migration or database constraint                   | `PROJECT_FEATURES.md`, deployment docs, reliability contract, architecture model           |
-| Buyer/Admin/Super Admin UX                         | `PROJECT_FEATURES.md`, root README, relevant audit or operator guide                       |
-| Email/SMS template or provider                     | `EMAIL_TEMPLATES.md`, API/feature docs, reliability and deployment docs                    |
-| Worker, retry, timeout, or shutdown behavior       | `RELIABILITY.md`, `DEBUGGING.md`, deployment and architecture docs                         |
-| Compose, Nginx, tunnel, runner, or backup behavior | Deployment, production, VPS, runner, CI/CD, and maintenance docs                           |
-| AWS monitoring or cloud credentials                | `AWS_MONITORING.md`, deployment, production, VPS, and CI/CD docs                           |
-| Test or root command                               | Root README, `AGENTS.md`, affected runbook, and this handbook                              |
+| Code/config change                                 | Documentation that must be reviewed                                                                              |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| FastAPI routes or schemas                          | `API.md`, generated OpenAPI, `PROJECT_FEATURES.md`, architecture evidence                                        |
+| Better Auth/Hono routes or policy                  | `API.md`, `PROJECT_FEATURES.md`, registration docs, email templates, architecture evidence                       |
+| Migration or database constraint                   | `PROJECT_FEATURES.md`, deployment docs, reliability contract, architecture model                                 |
+| Migration safety metadata or the derived head      | `RELIABILITY.md` §Release safety, deployment docs, `PROJECT_FEATURES.md`, this handbook's head stamp             |
+| Buyer/Admin/Super Admin UX                         | `PROJECT_FEATURES.md`, root README, relevant audit or operator guide                                             |
+| Portal navigation, routing, or URL state           | `PROJECT_FEATURES.md` §22/§24, architecture understanding §11, `TEST_AUTOMATION_STATUS.md`                       |
+| Realtime/SSE delivery or the notification listener | `API.md`, `PROJECT_FEATURES.md`, `RELIABILITY.md`, deployment docs, transport inventory                          |
+| i18n dictionaries or the locale runtime split      | `AGENTS.md`, `PROJECT_FEATURES.md` §12, both localization docs, `EDGE_CASE_ANALYSIS_AND_HANDLING.md`             |
+| Email/SMS template or provider                     | `EMAIL_TEMPLATES.md`, API/feature docs, reliability and deployment docs                                          |
+| Worker loop, group, retry, timeout, or shutdown    | `RELIABILITY.md`, `DEBUGGING.md`, `PERFORMANCE.md`, deployment and architecture docs                             |
+| Compose, Nginx, tunnel, runner, or backup behavior | Deployment, production, VPS, runner, CI/CD, and maintenance docs                                                 |
+| Vector/Loki container selection                    | `MAINTAINER_LOG_OPERATIONS.md` (owner), then all seven operational logging documents                             |
+| New, renamed, or removed GitHub workflow           | `GITHUB_CI_CD_OPERATIONS.md` inventory, `CI_CD_SELF_HOSTED_RUNNERS.md`, `TEST_AUTOMATION_STATUS.md`, `AGENTS.md` |
+| AWS monitoring or cloud credentials                | `AWS_MONITORING.md`, deployment, production, VPS, and CI/CD docs                                                 |
+| Root or workspace script                           | `AGENTS.md` (command authority), root README, `TEST_AUTOMATION_STATUS.md`, affected runbook                      |
 
 ## Validation
 
@@ -167,6 +212,16 @@ gate with stale test counts recorded in an audit document.
 - Label historical snapshots and production observations with a date and scope.
 - Prefer stable symbols, routes, and paths over brittle source line numbers.
 - Keep commands executable from the directory stated immediately above them.
+- Write every repository command as `pnpm run <name>`. The root manifest pins
+  `packageManager`, so a bare `npm run` command does not work here; the only
+  acceptable `npm` mention is an explicit prohibition.
+- Header metadata uses exactly two keys: `**Last code audit:** <YYYY-MM-DD>` and,
+  where the document is migration-head owned,
+  ``**Backend migration head:** `<head>` ``. Historical documents keep their
+  original `**Snapshot:**` header instead, because the date is the evidence.
+- Index links in this file must stay in the inline `](./path)` or `](../path)`
+  form. The documentation gate matches that exact substring, so reference-style
+  links or percent-encoded spaces silently fail index coverage for every file.
 - Use placeholders for secrets and never paste provider tokens, passwords,
   private keys, OTP values, personal contact data, or production `.env` output.
 - Link to the owning document instead of duplicating long operational steps.
