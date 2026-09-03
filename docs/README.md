@@ -194,7 +194,26 @@ pnpm run check:api-contract
 
 `check:docs` validates every tracked Markdown file, its single top-level title,
 relative links, index coverage, portable paths, and current migration-head
-references. `check:api-contract` regenerates the shared TypeScript client from
+references. It also derives facts from the checkout and fails when a document
+contradicts them, so the documentation cannot silently fall behind the code:
+
+| Derived from                                                   | What the gate requires                                                                                   |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `backend/app/worker.py`                                        | Every supervised loop is named in the architecture model or the reliability contract                     |
+| `auth-service/src/templates.ts`                                | Every stated mail-template count equals the catalog size, and the catalog matrix lists exactly its names |
+| Root and workspace `package.json`                              | Every documented `pnpm run <name>` exists                                                                |
+| `package.json` `packageManager`                                | No bare npm command, except in a dated baseline or an explicit prohibition                               |
+| `.github/workflows/`                                           | Every workflow file and `name:` value appears in the CI/CD operations owner                              |
+| `scripts/migration_head.py`                                    | No revision other than the derived head is described as current                                          |
+| `git ls-files -- "*.md"`                                       | No hard-coded tracked-Markdown count disagrees with the real count                                       |
+| `docker-compose.prod.yml` + `observability/vector/vector.toml` | Every production worker container is centrally ingested and named in the debugging guide                 |
+
+The derivations and matchers live in `scripts/documentation-facts.mjs` and are
+exercised by `scripts/check-docs.test.mjs` through `pnpm run test:docs-tooling`,
+which `pnpm run check:agent` runs. When the gate reports a derived failure, fix
+the documentation or the source — do not weaken the assertion.
+
+`check:api-contract` regenerates the shared TypeScript client from
 the checked-in OpenAPI contract and fails on drift. Route changes additionally
 require:
 
