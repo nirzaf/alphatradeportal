@@ -28,10 +28,12 @@ setting.
 ## Modernization tooling gates
 
 `pnpm run check:agent` is the fast, deterministic preflight. It first asserts
-that all seventeen required agent scripts still exist in `package.json`, then
+that every script in its own `requiredScripts` list still exists in
+`package.json`, then
 syntax-checks the agent tooling scripts, runs `pnpm run test:agent-tooling`
 (which rejects intentional ESLint/Ruff violations in temporary fixtures),
 `pnpm run test:quality-ratchet`, `pnpm run test:affected:unit`,
+`pnpm run test:docs-tooling`,
 `pnpm run check:navigation`, `pnpm run test:navigation:tooling`, and
 `pnpm run test:migration-safety`, checks the diff for whitespace errors,
 compiles the backend/script Python surface, and typechecks the E2E project. It
