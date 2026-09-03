@@ -103,15 +103,14 @@ Use this order so summaries never lead evidence:
 3. [Living architecture checks](living-architecture-checks.md)
 4. This regeneration procedure
 5. DOT/SVG assets, only when their edits are authorized
-6. [System-model summary](system-model.summary.md)
 
 Keep each current document focused:
 
 - evidence index: claim-to-source traceability;
-- architecture understanding: complete current model and flows;
+- architecture understanding: complete current model, flows, confidence, and
+  residual unknowns;
 - living checks: executable anti-drift gates;
-- regeneration procedure: maintenance workflow;
-- summary: compact orientation and residual unknowns.
+- regeneration procedure: maintenance workflow.
 
 Do not copy old test totals or deployed SHAs forward. A fresh result needs its
 own date, commit, command, and environment.

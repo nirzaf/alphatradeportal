@@ -425,7 +425,15 @@ Evidence: [CI workflow](../../.github/workflows/ci.yml),
 Do not copy historical test counts into current release evidence. Record the
 command, source SHA, environment, and result for each new verification run.
 
-## 14. Source-only unknowns
+## 14. Confidence and source-only unknowns
+
+Source-confirmed by this model: routing, modular boundaries, auth policy, order
+lifecycle, inventory timing, migration head and constraints, worker and retry
+behavior, stable errors, readiness, ErrorBoundary roots, auth shutdown, safe
+diagnostics, the generated contract at its dated snapshot, test topology, and
+exact-SHA CI/CD with automatic source rollback.
+
+Runtime-only or unresolved:
 
 - The deployed value of `enable_inventory` cannot be inferred from the
   repository default.
