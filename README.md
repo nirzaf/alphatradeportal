@@ -241,7 +241,21 @@ AlphaTradeBuyersPortal/
 │   ├── validate_prod_env.py        # Production environment pre-flight validator
 │   ├── diagnose.py                 # Read-only sanitized diagnostic snapshot
 │   ├── migration_head.py           # Derive the single Alembic head from source
+│   ├── check_migration_safety.py   # Deterministic migration-head and reversibility safety gate
 │   ├── check-docs.mjs              # Documentation link/index/freshness gate
+│   ├── check-api-contract.mjs      # Regenerate shared OpenAPI types and fail on drift
+│   ├── check-agent.mjs             # Fast deterministic agent preflight gate
+│   ├── check-navigation-architecture.mjs  # AST gate for URL-authoritative navigation state
+│   ├── check-navigation-requirements.mjs  # NAV-* requirement-registry coverage gate
+│   ├── navigation-requirements.mjs # The 40-entry NAV-* navigation requirement registry
+│   ├── check-localization.mjs      # English/Tamil/Sinhala dictionary parity gate
+│   ├── check-bundle-size.mjs       # Frontend bundle budget gate
+│   ├── check-compose-topology.py   # Compose topology and E2E install-invariant gate
+│   ├── check-quality-ratchet.mjs   # ESLint/Pyright warning ratchet against quality-baseline.json
+│   ├── lint-ts.mjs                 # Central ESLint diagnostics plus the ratchet
+│   ├── test-affected.mjs           # Conservative changed-path check selection
+│   ├── run-e2e-tests.sh            # Compose-backed Playwright runner
+│   ├── run-e2e-tests-native.sh     # Playwright against already-running local services
 │   ├── backup-to-neon.sh           # Fail-closed warm Neon mirror
 │   ├── backup-rustfs-to-sharepoint.sh # Append-preserving media backup
 │   ├── backup-postgres-archive.sh  # Encrypted historical DB archive
