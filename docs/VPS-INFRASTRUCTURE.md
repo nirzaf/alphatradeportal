@@ -182,63 +182,51 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 
 ## Health model
 
-Canonical backend routes are:
+The canonical backend health routes (`/api/v1/health`, `/api/v1/health/live`,
+`/api/v1/health/ready`), the auth-service `/health`, `/health/live`, and
+`/health/ready` semantics, and the origin-check commands are owned by
+[`DEBUGGING.md`](./DEBUGGING.md) §Health semantics; the production service and
+healthcheck matrix is owned by
+[`PRODUCTION_DEPLOYMENT.md`](./PRODUCTION_DEPLOYMENT.md).
 
-- `/api/v1/health` — process metadata;
-- `/api/v1/health/live` — process liveness;
-- `/api/v1/health/ready` — PostgreSQL query plus auth-service readiness.
-
-Origin and public checks:
-
-```bash
-: "${BASE_DOMAIN:?set BASE_DOMAIN in the shell}"
-curl -fsS \
-  -H "Host: api.${BASE_DOMAIN}" \
-  -H 'X-Forwarded-Proto: https' \
-  http://127.0.0.1:8081/api/v1/health/ready
-curl -fsS "https://api.${BASE_DOMAIN}/api/v1/health/ready"
-```
-
-Auth-service `/health` remains process/release compatibility and
-`/health/live` is process-only. Internal `/health/ready` performs bounded
-database/session-schema probes plus EdDSA sign/verify against the
-`auth:migrate`-provisioned key; it never creates users, sessions, or OTPs.
+The host-specific fact is the ingress path: production traffic reaches the
+stack through the Cloudflare Tunnel at `127.0.0.1:8081`, so an origin readiness
+check must send `Host: api.${BASE_DOMAIN}` and `X-Forwarded-Proto: https`.
+Omitting the forwarded-proto header produces a redirect rather than a readiness
+result.
 
 ## Logging topology
 
-Vector reads the Docker socket read-only and selects only AlphaTrade containers:
+Vector reads the Docker socket read-only and forwards only the AlphaTrade
+containers listed in
+[`MAINTAINER_LOG_OPERATIONS.md`](./MAINTAINER_LOG_OPERATIONS.md) §Central
+logging coverage; that document is the authoritative list and covers all three
+production worker services plus `alphatrade-health-monitor`. RustFS and Grafana
+logs are not sent to Loki by the current configuration, so use bounded Compose
+logs for those services.
 
-- `alphatrade-app`;
-- `alphatrade-auth`;
-- `alphatrade-nginx`;
-- `alphatrade-db`;
-- `alphatrade-loki`;
-- `alphatrade-vector`;
-- `ckc-worker-1`; and
-- `alphatrade-health-monitor`.
-
-RustFS and Grafana logs are not sent to Loki by the current configuration. Use
-bounded Compose logs for those services. The health monitor uses only Python's
-standard library and emits JSON to stdout; it checks the buyer, Admin, Super
-Admin, readiness, and JWKS surfaces with a five-second timeout and one retry.
-Production defaults to public edge URLs; local development uses the internal
-Compose routes. It is a local/self-hosted signal, not independent proof that
-the VPS itself is reachable.
+The health monitor uses only Python's standard library and emits JSON to
+stdout; it checks the buyer, Admin, Super Admin, readiness, and JWKS surfaces
+with a five-second timeout and one retry. Production defaults to public edge
+URLs; local development uses the internal Compose routes. It is a
+local/self-hosted signal, not independent proof that the VPS itself is
+reachable.
 
 The local monitoring path is the default and remains complete without cloud
-credentials. An optional off-host path is provisioned separately in
-`docs/AWS_MONITORING.md`: Vector can forward only critical structured events
-to `/alphatrade/production`, while an AWS Lambda checks the public surfaces
-from outside the VPS every five minutes and publishes alarm transitions to
-the existing SNS topic. The Vector cloud sink is disabled unless
-`AWS_CLOUDWATCH_ENABLED=true` is explicitly set in the production environment.
+credentials. The optional off-host path — the Vector critical-event cloud sink
+gated on `AWS_CLOUDWATCH_ENABLED=true` and the external Lambda surface check
+publishing to SNS — is provisioned separately and owned by
+[`AWS_MONITORING.md`](./AWS_MONITORING.md).
 
 Loki and Grafana host ports remain loopback-only. Super Admin log routes are
 authenticated and canonical under `/api/v1/super-admin/logs`.
 
 ## Backup topology and gaps
 
-There are four distinct mechanisms:
+There are four distinct host mechanisms. Their guarantees and limitations are
+owned by [`RELIABILITY.md`](./RELIABILITY.md) §Backup and restore guarantees and
+the executable procedures by [`DEPLOYMENT.md`](./DEPLOYMENT.md); the table
+records only what exists on this host:
 
 | Mechanism                                                                       | What it protects                                                                                                                                                                                                                                                 | Limitation                                                                                                                                                                                                                             |
 | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -247,14 +235,14 @@ There are four distinct mechanisms:
 | `scripts/backup-to-neon.sh`                                                     | Fail-closed destructive logical mirror to one Neon target                                                                                                                                                                                                        | Not retained history; historical recovery comes from the encrypted archive                                                                                                                                                             |
 | `scripts/backup-rustfs-to-sharepoint.sh` + `scripts/backup-postgres-archive.sh` | Append-preserving product-media and private-feedback-artifact copies (15-min recent with `--max-age 48h --no-traverse` + nightly full reconcile) and encrypted historical DB archives (`age` + SHA-256, hourly/daily/weekly/monthly promotion via `rclone copy`) | Requires `/etc/ckc-backup.env`, root-only `rclone.conf`, `RCLONE_SOURCE`/`RCLONE_DEST`, `RCLONE_FEEDBACK_SOURCE`/`RCLONE_FEEDBACK_DEST`, and `AGE_RECIPIENT`; SharePoint version history and tenant provisioning remain operator-owned |
 
-The Neon script is now fail-closed (`set -Eeuo pipefail`, target
-`ON_ERROR_STOP=1`), so every `pg_dump`/`psql` failure fails the job. Validate
-the target and a restore independently and use the encrypted archive for
-point-in-time recovery. Media backups use `rclone copy` (not `sync`) so
-destination-only historical objects survive source deletion; verify with
-`scripts/verify-rustfs-backup.sh` and `scripts/verify-media-references.py` using
-the systemd templates in `infra/systemd/`. RustFS `1.0.0-beta.12` is pinned to
-the production-observed digest
+The Neon mirror is fail-closed (`set -Eeuo pipefail`, target `ON_ERROR_STOP=1`)
+and is a warm copy, not retained history; validate the target and a restore
+independently and use the encrypted archive for point-in-time recovery. Media
+backups use `rclone copy` (not `sync`) so destination-only historical objects
+survive source deletion; verify with `scripts/verify-rustfs-backup.sh` and
+`scripts/verify-media-references.py` using the systemd templates in
+`infra/systemd/`. RustFS `1.0.0-beta.12` is pinned to the production-observed
+digest
 `sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`;
 the release must retain that identity unless an intentional update is validated.
 

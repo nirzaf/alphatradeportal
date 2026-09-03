@@ -197,45 +197,30 @@ behavior. Smoke-test those paths when affected by a release.
 ## Logging and observability
 
 The always-free production observability profile uses the VPS-hosted
-Vector → Loki → Grafana path. Vector ingests only:
+Vector → Loki → Grafana path. Vector ingests the application, auth, nginx, and
+database containers, all three worker services (`ckc-worker-1`,
+`ckc-worker-media-1`, `ckc-worker-maintenance-1`), `alphatrade-health-monitor`,
+and the Loki/Vector containers themselves; RustFS and Grafana logs stay in
+Compose. The authoritative container list and the daily observation loop are
+owned by
+[`MAINTAINER_LOG_OPERATIONS.md`](./MAINTAINER_LOG_OPERATIONS.md), and the
+bounded Compose-log commands by the same document and
+[`DEBUGGING.md`](./DEBUGGING.md).
 
-- `alphatrade-app`;
-- `alphatrade-auth`;
-- `alphatrade-nginx`;
-- `alphatrade-db`;
-- `alphatrade-loki`;
-- `alphatrade-vector`;
-- `ckc-worker-1`; and
-- `alphatrade-health-monitor`.
+The health monitor runs every five minutes, checks the buyer/Admin/Super Admin
+surfaces plus readiness and JWKS, and emits structured success/failure events.
+It is configured by `HEALTH_MONITOR_PUBLIC`, `HEALTH_MONITOR_INTERVAL_SECONDS`,
+`HEALTH_MONITOR_TIMEOUT_SECONDS`, and `HEALTH_MONITOR_MAX_ATTEMPTS`, and
+requires no cloud credentials. Use the Grafana dashboard panels for worker
+supervision failures, outbox flush failures, backlog warnings, HTTP 5xx signals,
+and health-monitor failures.
 
-It does not ingest RustFS or Grafana. The health monitor runs every five
-minutes, checks the buyer/Admin/Super Admin surfaces plus readiness and JWKS,
-and emits structured success/failure events. Use the Grafana dashboard panels
-for worker supervision failures, outbox flush failures, backlog warnings,
-HTTP 5xx signals, and health-monitor failures. Use production Compose logs for
-RustFS/Grafana diagnosis and detailed worker investigation:
-
-```bash
-cd /opt/ckc
-docker compose --env-file .env --env-file .release.env -p ckc \
-  -f docker-compose.yml -f docker-compose.prod.yml \
-  logs --no-color --tail=200 worker
-```
-
-The health monitor is configured by `HEALTH_MONITOR_PUBLIC`,
-`HEALTH_MONITOR_INTERVAL_SECONDS`, `HEALTH_MONITOR_TIMEOUT_SECONDS`, and
-`HEALTH_MONITOR_MAX_ATTEMPTS`. The local monitor requires no cloud credentials.
-The optional AWS path is documented in `docs/AWS_MONITORING.md`; its Vector
-sink is disabled unless `AWS_CLOUDWATCH_ENABLED=true` is explicitly enabled
-with root-only credentials during an authorized production release.
-
-The optional AWS incident bridge is also off-host and separately provisioned.
-It needs no VPS AWS credential: SNS invokes a least-privilege Lambda, while the
-production runner executes only the deployed read-only diagnostic script after
-the GitHub workflow verifies the dedicated App identity and bridge marker. The
-GitHub App private key remains in one SSM `SecureString`; it is not a production
-Compose setting. Incident artifacts contain fixed metadata only, are capped at
-256 KiB, and expire after three days.
+The optional off-host AWS path — the CloudWatch/SNS/Lambda monitoring layer and
+the sanitized incident bridge, including its SSM `SecureString` App key and
+256 KiB / three-day artifact limits — is provisioned separately and documented
+in [`AWS_MONITORING.md`](./AWS_MONITORING.md). Its Vector sink is disabled
+unless `AWS_CLOUDWATCH_ENABLED=true` is explicitly enabled with root-only
+credentials during an authorized production release.
 
 Use canonical authenticated Super Admin log endpoints under
 `/api/v1/super-admin/logs`. Redaction is defense in depth, not permission to

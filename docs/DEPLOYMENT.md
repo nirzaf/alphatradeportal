@@ -121,25 +121,17 @@ by itself evidence of a package-manager failure. When a release is slow or a
 container build fails, inspect the failing command and dependency lifecycle
 output before changing versions.
 
-The auth service and the static Nginx image use PostgreSQL and static assets;
-they do not use Better Auth's optional native SQLite peer. Their locked image
-installs therefore use `pnpm install --frozen-lockfile --ignore-scripts` so a
-production build cannot unexpectedly download Node headers or compile an
-unused native module. pnpm 12 verifies dependencies before `run` commands and
-defaults to repairing an out-of-sync tree with another install. The Auth build
-and runtime stages therefore set `pnpm_config_verify_deps_before_run=false`:
-the explicit frozen install is the only dependency mutation allowed in those
-stages, and later build/migration scripts cannot silently re-enable lifecycle
-scripts. The E2E image follows the same rule and already contains
-its test dependencies. Its runtime Compose command must only run the test
-runner; it must never run `npm install`, `pnpm install`, or install pnpm again.
-The Compose topology check enforces this E2E startup invariant.
-
-If a future service genuinely requires a dependency lifecycle script, do not
-remove `--ignore-scripts` blindly. First document the required build toolchain,
-make the build deterministic and compatible with the image architecture, and
-prove it with the service's Docker build and startup command. Do not rely on a
-live Node-header download during deployment.
+The release-blocking rules are: locked image installs for the auth service and
+the static Nginx image use `pnpm install --frozen-lockfile --ignore-scripts`;
+those stages set `pnpm_config_verify_deps_before_run=false` so the explicit
+frozen install is the only dependency mutation; the E2E image already contains
+its test dependencies and its runtime Compose command must only run the test
+runner — it must never run `npm install`, `pnpm install`, or install pnpm again;
+and `pnpm run check:compose` enforces that E2E startup invariant. The full
+rationale, including the Alpine `better-sqlite3` lifecycle failure and the
+policy for a future service that genuinely needs a lifecycle script, is owned by
+[GITHUB_CI_CD_OPERATIONS.md](./GITHUB_CI_CD_OPERATIONS.md) §Dependency
+installation guard.
 
 Use this bounded preflight for changes touching package manifests, Dockerfiles,
 or CI dependency installation:
