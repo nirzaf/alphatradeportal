@@ -133,7 +133,7 @@ Orders lifecycle, including shipment, expiry, and Super Admin override.
   service closes HTTP and drains its pool with a bounded forced-exit fallback.
 - Every SPA root uses the shared localized ErrorBoundary with a safe client
   reference and reload action; shared API errors retain server request IDs.
-- `npm run diagnose --` provides constrained, read-only, redacted release,
+- `pnpm run diagnose --` provides constrained, read-only, redacted release,
   health, migration, order/job, and focused-log diagnostics without reading
   `.env`.
 
@@ -151,9 +151,9 @@ fixed architecture invariant.
 
 ## Test and release model
 
-`npm run test` covers backend non-integration, shared, the three SPAs, and auth.
+`pnpm run test` covers backend non-integration, shared, the three SPAs, and auth.
 Separate gates cover coverage, PostgreSQL integration, isolated Playwright E2E,
-and backup/restore. `npm run test:ci` is the complete local release gate.
+and backup/restore. `pnpm run test:ci` is the complete local release gate.
 State-mutating E2E journeys run once against the isolated database; responsive
 checks repeat across requested browser/device profiles.
 

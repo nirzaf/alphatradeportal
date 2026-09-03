@@ -28,7 +28,7 @@ Generated contracts live at `packages/shared/src/api/generated.ts`. Buyer order 
 
 ## Validation
 
-Passing checks include `npm run build`, `npm run test`, backend non-integration tests (189, including architecture regression checks), shared tests (30), Buyer tests (26), Admin tests (41), Super Admin tests (13), Auth tests (43), frontend typechecks, OpenAPI generation, and contract drift validation.
+Passing checks include `pnpm run build`, `pnpm run test`, backend non-integration tests (189, including architecture regression checks), shared tests (30), Buyer tests (26), Admin tests (41), Super Admin tests (13), Auth tests (43), frontend typechecks, OpenAPI generation, and contract drift validation.
 
 ## Remaining risks
 

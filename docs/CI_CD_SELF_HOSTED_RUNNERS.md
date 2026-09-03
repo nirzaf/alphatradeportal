@@ -168,7 +168,7 @@ The Compose topology contract checks the E2E startup command for this
 regression. Before changing dependency or Docker configuration, run:
 
 ```bash
-  pnpm run check:compose
+pnpm run check:compose
 docker build --target runtime -f auth-service/Dockerfile .
 docker build --target apps-build -f nginx/Dockerfile .
 docker build -f e2e/Dockerfile .
@@ -179,7 +179,7 @@ docker build -f e2e/Dockerfile .
 Before pushing a production candidate:
 
 ```bash
-  pnpm run test:ci
+pnpm run test:ci
 ```
 
 This runs documentation validation, builds, coverage, PostgreSQL integration,

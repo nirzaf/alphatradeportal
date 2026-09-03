@@ -9,7 +9,7 @@
 
 This document records the current continuation of the AI-agent modernization
 program. The continuation is implementing only recommendations that were still
-pending after inspecting the actual `origin/main` baseline. `npm run lint:ts`
+pending after inspecting the actual `origin/main` baseline. `pnpm run lint:ts`
 now uses `scripts/lint-ts.mjs` and the checked-in quality snapshot as its only
 TypeScript warning authority; no second numeric warning ceiling is maintained.
 Runtime business
@@ -57,16 +57,16 @@ verified separately.
 
 ## Current continuation qualification
 
-| Command                                                           | Result | Observed result                                                                                                                            |
-| ----------------------------------------------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| `npm run check:phase`                                             | PASS   | Formatting, ESLint, Ruff, Pyright, workspace typechecks, documentation, API contract, and localization checks passed.                      |
-| `npm run build`                                                   | PASS   | All portal builds, backend runtime smoke, auth build, E2E TypeScript compilation, bundle budgets, and infrastructure syntax checks passed. |
-| `npm run test`                                                    | PASS   | 680 backend, 105 shared, 72 Buyer, 73 Admin, 35 Super Admin, 80 auth, incident-bridge, affected-unit, and quality-ratchet tests passed.    |
-| `npm run test:coverage`                                           | PASS   | Backend coverage 80.94% lines / 62.95% branches; changed-line coverage 80% (77 missing of 391 changed lines).                              |
-| `npm run test:integration`                                        | PASS   | 59/59 PostgreSQL integration tests passed; one existing Starlette/httpx deprecation warning.                                               |
-| `npm run test:e2e:blocking`                                       | PASS   | 158/158 blocking Playwright scenarios passed with no retries on a fresh disposable Compose project.                                        |
-| `E2E_STABILITY_ITERATIONS=10 npm run test:e2e:critical:stability` | PASS   | Ten consecutive critical no-retry stability iterations passed.                                                                             |
-| `npm run test:ci`                                                 | PASS   | 680 backend tests, 59 PostgreSQL integration tests, and all 158 blocking Playwright scenarios passed; the aggregate gate exited 0.         |
+| Command                                                            | Result | Observed result                                                                                                                            |
+| ------------------------------------------------------------------ | ------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm run check:phase`                                             | PASS   | Formatting, ESLint, Ruff, Pyright, workspace typechecks, documentation, API contract, and localization checks passed.                      |
+| `pnpm run build`                                                   | PASS   | All portal builds, backend runtime smoke, auth build, E2E TypeScript compilation, bundle budgets, and infrastructure syntax checks passed. |
+| `pnpm run test`                                                    | PASS   | 680 backend, 105 shared, 72 Buyer, 73 Admin, 35 Super Admin, 80 auth, incident-bridge, affected-unit, and quality-ratchet tests passed.    |
+| `pnpm run test:coverage`                                           | PASS   | Backend coverage 80.94% lines / 62.95% branches; changed-line coverage 80% (77 missing of 391 changed lines).                              |
+| `pnpm run test:integration`                                        | PASS   | 59/59 PostgreSQL integration tests passed; one existing Starlette/httpx deprecation warning.                                               |
+| `pnpm run test:e2e:blocking`                                       | PASS   | 158/158 blocking Playwright scenarios passed with no retries on a fresh disposable Compose project.                                        |
+| `E2E_STABILITY_ITERATIONS=10 pnpm run test:e2e:critical:stability` | PASS   | Ten consecutive critical no-retry stability iterations passed.                                                                             |
+| `pnpm run test:ci`                                                 | PASS   | 680 backend tests, 59 PostgreSQL integration tests, and all 158 blocking Playwright scenarios passed; the aggregate gate exited 0.         |
 
 The qualification includes the cross-portal support contract: an elevated
 Super Admin can open the Buyer, Admin, and Super Admin SPAs in the same

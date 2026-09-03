@@ -17,8 +17,8 @@ with a historical test count or a production screenshot.
 
 | Change                                       | Minimum checks                                                   | Documents to review                                                                         |
 | -------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Any tracked Markdown                         | `npm run check:docs`                                             | [Documentation handbook](../README.md) index and affected current/historical classification |
-| FastAPI route or schema                      | OpenAPI export, `npm run check:api-contract`, backend tests      | [API guide](../API.md), [project features](../PROJECT_FEATURES.md), evidence index          |
+| Any tracked Markdown                         | `pnpm run check:docs`                                            | [Documentation handbook](../README.md) index and affected current/historical classification |
+| FastAPI route or schema                      | OpenAPI export, `pnpm run check:api-contract`, backend tests     | [API guide](../API.md), [project features](../PROJECT_FEATURES.md), evidence index          |
 | Migration or database invariant              | Derived-head check, backend reliability tests, integration tests | Reliability, deployment, architecture understanding/evidence                                |
 | Module import or ownership                   | Architecture test file                                           | Architecture understanding, evidence, modular closeout if historical context changes        |
 | Order transition or inventory effect         | Backend unit plus PostgreSQL integration                         | Project features, API guide, reliability, architecture model                                |
@@ -30,7 +30,7 @@ with a historical test count or a production screenshot.
 ## 2. Documentation and migration baseline
 
 ```bash
-npm run check:docs
+pnpm run check:docs
 test "$(python3 scripts/migration_head.py)" = "045_image_queue_hardening"
 ```
 
@@ -76,7 +76,7 @@ PYTHONPATH=backend python3 -m pytest -q \
   backend/tests/test_reliability_invariants.py \
   backend/tests/test_object_storage.py \
   backend/tests/test_diagnostics.py
-npm run test:auth
+pnpm run test:auth
 ```
 
 The source invariants behind these checks are:
@@ -113,8 +113,8 @@ Run the full backend and PostgreSQL integration layers after changing these
 rules:
 
 ```bash
-npm run test:backend
-npm run test:integration
+pnpm run test:backend
+pnpm run test:integration
 ```
 
 Evidence: [state machine](../../backend/app/modules/orders/state_machine.py),
@@ -129,9 +129,9 @@ All three frontend roots must remain wrapped by the shared localized
 `ErrorBoundary`, and shared request errors must retain server request IDs.
 
 ```bash
-npm run test
-npm run build
-npm run diagnose -- --help
+pnpm run test
+pnpm run build
+pnpm run diagnose -- --help
 ```
 
 `diagnose` is allowed to read release metadata, health, Compose status,
@@ -148,7 +148,7 @@ Evidence: [exception handlers](../../backend/app/platform/http/exceptions.py),
 
 ```bash
 PYTHONPATH=backend python3 scripts/export_openapi.py
-npm run check:api-contract
+pnpm run check:api-contract
 ```
 
 As a dated baseline only, `docs/openapi.json` contained **76 paths and 87 HTTP
@@ -172,14 +172,14 @@ Record the source date and commit beside any count placed in a report.
 
 ## 8. Test-layer and release gate
 
-| Gate                       | Scope                                                                             |
-| -------------------------- | --------------------------------------------------------------------------------- |
-| `npm run test`             | Backend non-integration, shared, three SPAs, auth typecheck/tests                 |
-| `npm run test:coverage`    | Backend and package floors; changed-line coverage when `origin/main` is available |
-| `npm run test:integration` | Disposable/current PostgreSQL schema, constraints, concurrency, durable queues    |
-| `npm run test:e2e`         | Isolated Compose services and stateful browser journeys                           |
-| `npm run test:operational` | Backup/restore and migrate-to-derived-head drill                                  |
-| `npm run test:ci`          | Complete local documentation, build, coverage, integration, and E2E gate          |
+| Gate                        | Scope                                                                             |
+| --------------------------- | --------------------------------------------------------------------------------- |
+| `pnpm run test`             | Backend non-integration, shared, three SPAs, auth typecheck/tests                 |
+| `pnpm run test:coverage`    | Backend and package floors; changed-line coverage when `origin/main` is available |
+| `pnpm run test:integration` | Disposable/current PostgreSQL schema, constraints, concurrency, durable queues    |
+| `pnpm run test:e2e`         | Isolated Compose services and stateful browser journeys                           |
+| `pnpm run test:operational` | Backup/restore and migrate-to-derived-head drill                                  |
+| `pnpm run test:ci`          | Complete local documentation, build, coverage, integration, and E2E gate          |
 
 Fast GitHub CI intentionally runs unit/typecheck/build/documentation/API/Compose
 checks in `Repository checks` and the `@navigation` Playwright regression suite

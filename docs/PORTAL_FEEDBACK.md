@@ -87,9 +87,9 @@ never object keys or continuation tokens.
 ## Validation
 
 ```bash
-npm run check:docs
-npm run check:api-contract
-npm run build
+pnpm run check:docs
+pnpm run check:api-contract
+pnpm run build
 python3 -m pytest -m "not integration" backend/tests
 PYTHONPATH=backend python3 -m pytest -q \
   backend/tests/test_feedback_artifact_cleanup.py \
