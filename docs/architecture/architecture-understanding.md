@@ -355,10 +355,13 @@ contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E
 as independent blocking jobs; every job must pass before the workflow can
 trigger CD. Quarantine E2E is scheduled/manual warn-only in a separate
 workflow.
-The same browser check is run locally with `npm run test:e2e:blocking` before a
-deployment-triggering change; the comprehensive local `npm run test:ci`
-additionally includes it. The fast CI workflow remains limited to
-unit/typecheck/build/documentation/API/Compose checks.
+The same browser check is run locally with `pnpm run test:e2e:blocking` before a
+deployment-triggering change; the comprehensive local `pnpm run test:ci`
+additionally includes it. The fast CI workflow runs
+unit/typecheck/build/documentation/API/Compose checks in `Repository checks`
+and the `@navigation` Playwright regression suite in a second
+`Navigation regression gate` job; it runs neither coverage nor PostgreSQL
+integration.
 
 Production CD starts only after a successful `main` push Release Gate. The
 `alphatrade-prod` runner fetches and verifies that exact successful CI SHA.

@@ -158,8 +158,10 @@ State-mutating E2E journeys run once against the isolated database; responsive
 checks repeat across requested browser/device profiles.
 
 GitHub CI checks out the exact event SHA on `alphatrade-ci` and runs
-unit/typecheck/build/documentation/API/Compose checks. After a successful
-`main` push CI run, CD checks out that exact successful SHA on
+unit/typecheck/build/documentation/API/Compose checks in `Repository checks`,
+then the `@navigation` Playwright regression suite in a second
+`Navigation regression gate` job. After a successful
+`main` push Release Gate run, CD checks out that exact successful SHA on
 `alphatrade-prod`. The deploy wrapper validates and builds in staging before
 live mutation, snapshots the previous source, activates with `rsync`, verifies
 health/public routes, and automatically restores/rebuilds the prior source

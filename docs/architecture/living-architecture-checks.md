@@ -182,8 +182,12 @@ Record the source date and commit beside any count placed in a report.
 | `npm run test:ci`          | Complete local documentation, build, coverage, integration, and E2E gate          |
 
 Fast GitHub CI intentionally runs unit/typecheck/build/documentation/API/Compose
-checks on `alphatrade-ci`. The separate `Release Gate` runs Docker-backed
-integration, E2E, and full coverage before deployment. Production CD is
+checks in `Repository checks` and the `@navigation` Playwright regression suite
+in a second `Navigation regression gate` job, both on `alphatrade-ci`. The
+separate `Release Gate` runs Docker-backed
+integration, blocking E2E, and full coverage before deployment. Scheduled
+`quarantine.yml` and `navigation-stability.yml` runs are non-blocking signals.
+Production CD is
 separate: it runs only after a successful `main` push Release Gate and deploys
 that exact successful SHA.
 

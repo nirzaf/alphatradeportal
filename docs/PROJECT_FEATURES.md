@@ -856,13 +856,15 @@ The fast suite covers backend units, frontend components/typechecks, and auth-se
 The release is production-ready when:
 
 1. All **Planned (high priority)** items — idempotency, order state machine with history, admin order processing — are Implemented and covered by tests 9 and 12; where the deployment enables the inventory module, stock reservation (test 8) and cancellation stock release (test 10) additionally pass.
-2. Hosted CI passes its unit/typecheck, documentation/API-contract, build, and
-   Compose-validation jobs. Before release, the active self-hosted GitHub
+2. Self-hosted CI passes its `Repository checks` job (unit/typecheck,
+   documentation/API-contract, build, and Compose validation) and its
+   `Navigation regression gate` job (`pnpm run test:e2e:navigation`). Before
+   release, the active self-hosted GitHub
    Release Gate runs documentation/localization, API contract, build, coverage,
    migrated PostgreSQL integration, and blocking E2E. The developer or operator
-   also runs local `npm run test:e2e:blocking`; local `npm run test:ci` remains
-   comprehensive. A status row must not imply that quarantine or operational
-   restore checks authorize deployment.
+   also runs local `pnpm run test:e2e:blocking`; local `pnpm run test:ci` remains
+   comprehensive. A status row must not imply that quarantine, navigation
+   stability, or operational restore checks authorize deployment.
 3. §17 NFR targets signed off by stakeholders and measured in staging.
 4. One successful backup-restore drill documented.
 5. Security checklist §15 has no open items; VPS hardening (fail2ban, firewall, key-only SSH) closed per the infrastructure report.
