@@ -13,6 +13,11 @@
 > uses the durable outbox; Buyer and Order mutations use canonical lifecycle
 > services; and the dedicated worker additionally retries invoice-object
 > cleanup. Historical findings below intentionally retain their dated wording.
+>
+> **Addendum 2026-09-03:** `system-model.summary.md`, named in the artifact and
+> correction lists below, was folded into
+> [architecture understanding](architecture-understanding.md) §14 and deleted.
+> References to it in this report are historical and no longer resolve.
 
 **Date:** 2026-08-09 · **Skill:** `architecture-health` (architecture-visualization plugin)
 **Validated artifacts:** `docs/architecture/` — `system-context.dot`, `system-containers.dot`, `business-flow.dot`, `architecture-understanding.md`, `system-model.evidence.md`, `system-model.summary.md`

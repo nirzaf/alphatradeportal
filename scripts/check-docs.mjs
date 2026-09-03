@@ -125,7 +125,6 @@ const headOwnedDocuments = [
   "docs/architecture/architecture-understanding.md",
   "docs/architecture/living-architecture-checks.md",
   "docs/architecture/system-model.evidence.md",
-  "docs/architecture/system-model.summary.md",
 ];
 
 for (const relativePath of headOwnedDocuments) {
