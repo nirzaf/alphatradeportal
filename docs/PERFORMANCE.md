@@ -74,7 +74,10 @@ verification, and worker heartbeat telemetry.
 
 Production runs separate `notification`, `media`, and `maintenance` worker
 groups. Notifications own outboxes and campaign fan-out; media owns image/media
-jobs and invoice rendering; maintenance owns expiry and retention work. Pillow
+jobs, image variants, and invoice rendering; maintenance owns expiry and
+retention work. `WORKER_GROUP=core` combines notification and maintenance and
+remains a one-release compatibility role for local operators, so a cleanup
+failure cannot stop provider delivery in production. Pillow
 and PDF processing execute through a bounded media CPU executor outside the
 event loop. Email and SMS delivery use separate bounded concurrency limits
 (default four) with one database session per claimed delivery. Provider I/O
