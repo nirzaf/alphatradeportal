@@ -63,6 +63,7 @@ administration -> buyers, catalog, inventory, media, notifications, orders, repo
 inventory -> catalog
 media -> catalog
 buyers -> notifications
+feedback -> buyers, notifications
 orders -> buyers, inventory, media, notifications
 reporting -> buyers, catalog, notifications, orders
 catalog, notifications -> none
@@ -115,10 +116,14 @@ Orders lifecycle, including shipment, expiry, and Super Admin override.
   and `request_id`; correlation headers are returned to clients.
 - Liveness is process-only. Readiness performs bounded PostgreSQL and auth
   checks and includes safe release metadata.
-- The dedicated worker supervises outbox, catalog-analytics retention,
-  feedback-artifact cleanup, product-image, media, staged-upload,
-  reservation-expiry, invoice-object-cleanup, and mail-transaction-retention
-  loops. Email/SMS use lock-safe claims, ten-minute stale
+- Three production worker services partition eleven supervised loops by
+  `WORKER_GROUP`: `notification` (outbox, campaign fan-out), `media`
+  (product-image, image-variants, media, invoice-object-cleanup), and
+  `maintenance` (staged-upload, reservation-expiry, mail-transaction-retention,
+  catalog-analytics retention, feedback-artifact cleanup). `core` combines
+  notification and maintenance as a one-release local compatibility role. The
+  FastAPI lifespan separately starts the notification LISTEN/SSE listener.
+  Email/SMS use lock-safe claims, ten-minute stale
   recovery, 15–300 second exponential delays, and a five-attempt terminal state.
 - Provider delivery keys are checked at the auth boundary; accepted-delivery
   metrics exclude recipient, body, and OTP content. Signed useSend lifecycle

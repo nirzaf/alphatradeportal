@@ -57,16 +57,16 @@ and [production Compose](../../docker-compose.prod.yml).
 
 ## 2. Runtime components
 
-| Component                    | Responsibility                                                                                                                                                                                      | Lifecycle boundary                                                                                          |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Buyer/Admin/Super Admin SPAs | Browser interaction and authenticated portal workflows                                                                                                                                              | Built into the Nginx image; each root is wrapped by the shared error boundary                               |
-| Nginx                        | Host routing, static files, API proxy, request IDs, rate limits, CDN proxy                                                                                                                          | Public ingress; `/api/auth/*` is matched before general `/api/*`                                            |
-| `auth-service`               | Better Auth identities, sessions, OTP, EdDSA JWT/JWKS, mail/SMS provider boundary, delivery ledger                                                                                                  | Handles SIGTERM/SIGINT, stops accepting HTTP, drains the database pool, and has a bounded forced-exit timer |
-| FastAPI `app`                | Portal APIs, authorization, business transactions, health/readiness                                                                                                                                 | Thin composition root; no background worker loops                                                           |
-| FastAPI `worker`             | Email/SMS outbox, catalog-analytics retention, private feedback-artifact reconciliation, product-image jobs, media jobs, staged-upload cleanup, reservation expiry, invoice cache rendering/cleanup | One supervised task group; signal-driven cancellation; persisted jobs recover interrupted claims            |
-| PostgreSQL 18.4              | Shared identity, portal, commerce, audit, queue, and reporting data                                                                                                                                 | Alembic for FastAPI schema; Better Auth migration for auth schema                                           |
-| RustFS                       | S3-compatible originals and generated media                                                                                                                                                         | Bounded SDK timeouts and attempts; database/storage compensation is explicit                                |
-| Loki, Vector, Grafana        | Structured log collection, retention, search, and operator dashboards                                                                                                                               | Loopback-only operator services in production                                                               |
+| Component                    | Responsibility                                                                                                                                                                                  | Lifecycle boundary                                                                                                                                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Buyer/Admin/Super Admin SPAs | Browser interaction and authenticated portal workflows                                                                                                                                          | Built into the Nginx image; each root is wrapped by the shared error boundary                                                                                                                                          |
+| Nginx                        | Host routing, static files, API proxy, request IDs, rate limits, CDN proxy                                                                                                                      | Public ingress; `/api/auth/*` is matched before general `/api/*`                                                                                                                                                       |
+| `auth-service`               | Better Auth identities, sessions, OTP, EdDSA JWT/JWKS, mail/SMS provider boundary, delivery ledger                                                                                              | Handles SIGTERM/SIGINT, stops accepting HTTP, drains the database pool, and has a bounded forced-exit timer                                                                                                            |
+| FastAPI `app`                | Portal APIs, authorization, business transactions, notification SSE stream, health/readiness                                                                                                    | Thin composition root; the lifespan starts and stops the notification LISTEN/SSE listener; runs no queue workers                                                                                                       |
+| FastAPI `worker`             | Email/SMS outbox, durable campaign fan-out, product-image and image-variant jobs, media jobs, staged-upload cleanup, reservation expiry, invoice cache rendering/cleanup, and bounded retention | One supervised task group per service; production partitions loops across three services by `WORKER_GROUP` (see [deployment](../DEPLOYMENT.md)); signal-driven cancellation; persisted jobs recover interrupted claims |
+| PostgreSQL 18.4              | Shared identity, portal, commerce, audit, queue, and reporting data                                                                                                                             | Alembic for FastAPI schema; Better Auth migration for auth schema                                                                                                                                                      |
+| RustFS                       | S3-compatible originals and generated media                                                                                                                                                     | Bounded SDK timeouts and attempts; database/storage compensation is explicit                                                                                                                                           |
+| Loki, Vector, Grafana        | Structured log collection, retention, search, and operator dashboards                                                                                                                           | Loopback-only operator services in production                                                                                                                                                                          |
 
 Composition roots: [FastAPI app](../../backend/app/main.py),
 [background worker](../../backend/app/worker.py), and
@@ -80,20 +80,23 @@ layer never imports feature modules. Cross-feature imports must use a reviewed
 `public.py` or `worker.py` facade; routers and roots do not bypass module
 internals.
 
-| Feature module   | Current ownership                                                                                                                                          |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `administration` | Super Admin workflows, runtime settings, business content, bounded database inspection, sanitized system logs, audited maintenance actions                 |
-| `buyers`         | `portal_users`, onboarding, profile, canonical account lifecycle, and user-facing account routes                                                           |
-| `catalog`        | Products, categories, product images, image-enhancement records/jobs, staged product uploads, catalog search and pagination                                |
-| `inventory`      | Stock-adjustment records, ordered product locks, reservation, release, deduction, and decision-override stock effects                                      |
-| `media`          | Media-library assets, invoice-cache asset persistence, and media-enhancement jobs                                                                          |
-| `notifications`  | In-app notifications, email/SMS outboxes, provider-accepted communication ledger, queue claiming and delivery                                              |
-| `orders`         | Orders, items, item-adjustment audit, status history, idempotency, canonical lifecycle, versioned invoices/cleanup, decision overrides, reservation expiry |
-| `reporting`      | Buyer/portal read models, retention snapshots, and the bounded Super Admin cockpit summary                                                                 |
+| Feature module   | Current ownership                                                                                                                                                                       |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `administration` | Super Admin workflows, runtime settings, business content, durable campaign fan-out, bounded database inspection, sanitized system logs, audited maintenance actions                    |
+| `analytics`      | Privacy-safe catalog event ingestion and bounded retention cleanup; standalone, outside the enforced feature DAG                                                                        |
+| `buyers`         | `portal_users`, onboarding, profile, canonical account lifecycle, and user-facing account routes                                                                                        |
+| `catalog`        | Products, categories, product images, image-enhancement records/jobs, responsive image variants, staged product uploads, catalog search and pagination                                  |
+| `feedback`       | Authenticated Buyer/Admin feedback submissions, private artifacts, and paginated artifact cleanup                                                                                       |
+| `inventory`      | Stock-adjustment records, ordered product locks, reservation, release, deduction, and decision-override stock effects                                                                   |
+| `media`          | Media-library assets, invoice-cache asset persistence, and media-enhancement jobs                                                                                                       |
+| `notifications`  | In-app notifications, realtime SSE delivery, email/SMS outboxes, provider-accepted communication ledger, queue claiming and delivery                                                    |
+| `orders`         | Orders, items, item-adjustment audit, status history, idempotency, canonical lifecycle, shared order-detail builder, versioned invoices/cleanup, decision overrides, reservation expiry |
+| `reporting`      | Buyer/portal read models, retention snapshots, and the bounded Super Admin cockpit summary                                                                                              |
 
 Platform packages own JWT authorization, database sessions, HTTP middleware
 and errors, health checks, observability/audit primitives, configuration,
-secret handling, provider adapters, pagination, and object storage.
+secret handling, provider adapters, caching, concurrency, queueing, pagination,
+and object storage.
 
 The exact dependency DAG is executable policy:
 
@@ -101,6 +104,7 @@ The exact dependency DAG is executable policy:
 administration -> buyers, catalog, inventory, media, notifications, orders, reporting
 buyers         -> notifications
 catalog        -> none
+feedback       -> buyers, notifications
 inventory      -> catalog
 media          -> catalog
 notifications  -> none
@@ -108,10 +112,14 @@ orders         -> buyers, inventory, media, notifications
 reporting      -> buyers, catalog, notifications, orders
 ```
 
+The DAG covers nine of the ten feature packages; `analytics` is the standalone
+ingestion/retention package and is deliberately outside the enforced graph.
+
 [Architecture tests](../../backend/tests/test_architecture.py) assert this DAG
 as equality, reject cycles and internal cross-module imports, pin facade
-exports, verify model ownership, keep reporting read-only, and enforce clean
-app/worker composition roots.
+exports, verify model ownership, keep reporting read-only, forbid the removed
+`app/config.py`, `app/database.py`, and `app/dependencies.py` compatibility
+aliases, and enforce clean app/worker composition roots.
 
 ## 4. Authentication and authorization flow
 
@@ -182,19 +190,28 @@ transactions. Buyer and Order lifecycle writes enqueue durable email/SMS rows
 atomically, and the worker performs delivery afterward. Invoice cache deletion
 is also post-commit and retryable; database revocation remains authoritative.
 
-The dedicated worker supervises nine independent loops:
+The dedicated worker supervises eleven queue loops plus one group-scoped
+heartbeat task under a single `asyncio.TaskGroup`. Production partitions them
+across three services with `WORKER_GROUP`; `core` remains a one-release
+compatibility role for local operators.
 
 1. email and SMS outbox flush;
-2. product-image enhancement;
-3. media-library enhancement;
-4. staged-upload cleanup;
-5. order-reservation expiry;
-6. pending-cache invoice rendering and archived `invoice-object-cleanup`;
-7. bounded `mail-transaction-retention` cleanup with one committed SQL batch per
+2. durable `campaign-fanout` drained in resumable keyset batches;
+3. product-image enhancement;
+4. responsive `image-variants` generation and derivative cleanup;
+5. media-library enhancement;
+6. staged-upload cleanup;
+7. order-reservation expiry;
+8. pending-cache invoice rendering and archived `invoice-object-cleanup`;
+9. bounded `mail-transaction-retention` cleanup with one committed SQL batch per
    transaction;
-8. bounded `catalog-analytics-cleanup` retention; and
-9. paginated `feedback-artifact-cleanup`, which scans private storage to
-   completion before deleting only old, unreferenced objects.
+10. bounded `catalog-analytics-cleanup` retention; and
+11. paginated `feedback-artifact-cleanup`, which scans private storage to
+    completion before deleting only old, unreferenced objects.
+
+Group membership: `notification` = loops 1-2; `media` = loops 3, 4, 5, and 8;
+`maintenance` = loops 6, 7, 9, 10, and 11; `core` = `notification` ∪
+`maintenance`. Evidence: [worker composition root](../../backend/app/worker.py).
 
 Email/SMS claims use short transactions and lock-safe claiming. Delivery uses
 detached sessions, records success/failure afterward, recovers rows left in
