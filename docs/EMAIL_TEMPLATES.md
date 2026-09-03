@@ -62,397 +62,233 @@ All 23 email templates share a responsive HTML email shell designed to render cl
 
 ### Standard Layout Structure
 
-```
-+-------------------------------------------------------------+
-| [Red Accent Bar - 6px #ed1c24]                              |
-| [Official ATC Logo + ALPHA TRADE CENTRE + Subtitle]         |
-+-------------------------------------------------------------+
-| OFFICIAL NOTIFICATION                                       |
-| [Template Title - 29px Bold]                                |
-|                                                             |
-| Hello {name},                                               |
-| [Template Message Body]                                     |
-|                                                             |
-| +---------------------------------------------------------+ |
-| | [Optional Structured Details Box: Business, Order #]     | |
-| +---------------------------------------------------------+ |
-|                                                             |
-| +---------------------------------------------------------+ |
-| | [Optional 6-Digit OTP Box with 32px Monospace Font]     | |
-| +---------------------------------------------------------+ |
-|                                                             |
-| [ Optional Primary CTA Button (Red #ed1c24) ]               |
-| [ Optional Plain URL Fallback Link ]                        |
-|                                                             |
-| [ Optional Security Notice Alert Box ]                      |
-|                                                             |
-| Regards,                                                    |
-| Alpha Trade Centre                                          |
-+-------------------------------------------------------------+
-| [Dark Footer: alphatradecentre.com | mail@alphatradecentre.com] |
-| © 2026 Alpha Trade Centre. All rights reserved.             |
-| This is an automated transactional email.                   |
-+-------------------------------------------------------------+
-```
+Every template renders the same shell, top to bottom:
+
+1. 6px `#ed1c24` red accent bar.
+2. Official ATC logo, `ALPHA TRADE CENTRE` wordmark, and subtitle.
+3. `OFFICIAL NOTIFICATION` eyebrow, then the template title at 29px bold.
+4. `Hello {name},` greeting followed by the template message body.
+5. Optional structured details box (business account, order reference).
+6. Optional six-digit OTP box in 32px monospace.
+7. Optional primary CTA button in `#ed1c24`, with an optional plain-URL fallback link.
+8. Optional security-notice alert box.
+9. `Regards,` / `Alpha Trade Centre` signature.
+10. Dark footer with `alphatradecentre.com | mail@alphatradecentre.com`,
+    `© 2026 Alpha Trade Centre. All rights reserved.`, and
+    `This is an automated transactional email.`
 
 ---
 
 ## 2. Full Catalog of Email Templates (23 Templates)
 
----
-
 ### Category A: Authentication, Verification & Security
 
 #### 1. `verify-email`
 
-- **Purpose:** Sent when a buyer registers with an email address or requests email confirmation.
-- **Subject:** `Verify your ALPHA TRADE CENTRE email`
-- **Preheader:** `Confirm your email address to secure your Alpha Trade Centre account.`
-- **Title:** `Verify your email address`
-- **Message:** `Please confirm that this email address belongs to you before signing in.`
-- **Action Button:** `Verify email address` (links to verification URL supplied in `data.url`)
-- **Security Notice:** `If you did not create this account, you can safely ignore this email.`
-- **Data Fields:**
-  - `name`: Recipient's display name
-  - `url`: Secure verification callback URL
-
----
+**Purpose** Sent when a buyer registers with an email address or requests email confirmation.
+**Subject** `Verify your ALPHA TRADE CENTRE email` · **Preheader** `Confirm your email address to secure your Alpha Trade Centre account.` · **Title** `Verify your email address`
+**Message** `Please confirm that this email address belongs to you before signing in.`
+**Action Button** `Verify email address` (links to verification URL supplied in `data.url`)
+**Security Notice** `If you did not create this account, you can safely ignore this email.`
+**Data Fields** `name`: Recipient's display name; `url`: Secure verification callback URL
 
 #### 2. `buyer-verification-otp`
 
-- **Purpose:** Sent when a buyer uses email-based OTP verification code or requests a temporary authentication code.
-- **Subject:** `Your ALPHA TRADE CENTRE buyer verification code`
-- **Preheader:** `Use your six-digit verification code within five minutes.`
-- **Title:** `Complete your buyer registration`
-- **Message:** `Use the verification code below to complete your mobile-based buyer registration. This code expires in five minutes. Email sign-in remains unavailable until you use the separate email verification link.`
-- **Code Display:** 6-digit numeric verification code (`data.code`) in large monospace font.
-- **Security Notice:** `Never share this code with anyone. Alpha Trade Centre will never ask you to disclose it by phone or message.`
-- **Data Fields:**
-  - `name`: Recipient's display name
-  - `code`: 6-digit verification code (e.g. `382914`)
-
----
+**Purpose** Sent when a buyer uses email-based OTP verification code or requests a temporary authentication code.
+**Subject** `Your ALPHA TRADE CENTRE buyer verification code` · **Preheader** `Use your six-digit verification code within five minutes.` · **Title** `Complete your buyer registration`
+**Message** `Use the verification code below to complete your mobile-based buyer registration. This code expires in five minutes. Email sign-in remains unavailable until you use the separate email verification link.`
+**Code Display** 6-digit numeric verification code (`data.code`) in large monospace font.
+**Security Notice** `Never share this code with anyone. Alpha Trade Centre will never ask you to disclose it by phone or message.`
+**Data Fields** `name`: Recipient's display name; `code`: 6-digit verification code (e.g. `382914`)
 
 #### 3. `reset-password`
 
-- **Purpose:** Sent when an Admin or email-enabled account requests password recovery.
-- **Subject:** `Reset your ALPHA TRADE CENTRE password`
-- **Preheader:** `Use the secure link in this email to choose a new password.`
-- **Title:** `Reset your password`
-- **Message:** `We received a request to reset your password. Use the secure button below to choose a new one.`
-- **Action Button:** `Reset password` (links to `data.url`)
-- **Security Notice:** `If you did not request a password reset, ignore this email and your password will remain unchanged.`
-- **Data Fields:**
-  - `name`: Recipient's display name
-  - `url`: Single-use signed password reset URL
-
----
+**Purpose** Sent when an Admin or email-enabled account requests password recovery.
+**Subject** `Reset your ALPHA TRADE CENTRE password` · **Preheader** `Use the secure link in this email to choose a new password.` · **Title** `Reset your password`
+**Message** `We received a request to reset your password. Use the secure button below to choose a new one.`
+**Action Button** `Reset password` (links to `data.url`)
+**Security Notice** `If you did not request a password reset, ignore this email and your password will remain unchanged.`
+**Data Fields** `name`: Recipient's display name; `url`: Single-use signed password reset URL
 
 #### 4. `password-changed`
 
-- **Purpose:** Security confirmation sent immediately after a password has been updated.
-- **Subject:** `Your ALPHA TRADE CENTRE password was changed`
-- **Preheader:** `Your Alpha Trade Centre account password has been updated.`
-- **Title:** `Password changed successfully`
-- **Message:** `Your password was changed successfully.`
-- **Security Notice:** `If you did not make this change, contact Alpha Trade Centre immediately and secure your account.`
-- **Data Fields:**
-  - `name`: Recipient's display name
-
----
+**Purpose** Security confirmation sent immediately after a password has been updated.
+**Subject** `Your ALPHA TRADE CENTRE password was changed` · **Preheader** `Your Alpha Trade Centre account password has been updated.` · **Title** `Password changed successfully`
+**Message** `Your password was changed successfully.`
+**Security Notice** `If you did not make this change, contact Alpha Trade Centre immediately and secure your account.`
+**Data Fields** `name`: Recipient's display name
 
 #### 5. `new-session`
 
-- **Purpose:** Security alert sent when a new session is established from a new browser or device.
-- **Subject:** `New ALPHA TRADE CENTRE sign-in`
-- **Preheader:** `A new session was created for your Alpha Trade Centre account.`
-- **Title:** `New account sign-in`
-- **Message:** `A new session was created for your account.`
-- **Security Notice:** `If this was not you, change your password immediately and contact Alpha Trade Centre.`
-- **Data Fields:**
-  - `name`: Recipient's display name
-
----
+**Purpose** Security alert sent when a new session is established from a new browser or device.
+**Subject** `New ALPHA TRADE CENTRE sign-in` · **Preheader** `A new session was created for your Alpha Trade Centre account.` · **Title** `New account sign-in`
+**Message** `A new session was created for your account.`
+**Security Notice** `If this was not you, change your password immediately and contact Alpha Trade Centre.`
+**Data Fields** `name`: Recipient's display name
 
 #### 6. `admin-otp`
 
-- **Purpose:** High-security session-bound OTP gate required for Admin Console access (`admin.alphatradecentre.com`).
-- **Subject:** `Your ALPHA TRADE CENTRE Admin verification code`
-- **Preheader:** `Use your six-digit Admin verification code within five minutes.`
-- **Title:** `Admin verification`
-- **Message:** `Use the verification code below to continue to the Admin Console. This code expires in five minutes.`
-- **Code Display:** 6-digit numeric OTP code (`data.code`).
-- **Security Notice:** `Never share this code. Alpha Trade Centre administrators will never ask you to disclose it.`
-- **Data Fields:**
-  - `name`: Admin user's name
-  - `code`: 6-digit session OTP code
-
----
+**Purpose** High-security session-bound OTP gate required for Admin Console access (`admin.alphatradecentre.com`).
+**Subject** `Your ALPHA TRADE CENTRE Admin verification code` · **Preheader** `Use your six-digit Admin verification code within five minutes.` · **Title** `Admin verification`
+**Message** `Use the verification code below to continue to the Admin Console. This code expires in five minutes.`
+**Code Display** 6-digit numeric OTP code (`data.code`).
+**Security Notice** `Never share this code. Alpha Trade Centre administrators will never ask you to disclose it.`
+**Data Fields** `name`: Admin user's name; `code`: 6-digit session OTP code
 
 #### 7. `super-admin-otp`
 
-- **Purpose:** High-security challenge OTP required for Super Admin elevation and database/audit actions.
-- **Subject:** `Your ALPHA TRADE CENTRE Super Admin verification code`
-- **Preheader:** `Use your six-digit Super Admin verification code within five minutes.`
-- **Title:** `Super Admin verification`
-- **Message:** `Use the verification code below to continue to the Super Admin Portal. This code expires in five minutes.`
-- **Code Display:** 6-digit numeric OTP code (`data.code`).
-- **Security Notice:** `Never share this code. Alpha Trade Centre administrators will never ask you to disclose it.`
-- **Data Fields:**
-  - `name`: Super Admin user's name
-  - `code`: 6-digit elevation OTP code
-
----
+**Purpose** High-security challenge OTP required for Super Admin elevation and database/audit actions.
+**Subject** `Your ALPHA TRADE CENTRE Super Admin verification code` · **Preheader** `Use your six-digit Super Admin verification code within five minutes.` · **Title** `Super Admin verification`
+**Message** `Use the verification code below to continue to the Super Admin Portal. This code expires in five minutes.`
+**Code Display** 6-digit numeric OTP code (`data.code`).
+**Security Notice** `Never share this code. Alpha Trade Centre administrators will never ask you to disclose it.`
+**Data Fields** `name`: Super Admin user's name; `code`: 6-digit elevation OTP code
 
 #### 8. `mfa-reset`
 
-- **Purpose:** Security notice sent when MFA / Authenticator credentials have been reset by a Super Administrator.
-- **Subject:** `Your ALPHA TRADE CENTRE MFA was reset`
-- **Preheader:** `The MFA methods on your Alpha Trade Centre account were reset.`
-- **Title:** `Multi-factor authentication reset`
-- **Message:** `Your authenticator and backup codes were reset by a Super Administrator. Sign in and set up MFA again before accessing administrator features.`
-- **Security Notice:** `If you did not expect this reset, contact Alpha Trade Centre immediately.`
-- **Data Fields:**
-  - `name`: User's display name
-
----
+**Purpose** Security notice sent when MFA / Authenticator credentials have been reset by a Super Administrator.
+**Subject** `Your ALPHA TRADE CENTRE MFA was reset` · **Preheader** `The MFA methods on your Alpha Trade Centre account were reset.` · **Title** `Multi-factor authentication reset`
+**Message** `Your authenticator and backup codes were reset by a Super Administrator. Sign in and set up MFA again before accessing administrator features.`
+**Security Notice** `If you did not expect this reset, contact Alpha Trade Centre immediately.`
+**Data Fields** `name`: User's display name
 
 ### Category B: Buyer Onboarding & Account Lifecycle
 
 #### 9. `application-received`
 
-- **Purpose:** Sent to the applicant when a buyer profile is successfully submitted.
-- **Subject:** `Your ALPHA TRADE CENTRE application was received`
-- **Preheader:** `Your buyer application is now awaiting review.`
-- **Title:** `Application received`
-- **Message:** `Thank you for applying for an Alpha Trade Centre buyer account. Your application is now waiting for administrator approval.`
-- **Structured Details Box:**
-  - `Business account`: Business name (`data.businessName`)
-- **Data Fields:**
-  - `name`: Contact person's name
-  - `businessName`: Name of the wholesale business/shop
-
----
+**Purpose** Sent to the applicant when a buyer profile is successfully submitted.
+**Subject** `Your ALPHA TRADE CENTRE application was received` · **Preheader** `Your buyer application is now awaiting review.` · **Title** `Application received`
+**Message** `Thank you for applying for an Alpha Trade Centre buyer account. Your application is now waiting for administrator approval.`
+**Structured Details Box** `Business account`: Business name (`data.businessName`)
+**Data Fields** `name`: Contact person's name; `businessName`: Name of the wholesale business/shop
 
 #### 10. `application-approved`
 
-- **Purpose:** Sent when an Admin approves the buyer's application in the Admin Console.
-- **Subject:** `Your ALPHA TRADE CENTRE account is approved`
-- **Preheader:** `Your Alpha Trade Centre buyer account is ready to use.`
-- **Title:** `Your buyer account is approved`
-- **Message:** `Your buyer account has been approved. You can now sign in, browse the wholesale catalogue, and place orders.`
-- **Structured Details Box:**
-  - `Business account`: Business name (`data.businessName`)
-- **Action Button:** `Open buyer portal` (links to buyer portal URL)
-- **Data Fields:**
-  - `name`: Contact person's name
-  - `businessName`: Registered wholesale business name
-
----
+**Purpose** Sent when an Admin approves the buyer's application in the Admin Console.
+**Subject** `Your ALPHA TRADE CENTRE account is approved` · **Preheader** `Your Alpha Trade Centre buyer account is ready to use.` · **Title** `Your buyer account is approved`
+**Message** `Your buyer account has been approved. You can now sign in, browse the wholesale catalogue, and place orders.`
+**Structured Details Box** `Business account`: Business name (`data.businessName`)
+**Action Button** `Open buyer portal` (links to buyer portal URL)
+**Data Fields** `name`: Contact person's name; `businessName`: Registered wholesale business name
 
 #### 11. `application-rejected`
 
-- **Purpose:** Sent when an Admin rejects a buyer application (rejection reason is mandatory).
-- **Subject:** `Update about your ALPHA TRADE CENTRE application`
-- **Preheader:** `There is an update about your Alpha Trade Centre buyer application.`
-- **Title:** `Application status update`
-- **Message:** `Your buyer application was not approved at this time. Any available decision details are shown below.`
-- **Structured Details Box:**
-  - `Business account`: Business name (`data.businessName`)
-  - `Reason / update`: Detailed rejection reason entered by Admin (`data.reason`)
-- **Data Fields:**
-  - `name`: Contact person's name
-  - `businessName`: Business name
-  - `reason`: Admin explanation / document mismatch notes
-
----
+**Purpose** Sent when an Admin rejects a buyer application (rejection reason is mandatory).
+**Subject** `Update about your ALPHA TRADE CENTRE application` · **Preheader** `There is an update about your Alpha Trade Centre buyer application.` · **Title** `Application status update`
+**Message** `Your buyer application was not approved at this time. Any available decision details are shown below.`
+**Structured Details Box** `Business account`: Business name (`data.businessName`); `Reason / update`: Detailed rejection reason entered by Admin (`data.reason`)
+**Data Fields** `name`: Contact person's name; `businessName`: Business name; `reason`: Admin explanation / document mismatch notes
 
 #### 12. `account-suspended`
 
-- **Purpose:** Sent when an Admin or Super Admin suspends a buyer's portal access.
-- **Subject:** `Your ALPHA TRADE CENTRE account is suspended`
-- **Preheader:** `Your Alpha Trade Centre portal access has been suspended.`
-- **Title:** `Account access suspended`
-- **Message:** `Your portal access has been suspended. Review the available details below and contact Alpha Trade Centre if you need assistance.`
-- **Structured Details Box:**
-  - `Business account`: Business name (`data.businessName`)
-  - `Reason / update`: Suspension reason (`data.reason`)
-- **Security Notice:** `Access remains unavailable until an administrator reactivates the account.`
-- **Data Fields:**
-  - `name`: Contact person's name
-  - `businessName`: Business name
-  - `reason`: Explanation of account suspension
-
----
+**Purpose** Sent when an Admin or Super Admin suspends a buyer's portal access.
+**Subject** `Your ALPHA TRADE CENTRE account is suspended` · **Preheader** `Your Alpha Trade Centre portal access has been suspended.` · **Title** `Account access suspended`
+**Message** `Your portal access has been suspended. Review the available details below and contact Alpha Trade Centre if you need assistance.`
+**Structured Details Box** `Business account`: Business name (`data.businessName`); `Reason / update`: Suspension reason (`data.reason`)
+**Security Notice** `Access remains unavailable until an administrator reactivates the account.`
+**Data Fields** `name`: Contact person's name; `businessName`: Business name; `reason`: Explanation of account suspension
 
 #### 13. `account-disabled`
 
-- **Purpose:** Sent when an Admin or Super Admin disables a buyer account.
-- **Subject:** `Your ALPHA TRADE CENTRE account is unavailable`
-- **Message:** `Your buyer account is currently unavailable. Review the details below and contact Alpha Trade Centre support if you need the decision reviewed.`
-- **Structured Details Box:** Business account and mandatory reason.
-- **Security Notice:** Access remains unavailable until an administrator reactivates the account.
-- **Data Fields:** `name`, `businessName`, `reason`
-
----
+**Purpose** Sent when an Admin or Super Admin disables a buyer account.
+**Subject** `Your ALPHA TRADE CENTRE account is unavailable`
+**Message** `Your buyer account is currently unavailable. Review the details below and contact Alpha Trade Centre support if you need the decision reviewed.`
+**Structured Details Box** Business account and mandatory reason.
+**Security Notice** Access remains unavailable until an administrator reactivates the account.
+**Data Fields** `name`, `businessName`, `reason`
 
 #### 14. `account-reactivated`
 
-- **Purpose:** Sent when a `suspended`, `disabled`, or `rejected` account is restored to `active` status.
-- **Subject:** `Your ALPHA TRADE CENTRE account is active again`
-- **Preheader:** `Your Alpha Trade Centre buyer account has been reactivated.`
-- **Title:** `Account access restored`
-- **Message:** `Your portal access has been reactivated. You can sign in and continue using your buyer account.`
-- **Structured Details Box:**
-  - `Business account`: Business name (`data.businessName`)
-- **Action Button:** `Open buyer portal` (links to buyer portal URL)
-- **Data Fields:**
-  - `name`: Contact person's name
-  - `businessName`: Business name
-
----
+**Purpose** Sent when a `suspended`, `disabled`, or `rejected` account is restored to `active` status.
+**Subject** `Your ALPHA TRADE CENTRE account is active again` · **Preheader** `Your Alpha Trade Centre buyer account has been reactivated.` · **Title** `Account access restored`
+**Message** `Your portal access has been reactivated. You can sign in and continue using your buyer account.`
+**Structured Details Box** `Business account`: Business name (`data.businessName`)
+**Action Button** `Open buyer portal` (links to buyer portal URL)
+**Data Fields** `name`: Contact person's name; `businessName`: Business name
 
 ### Category C: Wholesale Orders & Fulfillment
 
 #### 15. `order-confirmation`
 
-- **Purpose:** Sent to the buyer immediately after a wholesale order is submitted.
-- **Dynamic Subject:** `Order #AT-XXXXXXXXXX received | ALPHA TRADE CENTRE`
-- **Preheader:** `Your wholesale order has been submitted for review.`
-- **Title:** `Order received`
-- **Message:** `Thank you for your order. Our team has received it and will review and confirm it shortly.`
-- **Structured Details Box:**
-  - `Business account`: Business name (`data.businessName`)
-  - `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`)
-- **Action Button:** `View order history` (links to buyer order history screen)
-- **Data Fields:**
-  - `name`: Buyer contact name
-  - `businessName`: Wholesale business name
-  - `orderNumber`: Unique alphanumeric order code (e.g. `AT-9B48E12F0A`)
-
----
+**Purpose** Sent to the buyer immediately after a wholesale order is submitted.
+**Dynamic Subject** `Order #AT-XXXXXXXXXX received | ALPHA TRADE CENTRE` · **Preheader** `Your wholesale order has been submitted for review.` · **Title** `Order received`
+**Message** `Thank you for your order. Our team has received it and will review and confirm it shortly.`
+**Structured Details Box** `Business account`: Business name (`data.businessName`); `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`)
+**Action Button** `View order history` (links to buyer order history screen)
+**Data Fields** `name`: Buyer contact name; `businessName`: Wholesale business name; `orderNumber`: Unique alphanumeric order code (e.g. `AT-9B48E12F0A`)
 
 #### 16. `order-status-update`
 
-- **Purpose:** Sent whenever an order transitions in fulfillment (`approved`, `processing`, `dispatched`, `delivered`, `rejected`, `cancelled`).
-- **Dynamic Subject:** `Order #AT-XXXXXXXXXX: {Status} | ALPHA TRADE CENTRE` (e.g. `Order #AT-9B48E12F0A: Dispatched | ALPHA TRADE CENTRE`)
-- **Preheader:** `There is a new update for your wholesale order.`
-- **Title:** `Order status updated`
-- **Message:** `The status of your order has changed. The latest available details are shown below.`
-- **Structured Details Box:**
-  - `Business account`: Business name (`data.businessName`)
-  - `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`)
-  - `Current status`: Capitalized readable status (`Approved`, `Processing`, `Dispatched`, `Delivered`, `Rejected`)
-  - `Reason / update`: Optional tracking note, dispatch courier, or rejection reason (`data.reason`)
-- **Action Button:** `View order history` (links directly to order history)
-- **Data Fields:**
-  - `name`: Buyer contact name
-  - `businessName`: Business name
-  - `orderNumber`: Order reference code
-  - `status`: New order status (`approved`, `dispatched`, etc.)
-  - `reason`: Optional tracking number, courier info, or rejection note
-
----
+**Purpose** Sent whenever an order transitions in fulfillment (`approved`, `processing`, `dispatched`, `delivered`, `rejected`, `cancelled`).
+**Dynamic Subject** `Order #AT-XXXXXXXXXX: {Status} | ALPHA TRADE CENTRE` (e.g. `Order #AT-9B48E12F0A: Dispatched | ALPHA TRADE CENTRE`) · **Preheader** `There is a new update for your wholesale order.` · **Title** `Order status updated`
+**Message** `The status of your order has changed. The latest available details are shown below.`
+**Structured Details Box** `Business account`: Business name (`data.businessName`); `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`); `Current status`: Capitalized readable status (`Approved`, `Processing`, `Dispatched`, `Delivered`, `Rejected`); `Reason / update`: Optional tracking note, dispatch courier, or rejection reason (`data.reason`)
+**Action Button** `View order history` (links directly to order history)
+**Data Fields** `name`: Buyer contact name; `businessName`: Business name; `orderNumber`: Order reference code; `status`: New order status (`approved`, `dispatched`, etc.); `reason`: Optional tracking number, courier info, or rejection note
 
 ### Category D: Admin Alerts
 
 #### 17. `admin-order-submitted`
 
-- **Purpose:** Instant alert sent to administrators when a buyer submits a new wholesale order.
-- **Dynamic Subject:** `[New Order Alert] Order #AT-XXXXXXXXXX submitted | ALPHA TRADE CENTRE`
-- **Preheader:** `A new wholesale order has been submitted by a buyer and requires review.`
-- **Title:** `New order received`
-- **Message:** `A buyer has submitted a new wholesale order awaiting administrative approval and processing.`
-- **Structured Details Box:**
-  - `Business account`: Business name (`data.businessName`)
-  - `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`)
-  - `Order total`: Total amount in currency (e.g. `LKR 125,000.00`) (`data.totalAmount`, `data.currency`)
-  - `Items count`: Number of line items (`data.itemCount`)
-  - `Contact person`: Buyer contact name (`data.contactName`)
-  - `Delivery address`: Buyer's delivery address (`data.deliveryAddress`)
-- **Action Button:** `Open Admin Console`
-- **Data Fields:** `name`, `businessName`, `orderNumber`, `totalAmount`, `currency`, `itemCount`, `contactName`, `deliveryAddress`
-
----
+**Purpose** Instant alert sent to administrators when a buyer submits a new wholesale order.
+**Dynamic Subject** `[New Order Alert] Order #AT-XXXXXXXXXX submitted | ALPHA TRADE CENTRE` · **Preheader** `A new wholesale order has been submitted by a buyer and requires review.` · **Title** `New order received`
+**Message** `A buyer has submitted a new wholesale order awaiting administrative approval and processing.`
+**Structured Details Box** `Business account`: Business name (`data.businessName`); `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`); `Order total`: Total amount in currency (e.g. `LKR 125,000.00`) (`data.totalAmount`, `data.currency`); `Items count`: Number of line items (`data.itemCount`); `Contact person`: Buyer contact name (`data.contactName`); `Delivery address`: Buyer's delivery address (`data.deliveryAddress`)
+**Action Button** `Open Admin Console`
+**Data Fields** `name`, `businessName`, `orderNumber`, `totalAmount`, `currency`, `itemCount`, `contactName`, `deliveryAddress`
 
 #### 18. `admin-order-cancelled`
 
-- **Purpose:** Instant alert sent to administrators when a buyer cancels their submitted order before approval.
-- **Dynamic Subject:** `[Order Cancelled] Order #AT-XXXXXXXXXX cancelled by buyer | ALPHA TRADE CENTRE`
-- **Preheader:** `An order has been cancelled by the buyer before approval.`
-- **Title:** `Order cancelled by buyer`
-- **Message:** `The buyer has cancelled their submitted order. Any inventory reservations have been released.`
-- **Structured Details Box:**
-  - `Business account`: Business name (`data.businessName`)
-  - `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`)
-  - `Order total`: Total amount in currency (`data.totalAmount`, `data.currency`)
-  - `Cancellation reason`: Buyer's stated reason (`data.reason`)
-- **Action Button:** `Open Admin Console`
-- **Data Fields:** `name`, `businessName`, `orderNumber`, `totalAmount`, `currency`, `reason`
-
----
+**Purpose** Instant alert sent to administrators when a buyer cancels their submitted order before approval.
+**Dynamic Subject** `[Order Cancelled] Order #AT-XXXXXXXXXX cancelled by buyer | ALPHA TRADE CENTRE` · **Preheader** `An order has been cancelled by the buyer before approval.` · **Title** `Order cancelled by buyer`
+**Message** `The buyer has cancelled their submitted order. Any inventory reservations have been released.`
+**Structured Details Box** `Business account`: Business name (`data.businessName`); `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`); `Order total`: Total amount in currency (`data.totalAmount`, `data.currency`); `Cancellation reason`: Buyer's stated reason (`data.reason`)
+**Action Button** `Open Admin Console`
+**Data Fields** `name`, `businessName`, `orderNumber`, `totalAmount`, `currency`, `reason`
 
 ### Category E: Promotional Campaigns
 
 #### 19. `promo-new-products`
 
-- **Purpose:** Broadcast sent to buyers as the email channel of a `new_products` promotional campaign.
-- **Subject:** `New products have arrived at ALPHA TRADE CENTRE`
-- **Preheader:** `Fresh wholesale inventory is now available on the Alpha Trade Centre portal.`
-- **Title:** `New products just landed`
-- **Message:** `We are excited to announce that new products have arrived and are now available for wholesale ordering on the Alpha Trade Centre portal. Browse the latest additions and stock up today.`
-- **Structured Details Box:**
-  - `Campaign`: `New Products Arrived`
-  - `For account`: Business name (`data.businessName`)
-- **Action Button:** `Shop New Arrivals` (links to the buyer portal)
-- **Data Fields:** `name`, `businessName`
-
----
+**Purpose** Broadcast sent to buyers as the email channel of a `new_products` promotional campaign.
+**Subject** `New products have arrived at ALPHA TRADE CENTRE` · **Preheader** `Fresh wholesale inventory is now available on the Alpha Trade Centre portal.` · **Title** `New products just landed`
+**Message** `We are excited to announce that new products have arrived and are now available for wholesale ordering on the Alpha Trade Centre portal. Browse the latest additions and stock up today.`
+**Structured Details Box** `Campaign`: `New Products Arrived`; `For account`: Business name (`data.businessName`)
+**Action Button** `Shop New Arrivals` (links to the buyer portal)
+**Data Fields** `name`, `businessName`
 
 #### 20. `promo-promotional-offers`
 
-- **Purpose:** Broadcast sent to buyers as the email channel of a `promotional_offers` campaign.
-- **Subject:** `Exclusive promotional offers are live at ALPHA TRADE CENTRE`
-- **Preheader:** `Special promotional deals are now live on the Alpha Trade Centre portal.`
-- **Title:** `Exclusive offers just for you`
-- **Message:** `Don't miss out on our latest exclusive promotional offers available now on the Alpha Trade Centre portal. Log in to discover special deals curated for wholesale buyers like you.`
-- **Structured Details Box:**
-  - `Campaign`: `Promotional Offers`
-  - `For account`: Business name (`data.businessName`)
-- **Action Button:** `View Offers` (links to the buyer portal)
-- **Data Fields:** `name`, `businessName`
-
----
+**Purpose** Broadcast sent to buyers as the email channel of a `promotional_offers` campaign.
+**Subject** `Exclusive promotional offers are live at ALPHA TRADE CENTRE` · **Preheader** `Special promotional deals are now live on the Alpha Trade Centre portal.` · **Title** `Exclusive offers just for you`
+**Message** `Don't miss out on our latest exclusive promotional offers available now on the Alpha Trade Centre portal. Log in to discover special deals curated for wholesale buyers like you.`
+**Structured Details Box** `Campaign`: `Promotional Offers`; `For account`: Business name (`data.businessName`)
+**Action Button** `View Offers` (links to the buyer portal)
+**Data Fields** `name`, `businessName`
 
 #### 21. `feedback-notification`
 
-- **Purpose:** Internal notification sent to the configured feedback mailbox when an authenticated Buyer or Admin submits portal feedback.
-- **Dynamic Subject:** `[AlphaTradeCentre Feedback] Buyer Portal · Bug · Search issue`
-- **Preheader:** `A new feedback submission requires Super Admin review.`
-- **Title:** `Portal feedback received`
-- **Structured Details Box:** Feedback reference, source portal, category, submitted time, subject, message, submitter snapshot, business account, and optional page path.
-- **Action Button:** `Open feedback in Super Admin Portal` when the configured `SUPER_ADMIN_BASE_URL` is valid.
-- **Data Fields:** `feedbackId`, `submittedAt`, `sourcePortal`, `category`, `subject`, `message`, `submitterName`, `submitterEmail`, `submitterRole`, `businessName`, `pagePath`, `url`
-
----
+**Purpose** Internal notification sent to the configured feedback mailbox when an authenticated Buyer or Admin submits portal feedback.
+**Dynamic Subject** `[AlphaTradeCentre Feedback] Buyer Portal · Bug · Search issue` · **Preheader** `A new feedback submission requires Super Admin review.` · **Title** `Portal feedback received`
+**Structured Details Box** Feedback reference, source portal, category, submitted time, subject, message, submitter snapshot, business account, and optional page path.
+**Action Button** `Open feedback in Super Admin Portal` when the configured `SUPER_ADMIN_BASE_URL` is valid.
+**Data Fields** `feedbackId`, `submittedAt`, `sourcePortal`, `category`, `subject`, `message`, `submitterName`, `submitterEmail`, `submitterRole`, `businessName`, `pagePath`, `url`
 
 #### 22. `system-alert`
 
-- **Purpose:** Internal operational alert emitted when automated host storage health changes state or recovers.
-- **Dynamic Subject:** `[AlphaTradeCentre System] Storage Critical`
-- **Structured Details Box:** Severity, root disk usage, available disk, dedicated CI cache usage, check time, and recommended action.
-- **Action Button:** `Open Backup & Recovery` links to the Super Admin portal.
-- **Data Fields:** `severity`, `rootDiskUsage`, `diskAvailable`, `ciCacheUsage`, `checkedAt`, `recommendedAction`, `url`
-
----
+**Purpose** Internal operational alert emitted when automated host storage health changes state or recovers.
+**Dynamic Subject** `[AlphaTradeCentre System] Storage Critical`
+**Structured Details Box** Severity, root disk usage, available disk, dedicated CI cache usage, check time, and recommended action.
+**Action Button** `Open Backup & Recovery` links to the Super Admin portal.
+**Data Fields** `severity`, `rootDiskUsage`, `diskAvailable`, `ciCacheUsage`, `checkedAt`, `recommendedAction`, `url`
 
 #### 23. `image-enhancement-ready`
 
-- **Purpose:** Notify the Admin or Super Admin who requested an image enhancement that the queued candidate is ready for review.
-- **Preheader:** The enhanced image is ready for authenticated review in the Admin Console.
-- **Structured Content:** Side-by-side original and enhanced image previews using immutable public media URLs.
-- **Action Buttons:** `Review to approve`, `Review to reject`, and `Open review in Admin Console` open the authenticated review interface. Email links never mutate approval state; the reviewer must confirm the decision in the Admin Console so mail scanners cannot approve or reject an image.
-- **Data Fields:** `name`, `imageLabel`, `originalImageUrl`, `enhancedImageUrl`, `approveReviewUrl`, `rejectReviewUrl`, `reviewUrl`
+**Purpose** Notify the Admin or Super Admin who requested an image enhancement that the queued candidate is ready for review.
+**Preheader** The enhanced image is ready for authenticated review in the Admin Console.
+**Structured Content** Side-by-side original and enhanced image previews using immutable public media URLs.
+**Action Buttons** `Review to approve`, `Review to reject`, and `Open review in Admin Console` open the authenticated review interface. Email links never mutate approval state; the reviewer must confirm the decision in the Admin Console so mail scanners cannot approve or reject an image.
+**Data Fields** `name`, `imageLabel`, `originalImageUrl`, `enhancedImageUrl`, `approveReviewUrl`, `rejectReviewUrl`, `reviewUrl`
 
 ---
 
@@ -488,15 +324,17 @@ All 23 email templates share a responsive HTML email shell designed to render cl
 
 ## 4. Delivery Infrastructure & Fallback Architecture
 
-1. **Transactional Outbox Guarantee**:
-   - Backend business actions write to `email_outbox` in the same database transaction.
-   - Background worker processes rows asynchronously via `backend/app/modules/notifications/outbox.py` (imported as `outbox_service` in `backend/app/modules/notifications/worker.py`) with automatic retries, exponential backoff, and scheduled retry timestamps (`next_attempt_at`).
-
-2. **Primary Provider (UseSend HTTPS API)**:
-   - Centralized sender: `mail@alphatradecentre.com`
-   - Display Name: `Alpha Trade Centre`
-   - High priority headers applied for authentication/OTP messages (`X-Priority: 1`).
-
-3. **Secondary Provider (Resend Fallback)**:
-   - If UseSend returns an error or times out, the auth service mailer automatically falls back to Resend (`MAIL_FALLBACK_PROVIDER=resend`) using the same durable idempotency key; SMTP remains available as `MAIL_FALLBACK_PROVIDER=smtp` for development/rollback.
-   - Zero lost messages during third-party provider outages when a fallback is configured.
+1. **Transactional Outbox Guarantee**: backend business actions write to
+   `email_outbox` in the same database transaction; the background worker
+   processes rows asynchronously via
+   `backend/app/modules/notifications/outbox.py` (imported as `outbox_service`
+   in `backend/app/modules/notifications/worker.py`) with automatic retries,
+   exponential backoff, and scheduled retry timestamps (`next_attempt_at`).
+2. **Primary Provider (UseSend HTTPS API)**: centralized sender
+   `mail@alphatradecentre.com`, display name `Alpha Trade Centre`, and
+   high-priority headers (`X-Priority: 1`) on authentication/OTP messages.
+3. **Secondary Provider (Resend Fallback)**: if UseSend errors or times out, the
+   auth-service mailer falls back to Resend (`MAIL_FALLBACK_PROVIDER=resend`)
+   using the same durable idempotency key; SMTP remains available as
+   `MAIL_FALLBACK_PROVIDER=smtp` for development/rollback. No message is lost
+   during a provider outage while a fallback is configured.
