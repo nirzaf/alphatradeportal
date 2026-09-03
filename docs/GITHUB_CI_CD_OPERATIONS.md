@@ -109,8 +109,8 @@ formatter installation.
 
 The blocking Release Gate contains four independent jobs:
 
-- `quality`: documentation, localization, API contract, and all repository
-  builds, invoked as `pnpm run check:phase`;
+- `quality`: documentation, localization, API contract, and typechecks via
+  `pnpm run check:phase`, followed by all repository builds via `pnpm run build`;
 - `coverage`: package floors and changed-line coverage;
 - `integration`: disposable PostgreSQL migration and integration tests; and
 - `blocking-e2e`: the non-quarantined Playwright suite.

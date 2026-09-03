@@ -62,6 +62,7 @@ describe("derived documentation facts", () => {
       "ckc-worker-media-1",
       "ckc-worker-maintenance-1",
     ]);
+    assert.deepEqual(deriveWorkerServices("  worker-image-variants:\n"), ["worker-image-variants"]);
   });
 
   it("derives workflow display names from their manifests", () => {
@@ -87,6 +88,7 @@ describe("command vocabulary drift", () => {
   it("rejects a bare npm invocation", () => {
     assert.deepEqual(findBareNpmCommands("Run npm run build first.\n"), [1]);
     assert.deepEqual(findBareNpmCommands("then npm start\n"), [1]);
+    assert.deepEqual(findBareNpmCommands("npm update\nnpm uninstall package\n"), [1, 2]);
   });
 
   it("accepts the pnpm form and substring matches inside pnpm", () => {
@@ -186,6 +188,9 @@ describe("migration head drift", () => {
       findCompetingHeadClaims(`> **Backend migration head:** \`${head}\`\n`, head),
       [],
     );
+    assert.deepEqual(findCompetingHeadClaims("The current Alembic head is `034_old`.\n", head), [
+      { line: 1, revision: "034" },
+    ]);
     assert.deepEqual(
       findCompetingHeadClaims(
         `The current Alembic head is \`${head}\`. Migration 031 adds the mail ledger; migration 032 adds indexes.\n`,
