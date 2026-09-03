@@ -13,11 +13,14 @@ documented aggregate workflows.
 Pushing to `main` deploys the exact Release-Gate-passed commit to production automatically:
 `.github/workflows/release-gate.yml` runs on the self-hosted `alphatrade-ci` runner;
 `.github/workflows/cd.yml` runs on the self-hosted `alphatrade-prod` runner and calls
-`infra/github-runners/deploy-commit` against the live VPS. Hosted CI (`alphatrade-ci`,
-`.github/workflows/ci.yml`) runs documentation/API contract checks, unit/typecheck
-suites, builds, and Compose validation. Release Gate runs coverage, PostgreSQL
-integration, and blocking Playwright E2E; operational restore remains manual and
-warn-only. `pnpm run test:ci` remains required before pushing a release.
+`infra/github-runners/deploy-commit` against the live VPS. Self-hosted CI (`alphatrade-ci`,
+`.github/workflows/ci.yml`) runs two jobs: `Repository checks` (documentation/API
+contract checks, unit/typecheck suites, builds, and Compose validation) and
+`Navigation regression gate` (`pnpm run test:e2e:navigation`). Release Gate runs
+coverage, PostgreSQL integration, and blocking Playwright E2E; operational
+restore remains manual and warn-only. `navigation-stability.yml` and
+`quarantine.yml` are scheduled, non-blocking signals. `pnpm run test:ci` remains
+required before pushing a release.
 
 ## Architecture Notes
 

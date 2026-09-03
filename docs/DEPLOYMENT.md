@@ -67,14 +67,15 @@ Gate for that same SHA before the production runner is allowed to proceed.
 
 ## CI, local, and CD scope
 
-| Gate                      | Current scope                                                                                                                                                           |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GitHub self-hosted CI/CD  | Documentation/localization, API contract, build, coverage, PostgreSQL integration, blocking Playwright E2E, and exact-SHA `main` deployment                             |
-| Local pre-release check   | `pnpm run test:e2e:blocking`; blocking Playwright E2E is run locally before a deployment-triggering change is pushed or merged                                          |
-| Agent phase quality       | `pnpm run check:phase`; deterministic formatting, lint, gradual type, workspace, documentation, API, and localization checks before release qualification               |
-| Release gate              | GitHub `Release Gate` / local `pnpm run test:ci`: documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E                     |
-| Operational restore drill | `pnpm run test:operational`; isolated test data only and separate from `test:ci`                                                                                        |
-| Production CD             | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates |
+| Gate                                 | Current scope                                                                                                                                                                      |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub self-hosted CI (PR)           | `Repository checks`: documentation/localization, API contract, builds, Compose validation, and unit/typecheck suites. `Navigation regression gate`: `pnpm run test:e2e:navigation` |
+| GitHub self-hosted Release Gate + CD | Coverage, PostgreSQL integration, blocking Playwright E2E, and exact-SHA `main` deployment                                                                                         |
+| Local pre-release check              | `pnpm run test:e2e:blocking`; blocking Playwright E2E is run locally before a deployment-triggering change is pushed or merged                                                     |
+| Agent phase quality                  | `pnpm run check:phase`; deterministic formatting, lint, gradual type, workspace, documentation, API, and localization checks before release qualification                          |
+| Release gate                         | GitHub `Release Gate` / local `pnpm run test:ci`: documentation, API contract, build, coverage, PostgreSQL integration, and blocking Playwright E2E                                |
+| Operational restore drill            | `pnpm run test:operational`; isolated test data only and separate from `test:ci`                                                                                                   |
+| Production CD                        | Exact-SHA archive, production environment validation, staged Compose validation/build, protected source activation, Compose migration/startup, and bounded health gates            |
 
 Production starts separate `worker` (`WORKER_GROUP=notification`),
 `worker-media` (`WORKER_GROUP=media`), and `worker-maintenance`

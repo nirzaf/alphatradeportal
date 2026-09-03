@@ -9,14 +9,14 @@ discovery artifacts; they are not release evidence.
 
 ## Blocking gates
 
-| Gate                        | Command/workflow                             | Purpose                                                                                                     |
-| --------------------------- | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| Fast CI                     | `CI` pull-request workflow                   | Unit tests, typechecks, builds, docs, API contract, and Compose validation                                  |
-| Agent phase quality         | `npm run check:phase` in CI and Release Gate | Prettier, central ESLint, Ruff, gradual Pyright, all workspace typechecks, docs, API contract, and i18n     |
-| Self-hosted release         | GitHub `Release Gate` push-to-main workflow  | Parallel documentation/build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E jobs |
-| Comprehensive local release | `npm run test:ci`                            | Documentation, build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E              |
-| Changed-line coverage       | `npm run test:coverage`                      | Per-service floors plus 80% changed executable-line coverage                                                |
-| Browser smoke/regression    | `npm run test:e2e:blocking`                  | Isolated Chromium journeys excluding quarantine-tagged tests                                                |
+| Gate                        | Command/workflow                                                                | Purpose                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Fast CI                     | `CI` pull-request workflow (`Repository checks` + `Navigation regression gate`) | Unit tests, typechecks, builds, docs, API contract, Compose validation, and the `@navigation` Playwright suite |
+| Agent phase quality         | `npm run check:phase` in CI and Release Gate                                    | Prettier, central ESLint, Ruff, gradual Pyright, all workspace typechecks, docs, API contract, and i18n        |
+| Self-hosted release         | GitHub `Release Gate` push-to-main workflow                                     | Parallel documentation/build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E jobs    |
+| Comprehensive local release | `npm run test:ci`                                                               | Documentation, build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E                 |
+| Changed-line coverage       | `npm run test:coverage`                                                         | Per-service floors plus 80% changed executable-line coverage                                                   |
+| Browser smoke/regression    | `npm run test:e2e:blocking`                                                     | Isolated Chromium journeys excluding quarantine-tagged tests                                                   |
 
 Production CD consumes only a successful GitHub `Release Gate` workflow for the
 exact `main` push SHA. All blocking jobs must pass; the repository still requires branch protection to mark

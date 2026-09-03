@@ -178,9 +178,11 @@ Focused source coverage exists in:
 - [`buyers-frontend/src/test/LoginScreen.test.tsx`](../buyers-frontend/src/test/LoginScreen.test.tsx) for duplicate-registration and explicit sign-in behavior;
 - [`backend/tests/test_onboarding_rules.py`](../backend/tests/test_onboarding_rules.py) and PostgreSQL integration tests for onboarding identity and persistence behavior.
 
-Test presence is not proof of a current run. Hosted CI and local release gates
-have different scopes: the repository's hosted workflow covers its configured
-unit/typecheck, documentation/API-contract, build, and Compose checks, while
-PostgreSQL integration, coverage, E2E, and aggregate `npm run test:ci` results
+Test presence is not proof of a current run. Self-hosted CI and local release
+gates have different scopes: the repository's self-hosted `CI` workflow covers
+its configured unit/typecheck, documentation/API-contract, build, and Compose
+checks plus the `@navigation` Playwright regression suite, while
+PostgreSQL integration, coverage, blocking E2E, and aggregate
+`pnpm run test:ci` results
 require current local or separately recorded evidence. Real SMS/email delivery
 and production database behavior require live verification.

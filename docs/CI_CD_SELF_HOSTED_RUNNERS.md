@@ -110,8 +110,10 @@ not a source of build correctness.
 manual dispatch option. Pushes to `main` are owned by the Release Gate so the
 fast checks are not repeated on the release critical path.
 
-When enabled, the job is `Repository checks`, runs on
-`[self-hosted, linux, alphatrade-ci]`, and has a 45-minute timeout. It cleans the
+When enabled, the jobs are `Repository checks` and `Navigation regression
+gate`. Both run on `[self-hosted, linux, alphatrade-ci]`; `Repository checks`
+has a 45-minute timeout and `Navigation regression gate` a 60-minute timeout
+with `needs: quality`. Each cleans the
 workspace, fetches only the exact `GITHUB_SHA`, checks it out detached, and
 fails before running tests if `HEAD` does not match that SHA. Every job in the
 separate `Release Gate` enforces the same source-identity check.
@@ -128,12 +130,16 @@ Current GitHub CI scope:
 - Super Admin tests;
 - auth-service typecheck and tests;
 - documentation and generated API-contract checks;
-- backend, three frontend, auth-service, and E2E TypeScript builds; and
-- test and production Compose configuration validation.
+- backend, three frontend, auth-service, and E2E TypeScript builds;
+- test and production Compose configuration validation; and
+- the `@navigation` Playwright regression suite in the second job
+  (`pnpm run test:e2e:navigation`, Chromium only, no retry tolerance for
+  flaky passes).
 
-The fast `CI` workflow does not run coverage, PostgreSQL integration tests, or
-Playwright E2E. The separate `Release Gate` workflow runs the Docker-backed
-coverage, integration, and blocking Playwright stages before CD. The
+The fast `CI` workflow does not run coverage or PostgreSQL integration tests,
+and it runs only the navigation Playwright suite. The separate `Release Gate`
+workflow runs the Docker-backed coverage, integration, and blocking Playwright
+stages before CD. The
 operational restore drill remains manual and warn-only.
 
 ## Docker dependency-install contract
@@ -196,6 +202,16 @@ The separate [`quarantine.yml`](../.github/workflows/quarantine.yml) workflow
 is scheduled or manually dispatched and remains warn-only. It is deliberately
 not part of the Release Gate workflow, so a quarantine run cannot delay or
 authorize production deployment. No test is currently tagged `@quarantine`.
+
+The separate
+[`navigation-stability.yml`](../.github/workflows/navigation-stability.yml)
+workflow is scheduled daily at 02:17 UTC or manually dispatched, runs
+`Cross-browser navigation stability` on `[self-hosted, linux, alphatrade-ci]`
+with a 90-minute timeout, and executes
+`pnpm run test:e2e:navigation:cross-browser` (Chromium, Firefox, and WebKit
+with two retries). It is a stability signal for the URL-authoritative
+navigation contract and is not a Release Gate job, so it cannot authorize
+production deployment.
 
 If GitHub receives a `main` push but does not create the expected push
 workflow run, an operator can dispatch Production CD manually with
