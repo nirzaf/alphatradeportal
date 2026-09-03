@@ -1704,7 +1704,7 @@ export const translations = {
     favouriteItems: "விருப்பமான பொருட்கள்",
     noFavoritesYet: "விருப்பமான பொருட்கள் எதுவும் இல்லை",
     noFavoritesDesc:
-      "உங்கள் விருப்பமான பட்டியலில் சேர்க்க வணிகப் பட்டியலில் உள்ள எந்தவொரு தயாரிப்பிலும் உள்ள இதயக் குறியீட்டைக் கிளிக் செய்யவும்.",
+      "ஒரு தயாரிப்பை விருப்பப் பட்டியலில் சேமிக்க, வர்த்தகப் பட்டியலில் அதன் இதயச் சின்னத்தைத் தேர்வு செய்யவும்.",
     editProductAction: "தயாரிப்பைத் திருத்து: {name}",
     archiveProductAction: "தயாரிப்பைக் காப்பகப்படுத்து: {name}",
     restoreProductAction: "தயாரிப்பை மீட்டமை: {name}",
@@ -1888,7 +1888,7 @@ export const translations = {
       "ALPHA TRADE CENTRE தளத்திலுள்ள அனைத்து வர்த்தக நாமங்களும் நேரடி உற்பத்தி ஒப்பந்தங்கள் அல்லது அங்கீகரிக்கப்பட்ட இறக்குமதியாளர்கள் மூலம் சரிபார்க்கப்பட்டவை.",
     warehouseInspection: "கிடங்கு தரப் பரிசோதனை",
     warehouseInspectionDesc:
-      "ஒவ்வொரு தொகுதியும் அனுப்புவதற்கு முன் காலாவதித் தேதி சரிபார்க்கப்படுகிறது.",
+      "ஒவ்வொரு தொகுதியின் காலாவதித் தேதியும் அனுப்புவதற்கு முன் சரிபார்க்கப்படுகிறது.",
     damagedReplacement: "சேதமடைந்த பொருட்களுக்கான ஆதரவு",
     damagedReplacementDesc:
       "சேதமடைந்த பொருட்களை உடனடியாக ஆதரவிடம் தெரிவிக்கவும். மாற்றுக் கோரிக்கைகளை எங்கள் செயல்பாட்டுக் குழு போர்டல் ஆர்டர் செயல்முறைக்கு வெளியே பரிசீலிக்கும்.",
@@ -2043,7 +2043,7 @@ export const translations = {
     submittedOrders: "சமர்ப்பிக்கப்பட்ட ஆர்டர்கள்",
     ordersOnRecord: "பதிவிலுள்ள ஆர்டர்கள்",
     inTransit: "விநியோகத்தில் உள்ளது",
-    estimatedArrival: "48 மணி நேரத்திற்குள் விநியோகம்",
+    estimatedArrival: "48 மணி நேரத்திற்குள் வரும் என எதிர்பார்க்கப்படுகிறது",
     contactFinance: "கட்டண விதிமுறைகளுக்கு நிதிப் பிரிவைத் தொடர்பு கொள்ளவும்",
     purchasing: "கொள்முதல்",
     monthlySpend: "மாதச் செலவு",
@@ -3380,7 +3380,8 @@ export const translations = {
     supplierAssuranceDesc:
       "ALPHA TRADE CENTRE හි ලැයිස්තුගත සෑම වෙළෙඳ නාමයක්ම සෘජු නිෂ්පාදක ගිවිසුම් හෝ බලයලත් ආනයනකරුවන් හරහා තහවුරු කර ඇත.",
     warehouseInspection: "ගබඩා තත්ත්ව පරීක්ෂාව",
-    warehouseInspectionDesc: "සෑම තොග කාණ්ඩයක්ම බෙදාහැරීමට පෙර කල් ඉකුත් වීමේ දිනය පරීක්ෂා කරයි.",
+    warehouseInspectionDesc:
+      "සෑම තොග කාණ්ඩයකම කල් ඉකුත් වීමේ දිනය බෙදාහැරීමට පෙර පරීක්ෂා කරනු ලැබේ.",
     damagedReplacement: "හානි වූ භාණ්ඩ සඳහා සහාය",
     damagedReplacementDesc:
       "හානි වූ භාණ්ඩ ගැන වහාම සහාය අංශයට දැනුම් දෙන්න. අපගේ මෙහෙයුම් කණ්ඩායම පෝර්ටල් ඇණවුම් ක්‍රියාවලියෙන් පිටත ප්‍රතිස්ථාපන ඉල්ලීම් සමාලෝචනය කරයි.",
@@ -3414,7 +3415,7 @@ export const translations = {
     notificationNewOrderTitle: "නව ඇණවුම #{orderNumber}",
     notificationNewOrderBody: "{businessName} සමාලෝචනය සඳහා ඇණවුමක් ඉදිරිපත් කර ඇත.",
     notificationOrderApprovedTitle: "{orderNumber} ඇණවුම අනුමත කර ඇත",
-    notificationOrderApprovedBody: "ඔබගේ ඇණවුම අනුමත කර ඇති අතර දැන් සකස් කිරීමට යයි.",
+    notificationOrderApprovedBody: "ඔබගේ ඇණවුම අනුමත කර ඇත. දැන් එය සකස් කිරීම සඳහා යොමු කෙරේ.",
     notificationOrderRejectedTitle: "{orderNumber} ඇණවුම ප්‍රතික්ෂේප කර ඇත",
     notificationOrderRejectedBody: "ඔබගේ ඇණවුම අනුමත නොවීය. හේතුව: {reason}",
     notificationOrderProcessingTitle: "{orderNumber} ඇණවුම සකස් කරමින් පවතී",
@@ -3519,7 +3520,7 @@ export const translations = {
     submittedOrders: "ඉදිරිපත් කළ ඇණවුම්",
     ordersOnRecord: "වාර්තාගත ඇණවුම්",
     inTransit: "බෙදාහැරීමේ මාර්ගයේ",
-    estimatedArrival: "පැය 48ක් ඇතුළත බෙදාහැරීම",
+    estimatedArrival: "පැය 48ක් ඇතුළත ලැබෙනු ඇතැයි අපේක්ෂා කෙරේ",
     contactFinance: "ගෙවීම් කොන්දේසි සඳහා මූල්‍ය අංශය අමතන්න",
     purchasing: "මිලදී ගැනීම්",
     monthlySpend: "මාසික වියදම",
