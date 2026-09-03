@@ -2,9 +2,9 @@
 
 > **Status:** Current procedure
 >
-> **Last source audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 >
-> **Current migration baseline:** `045_image_queue_hardening`
+> **Backend migration head:** `045_image_queue_hardening`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)

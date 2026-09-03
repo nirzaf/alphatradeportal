@@ -1,7 +1,7 @@
 # Debugging and incident diagnosis
 
 > **Status:** Current read-only diagnosis guide
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Reliability contract:** [Reliability](./RELIABILITY.md)
 

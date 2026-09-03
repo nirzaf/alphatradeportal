@@ -1,7 +1,7 @@
 # Frontend API transport inventory
 
 > **Status:** Current endpoint-by-endpoint ownership inventory
-> **Audited:** 2026-08-31
+> **Last code audit:** 2026-09-03
 > **Authority:** `docs/openapi.json`, `packages/shared/src/api/generated.ts`, and the API modules named below
 
 This inventory separates HTTP wire contracts from intentional frontend view

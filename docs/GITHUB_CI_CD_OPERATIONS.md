@@ -1,7 +1,7 @@
 # GitHub CI and production CD operations
 
 > **Status:** Current GitHub self-hosted release-operations guide
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Canonical release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 

@@ -1,7 +1,7 @@
 # Maintainer health and log operations
 
 > **Status:** Current read-first production operations guide
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Incident flow:** [Debugging guide](./DEBUGGING.md)
 

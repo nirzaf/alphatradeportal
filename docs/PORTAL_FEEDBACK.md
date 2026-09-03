@@ -1,9 +1,9 @@
 # Portal Feedback
 
 > **Status:** Current implementation
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 > **Owner:** Backend feedback module, shared feedback dialog, private artifacts, and Super Admin portal
-> **Migration:** `037_feedback_artifact_retention`
+> **Feature migration:** `037_feedback_artifact_retention` (not the repository head)
 
 Portal feedback is an authenticated channel for Buyer Portal and Admin Console
 users. It accepts multipart text fields, a sanitized viewport screenshot when

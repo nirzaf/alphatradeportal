@@ -1,7 +1,7 @@
 # Test Automation Status
 
 > **Status:** Current implementation record
-> **Last updated:** 2026-08-30
+> **Last code audit:** 2026-09-03
 
 This document records the executable test gates and the remaining operational
 boundary. The two supplied pre-change planning documents remain historical

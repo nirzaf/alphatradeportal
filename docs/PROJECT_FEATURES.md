@@ -6,7 +6,7 @@ A B2B wholesale ordering platform for the Sri Lankan market, built on a **React 
 > use the canonical `/api/v1` boundary. See [API.md](./API.md) for routing and
 > authentication exceptions.
 
-> **Current backend migration head:** `045_image_queue_hardening`
+> **Backend migration head:** `045_image_queue_hardening`
 
 This document is the authoritative specification for implementation, testing, and deployment. Every capability is marked with its current status:
 

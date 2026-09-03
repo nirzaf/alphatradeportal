@@ -1,7 +1,7 @@
 # Self-hosted CI and production runners
 
 > **Status:** Current runner trust and release reference
-> **Last code audit:** 2026-08-30
+> **Last code audit:** 2026-09-03
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
