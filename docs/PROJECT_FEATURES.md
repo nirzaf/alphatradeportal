@@ -1015,26 +1015,35 @@ Single-server Docker Compose deployment (`docker-compose.prod.yml`) behind Nginx
 Feature-owned modules with a shared platform layer; routers stay thin and delegate business logic to their module:
 
 ```
-main.py (FastAPI app, router registration, health endpoints)
-  ├── dependencies.py          JWT identity lookup and portal-user resolution
+main.py (FastAPI app, router registration, health endpoints, notification LISTEN/SSE lifespan listener)
+  ├── model_registry.py       explicit SQLAlchemy model discovery
+  ├── runtime_smoke.py        build-time runtime import smoke check
+  ├── worker.py               eleven supervised loops plus a group-scoped heartbeat, partitioned by WORKER_GROUP
   ├── modules/                 feature-owned business logic (one package per domain)
-  │     ├── buyers/            users_router.py, onboarding_router.py, admin_router.py (approve/suspend/reject), schemas
-  │     ├── catalog/           products_router.py (catalog + admin CRUD + categories), router.py (legacy bulk sync), uploads_router.py, image_enhancement.py, service.py, uploads.py, worker.py
-  │     ├── orders/            router.py (submit/list/detail/cancel/invoice), admin_router.py (approve/reject/alter/status/items/shipment), state_machine.py, lifecycle.py, invoice_generator.py, invoice_tokens.py, reservation_expiry.py, override.py, worker.py
-  │     ├── notifications/     router.py, outbox.py (email + SMS outbox), webhook_router.py + usesend_webhook.py (signed provider events), sms_outbox.py, email_outbox.py, worker.py
-  │     ├── media/             router.py (media library CRUD/upload/enhance/sync), media_enhancement.py, worker.py
+  │     ├── administration/    router.py (super-admin), business_content_router.py, communications_router.py, system_logs_router.py, recovery_router.py + recovery.py, database_inspector.py, runtime_settings.py, campaigns.py + campaign_models.py, audit_log_access.py, content_schemas.py, schemas.py, public.py, worker.py
+  │     ├── analytics/         privacy-safe catalog event ingestion plus bounded retention worker
+  │     ├── buyers/            users_router.py, onboarding_router.py, admin_router.py (approve/suspend/reject), lifecycle.py, schemas.py
+  │     ├── catalog/           products_router.py (catalog + admin CRUD + categories), router.py (legacy bulk sync), uploads_router.py, image_enhancement.py, image_variants.py, service.py, uploads.py, worker.py
+  │     ├── feedback/          authenticated submissions, private artifacts, review, paginated cleanup worker
   │     ├── inventory/         services.py (feature-flagged stock checks/reservations)
-  │     ├── reporting/         portal_router.py (buyer read model), cockpit_router.py + cockpit_service.py (Super Admin read model), models.py (RetentionSnapshot), schemas.py, public.py
-  │     └── administration/    router.py (super-admin), business_content_router.py, system_logs_router.py, database_inspector.py
+  │     ├── media/             router.py (media library CRUD/upload/enhance/sync), media_enhancement.py, worker.py
+  │     ├── notifications/     router.py, realtime.py (LISTEN/SSE delivery), service.py, outbox.py (email + SMS outbox), localization.py, mail_transaction_cleanup.py, image_enhancement_ready.py, webhook_router.py + usesend_webhook.py + webhook_schemas.py (signed provider events), sms_outbox.py, email_outbox.py, models.py, schemas.py, public.py, worker.py
+  │     ├── orders/            router.py (submit/list/detail/cancel/invoice), admin_router.py (approve/reject/alter/status/items/shipment), detail.py (shared detail builder), state_machine.py, lifecycle.py, invoice_generator.py, invoice_tokens.py, invoice_cleanup.py, reservation_expiry.py, override.py, models.py, schemas.py, public.py, worker.py
+  │     └── reporting/         portal_router.py (buyer read model), cockpit_router.py + cockpit_service.py (Super Admin read model), models.py (RetentionSnapshot), schemas.py, public.py
   ├── platform/                cross-cutting infrastructure shared by all modules
   │     ├── auth/              identity.py (AuthenticatedUser), dependencies.py, access.py (roles/guards), admin_client.py (AuthAuditLog/invoke), jwt_verifier.py (EdDSA/JWKS), jwks_cache.py
-  │     ├── http/              health.py, middleware.py (request context and HTTP middleware), exceptions.py
+  │     ├── http/              health.py, middleware.py (request context and HTTP middleware), exceptions.py, client.py
   │     ├── database/          database.py, pagination.py
+  │     ├── cache/             bounded in-process caching helpers
+  │     ├── concurrency/       CPU executor and concurrency limits
   │     ├── email/             service.py (internal mail client)
   │     ├── sms/               service.py (Text.lk client)
-  │     ├── storage/           object_storage.py (RustFS / S3 operations), image_processing.py (Gemini & WebP processing), image_provenance.py
+  │     ├── storage/           object_storage.py (RustFS / S3 operations), image_processing.py (Gemini & WebP processing), image_provenance.py, gemini_image.py
   │     ├── observability/     audit.py (AuditEvent & audit logging), observability.py, redaction.py, worker_heartbeat.py
-  │     └── settings/          runtime_values.py (dynamic-value projection), config.py (validated/static settings), secrets.py
+  │     ├── settings/          runtime_values.py (dynamic-value projection), config.py (validated/static settings), secrets.py
+  │     ├── google_genai.py    Gemini SDK re-export boundary
+  │     ├── notification_hooks.py  registered in-app notification writer/notifier hooks
+  │     └── queueing.py        shared queue-claim helpers
   └── migrations/              Alembic head 045_image_queue_hardening
                               (033 canonical catalog categories and product reassignment; 031 useSend mail transaction event ledger; 030 Buyer status context/check + invoice version/revocation; 025 core catalog/order/outbox checks; 024 provider-accepted communication ledger; 023 stock visibility, order-item adjustments, and pg_trgm search; 022 buyer billing address;
                                021 invoices + SMS outbox;

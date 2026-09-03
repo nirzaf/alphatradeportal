@@ -39,8 +39,8 @@ relationships. Do not hard-code an older revision in restore drills or release
 scripts. Migration 025 remains a historical reliability-invariant source;
 migration 031 owns the mail transaction ledger, migration 032 adds sanitized
 correlation metadata and search indexes. Migration 033 owns the catalog
-category replacement and product reassignment; migration 034 is the current
-derived head for privacy-safe buyer catalog analytics.
+category replacement and product reassignment; migration 034 adds
+privacy-safe buyer catalog analytics.
 
 Evidence: [migration-head helper](../../scripts/migration_head.py),
 [migration 025](../../backend/app/migrations/versions/025_reliability_invariants.py),
@@ -54,7 +54,8 @@ PYTHONPATH=backend python3 -m pytest -q backend/tests/test_architecture.py
 
 This suite is the executable architecture contract. It verifies:
 
-- the eight-module dependency DAG exactly, not as a permissive subset;
+- the nine-edge dependency DAG over ten feature packages exactly (`analytics`
+  is standalone, outside the enforced graph), not as a permissive subset;
 - no feature cycles;
 - cross-feature imports only through `public.py` or `worker.py`;
 - stable public-facade exports;
@@ -80,15 +81,15 @@ npm run test:auth
 
 The source invariants behind these checks are:
 
-| Invariant                                                                                                                                                                                                                 | Controlling source                                                                                                                                                          |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| FastAPI root has no worker loops                                                                                                                                                                                          | [FastAPI composition root](../../backend/app/main.py)                                                                                                                       |
-| One worker supervises outbox, catalog-analytics retention, paginated feedback-artifact cleanup, product image, media, upload cleanup, reservation expiry, invoice cleanup, and bounded mail-transaction retention cleanup | [Worker composition root](../../backend/app/worker.py)                                                                                                                      |
-| Outbox claims, stale recovery, exponential scheduling, and five-attempt terminal state are durable                                                                                                                        | [Notification outbox](../../backend/app/modules/notifications/outbox.py)                                                                                                    |
-| Pool/connect/command/readiness timeouts are explicit                                                                                                                                                                      | [Settings](../../backend/app/platform/settings/config.py), [database](../../backend/app/platform/database/database.py), [health](../../backend/app/platform/http/health.py) |
-| RustFS requests have bounded SDK timeouts and attempts                                                                                                                                                                    | [Object storage](../../backend/app/platform/storage/object_storage.py)                                                                                                      |
-| FastAPI, worker, and auth service release resources on shutdown                                                                                                                                                           | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [auth lifecycle](../../auth-service/src/server-lifecycle.ts)                         |
-| Production grants 30 seconds for service shutdown                                                                                                                                                                         | [Production Compose](../../docker-compose.prod.yml)                                                                                                                         |
+| Invariant                                                                                                                                                                                                            | Controlling source                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| FastAPI root runs no queue workers; its lifespan starts and stops the notification LISTEN/SSE listener                                                                                                               | [FastAPI composition root](../../backend/app/main.py), [notification realtime](../../backend/app/modules/notifications/realtime.py)                                         |
+| Three production worker services partition eleven supervised loops by `WORKER_GROUP` (`notification`, `media`, `maintenance`); `core` is a one-release local compatibility role — see [deployment](../DEPLOYMENT.md) | [Worker composition root](../../backend/app/worker.py), [production Compose](../../docker-compose.prod.yml)                                                                 |
+| Outbox claims, stale recovery, exponential scheduling, and five-attempt terminal state are durable                                                                                                                   | [Notification outbox](../../backend/app/modules/notifications/outbox.py)                                                                                                    |
+| Pool/connect/command/readiness timeouts are explicit                                                                                                                                                                 | [Settings](../../backend/app/platform/settings/config.py), [database](../../backend/app/platform/database/database.py), [health](../../backend/app/platform/http/health.py) |
+| RustFS requests have bounded SDK timeouts and attempts                                                                                                                                                               | [Object storage](../../backend/app/platform/storage/object_storage.py)                                                                                                      |
+| FastAPI, worker, and auth service release resources on shutdown                                                                                                                                                      | [FastAPI root](../../backend/app/main.py), [worker root](../../backend/app/worker.py), [auth lifecycle](../../auth-service/src/server-lifecycle.ts)                         |
+| Production grants 30 seconds for service shutdown                                                                                                                                                                    | [Production Compose](../../docker-compose.prod.yml)                                                                                                                         |
 
 ## 5. Order and transaction gate
 
