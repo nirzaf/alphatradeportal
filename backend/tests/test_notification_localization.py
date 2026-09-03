@@ -121,6 +121,12 @@ def test_default_business_content_uses_practical_localized_terms() -> None:
     assert DEFAULT_LOCALIZED_CONTENT["payment_disclaimer"]["ta"].startswith("ஆர்ட")
     assert "ව්‍යාපාරික" in DEFAULT_LOCALIZED_CONTENT["supplier_assurance_description"]["si"]
     assert "வணிக" in DEFAULT_LOCALIZED_CONTENT["supplier_assurance_description"]["ta"]
-    warehouse_message = DEFAULT_LOCALIZED_CONTENT["warehouse_quality_message"]["ta"]
-    assert warehouse_message == "ஒவ்வொரு தொகுதியும் அனுப்புவதற்கு முன் காலாவதித் தேதி சரிபார்க்கப்படுகிறது."
-    assert "காலாவதி நாளுக்காக" not in warehouse_message
+    assert (
+        DEFAULT_LOCALIZED_CONTENT["warehouse_quality_message"]["ta"]
+        == "ஒவ்வொரு தொகுதியின் காலாவதித் தேதியும் அனுப்புவதற்கு முன் சரிபார்க்கப்படுகிறது."
+    )
+    assert (
+        DEFAULT_LOCALIZED_CONTENT["warehouse_quality_message"]["si"]
+        == "සෑම තොග කාණ්ඩයකම කල් ඉකුත් වීමේ දිනය බෙදාහැරීමට පෙර පරීක්ෂා කරනු ලැබේ."
+    )
+    assert "காலாவதி நாளுக்காக" not in DEFAULT_LOCALIZED_CONTENT["warehouse_quality_message"]["ta"]

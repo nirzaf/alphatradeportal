@@ -215,14 +215,27 @@ describe("translation contract", () => {
       "இலவச விநியோகம்: ரூ. 50,000க்கு மேற்பட்ட மொத்த ஆர்டர்களுக்கு.",
     );
     expect(translate("ta", "delivered")).toBe("வழங்கப்பட்டுள்ளது");
+    expect(translate("ta", "estimatedArrival")).toBe(
+      "48 மணி நேரத்திற்குள் வரும் என எதிர்பார்க்கப்படுகிறது",
+    );
+    expect(translate("si", "estimatedArrival")).toBe("පැය 48ක් ඇතුළත ලැබෙනු ඇතැයි අපේක්ෂා කෙරේ");
+    expect(translate("ta", "noFavoritesDesc")).toBe(
+      "ஒரு தயாரிப்பை விருப்பப் பட்டியலில் சேமிக்க, வர்த்தகப் பட்டியலில் அதன் இதயச் சின்னத்தைத் தேர்வு செய்யவும்.",
+    );
     expect(translate("ta", "warehouseInspectionDesc")).toBe(
-      "ஒவ்வொரு தொகுதியும் அனுப்புவதற்கு முன் காலாவதித் தேதி சரிபார்க்கப்படுகிறது.",
+      "ஒவ்வொரு தொகுதியின் காலாவதித் தேதியும் அனுப்புவதற்கு முன் சரிபார்க்கப்படுகிறது.",
+    );
+    expect(translate("si", "warehouseInspectionDesc")).toBe(
+      "සෑම තොග කාණ්ඩයකම කල් ඉකුත් වීමේ දිනය බෙදාහැරීමට පෙර පරීක්ෂා කරනු ලැබේ.",
     );
     expect(translate("ta", "notificationOrderApprovedTitle", { orderNumber: "AT-1" })).toBe(
       "ஆர்டர் AT-1 அங்கீகரிக்கப்பட்டது",
     );
     expect(translate("ta", "notificationOrderApprovedBody")).toBe(
       "உங்கள் ஆர்டர் அங்கீகரிக்கப்பட்டுள்ளது; அடுத்து அது செயலாக்கப்படும்.",
+    );
+    expect(translate("si", "notificationOrderApprovedBody")).toBe(
+      "ඔබගේ ඇණවුම අනුමත කර ඇත. දැන් එය සකස් කිරීම සඳහා යොමු කෙරේ.",
     );
     expect(translate("ta", "notificationBuyerAccountApprovedTitle")).toBe(
       "உங்கள் கணக்கு அங்கீகரிக்கப்பட்டது",

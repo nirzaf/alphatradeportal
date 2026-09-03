@@ -69,6 +69,7 @@
     "test:auth": "pnpm --filter alpha-trade-auth-service run typecheck && pnpm --filter alpha-trade-auth-service run test",
     "test:integration": "bash scripts/run-integration-tests.sh",
     "test:e2e": "bash scripts/run-e2e-tests.sh",
+    "test:e2e:native": "bash scripts/run-e2e-tests-native.sh",
     "test:e2e:blocking": "E2E_SUITE=blocking bash scripts/run-e2e-tests.sh",
     "test:e2e:quarantine": "E2E_SUITE=quarantine bash scripts/run-e2e-tests.sh",
     "test:e2e:navigation": "E2E_SUITE=navigation E2E_BROWSERS=${E2E_BROWSERS:-chromium} E2E_MOBILE=false bash scripts/run-e2e-tests.sh",
