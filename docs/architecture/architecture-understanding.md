@@ -341,7 +341,32 @@ Evidence: [diagnostic script](../../scripts/diagnose.py),
 [diagnostic tests](../../backend/tests/test_diagnostics.py), and the
 [debugging guide](../DEBUGGING.md).
 
-## 11. CI, deployment, and rollback
+## 11. Frontend navigation contract
+
+All three SPAs use `react-router-dom` and treat the **URL as the single
+authoritative navigation state**. Component state must not mirror URL state;
+updates that preserve existing parameters use functional search-parameter
+setters, and router-owned code never calls native History APIs or dispatches
+synthetic `PopStateEvent` instances.
+
+The contract is enforced at three tiers:
+
+| Tier    | Mechanism                                                                                                                                                                           | Command                         |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| Static  | TypeScript-compiler AST scan of the four production roots against a 40-requirement registry (`NAV-ARCH`, `NAV-NOTIFY`, `NAV-DATA`, `NAV-BUYER`, `NAV-ADMIN`, `NAV-SUPER`, `NAV-CI`) | `pnpm run check:navigation`     |
+| Unit    | Shared navigation and query-state tests (`NotificationMenu`, catalog data, Admin dashboard)                                                                                         | `pnpm run test:navigation:unit` |
+| Browser | `e2e/navigation-regressions.spec.ts` tagged `@navigation`, run as the `navigation` Playwright suite with `failOnFlakyTests`                                                         | `pnpm run test:e2e:navigation`  |
+
+Fast CI runs the browser tier on every pull request; `navigation-stability.yml`
+repeats it across Chromium, Firefox, and WebKit daily as a non-blocking signal.
+
+Evidence: [navigation architecture gate](../../scripts/check-navigation-architecture.mjs),
+[navigation requirements gate](../../scripts/check-navigation-requirements.mjs),
+[requirement registry](../../scripts/navigation-requirements.mjs),
+[Playwright configuration](../../playwright.config.ts), and
+[navigation regressions](../../e2e/navigation-regressions.spec.ts).
+
+## 12. CI, deployment, and rollback
 
 GitHub CI runs on the self-hosted `alphatrade-ci` runner for pull requests and
 manual runs. It fetches the exact event SHA, runs backend and frontend unit and
@@ -382,7 +407,7 @@ Evidence: [CI workflow](../../.github/workflows/ci.yml),
 [CD workflow](../../.github/workflows/cd.yml), and
 [deploy wrapper](../../infra/github-runners/deploy-commit).
 
-## 12. Test architecture
+## 13. Test architecture
 
 | Layer                            | Purpose                                                                                  | Command or source                                                    |
 | -------------------------------- | ---------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
@@ -400,7 +425,7 @@ Evidence: [CI workflow](../../.github/workflows/ci.yml),
 Do not copy historical test counts into current release evidence. Record the
 command, source SHA, environment, and result for each new verification run.
 
-## 13. Source-only unknowns
+## 14. Source-only unknowns
 
 - The deployed value of `enable_inventory` cannot be inferred from the
   repository default.
