@@ -76,11 +76,9 @@ const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
   "buyer-verification-otp": {
     subject: "Your ALPHA TRADE CENTRE buyer verification code",
     title: "Complete your buyer registration",
-    preheader: "Use your six-digit verification code within five minutes.",
-    message:
-      "Use the verification code below to complete your mobile-based buyer registration. This code expires in five minutes. Email sign-in remains unavailable until you use the separate email verification link.",
-    securityNote:
-      "Never share this code with anyone. Alpha Trade Centre will never ask you to disclose it by phone or message.",
+    preheader: "Expires in 5 minutes.",
+    message: "Expires in 5 minutes. Email sign-in needs the separate email verification link.",
+    securityNote: "Never share this code.",
   },
   "reset-password": {
     subject: "Reset your ALPHA TRADE CENTRE password",
@@ -192,20 +190,16 @@ const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
   "super-admin-otp": {
     subject: "Your ALPHA TRADE CENTRE Super Admin verification code",
     title: "Super Admin verification",
-    preheader: "Use your six-digit Super Admin verification code within five minutes.",
-    message:
-      "Use the verification code below to continue to the Super Admin Portal. This code expires in five minutes.",
-    securityNote:
-      "Never share this code. Alpha Trade Centre administrators will never ask you to disclose it.",
+    preheader: "Expires in 5 minutes.",
+    message: "Expires in 5 minutes.",
+    securityNote: "Never share this code.",
   },
   "admin-otp": {
     subject: "Your ALPHA TRADE CENTRE Admin verification code",
     title: "Admin verification",
-    preheader: "Use your six-digit Admin verification code within five minutes.",
-    message:
-      "Use the verification code below to continue to the Admin Console. This code expires in five minutes.",
-    securityNote:
-      "Never share this code. Alpha Trade Centre administrators will never ask you to disclose it.",
+    preheader: "Expires in 5 minutes.",
+    message: "Expires in 5 minutes.",
+    securityNote: "Never share this code.",
   },
   "mfa-reset": {
     subject: "Your ALPHA TRADE CENTRE MFA was reset",
@@ -277,11 +271,10 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
     "buyer-verification-otp": {
       subject: "ඔබගේ ALPHA TRADE CENTRE ගැනුම්කරු සත්‍යාපන කේතය",
       title: "ගැනුම්කරු ලියාපදිංචිය සම්පූර්ණ කරන්න",
-      preheader: "ඔබගේ ඉලක්කම් හයේ සත්‍යාපන කේතය මිනිත්තු පහක් ඇතුළත භාවිත කරන්න.",
+      preheader: "මිනිත්තු 5කින් කල් ඉකුත් වේ.",
       message:
-        "ජංගම දුරකථනයෙන් ආරම්භ කළ ගැනුම්කරු ලියාපදිංචිය සම්පූර්ණ කිරීමට පහත සත්‍යාපන කේතය භාවිත කරන්න. මෙම කේතය මිනිත්තු පහකින් කල් ඉකුත් වේ. වෙනම ඊමේල් සත්‍යාපන සබැඳිය භාවිත කරන තුරු ඊමේල් පිවිසුම ලබාගත නොහැක.",
-      securityNote:
-        "මෙම කේතය කිසිවෙකුට ලබා නොදෙන්න. ALPHA TRADE CENTRE කිසිවිටෙකත් දුරකථනයෙන් හෝ පණිවිඩයකින් කේතය ඉල්ලන්නේ නැත.",
+        "මිනිත්තු 5කින් කල් ඉකුත් වේ. ඊමේල් මගින් පිවිසීමට වෙනම ඊමේල් සත්‍යාපන සබැඳිය භාවිත කරන්න.",
+      securityNote: "මෙම කේතය කිසිවෙකුට ලබා නොදෙන්න.",
     },
     "reset-password": {
       subject: "ඔබගේ ALPHA TRADE CENTRE මුරපදය නැවත සකසන්න",
@@ -387,17 +380,15 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
     "super-admin-otp": {
       subject: "ඔබගේ ALPHA TRADE CENTRE Super Admin සත්‍යාපන කේතය",
       title: "Super Admin සත්‍යාපනය",
-      preheader: "ඔබගේ ඉලක්කම් හයේ Super Admin සත්‍යාපන කේතය මිනිත්තු පහක් ඇතුළත භාවිත කරන්න.",
-      message:
-        "Super Admin පෝර්ටලයට යාමට පහත සත්‍යාපන කේතය භාවිත කරන්න. මෙම කේතය මිනිත්තු පහකින් කල් ඉකුත් වේ.",
+      preheader: "මිනිත්තු 5කින් කල් ඉකුත් වේ.",
+      message: "මිනිත්තු 5කින් කල් ඉකුත් වේ.",
       securityNote: "මෙම කේතය කිසිවෙකුට ලබා නොදෙන්න.",
     },
     "admin-otp": {
       subject: "ඔබගේ ALPHA TRADE CENTRE Admin සත්‍යාපන කේතය",
       title: "Admin සත්‍යාපනය",
-      preheader: "ඔබගේ ඉලක්කම් හයේ Admin සත්‍යාපන කේතය මිනිත්තු පහක් ඇතුළත භාවිත කරන්න.",
-      message:
-        "Admin කොන්සෝලයට යාමට පහත සත්‍යාපන කේතය භාවිත කරන්න. මෙම කේතය මිනිත්තු පහකින් කල් ඉකුත් වේ.",
+      preheader: "මිනිත්තු 5කින් කල් ඉකුත් වේ.",
+      message: "මිනිත්තු 5කින් කල් ඉකුත් වේ.",
       securityNote: "මෙම කේතය කිසිවෙකුට ලබා නොදෙන්න.",
     },
     "mfa-reset": {
@@ -464,11 +455,10 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
     "buyer-verification-otp": {
       subject: "உங்கள் ALPHA TRADE CENTRE வாங்குபவர் சரிபார்ப்புக் குறியீடு",
       title: "வாங்குபவர் பதிவை முடிக்கவும்",
-      preheader: "ஆறு இலக்க சரிபார்ப்புக் குறியீட்டை ஐந்து நிமிடங்களுக்குள் பயன்படுத்தவும்.",
+      preheader: "5 நிமிடங்களில் காலாவதியாகும்.",
       message:
-        "கைபேசி மூலம் தொடங்கிய வாங்குபவர் பதிவை முடிக்க கீழுள்ள சரிபார்ப்புக் குறியீட்டைப் பயன்படுத்தவும். இந்தக் குறியீடு ஐந்து நிமிடங்களில் காலாவதியாகும். தனி மின்னஞ்சல் சரிபார்ப்பு இணைப்பைப் பயன்படுத்தும் வரை மின்னஞ்சல் உள்நுழைவு கிடைக்காது.",
-      securityNote:
-        "இந்தக் குறியீட்டை யாரிடமும் பகிர வேண்டாம். ALPHA TRADE CENTRE தொலைபேசி அல்லது செய்தி மூலம் குறியீட்டை ஒருபோதும் கேட்காது.",
+        "5 நிமிடங்களில் காலாவதியாகும். மின்னஞ்சல் மூலம் உள்நுழைய தனி மின்னஞ்சல் சரிபார்ப்பு இணைப்பைப் பயன்படுத்தவும்.",
+      securityNote: "இந்தக் குறியீட்டை யாரிடமும் பகிர வேண்டாம்.",
     },
     "reset-password": {
       subject: "உங்கள் ALPHA TRADE CENTRE கடவுச்சொல்லை மீட்டமைக்கவும்",
@@ -582,18 +572,15 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
     "super-admin-otp": {
       subject: "உங்கள் ALPHA TRADE CENTRE Super Admin சரிபார்ப்புக் குறியீடு",
       title: "Super Admin சரிபார்ப்பு",
-      preheader:
-        "ஆறு இலக்க Super Admin சரிபார்ப்புக் குறியீட்டை ஐந்து நிமிடங்களுக்குள் பயன்படுத்தவும்.",
-      message:
-        "Super Admin போர்டலுக்குத் தொடர கீழுள்ள சரிபார்ப்புக் குறியீட்டைப் பயன்படுத்தவும். இந்தக் குறியீடு ஐந்து நிமிடங்களில் காலாவதியாகும்.",
+      preheader: "5 நிமிடங்களில் காலாவதியாகும்.",
+      message: "5 நிமிடங்களில் காலாவதியாகும்.",
       securityNote: "இந்தக் குறியீட்டை யாரிடமும் பகிர வேண்டாம்.",
     },
     "admin-otp": {
       subject: "உங்கள் ALPHA TRADE CENTRE Admin சரிபார்ப்புக் குறியீடு",
       title: "Admin சரிபார்ப்பு",
-      preheader: "ஆறு இலக்க Admin சரிபார்ப்புக் குறியீட்டை ஐந்து நிமிடங்களுக்குள் பயன்படுத்தவும்.",
-      message:
-        "Admin கன்சோலுக்குத் தொடர கீழுள்ள சரிபார்ப்புக் குறியீட்டைப் பயன்படுத்தவும். இந்தக் குறியீடு ஐந்து நிமிடங்களில் காலாவதியாகும்.",
+      preheader: "5 நிமிடங்களில் காலாவதியாகும்.",
+      message: "5 நிமிடங்களில் காலாவதியாகும்.",
       securityNote: "இந்தக் குறியீட்டை யாரிடமும் பகிர வேண்டாம்.",
     },
     "mfa-reset": {
@@ -1345,12 +1332,56 @@ export function renderTemplate(
   const definition = definitionForLocale(template, language);
   const fallback = MAIL_FALLBACK_COPY[language];
   const labels = MAIL_UI_LABELS[language];
+  const code = stringValue(data.code);
+  if (
+    template === "buyer-verification-otp" ||
+    template === "admin-otp" ||
+    template === "super-admin-otp"
+  ) {
+    const message = code ? definition.message : fallback.missingOtp;
+    return {
+      subject: definition.subject,
+      text: [
+        "Alpha Trade Centre",
+        definition.title,
+        code ? `${labels.verificationCode}: ${code}` : "",
+        message,
+        definition.securityNote,
+      ]
+        .filter(Boolean)
+        .join("\n\n"),
+      html: `<!doctype html>
+<html lang="${language}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="supported-color-schemes" content="light">
+  <title>${escapeHtml(definition.title)}</title>
+</head>
+<body style="margin:0;padding:0;background:${BRAND_WHITE};color:#171717;font-family:Arial,Helvetica,sans-serif;-webkit-text-size-adjust:100%;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+    <tr><td align="center" style="padding:20px 12px;">
+      <table role="presentation" width="420" cellspacing="0" cellpadding="0" border="0" style="width:100%;max-width:420px;border-top:3px solid ${BRAND_RED};">
+        <tr><td style="padding:24px;">
+          <img src="cid:${MAIL_LOGO_CID}" width="48" height="46" alt="${escapeHtml(labels.logoAlt)}" style="display:block;width:48px;height:auto;border:0;">
+          <h1 style="margin:16px 0;color:${BRAND_BLACK};font-size:20px;line-height:28px;">${escapeHtml(definition.title)}</h1>
+          ${code ? `<p style="margin:16px 0;color:${BRAND_BLACK};font-family:'Courier New',Courier,monospace;font-size:32px;font-weight:700;letter-spacing:6px;line-height:40px;">${escapeHtml(code)}</p>` : ""}
+          <p style="margin:12px 0;color:#3d4654;font-size:14px;line-height:22px;">${escapeHtml(message)}</p>
+          <p style="margin:12px 0 0;color:#697488;font-size:12px;line-height:20px;">${escapeHtml(definition.securityNote || "")}</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`,
+    };
+  }
   const suppliedName =
     stringValue(data.name) || stringValue(data.buyerName) || stringValue(data.businessName);
   const name = suppliedName || labels.defaultRecipient;
   const greetingLine =
     suppliedName || language === "en" ? `${labels.greeting} ${name},` : `${labels.greeting},`;
-  const code = stringValue(data.code);
   const websiteUrl = safeWebUrl(context.websiteUrl) || DEFAULT_WEBSITE_URL;
   const buyerPortalUrl = safeWebUrl(context.buyerPortalUrl) || websiteUrl;
   const supportEmail = stringValue(context.supportEmail) || DEFAULT_SUPPORT_EMAIL;
@@ -1359,17 +1390,8 @@ export function renderTemplate(
     : new Date().getUTCFullYear();
   const details = templateDetails(template, data, language);
   const actionUrl = actionUrlForTemplate(definition, data, buyerPortalUrl);
-  const otpTemplate =
-    template === "buyer-verification-otp" ||
-    template === "admin-otp" ||
-    template === "super-admin-otp";
   const secureActionTemplate = template === "verify-email" || template === "reset-password";
-  const recoveryText =
-    !code && otpTemplate
-      ? fallback.missingOtp
-      : !actionUrl && secureActionTemplate
-        ? fallback.missingSecureAction
-        : "";
+  const recoveryText = !actionUrl && secureActionTemplate ? fallback.missingSecureAction : "";
   const detailText = details.map(([label, value]) => `${label}: ${value}`).join("\n");
   const codeText = code ? `\n\n${labels.verificationCode}: ${code}` : "";
   const actionText =

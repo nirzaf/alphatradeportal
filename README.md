@@ -371,6 +371,9 @@ The production Nginx configuration provides:
 
 ## Authentication
 
+OTP emails use a compact branded layout with the code, expiry, and a short
+security reminder. Buyer registration also includes a brief email-verification note.
+
 Better Auth owns credentials and browser sessions. `@alphatrade/shared` provides
 the auth client, token manager, and API client that all three SPAs import. React
 keeps the Better Auth session in a secure HttpOnly cookie and requests a

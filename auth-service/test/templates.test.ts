@@ -123,7 +123,7 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
   },
 };
 
-test("all mail templates use the complete official branded shell", () => {
+test("mail templates retain official branding and use the appropriate shell", () => {
   assert.equal(MAIL_TEMPLATE_NAMES.length, 23);
   for (const template of MAIL_TEMPLATE_NAMES) {
     const rendered = renderTemplate(
@@ -137,13 +137,15 @@ test("all mail templates use the complete official branded shell", () => {
     assert.match(rendered.html, new RegExp(`cid:${MAIL_LOGO_CID}`), template);
     assert.match(rendered.html, /Alpha Trade Centre official logo/, template);
     assert.match(rendered.html, /#ed1c24/i, template);
-    assert.match(rendered.html, /#b5121a/i, template);
-    assert.match(rendered.html, /#fff0f1/i, template);
-    assert.match(rendered.html, /alphatradecentre\.com/, template);
-    assert.match(rendered.html, /mail@alphatradecentre\.com/, template);
-    assert.match(rendered.html, /Official notification/, template);
-    assert.match(rendered.text, /Regards,\nAlpha Trade Centre/, template);
-    assert.match(rendered.text, /© 2026 Alpha Trade Centre/, template);
+    if (!template.endsWith("-otp")) {
+      assert.match(rendered.html, /#b5121a/i, template);
+      assert.match(rendered.html, /#fff0f1/i, template);
+      assert.match(rendered.html, /alphatradecentre\.com/, template);
+      assert.match(rendered.html, /mail@alphatradecentre\.com/, template);
+      assert.match(rendered.html, /Official notification/, template);
+      assert.match(rendered.text, /Regards,\nAlpha Trade Centre/, template);
+      assert.match(rendered.text, /© 2026 Alpha Trade Centre/, template);
+    }
     assert.doesNotMatch(rendered.html, /\bundefined\b/, template);
     assert.doesNotMatch(rendered.text, /\bundefined\b/, template);
     assert.doesNotMatch(rendered.html, /\bnull\b/, template);
@@ -195,9 +197,8 @@ test("OTP templates present the code, expiry, and security warning", () => {
       brandContext,
     );
     assert.match(rendered.html, />123456</);
-    assert.match(rendered.html, /Verification code/);
     assert.match(rendered.text, /Verification code: 123456/);
-    assert.match(rendered.text, /five minutes/i);
+    assert.match(rendered.text, /5 minutes/i);
     assert.match(rendered.text, /never share/i);
   }
 
@@ -208,6 +209,67 @@ test("OTP templates present the code, expiry, and security warning", () => {
     brandContext,
   );
   assert.match(buyerOtp.text, /separate email verification link/i);
+});
+
+test("OTP mail stays compact and handles missing or unsafe values in every locale", () => {
+  const copy = {
+    en: {
+      expiry: "Expires in 5 minutes.",
+      security: "Never share this code.",
+      recovery: "Request a new code and try again.",
+    },
+    si: {
+      expiry: "මිනිත්තු 5කින් කල් ඉකුත් වේ.",
+      security: "මෙම කේතය කිසිවෙකුට ලබා නොදෙන්න.",
+      recovery: "නව කේතයක් ඉල්ලා නැවත උත්සාහ කරන්න.",
+    },
+    ta: {
+      expiry: "5 நிமிடங்களில் காலாவதியாகும்.",
+      security: "இந்தக் குறியீட்டை யாரிடமும் பகிர வேண்டாம்.",
+      recovery: "புதிய குறியீட்டைக் கோரி மீண்டும் முயற்சிக்கவும்.",
+    },
+  };
+  for (const language of ["en", "si", "ta"] as const) {
+    for (const template of ["buyer-verification-otp", "admin-otp", "super-admin-otp"] as const) {
+      const rendered = renderTemplate(
+        template,
+        "private@example.com",
+        { language, name: "Private Recipient", code: "012345", url: "https://example.com" },
+        brandContext,
+      );
+      assert.match(rendered.html, />012345</);
+      assert.match(rendered.text, /012345/);
+      for (const body of [rendered.text, rendered.html]) {
+        assert.ok(body.includes(copy[language].expiry));
+        assert.ok(body.includes(copy[language].security));
+      }
+      assert.match(rendered.html, new RegExp(`cid:${MAIL_LOGO_CID}`));
+      assert.doesNotMatch(
+        rendered.html,
+        /<a\b|©|Official notification|Regards|Private Recipient|private@example\.com/,
+      );
+      assert.doesNotMatch(
+        rendered.text,
+        /https?:|©|Regards|Private Recipient|private@example\.com/,
+      );
+      assert.ok(rendered.text.length < 500, `${language}:${template} should be concise`);
+
+      const missing = renderTemplate(template, "private@example.com", { language });
+      assert.doesNotMatch(missing.html, /font-size:32px|>000000</);
+      assert.doesNotMatch(missing.text, /012345|000000/);
+      for (const body of [missing.text, missing.html]) {
+        assert.ok(body.includes(copy[language].recovery));
+        assert.ok(!body.includes(copy[language].expiry));
+      }
+
+      const unsafe = renderTemplate(template, "private@example.com", {
+        language,
+        code: '<img src=x onerror="alert(1)">',
+      });
+      assert.doesNotMatch(unsafe.html, /<img src=x/);
+      assert.match(unsafe.html, /&lt;img src=x/);
+    }
+  }
 });
 
 test("secure actions use specific labels and include a plain URL fallback", () => {
@@ -378,7 +440,6 @@ test("missing promotional and security values fail safely", () => {
 
 test("localized mail without a recipient name uses a clean greeting", () => {
   const cases: Array<[MailTemplate, Record<string, string | null>]> = [
-    ["buyer-verification-otp", { code: "123456" }],
     ["reset-password", { url: "https://alphatradecentre.com/reset-password?token=abc" }],
     ["application-received", {}],
     ["promo-new-products", { linkUrl: "https://alphatradecentre.com" }],
