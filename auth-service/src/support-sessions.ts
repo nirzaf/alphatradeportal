@@ -77,10 +77,10 @@ export function createSupportSessionRoutes(options: Options) {
       !Number.isSafeInteger(body.targetUserId) ||
       body.targetUserId <= 0 ||
       !["admin", "buyer"].includes(body.portal) ||
-      typeof body.reason !== "string" ||
-      body.reason.trim().length < 10 ||
-      body.reason.trim().length > 500 ||
-      body.confirmation !== "OPEN AS"
+      (body.reason !== undefined &&
+        (typeof body.reason !== "string" ||
+          body.reason.trim().length < 10 ||
+          body.reason.trim().length > 500))
     )
       return c.json({ error: "INVALID_SUPPORT_REQUEST" }, 422);
 
@@ -118,7 +118,7 @@ export function createSupportSessionRoutes(options: Options) {
       target_id: targetId,
       target_auth_id: target.auth_user_id,
       role: target.role,
-      reason: body.reason.trim(),
+      reason: body.reason?.trim() ?? "Super Admin support access",
       handoff_expires: now + 60,
       expires: Math.min(now + 15 * 60, Number(actor.expires)),
     };

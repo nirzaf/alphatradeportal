@@ -18,8 +18,8 @@ identity and leave that cookie unchanged.
 
 The Super Admin rail's Buyer Portal and Admin Console actions open a searchable,
 paginated **Open as** picker backed by the existing user-management API. Select
-an existing Buyer or Admin, enter a support reason (10–500 characters), type
-`OPEN AS`, and choose **Open in new tab**. The original dashboard, URL, and login
+an existing Buyer or Admin and choose **Open in new tab**; no reason entry or
+typed confirmation is required. The original dashboard, URL, and login
 remain open. Fresh Super Admin email-OTP verification within 15 minutes is
 required; stale verification returns the operator to the existing step-up flow.
 
@@ -48,6 +48,9 @@ does not impersonate another Buyer. A navigation link never grants permission.
   Super Admin cookie session and the Super Admin origin. It stores an expiring
   grant in the namespaced `auth_verifications` store and writes
   `support_session_started` atomically; audit failure prevents creation.
+  The server records `Super Admin support access` as the default audit reason.
+  API callers may still supply a 10–500 character reason; typed confirmation
+  is not required for this support-start endpoint.
 - A random 60-second, single-use handoff code is sent in a URL fragment, not a
   query string. Only its hash is stored. The receiving portal removes the
   credential fragment before mounting auth, routing, or diagnostics. If tab

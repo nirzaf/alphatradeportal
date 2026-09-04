@@ -44,12 +44,9 @@ function show() {
 }
 function confirm() {
   fireEvent.click(screen.getByRole("radio"));
-  fireEvent.change(screen.getByLabelText("Support reason"), {
-    target: { value: "Reproduce reported order issue" },
-  });
-  fireEvent.change(screen.getByLabelText("Type OPEN AS to confirm"), {
-    target: { value: "OPEN AS" },
-  });
+  expect(screen.queryByLabelText("Support reason")).toBeNull();
+  expect(screen.queryByLabelText("Type OPEN AS to confirm")).toBeNull();
+  expect(screen.getByRole("button", { name: "Open in new tab" })).toHaveProperty("disabled", false);
   fireEvent.click(screen.getByRole("button", { name: "Open in new tab" }));
 }
 
@@ -78,8 +75,6 @@ describe("Open as picker", () => {
     expect(start).toHaveBeenCalledWith({
       targetUserId: 7,
       portal: "buyer",
-      reason: "Reproduce reported order issue",
-      confirmation: "OPEN AS",
     });
     await waitFor(() =>
       expect(replace).toHaveBeenCalledWith(expect.stringContaining("#support=handoff-code")),

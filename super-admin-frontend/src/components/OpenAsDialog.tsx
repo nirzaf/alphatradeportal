@@ -12,12 +12,10 @@ export default function OpenAsDialog({ portal, onClose, onStepUpRequired }: Prop
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<ManagedUser | null>(null);
-  const [reason, setReason] = useState("");
-  const [confirmation, setConfirmation] = useState("");
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const users = useSuperAdminUsers({ role: portal, search, page });
-  const valid = Boolean(selected?.id && reason.trim().length >= 10 && confirmation === "OPEN AS");
+  const valid = Boolean(selected?.id);
 
   async function open() {
     if (!valid || !selected?.id || pending) return;
@@ -34,8 +32,6 @@ export default function OpenAsDialog({ portal, onClose, onStepUpRequired }: Prop
       const handoff = await startSupportSession({
         targetUserId: selected.id,
         portal,
-        reason: reason.trim(),
-        confirmation,
       });
       tab.location.replace(
         `${resolvePortalUrl(portal)}#support=${encodeURIComponent(handoff.code)}`,
@@ -151,29 +147,6 @@ export default function OpenAsDialog({ portal, onClose, onStepUpRequired }: Prop
           permissions and account restrictions still apply. Sessions last up to 15 minutes;
           password, OTP and account-security changes are unavailable.
         </p>
-        <label className="grid gap-1 text-sm font-bold">
-          Support reason
-          <textarea
-            className={fieldClass}
-            minLength={10}
-            maxLength={500}
-            required
-            disabled={pending}
-            value={reason}
-            onChange={(event) => setReason(event.target.value)}
-          />
-        </label>
-        <label className="grid gap-1 text-sm font-bold">
-          Type OPEN AS to confirm
-          <input
-            className={fieldClass}
-            required
-            autoComplete="off"
-            disabled={pending}
-            value={confirmation}
-            onChange={(event) => setConfirmation(event.target.value)}
-          />
-        </label>
         {error && (
           <p role="alert" className="text-sm text-error-text">
             {error}

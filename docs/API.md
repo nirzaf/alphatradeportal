@@ -45,8 +45,9 @@ dependencies).
 
 Explicit Super Admin support impersonation uses `POST /api/auth/support/start`,
 `POST /api/auth/support/exchange`, and `POST /api/auth/support/end`. Start accepts
-`targetUserId`, `portal` (`buyer`/`admin`), `reason` (10–500 characters), and
-`confirmation: "OPEN AS"`; it returns `{code, portal, expiresIn: 60}`. Exchange
+`targetUserId`, `portal` (`buyer`/`admin`), and an optional `reason` (10–500
+characters; defaults to `Super Admin support access`). No typed confirmation
+is required; it returns `{code, portal, expiresIn: 60}`. Exchange
 accepts `{code, portal}` and returns `{token}`. End takes the support bearer
 and returns `{ok: true}`. These Hono routes are not in FastAPI OpenAPI.
 See [Portal access](./PORTAL_ACCESS.md) for fresh-elevation/origin requirements,

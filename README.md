@@ -411,10 +411,11 @@ for health, JWKS, and documented API operations.
   `auth:migrate` provisions that key so recurring health checks stay read-only.
 
 The Super Admin Buyer Portal and Admin Console links offer **Open as**: select
-an existing user, supply a reason and confirmation, and open their portal in a
+an existing user and open their portal without a reason field or typed confirmation in a
 new tab while retaining the Super Admin dashboard and login. Support sessions
 last up to 15 minutes, retain target permissions/account restrictions, and
-attribute business audit events to the operator. Account-security operations
+attribute business audit events to the operator, with an automatic support-access
+reason. Account-security operations
 are unavailable. The security boundary and authenticated browser procedure are
 documented in [`docs/PORTAL_ACCESS.md`](docs/PORTAL_ACCESS.md).
 
