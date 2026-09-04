@@ -36,6 +36,8 @@ const authUrl = new URL(authBaseUrl);
 const derivedBaseDomain = authUrl.hostname.replace(/^api\./, "");
 const configuredBaseDomain = process.env.BASE_DOMAIN?.trim() || derivedBaseDomain;
 const defaultPortalProtocol = authUrl.protocol;
+const superAdminOtpEmail =
+  process.env.SUPER_ADMIN_OTP_EMAIL?.trim().toLowerCase() || "superadmin@example.com";
 
 export const config = {
   environment,
@@ -60,6 +62,7 @@ export const config = {
   superAdminBaseUrl:
     process.env.SUPER_ADMIN_BASE_URL?.trim() ||
     `${defaultPortalProtocol}//superadmin.${derivedBaseDomain}`,
+  superAdminOtpEmail,
   jwtIssuer: required("AUTH_JWT_ISSUER"),
   jwtAudience: process.env.AUTH_JWT_AUDIENCE ?? "alpha-trade-fastapi",
   internalMailToken: production
@@ -149,6 +152,9 @@ export function assertProductionSecrets(): void {
     config.sms.requestTimeoutMs > 30_000
   ) {
     throw new Error("SMS_REQUEST_TIMEOUT_MS must be between 1000 and 30000");
+  }
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(config.superAdminOtpEmail)) {
+    throw new Error("SUPER_ADMIN_OTP_EMAIL must be a valid email address");
   }
   if (otpTraceRequested) throw new Error("OTP_TRACE_ENABLED is forbidden in production");
   if (!authRateLimitRequested)

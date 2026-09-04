@@ -103,6 +103,14 @@ async function createHarness(options: HarnessOptions = {}) {
           rowCount: normalizedRow ? 1 : 0,
         };
       }
+      if (sql.startsWith("SELECT role, status, contact_name FROM portal_users")) {
+        return {
+          rows: [
+            { role: "super_admin", status: "active", contact_name: "Super Administrator" },
+          ] as T[],
+          rowCount: 1,
+        };
+      }
       if (sql.startsWith("SELECT email FROM auth_users WHERE id=$1")) {
         const row = database
           .prepare("SELECT email FROM auth_users WHERE id = ? LIMIT 1")
@@ -191,6 +199,7 @@ async function createHarness(options: HarnessOptions = {}) {
       smtp: { host: "", port: 0, user: "", password: "", from: "", displayName: "" },
       trustedOrigins: ["http://localhost:5173"],
       secureCookies: false,
+      superAdminOtpEmail: "superadmin@example.com",
     },
     sendTemplateMail: async (template, to, data, context) => {
       mailCalls.push({ template, to, data, context });
@@ -1020,6 +1029,36 @@ test("OTP for a later phone change is not copied to the registered email", async
   assert.equal(sendChangeOtp.response.status, 200);
   assert.equal(harness.emailOtpDeliveries.length, emailCountBeforeChange);
   assert.equal(harness.smsDeliveries.at(-1)?.phoneNumber, "+94771234577");
+});
+
+test("Super Admin OTP uses the server security mailbox instead of the signed-in email", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+  const signedInEmail = "operator@example.com";
+  const password = "StrongPassword12!";
+
+  const registration = await harness.post("/api/auth/sign-up/email", {
+    name: "Super Administrator",
+    email: signedInEmail,
+    password,
+  });
+  assert.equal(registration.response.status, 200);
+  harness.database
+    .prepare("UPDATE auth_users SET email_verified = 1 WHERE email = ?")
+    .run(signedInEmail);
+
+  const signIn = await harness.post("/api/auth/sign-in/email", {
+    email: signedInEmail,
+    password,
+  });
+  assert.equal(signIn.response.status, 200);
+  assert.ok(signIn.cookie);
+
+  const request = await harness.post("/api/auth/super-admin/request-otp", {}, signIn.cookie);
+  assert.equal(request.response.status, 200);
+  assert.equal(harness.mailCalls.at(-1)?.template, "super-admin-otp");
+  assert.equal(harness.mailCalls.at(-1)?.to, "superadmin@example.com");
+  assert.notEqual(harness.mailCalls.at(-1)?.to, signedInEmail);
 });
 
 test("Super Admin JWT keeps the verified session elevated for seven days", () => {

@@ -47,6 +47,7 @@ services:
       BUYER_BASE_URL: ${BUYER_BASE_URL:-http://localhost:5173}
       ADMIN_BASE_URL: ${ADMIN_BASE_URL:-http://localhost:5174}
       SUPER_ADMIN_BASE_URL: ${SUPER_ADMIN_BASE_URL:-http://localhost:5175}
+      SUPER_ADMIN_OTP_EMAIL: ${SUPER_ADMIN_OTP_EMAIL:-superadmin@example.com}
       AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-http://localhost:8080}
       AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
       ENVIRONMENT: ${ENVIRONMENT:-development}
@@ -90,6 +91,7 @@ services:
       AUTH_JWT_ISSUER: ${AUTH_JWT_ISSUER:-http://localhost:8080}
       AUTH_JWT_AUDIENCE: ${AUTH_JWT_AUDIENCE:-alpha-trade-fastapi}
       AUTH_TRUSTED_ORIGINS: ${AUTH_TRUSTED_ORIGINS:-http://localhost:5173,http://localhost:5174,http://localhost:8080}
+      SUPER_ADMIN_OTP_EMAIL: ${SUPER_ADMIN_OTP_EMAIL:-superadmin@example.com}
       INTERNAL_MAIL_TOKEN: ${INTERNAL_MAIL_TOKEN:-local-mail-token}
       INTERNAL_AUTH_ADMIN_TOKEN: ${INTERNAL_AUTH_ADMIN_TOKEN:-local-auth-admin-token}
       SMS_PROVIDER: ${SMS_PROVIDER:-console}

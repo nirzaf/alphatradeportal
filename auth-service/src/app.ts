@@ -938,7 +938,7 @@ export function createAuthApp({
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
     traceTestOtp(
       { environment: config.environment, enabled: config.otpTraceEnabled },
-      { purpose: "super-admin-email-verification", recipient: user.email, code },
+      { purpose: "super-admin-email-verification", recipient: config.superAdminOtpEmail, code },
     );
     const id = crypto.randomUUID();
     await database.query(
@@ -946,7 +946,7 @@ export function createAuthApp({
       [id, user.id, session.id, codeHash(session.id, code)],
     );
     try {
-      await sendTemplateMail("super-admin-otp", user.email, {
+      await sendTemplateMail("super-admin-otp", config.superAdminOtpEmail, {
         name: profile.rows[0]?.contact_name ?? user.name,
         code,
       });

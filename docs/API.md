@@ -89,7 +89,9 @@ one-use handoff, tab isolation, live revocation, and audit semantics.
   `SUPER_ADMIN_STEP_UP_REQUIRED` code. Mutation bodies require `reason`
   (10–500 characters) and `confirmation`; mismatches return
   `422 CONFIRMATION_MISMATCH`.
-  Elevation is obtained via an OTP email flow:
+  Elevation is obtained via an OTP email flow. After successful Super Admin
+  credentials, the portal requests the code automatically; its destination is
+  the server-only `SUPER_ADMIN_OTP_EMAIL` mailbox and is not shown in the UI:
   1. `POST /api/auth/super-admin/request-otp` — sends a 6-digit code
   2. `POST /api/auth/super-admin/verify-otp` — verifies code, returns elevated session JWT
 

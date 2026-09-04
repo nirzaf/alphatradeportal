@@ -14,7 +14,6 @@ import {
   KeyRound,
   LockKeyhole,
   LogOut,
-  Mail,
   MessagesSquare,
   RefreshCw,
   RotateCcw,
@@ -184,13 +183,13 @@ function AppContent() {
       </main>
     );
   if (!auth.user) return <LoginScreen />;
-  if (auth.user.role !== "super_admin" || !auth.user.email) return <Denied />;
+  if (auth.user.role !== "super_admin") return <Denied />;
   const claims = getAccessTokenClaims();
   const readElevationExpired =
     claims.super_admin_elevated !== true ||
     Number(claims.super_admin_elevated_until || 0) <= Date.now() / 1000;
   if (readElevationExpired || stepUpRequired)
-    return <EmailOtpGate email={auth.user.email} onVerified={() => setStepUpRequired(false)} />;
+    return <EmailOtpGate onVerified={() => setStepUpRequired(false)} />;
   return <Portal user={auth.user} onStepUpRequired={() => setStepUpRequired(true)} />;
 }
 
@@ -496,7 +495,7 @@ function ResetPasswordScreen() {
   );
 }
 
-function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => void }) {
+function EmailOtpGate({ onVerified }: { onVerified: () => void }) {
   const { t } = useLanguage();
   const { requestSuperAdminOtp, verifySuperAdminOtp, logout } = useAuth();
   const codeInputId = useId();
@@ -505,6 +504,7 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
   const [working, setWorking] = useState(false);
   const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState("");
+  const automaticRequestStarted = useRef(false);
 
   useEffect(() => {
     if (cooldown <= 0) return;
@@ -512,7 +512,7 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
     return () => window.clearInterval(timer);
   }, [cooldown]);
 
-  const send = async () => {
+  const send = useCallback(async () => {
     if (working || cooldown > 0) return;
     setWorking(true);
     setError("");
@@ -526,9 +526,14 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
     } finally {
       setWorking(false);
     }
-  };
+  }, [cooldown, requestSuperAdminOtp, t, working]);
 
-  const maskedEmail = email.replace(/^(.{2}).*(@.*)$/, "$1••••$2");
+  useEffect(() => {
+    if (automaticRequestStarted.current) return;
+    automaticRequestStarted.current = true;
+    void send();
+  }, [send]);
+
   const errorId = error ? `${codeInputId}-error` : undefined;
   const descriptionId = sent ? `${codeInputId}-description` : undefined;
   const inputDescription = [descriptionId, errorId].filter(Boolean).join(" ") || undefined;
@@ -571,24 +576,8 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
             {sent ? t("checkYourEmail") : t("verifyYourIdentity")}
           </h1>
           <p className="m-0 mb-6 text-ink-muted text-sm leading-relaxed">
-            {sent ? t("otpSentDesc") : t("superAdminVerificationDesc")}
+            {sent ? t("superAdminOtpSentDesc") : t("superAdminVerificationDesc")}
           </p>
-          <div className="min-w-0 px-4 py-3.5 rounded-xl border border-slate-200 bg-slate-50 flex items-center gap-3 text-slate-600">
-            <Mail size={18} aria-hidden="true" className="text-slate-400 shrink-0" />
-            <div className="min-w-0 grid gap-0.5">
-              <small className="text-slate-500 text-[11px] font-bold">
-                {t("codeDeliveryAddress")}
-              </small>
-              <b className="break-words text-slate-800 text-sm font-semibold">{maskedEmail}</b>
-            </div>
-            {sent && (
-              <CircleCheck
-                size={18}
-                aria-label={t("codeSent")}
-                className="ml-auto text-emerald-600 shrink-0"
-              />
-            )}
-          </div>
           {sent ? (
             <form
               className="mt-6 space-y-4"
@@ -669,22 +658,22 @@ function EmailOtpGate({ email, onVerified }: { email: string; onVerified: () => 
             </form>
           ) : (
             <div className="mt-6 space-y-3">
-              <AsyncButton
-                className="w-full min-h-[48px] rounded-xl font-bold text-sm"
-                type="button"
-                pending={working}
-                pendingLabel={t("sendingCode")}
-                onClick={() => void send()}
+              <div
+                className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3.5 text-center text-sm text-slate-600"
+                role={error ? "alert" : "status"}
+                aria-live="polite"
               >
-                {t("sendVerificationCode")}
-              </AsyncButton>
+                {error || t("sendingCode")}
+              </div>
               {error && (
-                <div
-                  className="p-3 rounded-lg border border-error/20 bg-error-soft text-error-text text-xs leading-relaxed"
-                  role="alert"
+                <button
+                  type="button"
+                  className="w-full min-h-[48px] rounded-xl border border-border bg-white text-brand text-sm font-bold hover:border-brand-dark hover:bg-brand-soft"
+                  disabled={working}
+                  onClick={() => void send()}
                 >
-                  {error}
-                </div>
+                  {t("retry")}
+                </button>
               )}
             </div>
           )}

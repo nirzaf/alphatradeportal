@@ -16,6 +16,10 @@ export const ADMIN_URL =
   process.env.ADMIN_URL ?? process.env.E2E_ADMIN_URL ?? "http://127.0.0.1:5174";
 export const SUPER_ADMIN_URL =
   process.env.SUPER_ADMIN_URL ?? process.env.E2E_SUPER_ADMIN_URL ?? "http://127.0.0.1:5175";
+export const SUPER_ADMIN_OTP_EMAIL =
+  process.env.TEST_SUPER_ADMIN_OTP_EMAIL ??
+  process.env.SUPER_ADMIN_OTP_EMAIL ??
+  "superadmin@example.com";
 export const AUTH_URL = process.env.TEST_AUTH_URL ?? "http://127.0.0.1:3000";
 export const API_URL = process.env.TEST_APP_URL ?? "http://127.0.0.1:8000";
 export const MAILPIT_URL =
@@ -44,6 +48,9 @@ type PortalAuthState = "portal" | "verification" | "failed";
 async function waitForPortalAuthState(page: Page, portalHeading: RegExp): Promise<PortalAuthState> {
   const verificationCode = page.getByLabel("Verification code", { exact: true });
   const sendButton = page.getByRole("button", { name: /Send verification code/i });
+  const verificationHeading = page.getByRole("heading", {
+    name: /Verify your identity|Check your email/i,
+  });
   const overview = page.getByRole("heading", { name: portalHeading });
   const loginError = page.getByRole("alert");
   let settledState: PortalAuthState | "" = "";
@@ -52,7 +59,11 @@ async function waitForPortalAuthState(page: Page, portalHeading: RegExp): Promis
     .poll(
       async () => {
         if (await overview.isVisible()) settledState = "portal";
-        else if ((await verificationCode.isVisible()) || (await sendButton.isVisible())) {
+        else if (
+          (await verificationCode.isVisible()) ||
+          (await sendButton.isVisible()) ||
+          (await verificationHeading.isVisible())
+        ) {
           settledState = "verification";
         } else if (await loginError.isVisible()) settledState = "failed";
         else settledState = "";
@@ -109,7 +120,7 @@ export async function browserSuperAdminSignIn(page: Page, email: string): Promis
   }
   await completePortalEmailVerification(
     page,
-    email,
+    SUPER_ADMIN_OTP_EMAIL,
     "super-admin-email-verification",
     requestedAfter,
     state,

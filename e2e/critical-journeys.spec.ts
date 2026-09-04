@@ -5,6 +5,7 @@ import {
   ADMIN_URL,
   AUTH_URL,
   BUYER_URL,
+  SUPER_ADMIN_OTP_EMAIL,
   browserSignIn,
   latestOtp,
   latestPasswordResetLink,
@@ -584,12 +585,11 @@ test("@regression super admin completes the hardened control-plane and password-
       },
     }),
   );
-  await browserSignIn(page, SUPER_ADMIN_URL, superAdminEmail);
-
   const otpRequestedAfter = Date.now() - 1_000;
-  await page.getByRole("button", { name: "Send verification code" }).click();
+  await browserSignIn(page, SUPER_ADMIN_URL, superAdminEmail);
+  await expect(page.getByLabel("Verification code", { exact: true })).toBeVisible();
   const code = await latestOtp(
-    superAdminEmail,
+    SUPER_ADMIN_OTP_EMAIL,
     otpRequestedAfter,
     "super-admin-email-verification",
   );
@@ -680,5 +680,6 @@ test("@regression super admin completes the hardened control-plane and password-
   await page.getByLabel("Business email").fill(superAdminEmail);
   await page.getByLabel("Password", { exact: true }).fill("TestingPassword13!");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("button", { name: "Send verification code" })).toBeVisible();
+  await expect(page.getByLabel("Verification code", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send verification code" })).toHaveCount(0);
 });

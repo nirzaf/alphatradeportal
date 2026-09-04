@@ -137,7 +137,7 @@ Every template renders the same shell, top to bottom:
 
 #### 7. `super-admin-otp`
 
-**Purpose** High-security challenge OTP required for Super Admin elevation and database/audit actions.
+**Purpose** High-security challenge OTP required for Super Admin elevation and database/audit actions. The auth service delivers it to the server-configured `SUPER_ADMIN_OTP_EMAIL` mailbox; the portal does not display that destination.
 **Subject** `Your ALPHA TRADE CENTRE Super Admin verification code` · **Preheader** `Use your six-digit Super Admin verification code within five minutes.` · **Title** `Super Admin verification`
 **Message** `Use the verification code below to continue to the Super Admin Portal. This code expires in five minutes.`
 **Code Display** 6-digit numeric OTP code (`data.code`).
