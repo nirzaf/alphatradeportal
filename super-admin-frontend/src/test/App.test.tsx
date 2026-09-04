@@ -452,6 +452,17 @@ describe("super-admin portal", () => {
     expect(window.localStorage.getItem("atc.superadmin.sidebarCollapsed")).toBe("1");
   });
 
+  it("opens the user picker from the Buyer Portal link", async () => {
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    await screen.findByRole("heading", { name: "Overview", level: 1 });
+    fireEvent.click(screen.getByRole("link", { name: "BUYER PORTAL" }));
+    expect(await screen.findByRole("dialog", { name: "Open as Buyer" })).toBeTruthy();
+  });
+
   it("[NAV-SUPER-001 NAV-SUPER-005] derives route filters from the URL and follows later history changes", async () => {
     window.history.replaceState(
       null,

@@ -19,6 +19,7 @@ import {
   setAccessToken,
 } from "../auth/token-manager";
 import { resetSessionQueryCache } from "../query/session-cache";
+import { endSupportSession, isSupportSession } from "../auth/support-session";
 
 type AuthContextType = {
   user: User | null;
@@ -138,6 +139,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Avoid probing the JWT endpoint before Better Auth has established a
       // session. During first-factor and MFA challenge screens, /token is
       // expected to return 401 and should not create a misleading console error.
+      if (isSupportSession()) {
+        const currentUser = await getMe();
+        if (requestGeneration !== sessionGeneration.current) return;
+        setUser(currentUser);
+        setMfaEnabled(getAccessTokenClaims().mfa === true);
+        return;
+      }
       const session = await authClient.getSession();
       if (requestGeneration !== sessionGeneration.current) return;
       if (!session.data?.user) {
@@ -244,6 +252,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    if (isSupportSession()) {
+      await endSupportSession();
+      await resetSessionState();
+      return;
+    }
     try {
       await authClient.signOut();
     } catch {

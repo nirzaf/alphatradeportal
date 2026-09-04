@@ -72,6 +72,7 @@ class FakeSession:
         self.added = []
         self.deleted = []
         self.statements = []
+        self.info = {}
 
     async def execute(self, *_args, **_kwargs):
         statement = _args[0] if _args else None

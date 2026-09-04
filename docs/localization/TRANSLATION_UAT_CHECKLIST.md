@@ -6,6 +6,10 @@ release. Record the tested language, browser, viewport, release SHA, and date.
 - [ ] Switch Buyer language to Sinhala and verify navigation, auth, catalog,
       cart, checkout, orders, notifications, and account settings.
 - [ ] Switch Buyer language to Tamil and repeat the same journey.
+- [ ] Use Super Admin Open as with Tamil/Sinhala users. Verify the support
+      banner, real-account warning, session-end button, and expired-session
+      screen use the selected user's language while identity placeholders stay
+      unchanged; the original Super Admin dashboard remains English.
 - [ ] Verify order states `submitted`, `approved`, `processing`, `dispatched`,
       `delivered`, `rejected`, and `cancelled` display in the selected language.
 - [ ] Add a product with Tamil and Sinhala name/pack/category values. Verify the

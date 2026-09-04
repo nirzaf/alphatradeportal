@@ -68,6 +68,10 @@ describe("Super Admin mobile navigation", () => {
     expect(container.querySelector('a[href="https://example.test"]')?.textContent).toContain(
       "BUYER PORTAL",
     );
+    for (const link of container.querySelectorAll('a[target="_blank"]')) {
+      expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    }
+    expect(container.querySelectorAll('a[target="_blank"]')).toHaveLength(2);
   });
 
   it("sends navigation and close actions through semantic controls", async () => {
@@ -102,5 +106,30 @@ describe("Super Admin mobile navigation", () => {
     );
     navButtons[1]?.click();
     expect(onNavigate).toHaveBeenCalledWith("users");
+  });
+
+  it("opens the support picker from the portal links when configured", async () => {
+    const onOpenAs = vi.fn();
+    const triggerRef = { current: null } as RefObject<HTMLButtonElement | null>;
+    await act(async () =>
+      root.render(
+        <LanguageProvider>
+          <SuperAdminNavigation
+            section="overview"
+            navigation={[["overview", Activity, "Overview"]]}
+            baseDomain="example.test"
+            mobileNavOpen
+            onClose={vi.fn()}
+            onNavigate={vi.fn()}
+            onOpenAs={onOpenAs}
+          />
+        </LanguageProvider>,
+      ),
+    );
+    container.querySelector<HTMLAnchorElement>('a[aria-label="BUYER PORTAL"]')?.click();
+    container.querySelector<HTMLAnchorElement>('a[aria-label="ADMIN CONSOLE"]')?.click();
+    expect(onOpenAs).toHaveBeenNthCalledWith(1, "buyer");
+    expect(onOpenAs).toHaveBeenNthCalledWith(2, "admin");
+    void triggerRef;
   });
 });

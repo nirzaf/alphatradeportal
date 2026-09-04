@@ -49,6 +49,10 @@ async def record_event(
     user_agent: str | None = None,
 ) -> None:
     """Record an audited business event in the database."""
+    support = db.info.get("support_identity")
+    if isinstance(support, dict):
+        actor_id = support["actor_id"]
+        new = {**(new or {}), "support": support}
     db.add(
         AuditEvent(
             event_type=event_type,

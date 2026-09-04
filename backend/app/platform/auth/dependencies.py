@@ -45,6 +45,26 @@ async def resolve_current_portal_user(identity: CurrentIdentity, db: AsyncSessio
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="PORTAL_PROFILE_REQUIRED")
 
     set_context(user_id=str(user.id))
+    if identity.get("support_session_id"):
+        if user.role != identity.get("support_role") or user.id != identity.get(
+            "support_target_id"
+        ):
+            raise HTTPException(status_code=401, detail="SUPPORT_TARGET_CHANGED")
+        # Business audit records retain the real operator. Support browsing must
+        # not make the target appear to have logged in or been active themselves.
+        db.info["support_identity"] = {
+            "actor_id": identity["support_actor_id"],
+            "target_id": user.id,
+            "support_session_id": identity["support_session_id"],
+        }
+        log_event(
+            action="support.access",
+            outcome="success",
+            user_id=str(user.id),
+            actor_id=identity["support_actor_id"],
+            support_session_id=identity["support_session_id"],
+        )
+        return user
     now = datetime.now(timezone.utc)
     last_active_at = getattr(user, "last_active_at", None)
     should_update = True

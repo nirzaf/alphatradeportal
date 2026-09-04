@@ -15,6 +15,7 @@ type Props = {
   onPrefetch?: (section: string) => void;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
+  onOpenAs?: (portal: "admin" | "buyer") => void;
 };
 
 type TriggerProps = {
@@ -48,6 +49,7 @@ export default function SuperAdminNavigation({
   onPrefetch = () => undefined,
   collapsed = false,
   onToggleCollapsed = () => undefined,
+  onOpenAs,
 }: Props) {
   const { t } = useLanguage();
 
@@ -128,9 +130,17 @@ export default function SuperAdminNavigation({
         <a
           className={`mt-auto flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline transition-[color,background-color] duration-200 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 rounded-lg ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
           href={resolvePortalUrl("buyer", baseDomain)}
+          target="_blank"
+          rel="noopener noreferrer"
           aria-label={t("buyerPortal")}
           title={collapsed ? t("buyerPortal") : undefined}
-          onClick={onClose}
+          onClick={(event) => {
+            if (onOpenAs) {
+              event.preventDefault();
+              onOpenAs("buyer");
+            }
+            onClose();
+          }}
         >
           <span
             className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
@@ -142,9 +152,17 @@ export default function SuperAdminNavigation({
         <a
           className={`mt-auto flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline transition-[color,background-color] duration-200 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 rounded-lg ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
           href={resolvePortalUrl("admin", baseDomain)}
+          target="_blank"
+          rel="noopener noreferrer"
           aria-label={t("adminConsole")}
           title={collapsed ? t("adminConsole") : undefined}
-          onClick={onClose}
+          onClick={(event) => {
+            if (onOpenAs) {
+              event.preventDefault();
+              onOpenAs("admin");
+            }
+            onClose();
+          }}
         >
           <span
             className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}

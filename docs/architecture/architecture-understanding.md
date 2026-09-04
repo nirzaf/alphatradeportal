@@ -349,6 +349,14 @@ updates that preserve existing parameters use functional search-parameter
 setters, and router-owned code never calls native History APIs or dispatches
 synthetic `PopStateEvent` instances.
 
+The pre-React support bootstrap has one narrowly checked exception: removing
+the one-time handoff fragment with `replaceState`, preserving the exact current
+pathname/query and history length. Blocked tab storage retains only a fixed,
+non-secret failure fragment. The scrub runs before routing or diagnostics and
+cannot navigate to a different route. Normal routing remains Router-owned.
+Super Admin **Open as** keeps its own tab and cookie while a new Buyer/Admin
+tab holds the target support bearer. See [Portal access](../PORTAL_ACCESS.md).
+
 The contract is enforced at three tiers:
 
 | Tier    | Mechanism                                                                                                                                                                           | Command                         |

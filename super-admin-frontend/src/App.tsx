@@ -56,6 +56,7 @@ import {
 } from "@alphatrade/shared/auth";
 import * as api from "@/api/superAdmin";
 import SuperAdminNavigation, { SuperAdminNavTrigger } from "@/components/SuperAdminNavigation";
+import OpenAsDialog from "@/components/OpenAsDialog";
 import {
   ConfirmationDialog,
   ReprocessImageEnhancementsDialog,
@@ -770,6 +771,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const [pendingNavigation, setPendingNavigation] = useState<PendingNavigation | null>(null);
   const [action, setAction] = useState<PrivilegedAction | null>(null);
   const [reprocessDialogOpen, setReprocessDialogOpen] = useState(false);
+  const [openAsPortal, setOpenAsPortal] = useState<"admin" | "buyer" | null>(null);
   const [pending, setPending] = useState(false);
   const [cockpitRefreshKey, setCockpitRefreshKey] = useState(0);
   const [error, setError] = useState("");
@@ -1114,6 +1116,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
       >
         <SuperAdminNavigation
           section={section}
+          onOpenAs={setOpenAsPortal}
           navigation={navigation}
           baseDomain={window.location.hostname.replace(/^superadmin\./, "")}
           mobileNavOpen={mobileNavOpen}
@@ -1980,6 +1983,13 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           </Suspense>
         </main>
       </div>
+      {openAsPortal && (
+        <OpenAsDialog
+          portal={openAsPortal}
+          onClose={() => setOpenAsPortal(null)}
+          onStepUpRequired={onStepUpRequired}
+        />
+      )}
       {action && (
         <ConfirmationDialog
           action={action}

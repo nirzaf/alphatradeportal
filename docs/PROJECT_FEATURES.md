@@ -107,6 +107,11 @@ Enforcement (Implemented):
   role, elevation, active-status, and ownership dependencies remain enforced.
   See [Portal access](./PORTAL_ACCESS.md) for the authenticated browser and
   AI-agent debugging procedure.
+- Explicit **Open as** is separate from direct cross-portal navigation: a
+  recently elevated Super Admin selects an existing Buyer/Admin and a reason,
+  then opens an audited, 15-minute support session in a new tab. The original
+  login remains unchanged; target permissions and account restrictions apply.
+  Account-security operations are blocked. See [Portal access](./PORTAL_ACCESS.md).
 
 Role changes are admin-only and audited (§16). Super Admin can promote active admins to `super_admin` and demote `super_admin` back to `admin`. Self-action restrictions prevent a Super Admin from disabling or demoting themselves, and the last active Super Admin cannot be demoted or disabled (`LAST_SUPER_ADMIN_PROTECTED`).
 
@@ -785,6 +790,10 @@ bounded cursor window. Catalog V2 remains cursor based (default 24, maximum 100)
 filters and page state in the URL. Dashboard summary widgets remain
 intentionally bounded previews.
 
+| Support feature                           | Status      | Evidence                                                                                                                                                                                                                                                |
+| ----------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Open as existing Buyer/Admin in a new tab | Implemented | `auth-service/src/support-sessions.ts`; tab-scoped shared auth and visible banner; live operator/target checks in `backend/app/platform/auth/support.py`; `e2e/support-access.spec.ts` covers retained Super Admin session and restricted Buyer states. |
+
 | Feature                                                                 | Status                                      | Evidence / Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | ----------------------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Email/password sign-in + session cookie                                 | Implemented                                 | Better Auth config (`auth-service/src/auth-factory.ts`) keeps secure parent-domain cookies; production SPAs use same-origin API requests through Nginx, explicitly include credentials, and raise a localized session-establishment error instead of looping when the immediate session read is empty; shared/auth integration and frontend regression tests cover the round trip and failure path                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
@@ -1033,6 +1042,13 @@ provider outages do not break ordering.
 List screens share the accessible pagination pattern: localized previous/next and numbered controls, disabled boundary states, live “showing X–Y of Z” feedback, and responsive wrapping for narrow screens.
 
 Locate any feature by domain. Paths are relative to the repository root. When a feature changes, update this table in the same merge (see §1 maintenance rule).
+
+| Support access                       | Implementation                                                                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| Open as user selection/new tab       | `super-admin-frontend/src/components/OpenAsDialog.tsx`, `SuperAdminNavigation.tsx`; existing paginated user-management API  |
+| One-use support handoff/revocation   | `auth-service/src/support-sessions.ts`, `packages/shared/src/auth/support-session.ts`, `packages/shared/src/api/support.ts` |
+| Live support authorization/audit     | `backend/app/platform/auth/support.py`, `jwt_verifier.py`, `dependencies.py`; `backend/app/platform/observability/audit.py` |
+| Visible support identity/session end | `packages/shared/src/components/common/SupportSessionBoundary.tsx`; Buyer/Admin `main.tsx` bootstrap                        |
 
 ### 24.1 Entry points
 
