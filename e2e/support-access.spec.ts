@@ -10,10 +10,9 @@ async function openAs(page: Page, portal: "admin" | "buyer", email: string) {
   });
   await dialog.getByLabel("Search users").fill(email);
   await dialog.getByRole("radio").first().check();
-  await dialog
-    .getByLabel("Support reason")
-    .fill("Recreate a reported issue in the isolated E2E account");
-  await dialog.getByLabel("Type OPEN AS to confirm").fill("OPEN AS");
+  await expect(dialog.getByLabel("Support reason")).toHaveCount(0);
+  await expect(dialog.getByLabel("Type OPEN AS to confirm")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Open in new tab" })).toBeEnabled();
   await dialog.getByRole("button", { name: "Open in new tab" }).scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath(`open-as-${portal}-picker.png`) });
   const popup = page.waitForEvent("popup");

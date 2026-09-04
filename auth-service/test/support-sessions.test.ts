@@ -10,8 +10,6 @@ type Rows = {
 const input = {
   targetUserId: 2,
   portal: "buyer",
-  reason: "Reproduce reported order issue",
-  confirmation: "OPEN AS",
 };
 
 function harness(database: Rows) {
@@ -79,13 +77,15 @@ test("support start denies untrusted origins, missing login, stale elevation and
   assert.equal((await h.post("start", input)).status, 401);
 });
 
-test("support start requires a concrete user, permitted role, reason and explicit confirmation", async () => {
+test("support start requires a concrete user, permitted role and valid optional reason", async () => {
   const h = harness(queuedDatabase([]));
   for (const invalid of [
     { targetUserId: 0 },
     { portal: "super_admin" },
     { reason: "short" },
-    { confirmation: "" },
+    { reason: null },
+    { reason: 123 },
+    { reason: "x".repeat(501) },
   ])
     assert.equal((await h.post("start", { ...input, ...invalid })).status, 422);
 });
@@ -106,6 +106,33 @@ test("portal origins cannot be swapped or weakened by lookalike hosts", () => {
   );
 });
 
+test("support start needs no typed confirmation and records an automatic or supplied audit reason", async () => {
+  for (const reason of [undefined, "  Reproduce reported order issue  "]) {
+    const rows = queuedDatabase([
+      [{ id: 1, expires: 9999999999 }],
+      [{ id: 2, auth_user_id: "buyer", role: "buyer" }],
+      [{ id: "grant-id" }],
+    ]);
+    const calls: (readonly unknown[] | undefined)[] = [];
+    const h = harness({
+      async query<T>(sql: string, values?: readonly unknown[]) {
+        calls.push(values);
+        return rows.query<T>(sql, values);
+      },
+    });
+    const response = await h.post("start", { ...input, reason });
+    assert.equal(response.status, 200);
+    const expected = reason?.trim() ?? "Super Admin support access";
+    const grant = JSON.parse(String(calls[2]?.[2]));
+    const audit = JSON.parse(String(calls[2]?.[8]));
+    assert.equal(grant.reason, expected);
+    assert.equal(audit.reason, expected);
+    assert.equal(grant.actor_id, 1);
+    assert.equal(grant.target_id, 2);
+    assert.ok(grant.expires - Math.floor(Date.now() / 1000) <= 900);
+  }
+});
+
 test("support routes issue, consume, and end a selected target without cookies", async () => {
   const h = harness(
     queuedDatabase([
@@ -122,7 +149,7 @@ test("support routes issue, consume, and end a selected target without cookies",
             target_id: 2,
             target_auth_id: "target-buyer",
             role: "buyer",
-            reason: input.reason,
+            reason: "Super Admin support access",
             handoff_expires: 9999999999,
             expires: 9999999999,
           }),
@@ -214,6 +241,11 @@ test(
       );
       assert.equal(stored.rows.length, 1);
       assert.ok(!JSON.stringify(stored.rows).includes(code));
+      assert.equal(JSON.parse(stored.rows[0].value).reason, "Super Admin support access");
+      const audit = await db.query(
+        "SELECT metadata FROM auth_audit_logs WHERE event_type='support_session_started'",
+      );
+      assert.equal(audit.rows[0].metadata.reason, "Super Admin support access");
       const exchange = await h.post("exchange", { code, portal: "buyer" }, "http://127.0.0.1:5173");
       assert.equal(exchange.status, 200, await exchange.clone().text());
       assert.equal(exchange.headers.get("set-cookie"), null);
