@@ -6,6 +6,7 @@ import {
   useLanguage,
 } from "@alphatrade/shared";
 import type { AdminProductDetail } from "@/api/catalog";
+import { Link, useLocation } from "react-router-dom";
 import {
   Archive,
   ArchiveRestore,
@@ -67,6 +68,7 @@ export default function CatalogSection({
   onStatus,
 }: Props) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
+  const location = useLocation();
   const hasFilters = Boolean(search.trim() || category || inStock || activity !== "active");
   const pageStart = totalCount === 0 ? 0 : (page - 1) * 10 + 1;
   const pageEnd = Math.min(page * 10, totalCount);
@@ -77,6 +79,15 @@ export default function CatalogSection({
         [...(product.images ?? []), product.image].filter((url): url is string => Boolean(url)),
       ),
     );
+  }
+
+  function productDetailsHref(productId: number) {
+    const params = new URLSearchParams(location.search);
+    params.set("section", "catalog");
+    params.set("productId", String(productId));
+    params.delete("reviewImageId");
+    params.delete("reviewIntent");
+    return `${location.pathname}?${params.toString()}`;
   }
 
   return (
@@ -260,8 +271,6 @@ export default function CatalogSection({
             loadingLabel={t("loadingCatalog")}
             rows={products}
             getRowKey={(product) => product.id}
-            onRowActivate={onOpenProduct}
-            getRowLabel={(product) => t("openProductDetailsAction", { name: product.name })}
             empty={
               <div className="py-12 text-center">
                 <span
@@ -331,14 +340,13 @@ export default function CatalogSection({
                         )}
                       </div>
                       <div className="min-w-0">
-                        <button
-                          type="button"
+                        <Link
+                          to={productDetailsHref(product.id)}
                           aria-label={t("openProductDetailsAction", { name: product.name })}
-                          className="font-bold text-ink text-xs text-left hover:text-brand hover:underline cursor-pointer border-0 bg-transparent block truncate max-w-[240px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded"
-                          onClick={() => onOpenProduct(product)}
+                          className="font-bold text-ink text-xs text-left hover:text-brand hover:underline block truncate max-w-[240px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded"
                         >
                           {product.name}
-                        </button>
+                        </Link>
                         <small className="block text-[11px] text-slate-500 truncate">
                           {product.sku} · {product.pack}
                         </small>

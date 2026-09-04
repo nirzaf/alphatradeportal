@@ -978,8 +978,10 @@ describe("admin application workflows", () => {
         <App />
       </LanguageProvider>,
     );
-    const row = (await screen.findAllByRole("button", { name: "Open product details: Tea" }))[0];
-    fireEvent.click(row);
+    const productLink = (
+      await screen.findAllByRole("link", { name: "Open product details: Tea" })
+    )[0];
+    fireEvent.click(productLink);
 
     expect(window.location.search).toContain("productId=1");
     expect(await screen.findByText("A detailed tea product description.")).toBeTruthy();
