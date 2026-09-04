@@ -264,6 +264,8 @@ export default function FeedbackPanel({
           />
           <Select
             id="feedback-filter-status"
+            name="feedback-filter-status"
+            autoComplete="off"
             label={t("status")}
             value={filters.status}
             onChange={(event) => {
@@ -279,6 +281,9 @@ export default function FeedbackPanel({
             ))}
           </Select>
           <Select
+            id="feedback-filter-source"
+            name="feedback-filter-source"
+            autoComplete="off"
             label={t("feedbackSource")}
             value={filters.source_portal}
             onChange={(event) => {
@@ -297,6 +302,9 @@ export default function FeedbackPanel({
             ))}
           </Select>
           <Select
+            id="feedback-filter-category"
+            name="feedback-filter-category"
+            autoComplete="off"
             label={t("feedbackCategory")}
             value={filters.category}
             onChange={(event) => {
@@ -315,6 +323,9 @@ export default function FeedbackPanel({
             ))}
           </Select>
           <TextInput
+            id="feedback-filter-date-from"
+            name="feedback-filter-date-from"
+            autoComplete="off"
             label={t("feedbackDateFrom")}
             type="date"
             value={filters.date_from}
@@ -324,6 +335,9 @@ export default function FeedbackPanel({
             }}
           />
           <TextInput
+            id="feedback-filter-date-to"
+            name="feedback-filter-date-to"
+            autoComplete="off"
             label={t("feedbackDateTo")}
             type="date"
             value={filters.date_to}
@@ -334,11 +348,17 @@ export default function FeedbackPanel({
           />
           <button
             type="button"
-            className="mt-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 text-xs font-bold"
-            onClick={() => setFilters((current) => ({ ...current }))}
+            className="mt-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border bg-white px-4 text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
+            onClick={() => void feedbackQuery.refetch()}
+            disabled={feedbackQuery.isFetching}
+            aria-busy={feedbackQuery.isFetching}
           >
-            <RefreshCw size={15} aria-hidden="true" />
-            {t("refreshData")}
+            <RefreshCw
+              size={15}
+              aria-hidden="true"
+              className={feedbackQuery.isFetching ? "animate-spin" : undefined}
+            />
+            {feedbackQuery.isFetching ? t("loading") : t("refreshData")}
           </button>
         </div>
       </div>
@@ -376,7 +396,13 @@ export default function FeedbackPanel({
               label: t("feedbackSubject"),
               render: (row) => (
                 <div>
-                  <strong className="block font-bold text-ink">{row.subject}</strong>
+                  <button
+                    type="button"
+                    className="block max-w-full text-left font-bold text-ink underline-offset-2 hover:text-brand hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    onClick={() => onSelectFeedback(row.id)}
+                  >
+                    {row.subject}
+                  </button>
                   <span className="text-xs text-ink-muted">
                     {row.submitterBusinessName || row.submitterName || t("buyerAccount")}
                   </span>
@@ -536,6 +562,8 @@ export default function FeedbackPanel({
             </div>
             <Select
               id="feedback-detail-status"
+              name="feedback-detail-status"
+              autoComplete="off"
               label={t("status")}
               value={draftStatus}
               onChange={(event) => {
@@ -557,6 +585,11 @@ export default function FeedbackPanel({
               {t("feedbackInternalNotes")}
               <textarea
                 id="feedback-internal-notes"
+                name="feedback-internal-notes"
+                autoComplete="off"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="off"
                 value={draftInternalNotes}
                 onChange={(event) => setDraftInternalNotes(event.target.value)}
                 maxLength={5000}

@@ -314,6 +314,7 @@ describe("shared control-plane support", () => {
             Save
           </AsyncButton>
           <BrandLogo alt="Alpha Trade Centre" />
+          <BrandLogo alt="Official Alpha Trade Centre logo" src="/official-logo.svg" />
           <Dialog title="Details" closeLabel="Close" onClose={vi.fn()}>
             <button type="button">First action</button>
           </Dialog>
@@ -327,6 +328,11 @@ describe("shared control-plane support", () => {
       </LanguageProvider>,
     );
     expect(screen.getByRole("img", { name: "Alpha Trade Centre" })).toBeTruthy();
+    expect(
+      screen
+        .getByRole("img", { name: "Official Alpha Trade Centre logo" })
+        .getAttribute("translate"),
+    ).toBe("no");
     expect(screen.getByRole("dialog", { name: "Details" })).toBeTruthy();
     expect(screen.getByRole("group", { name: "Quantity" })).toBeTruthy();
     expect(screen.getByLabelText("Category")).toBeTruthy();
@@ -414,7 +420,7 @@ describe("shared control-plane support", () => {
     expect(onRemove).toHaveBeenCalledOnce();
   });
 
-  it("renders a complete buyer profile form", () => {
+  it("renders a complete buyer profile form", async () => {
     render(
       <LanguageProvider>
         <ProfileModal
@@ -440,6 +446,17 @@ describe("shared control-plane support", () => {
     );
     expect(screen.getByLabelText(/Business name/i)).toBeTruthy();
     expect(screen.getByLabelText(/New mobile number/i)).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/New mobile number/i), {
+      target: { value: "0771234567" },
+    });
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Send verification code" }).at(-1) as HTMLElement,
+    );
+    await waitFor(() => expect(screen.getByLabelText("Verification code")).toBeTruthy());
+    expect(screen.getByLabelText("Verification code").getAttribute("autocomplete")).toBe(
+      "one-time-code",
+    );
   });
 
   it("keeps shared UI sources represented in the release coverage report", () => {

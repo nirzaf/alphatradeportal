@@ -42,6 +42,24 @@ const { logout, login, requestPasswordReset, resetPassword } = vi.hoisted(() => 
   requestPasswordReset: vi.fn(),
   resetPassword: vi.fn(),
 }));
+const notificationState = vi.hoisted(() => ({ unreadCount: undefined as number | undefined }));
+
+vi.mock("@alphatrade/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@alphatrade/shared")>();
+  return {
+    ...actual,
+    useNotifications: () => ({
+      data:
+        notificationState.unreadCount === undefined
+          ? undefined
+          : { notifications: [], unreadCount: notificationState.unreadCount },
+      error: null,
+      isFetching: false,
+      isLoading: false,
+      isPending: false,
+    }),
+  };
+});
 
 vi.mock("@alphatrade/shared/auth", () => ({
   PASSWORD_MAX_LENGTH: 20,
@@ -390,6 +408,7 @@ vi.mock("@/components/FeedbackPanel", () => ({
 describe("super-admin portal", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    notificationState.unreadCount = undefined;
     window.localStorage.clear();
     window.history.replaceState(null, "", "/?section=overview");
   });
@@ -450,6 +469,23 @@ describe("super-admin portal", () => {
     ).toBe("false");
     expect(document.querySelector("#super-admin-navigation")?.className).toContain("md:w-full");
     expect(window.localStorage.getItem("atc.superadmin.sidebarCollapsed")).toBe("1");
+  });
+
+  it("exposes the live unread notification count and trigger relationship", async () => {
+    notificationState.unreadCount = 12;
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+
+    await screen.findByRole("heading", { name: "Overview", level: 1 });
+    const trigger = screen.getByRole("button", { name: "Notifications (12)" });
+    expect(trigger.getAttribute("aria-controls")).toBe("notification-menu-6");
+    expect(screen.getByText("9+").getAttribute("aria-hidden")).toBe("true");
+
+    fireEvent.click(trigger);
+    expect(screen.getByRole("dialog", { name: "Mock notifications" })).toBeTruthy();
   });
 
   it("opens the user picker from the Buyer Portal link", async () => {

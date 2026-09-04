@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useId } from "react";
 import { cn } from "../../utils/cn";
 
 export type TextInputProps = React.ComponentPropsWithRef<"input"> & {
@@ -20,7 +20,16 @@ export function TextInput({
   ref,
   ...props
 }: TextInputProps) {
-  const inputId = id || (label ? label.toLowerCase().replace(/\s+/g, "-") : undefined);
+  const generatedId = useId().replace(/:/g, "");
+  const inputId = id || `text-input-${generatedId}`;
+  const descriptionId = error ? `${inputId}-error` : helperText ? `${inputId}-hint` : undefined;
+  const describedBy = Array.from(
+    new Set(
+      [props["aria-describedby"], descriptionId]
+        .filter(Boolean)
+        .flatMap((value) => value?.split(/\s+/) ?? []),
+    ),
+  ).join(" ");
 
   return (
     <div className="flex flex-col gap-1.5 w-full">
@@ -45,17 +54,26 @@ export function TextInput({
             "disabled:bg-surface-muted disabled:text-ink-subtle disabled:cursor-not-allowed",
             leftIcon && "pl-10",
             rightIcon && "pr-10",
-            error && "border-error focus:border-error focus:ring-error-soft",
+            error && "border-error focus-visible:border-error focus-visible:ring-error-soft",
             className,
           )}
           {...props}
+          aria-describedby={describedBy || undefined}
         />
         {rightIcon && (
           <div className="absolute right-3.5 flex items-center text-ink-muted">{rightIcon}</div>
         )}
       </div>
-      {error && <p className="text-xs text-error font-medium">{error}</p>}
-      {helperText && !error && <p className="text-xs text-ink-muted">{helperText}</p>}
+      {error && (
+        <p id={`${inputId}-error`} className="text-xs text-error font-medium">
+          {error}
+        </p>
+      )}
+      {helperText && !error && (
+        <p id={`${inputId}-hint`} className="text-xs text-ink-muted">
+          {helperText}
+        </p>
+      )}
     </div>
   );
 }

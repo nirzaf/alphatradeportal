@@ -529,6 +529,8 @@ export default function MediaSection({
 
         <div className="grid grid-cols-2 gap-2.5 sm:flex sm:items-center sm:flex-wrap">
           <select
+            name="media-gallery-mime-type"
+            autoComplete="off"
             value={mimeType}
             onChange={(e) => setMimeType(e.target.value)}
             aria-label={t("allFormats")}
@@ -542,6 +544,8 @@ export default function MediaSection({
           </select>
 
           <select
+            name="media-gallery-sort"
+            autoComplete="off"
             value={sort}
             onChange={(e) => {
               const nextSort = e.target.value;
@@ -592,8 +596,13 @@ export default function MediaSection({
       <div className="flex w-full min-w-0 items-start gap-6">
         <div className="flex-1 min-w-0 space-y-4">
           {loading ? (
-            <div className="py-16 text-center text-xs text-slate-500 animate-pulse">
-              {t("loading")}…
+            <div
+              className="py-16 text-center text-xs text-slate-500 animate-pulse"
+              role="status"
+              aria-live="polite"
+              aria-busy="true"
+            >
+              {t("loading")}
             </div>
           ) : items.length === 0 ? (
             <div className="p-12 rounded-2xl border border-slate-200 bg-white shadow-xs text-center space-y-3">

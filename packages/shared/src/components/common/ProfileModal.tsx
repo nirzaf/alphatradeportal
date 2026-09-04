@@ -314,6 +314,7 @@ export default function ProfileModal({ user, onClose }: Props) {
               {t("verificationCode")}{" "}
               <input
                 name="phone-otp"
+                autoComplete="one-time-code"
                 inputMode="numeric"
                 pattern="[0-9]{6}"
                 maxLength={6}

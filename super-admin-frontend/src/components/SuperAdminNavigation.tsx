@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ArrowUpRight, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
 import { IconButton, resolvePortalUrl, useLanguage } from "@alphatrade/shared";
@@ -16,6 +16,7 @@ type Props = {
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
   onOpenAs?: (portal: "admin" | "buyer") => void;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
 };
 
 type TriggerProps = {
@@ -23,6 +24,31 @@ type TriggerProps = {
   triggerRef: RefObject<HTMLButtonElement | null>;
   onToggle: () => void;
 };
+
+const MOBILE_VIEWPORT_QUERY = "(max-width: 767px)";
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+function isMobileViewport(): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function"
+    ? window.matchMedia(MOBILE_VIEWPORT_QUERY).matches
+    : false;
+}
+
+function getFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (element) => {
+      if (
+        element.tabIndex < 0 ||
+        element.matches(":disabled") ||
+        element.closest('[hidden], [inert], [aria-hidden="true"]')
+      )
+        return false;
+      const styles = window.getComputedStyle(element);
+      return styles.display !== "none" && styles.visibility !== "hidden";
+    },
+  );
+}
 
 export function SuperAdminNavTrigger({ mobileNavOpen, triggerRef, onToggle }: TriggerProps) {
   const { t } = useLanguage();
@@ -50,21 +76,71 @@ export default function SuperAdminNavigation({
   collapsed = false,
   onToggleCollapsed = () => undefined,
   onOpenAs,
+  triggerRef,
 }: Props) {
   const { t } = useLanguage();
+  const asideRef = useRef<HTMLElement>(null);
+  const [mobileViewport, setMobileViewport] = useState(isMobileViewport);
 
   useEffect(() => {
-    if (!mobileNavOpen) return;
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mediaQuery = window.matchMedia(MOBILE_VIEWPORT_QUERY);
+    const updateViewport = () => setMobileViewport(mediaQuery.matches);
+    updateViewport();
+    mediaQuery.addEventListener("change", updateViewport);
+    return () => mediaQuery.removeEventListener("change", updateViewport);
+  }, []);
+
+  useEffect(() => {
+    if (!mobileNavOpen || !mobileViewport) return;
     document.body.classList.add("is-scroll-locked");
+    const frame = window.requestAnimationFrame(() => {
+      getFocusableElements(asideRef.current ?? document.body)[0]?.focus();
+    });
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") {
+        event.preventDefault();
+        triggerRef?.current?.focus();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const aside = asideRef.current;
+      if (!aside) return;
+      const focusable = getFocusableElements(aside);
+      if (!focusable.length) {
+        event.preventDefault();
+        aside.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (!aside.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      } else if (event.shiftKey && active === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && active === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      window.cancelAnimationFrame(frame);
       document.body.classList.remove("is-scroll-locked");
       document.removeEventListener("keydown", onKeyDown);
     };
-  }, [mobileNavOpen, onClose]);
+  }, [mobileNavOpen, mobileViewport, onClose, triggerRef]);
+
+  const handleDismiss = () => {
+    triggerRef?.current?.focus();
+    onClose();
+  };
+  const mobileDrawerClosed = mobileViewport && !mobileNavOpen;
+  const mobileDrawerOpen = mobileViewport && mobileNavOpen;
 
   return (
     <>
@@ -72,13 +148,20 @@ export default function SuperAdminNavigation({
         <button
           className="md:hidden fixed inset-0 border-0 bg-black/40 z-[59]"
           type="button"
+          tabIndex={-1}
           aria-label={t("closeMenu")}
-          onClick={onClose}
+          onClick={handleDismiss}
         />
       )}
       <aside
+        ref={asideRef}
         id="super-admin-navigation"
         aria-label={t("superAdminMenu")}
+        tabIndex={-1}
+        aria-hidden={mobileDrawerClosed ? "true" : undefined}
+        aria-modal={mobileDrawerOpen ? true : undefined}
+        role={mobileDrawerOpen ? "dialog" : undefined}
+        inert={mobileDrawerClosed ? true : undefined}
         className={`flex min-w-0 flex-col overflow-x-hidden overscroll-contain bg-white border-r border-border px-[18px] py-[30px] pb-6 md:static md:transform-none fixed inset-y-0 left-0 w-[min(320px,88vw)] md:w-full z-[60] transition-transform duration-300 ease-out shadow-2xl md:shadow-none ${mobileNavOpen ? "translate-x-0" : "-translate-x-[105%] md:translate-x-0"} ${collapsed ? "md:px-2" : "md:px-[18px]"} md:overflow-y-auto overflow-auto`}
       >
         <div
@@ -102,7 +185,7 @@ export default function SuperAdminNavigation({
             label={t("closeMenu")}
             aria-controls="super-admin-navigation"
             icon={<X size={18} />}
-            onClick={onClose}
+            onClick={handleDismiss}
           />
         </div>
         <nav className="grid gap-[5px] min-w-0" aria-label={t("superAdminMenu")}>

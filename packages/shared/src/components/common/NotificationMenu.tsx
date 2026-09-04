@@ -1,7 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type RefObject,
+} from "react";
 import type { NotificationItem, NotificationListResponse, PortalData, User } from "../../types";
 import { isTranslationKey, useLanguage } from "../../i18n";
 import { markNotificationRead } from "../../api/notifications";
+import { notificationMenuId } from "../../api/notification-menu";
 import { useNotifications } from "../../hooks/useNotifications";
 import { queryKeys } from "../../query/keys";
 import { useQueryClient } from "@tanstack/react-query";
@@ -40,6 +49,7 @@ type Props = {
   onClose: () => void;
   onNavigate: (destination: NotificationDestination) => void;
   onRefresh?: () => void | Promise<void>;
+  triggerRef?: RefObject<HTMLButtonElement | null>;
 };
 
 type AdminTab = "approvals" | "activity";
@@ -51,9 +61,11 @@ export default function NotificationMenu({
   onClose,
   onNavigate,
   onRefresh,
+  triggerRef,
 }: Props) {
   const { t, formatDate, formatCurrency } = useLanguage();
   const menuRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
   const isStaff = user.role === "admin" || user.role === "super_admin";
   const queryClient = useQueryClient();
   const notificationQuery = useNotifications(user.id, 20);
@@ -67,6 +79,15 @@ export default function NotificationMenu({
   const notifications = notificationQuery.data?.notifications ?? null;
   const serverUnreadCount = notificationQuery.data?.unreadCount ?? 0;
   const notificationError = Boolean(notificationQuery.error);
+  const menuId = notificationMenuId(user.id);
+  const headingId = `${menuId}-heading`;
+  const activeTab = isStaff ? adminTab : buyerTab;
+  const activeTabId = `${menuId}-tab-${activeTab}`;
+  const activePanelId = `${menuId}-panel-${activeTab}`;
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   function updateNotificationData(
     updater: (current: NotificationListResponse) => NotificationListResponse,
@@ -98,31 +119,76 @@ export default function NotificationMenu({
     return t(key, values);
   }
 
-  // Close on Escape or click outside
+  function handleTabKeyDown(
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    tabIds: string[],
+    selectTab: (tabId: string) => void,
+  ) {
+    const currentIndex = tabIds.indexOf(event.currentTarget.id);
+    if (currentIndex < 0) return;
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabIds.length;
+    if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabIds.length) % tabIds.length;
+    if (event.key === "Home") nextIndex = 0;
+    if (event.key === "End") nextIndex = tabIds.length - 1;
+    if (nextIndex === null) return;
+
+    event.preventDefault();
+    const nextTabId = tabIds[nextIndex];
+    selectTab(nextTabId.replace(`${menuId}-tab-`, ""));
+    window.requestAnimationFrame(() => {
+      document.getElementById(nextTabId)?.focus();
+    });
+  }
+
+  const closeAndRestoreFocus = useCallback(() => {
+    triggerRef?.current?.focus();
+    onCloseRef.current();
+  }, [triggerRef]);
+
+  function handleMenuBlur(event: React.FocusEvent<HTMLDivElement>) {
+    const nextTarget = event.relatedTarget as Node | null;
+    if (
+      !nextTarget ||
+      (!menuRef.current?.contains(nextTarget) && !triggerRef?.current?.contains(nextTarget))
+    )
+      onCloseRef.current();
+  }
+
+  // Keep this flyout non-modal: outside interaction and keyboard departure close
+  // it without moving focus away from the user's destination.
   useEffect(() => {
+    const frame = window.requestAnimationFrame(() => {
+      if (menuRef.current?.contains(document.activeElement)) return;
+      menuRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    });
     function handleClickOutside(event: MouseEvent | TouchEvent) {
-      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
-        onClose();
-      }
+      const target = event.target as Node | null;
+      if (!target || menuRef.current?.contains(target) || triggerRef?.current?.contains(target))
+        return;
+      onCloseRef.current();
     }
-    function handleKeyDown(event: KeyboardEvent) {
+    function handleKeyDown(event: globalThis.KeyboardEvent) {
       if (event.key === "Escape") {
-        onClose();
+        event.preventDefault();
+        event.stopPropagation();
+        closeAndRestoreFocus();
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
     document.addEventListener("touchstart", handleClickOutside);
     window.addEventListener("keydown", handleKeyDown);
     return () => {
+      window.cancelAnimationFrame(frame);
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("touchstart", handleClickOutside);
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [onClose]);
+  }, [closeAndRestoreFocus, triggerRef]);
 
   function handleNavigate(destination: NotificationDestination) {
     onNavigate(destination);
-    onClose();
+    onCloseRef.current();
   }
 
   async function markRead(notification: NotificationItem): Promise<boolean> {
@@ -249,9 +315,7 @@ export default function NotificationMenu({
               {localizedNotificationText(notification, "title")}
             </b>
             {!notification.read && (
-              <span className="size-2 rounded-full bg-brand shrink-0" role="status">
-                <span className="sr-only">{t("unreadNotifications")}</span>
-              </span>
+              <span className="size-2 rounded-full bg-brand shrink-0" aria-hidden="true" />
             )}
           </span>
           <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5">
@@ -301,9 +365,12 @@ export default function NotificationMenu({
   return (
     <div
       ref={menuRef}
-      role="dialog"
-      aria-label={isStaff ? t("adminAlerts") : t("notifications")}
+      id={menuId}
+      role="region"
+      aria-labelledby={headingId}
+      tabIndex={-1}
       className="absolute right-4 sm:right-6 top-[62px] sm:top-[68px] w-[min(410px,calc(100vw-32px))] bg-white/95 backdrop-blur-xl border border-slate-200/80 rounded-2xl shadow-[0_25px_60px_-15px_rgba(15,23,42,0.22)] z-50 overflow-hidden text-ink animate-in fade-in zoom-in-95 duration-150 flex flex-col"
+      onBlur={handleMenuBlur}
     >
       {/* Header */}
       <div className="p-4 pb-3 border-b border-slate-100/90 bg-gradient-to-b from-slate-50/80 to-white/90">
@@ -318,21 +385,33 @@ export default function NotificationMenu({
             </span>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-display font-extrabold text-sm text-slate-900 leading-tight">
+                <h3
+                  id={headingId}
+                  className="font-display font-extrabold text-sm text-slate-900 leading-tight"
+                >
                   {isStaff ? t("adminAlerts") : t("notifications")}
                 </h3>
                 {isStaff && pendingApprovals.length > 0 && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200/60">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200/60"
+                  >
                     {pendingApprovals.length}
                   </span>
                 )}
                 {isStaff && serverUnreadCount > 0 && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-brand text-white shadow-xs">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-brand text-white shadow-xs"
+                  >
                     {serverUnreadCount > 9 ? "9+" : serverUnreadCount}
                   </span>
                 )}
                 {!isStaff && unreadCount > 0 && (
-                  <span className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-brand text-white shadow-xs">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-brand text-white shadow-xs"
+                  >
                     {unreadCount}
                   </span>
                 )}
@@ -365,7 +444,7 @@ export default function NotificationMenu({
               type="button"
               className="size-11 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               aria-label={t("close")}
-              onClick={onClose}
+              onClick={closeAndRestoreFocus}
             >
               <X size={16} aria-hidden="true" />
             </button>
@@ -375,6 +454,7 @@ export default function NotificationMenu({
         {/* Tab Segmented Control */}
         <div
           role="tablist"
+          aria-label={isStaff ? t("adminAlerts") : t("notifications")}
           className="mt-3 grid grid-cols-2 p-0.5 rounded-xl bg-slate-100 border border-slate-200/60 text-xs font-bold select-none"
         >
           {isStaff ? (
@@ -382,8 +462,18 @@ export default function NotificationMenu({
               <button
                 type="button"
                 role="tab"
+                id={`${menuId}-tab-approvals`}
                 aria-selected={adminTab === "approvals"}
+                aria-controls={`${menuId}-panel-approvals`}
+                tabIndex={adminTab === "approvals" ? 0 : -1}
                 onClick={() => setAdminTab("approvals")}
+                onKeyDown={(event) =>
+                  handleTabKeyDown(
+                    event,
+                    [`${menuId}-tab-approvals`, `${menuId}-tab-activity`],
+                    (tab) => setAdminTab(tab as AdminTab),
+                  )
+                }
                 className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                   adminTab === "approvals"
                     ? "bg-white text-slate-900 shadow-2xs font-extrabold"
@@ -403,8 +493,18 @@ export default function NotificationMenu({
               <button
                 type="button"
                 role="tab"
+                id={`${menuId}-tab-activity`}
                 aria-selected={adminTab === "activity"}
+                aria-controls={`${menuId}-panel-activity`}
+                tabIndex={adminTab === "activity" ? 0 : -1}
                 onClick={() => setAdminTab("activity")}
+                onKeyDown={(event) =>
+                  handleTabKeyDown(
+                    event,
+                    [`${menuId}-tab-approvals`, `${menuId}-tab-activity`],
+                    (tab) => setAdminTab(tab as AdminTab),
+                  )
+                }
                 className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                   adminTab === "activity"
                     ? "bg-white text-slate-900 shadow-2xs font-extrabold"
@@ -420,8 +520,16 @@ export default function NotificationMenu({
               <button
                 type="button"
                 role="tab"
+                id={`${menuId}-tab-all`}
                 aria-selected={buyerTab === "all"}
+                aria-controls={`${menuId}-panel-all`}
+                tabIndex={buyerTab === "all" ? 0 : -1}
                 onClick={() => setBuyerTab("all")}
+                onKeyDown={(event) =>
+                  handleTabKeyDown(event, [`${menuId}-tab-all`, `${menuId}-tab-unread`], (tab) =>
+                    setBuyerTab(tab as BuyerTab),
+                  )
+                }
                 className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                   buyerTab === "all"
                     ? "bg-white text-slate-900 shadow-2xs font-extrabold"
@@ -438,8 +546,16 @@ export default function NotificationMenu({
               <button
                 type="button"
                 role="tab"
+                id={`${menuId}-tab-unread`}
                 aria-selected={buyerTab === "unread"}
+                aria-controls={`${menuId}-panel-unread`}
+                tabIndex={buyerTab === "unread" ? 0 : -1}
                 onClick={() => setBuyerTab("unread")}
+                onKeyDown={(event) =>
+                  handleTabKeyDown(event, [`${menuId}-tab-all`, `${menuId}-tab-unread`], (tab) =>
+                    setBuyerTab(tab as BuyerTab),
+                  )
+                }
                 className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
                   buyerTab === "unread"
                     ? "bg-white text-slate-900 shadow-2xs font-extrabold"
@@ -459,7 +575,12 @@ export default function NotificationMenu({
       </div>
 
       {/* Body List View */}
-      <div className="max-h-[340px] overflow-y-auto overscroll-contain divide-y divide-slate-100 py-1">
+      <div
+        id={activePanelId}
+        role="tabpanel"
+        aria-labelledby={activeTabId}
+        className="max-h-[340px] overflow-y-auto overscroll-contain divide-y divide-slate-100 py-1"
+      >
         {isStaff ? (
           adminTab === "approvals" ? (
             pendingApprovals.length > 0 ? (
@@ -652,10 +773,8 @@ export default function NotificationMenu({
                         {!notification.read && (
                           <span
                             className="size-2 rounded-full bg-brand ring-2 ring-white shrink-0"
-                            role="status"
-                          >
-                            <span className="sr-only">{t("unreadNotifications")}</span>
-                          </span>
+                            aria-hidden="true"
+                          ></span>
                         )}
                       </span>
                       <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-snug">

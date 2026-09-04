@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import NotificationMenu from "../src/components/common/NotificationMenu";
+import { notificationMenuId } from "../src/api/notification-menu";
 import QueryProvider from "../src/query/QueryProvider";
 import { LanguageProvider as BaseLanguageProvider } from "../src/i18n";
 import type { PortalData, User } from "../src/types";
@@ -99,6 +100,10 @@ describe("NotificationMenu", () => {
     cleanup();
     getNotifications.mockReset().mockResolvedValue({ notifications: [], unreadCount: 0 });
     markNotificationRead.mockReset().mockResolvedValue({ ok: true });
+  });
+
+  it("uses a stable user-scoped menu id", () => {
+    expect(notificationMenuId(42)).toBe("notification-menu-42");
   });
 
   it.each(["ta", "si"] as const)(
@@ -626,5 +631,96 @@ describe("NotificationMenu", () => {
 
     fireEvent.keyDown(window, { key: "Escape" });
     expect(handleClose).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses a named non-modal region, roving tabs, and restores focus only for dismissal", async () => {
+    const trigger = document.createElement("button");
+    trigger.textContent = "Notifications";
+    document.body.appendChild(trigger);
+    const triggerRef = { current: trigger };
+    const handleClose = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockAdminUser}
+          portalData={mockPortalDataEmpty}
+          onClose={handleClose}
+          onNavigate={vi.fn()}
+          triggerRef={triggerRef}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByRole("region")).toBeTruthy();
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs[0].getAttribute("aria-controls")).toBeTruthy();
+    expect(tabs[0].getAttribute("tabindex")).toBe("0");
+    expect(tabs[1].getAttribute("tabindex")).toBe("-1");
+
+    tabs[0].focus();
+    fireEvent.keyDown(tabs[0], { key: "ArrowRight" });
+    await waitFor(() => expect(document.activeElement).toBe(tabs[1]));
+    expect(tabs[1].getAttribute("aria-selected")).toBe("true");
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(handleClose).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
+  });
+
+  it("supports keyboard movement across staff and buyer tabs and closes on outside interaction", async () => {
+    const trigger = document.createElement("button");
+    document.body.appendChild(trigger);
+    const triggerRef = { current: trigger };
+    const handleClose = vi.fn();
+
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockAdminUser}
+          portalData={mockPortalDataEmpty}
+          onClose={handleClose}
+          onNavigate={vi.fn()}
+          triggerRef={triggerRef}
+        />
+      </LanguageProvider>,
+    );
+
+    const staffTabs = screen.getAllByRole("tab");
+    staffTabs[1].focus();
+    fireEvent.keyDown(staffTabs[1], { key: "ArrowLeft" });
+    await waitFor(() => expect(document.activeElement).toBe(staffTabs[0]));
+    fireEvent.keyDown(staffTabs[0], { key: "End" });
+    await waitFor(() => expect(document.activeElement).toBe(staffTabs[1]));
+
+    fireEvent.mouseDown(document.body);
+    expect(handleClose).toHaveBeenCalledOnce();
+
+    cleanup();
+    handleClose.mockReset();
+    render(
+      <LanguageProvider>
+        <NotificationMenu
+          user={mockBuyerUser}
+          portalData={mockPortalDataEmpty}
+          onClose={handleClose}
+          onNavigate={vi.fn()}
+          triggerRef={triggerRef}
+        />
+      </LanguageProvider>,
+    );
+
+    const buyerTabs = screen.getAllByRole("tab");
+    buyerTabs[1].focus();
+    fireEvent.keyDown(buyerTabs[1], { key: "ArrowLeft" });
+    await waitFor(() => expect(document.activeElement).toBe(buyerTabs[0]));
+    fireEvent.keyDown(buyerTabs[0], { key: "Home" });
+    expect(document.activeElement).toBe(buyerTabs[0]);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(handleClose).toHaveBeenCalledOnce();
+    expect(document.activeElement).toBe(trigger);
+    trigger.remove();
   });
 });

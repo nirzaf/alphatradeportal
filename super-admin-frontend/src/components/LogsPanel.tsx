@@ -247,7 +247,12 @@ export default function LogsPanel() {
             className="min-h-11 px-3 rounded-xl border border-border bg-white text-ink text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           />
         </label>
-        <AsyncButton pending={loading} type="submit" className="min-h-11">
+        <AsyncButton
+          pending={loading}
+          pendingLabel={t("loading")}
+          type="submit"
+          className="min-h-11"
+        >
           {t("applyFilters")}
         </AsyncButton>
         <button

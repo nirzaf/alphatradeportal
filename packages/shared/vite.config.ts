@@ -16,6 +16,7 @@ export default defineConfig({
         "src/api/notifications.ts",
         "src/api/notification-stream.ts",
         "src/api/notification-realtime.ts",
+        "src/api/notification-menu.ts",
         "src/api/orderDetail.ts",
         "src/api/portal.ts",
         "src/api/base-url.ts",

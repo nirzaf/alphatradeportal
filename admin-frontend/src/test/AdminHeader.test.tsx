@@ -17,6 +17,7 @@ vi.mock("@alphatrade/shared", async (importOriginal) => {
 
 vi.mock("@alphatrade/shared/api", () => ({
   NotificationMenu: () => null,
+  notificationMenuId: (userId: number) => `notification-menu-${userId}`,
 }));
 
 const user: User = {
@@ -77,7 +78,7 @@ describe("AdminHeader notifications", () => {
       realtime: true,
     });
 
-    const notificationButton = screen.getByRole("button", { name: "Notifications" });
+    const notificationButton = screen.getByRole("button", { name: "Notifications (1)" });
     expect(within(notificationButton).getByText("1")).toBeTruthy();
   });
 });

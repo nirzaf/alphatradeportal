@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useRef, useState } from "react";
 import {
   AsyncButton,
   BrandLogo,
@@ -10,6 +10,7 @@ import {
   useNotifications,
 } from "@alphatrade/shared";
 import type { PortalData, User } from "@alphatrade/shared";
+import { notificationMenuId } from "@alphatrade/shared/api/notification-menu";
 import type { NotificationDestination } from "@alphatrade/shared/api";
 import {
   Activity,
@@ -53,6 +54,7 @@ export default function AdminHeader({
   const notificationQuery = useNotifications(user.id, 20, { realtime: true });
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const notificationTriggerRef = useRef<HTMLButtonElement>(null);
   async function handleLogout() {
     if (loggingOut) return;
     setLoggingOut(true);
@@ -71,6 +73,8 @@ export default function AdminHeader({
       .slice(0, 2)
       .toUpperCase() || "AD";
   const unreadCount = notificationQuery.data?.unreadCount ?? portalData.unreadNotifications ?? 0;
+  const notificationLabel =
+    unreadCount > 0 ? t("notificationsWithCount", { count: unreadCount }) : t("notifications");
 
   return (
     <>
@@ -149,15 +153,20 @@ export default function AdminHeader({
           </span>
           <Tooltip label={t("notifications")}>
             <button
+              ref={notificationTriggerRef}
               className="relative size-11 shrink-0 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 flex items-center justify-center cursor-pointer transition-colors focus-visible:outline-2 focus-visible:outline-brand"
               type="button"
-              aria-label={t("notifications")}
+              aria-label={notificationLabel}
+              aria-controls={notificationMenuId(user.id)}
               aria-expanded={notificationsOpen}
               onClick={() => setNotificationsOpen((v) => !v)}
             >
               <Bell size={18} aria-hidden="true" />
               {unreadCount > 0 && !notificationsOpen && (
-                <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in duration-200">
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in duration-200"
+                >
                   {unreadCount > 9 ? "9+" : unreadCount}
                 </span>
               )}
@@ -207,6 +216,7 @@ export default function AdminHeader({
               onClose={() => setNotificationsOpen(false)}
               onNavigate={onNotificationNavigate}
               onRefresh={onPortalRefresh}
+              triggerRef={notificationTriggerRef}
             />
           </Suspense>
         )}

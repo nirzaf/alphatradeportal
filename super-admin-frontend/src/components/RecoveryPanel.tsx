@@ -199,6 +199,9 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
           </div>
           <div
             className={`inline-flex min-h-11 items-center gap-2 rounded-full px-3 text-xs font-extrabold ${statusClass(summary?.status || "unknown")}`}
+            role="status"
+            aria-live="polite"
+            aria-busy={loading}
           >
             {summary?.status === "healthy" ? (
               <ShieldCheck size={15} aria-hidden="true" />
@@ -419,6 +422,10 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
               <textarea
                 id="recovery-reason"
                 name="recovery-reason"
+                autoComplete="off"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="off"
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
                 rows={3}
@@ -431,6 +438,9 @@ export default function RecoveryPanel({ onStepUpRequired }: Props) {
                 id="recovery-confirmation"
                 name="recovery-confirmation"
                 autoComplete="off"
+                spellCheck={false}
+                autoCorrect="off"
+                autoCapitalize="off"
                 value={confirmation}
                 onChange={(event) => setConfirmation(event.target.value)}
                 className="min-h-11 rounded-lg border border-border px-3 font-normal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"

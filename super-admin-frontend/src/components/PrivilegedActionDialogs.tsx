@@ -142,6 +142,9 @@ export function ConfirmationDialog({
             maxLength={500}
             required
             disabled={pending}
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
             value={reason}
             onChange={(event) => setReason(event.target.value)}
             className="w-full resize-y rounded-lg border border-border p-2.5 text-ink bg-white focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_var(--color-brand-soft)] focus-visible:outline-none"
@@ -152,6 +155,9 @@ export function ConfirmationDialog({
           <input
             name="typed-confirmation"
             autoComplete="off"
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
             required
             disabled={pending}
             value={confirmation}

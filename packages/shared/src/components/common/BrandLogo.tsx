@@ -86,6 +86,7 @@ export default function BrandLogo({
       className={classes}
       src={imgSrc}
       alt={alt}
+      translate="no"
       width={1400}
       height={1355}
       decoding="async"

@@ -8,6 +8,7 @@ import {
   useLanguage,
 } from "@alphatrade/shared";
 import { NotificationMenu } from "@alphatrade/shared/api";
+import { notificationMenuId } from "@alphatrade/shared/api/notification-menu";
 import type { NotificationDestination } from "@alphatrade/shared/api";
 import type { BusinessContent, PortalData, User } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
@@ -61,6 +62,13 @@ export default function Header({
   const [loggingOut, setLoggingOut] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const accountMenuItemsRef = useRef<HTMLDivElement>(null);
+  const accountMenuTriggerRef = useRef<HTMLButtonElement>(null);
+  const notificationTriggerRef = useRef<HTMLButtonElement>(null);
+  const unreadNotificationCount = Math.max(0, portalData.unreadNotifications ?? 0);
+  const notificationLabel =
+    unreadNotificationCount > 0
+      ? t("notificationsWithCount", { count: unreadNotificationCount })
+      : t("notifications");
 
   async function handleLogout() {
     if (loggingOut) return;
@@ -91,7 +99,11 @@ export default function Header({
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setAccountMenuOpen(false);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        accountMenuTriggerRef.current?.focus();
+        setAccountMenuOpen(false);
+      }
     };
     document.addEventListener("pointerdown", handlePointerDown);
     document.addEventListener("keydown", handleKeyDown);
@@ -186,22 +198,21 @@ export default function Header({
           {/* Notifications */}
           <Tooltip label={t("notifications")}>
             <button
+              ref={notificationTriggerRef}
               className="relative size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 active:bg-slate-100 flex items-center justify-center text-slate-700 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               type="button"
-              aria-label={t("notifications")}
+              aria-label={notificationLabel}
+              aria-controls={notificationMenuId(user.id)}
               aria-expanded={notificationsOpen}
               onClick={() => setNotificationsOpen((v) => !v)}
             >
               <Bell size={19} aria-hidden="true" />
-              {(portalData.unreadNotifications ?? 0) > 0 && !notificationsOpen && (
+              {unreadNotificationCount > 0 && !notificationsOpen && (
                 <span
                   className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in duration-200"
-                  aria-live="polite"
-                  aria-atomic="true"
+                  aria-hidden="true"
                 >
-                  {(portalData.unreadNotifications ?? 0) > 9
-                    ? "9+"
-                    : portalData.unreadNotifications}
+                  {unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}
                 </span>
               )}
             </button>
@@ -210,6 +221,7 @@ export default function Header({
           {/* Account Menu */}
           <div className="relative" ref={accountMenuRef}>
             <button
+              ref={accountMenuTriggerRef}
               className="flex items-center gap-2.5 p-1.5 pl-2 pr-3 min-h-11 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               type="button"
               aria-expanded={accountMenuOpen}
@@ -408,6 +420,7 @@ export default function Header({
             portalData={portalData}
             onClose={() => setNotificationsOpen(false)}
             onNavigate={onNotificationNavigate}
+            triggerRef={notificationTriggerRef}
           />
         )}
       </header>

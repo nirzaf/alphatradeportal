@@ -16,11 +16,13 @@ type Props = {
   selectedUrls?: string[];
 };
 
+const EMPTY_SELECTED_URLS: string[] = [];
+
 export default function MediaPickerModal({
   onClose,
   onSelect,
   multiple = true,
-  selectedUrls = [],
+  selectedUrls = EMPTY_SELECTED_URLS,
 }: Props) {
   const { t } = useLanguage();
   const queryClient = useQueryClient();
@@ -178,6 +180,8 @@ export default function MediaPickerModal({
 
                 <div className="flex items-center gap-2">
                   <select
+                    name="media-mime-type"
+                    autoComplete="off"
                     value={mimeType}
                     onChange={(e) => setMimeType(e.target.value)}
                     aria-label={t("allFormats")}
@@ -204,8 +208,8 @@ export default function MediaPickerModal({
 
               <div
                 className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 max-h-[340px] overflow-y-auto pr-1"
-                role="listbox"
-                aria-multiselectable={multiple}
+                role="group"
+                aria-label={t("selectMedia")}
               >
                 {loading ? (
                   <div className="col-span-full py-12 text-center text-xs text-slate-500 animate-pulse">
@@ -237,19 +241,13 @@ export default function MediaPickerModal({
                     const isSelected = selectedUrl !== null;
                     const selectedIndex = selectedUrl ? selected.indexOf(selectedUrl) + 1 : 0;
                     return (
-                      <div
+                      <button
+                        type="button"
                         key={item.id}
-                        className={`relative rounded-xl border overflow-hidden cursor-pointer transition-[border-color,box-shadow,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${isSelected ? "border-brand ring-2 ring-brand/30" : "border-slate-200 hover:border-slate-300"}`}
+                        className={`relative rounded-xl border overflow-hidden cursor-pointer text-left transition-[border-color,box-shadow,background-color] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${isSelected ? "border-brand ring-2 ring-brand/30" : "border-slate-200 hover:border-slate-300"}`}
                         onClick={() => toggleSelect(activeUrl, item.publicUrl)}
-                        role="option"
-                        aria-selected={isSelected}
-                        tabIndex={0}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            toggleSelect(activeUrl, item.publicUrl);
-                          }
-                        }}
+                        aria-pressed={isSelected}
+                        aria-label={`${t("selectMediaAsset")}: ${item.title || item.filename}`}
                       >
                         <div className="aspect-square bg-slate-100 relative overflow-hidden flex items-center justify-center">
                           <img
@@ -266,7 +264,7 @@ export default function MediaPickerModal({
                           {item.enhancedUrl && (
                             <span
                               className="absolute top-1 left-1 size-5 rounded-md bg-purple-600/90 text-white grid place-items-center"
-                              aria-label={t("enhancedBadge")}
+                              aria-hidden="true"
                             >
                               <Sparkles size={11} aria-hidden="true" />
                             </span>
@@ -283,7 +281,7 @@ export default function MediaPickerModal({
                         >
                           {item.title || item.filename}
                         </span>
-                      </div>
+                      </button>
                     );
                   })
                 )}
