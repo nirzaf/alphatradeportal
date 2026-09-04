@@ -9,6 +9,7 @@ export {
   localizeErrorCode,
   localeForLanguage,
   isTranslationKey,
+  formatTimeForLanguage,
   useLanguage,
   type Language,
   type TranslationKey,

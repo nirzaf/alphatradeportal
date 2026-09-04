@@ -164,6 +164,8 @@ export default function BusinessContentSection({ onSaved }: Props) {
       <section
         className="rounded-2xl border border-slate-200 bg-white p-6 text-sm font-semibold text-slate-500"
         aria-busy="true"
+        role="status"
+        aria-live="polite"
       >
         {t("loadingPortal")}
       </section>

@@ -381,6 +381,8 @@ export default function AdminUserManual({ onNavigate }: Props) {
           {topics.map((topic) => {
             const Icon = topic.icon;
             const isOpen = openTopic === topic.id;
+            const panelId = `admin-manual-topic-${topic.id}`;
+            const toggleId = `${panelId}-toggle`;
             return (
               <article
                 key={topic.id}
@@ -388,8 +390,10 @@ export default function AdminUserManual({ onNavigate }: Props) {
               >
                 <button
                   type="button"
+                  id={toggleId}
                   className="flex min-h-16 w-full items-center gap-3 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-brand px-4 py-3 sm:px-5"
                   aria-expanded={isOpen}
+                  aria-controls={panelId}
                   onClick={() => setOpenTopic(isOpen ? null : topic.id)}
                 >
                   <span
@@ -409,7 +413,11 @@ export default function AdminUserManual({ onNavigate }: Props) {
                   </span>
                 </button>
                 {isOpen && (
-                  <div className="grid gap-5 border-t border-slate-100 p-4 sm:p-5 lg:grid-cols-[1fr_0.92fr]">
+                  <div
+                    id={panelId}
+                    aria-labelledby={toggleId}
+                    className="grid gap-5 border-t border-slate-100 p-4 sm:p-5 lg:grid-cols-[1fr_0.92fr]"
+                  >
                     <div>
                       <ol className="space-y-4">
                         {topic.steps.map((step, index) => (

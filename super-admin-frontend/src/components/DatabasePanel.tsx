@@ -251,7 +251,12 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
             <option value="desc">{t("newestFirst")}</option>
             <option value="asc">{t("oldestFirst")}</option>
           </select>
-          <AsyncButton pending={loading} type="submit" className="min-h-11">
+          <AsyncButton
+            pending={loading}
+            pendingLabel={t("loading")}
+            type="submit"
+            className="min-h-11"
+          >
             {t("applyFilters")}
           </AsyncButton>
         </form>

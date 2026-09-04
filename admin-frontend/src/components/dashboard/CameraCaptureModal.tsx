@@ -12,6 +12,7 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const fallbackInputRef = useRef<HTMLInputElement>(null);
 
   const [facingMode, setFacingMode] = useState<"environment" | "user">("environment");
   const [capturedBlobUrl, setCapturedBlobUrl] = useState<string | null>(null);
@@ -168,16 +169,22 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
           <div className="py-8 text-center space-y-4" role="alert">
             <CameraOff size={48} className="mx-auto text-slate-400" aria-hidden="true" />
             <p className="text-xs text-slate-600 font-medium max-w-xs mx-auto">{error}</p>
-            <label className="inline-flex items-center gap-2 min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-within:outline-none focus-within:ring-2 focus-within:ring-brand">
+            <button
+              type="button"
+              className="inline-flex items-center gap-2 min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+              onClick={() => fallbackInputRef.current?.click()}
+            >
               <Camera size={16} aria-hidden="true" /> {t("uploadFiles")}
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif"
-                capture="environment"
-                onChange={handleFallbackUpload}
-                className="hidden"
-              />
-            </label>
+            </button>
+            <input
+              ref={fallbackInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp,image/avif"
+              capture="environment"
+              onChange={handleFallbackUpload}
+              className="sr-only"
+              tabIndex={-1}
+            />
           </div>
         ) : capturedBlobUrl ? (
           <div className="space-y-4">
@@ -219,8 +226,12 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
                 className="size-full object-cover"
               />
               {loading && (
-                <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-xs font-semibold">
-                  {t("loading")}…
+                <div
+                  className="absolute inset-0 flex items-center justify-center bg-black/60 text-white text-xs font-semibold"
+                  role="status"
+                  aria-live="polite"
+                >
+                  {t("loading")}
                 </div>
               )}
               <div
@@ -254,19 +265,24 @@ export default function CameraCaptureModal({ onCapture, onClose }: Props) {
                 <span className="size-full rounded-full bg-brand block" />
               </button>
 
-              <label
-                className="size-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-brand"
+              <button
+                type="button"
+                className="size-11 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 title={t("uploadFiles")}
+                aria-label={t("uploadFiles")}
+                onClick={() => fallbackInputRef.current?.click()}
               >
                 <Camera size={18} aria-hidden="true" />
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp,image/avif"
-                  capture="environment"
-                  onChange={handleFallbackUpload}
-                  className="hidden"
-                />
-              </label>
+              </button>
+              <input
+                ref={fallbackInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/avif"
+                capture="environment"
+                onChange={handleFallbackUpload}
+                className="sr-only"
+                tabIndex={-1}
+              />
             </div>
           </div>
         )}

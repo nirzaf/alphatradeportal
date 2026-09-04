@@ -4,6 +4,15 @@ import { LanguageProvider, type PortalData, type User } from "@alphatrade/shared
 import { CartProvider } from "@/contexts/CartContext";
 import Header from "@/components/layout/Header";
 
+vi.mock("@alphatrade/shared/api", () => ({
+  NotificationMenu: ({ triggerRef }: { triggerRef?: { current: HTMLButtonElement | null } }) => (
+    <div
+      data-testid="notification-menu"
+      data-trigger-attached={triggerRef?.current ? "true" : "false"}
+    />
+  ),
+}));
+
 const buyer: User = {
   id: 1,
   email: "buyer@example.test",
@@ -117,5 +126,39 @@ describe("Buyer header", () => {
     expect(
       within(menu).getByRole("menuitem", { name: "SUPER ADMIN PORTAL" }).getAttribute("href"),
     ).toBe("http://localhost:5175");
+  });
+
+  it("exposes the unread count and restores account focus on Escape", () => {
+    render(
+      <LanguageProvider>
+        <CartProvider products={[]}>
+          <Header
+            user={buyer}
+            portalData={{ ...portalData, unreadNotifications: 12 }}
+            setCartOpen={vi.fn()}
+            setView={vi.fn()}
+            onOpenBuyerSection={vi.fn()}
+            onFeedback={vi.fn()}
+            onLogout={vi.fn()}
+            onProfile={vi.fn()}
+            businessContent={{ delivery_free_threshold: 100000 } as never}
+          />
+        </CartProvider>
+      </LanguageProvider>,
+    );
+
+    const notifications = screen.getByRole("button", { name: "Notifications (12)" });
+    expect(notifications.getAttribute("aria-controls")).toBe("notification-menu-1");
+    expect(screen.getByText("9+").getAttribute("aria-hidden")).toBe("true");
+
+    const accountTrigger = screen.getByRole("button", { name: /Trade Buyer/ });
+    fireEvent.click(accountTrigger);
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(document.activeElement).toBe(accountTrigger);
+
+    fireEvent.click(notifications);
+    expect(screen.getByTestId("notification-menu").getAttribute("data-trigger-attached")).toBe(
+      "true",
+    );
   });
 });

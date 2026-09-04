@@ -41,9 +41,11 @@ import {
   Toast,
   localizeStatus,
   useLanguage,
+  useNotifications,
   useToast,
 } from "@alphatrade/shared";
 import { NotificationMenu, RequestError } from "@alphatrade/shared/api";
+import { notificationMenuId } from "@alphatrade/shared/api/notification-menu";
 import type { PortalData, User } from "@alphatrade/shared";
 import type { NotificationDestination } from "@alphatrade/shared/api";
 import {
@@ -766,6 +768,9 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const [error, setError] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const notificationTriggerRef = useRef<HTMLButtonElement>(null);
+  const notificationQuery = useNotifications(user.id, 20, { pollIntervalMs: 60_000 });
+  const notificationUnreadCount = notificationQuery.data?.unreadCount;
   const usersQuery = useSuperAdminUsers({ page: userPage, ...userFilters }, section === "users");
   const ordersQuery = useSuperAdminOrders(
     { page: orderPage, ...orderFilters },
@@ -1019,7 +1024,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     userRetention: [],
     orders: [],
     stats: null,
-    unreadNotifications: 0,
+    unreadNotifications: notificationUnreadCount ?? 0,
   };
   const navigation: Array<[Section, typeof Activity, string]> = [
     ["overview", Activity, t("overview")],
@@ -1073,14 +1078,27 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             {t("elevatedSession")}
           </span>
           <button
+            ref={notificationTriggerRef}
             type="button"
-            aria-label={t("notifications")}
+            aria-label={
+              typeof notificationUnreadCount === "number" && notificationUnreadCount > 0
+                ? t("notificationsWithCount", { count: notificationUnreadCount })
+                : t("notifications")
+            }
+            aria-controls={notificationMenuId(user.id)}
             aria-expanded={notificationsOpen}
             onClick={() => setNotificationsOpen((value) => !value)}
             className="relative inline-flex size-11 items-center justify-center rounded-lg border border-border bg-white text-ink-muted hover:text-brand hover:border-brand/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             <Bell size={17} aria-hidden="true" />
-            <span className="sr-only">{t("notifications")}</span>
+            {typeof notificationUnreadCount === "number" && notificationUnreadCount > 0 && (
+              <span
+                aria-hidden="true"
+                className="absolute -right-1 -top-1 min-w-[18px] rounded-full bg-brand px-1 text-center text-[10px] font-extrabold leading-[18px] text-white shadow-xs ring-2 ring-white"
+              >
+                {notificationUnreadCount > 9 ? "9+" : notificationUnreadCount}
+              </span>
+            )}
           </button>
           <button
             type="button"
@@ -1097,6 +1115,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             portalData={notificationPortalData}
             onClose={() => setNotificationsOpen(false)}
             onNavigate={handleNotificationNavigate}
+            triggerRef={notificationTriggerRef}
           />
         )}
       </header>
@@ -1110,6 +1129,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           baseDomain={window.location.hostname.replace(/^superadmin\./, "")}
           mobileNavOpen={mobileNavOpen}
           onClose={() => setMobileNavOpen(false)}
+          triggerRef={navTriggerRef}
           onNavigate={(value) => isSection(value) && navigate(value)}
           onPrefetch={(value) => {
             if (isSection(value)) void sectionPreload[value]?.();
@@ -1132,7 +1152,9 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             fallback={
               <div
                 className="min-h-48 grid place-items-center text-sm font-semibold text-ink-muted"
+                role="status"
                 aria-live="polite"
+                aria-busy="true"
               >
                 {t("loadingPortal")}
               </div>

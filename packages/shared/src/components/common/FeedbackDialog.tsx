@@ -42,7 +42,7 @@ function parseCategory(value: string): FeedbackCategory {
 }
 
 export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmitted }: Props) {
-  const { t, language } = useLanguage();
+  const { t, language, formatTime } = useLanguage();
   const [category, setCategory] = useState<FeedbackCategory>("general");
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
@@ -206,7 +206,7 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
           )}
           {capturedAt && (
             <p className="mt-1">
-              {t("feedbackCaptureTimestamp")}: {new Date(capturedAt).toLocaleTimeString()}
+              {t("feedbackCaptureTimestamp")}: {formatTime(capturedAt)}
             </p>
           )}
           {!capturing && (
@@ -227,6 +227,8 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
         </div>
         <Select
           label={t("feedbackCategory")}
+          name="feedback-category"
+          autoComplete="off"
           value={category}
           onChange={(event: ChangeEvent<HTMLSelectElement>) =>
             setCategory(parseCategory(event.target.value))
@@ -255,6 +257,7 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
           <textarea
             id="feedback-message"
             name="feedback-message"
+            autoComplete="off"
             value={message}
             onChange={(event) => setMessage(event.target.value)}
             maxLength={5000}
@@ -269,6 +272,7 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
         <label className="flex gap-2 text-xs text-ink-muted">
           <input
             type="checkbox"
+            name="feedback-privacy-acknowledgement"
             checked={acknowledged}
             onChange={(event) => setAcknowledged(event.target.checked)}
           />

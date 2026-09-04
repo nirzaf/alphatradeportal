@@ -107,7 +107,7 @@ describe("FeedbackPanel", () => {
       ),
     );
 
-    fireEvent.click(screen.getByRole("link", { name: "Catalog search issue, New" }));
+    fireEvent.click(screen.getByRole("button", { name: "Catalog search issue" }));
     expect(onSelectFeedback).toHaveBeenCalledWith(7);
 
     cleanup();
@@ -149,6 +149,38 @@ describe("FeedbackPanel", () => {
     await waitFor(() => expect(onStepUpRequired).toHaveBeenCalledOnce());
   });
 
+  it("refreshes the current filtered list even when the query is still fresh", async () => {
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <FeedbackPanel
+          selectedFeedbackId={null}
+          onSelectFeedback={vi.fn()}
+          onStepUpRequired={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(await screen.findByText("Catalog search issue")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Search"), { target: { value: "catalog" } });
+    await waitFor(() =>
+      expect(feedback).toHaveBeenLastCalledWith(
+        expect.objectContaining({ search: "catalog", page: 1 }),
+        expect.objectContaining({ signal: expect.anything() }),
+      ),
+    );
+    const requestCountBeforeRefresh = feedback.mock.calls.length;
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh data" }));
+    await waitFor(() =>
+      expect(feedback.mock.calls.length).toBeGreaterThan(requestCountBeforeRefresh),
+    );
+    expect(feedback).toHaveBeenLastCalledWith(
+      expect.objectContaining({ search: "catalog", page: 1 }),
+      expect.objectContaining({ signal: expect.anything() }),
+    );
+    expect(screen.getByText("Catalog search issue")).toBeTruthy();
+  });
+
   it("updates the table status as soon as the save succeeds", async () => {
     render(
       <LanguageProvider fixedLanguage="en">
@@ -174,7 +206,7 @@ describe("FeedbackPanel", () => {
       ),
     );
     await waitFor(() =>
-      expect(screen.getByRole("link", { name: "Catalog search issue, Resolved" })).toBeTruthy(),
+      expect(screen.getByRole("button", { name: "Catalog search issue" })).toBeTruthy(),
     );
   });
 

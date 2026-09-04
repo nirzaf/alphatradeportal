@@ -29,7 +29,6 @@ export default function ResponsiveTable<Row>({
   loadingLabel,
   caption,
   onRowActivate,
-  getRowLabel,
 }: ResponsiveTableProps<Row>) {
   function isInteractiveTarget(target: EventTarget | null) {
     return (
@@ -90,21 +89,8 @@ export default function ResponsiveTable<Row>({
                   onRowActivate &&
                     "cursor-pointer focus-visible:outline focus-visible:outline-3 focus-visible:outline-brand/25 focus-visible:-outline-offset-3 focus-visible:bg-brand-soft/40",
                 )}
-                role={onRowActivate ? "link" : undefined}
-                tabIndex={onRowActivate ? 0 : undefined}
-                aria-label={onRowActivate ? getRowLabel?.(row) : undefined}
                 onClick={(event) => {
                   if (onRowActivate && !isInteractiveTarget(event.target)) onRowActivate(row);
-                }}
-                onKeyDown={(event) => {
-                  if (
-                    onRowActivate &&
-                    (event.key === "Enter" || event.key === " ") &&
-                    !isInteractiveTarget(event.target)
-                  ) {
-                    event.preventDefault();
-                    onRowActivate(row);
-                  }
                 }}
               >
                 {columns.map((column) => (

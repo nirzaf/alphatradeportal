@@ -1,0 +1,163 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import { useRef, useState } from "react";
+import Dialog from "../src/components/common/Dialog";
+
+afterEach(cleanup);
+
+describe("Dialog focus management", () => {
+  it("keeps the body locked until the last nested dialog closes", async () => {
+    function NestedDialogs() {
+      const [parentOpen, setParentOpen] = useState(false);
+      const [childOpen, setChildOpen] = useState(false);
+
+      return (
+        <>
+          <button type="button" onClick={() => setParentOpen(true)}>
+            Open parent
+          </button>
+          {parentOpen && (
+            <Dialog title="Parent" closeLabel="Close parent" onClose={() => setParentOpen(false)}>
+              <button type="button" onClick={() => setChildOpen(true)}>
+                Open child
+              </button>
+              {childOpen && (
+                <Dialog title="Child" closeLabel="Close child" onClose={() => setChildOpen(false)}>
+                  <button type="button">Child action</button>
+                </Dialog>
+              )}
+            </Dialog>
+          )}
+        </>
+      );
+    }
+
+    render(<NestedDialogs />);
+    const parentTrigger = screen.getByRole("button", { name: "Open parent" });
+    parentTrigger.focus();
+    fireEvent.click(parentTrigger);
+    const childTrigger = await screen.findByRole("button", { name: "Open child" });
+    childTrigger.focus();
+    fireEvent.click(childTrigger);
+
+    expect(document.body.style.overflow).toBe("hidden");
+    fireEvent.keyDown(screen.getByRole("dialog", { name: "Child" }), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Child" })).toBeNull());
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open child" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Close parent" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Parent" })).toBeNull());
+    expect(document.body.style.overflow).toBe("");
+    expect(document.activeElement).toBe(parentTrigger);
+  });
+
+  it("wraps keyboard focus and excludes disabled or hidden controls", () => {
+    render(
+      <Dialog title="Focus test" closeLabel="Close">
+        <button type="button" disabled>
+          Disabled
+        </button>
+        <button type="button" hidden>
+          Hidden
+        </button>
+        <fieldset disabled>
+          <button type="button">Disabled fieldset</button>
+        </fieldset>
+        <button type="button">First action</button>
+        <button type="button">Last action</button>
+      </Dialog>,
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Focus test" });
+    const closeButton = screen.getByRole("button", { name: "Close" });
+    const last = screen.getByRole("button", { name: "Last action" });
+    dialog.focus();
+    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(last);
+    fireEvent.keyDown(last, { key: "Tab" });
+    expect(document.activeElement).toBe(closeButton);
+    expect((screen.getByRole("button", { name: "Disabled" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+  });
+
+  it("does not restore focus when dismissal already moved it to an outside destination", async () => {
+    function DismissibleDialog() {
+      const [open, setOpen] = useState(false);
+      const destinationRef = useRef<HTMLButtonElement>(null);
+
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open dialog
+          </button>
+          <button ref={destinationRef} type="button">
+            Destination
+          </button>
+          {open && (
+            <Dialog
+              title="Dismissible"
+              closeLabel="Close"
+              onClose={() => {
+                destinationRef.current?.focus();
+                setOpen(false);
+              }}
+            >
+              <button type="button">Dialog action</button>
+            </Dialog>
+          )}
+        </>
+      );
+    }
+
+    render(<DismissibleDialog />);
+    fireEvent.click(screen.getByRole("button", { name: "Open dialog" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Dismissible" })).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Destination" }));
+  });
+
+  it("falls back to the first parent control when nested dialog focus came from outside", async () => {
+    function NestedDialogs() {
+      const [parentOpen, setParentOpen] = useState(false);
+      const [childOpen, setChildOpen] = useState(false);
+
+      return (
+        <>
+          <button type="button" onClick={() => setParentOpen(true)}>
+            Open parent
+          </button>
+          <button type="button" onClick={() => setChildOpen(true)}>
+            Open child externally
+          </button>
+          {parentOpen && (
+            <Dialog title="Parent" closeLabel="Close parent" onClose={() => setParentOpen(false)}>
+              <button type="button">Parent action</button>
+              {childOpen && (
+                <Dialog title="Child" closeLabel="Close child" onClose={() => setChildOpen(false)}>
+                  <button type="button">Child action</button>
+                </Dialog>
+              )}
+            </Dialog>
+          )}
+        </>
+      );
+    }
+
+    render(<NestedDialogs />);
+    fireEvent.click(screen.getByRole("button", { name: "Open parent" }));
+    const externalTrigger = screen.getByRole("button", { name: "Open child externally" });
+    externalTrigger.focus();
+    fireEvent.click(externalTrigger);
+    const childDialog = screen.getByRole("dialog", { name: "Child" });
+    childDialog.focus();
+    fireEvent.keyDown(childDialog, { key: "Escape" });
+
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Child" })).toBeNull());
+    expect(screen.getByRole("dialog", { name: "Parent" }).contains(document.activeElement)).toBe(
+      true,
+    );
+  });
+});

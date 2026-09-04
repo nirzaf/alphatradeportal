@@ -80,6 +80,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
 
 vi.mock("@alphatrade/shared/api", () => ({
   submitAdminFeedback: vi.fn(),
+  notificationMenuId: (userId: number) => `notification-menu-${userId}`,
   RequestError: class RequestError extends Error {
     status: number;
     code: string | null;
@@ -977,7 +978,7 @@ describe("admin application workflows", () => {
         <App />
       </LanguageProvider>,
     );
-    const row = await screen.findByRole("link", { name: "Open product details: Tea" });
+    const row = (await screen.findAllByRole("button", { name: "Open product details: Tea" }))[0];
     fireEvent.click(row);
 
     expect(window.location.search).toContain("productId=1");

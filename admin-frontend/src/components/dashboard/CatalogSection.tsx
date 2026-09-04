@@ -333,6 +333,7 @@ export default function CatalogSection({
                       <div className="min-w-0">
                         <button
                           type="button"
+                          aria-label={t("openProductDetailsAction", { name: product.name })}
                           className="font-bold text-ink text-xs text-left hover:text-brand hover:underline cursor-pointer border-0 bg-transparent block truncate max-w-[240px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded"
                           onClick={() => onOpenProduct(product)}
                         >

@@ -83,6 +83,7 @@ type LanguageContextValue = {
   formatNumber: (value: number) => string;
   formatDate: (value: string | Date) => string;
   formatDateTime: (value: string | Date) => string;
+  formatTime: (value: string | Date) => string;
   languageLabels: Record<Language, string>;
 };
 
@@ -203,6 +204,17 @@ export function formatDateTimeForLanguage(language: Language, value: string | Da
       }).format(date);
 }
 
+export function formatTimeForLanguage(language: Language, value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime())
+    ? String(value)
+    : new Intl.DateTimeFormat(languageLocales[language], {
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+      }).format(date);
+}
+
 function detectLanguage(): Language {
   const saved = localStorage.getItem("alpha-language") as Language | null;
   if (saved && saved in languageLabels) return saved;
@@ -272,6 +284,7 @@ export function LanguageProvider({
       formatNumber: (value) => formatNumberForLanguage(language, value),
       formatDate: (value) => formatDateForLanguage(language, value),
       formatDateTime: (value) => formatDateTimeForLanguage(language, value),
+      formatTime: (value) => formatTimeForLanguage(language, value),
       languageLabels,
     }),
     [language, setLanguage],

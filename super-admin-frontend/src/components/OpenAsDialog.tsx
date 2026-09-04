@@ -68,9 +68,14 @@ export default function OpenAsDialog({ portal, onClose, onStepUpRequired }: Prop
         <label className="grid gap-1 text-sm font-bold">
           Search users
           <input
+            name="open-as-search"
             className={fieldClass}
             value={search}
             disabled={pending}
+            autoComplete="off"
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
             onChange={(event) => {
               setSearch(event.target.value);
               setPage(1);
@@ -104,8 +109,8 @@ export default function OpenAsDialog({ portal, onClose, onStepUpRequired }: Prop
                   onChange={() => setSelected(user)}
                   className="mt-1"
                 />
-                <span>
-                  <strong>
+                <span className="min-w-0 break-words">
+                  <strong className="break-words">
                     {user.name || user.business_name || user.email || `User #${user.id}`}
                   </strong>
                   <br />
@@ -152,7 +157,7 @@ export default function OpenAsDialog({ portal, onClose, onStepUpRequired }: Prop
             {error}
           </p>
         )}
-        <AsyncButton type="submit" pending={pending} disabled={!valid}>
+        <AsyncButton type="submit" pending={pending} pendingLabel="Opening…" disabled={!valid}>
           Open in new tab
         </AsyncButton>
       </form>

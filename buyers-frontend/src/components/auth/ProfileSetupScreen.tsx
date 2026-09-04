@@ -167,10 +167,11 @@ export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScr
                   ref={businessNameRef}
                   required
                   name="business-name"
+                  autoComplete="organization"
                   value={form.business_name}
                   onChange={(e) => setForm({ ...form, business_name: e.target.value })}
                   className="w-full border-0 outline-none bg-transparent text-ink text-sm"
-                  placeholder="e.g. Royal Trade Stores…"
+                  placeholder={t("businessNamePlaceholder")}
                 />
               </div>
             </label>
@@ -183,10 +184,11 @@ export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScr
                   ref={contactNameRef}
                   required
                   name="contact-name"
+                  autoComplete="name"
                   value={form.contact_name}
                   onChange={(e) => setForm({ ...form, contact_name: e.target.value })}
                   className="w-full border-0 outline-none bg-transparent text-ink text-sm"
-                  placeholder="e.g. John Perera…"
+                  placeholder={t("contactNamePlaceholder")}
                 />
               </div>
             </label>
@@ -205,6 +207,7 @@ export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScr
                     ref={provinceRef}
                     required
                     name="province"
+                    autoComplete="address-level1"
                     value={form.province}
                     onChange={(e) => handleProvinceChange(e.target.value)}
                     className="w-full border-0 outline-none bg-transparent text-ink text-sm font-medium cursor-pointer"
@@ -227,6 +230,7 @@ export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScr
                     ref={districtRef}
                     required
                     name="district"
+                    autoComplete="address-level2"
                     disabled={!form.province}
                     value={form.district}
                     onChange={(e) => handleDistrictChange(e.target.value)}
@@ -250,6 +254,7 @@ export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScr
                     ref={cityRef}
                     required
                     name="city"
+                    autoComplete="address-level3"
                     disabled={!form.district}
                     value={form.city}
                     onChange={(e) => setForm({ ...form, city: e.target.value })}
@@ -272,9 +277,10 @@ export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScr
                 <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3.5 mt-1.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20">
                   <input
                     name="street-address"
+                    autoComplete="street-address"
                     value={form.street_address}
                     onChange={(e) => setForm({ ...form, street_address: e.target.value })}
-                    placeholder="e.g. No. 45, Main Street…"
+                    placeholder={t("streetAddressPlaceholder")}
                     className="w-full border-0 outline-none bg-transparent text-ink text-sm"
                   />
                 </div>
@@ -288,9 +294,10 @@ export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScr
               <div className="h-11 border border-slate-300 bg-white rounded-xl flex items-center px-3.5 mt-1.5 focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/20">
                 <input
                   name="business-type"
+                  autoComplete="off"
                   value={form.business_type}
                   onChange={(e) => setForm({ ...form, business_type: e.target.value })}
-                  placeholder="e.g. Retailer, Supermarket, Distributor…"
+                  placeholder={t("businessTypePlaceholder")}
                   className="w-full border-0 outline-none bg-transparent text-ink text-sm"
                 />
               </div>
