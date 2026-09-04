@@ -813,7 +813,7 @@ test("buyer verification email template includes the code, expiry, and separate-
     code: "123456",
   });
   assert.match(rendered.text, /123456/);
-  assert.match(rendered.text, /five minutes/i);
+  assert.match(rendered.text, /5 minutes/i);
   assert.match(rendered.text, /separate email verification link/i);
 });
 

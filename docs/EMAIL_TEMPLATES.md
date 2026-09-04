@@ -14,7 +14,7 @@ FastAPI and backend background workers dispatch emails asynchronously through th
 
 The renderer treats `null`, `undefined`, empty strings, whitespace-only strings, non-finite numbers, and unsupported runtime values as missing. Literal `null` and `undefined` values must never appear in an email subject, HTML body, or plain-text body.
 
-- Recipient names fall back to the buyer name, business name, or a neutral greeting.
+- Recipient names fall back to the buyer name, business name, or a neutral greeting; compact OTP emails omit greetings.
 - Business details use contextual copy such as `Your business account` or `Buyer account` when the business name is unavailable.
 - Missing order status, order updates, rejection/suspension explanations, and cancellation reasons use localized contextual copy.
 - Optional totals, item counts, contact names, addresses, order references, and campaign metadata are omitted when unavailable.
@@ -48,7 +48,7 @@ addresses, user-agent strings, or click URL query parameters/fragments.
 
 ## 1. Global Email Design System & Branding Shell
 
-All 23 email templates share a responsive HTML email shell designed to render cleanly in all major email clients (Gmail, Apple Mail, Outlook, Yahoo Mail). Every template is defined for the three supported mail locales — English (`en`), Sinhala (`si`), and Tamil (`ta`) — through `MAIL_TEMPLATE_NAMES`, `LOCALIZED_TEMPLATE_DEFINITIONS`, `MAIL_UI_LABELS`, and `MAIL_FALLBACK_COPY` in `auth-service/src/templates.ts`; `SupportedMailLocale` is the authoritative locale union.
+All 23 email templates use official branding and responsive, table-based HTML. The three OTP templates use a compact layout; other messages use the full notification shell. Every template is defined for the three supported mail locales — English (`en`), Sinhala (`si`), and Tamil (`ta`) — through `MAIL_TEMPLATE_NAMES`, `LOCALIZED_TEMPLATE_DEFINITIONS`, `MAIL_UI_LABELS`, and `MAIL_FALLBACK_COPY` in `auth-service/src/templates.ts`; `SupportedMailLocale` is the authoritative locale union.
 
 ### Brand Tokens & Colors
 
@@ -62,7 +62,7 @@ All 23 email templates share a responsive HTML email shell designed to render cl
 
 ### Standard Layout Structure
 
-Every template renders the same shell, top to bottom:
+Non-OTP templates render the full shell, top to bottom:
 
 1. 6px `#ed1c24` red accent bar.
 2. Official ATC logo, `ALPHA TRADE CENTRE` wordmark, and subtitle.
@@ -76,6 +76,15 @@ Every template renders the same shell, top to bottom:
 10. Dark footer with `alphatradecentre.com | mail@alphatradecentre.com`,
     `© 2026 Alpha Trade Centre. All rights reserved.`, and
     `This is an automated transactional email.`
+
+### Compact OTP layout
+
+Buyer, Admin, and Super Admin OTP emails contain a small official inline logo,
+a purpose heading, the code, a five-minute expiry statement, and a short
+non-sharing reminder. Greetings, notification labels, signatures, buttons,
+contact links, and the corporate footer are omitted in HTML and plain text.
+Buyer registration retains one short note about its separate email verification
+link. Missing codes show localized recovery guidance instead of a code or expiry.
 
 ---
 
@@ -95,10 +104,10 @@ Every template renders the same shell, top to bottom:
 #### 2. `buyer-verification-otp`
 
 **Purpose** Sent when a buyer uses email-based OTP verification code or requests a temporary authentication code.
-**Subject** `Your ALPHA TRADE CENTRE buyer verification code` · **Preheader** `Use your six-digit verification code within five minutes.` · **Title** `Complete your buyer registration`
-**Message** `Use the verification code below to complete your mobile-based buyer registration. This code expires in five minutes. Email sign-in remains unavailable until you use the separate email verification link.`
+**Subject** `Your ALPHA TRADE CENTRE buyer verification code` · **Title** `Complete your buyer registration`
+**Message** `Expires in 5 minutes. Email sign-in needs the separate email verification link.`
 **Code Display** 6-digit numeric verification code (`data.code`) in large monospace font.
-**Security Notice** `Never share this code with anyone. Alpha Trade Centre will never ask you to disclose it by phone or message.`
+**Security Notice** `Never share this code.`
 **Data Fields** `name`: Recipient's display name; `code`: 6-digit verification code (e.g. `382914`)
 
 #### 3. `reset-password`
@@ -129,19 +138,19 @@ Every template renders the same shell, top to bottom:
 #### 6. `admin-otp`
 
 **Purpose** High-security session-bound OTP gate required for Admin Console access (`admin.alphatradecentre.com`).
-**Subject** `Your ALPHA TRADE CENTRE Admin verification code` · **Preheader** `Use your six-digit Admin verification code within five minutes.` · **Title** `Admin verification`
-**Message** `Use the verification code below to continue to the Admin Console. This code expires in five minutes.`
+**Subject** `Your ALPHA TRADE CENTRE Admin verification code` · **Title** `Admin verification`
+**Message** `Expires in 5 minutes.`
 **Code Display** 6-digit numeric OTP code (`data.code`).
-**Security Notice** `Never share this code. Alpha Trade Centre administrators will never ask you to disclose it.`
+**Security Notice** `Never share this code.`
 **Data Fields** `name`: Admin user's name; `code`: 6-digit session OTP code
 
 #### 7. `super-admin-otp`
 
 **Purpose** High-security challenge OTP required for Super Admin elevation and database/audit actions. The auth service delivers it to the server-configured `SUPER_ADMIN_OTP_EMAIL` mailbox; the portal does not display that destination.
-**Subject** `Your ALPHA TRADE CENTRE Super Admin verification code` · **Preheader** `Use your six-digit Super Admin verification code within five minutes.` · **Title** `Super Admin verification`
-**Message** `Use the verification code below to continue to the Super Admin Portal. This code expires in five minutes.`
+**Subject** `Your ALPHA TRADE CENTRE Super Admin verification code` · **Title** `Super Admin verification`
+**Message** `Expires in 5 minutes.`
 **Code Display** 6-digit numeric OTP code (`data.code`).
-**Security Notice** `Never share this code. Alpha Trade Centre administrators will never ask you to disclose it.`
+**Security Notice** `Never share this code.`
 **Data Fields** `name`: Super Admin user's name; `code`: 6-digit elevation OTP code
 
 #### 8. `mfa-reset`
