@@ -82,14 +82,16 @@ describe("Super Admin authentication flows", () => {
       </LanguageProvider>,
     );
     expect(screen.getByRole("heading", { name: "Verify your identity" })).toBeTruthy();
-    expect(screen.getByText("su••••@example.test")).toBeTruthy();
+    expect(screen.queryByText("su••••@example.test")).toBeNull();
+    expect(screen.queryByText("super@example.test")).toBeNull();
     expect(screen.getByText("Encrypted, session-bound verification")).toBeTruthy();
-    const send = screen.getByRole("button", { name: "Send verification code" });
-    fireEvent.click(send);
     expect((await screen.findByRole("alert")).textContent).toContain("Mail unavailable");
-    expect((send as HTMLButtonElement).disabled).toBe(false);
-    fireEvent.click(send);
+    const retry = screen.getByRole("button", { name: "Try again" });
+    expect((retry as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(retry);
     const code = await screen.findByLabelText("Verification code");
+    expect(mocks.requestOtp).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("button", { name: "Send verification code" })).toBeNull();
     expect(document.activeElement).toBe(code);
     expect(screen.getByRole("heading", { name: "Check your email" })).toBeTruthy();
     expect(screen.getByText(/expires in 5 minutes/i)).toBeTruthy();

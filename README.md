@@ -195,6 +195,7 @@ Edit `.env` and set all required values. At minimum you need:
 - `SMTP_PASSWORD` – Fallback SMTP credential, required only by the SMTP transport (the current production Compose interpolation still expects it)
 - `CORS_ORIGINS` – Comma-separated allowed origins
 - `SEED_ADMIN_EMAIL` / `SEED_ADMIN_PASSWORD` – Initial admin account
+- `SUPER_ADMIN_OTP_EMAIL` – Server-only security mailbox for Super Admin OTP delivery; it is never rendered in the portal
 
 ### 2. Start the development stack
 
@@ -391,8 +392,10 @@ for health, JWKS, and documented API operations.
   compatibility field `mfa: true` to satisfy FastAPI's Admin gate. Authenticator
   TOTP is not the current Admin login gate.
 - **Super Admin:** email/password plus a required six-digit email OTP granting a
-  seven-day elevated read session. Privileged mutations additionally require a
-  fresh step-up plus a 10–500 character reason and the endpoint-specific typed
+  seven-day elevated read session. After credentials succeed, the portal requests
+  the OTP automatically and never displays its destination; the server sends it
+  to `SUPER_ADMIN_OTP_EMAIL`. Privileged mutations additionally require a fresh
+  step-up plus a 10–500 character reason and the endpoint-specific typed
   confirmation phrase. JWTs carry `super_admin_elevated`,
   `super_admin_elevated_at`, and `super_admin_elevated_until`; absent or expired
   elevation fails closed and the SPA reopens OTP verification. Passwords can be

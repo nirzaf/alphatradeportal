@@ -95,6 +95,7 @@ services:
       BUYER_BASE_URL: http://localhost:5173
       ADMIN_BASE_URL: http://localhost:5174
       SUPER_ADMIN_BASE_URL: http://localhost:5175
+      SUPER_ADMIN_OTP_EMAIL: ${TEST_SUPER_ADMIN_OTP_EMAIL:-quadrate.lk@gmail.com}
       AUTH_JWT_ISSUER: http://localhost:3000
       AUTH_JWT_AUDIENCE: alpha-trade-fastapi-test
       AUTH_TRUSTED_ORIGINS: http://localhost:5173,http://localhost:5174,http://localhost:5175,http://127.0.0.1:5173,http://127.0.0.1:5174,http://127.0.0.1:5175
