@@ -59,6 +59,15 @@ policy.
 Portal navigation state is URL-authoritative, and the contract is enforced at
 four tiers rather than by review alone:
 
+`e2e/support-access.spec.ts` additionally verifies simultaneous Buyer/Admin
+Open as tabs, selected identities, reload isolation, target permissions,
+blocked account-security operations, business audit attribution, blocked tab
+storage, parent logout/revocation, support logout/end, and suspended Buyer
+restrictions. It runs with the ordinary
+blocking regression suite. Auth/shared/picker/backend unit tests cover failure
+paths; optional real SQL tests use `SUPPORT_TEST_DATABASE_URL` with temporary
+tables only. Native targeted runs do not replace the production release gate.
+
 | Tier    | Command                                      | What runs                                                                                                                          |
 | ------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Static  | `pnpm run check:navigation-architecture`     | TypeScript-compiler AST scan of `buyers-frontend/src`, `admin-frontend/src`, `super-admin-frontend/src`, and `packages/shared/src` |

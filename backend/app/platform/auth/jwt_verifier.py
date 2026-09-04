@@ -6,6 +6,8 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 
 from app.platform.auth.jwks_cache import JwksCache, JwksUnavailable
+from app.platform.auth.support import validate_support_grant
+from app.platform.database.database import async_session
 from app.platform.settings.config import settings
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/auth/sign-in/email", auto_error=False)
@@ -31,6 +33,9 @@ async def verify_access_token(token: str) -> dict[str, Any]:
         subject = payload.get("sub")
         if not isinstance(subject, str) or not subject:
             raise ValueError("Missing subject")
+        if "support_session_id" in payload:
+            async with async_session() as db:
+                await validate_support_grant(payload, db)
         return payload
     except (
         jwt.PyJWTError,

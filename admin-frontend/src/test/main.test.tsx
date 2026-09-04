@@ -9,11 +9,13 @@ const createRoot = vi.fn(() => ({ render }));
 
 vi.mock("react-dom/client", () => ({ createRoot }));
 vi.mock("@alphatrade/shared/auth", () => ({
+  initializeSupportSession: vi.fn().mockResolvedValue(undefined),
   AuthProvider: ({ children }: { children: ReactNode }) => (
     <div data-provider="auth">{children}</div>
   ),
 }));
 vi.mock("@alphatrade/shared", () => ({
+  SupportSessionBoundary: ({ children }: { children: ReactNode }) => children,
   installClientDiagnostics: vi.fn(),
   QueryProvider: ({ children }: { children: ReactNode }) => (
     <div data-provider="query">{children}</div>

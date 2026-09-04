@@ -1,4 +1,5 @@
 import { authClient } from "./auth-client";
+import { getSupportToken, isSupportSession, supportClaims } from "./support-session";
 
 type TokenResponse = Awaited<ReturnType<typeof authClient.token>>;
 
@@ -27,6 +28,7 @@ function readExpiry(token: string): number {
 }
 
 export async function getAccessToken(force = false): Promise<string | null> {
+  if (isSupportSession()) return getSupportToken();
   if (!force && accessToken && accessTokenExpiresAt > Date.now() + 30_000) return accessToken;
   if (refreshPromise) return refreshPromise;
   const requestGeneration = tokenGeneration;
@@ -51,6 +53,7 @@ export async function getAccessToken(force = false): Promise<string | null> {
 }
 
 export function getAccessTokenClaims(): Record<string, unknown> {
+  if (isSupportSession()) return supportClaims(getSupportToken() || "");
   if (!accessToken) return {};
   try {
     return JSON.parse(atob(accessToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));

@@ -1,5 +1,6 @@
 import { authClient } from "../auth/auth-client";
 import { clearAccessToken, getAccessToken } from "../auth/token-manager";
+import { expireSupportSession, isSupportSession } from "../auth/support-session";
 import { resetSessionQueryCache } from "../query/session-cache";
 import { API_BASE_URL } from "./base-url";
 import { recordApiFailure } from "../diagnostics/clientDiagnostics";
@@ -118,10 +119,15 @@ async function executeRequest(
 ): Promise<Response> {
   const { suppressUnauthorizedRedirect, ...fetchOptions } = options ?? {};
   const token = await getAccessToken(retried);
+  const support = isSupportSession();
+  if (support && !token) {
+    expireSupportSession();
+    throw new RequestError("Support session ended", 401);
+  }
   const method = String(policy.method || fetchOptions.method || "GET");
   const requestOptions: RequestInit = {
     ...fetchOptions,
-    credentials: "include",
+    credentials: support ? "omit" : "include",
     headers: mergeHeaders(
       {
         ...(policy.defaultHeaders ?? {}),
@@ -147,6 +153,11 @@ async function executeRequest(
     throw error;
   }
 
+  if (response.status === 401 && support) {
+    expireSupportSession();
+    await resetSessionQueryCache();
+    throw new RequestError("Support session ended", 401);
+  }
   if (response.status === 401 && !retried) {
     return executeRequest(path, options, policy, true);
   }

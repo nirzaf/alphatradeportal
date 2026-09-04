@@ -1,5 +1,14 @@
 export const translations = {
   en: {
+    supportSession: "Support session",
+    supportOpenAs: "Open as: {name}",
+    supportSessionNotice:
+      "You are acting as this user. Changes affect their real account and are audited. This session lasts up to 15 minutes. Account security changes are unavailable here.",
+    endSupportSession: "End support session",
+    supportSessionEnded: "Support session ended or could not be opened",
+    supportSessionEndedHint:
+      "Close this tab and use Open as again from your Super Admin dashboard.",
+    supportEndFailed: "Could not end the session. Please try again.",
     language: "Language",
     skipToContent: "Skip to content",
     openMenu: "Open menu",
@@ -1451,6 +1460,15 @@ export const translations = {
     actorRoleSystem: "System",
   },
   ta: {
+    supportSession: "உதவி அமர்வு",
+    supportOpenAs: "இந்தப் பயனராகத் திறந்துள்ளீர்கள்: {name}",
+    supportSessionNotice:
+      "நீங்கள் இந்தப் பயனராகச் செயல்படுகிறீர்கள். மாற்றங்கள் அவரின் உண்மையான கணக்கில் பதிவாகும்; செயல்களும் பதிவு செய்யப்படும். இந்த அமர்வு அதிகபட்சம் 15 நிமிடங்கள் நீடிக்கும். கணக்கின் பாதுகாப்பு அமைப்புகளை இங்கு மாற்ற முடியாது.",
+    endSupportSession: "உதவி அமர்வை முடிக்கவும்",
+    supportSessionEnded: "உதவி அமர்வு முடிந்துவிட்டது அல்லது திறக்க முடியவில்லை",
+    supportSessionEndedHint:
+      "இந்தத் தாவலை மூடிவிட்டு, Super Admin பக்கத்தில் Open as மூலம் மீண்டும் திறக்கவும்.",
+    supportEndFailed: "அமர்வை முடிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
     language: "மொழி",
     skipToContent: "உள்ளடக்கத்திற்குச் செல்லவும்",
     openMenu: "மெனுவைத் திறக்கவும்",
@@ -2962,6 +2980,14 @@ export const translations = {
     actorRoleSystem: "அமைப்பு",
   },
   si: {
+    supportSession: "සහාය සැසිය",
+    supportOpenAs: "මෙම පරිශීලකයා ලෙස විවෘත කර ඇත: {name}",
+    supportSessionNotice:
+      "ඔබ මෙම පරිශීලකයා ලෙස ක්‍රියා කරමින් සිටී. වෙනස්කම් ඔවුන්ගේ සැබෑ ගිණුමට බලපාන අතර ක්‍රියාකාරකම් සටහන් වේ. මෙම සැසිය උපරිම විනාඩි 15ක් පවතී. ගිණුමේ ආරක්ෂක සැකසුම් මෙහි වෙනස් කළ නොහැක.",
+    endSupportSession: "සහාය සැසිය අවසන් කරන්න",
+    supportSessionEnded: "සහාය සැසිය අවසන් වී ඇත හෝ විවෘත කළ නොහැකි විය",
+    supportSessionEndedHint: "මෙම ටැබ් එක වසා Super Admin පිටුවේ Open as හරහා නැවත විවෘත කරන්න.",
+    supportEndFailed: "සැසිය අවසන් කළ නොහැකි විය. නැවත උත්සාහ කරන්න.",
     language: "භාෂාව",
     skipToContent: "අන්තර්ගතයට යන්න",
     openMenu: "මෙනුව විවෘත කරන්න",

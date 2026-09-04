@@ -100,6 +100,7 @@ function renderBoundary() {
 
 describe("authenticated session boundary", () => {
   beforeEach(() => {
+    sessionStorage.clear();
     authMocks.getSession.mockReset();
     authMocks.signOut.mockReset().mockResolvedValue({ data: null, error: null });
     authMocks.verifyAdminOtp.mockReset().mockResolvedValue(undefined);
@@ -117,6 +118,7 @@ describe("authenticated session boundary", () => {
   });
 
   afterEach(() => {
+    sessionStorage.clear();
     cleanup();
     document.body.removeAttribute("data-logout-error");
     activeQueryClient = undefined;
@@ -140,6 +142,30 @@ describe("authenticated session boundary", () => {
     expect(activeQueryClient?.getQueryData(["private-data"])).toBeUndefined();
     expect(document.body.dataset.logoutError).toBeUndefined();
     expect(tokenMocks.clearAccessToken).toHaveBeenCalled();
+  });
+
+  it("hydrates a support target and logs out only the support session", async () => {
+    const supportToken = `header.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 900 }))}.signature`;
+    sessionStorage.setItem(
+      "atc.support-session.v1",
+      JSON.stringify({ token: supportToken, portal: "buyer", ended: false }),
+    );
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response('{"ok":true}'));
+    renderBoundary();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email),
+    );
+    expect(authMocks.getSession).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("current-user").textContent).toBe("signed-out"),
+    );
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/support/end"),
+      expect.objectContaining({ credentials: "omit" }),
+    );
+    expect(authMocks.signOut).not.toHaveBeenCalled();
   });
 
   it("clears old-role data before an elevation refresh", async () => {

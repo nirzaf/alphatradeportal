@@ -43,6 +43,15 @@ dependencies).
 
 ## Authentication
 
+Explicit Super Admin support impersonation uses `POST /api/auth/support/start`,
+`POST /api/auth/support/exchange`, and `POST /api/auth/support/end`. Start accepts
+`targetUserId`, `portal` (`buyer`/`admin`), `reason` (10–500 characters), and
+`confirmation: "OPEN AS"`; it returns `{code, portal, expiresIn: 60}`. Exchange
+accepts `{code, portal}` and returns `{token}`. End takes the support bearer
+and returns `{ok: true}`. These Hono routes are not in FastAPI OpenAPI.
+See [Portal access](./PORTAL_ACCESS.md) for fresh-elevation/origin requirements,
+one-use handoff, tab isolation, live revocation, and audit semantics.
+
 - Tokens are issued by the separate **auth-service** (Better Auth) via email
   or verified Sri Lankan mobile-number sign-in and signed with **EdDSA**.
 - The backend verifies tokens against the auth-service JWKS endpoint

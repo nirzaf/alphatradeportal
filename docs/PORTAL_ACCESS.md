@@ -1,11 +1,12 @@
 # Cross-portal support access
 
 > **Status:** Current access and browser-debugging contract
-> **Last code audit:** 2026-09-03
+> **Last code audit:** 2026-09-04
 > **Documentation map:** [Documentation handbook](./README.md)
 
-ALPHA TRADE CENTRE has three browser applications that share the same
-authenticated account session:
+ALPHA TRADE CENTRE has three browser applications. Normal sign-in uses a shared
+account cookie; explicit **Open as** support sessions use a separate tab-scoped
+identity and leave that cookie unchanged.
 
 | Portal      | Production address                  | Local development address |
 | ----------- | ----------------------------------- | ------------------------- |
@@ -15,25 +16,56 @@ authenticated account session:
 
 ## Super Admin support access
 
-An active Super Admin may open the Admin portal through the existing Admin role
-superset. The Super Admin must complete the email-OTP elevation flow before
-opening the Super Admin control plane or the Buyer support dashboard. The Buyer
-SPA exposes direct links to the Admin and Super Admin portals, the Admin SPA
-exposes links to the Buyer and Super Admin portals, and the Super Admin rail
-exposes links to the Buyer and Admin portals.
+The Super Admin rail's Buyer Portal and Admin Console actions open a searchable,
+paginated **Open as** picker backed by the existing user-management API. Select
+an existing Buyer or Admin, enter a support reason (10–500 characters), type
+`OPEN AS`, and choose **Open in new tab**. The original dashboard, URL, and login
+remain open. Fresh Super Admin email-OTP verification within 15 minutes is
+required; stale verification returns the operator to the existing step-up flow.
 
-The Buyer support view is intentionally narrow:
+The new tab uses the selected user's live role, profile, language preference,
+account status, and ownership checks. Business actions affect that real account;
+this is not a sandbox or a preview. Inactive accounts can be selected to reproduce
+their account-state screen, but existing active-account checks still block their
+protected operations. Super Admin accounts and unlinked authentication identities
+cannot be selected. Password, OTP, email/phone verification, and other account
+security operations are blocked during support access.
 
-- `GET /api/v1/buyer/dashboard` accepts an active Buyer or an elevated active
-  Super Admin.
-- A Super Admin sees the Buyer dashboard shape for the authenticated account;
-  this is not Buyer impersonation and does not grant access to another buyer's
-  private data.
-- Buyer-only order writes, cancellations, feedback, catalog analytics, and
-  other ownership-scoped operations remain protected by their existing Buyer
-  role and ownership checks.
-- Admin and Super Admin backend dependencies remain authoritative. A link in a
-  navigation menu never grants permission by itself.
+An always-visible localized banner identifies the target and explains that
+actions affect real data. **End support session** and portal Logout revoke only
+that support grant. Sessions expire after at most 15 minutes. An ended, expired,
+or failed support tab never falls back to the operator's shared cookie, even on
+reload; close it and start again from Super Admin. Pop-up blocking is reported
+without issuing a grant. Multiple support tabs may target different users.
+
+Direct portal URLs still support the existing Super Admin role superset and
+Buyer-shaped dashboard for the operator's own account. That direct-URL mode
+does not impersonate another Buyer. A navigation link never grants permission.
+
+## Handoff, validation, and audit
+
+- `POST /api/auth/support/start` requires a live, active, recently elevated
+  Super Admin cookie session and the Super Admin origin. It stores an expiring
+  grant in the namespaced `auth_verifications` store and writes
+  `support_session_started` atomically; audit failure prevents creation.
+- A random 60-second, single-use handoff code is sent in a URL fragment, not a
+  query string. Only its hash is stored. The receiving portal removes the
+  credential fragment before mounting auth, routing, or diagnostics. If tab
+  storage is blocked, it issues no token and retains only the non-secret
+  `#support=unavailable` marker so reloads cannot restore the operator's login.
+- `POST /api/auth/support/exchange` consumes the code atomically, requires the
+  same operator cookie session and the intended portal origin, and returns an
+  EdDSA token for the selected user without setting any login cookie. Approved
+  loopback hostname aliases on the same local portal port are supported.
+- The support token stays in that tab's `sessionStorage`; business requests
+  omit cookies. The backend validates the live grant, operator role/status,
+  originating session/elevation, and target role on every bearer verification.
+  Parent logout/revocation, role changes, expiry, or grant revocation fail closed.
+- `POST /api/auth/support/end` revokes the bearer grant and atomically records
+  `support_session_ended`. Business audit events retain the operator as actor
+  and record target ID/support-session ID in metadata. Support reads do not
+  update the target's Last Active timestamp. No password or target OTP is used.
+- Existing auth tables are reused; there is no database-schema migration.
 
 ## Browser and AI-agent procedure
 
@@ -43,9 +75,9 @@ For an authorized support or debugging session:
    address.
 2. Sign in and complete the Super Admin email-OTP elevation step. Confirm the
    visible elevated Super Admin state before continuing.
-3. Use the portal links, or the addresses above, to open Buyer and Admin in the
-   same browser session. Confirm the visible account identity and portal before
-   diagnosing a symptom.
+3. Use the portal picker to open the reported account in a new tab. Confirm the
+   banner's user identity and portal before diagnosing a symptom. Do not make
+   real-account changes without the relevant support authorization.
 4. For server-side diagnosis, use the authenticated Super Admin log, trace,
    health, audit, and bounded database-inspection features. Preserve request or
    correlation IDs from the failing browser request.
@@ -59,9 +91,14 @@ not hard-code the production hostname.
 
 ## Security and audit boundary
 
-Cross-portal navigation is a support and diagnosis capability, not an
-impersonation mechanism. Backend role, active-status, elevation, MFA, and
-ownership checks continue to run on every request. Super Admin mutations still
-require the existing fresh step-up, reason, confirmation, and audit controls.
-Any change that broadens Buyer data access or adds cross-account operations
-requires a separate authorization and data-privacy review.
+Open as is an explicit, privileged impersonation capability. It does not grant
+Super Admin permissions to the selected user or alter their own sessions.
+The operator's email-OTP elevation authorizes Admin support access; the target's
+normal OTP/MFA configuration remains unchanged. User-owned device state, browser
+extensions, and another device's local-only cart state are not reproduced.
+
+The browser contract lives in `e2e/support-access.spec.ts`; auth, shared-client,
+picker, and backend tests cover handoff rejection, tab isolation, permissions,
+audit attribution, and revocation. Real SQL tests accept an isolated
+`SUPPORT_TEST_DATABASE_URL` and use temporary tables only. These native checks
+supplement, not replace, the full production release gate.

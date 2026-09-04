@@ -404,12 +404,13 @@ for health, JWKS, and documented API operations.
   EdDSA key through sign/verify without creating users or sessions.
   `auth:migrate` provisions that key so recurring health checks stay read-only.
 
-After elevation, a Super Admin can open the Buyer dashboard/catalog and the
-Admin Console from the cross-portal links in the shared browser session. This
-support path is for reproducing and diagnosing issues: it is scoped to the
-authenticated account, is not Buyer impersonation, and does not relax Buyer
-ownership or Buyer-only write checks. The authenticated browser and AI-agent
-procedure is documented in [`docs/PORTAL_ACCESS.md`](docs/PORTAL_ACCESS.md).
+The Super Admin Buyer Portal and Admin Console links offer **Open as**: select
+an existing user, supply a reason and confirmation, and open their portal in a
+new tab while retaining the Super Admin dashboard and login. Support sessions
+last up to 15 minutes, retain target permissions/account restrictions, and
+attribute business audit events to the operator. Account-security operations
+are unavailable. The security boundary and authenticated browser procedure are
+documented in [`docs/PORTAL_ACCESS.md`](docs/PORTAL_ACCESS.md).
 
 Email verification, password reset, Admin OTP, Super Admin OTP, account notices,
 and business outbox mail all use the centralized auth-service mail endpoint.

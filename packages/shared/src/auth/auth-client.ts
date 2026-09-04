@@ -3,6 +3,7 @@ import { jwtClient, phoneNumberClient, twoFactorClient } from "better-auth/clien
 import { API_BASE_URL } from "../api/base-url";
 import { resolveAuthBaseURL } from "./base-url";
 import { normalizeSriLankanMobile } from "./phone";
+import { assertNormalAuthSession } from "./support-session";
 
 type AuthResponseMetadata = {
   path: string;
@@ -20,6 +21,7 @@ export const authClient = createAuthClient({
   baseURL: resolveAuthBaseURL(API_BASE_URL),
   fetchOptions: {
     credentials: "include",
+    onRequest: () => assertNormalAuthSession(),
     onResponse: ({ response, request }: { response: Response; request: { url: string | URL } }) => {
       const requestUrl = new URL(String(request.url), window.location.origin);
       lastAuthResponseMetadata = {
@@ -34,6 +36,7 @@ export const authClient = createAuthClient({
 });
 
 async function authRequest<T>(path: string, body: Record<string, unknown>): Promise<T> {
+  assertNormalAuthSession();
   const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}${path}`, {
     method: "POST",
     credentials: "include",
@@ -117,6 +120,7 @@ export function requestBuyerEmailVerification(
 }
 
 export async function requestSuperAdminOtp(): Promise<{ expiresIn: number }> {
+  assertNormalAuthSession();
   const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/super-admin/request-otp`, {
     method: "POST",
     credentials: "include",
@@ -127,6 +131,7 @@ export async function requestSuperAdminOtp(): Promise<{ expiresIn: number }> {
 }
 
 export async function verifySuperAdminOtp(code: string): Promise<{ elevatedUntil: number }> {
+  assertNormalAuthSession();
   const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/super-admin/verify-otp`, {
     method: "POST",
     credentials: "include",
@@ -139,6 +144,7 @@ export async function verifySuperAdminOtp(code: string): Promise<{ elevatedUntil
 }
 
 export async function requestAdminOtp(): Promise<{ expiresIn: number }> {
+  assertNormalAuthSession();
   const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/admin/request-otp`, {
     method: "POST",
     credentials: "include",
@@ -149,6 +155,7 @@ export async function requestAdminOtp(): Promise<{ expiresIn: number }> {
 }
 
 export async function verifyAdminOtp(code: string): Promise<void> {
+  assertNormalAuthSession();
   const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/admin/verify-otp`, {
     method: "POST",
     credentials: "include",

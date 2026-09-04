@@ -216,7 +216,25 @@ function scanNativeHistory(sourceFile, relativePath, diagnostics) {
     if (ts.isCallExpression(node)) {
       const chain = propertyChain(node.expression);
       const last = chain.at(-1);
-      if ((last === "pushState" || last === "replaceState") && chain.includes("history")) {
+      // The pre-React support bootstrap only removes a one-time credential
+      // fragment (or retains a non-secret failure marker when storage is blocked).
+      // It cannot change a route, query, or history length.
+      const supportFragmentScrub =
+        relativePath === "packages/shared/src/auth/support-session.ts" &&
+        chain.join(".") === "window.history.replaceState" &&
+        node.arguments.length === 3 &&
+        node.arguments[0].kind === ts.SyntaxKind.NullKeyword &&
+        ts.isStringLiteral(node.arguments[1]) &&
+        node.arguments[1].text === "" &&
+        [
+          "window.location.pathname + window.location.search",
+          'window.location.pathname + window.location.search + "#support=unavailable"',
+        ].includes(node.arguments[2].getText(sourceFile));
+      if (
+        (last === "pushState" || last === "replaceState") &&
+        chain.includes("history") &&
+        !supportFragmentScrub
+      ) {
         diagnostics.push(
           diagnostic(
             "NAV-ARCH-001",

@@ -1054,3 +1054,16 @@ test("Super Admin JWT keeps the verified session elevated for seven days", () =>
   assert.equal(malformed.mfa, false);
   assert.equal(malformed.super_admin_elevated, false);
 });
+
+test("support bearers cannot call auth account-security endpoints", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+  const response = await harness.postWithHeaders(
+    "/api/auth/buyer/register",
+    {},
+    undefined,
+    new Headers({ Authorization: "Bearer malformed-support-token" }),
+  );
+  assert.equal(response.response.status, 403);
+  assert.equal(response.payload?.error, "SUPPORT_AUTH_ACTION_UNAVAILABLE");
+});

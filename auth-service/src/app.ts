@@ -23,6 +23,7 @@ import type {
 import { communicationAlreadyAccepted } from "./delivery-ledger.js";
 import { SUPER_ADMIN_ELEVATION_TTL_SECONDS } from "./auth-policy.js";
 import { assertAuthJwtCapability, type AuthService } from "./auth-factory.js";
+import { createSupportSessionRoutes } from "./support-sessions.js";
 
 type CorrelationContext = {
   requestId: string;
@@ -568,6 +569,21 @@ export function createAuthApp({
     }
     return next();
   });
+
+  app.use("/api/auth/*", async (c, next) => {
+    const bearer = c.req.header("authorization");
+    if (bearer && c.req.path !== "/api/auth/support/end") {
+      const verified = await auth.api
+        .verifyJWT({
+          body: { token: bearer.replace(/^Bearer /i, "") },
+        })
+        .catch(() => null);
+      if (!verified?.payload || verified.payload.support_session_id)
+        return c.json({ error: "SUPPORT_AUTH_ACTION_UNAVAILABLE" }, 403);
+    }
+    return next();
+  });
+  app.route("/api/auth/support", createSupportSessionRoutes({ auth, database, ...config }));
 
   app.post("/api/auth/buyer/register", async (c) => {
     const body = (await c.req.json().catch(() => null)) as {

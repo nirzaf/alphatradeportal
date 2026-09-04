@@ -1,5 +1,6 @@
 import base64
 from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock
 
 import jwt
 import pytest
@@ -49,6 +50,44 @@ async def test_verify_access_token_validates_ed25519_claims(monkeypatch):
 
     assert payload["sub"] == "auth-user-1"
     assert payload["aud"] == settings.auth_jwt_audience
+
+
+@pytest.mark.asyncio
+async def test_verify_access_token_checks_live_support_grants(monkeypatch):
+    private_key = Ed25519PrivateKey.generate()
+    kid = "support-key"
+    monkeypatch.setattr(
+        "app.platform.auth.jwt_verifier.jwks_cache.get",
+        lambda _kid: _get_jwk(jwk_for(private_key, kid), _kid),
+    )
+    validate = AsyncMock()
+
+    class SessionContext:
+        async def __aenter__(self):
+            return object()
+
+        async def __aexit__(self, *_args):
+            return None
+
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.validate_support_grant", validate)
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.async_session", lambda: SessionContext())
+    now = datetime.now(timezone.utc)
+    token = jwt.encode(
+        {
+            "sub": "target-user",
+            "support_session_id": "support-session",
+            "iat": now,
+            "exp": now + timedelta(minutes=5),
+            "iss": settings.auth_jwt_issuer,
+            "aud": settings.auth_jwt_audience,
+        },
+        private_key,
+        algorithm="EdDSA",
+        headers={"kid": kid},
+    )
+
+    await verify_access_token(token)
+    validate.assert_awaited_once()
 
 
 @pytest.mark.asyncio

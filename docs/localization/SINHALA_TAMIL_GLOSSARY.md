@@ -40,6 +40,11 @@ wording naturally. Prefer familiar terms such as `කාට් එක` / `கா
 sentence forms when a term takes a case ending, for example `ஆர்டரை` in a Tamil
 sentence, while preserving the approved base term. Avoid literal translations
 such as a basket, outbox, or broadcast when a practical product term is clearer.
+
+Support session uses `සහාය සැසිය` / `உதவி அமர்வு`. The support banner's
+`{name}` value (including user identity/role/ID) stays unchanged. Instructions
+referring back to Super Admin retain its English **Open as** control label;
+the Buyer/Admin banner and session-end explanations are localized.
 For lifecycle copy, use the full forms `අනුමත කර ඇත`, `බෙදාහැරීමට පිටත් කර ඇත`,
 `භාර දී ඇත`, `අවලංගු කර ඇත`, `அங்கீகரிக்கப்பட்டது`,
 `விநியோகத்திற்காக அனுப்பப்பட்டுள்ளது`, `வழங்கப்பட்டுள்ளது`, and

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../src/auth/auth-client", () => ({
@@ -31,6 +31,7 @@ import IconButton from "../src/components/common/IconButton";
 import NotificationMenu from "../src/components/common/NotificationMenu";
 import ProfileModal from "../src/components/common/ProfileModal";
 import Toast from "../src/components/common/Toast";
+import SupportSessionBoundary from "../src/components/common/SupportSessionBoundary";
 import { Button } from "../src/components/ui/Button";
 import { FilterChip } from "../src/components/ui/FilterChip";
 import { QuantityStepper } from "../src/components/ui/QuantityStepper";
@@ -52,6 +53,7 @@ const COVERAGE_COMPONENTS = [
   QuantityStepper,
   Select,
   TextInput,
+  SupportSessionBoundary,
 ];
 
 function TranslationProbe() {
@@ -261,6 +263,49 @@ describe("shared control-plane support", () => {
     expect(screen.getByText("Type APPLY SETTINGS to confirm")).toBeTruthy();
   });
 
+  it("renders the support banner, target-safe end screen, and retry error", async () => {
+    const token = `header.${btoa(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 900 }))}.signature`;
+    sessionStorage.setItem(
+      "atc.support-session.v1",
+      JSON.stringify({ token, portal: "buyer", ended: false }),
+    );
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response('{"ok":true}'));
+    const { unmount } = render(
+      <LanguageProvider>
+        <SupportSessionBoundary>
+          <span>Target portal</span>
+        </SupportSessionBoundary>
+      </LanguageProvider>,
+    );
+    expect(screen.getByRole("complementary", { name: "Support session" })).toBeTruthy();
+    expect(screen.getByText("Target portal")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "End support session" }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { name: "Support session ended or could not be opened" }),
+      ).toBeTruthy(),
+    );
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringContaining("/support/end"),
+      expect.objectContaining({ credentials: "omit" }),
+    );
+    unmount();
+
+    sessionStorage.setItem(
+      "atc.support-session.v1",
+      JSON.stringify({ token, portal: "buyer", ended: false }),
+    );
+    fetch.mockRejectedValue(new Error("offline"));
+    render(
+      <LanguageProvider>
+        <SupportSessionBoundary />
+      </LanguageProvider>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "End support session" }));
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    sessionStorage.clear();
+  });
+
   it("renders the shared control variants used by the portals", () => {
     render(
       <LanguageProvider>
@@ -398,6 +443,6 @@ describe("shared control-plane support", () => {
   });
 
   it("keeps shared UI sources represented in the release coverage report", () => {
-    expect(COVERAGE_COMPONENTS).toHaveLength(12);
+    expect(COVERAGE_COMPONENTS).toHaveLength(13);
   });
 });

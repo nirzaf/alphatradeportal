@@ -29,6 +29,38 @@ afterEach(() => {
 });
 
 describe("navigation architecture checker", () => {
+  it("permits only the pre-React support credential fragment scrub", () => {
+    const filePath = "packages/shared/src/auth/support-session.ts";
+    const source =
+      'window.history.replaceState(null, "", window.location.pathname + window.location.search);';
+    assert.equal(scanNavigationSource({ filePath, source }).length, 0);
+    const failureMarker = source.replace(
+      "window.location.search",
+      'window.location.search + "#support=unavailable"',
+    );
+    assert.equal(scanNavigationSource({ filePath, source: failureMarker }).length, 0);
+    assert.equal(
+      scanNavigationSource({
+        filePath,
+        source: failureMarker.replace("#support=unavailable", "#support=secret"),
+      }).length,
+      1,
+    );
+    assert.equal(
+      scanNavigationSource({ filePath, source: source.replace("replaceState", "pushState") })
+        .length,
+      1,
+    );
+    assert.equal(
+      scanNavigationSource({ filePath, source: 'window.history.replaceState(null, "", "/admin");' })
+        .length,
+      1,
+    );
+    assert.equal(
+      scanNavigationSource({ filePath: "buyers-frontend/src/App.tsx", source }).length,
+      1,
+    );
+  });
   it("NAV-ARCH-001 rejects native History calls", () => {
     const diagnostics = scanNavigationSource({
       filePath: "buyers-frontend/src/App.tsx",
