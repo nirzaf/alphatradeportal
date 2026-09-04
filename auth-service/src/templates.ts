@@ -1259,6 +1259,11 @@ function dynamicSubject(
   return definition.subject;
 }
 
+function otpSubject(subject: string, code: string): string {
+  const safeCode = safeHeaderValue(code);
+  return safeCode ? `${subject}: ${safeCode}` : subject;
+}
+
 function detailsHtml(details: Array<[string, string]>): string {
   if (details.length === 0) return "";
   const rows = details
@@ -1340,7 +1345,7 @@ export function renderTemplate(
   ) {
     const message = code ? definition.message : fallback.missingOtp;
     return {
-      subject: definition.subject,
+      subject: otpSubject(definition.subject, code),
       text: [
         "Alpha Trade Centre",
         definition.title,

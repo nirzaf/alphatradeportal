@@ -198,6 +198,7 @@ test("OTP templates present the code, expiry, and security warning", () => {
     );
     assert.match(rendered.html, />123456</);
     assert.match(rendered.text, /Verification code: 123456/);
+    assert.match(rendered.subject, /: 123456$/);
     assert.match(rendered.text, /5 minutes/i);
     assert.match(rendered.text, /never share/i);
   }
@@ -239,6 +240,7 @@ test("OTP mail stays compact and handles missing or unsafe values in every local
       );
       assert.match(rendered.html, />012345</);
       assert.match(rendered.text, /012345/);
+      assert.match(rendered.subject, /: 012345$/);
       for (const body of [rendered.text, rendered.html]) {
         assert.ok(body.includes(copy[language].expiry));
         assert.ok(body.includes(copy[language].security));
@@ -261,6 +263,7 @@ test("OTP mail stays compact and handles missing or unsafe values in every local
         assert.ok(body.includes(copy[language].recovery));
         assert.ok(!body.includes(copy[language].expiry));
       }
+      assert.doesNotMatch(missing.subject, /: /);
 
       const unsafe = renderTemplate(template, "private@example.com", {
         language,
@@ -268,6 +271,7 @@ test("OTP mail stays compact and handles missing or unsafe values in every local
       });
       assert.doesNotMatch(unsafe.html, /<img src=x/);
       assert.match(unsafe.html, /&lt;img src=x/);
+      assert.doesNotMatch(unsafe.subject, /\r|\n/);
     }
   }
 });

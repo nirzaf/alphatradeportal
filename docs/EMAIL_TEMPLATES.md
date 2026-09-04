@@ -104,7 +104,7 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 #### 2. `buyer-verification-otp`
 
 **Purpose** Sent when a buyer uses email-based OTP verification code or requests a temporary authentication code.
-**Subject** `Your ALPHA TRADE CENTRE buyer verification code` · **Title** `Complete your buyer registration`
+**Subject** `Your ALPHA TRADE CENTRE buyer verification code: {code}` · **Title** `Complete your buyer registration`
 **Message** `Expires in 5 minutes. Email sign-in needs the separate email verification link.`
 **Code Display** 6-digit numeric verification code (`data.code`) in large monospace font.
 **Security Notice** `Never share this code.`
@@ -138,7 +138,7 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 #### 6. `admin-otp`
 
 **Purpose** High-security session-bound OTP gate required for Admin Console access (`admin.alphatradecentre.com`).
-**Subject** `Your ALPHA TRADE CENTRE Admin verification code` · **Title** `Admin verification`
+**Subject** `Your ALPHA TRADE CENTRE Admin verification code: {code}` · **Title** `Admin verification`
 **Message** `Expires in 5 minutes.`
 **Code Display** 6-digit numeric OTP code (`data.code`).
 **Security Notice** `Never share this code.`
@@ -147,7 +147,7 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 #### 7. `super-admin-otp`
 
 **Purpose** High-security challenge OTP required for Super Admin elevation and database/audit actions. The auth service delivers it to the server-configured `SUPER_ADMIN_OTP_EMAIL` mailbox; the portal does not display that destination.
-**Subject** `Your ALPHA TRADE CENTRE Super Admin verification code` · **Title** `Super Admin verification`
+**Subject** `Your ALPHA TRADE CENTRE Super Admin verification code: {code}` · **Title** `Super Admin verification`
 **Message** `Expires in 5 minutes.`
 **Code Display** 6-digit numeric OTP code (`data.code`).
 **Security Notice** `Never share this code.`
