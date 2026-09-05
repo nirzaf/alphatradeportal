@@ -287,7 +287,8 @@ test("@regression buyer desktop section links preserve native modified-click and
   await expect(orders).toHaveAttribute("href", /buyerSection=orders/);
   const sourceUrl = page.url();
   const newTab = context.waitForEvent("page");
-  await orders.click({ modifiers: ["ControlOrMeta"] });
+  // Middle-click is the cross-platform modified-click equivalent in browser automation.
+  await orders.click({ button: "middle" });
   const opened = await newTab;
   await opened.waitForURL(/buyerSection=orders/);
   expect(page.url()).toBe(sourceUrl);
@@ -333,7 +334,7 @@ test("@regression buyer secondary destinations use native links and preserve que
 
   const sourceUrl = page.url();
   const newTab = context.waitForEvent("page");
-  await viewAllOrders.click({ modifiers: ["ControlOrMeta"] });
+  await viewAllOrders.click({ button: "middle" });
   const opened = await newTab;
   await opened.waitForURL(/buyerSection=orders/);
   expect(page.url()).toBe(sourceUrl);
