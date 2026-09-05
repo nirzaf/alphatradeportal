@@ -364,11 +364,22 @@ test("@regression buyer catalog destination links support keyboard activation on
     await page.goto(`${overviewUrl}&buyerSection=${section}&buyerOrder=AT-1`);
     const browseCatalog = page.getByRole("link", { name: "Browse catalog", exact: true });
     await expect(browseCatalog).toBeVisible();
+    await expect
+      .poll(async () => (await browseCatalog.boundingBox())?.height ?? 0)
+      .toBeGreaterThanOrEqual(44);
     const catalogSearch = new URL((await browseCatalog.getAttribute("href"))!, page.url())
       .searchParams;
     expect(catalogSearch.get("view")).toBeNull();
     expect(catalogSearch.get("buyerSection")).toBeNull();
     expect(catalogSearch.get("buyerOrder")).toBeNull();
     expect(catalogSearch.get("keep")).toBe("buyer-regression");
+    await browseCatalog.focus();
+    await expect(browseCatalog).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBeNull();
+    const destinationSearch = new URL(page.url()).searchParams;
+    expect(destinationSearch.get("buyerSection")).toBeNull();
+    expect(destinationSearch.get("buyerOrder")).toBeNull();
+    expect(destinationSearch.get("keep")).toBe("buyer-regression");
   }
 });
