@@ -407,7 +407,6 @@ function AppContent() {
                 user={user}
                 portalData={portalData}
                 isFetching={isFetching}
-                setView={setView}
                 setTrackingOrder={openTrackingOrder}
                 favoriteIds={favoriteIds}
                 favoriteProducts={favoriteProducts}

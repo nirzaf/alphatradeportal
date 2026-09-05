@@ -304,3 +304,71 @@ test("@regression buyer desktop section links preserve native modified-click and
   await page.goForward();
   await expect(orders).toHaveAttribute("aria-current", "page");
 });
+
+test("@regression buyer secondary destinations use native links and preserve query state", async ({
+  page,
+  context,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await mockDashboard(page);
+  await page.goto(`${overviewUrl}&q=tea&category=Tea`);
+
+  const viewAllOrders = page.getByRole("link", { name: "View all orders", exact: true });
+  const ordersSearch = new URL((await viewAllOrders.getAttribute("href"))!, page.url())
+    .searchParams;
+  expect(ordersSearch.get("view")).toBe("buyer");
+  expect(ordersSearch.get("buyerSection")).toBe("orders");
+  expect(ordersSearch.get("keep")).toBe("buyer-regression");
+  expect(ordersSearch.get("q")).toBe("tea");
+  expect(ordersSearch.get("category")).toBe("Tea");
+
+  const createOrder = page.getByRole("link", { name: "Create new order", exact: true });
+  const catalogSearch = new URL((await createOrder.getAttribute("href"))!, page.url()).searchParams;
+  expect(catalogSearch.get("view")).toBeNull();
+  expect(catalogSearch.get("buyerSection")).toBeNull();
+  expect(catalogSearch.get("buyerOrder")).toBeNull();
+  expect(catalogSearch.get("keep")).toBe("buyer-regression");
+  expect(catalogSearch.get("q")).toBe("tea");
+  expect(catalogSearch.get("category")).toBe("Tea");
+
+  const sourceUrl = page.url();
+  const newTab = context.waitForEvent("page");
+  await viewAllOrders.click({ modifiers: ["ControlOrMeta"] });
+  const opened = await newTab;
+  await opened.waitForURL(/buyerSection=orders/);
+  expect(page.url()).toBe(sourceUrl);
+  await opened.close();
+
+  await viewAllOrders.click();
+  await expect(page.getByRole("heading", { name: "My orders", exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("link", { name: "View all orders", exact: true })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("heading", { name: "My orders", exact: true })).toBeVisible();
+});
+
+test("@regression buyer catalog destination links support keyboard activation on narrow screens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockDashboard(page);
+  await page.goto(overviewUrl);
+
+  const createOrder = page.getByRole("link", { name: "Create new order", exact: true });
+  await createOrder.focus();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBeNull();
+  expect(new URL(page.url()).searchParams.get("keep")).toBe("buyer-regression");
+
+  for (const section of ["saved", "reorders"]) {
+    await page.goto(`${overviewUrl}&buyerSection=${section}&buyerOrder=AT-1`);
+    const browseCatalog = page.getByRole("link", { name: "Browse catalog", exact: true });
+    await expect(browseCatalog).toBeVisible();
+    const catalogSearch = new URL((await browseCatalog.getAttribute("href"))!, page.url())
+      .searchParams;
+    expect(catalogSearch.get("view")).toBeNull();
+    expect(catalogSearch.get("buyerSection")).toBeNull();
+    expect(catalogSearch.get("buyerOrder")).toBeNull();
+    expect(catalogSearch.get("keep")).toBe("buyer-regression");
+  }
+});
