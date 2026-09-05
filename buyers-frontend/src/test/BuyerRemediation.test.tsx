@@ -118,6 +118,9 @@ describe("buyer UI remediation", () => {
       const catalogSearch = new URL(browseCatalog.getAttribute("href")!, window.location.href)
         .searchParams;
       expect(browseCatalog.tagName).toBe("A");
+      expect(browseCatalog.className).toContain("inline-flex");
+      expect(browseCatalog.className).toContain("items-center");
+      expect(browseCatalog.className).toContain("justify-center");
       expect(catalogSearch.get("view")).toBeNull();
       expect(catalogSearch.get("buyerSection")).toBeNull();
       expect(catalogSearch.get("buyerOrder")).toBeNull();

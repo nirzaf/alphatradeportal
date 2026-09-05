@@ -507,7 +507,7 @@ export default function BuyerDashboard({
                   <p className="text-xs text-slate-500 max-w-xs mx-auto">{t("saveProductsDesc")}</p>
                   <Link
                     to={catalogDestination()}
-                    className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    className="inline-flex min-h-11 items-center justify-center px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                   >
                     {t("browseCatalog")}
                   </Link>
@@ -564,7 +564,7 @@ export default function BuyerDashboard({
                 <p className="text-xs text-slate-500 max-w-xs mx-auto">{t("reorderListsDesc")}</p>
                 <Link
                   to={catalogDestination()}
-                  className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                  className="inline-flex min-h-11 items-center justify-center px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                 >
                   {t("browseCatalog")}
                 </Link>
