@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { IconButton, useLanguage } from "@alphatrade/shared";
 import type { Language, LocalizedProductValues, ProductImageAsset } from "@alphatrade/shared";
 import type { ProductCategory } from "@/api/catalog";
@@ -31,6 +31,7 @@ type Props = {
   skuEditable: boolean;
   skuAvailable?: boolean | null;
   disabled?: boolean;
+  validationAttempt?: number;
   imagesLoading?: boolean;
   imageUploading: boolean;
   pendingPreviews: string[];
@@ -54,6 +55,7 @@ export default function ProductFormFields({
   skuEditable,
   skuAvailable,
   disabled,
+  validationAttempt = 0,
   imagesLoading,
   imageUploading,
   pendingPreviews,
@@ -67,6 +69,21 @@ export default function ProductFormFields({
 }: Props) {
   const { t } = useLanguage();
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
+  const productNameRef = useRef<HTMLInputElement>(null);
+  const focusEnglishNameRef = useRef(false);
+  const previousValidationAttemptRef = useRef(validationAttempt);
+  useEffect(() => {
+    if (validationAttempt <= previousValidationAttemptRef.current) return;
+    previousValidationAttemptRef.current = validationAttempt;
+    if (!errors.name) return;
+    focusEnglishNameRef.current = true;
+    setEditorLanguage("en");
+  }, [errors.name, validationAttempt]);
+  useEffect(() => {
+    if (editorLanguage !== "en" || !focusEnglishNameRef.current) return;
+    focusEnglishNameRef.current = false;
+    productNameRef.current?.focus();
+  }, [editorLanguage, validationAttempt]);
   const currentCategoryIsInactive = categories.some(
     (category) => category.name === value.category && !category.active,
   );
@@ -144,14 +161,24 @@ export default function ProductFormFields({
           <span>{t("productName")}</span>
           <input
             name="product-name"
+            ref={productNameRef}
             value={localizedField("name")}
             onChange={(event) => updateLocalized("name", event.target.value)}
             aria-invalid={editorLanguage === "en" && Boolean(errors.name)}
+            aria-describedby={
+              editorLanguage === "en" && errors.name ? "product-name-error" : undefined
+            }
             required={editorLanguage === "en"}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           />
           {editorLanguage === "en" && errors.name && (
-            <small className="block text-xs font-semibold text-red-600 mt-1">{errors.name}</small>
+            <small
+              id="product-name-error"
+              className="block text-xs font-semibold text-red-600 mt-1"
+              role="alert"
+            >
+              {errors.name}
+            </small>
           )}
         </label>
 

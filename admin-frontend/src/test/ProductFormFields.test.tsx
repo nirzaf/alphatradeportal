@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider, type LocalizedProductValues } from "@alphatrade/shared";
 import ProductFormFields, {
@@ -27,13 +27,18 @@ const baseValue: ProductFormState = {
   localized: completeLocalized,
 };
 
-function renderFields(value: ProductFormState = baseValue, errors: ProductFormErrors = {}) {
+function renderFields(
+  value: ProductFormState = baseValue,
+  errors: ProductFormErrors = {},
+  validationAttempt = 0,
+) {
   return render(
     <LanguageProvider fixedLanguage="en">
       <ProductFormFields
         value={value}
         categories={categories}
         errors={errors}
+        validationAttempt={validationAttempt}
         skuEditable={false}
         imageUploading={false}
         pendingPreviews={[]}
@@ -76,5 +81,57 @@ describe("ProductFormFields localization tabs", () => {
     fireEvent.click(screen.getByRole("button", { name: "සිංහල" }));
     expect((screen.getByLabelText("Product name") as HTMLInputElement).value).toBe("සිලෝන් තේ");
     expect((screen.getByLabelText("Product name") as HTMLInputElement).required).toBe(false);
+  });
+
+  it("returns canonical name validation to English and focuses it for each attempt", async () => {
+    const view = renderFields(baseValue, { name: "Product name is required." });
+    const tamilTab = screen.getByRole("button", { name: "தமிழ்" });
+    fireEvent.click(tamilTab);
+    tamilTab.focus();
+
+    view.rerender(
+      <LanguageProvider fixedLanguage="en">
+        <ProductFormFields
+          value={baseValue}
+          categories={categories}
+          errors={{ name: "Product name is required." }}
+          validationAttempt={1}
+          skuEditable={false}
+          imageUploading={false}
+          pendingPreviews={[]}
+          onFieldChange={vi.fn()}
+          onImageUpload={vi.fn()}
+          onRemoveImage={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    const canonicalName = screen.getByLabelText(/Product name/) as HTMLInputElement;
+    await waitFor(() => expect(document.activeElement).toBe(canonicalName));
+    expect(screen.getByRole("button", { name: "English" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
+    expect(canonicalName.getAttribute("aria-invalid")).toBe("true");
+    expect(canonicalName.getAttribute("aria-describedby")).toBe("product-name-error");
+
+    fireEvent.click(tamilTab);
+    tamilTab.focus();
+    view.rerender(
+      <LanguageProvider fixedLanguage="en">
+        <ProductFormFields
+          value={baseValue}
+          categories={categories}
+          errors={{ name: "Product name is required." }}
+          validationAttempt={2}
+          skuEditable={false}
+          imageUploading={false}
+          pendingPreviews={[]}
+          onFieldChange={vi.fn()}
+          onImageUpload={vi.fn()}
+          onRemoveImage={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Product name/)));
   });
 });

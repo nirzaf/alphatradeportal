@@ -39,6 +39,20 @@ const buyer: User = {
   email_verified: false,
   language_preference: "en",
 };
+
+function deferred<T>() {
+  let resolve!: (value: T | PromiseLike<T>) => void;
+  let reject!: (reason?: unknown) => void;
+  const promise = new Promise<T>((promiseResolve, promiseReject) => {
+    resolve = promiseResolve;
+    reject = promiseReject;
+  });
+  return { promise, resolve, reject };
+}
+
+function submitBusinessProfile() {
+  fireEvent.submit(screen.getByLabelText(/Business name/i).closest("form")!);
+}
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -218,5 +232,143 @@ describe("profile draft and OTP recovery", () => {
     window.dispatchEvent(cleanEvent);
     expect(cleanEvent.defaultPrevented).toBe(false);
     expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("locks the business profile for the whole save transaction and ignores pending edits", async () => {
+    const write = deferred<User>();
+    const updatedBuyer = { ...buyer, business_name: "Pending Shop" };
+    mocks.updateProfile.mockReturnValueOnce(write.promise);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={buyer} onClose={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    const businessName = screen.getByLabelText(/Business name/i) as HTMLInputElement;
+    const emailDraft = screen.getByLabelText(/Add email address/i) as HTMLInputElement;
+    fireEvent.change(emailDraft, { target: { value: "draft@example.test" } });
+    fireEvent.change(businessName, { target: { value: updatedBuyer.business_name } });
+    submitBusinessProfile();
+    await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledOnce());
+
+    const profileFieldset = businessName.closest("fieldset") as HTMLFieldSetElement | null;
+    expect(profileFieldset).not.toBeNull();
+    expect(profileFieldset?.disabled).toBe(true);
+    expect(emailDraft.disabled).toBe(false);
+    fireEvent.change(emailDraft, { target: { value: "updated-draft@example.test" } });
+    fireEvent.change(businessName, { target: { value: "Changed while saving" } });
+    expect(businessName.value).toBe(updatedBuyer.business_name);
+    submitBusinessProfile();
+    expect(mocks.updateProfile).toHaveBeenCalledOnce();
+
+    write.resolve(updatedBuyer);
+    await waitFor(() =>
+      expect((screen.getByLabelText(/Business name/i) as HTMLInputElement).value).toBe(
+        updatedBuyer.business_name,
+      ),
+    );
+    expect(
+      (screen.getByLabelText(/Business name/i).closest("fieldset") as HTMLFieldSetElement).disabled,
+    ).toBe(false);
+    expect((screen.getByLabelText(/Add email address/i) as HTMLInputElement).value).toBe(
+      "updated-draft@example.test",
+    );
+  });
+
+  it("keeps the business profile locked while refreshUser is pending", async () => {
+    const refresh = deferred<void>();
+    const updatedBuyer = { ...buyer, business_name: "Refreshed Shop" };
+    mocks.updateProfile.mockResolvedValueOnce(updatedBuyer);
+    mocks.refreshUser.mockReturnValueOnce(refresh.promise);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={buyer} onClose={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Business name/i), {
+      target: { value: updatedBuyer.business_name },
+    });
+    submitBusinessProfile();
+    await waitFor(() => expect(mocks.refreshUser).toHaveBeenCalledOnce());
+    expect(
+      (screen.getByLabelText(/Business name/i).closest("fieldset") as HTMLFieldSetElement).disabled,
+    ).toBe(true);
+
+    refresh.resolve();
+    await waitFor(() => expect(screen.getByText("Profile saved.")).toBeTruthy());
+    expect(
+      (screen.getByLabelText(/Business name/i).closest("fieldset") as HTMLFieldSetElement).disabled,
+    ).toBe(false);
+  });
+
+  it("preserves the draft and unlocks the profile after a failed save so retry can succeed", async () => {
+    const updatedBuyer = { ...buyer, business_name: "Retry Shop" };
+    mocks.updateProfile
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(updatedBuyer);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={buyer} onClose={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    const businessName = screen.getByLabelText(/Business name/i) as HTMLInputElement;
+    fireEvent.change(businessName, { target: { value: updatedBuyer.business_name } });
+    submitBusinessProfile();
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect(businessName.value).toBe(updatedBuyer.business_name);
+    expect((businessName.closest("fieldset") as HTMLFieldSetElement).disabled).toBe(false);
+
+    submitBusinessProfile();
+    await waitFor(() => expect(mocks.updateProfile).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("preserves the draft and unlocks the profile when refreshUser fails", async () => {
+    const updatedBuyer = { ...buyer, business_name: "Refresh Retry Shop" };
+    mocks.updateProfile.mockResolvedValue(updatedBuyer);
+    mocks.refreshUser.mockRejectedValueOnce(new Error("refresh failed"));
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={buyer} onClose={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    const businessName = screen.getByLabelText(/Business name/i) as HTMLInputElement;
+    fireEvent.change(businessName, { target: { value: updatedBuyer.business_name } });
+    submitBusinessProfile();
+    await waitFor(() => expect(screen.getByRole("alert")).toBeTruthy());
+    expect(businessName.value).toBe(updatedBuyer.business_name);
+    expect((businessName.closest("fieldset") as HTMLFieldSetElement).disabled).toBe(false);
+
+    submitBusinessProfile();
+    await waitFor(() => expect(screen.getByText("Profile saved.")).toBeTruthy());
+  });
+
+  it("keeps a separate email draft dirty after a successful profile save", async () => {
+    const updatedBuyer = { ...buyer, business_name: "Saved Shop" };
+    mocks.updateProfile.mockResolvedValueOnce(updatedBuyer);
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={buyer} onClose={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    fireEvent.change(screen.getByLabelText(/Add email address/i), {
+      target: { value: "draft@example.test" },
+    });
+    fireEvent.change(screen.getByLabelText(/Business name/i), {
+      target: { value: updatedBuyer.business_name },
+    });
+    submitBusinessProfile();
+    await waitFor(() => expect(screen.getByText("Profile saved.")).toBeTruthy());
+
+    const unloadEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unloadEvent);
+    expect(unloadEvent.defaultPrevented).toBe(true);
+    expect((screen.getByLabelText(/Add email address/i) as HTMLInputElement).value).toBe(
+      "draft@example.test",
+    );
   });
 });

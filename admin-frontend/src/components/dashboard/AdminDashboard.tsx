@@ -171,6 +171,7 @@ function AdminDashboardContent({
     localized: {},
   });
   const [productFormErrors, setProductFormErrors] = useState<ProductFormErrors>({});
+  const [productValidationAttempt, setProductValidationAttempt] = useState(0);
   const [skuAvailable, setSkuAvailable] = useState<boolean | null>(null);
   const [newProductId, setNewProductId] = useState<number | null>(null);
   const [imageUploading, setImageUploading] = useState(false);
@@ -551,7 +552,7 @@ function AdminDashboardContent({
     e.preventDefault();
     if (newProductId !== null || imageUploading) return;
     const errors = validateProductForm(newProduct);
-    setProductFormErrors(errors);
+    reportProductValidation(errors);
     if (Object.keys(errors).length || skuAvailable === false) return;
     setProductSaving(true);
     try {
@@ -590,6 +591,11 @@ function AdminDashboardContent({
     return errors;
   }
 
+  function reportProductValidation(errors: ProductFormErrors) {
+    setProductFormErrors(errors);
+    if (errors.name) setProductValidationAttempt((attempt) => attempt + 1);
+  }
+
   function clearPendingPreviews() {
     pendingPreviews.forEach((url) => URL.revokeObjectURL(url));
     setPendingPreviews([]);
@@ -624,6 +630,7 @@ function AdminDashboardContent({
     setImageReviewContext(null);
     setEnhancementAction(false);
     setProductFormErrors({});
+    setProductValidationAttempt(0);
     updateProductFormDirty(false);
   }
 
@@ -642,6 +649,7 @@ function AdminDashboardContent({
     setEnhancementAction(false);
     clearPendingPreviews();
     setProductFormErrors({});
+    setProductValidationAttempt(0);
     setSkuAvailable(null);
     updateProductFormDirty(false);
     setNewProduct({
@@ -845,6 +853,7 @@ function AdminDashboardContent({
   function openEditProduct(product: AdminProductDetail, review: ImageReviewContext | null = null) {
     ++dialogGeneration.current;
     setCatalogError("");
+    setProductValidationAttempt(0);
     updateProductFormDirty(false);
     const imageAssets = product.imageAssets ?? [];
     const reviewTarget =
@@ -1182,7 +1191,7 @@ function AdminDashboardContent({
     e.preventDefault();
     if (!editingProduct || imageUploading || productDetailLoading) return;
     const errors = validateProductForm(editingProduct);
-    setProductFormErrors(errors);
+    reportProductValidation(errors);
     if (Object.keys(errors).length) return;
     setProductSaving(true);
     try {
@@ -1670,6 +1679,7 @@ function AdminDashboardContent({
                   dialogGeneration.current += 1;
                   setCatalogError("");
                   setProductFormErrors({});
+                  setProductValidationAttempt(0);
                   setStagedUploads([]);
                   updateProductFormDirty(false);
                   setShowAddProduct(true);
@@ -1719,6 +1729,7 @@ function AdminDashboardContent({
                       value={newProduct}
                       categories={categories}
                       errors={productFormErrors}
+                      validationAttempt={productValidationAttempt}
                       skuEditable
                       skuAvailable={skuAvailable}
                       disabled={newProductId !== null || productSaving}
@@ -1815,6 +1826,7 @@ function AdminDashboardContent({
                       }}
                       categories={categories}
                       errors={productFormErrors}
+                      validationAttempt={productValidationAttempt}
                       skuEditable={false}
                       disabled={productSaving || productDetailLoading || imageUploading}
                       imagesLoading={productDetailLoading}
