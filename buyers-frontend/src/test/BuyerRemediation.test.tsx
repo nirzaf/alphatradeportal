@@ -31,7 +31,6 @@ function mount(data = portal, extra = {}) {
             user={{ name: "Buyer", role: "buyer" }}
             portalData={data}
             isFetching={false}
-            setView={vi.fn()}
             setTrackingOrder={vi.fn()}
             businessContent={{} as never}
             {...extra}
@@ -77,6 +76,54 @@ describe("buyer UI remediation", () => {
     mount();
     expect(screen.getByRole("img").getAttribute("aria-label")).toBe("Unavailable");
   });
+  it("uses native links for secondary destinations and preserves URL state", () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/?view=buyer&buyerSection=overview&keep=1&q=tea&category=Tea&buyerOrder=AT-1",
+    );
+    mount();
+
+    const ordersLink = screen.getByRole("link", { name: /^View all orders$/ });
+    const ordersSearch = new URL(ordersLink.getAttribute("href")!, window.location.href)
+      .searchParams;
+    expect(ordersLink.tagName).toBe("A");
+    expect(ordersSearch.get("view")).toBe("buyer");
+    expect(ordersSearch.get("buyerSection")).toBe("orders");
+    expect(ordersSearch.get("keep")).toBe("1");
+    expect(ordersSearch.get("q")).toBe("tea");
+
+    const createOrderLink = screen.getByRole("link", { name: /^Create new order$/ });
+    const catalogSearch = new URL(createOrderLink.getAttribute("href")!, window.location.href)
+      .searchParams;
+    expect(createOrderLink.tagName).toBe("A");
+    expect(catalogSearch.get("view")).toBeNull();
+    expect(catalogSearch.get("buyerSection")).toBeNull();
+    expect(catalogSearch.get("buyerOrder")).toBeNull();
+    expect(catalogSearch.get("keep")).toBe("1");
+    expect(catalogSearch.get("q")).toBe("tea");
+    expect(catalogSearch.get("category")).toBe("Tea");
+  });
+  it.each(["saved", "reorders"] as const)(
+    "uses a native catalog link from the empty %s state",
+    (section) => {
+      window.history.replaceState(
+        null,
+        "",
+        `/?view=buyer&buyerSection=${section}&keep=1&buyerOrder=AT-1`,
+      );
+      mount();
+
+      const browseCatalog = screen.getByRole("link", { name: /^Browse catalog$/ });
+      const catalogSearch = new URL(browseCatalog.getAttribute("href")!, window.location.href)
+        .searchParams;
+      expect(browseCatalog.tagName).toBe("A");
+      expect(catalogSearch.get("view")).toBeNull();
+      expect(catalogSearch.get("buyerSection")).toBeNull();
+      expect(catalogSearch.get("buyerOrder")).toBeNull();
+      expect(catalogSearch.get("keep")).toBe("1");
+    },
+  );
   it("fetches pages and server search, preserves unrelated URL state, and resets page on search", async () => {
     window.history.replaceState(
       null,

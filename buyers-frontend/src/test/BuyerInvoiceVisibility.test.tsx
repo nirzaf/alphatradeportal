@@ -63,7 +63,6 @@ describe("buyer dashboard invoice availability", () => {
               user={{ name: "Buyer" }}
               portalData={portalData}
               isFetching={false}
-              setView={vi.fn()}
               setTrackingOrder={vi.fn()}
               businessContent={{ finance_contact_message: "Finance support" } as never}
             />

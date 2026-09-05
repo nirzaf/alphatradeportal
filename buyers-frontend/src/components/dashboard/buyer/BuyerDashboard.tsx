@@ -89,7 +89,6 @@ type Props = {
   user: Pick<User, "name"> & Partial<Pick<User, "role">>;
   portalData: PortalData;
   isFetching: boolean;
-  setView: (v: "catalog" | "buyer") => void;
   setTrackingOrder: (order: TrackingOrder) => void;
   businessContent: BusinessContent;
   favoriteIds?: readonly number[];
@@ -106,7 +105,6 @@ export default function BuyerDashboard({
   user,
   portalData,
   isFetching,
-  setView,
   setTrackingOrder,
   businessContent,
   favoriteIds = [],
@@ -118,28 +116,12 @@ export default function BuyerDashboard({
 }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const isSuperAdminSupport = user.role === "super_admin";
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const requestedSection = searchParams.get("buyerSection") as BuyerSection | null;
   const validSections: BuyerSection[] = ["overview", "orders", "saved", "reorders"];
   const section: BuyerSection = validSections.includes(requestedSection as BuyerSection)
     ? (requestedSection as BuyerSection)
     : "overview";
-
-  function updateQuery(updates: Record<string, string | undefined>) {
-    setSearchParams(
-      (current) => {
-        const params = new URLSearchParams(current);
-        Object.entries(updates).forEach(([key, value]) =>
-          value ? params.set(key, value) : params.delete(key),
-        );
-        return params.toString() === current.toString() ? current : params;
-      },
-      { replace: true },
-    );
-  }
-  function setSection(next: BuyerSection) {
-    updateQuery({ buyerSection: next === "overview" ? undefined : next });
-  }
 
   const liveOrders = portalData.orders.map((o) => ({
     id: o.id,
@@ -164,6 +146,13 @@ export default function BuyerDashboard({
     params.set("view", "buyer");
     if (next === "overview") params.delete("buyerSection");
     else params.set("buyerSection", next);
+    return { search: params.toString() };
+  }
+  function catalogDestination() {
+    const params = new URLSearchParams(searchParams);
+    params.delete("view");
+    params.delete("buyerSection");
+    params.delete("buyerOrder");
     return { search: params.toString() };
   }
   const maxMonthlySpend = Math.max(...monthBuckets.map((month) => month.total), 1);
@@ -249,13 +238,12 @@ export default function BuyerDashboard({
                 </h1>
                 <p className="text-xs sm:text-sm text-slate-500 mt-1">{t("buyerDashboardDesc")}</p>
               </div>
-              <button
-                type="button"
+              <Link
+                to={catalogDestination()}
                 className="inline-flex min-h-11 items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                onClick={() => setView("catalog")}
               >
                 <Plus size={16} aria-hidden="true" /> {t("createNewOrder")}
-              </button>
+              </Link>
             </div>
 
             {isFetching ? (
@@ -405,13 +393,12 @@ export default function BuyerDashboard({
                 kicker={t("orderHistory")}
                 title={t("recentOrders")}
                 action={
-                  <button
-                    type="button"
-                    onClick={() => setSection("orders")}
+                  <Link
+                    to={sectionDestination("orders")}
                     className="min-h-11 rounded-lg px-3 text-xs font-bold text-slate-500 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   >
                     {t("viewAllOrders")}
-                  </button>
+                  </Link>
                 }
               />
               <ResponsiveTable
@@ -518,13 +505,12 @@ export default function BuyerDashboard({
                     {t("noSavedProducts")}
                   </h3>
                   <p className="text-xs text-slate-500 max-w-xs mx-auto">{t("saveProductsDesc")}</p>
-                  <button
-                    type="button"
+                  <Link
+                    to={catalogDestination()}
                     className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                    onClick={() => setView("catalog")}
                   >
                     {t("browseCatalog")}
-                  </button>
+                  </Link>
                 </div>
               ) : favoriteProducts.length > 0 ? (
                 <section
@@ -576,13 +562,12 @@ export default function BuyerDashboard({
                 <RefreshCw size={36} className="mx-auto text-slate-300" />
                 <h3 className="font-display font-bold text-sm text-ink">{t("noReorderLists")}</h3>
                 <p className="text-xs text-slate-500 max-w-xs mx-auto">{t("reorderListsDesc")}</p>
-                <button
-                  type="button"
+                <Link
+                  to={catalogDestination()}
                   className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                  onClick={() => setView("catalog")}
                 >
                   {t("browseCatalog")}
-                </button>
+                </Link>
               </div>
             )}
           </div>

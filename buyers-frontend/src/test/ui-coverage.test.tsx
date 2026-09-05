@@ -406,7 +406,6 @@ describe("buyer UI release coverage", () => {
           user={buyerUser}
           portalData={buyerPortalData}
           isFetching={false}
-          setView={vi.fn()}
           setTrackingOrder={vi.fn()}
           businessContent={buyerBusinessContent}
           favoriteIds={[75]}
@@ -426,7 +425,6 @@ describe("buyer UI release coverage", () => {
           user={buyerUser}
           portalData={buyerPortalData}
           isFetching={false}
-          setView={vi.fn()}
           setTrackingOrder={vi.fn()}
           businessContent={buyerBusinessContent}
           favoriteIds={[75]}
@@ -440,15 +438,13 @@ describe("buyer UI release coverage", () => {
   });
 
   it("[NAV-BUYER-009] renders empty and populated saved products", () => {
-    window.history.replaceState(null, "", "/?buyerSection=saved");
-    const setView = vi.fn();
+    window.history.replaceState(null, "", "/?view=buyer&buyerSection=saved&keep=1&buyerOrder=AT-1");
     render(
       <BrowserRouter>
         <BuyerDashboard
           user={buyerUser}
           portalData={buyerPortalData}
           isFetching={false}
-          setView={setView}
           setTrackingOrder={vi.fn()}
           businessContent={buyerBusinessContent}
         />
@@ -456,8 +452,13 @@ describe("buyer UI release coverage", () => {
       { wrapper: LanguageProvider },
     );
     expect(screen.getByText("No saved products")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Browse catalog/i }));
-    expect(setView).toHaveBeenCalledWith("catalog");
+    const browseCatalog = screen.getByRole("link", { name: /Browse catalog/i });
+    expect(browseCatalog.tagName).toBe("A");
+    const browseSearch = new URL(browseCatalog.getAttribute("href")!, window.location.href)
+      .searchParams;
+    expect(browseSearch.get("buyerSection")).toBeNull();
+    expect(browseSearch.get("buyerOrder")).toBeNull();
+    expect(browseSearch.get("keep")).toBe("1");
 
     cleanup();
     window.history.replaceState(null, "", "/?buyerSection=saved");
@@ -468,7 +469,6 @@ describe("buyer UI release coverage", () => {
           user={buyerUser}
           portalData={buyerPortalData}
           isFetching={false}
-          setView={vi.fn()}
           setTrackingOrder={vi.fn()}
           businessContent={buyerBusinessContent}
           favoriteIds={[savedProduct.id]}
@@ -489,7 +489,6 @@ describe("buyer UI release coverage", () => {
           user={buyerUser}
           portalData={buyerPortalData}
           isFetching={false}
-          setView={vi.fn()}
           setTrackingOrder={vi.fn()}
           businessContent={buyerBusinessContent}
           favoriteIds={[savedProduct.id]}
@@ -515,7 +514,6 @@ describe("buyer UI release coverage", () => {
             user={buyerUser}
             portalData={buyerPortalData}
             isFetching={false}
-            setView={vi.fn()}
             setTrackingOrder={vi.fn()}
             businessContent={buyerBusinessContent}
             favoriteIds={[savedProduct.id]}
@@ -552,7 +550,6 @@ describe("buyer UI release coverage", () => {
           user={buyerUser}
           portalData={buyerPortalData}
           isFetching={false}
-          setView={vi.fn()}
           setTrackingOrder={vi.fn()}
           businessContent={buyerBusinessContent}
           favoriteIds={[fallbackProduct.id]}
