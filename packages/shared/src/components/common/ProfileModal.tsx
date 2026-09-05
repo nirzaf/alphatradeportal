@@ -274,6 +274,7 @@ export default function ProfileModal({ user, onClose }: Props) {
   }
 
   const setField = (name: ProfileField) => (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (saving || savingRef.current) return;
     setForm((current) => ({ ...current, [name]: event.target.value }));
     if (name === "business_name" || name === "contact_name") {
       setFieldErrors((current) => ({ ...current, [name]: undefined }));
@@ -333,96 +334,103 @@ export default function ProfileModal({ user, onClose }: Props) {
 
         {user.role === "buyer" && (
           <form onSubmit={saveProfile} className="mt-1" aria-busy={saving} noValidate>
-            <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
-              {t("businessProfile")}
-            </span>
-            <label className="block font-bold text-ink-muted text-xs mb-3.5">
-              {t("businessName")}{" "}
-              <input
-                name="business-name"
-                id="profile-business-name"
-                required
-                autoComplete="organization"
-                value={form.business_name}
-                onChange={setField("business_name")}
-                maxLength={160}
-                ref={businessNameRef}
-                aria-invalid={Boolean(fieldErrors.business_name)}
-                aria-describedby={
-                  fieldErrors.business_name ? "profile-business-name-error" : undefined
-                }
-                className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
-              />
-              {fieldErrors.business_name && (
-                <small
-                  id="profile-business-name-error"
-                  className="mt-1 block text-xs font-semibold text-error-text"
-                  role="alert"
-                >
-                  {fieldErrors.business_name}
-                </small>
-              )}
-            </label>
-            <label className="block font-bold text-ink-muted text-xs mb-3.5">
-              {t("contactName")}{" "}
-              <input
-                name="contact-name"
-                id="profile-contact-name"
-                required
-                autoComplete="name"
-                value={form.contact_name}
-                onChange={setField("contact_name")}
-                maxLength={120}
-                ref={contactNameRef}
-                aria-invalid={Boolean(fieldErrors.contact_name)}
-                aria-describedby={
-                  fieldErrors.contact_name ? "profile-contact-name-error" : undefined
-                }
-                className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
-              />
-              {fieldErrors.contact_name && (
-                <small
-                  id="profile-contact-name-error"
-                  className="mt-1 block text-xs font-semibold text-error-text"
-                  role="alert"
-                >
-                  {fieldErrors.contact_name}
-                </small>
-              )}
-            </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <fieldset disabled={saving} className="border-0 p-0 m-0 min-w-0">
+              <legend className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
+                {t("businessProfile")}
+              </legend>
               <label className="block font-bold text-ink-muted text-xs mb-3.5">
-                {t("district")}{" "}
+                {t("businessName")}{" "}
                 <input
-                  name="district"
-                  autoComplete="address-level2"
-                  value={form.district}
-                  onChange={setField("district")}
-                  maxLength={80}
+                  name="business-name"
+                  id="profile-business-name"
+                  required
+                  autoComplete="organization"
+                  value={form.business_name}
+                  onChange={setField("business_name")}
+                  maxLength={160}
+                  ref={businessNameRef}
+                  aria-invalid={Boolean(fieldErrors.business_name)}
+                  aria-describedby={
+                    fieldErrors.business_name ? "profile-business-name-error" : undefined
+                  }
                   className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
                 />
+                {fieldErrors.business_name && (
+                  <small
+                    id="profile-business-name-error"
+                    className="mt-1 block text-xs font-semibold text-error-text"
+                    role="alert"
+                  >
+                    {fieldErrors.business_name}
+                  </small>
+                )}
               </label>
               <label className="block font-bold text-ink-muted text-xs mb-3.5">
-                {t("businessType")}{" "}
+                {t("contactName")}{" "}
                 <input
-                  name="business-type"
-                  autoComplete="off"
-                  value={form.business_type}
-                  onChange={setField("business_type")}
-                  maxLength={80}
+                  name="contact-name"
+                  id="profile-contact-name"
+                  required
+                  autoComplete="name"
+                  value={form.contact_name}
+                  onChange={setField("contact_name")}
+                  maxLength={120}
+                  ref={contactNameRef}
+                  aria-invalid={Boolean(fieldErrors.contact_name)}
+                  aria-describedby={
+                    fieldErrors.contact_name ? "profile-contact-name-error" : undefined
+                  }
                   className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
                 />
+                {fieldErrors.contact_name && (
+                  <small
+                    id="profile-contact-name-error"
+                    className="mt-1 block text-xs font-semibold text-error-text"
+                    role="alert"
+                  >
+                    {fieldErrors.contact_name}
+                  </small>
+                )}
               </label>
-            </div>
-            <div className="flex justify-end gap-2 border-t border-border pt-[15px]">
-              <button
-                type="submit"
-                disabled={saving}
-                className="min-h-11 border-0 bg-brand-btn text-white rounded-md px-3.5 py-2.5 text-xs font-bold hover:bg-brand-btn-hover disabled:opacity-60 cursor-pointer"
-              >
-                {saving ? t("saving") : t("saveProfile")}
-              </button>
-            </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block font-bold text-ink-muted text-xs mb-3.5">
+                  {t("district")}{" "}
+                  <input
+                    name="district"
+                    autoComplete="address-level2"
+                    value={form.district}
+                    onChange={setField("district")}
+                    maxLength={80}
+                    className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
+                  />
+                </label>
+                <label className="block font-bold text-ink-muted text-xs mb-3.5">
+                  {t("businessType")}{" "}
+                  <input
+                    name="business-type"
+                    autoComplete="off"
+                    value={form.business_type}
+                    onChange={setField("business_type")}
+                    maxLength={80}
+                    className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
+                  />
+                </label>
+              </div>
+              <div className="flex justify-end gap-2 border-t border-border pt-[15px]">
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="min-h-11 border-0 bg-brand-btn text-white rounded-md px-3.5 py-2.5 text-xs font-bold hover:bg-brand-btn-hover disabled:opacity-60 cursor-pointer"
+                >
+                  {saving ? t("saving") : t("saveProfile")}
+                </button>
+              </div>
+              {saving && (
+                <span className="sr-only" role="status" aria-live="polite">
+                  {t("saving")}
+                </span>
+              )}
+            </fieldset>
           </form>
         )}
 

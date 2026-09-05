@@ -15,6 +15,7 @@ import {
   patchProduct,
   queueImageEnhancements,
   reviewImageEnhancements,
+  upsertProduct,
   updateProductStatus,
   uploadProductImages,
 } from "@/api/catalog";
@@ -710,6 +711,129 @@ describe("admin application workflows", () => {
     expect(screen.queryByText("Pack size is required.")).toBeNull();
     expect(screen.getAllByText("(Optional)").length).toBeGreaterThanOrEqual(1);
   });
+
+  it.each([
+    ["தமிழ்", "ta", "தேநீர்"],
+    ["සිංහල", "si", "තේ"],
+  ] as const)(
+    "returns Add product validation to English from the %s tab and preserves the translation",
+    async (tab, language, translatedName) => {
+      window.history.replaceState(null, "", "/?section=catalog");
+      vi.mocked(upsertProduct).mockResolvedValueOnce({
+        ok: true,
+        product: { id: 2, imageAssets: [] },
+      });
+      render(
+        <LanguageProvider>
+          <App />
+        </LanguageProvider>,
+      );
+
+      fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+      const saveButton = screen.getAllByRole("button", { name: "Add product" }).at(-1)!;
+      const form = saveButton.closest("form")!;
+      fireEvent.click(screen.getByRole("button", { name: tab }));
+      fireEvent.change(screen.getByLabelText("Product name"), {
+        target: { value: translatedName },
+      });
+      fireEvent.submit(form);
+
+      await waitFor(() => expect(screen.getByText("Product name is required.")).toBeTruthy());
+      const englishButton = screen.getByRole("button", { name: "English" });
+      const canonicalName = screen.getByLabelText(/Product name/);
+      expect(englishButton.getAttribute("aria-pressed")).toBe("true");
+      expect(document.activeElement).toBe(canonicalName);
+      expect(canonicalName.getAttribute("aria-invalid")).toBe("true");
+      expect(canonicalName.getAttribute("aria-describedby")).toBe("product-name-error");
+
+      const translatedTab = screen.getByRole("button", { name: tab });
+      fireEvent.click(translatedTab);
+      translatedTab.focus();
+      expect(document.activeElement).toBe(translatedTab);
+      fireEvent.submit(form);
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByLabelText(/Product name/)),
+      );
+
+      fireEvent.click(englishButton);
+      fireEvent.change(screen.getByLabelText(/Product name/), {
+        target: { value: "Fresh Tea" },
+      });
+      fireEvent.change(screen.getByLabelText(/SKU/), { target: { value: "TEA-2" } });
+      fireEvent.change(screen.getByLabelText(/Category/), { target: { value: "Beverages" } });
+      fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
+      fireEvent.submit(form);
+
+      await waitFor(() => expect(upsertProduct).toHaveBeenCalledOnce());
+      expect(upsertProduct).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "Fresh Tea",
+          localized: expect.objectContaining({
+            [language]: expect.objectContaining({ name: translatedName }),
+          }),
+        }),
+      );
+    },
+  );
+
+  it.each([
+    ["தமிழ்", "ta", "புதிய தேநீர்"],
+    ["සිංහල", "si", "නව තේ"],
+  ] as const)(
+    "returns Edit product validation to English from the %s tab without stealing later tab focus",
+    async (tab, language, translatedName) => {
+      window.history.replaceState(null, "", "/?section=catalog");
+      render(
+        <LanguageProvider>
+          <App />
+        </LanguageProvider>,
+      );
+
+      fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+      await screen.findByRole("heading", { name: "Tea" });
+      const saveButton = screen.getByRole("button", { name: "Save changes" });
+      const form = saveButton.closest("form")!;
+      fireEvent.change(screen.getByLabelText("Product name"), { target: { value: "   " } });
+      fireEvent.click(screen.getByRole("button", { name: tab }));
+      fireEvent.change(screen.getByLabelText("Product name"), {
+        target: { value: translatedName },
+      });
+      fireEvent.submit(form);
+
+      await waitFor(() => expect(screen.getByText("Product name is required.")).toBeTruthy());
+      const canonicalName = screen.getByLabelText(/Product name/);
+      expect(screen.getByRole("button", { name: "English" }).getAttribute("aria-pressed")).toBe(
+        "true",
+      );
+      expect(document.activeElement).toBe(canonicalName);
+      expect(canonicalName.getAttribute("aria-describedby")).toBe("product-name-error");
+
+      const translatedTab = screen.getByRole("button", { name: tab });
+      fireEvent.click(translatedTab);
+      translatedTab.focus();
+      expect(document.activeElement).toBe(translatedTab);
+      fireEvent.submit(form);
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByLabelText(/Product name/)),
+      );
+
+      fireEvent.change(screen.getByLabelText(/Product name/), {
+        target: { value: "Updated Tea" },
+      });
+      fireEvent.submit(form);
+
+      await waitFor(() => expect(patchProduct).toHaveBeenCalledOnce());
+      expect(patchProduct).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({
+          name: "Updated Tea",
+          localized: expect.objectContaining({
+            [language]: expect.objectContaining({ name: translatedName }),
+          }),
+        }),
+      );
+    },
+  );
 
   it("translates catalog API error codes into actionable messages", async () => {
     window.history.replaceState(null, "", "/?section=catalog");

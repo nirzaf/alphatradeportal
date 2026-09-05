@@ -428,6 +428,7 @@ The Admin Console covers buyers, catalog, and order processing. **Order review a
 - Approval queue: approve/reject from an email-OTP-verified Admin session (`PATCH /api/v1/admin/buyers/{id}/status`).
 - Buyer management: searchable list with spend, order count, status, last active.
 - Catalog management: product list and add-product modal; bulk upsert endpoint.
+- Product add/edit forms require the canonical English product name; Tamil and Sinhala fields are optional, and failed English-name validation returns focus to that field without discarding translations.
 
 ### 10.2 Implemented — order processing suite
 
@@ -520,6 +521,7 @@ or click-query parameters.
 ### 12.2 Accessibility (Implemented)
 
 - Implemented: skip-to-content link, semantic landmarks, ARIA labels, live regions for loading/error states, keyboard-visible focus states, responsive layout with mobile bottom tab bar/drawers, and semantic table-to-card rendering.
+- Buyer business-profile fields are locked for the complete save-and-refresh transaction, preserve drafts on failure, and expose an accessible pending status without locking independent email or phone verification forms.
 - Shared `IconButton` and `Tooltip` primitives provide 44px minimum targets, accessible names, keyboard-focus tooltips, disabled/loading states, contextual labels, and reduced-motion support. High-consequence actions such as save, submit, approve, reject, archive, restore, and security actions retain visible text.
 - Desktop Buyer filters, Admin navigation, and Super Admin navigation can collapse to compact icon rails; the preference is persisted locally per portal. Mobile layouts reset to drawer behavior so controls remain discoverable and do not create horizontal overflow. Escape closes mobile drawers and focus-visible states remain available.
 - Target: **WCAG 2.2 AA**. Remaining work is formal assistive-technology and contrast certification rather than missing control semantics.
