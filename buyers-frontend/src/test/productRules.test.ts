@@ -5,6 +5,7 @@ import {
   getMaximumValidQuantity,
   getNextPurchaseQuantity,
   getPreviousPurchaseQuantity,
+  normalizeManualPurchaseQuantity,
   normalizePurchaseQuantity,
 } from "@/components/catalog/productRules";
 
@@ -39,5 +40,14 @@ describe("catalog purchase rules", () => {
     expect(getMaximumValidQuantity(unavailable)).toBe(0);
     expect(canPurchaseProduct(unavailable)).toBe(false);
     expect(normalizePurchaseQuantity(unavailable, 100)).toBe(0);
+  });
+
+  it("keeps valid manual quantities and rounds off-step input upward", () => {
+    expect(normalizeManualPurchaseQuantity(baseProduct, 100)).toBe(100);
+    expect(normalizeManualPurchaseQuantity(baseProduct, 110)).toBe(110);
+    expect(normalizeManualPurchaseQuantity(baseProduct, 109)).toBe(110);
+    expect(normalizeManualPurchaseQuantity(baseProduct, 119)).toBe(120);
+    expect(normalizeManualPurchaseQuantity(baseProduct, 1)).toBe(100);
+    expect(normalizeManualPurchaseQuantity(baseProduct, 999)).toBe(120);
   });
 });

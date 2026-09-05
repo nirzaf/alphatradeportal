@@ -798,6 +798,57 @@ describe("admin application workflows", () => {
     );
   });
 
+  it("locks an edit form and preserves it while the save is pending", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    let resolvePatch!: (value: Awaited<ReturnType<typeof patchProduct>>) => void;
+    vi.mocked(patchProduct).mockImplementation(
+      () =>
+        new Promise<Awaited<ReturnType<typeof patchProduct>>>((resolve) => {
+          resolvePatch = resolve;
+        }),
+    );
+
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    const nameInput = await screen.findByLabelText("Product name");
+    fireEvent.change(nameInput, { target: { value: "Pending Tea" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() => expect(patchProduct).toHaveBeenCalledOnce());
+    expect(nameInput.closest("fieldset")?.disabled).toBe(true);
+    expect((screen.getByRole("button", { name: /Saving/ }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+    expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    fireEvent.change(nameInput, { target: { value: "Silently changed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect((screen.getByLabelText("Product name") as HTMLInputElement).value).toBe("Pending Tea");
+
+    resolvePatch({
+      ok: true,
+      product: {
+        id: 1,
+        sku: "TEA",
+        name: "Pending Tea",
+        category: "Beverages",
+        pack: "case",
+        price: 100,
+        stock: 10,
+        images: [],
+        active: true,
+        updatedAt: "2026-08-14T07:02:00Z",
+      },
+    });
+    await waitFor(() => expect(screen.queryByLabelText("Product name")).toBeNull());
+  });
+
   it("queues selected image enhancement only once during rapid repeated clicks", async () => {
     const imageAsset = {
       imageId: 11,

@@ -3,7 +3,7 @@ import { browserSuperAdminSignIn, SUPER_ADMIN_URL, ADMIN_URL, BUYER_URL } from "
 
 async function openAs(page: Page, portal: "admin" | "buyer", email: string) {
   await page
-    .getByRole("link", { name: portal === "admin" ? "ADMIN CONSOLE" : "BUYER PORTAL", exact: true })
+    .getByRole("button", { name: portal === "admin" ? "Open as Admin" : "Open as Buyer" })
     .click();
   const dialog = page.getByRole("dialog", {
     name: portal === "admin" ? "Open as Admin" : "Open as Buyer",

@@ -146,8 +146,8 @@ export default function ProductFormFields({
             name="product-name"
             value={localizedField("name")}
             onChange={(event) => updateLocalized("name", event.target.value)}
-            aria-invalid={Boolean(errors.name)}
-            required
+            aria-invalid={editorLanguage === "en" && Boolean(errors.name)}
+            required={editorLanguage === "en"}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           />
           {editorLanguage === "en" && errors.name && (
