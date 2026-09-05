@@ -32,6 +32,14 @@ not a substitute for the current release gates.
 
 ## Architecture
 
+The Admin business-content editor confirms discard before Dashboard section
+changes, header notification navigation, logout, and browser Back/Forward while
+content or a change reason is unsaved. Cancelling preserves the draft and URL;
+browser unload uses the native unsaved-work warning.
+Campaign broadcasting requires saved banner settings and confirms the saved
+campaign. The media picker supports pagination, preserves selections across
+pages, and presents retryable library and upload errors.
+
 ```
 Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
                │

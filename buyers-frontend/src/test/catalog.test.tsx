@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { BrowserRouter, useSearchParams } from "react-router-dom";
 import { LanguageProvider, QueryProvider, type Language, type Product } from "@alphatrade/shared";
@@ -7,7 +7,7 @@ import CatalogView from "@/components/catalog/CatalogView";
 import CartDrawer from "@/components/catalog/CartDrawer";
 import { CartProvider, useCart } from "@/contexts/CartContext";
 import { submitOrder } from "@/api/orders";
-import { getCatalogPage } from "@alphatrade/shared/api";
+import { getCatalogPage, RequestError } from "@alphatrade/shared/api";
 
 vi.mock("@/api/orders", () => ({ submitOrder: vi.fn() }));
 vi.mock("../../../packages/shared/src/api/catalog", () => ({
@@ -99,11 +99,10 @@ describe("buyer catalog and cart", () => {
     });
     function CatalogHarness() {
       const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
+      const [searchQuery, setSearchQuery] = useState(overrides.searchQuery ?? "");
       return (
         <CatalogView
           categories={["Beverages", "Rice"]}
-          searchQuery=""
-          setSearchQuery={vi.fn()}
           onProductClick={vi.fn()}
           onDeliveryPolicy={vi.fn()}
           onSupplierAssurance={vi.fn()}
@@ -124,6 +123,8 @@ describe("buyer catalog and cart", () => {
               ))
           }
           {...overrides}
+          searchQuery={searchQuery}
+          setSearchQuery={overrides.setSearchQuery ?? setSearchQuery}
         />
       );
     }
@@ -407,6 +408,106 @@ describe("buyer catalog and cart", () => {
     expect(screen.getByText(/Unable to load catalog products/)).toBeTruthy();
   });
 
+  it("keeps retry available when only some favourite lookups fail", () => {
+    const refetch = vi.fn().mockResolvedValue([]);
+    window.history.replaceState(null, "", "/?category=Favourites");
+    renderCatalog({
+      favoriteIds: [1, 75],
+      favoriteProducts: [products[0]],
+      favoriteProductsError: true,
+      favoriteProductsRefetch: refetch,
+    });
+    expect(screen.getByText("Ceylon Tea")).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toMatch(/Unable to load catalog products/);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledOnce();
+    expect(mockedGetCatalogPage).not.toHaveBeenCalled();
+  });
+
+  it("retries the saved-product lookup rather than fetching a normal catalog page", () => {
+    const refetch = vi.fn().mockResolvedValue([]);
+    window.history.replaceState(null, "", "/?category=Favourites");
+    renderCatalog({
+      favoriteIds: [75],
+      favoriteProductsError: true,
+      favoriteProductsRefetch: refetch,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledOnce();
+    expect(mockedGetCatalogPage).not.toHaveBeenCalled();
+  });
+
+  it("combines saved-product search, availability and offer filters", async () => {
+    const favouriteProducts = [
+      products[0],
+      { ...products[0], id: 3, name: "Tea unavailable", stock: 0 },
+      { ...products[0], id: 4, name: "Tea regular price", oldPrice: undefined },
+      products[1],
+    ];
+    window.history.replaceState(null, "", "/?category=Favourites&stock=1&offers=1&q=tea");
+    renderCatalog({
+      favoriteIds: favouriteProducts.map(({ id }) => id),
+      favoriteProducts: favouriteProducts,
+      searchQuery: "tea",
+    });
+    expect(await screen.findByText("Ceylon Tea")).toBeTruthy();
+    expect(screen.queryByText("Tea unavailable")).toBeNull();
+    expect(screen.queryByText("Tea regular price")).toBeNull();
+    expect(screen.queryByText("Basmati Rice")).toBeNull();
+    expect(document.querySelectorAll(".productCard")).toHaveLength(1);
+    expect(screen.getByText("1 products available")).toBeTruthy();
+    expect(mockedGetCatalogPage).not.toHaveBeenCalled();
+  });
+
+  it("sorts favourites both ways while retaining saved order for equal prices", () => {
+    const favouriteProducts = [
+      products[1],
+      products[0],
+      { ...products[0], id: 3, name: "Other Tea" },
+    ];
+    window.history.replaceState(null, "", "/?category=Favourites");
+    renderCatalog({ favoriteIds: [2, 1, 3], favoriteProducts: favouriteProducts });
+    const cardNames = () =>
+      Array.from(document.querySelectorAll(".productCard h3"), (node) => node.textContent);
+    expect(cardNames()).toEqual(["Basmati Rice", "Ceylon Tea", "Other Tea"]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
+      target: { value: "Price: low to high" },
+    });
+    expect(cardNames()).toEqual(["Ceylon Tea", "Other Tea", "Basmati Rice"]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
+      target: { value: "Price: high to low" },
+    });
+    expect(cardNames()).toEqual(["Basmati Rice", "Ceylon Tea", "Other Tea"]);
+    expect(favouriteProducts.map(({ id }) => id)).toEqual([2, 1, 3]);
+  });
+
+  it("distinguishes filtered-out favourites from having no saved products", () => {
+    window.history.replaceState(null, "", "/?category=Favourites&q=unmatched&keep=1");
+    renderCatalog({ favoriteIds: [1], favoriteProducts: [products[0]], searchQuery: "unmatched" });
+    expect(screen.getByText("No saved products match these filters")).toBeTruthy();
+    expect(screen.queryByText("No favourite items yet")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    const remainingParams = new URLSearchParams(window.location.search);
+    expect(remainingParams.has("q")).toBe(false);
+    expect(remainingParams.get("keep")).toBe("1");
+  });
+
+  it("provides a native overview breadcrumb while retaining catalog filters", () => {
+    window.history.replaceState(null, "", "/?category=Favourites&keep=1");
+    renderCatalog();
+    const breadcrumb = screen.getByRole("navigation", { name: "Breadcrumbs" });
+    const overview = within(breadcrumb).getByRole("link", { name: "Overview" });
+    expect(overview.getAttribute("href")).toBe("/?category=Favourites&keep=1&view=buyer");
+    expect(
+      within(breadcrumb)
+        .getByText(/trade catalog/i)
+        .closest("li")
+        ?.getAttribute("aria-current"),
+    ).toBe("page");
+    fireEvent.click(overview);
+    expect(new URLSearchParams(window.location.search).get("view")).toBe("buyer");
+  });
+
   it("submits and clears a populated cart", async () => {
     vi.mocked(submitOrder).mockResolvedValue({
       ok: true,
@@ -566,9 +667,8 @@ describe("buyer catalog and cart", () => {
     expect(firstKey).toMatch(/^buyer-order-/);
 
     rejectSubmission?.(new Error("network timeout"));
-    await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/failed to submit/i)),
-    );
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/failed to submit/i));
+    expect(showToast).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
     await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
     expect(vi.mocked(submitOrder).mock.calls[1]?.[1]).toBe(firstKey);
@@ -592,11 +692,48 @@ describe("buyer catalog and cart", () => {
     fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
     fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
-    await waitFor(() =>
-      expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/failed to submit/i)),
-    );
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/failed to submit/i));
+    expect(showToast).not.toHaveBeenCalled();
     expect(screen.getByText("Ceylon Tea")).toBeTruthy();
   });
+
+  it.each([
+    { code: "INSUFFICIENT_STOCK", expected: /not enough stock/i },
+    { code: "UNKNOWN_FAILURE", expected: /Try again.*Reference: checkout-ref-123/i },
+  ])(
+    "shows recoverable checkout error $code inside the review dialog",
+    async ({ code, expected }) => {
+      vi.mocked(submitOrder).mockRejectedValueOnce(
+        new RequestError("internal server detail", 409, code, null, "checkout-ref-123"),
+      );
+      const onClose = vi.fn();
+      const showToast = vi.fn();
+      function FailureHarness() {
+        const cart = useCart();
+        return (
+          <>
+            <button onClick={() => cart.add(1)}>Seed cart</button>
+            <CartDrawer products={products} onClose={onClose} showToast={showToast} />
+          </>
+        );
+      }
+      render(<FailureHarness />, { wrapper: Providers });
+      fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
+      fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+      fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+      const alert = await screen.findByRole("alert");
+      expect(alert.textContent).toMatch(expected);
+      expect(alert.closest('[role="dialog"]')).toBe(screen.getAllByRole("dialog").at(-1));
+      expect(alert.textContent).not.toContain("internal server detail");
+      expect(screen.getByText("Ceylon Tea")).toBeTruthy();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(showToast).not.toHaveBeenCalled();
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false);
+    },
+  );
 
   it("supports cart review cancellation and removing a single item", async () => {
     const showToast = vi.fn();

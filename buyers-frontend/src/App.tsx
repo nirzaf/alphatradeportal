@@ -16,13 +16,13 @@ import {
 import { getAccessTokenClaims } from "@alphatrade/shared/auth";
 import { submitBuyerFeedback } from "@alphatrade/shared/api";
 import type { NotificationDestination } from "@alphatrade/shared/api";
-import LoginScreen from "@/components/auth/LoginScreen";
 import Header from "@/components/layout/Header";
 import CatalogView from "@/components/catalog/CatalogView";
 import MobileTabBar from "@/components/layout/MobileTabBar";
 import type { TrackingOrder } from "@/components/common/TrackingDrawer";
 import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
 
+const LoginScreen = lazy(() => import("@/components/auth/LoginScreen"));
 const ProfileSetupScreen = lazy(() => import("@/components/auth/ProfileSetupScreen"));
 const AccountStatusScreen = lazy(() => import("@/components/auth/AccountStatusScreen"));
 const AdminRedirectScreen = lazy(() => import("@/components/auth/AdminRedirectScreen"));
@@ -300,7 +300,18 @@ function AppContent() {
         {t("loadingPortal")}
       </main>
     );
-  if (!user) return <LoginScreen />;
+  if (!user)
+    return (
+      <Suspense
+        fallback={
+          <main className="min-h-dvh grid place-items-center text-ink font-bold" aria-live="polite">
+            {t("loadingPortal")}
+          </main>
+        }
+      >
+        <LoginScreen />
+      </Suspense>
+    );
   if (user.status === "phone_verification_required")
     return (
       <Suspense fallback={null}>
@@ -383,6 +394,7 @@ function AppContent() {
                 favoriteProducts={favoriteProducts}
                 favoriteProductsLoading={favoriteProductsQuery.isPending}
                 favoriteProductsError={Boolean(favoriteProductsQuery.error)}
+                favoriteProductsRefetch={favoriteProductsQuery.refetch}
                 onToggleFavorite={toggleFavorite}
                 onDeliveryPolicy={() => setShowDeliveryPolicy(true)}
                 onSupplierAssurance={() => setShowSupplierAssurance(true)}

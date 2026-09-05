@@ -9,6 +9,17 @@ discovery artifacts; they are not release evidence.
 
 ## Blocking gates
 
+Super Admin unit coverage includes direct operational-filter URLs, applied versus
+draft report values, Back/Forward restoration, pagination resets, retained query
+namespaces, native sidebar modified clicks, dirty-settings refresh cancellation
+and discard, successful-save dirty-state reset, and privileged-action error recovery
+inside the active dialog. Mobile navigation tests cover shared modal-stack Escape
+handling, scroll locking, and trigger-focus restoration after backdrop dismissal.
+These checks are in `operational-url.test.tsx`, `navigation-regressions.test.tsx`,
+`navigation.test.tsx`, and `App.test.tsx` under `super-admin-frontend/src/test/` and run with
+`pnpm --filter alpha-trade-super-admin run test`. They are DOM/unit evidence,
+not live browser or production proof.
+
 | Gate                        | Command/workflow                                                                | Purpose                                                                                                        |
 | --------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Fast CI                     | `CI` pull-request workflow (`Repository checks` + `Navigation regression gate`) | Unit tests, typechecks, builds, docs, API contract, Compose validation, and the `@navigation` Playwright suite |

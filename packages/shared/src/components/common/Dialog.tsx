@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type RefObject } from "react";
 import { X } from "lucide-react";
 import IconButton from "./IconButton";
 import { cn } from "../../utils/cn";
@@ -25,7 +25,7 @@ const FOCUSABLE_SELECTOR = [
   '[tabindex]:not([tabindex="-1"])',
 ].join(",");
 
-const dialogStack: HTMLDivElement[] = [];
+const dialogStack: HTMLElement[] = [];
 let previousBodyOverflow: string | null = null;
 
 function isActuallyDisabled(element: HTMLElement): boolean {
@@ -53,25 +53,67 @@ function getFocusableElements(container: HTMLElement): HTMLElement[] {
   );
 }
 
-export default function Dialog({
-  title,
-  kicker,
-  closeLabel,
-  onClose,
-  children,
-  variant = "modal",
-  className = "",
-  contentClassName = "",
-  overlayClassName = "",
-  headerActions,
-}: DialogProps) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const titleId = useId();
+export function useModalFocus(
+  dialogRef: RefObject<HTMLElement | null>,
+  open: boolean,
+  onClose: () => void,
+  overlayRef?: RefObject<HTMLElement | null>,
+) {
   const previousFocus = useRef<HTMLElement | null>(null);
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
 
   useEffect(() => {
+    if (!open) return;
     const dialog = dialogRef.current;
     if (!dialog) return;
+    const parentDialog = dialogStack[dialogStack.length - 1];
+    const overlay = overlayRef?.current;
+    const previousZIndex = dialog.style.zIndex;
+    const previousOverlayZIndex = overlay?.style.zIndex ?? "";
+    const surfaceLayer = Number.parseInt(window.getComputedStyle(dialog).zIndex, 10) || 42;
+    const parentLayer = parentDialog
+      ? Number.parseInt(window.getComputedStyle(parentDialog).zIndex, 10) || 42
+      : 0;
+    const overlayLayer = overlay
+      ? Number.parseInt(window.getComputedStyle(overlay).zIndex, 10) || 40
+      : 0;
+    const layer = Math.max(surfaceLayer, overlayLayer + 1, parentLayer + 2);
+    dialog.style.zIndex = String(layer);
+    if (overlay) overlay.style.zIndex = String(layer - 1);
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (dialogStack[dialogStack.length - 1] !== dialogRef.current) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const surface = dialogRef.current;
+      const focusable = surface ? getFocusableElements(surface) : [];
+      if (!focusable.length) {
+        event.preventDefault();
+        surface?.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (document.activeElement === surface || !surface?.contains(document.activeElement)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        event.stopPropagation();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        event.stopPropagation();
+        first.focus();
+      }
+    }
 
     previousFocus.current = document.activeElement as HTMLElement | null;
     dialogStack.push(dialog);
@@ -92,8 +134,12 @@ export default function Dialog({
       }
     });
 
+    document.addEventListener("keydown", handleKeyDown);
     return () => {
+      document.removeEventListener("keydown", handleKeyDown);
       window.cancelAnimationFrame(frame);
+      dialog.style.zIndex = previousZIndex;
+      if (overlay) overlay.style.zIndex = previousOverlayZIndex;
       const stackIndex = dialogStack.indexOf(dialog);
       if (stackIndex >= 0) dialogStack.splice(stackIndex, 1);
       if (dialogStack.length === 0) {
@@ -121,41 +167,25 @@ export default function Dialog({
         restoreTarget.focus();
       }
     };
-  }, []);
+  }, [dialogRef, open, overlayRef]);
+}
 
-  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    if (dialogStack[dialogStack.length - 1] !== dialogRef.current) return;
-
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-      return;
-    }
-    if (event.key !== "Tab") return;
-
-    const dialog = dialogRef.current;
-    const focusable = dialog ? getFocusableElements(dialog) : [];
-    if (!focusable.length) {
-      event.preventDefault();
-      dialog?.focus();
-      return;
-    }
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    if (document.activeElement === dialog) {
-      event.preventDefault();
-      (event.shiftKey ? last : first).focus();
-    } else if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      event.stopPropagation();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      event.stopPropagation();
-      first.focus();
-    }
-  }
+export default function Dialog({
+  title,
+  kicker,
+  closeLabel,
+  onClose,
+  children,
+  variant = "modal",
+  className = "",
+  contentClassName = "",
+  overlayClassName = "",
+  headerActions,
+}: DialogProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useModalFocus(dialogRef, true, onClose, overlayRef);
 
   const defaultSurfaceClass =
     variant === "drawer"
@@ -165,12 +195,18 @@ export default function Dialog({
   return (
     <>
       <div
+        ref={overlayRef}
         data-feedback-exclude
         className={cn(
           "fixed inset-0 bg-[rgba(6,15,34,.52)] z-40 backdrop-blur-xs transition-opacity",
           overlayClassName,
         )}
-        onMouseDown={onClose}
+        onMouseDown={(event) => {
+          // Keep the browser's default pointer focus from overriding restoration
+          // after this backdrop is removed by the close handler.
+          event.preventDefault();
+          if (dialogStack[dialogStack.length - 1] === dialogRef.current) onClose();
+        }}
         aria-hidden="true"
       />
       <div
@@ -180,7 +216,6 @@ export default function Dialog({
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        onKeyDown={handleKeyDown}
         onMouseDown={(event) => event.stopPropagation()}
         data-feedback-exclude
       >
@@ -193,7 +228,7 @@ export default function Dialog({
             )}
             <h2
               id={titleId}
-              className="font-display font-extrabold text-xl text-slate-900 leading-tight truncate"
+              className="font-display font-extrabold text-xl text-slate-900 leading-tight break-words"
             >
               {title}
             </h2>

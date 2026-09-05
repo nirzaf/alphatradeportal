@@ -26,6 +26,8 @@ const authMocks = vi.hoisted(() => {
     registerBuyer: vi.fn(),
     sendPhoneOtp: vi.fn(),
     verifyPhoneOtp: vi.fn(),
+    requestPhonePasswordReset: vi.fn(),
+    resetPasswordByPhone: vi.fn(),
   };
 });
 
@@ -56,12 +58,13 @@ vi.mock("@alphatrade/shared/auth", () => ({
   PASSWORD_MAX_LENGTH: 20,
   PASSWORD_MIN_LENGTH: 8,
   isEmailIdentifier: (value: string) => value.includes("@"),
-  normalizeSriLankanMobile: () => "+94771234567",
+  normalizeSriLankanMobile: (value: string) =>
+    value.startsWith("0") ? `+94${value.slice(1)}` : value,
   PhoneVerificationRequiredError: authMocks.PhoneVerificationRequiredError,
   SessionEstablishmentError: authMocks.SessionEstablishmentError,
   registerBuyer: authMocks.registerBuyer,
-  requestPhonePasswordReset: vi.fn(),
-  resetPasswordByPhone: vi.fn(),
+  requestPhonePasswordReset: authMocks.requestPhonePasswordReset,
+  resetPasswordByPhone: authMocks.resetPasswordByPhone,
   sendPhoneOtp: authMocks.sendPhoneOtp,
   useAuth: () => ({ login: authMocks.login, loading: false, refreshUser: authMocks.refreshUser }),
   verifyPhoneOtp: authMocks.verifyPhoneOtp,
@@ -85,6 +88,8 @@ describe("buyer phone verification", () => {
     authMocks.registerBuyer.mockReset();
     authMocks.sendPhoneOtp.mockReset();
     authMocks.verifyPhoneOtp.mockReset();
+    authMocks.requestPhonePasswordReset.mockReset();
+    authMocks.resetPasswordByPhone.mockReset();
   });
 
   afterEach(cleanup);
@@ -134,6 +139,34 @@ describe("buyer phone verification", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe("otpDeliveryUnavailable");
     expect(screen.queryByLabelText("verificationCode")).toBeNull();
+  });
+
+  it("lets password recovery use another number and clears the previous code and passwords", async () => {
+    render(<LoginScreen />);
+    fireEvent.click(screen.getByRole("button", { name: "forgotPassword" }));
+    fireEvent.change(screen.getByLabelText("emailOrMobile"), { target: { value: "0771234567" } });
+    fireEvent.click(screen.getByRole("button", { name: "continue" }));
+    fireEvent.change(await screen.findByLabelText("verificationCode"), {
+      target: { value: "123456" },
+    });
+    fireEvent.change(screen.getByLabelText("newPassword"), { target: { value: "NewPassword12!" } });
+    fireEvent.change(screen.getByLabelText("confirmPassword"), {
+      target: { value: "NewPassword12!" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "useAnotherMobileNumber" }));
+    expect(screen.queryByRole("status")).toBeNull();
+    fireEvent.change(screen.getByLabelText("emailOrMobile"), { target: { value: "0719876543" } });
+    fireEvent.click(screen.getByRole("button", { name: "continue" }));
+    const nextOtp = (await screen.findByLabelText("verificationCode")) as HTMLInputElement;
+    expect(nextOtp.value).toBe("");
+    expect((screen.getByLabelText("newPassword") as HTMLInputElement).value).toBe("");
+    expect((screen.getByLabelText("confirmPassword") as HTMLInputElement).value).toBe("");
+    expect(screen.getByRole("status").textContent).toBe("otpSentTo:+9471****43");
+    expect(authMocks.requestPhonePasswordReset.mock.calls).toEqual([
+      ["+94771234567"],
+      ["+94719876543"],
+    ]);
+    expect(authMocks.resetPasswordByPhone).not.toHaveBeenCalled();
   });
 });
 

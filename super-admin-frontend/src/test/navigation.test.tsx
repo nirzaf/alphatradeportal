@@ -1,14 +1,50 @@
-import { act, type RefObject } from "react";
+import { BrowserRouter } from "react-router-dom";
+import { act, useRef, useState, type RefObject } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { fireEvent } from "@testing-library/react";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { Activity } from "lucide-react";
-import { LanguageProvider } from "@alphatrade/shared";
+import { Dialog, LanguageProvider } from "@alphatrade/shared";
 import SuperAdminNavigation, { SuperAdminNavTrigger } from "@/components/SuperAdminNavigation";
 
 (
   globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
 ).IS_REACT_ACT_ENVIRONMENT = true;
+
+function NestedNavigationHarness() {
+  const [open, setOpen] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  return (
+    <BrowserRouter>
+      <LanguageProvider fixedLanguage="en">
+        <SuperAdminNavTrigger
+          mobileNavOpen={open}
+          triggerRef={triggerRef}
+          onToggle={() => setOpen(!open)}
+        />
+        <SuperAdminNavigation
+          section="overview"
+          navigation={[["overview", Activity, "Overview"]]}
+          baseDomain="example.test"
+          mobileNavOpen={open}
+          onClose={() => setOpen(false)}
+          onNavigate={() => setDialogOpen(true)}
+          triggerRef={triggerRef}
+        />
+        {dialogOpen && (
+          <Dialog
+            title="Nested action"
+            closeLabel="Close action"
+            onClose={() => setDialogOpen(false)}
+          >
+            <button type="button">Confirm action</button>
+          </Dialog>
+        )}
+      </LanguageProvider>
+    </BrowserRouter>
+  );
+}
 
 describe("Super Admin mobile navigation", () => {
   let container: HTMLDivElement;
@@ -63,7 +99,7 @@ describe("Super Admin mobile navigation", () => {
       configurable: true,
       value: originalMatchMedia,
     });
-    document.body.classList.remove("is-scroll-locked");
+    expect(document.body.style.overflow).toBe("");
   });
 
   it("exposes a menu button, drawer, scrim, and active section", async () => {
@@ -74,19 +110,21 @@ describe("Super Admin mobile navigation", () => {
     const triggerRef = { current: null } as RefObject<HTMLButtonElement | null>;
     await act(async () =>
       root.render(
-        <LanguageProvider>
-          <>
-            <SuperAdminNavTrigger mobileNavOpen triggerRef={triggerRef} onToggle={vi.fn()} />
-            <SuperAdminNavigation
-              section="users"
-              navigation={[["users", Activity, "All users"]]}
-              baseDomain="example.test"
-              mobileNavOpen
-              onClose={vi.fn()}
-              onNavigate={vi.fn()}
-            />
-          </>
-        </LanguageProvider>,
+        <BrowserRouter>
+          <LanguageProvider>
+            <>
+              <SuperAdminNavTrigger mobileNavOpen triggerRef={triggerRef} onToggle={vi.fn()} />
+              <SuperAdminNavigation
+                section="users"
+                navigation={[["users", Activity, "All users"]]}
+                baseDomain="example.test"
+                mobileNavOpen
+                onClose={vi.fn()}
+                onNavigate={vi.fn()}
+              />
+            </>
+          </LanguageProvider>
+        </BrowserRouter>,
       ),
     );
 
@@ -97,7 +135,7 @@ describe("Super Admin mobile navigation", () => {
     expect(container.querySelector("#super-admin-navigation")).toBeTruthy();
     const scrim = container.querySelector<HTMLButtonElement>('button[aria-label="Close menu"]');
     expect(scrim).toBeTruthy();
-    const activeSection = container.querySelector<HTMLButtonElement>('button[aria-current="page"]');
+    const activeSection = container.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
     expect(activeSection?.textContent).toContain("All users");
     expect(container.querySelector('a[href="https://admin.example.test"]')?.textContent).toContain(
       "ADMIN CONSOLE",
@@ -117,29 +155,31 @@ describe("Super Admin mobile navigation", () => {
     const triggerRef = { current: null } as RefObject<HTMLButtonElement | null>;
     await act(async () =>
       root.render(
-        <LanguageProvider>
-          <>
-            <SuperAdminNavTrigger mobileNavOpen triggerRef={triggerRef} onToggle={vi.fn()} />
-            <SuperAdminNavigation
-              section="overview"
-              navigation={[
-                ["overview", Activity, "Overview"],
-                ["users", Activity, "All users"],
-              ]}
-              baseDomain="example.test"
-              mobileNavOpen
-              onClose={onClose}
-              onNavigate={onNavigate}
-            />
-          </>
-        </LanguageProvider>,
+        <BrowserRouter>
+          <LanguageProvider>
+            <>
+              <SuperAdminNavTrigger mobileNavOpen triggerRef={triggerRef} onToggle={vi.fn()} />
+              <SuperAdminNavigation
+                section="overview"
+                navigation={[
+                  ["overview", Activity, "Overview"],
+                  ["users", Activity, "All users"],
+                ]}
+                baseDomain="example.test"
+                mobileNavOpen
+                onClose={onClose}
+                onNavigate={onNavigate}
+              />
+            </>
+          </LanguageProvider>
+        </BrowserRouter>,
       ),
     );
 
     container.querySelector<HTMLButtonElement>('button[aria-label="Close menu"]')?.click();
     expect(onClose).toHaveBeenCalledOnce();
-    const navButtons = container.querySelectorAll<HTMLButtonElement>(
-      "#super-admin-navigation nav button",
+    const navButtons = container.querySelectorAll<HTMLAnchorElement>(
+      "#super-admin-navigation nav a",
     );
     navButtons[1]?.click();
     expect(onNavigate).toHaveBeenCalledWith("users");
@@ -150,17 +190,19 @@ describe("Super Admin mobile navigation", () => {
     const triggerRef = { current: null } as RefObject<HTMLButtonElement | null>;
     await act(async () =>
       root.render(
-        <LanguageProvider>
-          <SuperAdminNavigation
-            section="overview"
-            navigation={[["overview", Activity, "Overview"]]}
-            baseDomain="example.test"
-            mobileNavOpen
-            onClose={vi.fn()}
-            onNavigate={vi.fn()}
-            onOpenAs={onOpenAs}
-          />
-        </LanguageProvider>,
+        <BrowserRouter>
+          <LanguageProvider>
+            <SuperAdminNavigation
+              section="overview"
+              navigation={[["overview", Activity, "Overview"]]}
+              baseDomain="example.test"
+              mobileNavOpen
+              onClose={vi.fn()}
+              onNavigate={vi.fn()}
+              onOpenAs={onOpenAs}
+            />
+          </LanguageProvider>
+        </BrowserRouter>,
       ),
     );
     container.querySelector<HTMLAnchorElement>('a[aria-label="BUYER PORTAL"]')?.click();
@@ -181,20 +223,22 @@ describe("Super Admin mobile navigation", () => {
 
     await act(async () =>
       root.render(
-        <LanguageProvider>
-          <>
-            <SuperAdminNavTrigger mobileNavOpen triggerRef={triggerRef} onToggle={vi.fn()} />
-            <SuperAdminNavigation
-              section="overview"
-              navigation={[["overview", Activity, "Overview"]]}
-              baseDomain="example.test"
-              mobileNavOpen
-              onClose={onClose}
-              onNavigate={vi.fn()}
-              triggerRef={triggerRef}
-            />
-          </>
-        </LanguageProvider>,
+        <BrowserRouter>
+          <LanguageProvider>
+            <>
+              <SuperAdminNavTrigger mobileNavOpen triggerRef={triggerRef} onToggle={vi.fn()} />
+              <SuperAdminNavigation
+                section="overview"
+                navigation={[["overview", Activity, "Overview"]]}
+                baseDomain="example.test"
+                mobileNavOpen
+                onClose={onClose}
+                onNavigate={vi.fn()}
+                triggerRef={triggerRef}
+              />
+            </>
+          </LanguageProvider>
+        </BrowserRouter>,
       ),
     );
     await act(async () => {
@@ -203,7 +247,7 @@ describe("Super Admin mobile navigation", () => {
 
     const aside = container.querySelector<HTMLElement>("#super-admin-navigation");
     expect(aside).toBeTruthy();
-    expect(document.body.classList.contains("is-scroll-locked")).toBe(true);
+    expect(document.body.style.overflow).toBe("hidden");
     const candidates = Array.from(
       aside!.querySelectorAll<HTMLElement>(
         'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
@@ -211,7 +255,7 @@ describe("Super Admin mobile navigation", () => {
     );
     const first = candidates[0]!;
     const last = candidates[candidates.length - 1]!;
-    expect(document.activeElement).toBe(first);
+    expect(document.activeElement).toBe(aside);
 
     outside.focus();
     fireEvent.keyDown(document, { key: "Tab" });
@@ -235,20 +279,67 @@ describe("Super Admin mobile navigation", () => {
     expect(document.activeElement).toBe(triggerRef.current);
   });
 
+  it("keeps the drawer open and locked when Escape dismisses a nested dialog, then restores its trigger", async () => {
+    mockMatchMedia(true);
+    await act(async () => root.render(<NestedNavigationHarness />));
+    const trigger = container.querySelector<HTMLButtonElement>(
+      'button[aria-controls="super-admin-navigation"]',
+    )!;
+    act(() => trigger.focus());
+    await act(async () => fireEvent.click(trigger));
+    const link = container.querySelector<HTMLAnchorElement>('a[aria-current="page"]')!;
+    act(() => link.focus());
+    await act(async () => fireEvent.click(link));
+    await act(async () => {
+      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+    });
+    expect(container.querySelectorAll('[role="dialog"]')).toHaveLength(2);
+    const action = container.querySelector<HTMLElement>(
+      '[role="dialog"]:not(#super-admin-navigation)',
+    )!;
+    expect(document.activeElement).toBe(action);
+    await act(async () => fireEvent.keyDown(document, { key: "Escape" }));
+    expect(container.querySelectorAll('[role="dialog"]')).toHaveLength(1);
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(document.activeElement).toBe(link);
+    await act(async () => fireEvent.keyDown(document, { key: "Escape" }));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.body.style.overflow).toBe("");
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("restores trigger focus and releases the shared scroll lock after backdrop dismissal", async () => {
+    mockMatchMedia(true);
+    await act(async () => root.render(<NestedNavigationHarness />));
+    const trigger = container.querySelector<HTMLButtonElement>(
+      'button[aria-controls="super-admin-navigation"]',
+    )!;
+    act(() => trigger.focus());
+    await act(async () => fireEvent.click(trigger));
+    const backdrop = container.querySelector<HTMLButtonElement>('button[aria-label="Close menu"]')!;
+    act(() => backdrop.focus());
+    await act(async () => fireEvent.click(backdrop));
+    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(document.body.style.overflow).toBe("");
+  });
+
   it("updates mobile drawer semantics when the viewport changes", async () => {
     const { mediaQuery, setMatches } = mockMatchMedia(true);
     await act(async () =>
       root.render(
-        <LanguageProvider>
-          <SuperAdminNavigation
-            section="overview"
-            navigation={[]}
-            baseDomain="example.test"
-            mobileNavOpen={false}
-            onClose={vi.fn()}
-            onNavigate={vi.fn()}
-          />
-        </LanguageProvider>,
+        <BrowserRouter>
+          <LanguageProvider>
+            <SuperAdminNavigation
+              section="overview"
+              navigation={[]}
+              baseDomain="example.test"
+              mobileNavOpen={false}
+              onClose={vi.fn()}
+              onNavigate={vi.fn()}
+            />
+          </LanguageProvider>
+        </BrowserRouter>,
       ),
     );
 

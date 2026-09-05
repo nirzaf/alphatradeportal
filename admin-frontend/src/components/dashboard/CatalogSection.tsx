@@ -152,8 +152,11 @@ export default function CatalogSection({
         <div className="flex flex-wrap items-center gap-3 p-4 sm:p-5 border-b border-slate-100">
           <div className="relative flex-1 min-w-[220px] flex items-center h-10 px-3 rounded-xl border border-slate-200 bg-slate-50/50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 transition-colors">
             <Search size={16} className="text-slate-400 shrink-0" aria-hidden="true" />
-            <span className="sr-only">{t("searchCatalog")}</span>
+            <label htmlFor="catalog-search" className="sr-only">
+              {t("searchCatalog")}
+            </label>
             <input
+              id="catalog-search"
               name="catalog-search"
               value={search}
               onChange={(event) => onSearch(event.target.value)}

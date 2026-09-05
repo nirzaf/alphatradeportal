@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
+import { Link, useLocation } from "react-router-dom";
 import {
   AsyncButton,
   BrandLogo,
@@ -46,8 +47,6 @@ export default function Header({
   user,
   portalData,
   setCartOpen,
-  setView,
-  onOpenBuyerSection,
   onLogout,
   onProfile,
   onFeedback,
@@ -57,6 +56,22 @@ export default function Header({
 }: Props) {
   const { cartCount } = useCart();
   const { t, formatCurrency } = useLanguage();
+  const location = useLocation();
+  const buyerSection = new URLSearchParams(location.search).get("buyerSection") ?? "overview";
+  function destination(nextView: "catalog" | "buyer", section = "overview") {
+    const params = new URLSearchParams(location.search);
+    params.delete("product");
+    params.delete("buyerOrder");
+    if (nextView === "catalog") {
+      params.delete("view");
+      params.delete("buyerSection");
+    } else {
+      params.set("view", "buyer");
+      if (section === "overview") params.delete("buyerSection");
+      else params.set("buyerSection", section);
+    }
+    return { pathname: location.pathname, search: params.toString() };
+  }
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -163,34 +178,36 @@ export default function Header({
       </div>
 
       {/* Main App Header */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-4">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-2 sm:gap-4">
         {/* Brand Logo */}
-        <a className="shrink-0 flex items-center" href="/" aria-label="ALPHA TRADE CENTRE">
+        <Link
+          className="shrink-0 flex items-center"
+          to={destination("catalog")}
+          aria-label="ALPHA TRADE CENTRE"
+        >
           <BrandLogo />
-        </a>
+        </Link>
 
         {/* Primary Buyer Workflow Navigation */}
         <nav aria-label={t("portalNavigation")} className="hidden md:flex items-center gap-1">
-          <button
-            type="button"
+          <Link
+            to={destination("catalog")}
             className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors hover:bg-slate-100 hover:text-slate-900 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${view === "catalog" ? "bg-brand-soft text-brand-dark" : "text-slate-700"}`}
             aria-label={t("catalog")}
             aria-current={view === "catalog" ? "page" : undefined}
-            onClick={() => setView("catalog")}
           >
             <Store size={15} aria-hidden="true" />
             <span>{t("catalog")}</span>
-          </button>
-          <button
-            type="button"
+          </Link>
+          <Link
+            to={destination("buyer", "orders")}
             className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors hover:bg-brand hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${view === "buyer" ? "bg-brand-soft text-brand-dark" : "text-slate-700"}`}
             aria-label={t("myOrders")}
-            aria-current={view === "buyer" ? "page" : undefined}
-            onClick={() => onOpenBuyerSection("orders")}
+            aria-current={view === "buyer" && buyerSection === "orders" ? "page" : undefined}
           >
             <ShoppingBag size={15} aria-hidden="true" />
             <span>{t("myOrders")}</span>
-          </button>
+          </Link>
         </nav>
 
         {/* Actions & Navigation */}
@@ -266,12 +283,11 @@ export default function Header({
                   </div>
                 </div>
 
-                <button
-                  type="button"
+                <Link
+                  to={destination("buyer")}
                   role="menuitem"
                   onClick={() => {
                     setAccountMenuOpen(false);
-                    onOpenBuyerSection("overview");
                   }}
                   className="w-full min-h-11 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
@@ -281,33 +297,31 @@ export default function Header({
                     aria-hidden="true"
                   />
                   <span>{t("overview")}</span>
-                </button>
+                </Link>
 
-                <button
-                  type="button"
+                <Link
+                  to={destination("buyer", "orders")}
                   role="menuitem"
                   onClick={() => {
                     setAccountMenuOpen(false);
-                    onOpenBuyerSection("orders");
                   }}
                   className="w-full min-h-11 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   <ShoppingBag size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
                   <span>{t("myOrders")}</span>
-                </button>
+                </Link>
 
-                <button
-                  type="button"
+                <Link
+                  to={destination("buyer", "saved")}
                   role="menuitem"
                   onClick={() => {
                     setAccountMenuOpen(false);
-                    onOpenBuyerSection("saved");
                   }}
                   className="w-full min-h-11 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                 >
                   <Heart size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
                   <span>{t("favourites")}</span>
-                </button>
+                </Link>
 
                 <button
                   type="button"
@@ -411,7 +425,7 @@ export default function Header({
         </nav>
 
         {/* Language Switcher */}
-        <LanguageSwitcher />
+        <LanguageSwitcher compact />
 
         {/* Notification Flyout Menu */}
         {notificationsOpen && (

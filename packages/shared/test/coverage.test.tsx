@@ -1,5 +1,7 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+
+afterEach(cleanup);
 
 vi.mock("../src/auth/auth-client", () => ({
   authClient: { signOut: vi.fn().mockResolvedValue(undefined) },
@@ -30,6 +32,8 @@ import Dialog from "../src/components/common/Dialog";
 import IconButton from "../src/components/common/IconButton";
 import NotificationMenu from "../src/components/common/NotificationMenu";
 import ProfileModal from "../src/components/common/ProfileModal";
+import { updateProfile } from "../src/api/auth";
+import type { User } from "../src/types";
 import Toast from "../src/components/common/Toast";
 import SupportSessionBoundary from "../src/components/common/SupportSessionBoundary";
 import { Button } from "../src/components/ui/Button";
@@ -84,6 +88,7 @@ function ToastProbe() {
 
 describe("shared control-plane support", () => {
   afterEach(() => {
+    cleanup();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
@@ -457,6 +462,111 @@ describe("shared control-plane support", () => {
     expect(screen.getByLabelText("Verification code").getAttribute("autocomplete")).toBe(
       "one-time-code",
     );
+  });
+
+  it("allows switching back to entering another mobile number during phone update", async () => {
+    render(
+      <LanguageProvider>
+        <ProfileModal
+          user={
+            {
+              id: "buyer-1",
+              name: "Buyer",
+              role: "buyer",
+              status: "active",
+              phone: "+94770000000",
+              phone_verified: true,
+              email: null,
+              email_verified: false,
+              business_name: "",
+              contact_name: "",
+              district: "",
+              business_type: "",
+            } as never
+          }
+          onClose={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByLabelText(/New mobile number/i), {
+      target: { value: "0771234567" },
+    });
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "Send verification code" }).at(-1) as HTMLElement,
+    );
+    await waitFor(() => expect(screen.getByLabelText("Verification code")).toBeTruthy());
+    fireEvent.click(screen.getByRole("button", { name: /another mobile number/i }));
+    expect(screen.queryByLabelText("Verification code")).toBeNull();
+    expect(screen.getByLabelText(/New mobile number/i)).toBeTruthy();
+  });
+
+  it("guards against accidental profile close when edits are unsaved", () => {
+    const onClose = vi.fn();
+    render(
+      <LanguageProvider>
+        <ProfileModal
+          user={
+            {
+              id: "buyer-1",
+              name: "Buyer",
+              role: "buyer",
+              status: "active",
+              phone: "+94770000000",
+              phone_verified: true,
+              email: null,
+              email_verified: false,
+              business_name: "Original Corp",
+              contact_name: "Contact",
+              district: "Colombo",
+              business_type: "Retailer",
+            } as never
+          }
+          onClose={onClose}
+        />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByLabelText(/Business name/i), {
+      target: { value: "Changed Name" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Close profile" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: /unsaved.*changes/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
+  it("sends cleared optional profile fields and treats the saved response as clean", async () => {
+    const user: User = {
+      id: 7,
+      name: "Buyer",
+      business_name: "Trade Stores",
+      contact_name: "Contact",
+      district: "Colombo",
+      business_type: "Retailer",
+      role: "buyer",
+      status: "active",
+      phone: "+94771234567",
+      phone_verified: true,
+      email: "buyer@example.com",
+      email_verified: true,
+      language_preference: "en",
+    };
+    vi.mocked(updateProfile).mockResolvedValueOnce({ ...user, business_type: null });
+    const onClose = vi.fn();
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={user} onClose={onClose} />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByLabelText(/Business type/i), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    await screen.findByText("Profile saved.");
+    expect(updateProfile).toHaveBeenLastCalledWith({ business_type: null });
+    expect((screen.getByLabelText(/Business type/i) as HTMLInputElement).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Close profile" }));
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Discard changes" })).toBeNull();
   });
 
   it("keeps shared UI sources represented in the release coverage report", () => {

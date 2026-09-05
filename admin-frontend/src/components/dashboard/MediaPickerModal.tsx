@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Dialog, useLanguage } from "@alphatrade/shared";
+import { Dialog, Pagination, useLanguage } from "@alphatrade/shared";
 import { useAdminMedia } from "@/hooks/useAdminData";
 import { uploadMediaFiles } from "@/api/media";
 import CameraCaptureModal from "./CameraCaptureModal";
@@ -30,16 +30,18 @@ export default function MediaPickerModal({
 
   const [search, setSearch] = useState("");
   const [mimeType, setMimeType] = useState<string>("");
+  const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<string[]>(selectedUrls);
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
   const [showCamera, setShowCamera] = useState(false);
 
   const mediaQuery = useAdminMedia(
-    { page: 1, limit: 30, search, mimeType, sort: "newest" },
+    { page, limit: 30, search, mimeType, sort: "newest" },
     activeTab === "library",
   );
   const items = mediaQuery.data?.items ?? [];
-  const loading = mediaQuery.isFetching;
+  const loading = mediaQuery.isPending || mediaQuery.isFetching;
 
   useEffect(() => {
     setSelected(selectedUrls);
@@ -62,20 +64,28 @@ export default function MediaPickerModal({
     const fileArray = Array.from(files);
     if (!fileArray.length) return;
     setIsUploading(true);
+    setUploadError("");
     try {
       const response = await uploadMediaFiles(fileArray);
-      if (response.ok && response.items.length) {
-        const uploadedUrls = response.items.map((item) => item.enhancedUrl || item.publicUrl);
+      const uploadedUrls = response.items
+        .map((item) => item.enhancedUrl || item.publicUrl)
+        .filter((url): url is string => Boolean(url));
+      if (!response.ok) {
+        setUploadError(t("mediaUploadFailed"));
+      } else if (!uploadedUrls.length) {
+        setUploadError(t("mediaUploadNoAssets"));
+      } else {
         if (multiple) {
           setSelected((curr) => [...curr, ...uploadedUrls]);
         } else {
           setSelected([uploadedUrls[0]]);
         }
         await queryClient.invalidateQueries({ queryKey: ["admin", "media-list"] });
+        setPage(1);
         setActiveTab("library");
       }
-    } catch (err) {
-      // ignore
+    } catch {
+      setUploadError(t("mediaUploadFailed"));
     } finally {
       setIsUploading(false);
     }
@@ -116,6 +126,14 @@ export default function MediaPickerModal({
 
           {activeTab === "upload" ? (
             <div>
+              {uploadError && (
+                <p
+                  className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold text-red-800"
+                  role="alert"
+                >
+                  {uploadError}
+                </p>
+              )}
               <div
                 className="p-8 border-2 border-dashed border-slate-300 hover:border-brand rounded-2xl text-center flex flex-col items-center justify-center space-y-3 bg-slate-50/50 transition-colors"
                 onDragOver={(e) => e.preventDefault()}
@@ -173,7 +191,10 @@ export default function MediaPickerModal({
                     spellCheck={false}
                     placeholder={t("mediaSearchPlaceholder")}
                     value={search}
-                    onChange={(e) => setSearch(e.target.value)}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setPage(1);
+                    }}
                     className="w-full bg-transparent border-0 outline-none text-xs text-ink px-2 focus-visible:outline-none"
                   />
                 </div>
@@ -183,7 +204,10 @@ export default function MediaPickerModal({
                     name="media-mime-type"
                     autoComplete="off"
                     value={mimeType}
-                    onChange={(e) => setMimeType(e.target.value)}
+                    onChange={(e) => {
+                      setMimeType(e.target.value);
+                      setPage(1);
+                    }}
                     aria-label={t("allFormats")}
                     className="h-11 px-3 rounded-xl border border-slate-200 bg-slate-50/50 text-xs font-semibold text-slate-700 focus-visible:bg-white focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   >
@@ -206,6 +230,22 @@ export default function MediaPickerModal({
                 </div>
               </div>
 
+              {mediaQuery.error && !loading ? (
+                <div
+                  className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-semibold text-red-800"
+                  role="alert"
+                  aria-live="assertive"
+                >
+                  <p>{t("mediaLoadFailed")}</p>
+                  <button
+                    type="button"
+                    className="mt-3 min-h-11 rounded-xl border border-red-300 bg-white px-4 text-xs font-bold text-red-800 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                    onClick={() => void mediaQuery.refetch()}
+                  >
+                    {t("retry")}
+                  </button>
+                </div>
+              ) : null}
               <div
                 className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 gap-3 max-h-[340px] overflow-y-auto pr-1"
                 role="group"
@@ -215,7 +255,7 @@ export default function MediaPickerModal({
                   <div className="col-span-full py-12 text-center text-xs text-slate-500 animate-pulse">
                     {t("loading")}…
                   </div>
-                ) : items.length === 0 ? (
+                ) : mediaQuery.error ? null : items.length === 0 ? (
                   <div className="col-span-full py-12 text-center space-y-3">
                     <ImageIcon size={40} className="mx-auto text-slate-300" aria-hidden="true" />
                     <p className="text-xs text-slate-500">{t("noMediaFound")}</p>
@@ -286,6 +326,19 @@ export default function MediaPickerModal({
                   })
                 )}
               </div>
+
+              {!loading &&
+                !mediaQuery.error &&
+                mediaQuery.data &&
+                mediaQuery.data.totalCount > 0 && (
+                  <Pagination
+                    page={page}
+                    pageSize={mediaQuery.data.limit || 30}
+                    totalCount={mediaQuery.data.totalCount}
+                    disabled={mediaQuery.isFetching}
+                    onPageChange={setPage}
+                  />
+                )}
 
               <div className="flex items-center justify-between gap-3 pt-3 border-t border-slate-100">
                 <span className="text-xs font-bold text-slate-600">

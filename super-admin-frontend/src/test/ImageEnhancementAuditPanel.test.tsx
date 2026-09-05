@@ -1,3 +1,4 @@
+import { BrowserRouter } from "react-router-dom";
 import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { QueryProvider } from "@alphatrade/shared";
@@ -50,9 +51,11 @@ describe("ImageEnhancementAuditPanel", () => {
 
   it("renders exact model provenance and registered filter choices", async () => {
     render(
-      <QueryProvider>
-        <ImageEnhancementAuditPanel />
-      </QueryProvider>,
+      <BrowserRouter>
+        <QueryProvider>
+          <ImageEnhancementAuditPanel />
+        </QueryProvider>
+      </BrowserRouter>,
     );
 
     expect(

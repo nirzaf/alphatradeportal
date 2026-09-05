@@ -77,6 +77,7 @@ export type CatalogProductsByIdResult = {
   products: Product[];
   isPending: boolean;
   error: Error | null;
+  refetch: () => Promise<unknown[]>;
 };
 
 export function useCatalogProductsByIds(
@@ -94,7 +95,11 @@ export function useCatalogProductsByIds(
     })),
   });
 
-  const nextProducts = queries.flatMap((query) => (query.data ? [query.data] : []));
+  const queriesById = new Map(normalizedIds.map((productId, index) => [productId, queries[index]]));
+  const nextProducts = normalizedIds.flatMap((productId) => {
+    const product = queriesById.get(productId)?.data;
+    return product ? [product] : [];
+  });
   const productsRef = useRef<Product[]>([]);
   if (
     productsRef.current.length !== nextProducts.length ||
@@ -110,6 +115,7 @@ export function useCatalogProductsByIds(
     isPending: enabled && normalizedIds.length > 0 && queries.some((query) => query.isPending),
     error:
       firstError instanceof Error ? firstError : firstError ? new Error(String(firstError)) : null,
+    refetch: () => Promise.all(queries.map((query) => query.refetch())),
   };
 }
 

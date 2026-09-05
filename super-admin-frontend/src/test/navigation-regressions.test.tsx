@@ -37,6 +37,63 @@ afterEach(() => {
 });
 
 describe("Super Admin navigation regressions", () => {
+  it("provides bookmarkable sidebar links and leaves modified clicks to the browser", () => {
+    window.history.replaceState(null, "", "/?section=logs&logSearch=timeout&keep=1");
+    const onNavigate = vi.fn();
+    render(
+      <BrowserRouter>
+        <LanguageProvider fixedLanguage="en">
+          <SuperAdminNavigation
+            section="logs"
+            navigation={[
+              ["overview", Activity, "Overview"],
+              ["users", Users, "All users"],
+            ]}
+            baseDomain="example.test"
+            mobileNavOpen={false}
+            onClose={vi.fn()}
+            onNavigate={onNavigate}
+          />
+        </LanguageProvider>
+      </BrowserRouter>,
+    );
+    const link = screen.getByRole("link", { name: "All users" });
+    const destination = new URL(link.getAttribute("href")!, window.location.origin);
+    expect(destination.searchParams.get("section")).toBe("users");
+    expect(destination.searchParams.get("logSearch")).toBe("timeout");
+    expect(destination.searchParams.get("keep")).toBe("1");
+    const prevented: boolean[] = [];
+    // Observe React's decision, then prevent jsdom from attempting real navigation.
+    const observeClick = (event: MouseEvent) => {
+      prevented.push(event.defaultPrevented);
+      event.preventDefault();
+    };
+    document.addEventListener("click", observeClick);
+    try {
+      for (const modifier of [
+        { ctrlKey: true },
+        { metaKey: true },
+        { shiftKey: true },
+        { altKey: true },
+        { button: 1 },
+      ]) {
+        fireEvent.click(link, modifier);
+      }
+      expect(prevented).toEqual([false, false, false, false, false]);
+      expect(onNavigate).not.toHaveBeenCalled();
+      fireEvent.click(link);
+      expect(prevented.at(-1)).toBe(true);
+    } finally {
+      document.removeEventListener("click", observeClick);
+    }
+    expect(onNavigate).toHaveBeenCalledWith("users");
+    expect(
+      new URL(
+        screen.getByRole("link", { name: "Overview" }).getAttribute("href")!,
+        window.location.origin,
+      ).searchParams.has("section"),
+    ).toBe(false);
+  });
   it("[NAV-SUPER-001 NAV-SUPER-005] follows browser Back and Forward without stale local route state", async () => {
     window.history.replaceState(null, "", "/?section=overview&keep=1");
     render(
@@ -75,7 +132,7 @@ describe("Super Admin navigation regressions", () => {
       </LanguageProvider>,
     );
 
-    const usersButton = screen.getByRole("button", { name: "All users" });
+    const usersButton = screen.getByRole("link", { name: "All users" });
     fireEvent.mouseEnter(usersButton);
     fireEvent.focus(usersButton);
     fireEvent.click(usersButton);

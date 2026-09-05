@@ -100,11 +100,13 @@ export function ReprocessImageEnhancementsDialog({
 export function ConfirmationDialog({
   action,
   pending,
+  error,
   onClose,
   onConfirm,
 }: {
   action: PrivilegedAction;
   pending: boolean;
+  error?: string;
   onClose: () => void;
   onConfirm: (input: Confirmation) => Promise<void>;
 }) {
@@ -133,6 +135,15 @@ export function ConfirmationDialog({
         }}
       >
         <p>{t("confirmAction")}</p>
+        {error && (
+          <p
+            className="mb-4 rounded-lg border border-error/20 bg-error-soft px-3 py-2 text-xs font-semibold text-error-text"
+            role="alert"
+            aria-live="assertive"
+          >
+            {error}
+          </p>
+        )}
         <label className="grid gap-1.5 text-sm font-bold text-ink">
           {t("superAdminReason")}
           <textarea

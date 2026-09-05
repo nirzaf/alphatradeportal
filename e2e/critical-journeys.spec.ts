@@ -178,7 +178,7 @@ test("@smoke @agent-critical buyer completes a keyboard-operable order journey",
     await expect(submissionNotice).toBeVisible();
   }
 
-  await page.getByRole("button", { name: "My orders" }).click();
+  await page.getByRole("link", { name: "My orders", exact: true }).click();
   await expect(page.getByText(/AT-[A-F0-9]{10}/).first()).toBeVisible();
 });
 
@@ -388,11 +388,11 @@ test("@regression admin uploads a staged product image that is visible in the bu
   const adminNavigation = page.getByLabel("ADMIN CONSOLE");
   await adminNavigation.getByRole("button", { name: "Catalog" }).click();
   await page.getByRole("button", { name: "Add product" }).first().click();
-  // The dialog title changes to "Review image enhancements" after the product
+  // The dialog title changes to "Review enhanced images" after the product
   // is created. Keep one locator across that intentional state transition so
   // the assertion does not race an accessible-name update.
   const productDialog = page.getByRole("dialog", {
-    name: /Add to catalog|Review image enhancements/,
+    name: /Add to catalog|Review enhanced images/,
   });
   await productDialog.getByLabel("SKU").fill(productSku);
   await productDialog.getByLabel("Product name").fill(productName);
@@ -603,11 +603,11 @@ test("@regression super admin completes the hardened control-plane and password-
   await expect(page.getByRole("heading", { name: "Communications" })).toBeVisible();
 
   const navigation = page.getByRole("navigation", { name: "Super Admin navigation" });
-  await navigation.getByRole("button", { name: "Communication Usage" }).click();
+  await navigation.getByRole("link", { name: "Communication Usage" }).click();
   await expect(page.locator("h1", { hasText: "Communication Usage" })).toBeVisible();
-  await navigation.getByRole("button", { name: "System health" }).click();
+  await navigation.getByRole("link", { name: "System health" }).click();
   await expect(page.locator("h1", { hasText: "System health" })).toBeVisible();
-  await navigation.getByRole("button", { name: "Database operations" }).click();
+  await navigation.getByRole("link", { name: "Database operations" }).click();
   await expect(page.getByRole("heading", { name: "Users" })).toBeVisible();
   await expect(
     page.getByText(
@@ -615,7 +615,7 @@ test("@regression super admin completes the hardened control-plane and password-
     ),
   ).toBeVisible();
 
-  await navigation.getByRole("button", { name: "Live logs" }).click();
+  await navigation.getByRole("link", { name: "Live logs" }).click();
   await expect(page.getByText("e2e live log entry")).toBeVisible();
   await page.getByRole("button", { name: "Pause live logs" }).click();
   await page.getByRole("button", { name: "e2e-trace-1234" }).click();
@@ -623,7 +623,7 @@ test("@regression super admin completes the hardened control-plane and password-
     page.getByRole("heading", { name: /Correlation trace: e2e-trace-1234/ }),
   ).toBeVisible();
 
-  await navigation.getByRole("button", { name: "All users" }).click();
+  await navigation.getByRole("link", { name: "All users" }).click();
   const rejectedBuyer = page.getByRole("row").filter({ hasText: "pending@e2e.example.com" });
   await rejectedBuyer.getByRole("button", { name: "active" }).click();
   let actionDialog = page.getByRole("dialog");
@@ -636,7 +636,7 @@ test("@regression super admin completes the hardened control-plane and password-
   await actionDialog.getByRole("button", { name: "Confirm" }).click();
   await expect(rejectedBuyer).toContainText("Active");
 
-  await navigation.getByRole("button", { name: "System settings" }).click();
+  await navigation.getByRole("link", { name: "System settings" }).click();
   const maintenanceMode = page.getByLabel("Buyer maintenance mode");
   await maintenanceMode.setChecked(!(await maintenanceMode.isChecked()));
   await page.getByRole("button", { name: "Save settings" }).click();
@@ -648,7 +648,7 @@ test("@regression super admin completes the hardened control-plane and password-
   await actionDialog.getByRole("button", { name: "Confirm" }).click();
   await expect(actionDialog).not.toBeVisible();
 
-  await navigation.getByRole("button", { name: "Orders" }).click();
+  await navigation.getByRole("link", { name: "Orders" }).click();
   const overrideOrder = page.getByRole("row").filter({ hasText: "E2E-OVERRIDE-001" });
   await overrideOrder.getByRole("button", { name: "Override order decision" }).click();
   actionDialog = page.getByRole("dialog");
@@ -659,7 +659,7 @@ test("@regression super admin completes the hardened control-plane and password-
   await actionDialog.getByRole("button", { name: "Confirm" }).click();
   await expect(overrideOrder).toContainText("Approve");
 
-  await navigation.getByRole("button", { name: "Audit logs" }).click();
+  await navigation.getByRole("link", { name: "Audit logs" }).click();
   await page.getByLabel("Target").fill("E2E-OVERRIDE-001");
   await page.getByRole("button", { name: "Filters" }).click();
   await expect(page.getByText("Approve the deterministic order after manual review")).toBeVisible();

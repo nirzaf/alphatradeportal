@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { queryPage, useOperationalQuery } from "@/hooks/useOperationalQuery";
 import {
   ChevronLeft,
   ChevronRight,
@@ -91,10 +91,17 @@ function Preview({ url, alt, label }: { url: string | null; alt: string; label: 
 }
 
 export default function ImageEnhancementAuditPanel() {
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [model, setModel] = useState("");
-  const [status, setStatus] = useState("");
+  const [route, updateRoute] = useOperationalQuery("imageAudit", {
+    Page: "1",
+    Search: "",
+    Model: "",
+    Status: "",
+  });
+  const page = queryPage(route.Page);
+  const search = route.Search;
+  const model = route.Model;
+  const status = route.Status;
+  const setPage = (value: number) => updateRoute({ Page: String(value) });
   const auditQuery = useSuperAdminImageAudit({
     page,
     limit: PAGE_SIZE,
@@ -107,9 +114,8 @@ export default function ImageEnhancementAuditPanel() {
   const error = auditQuery.error instanceof Error ? auditQuery.error.message : "";
   const loadAudit = () => void auditQuery.refetch();
 
-  const updateFilter = (setter: (value: string) => void, value: string) => {
-    setter(value);
-    setPage(1);
+  const updateFilter = (key: "Search" | "Model" | "Status", value: string) => {
+    updateRoute({ [key]: value, Page: "1" }, key === "Search");
   };
 
   return (
@@ -165,7 +171,7 @@ export default function ImageEnhancementAuditPanel() {
             name="enhancement-audit-search"
             autoComplete="off"
             value={search}
-            onChange={(event) => updateFilter(setSearch, event.target.value)}
+            onChange={(event) => updateFilter("Search", event.target.value)}
             placeholder="Product, title, or filename"
             className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm text-ink outline-none transition focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20"
           />
@@ -179,7 +185,7 @@ export default function ImageEnhancementAuditPanel() {
             id="enhancement-audit-model"
             name="enhancement-audit-model"
             value={model}
-            onChange={(event) => updateFilter(setModel, event.target.value)}
+            onChange={(event) => updateFilter("Model", event.target.value)}
             className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm text-ink outline-none transition focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20"
           >
             <option value="">All models</option>
@@ -198,7 +204,7 @@ export default function ImageEnhancementAuditPanel() {
             id="enhancement-audit-status"
             name="enhancement-audit-status"
             value={status}
-            onChange={(event) => updateFilter(setStatus, event.target.value)}
+            onChange={(event) => updateFilter("Status", event.target.value)}
             className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm text-ink outline-none transition focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20"
           >
             <option value="">All statuses</option>
@@ -367,7 +373,7 @@ export default function ImageEnhancementAuditPanel() {
                 type="button"
                 aria-label="Previous audit page"
                 disabled={page <= 1 || loading}
-                onClick={() => setPage((value) => Math.max(1, value - 1))}
+                onClick={() => setPage(Math.max(1, page - 1))}
                 className="inline-flex size-11 items-center justify-center rounded-lg border border-border bg-white text-ink transition hover:border-brand hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-40"
               >
                 <ChevronLeft size={16} aria-hidden="true" />

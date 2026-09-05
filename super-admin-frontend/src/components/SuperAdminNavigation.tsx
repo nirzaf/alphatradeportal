@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { LucideIcon } from "lucide-react";
 import { ArrowUpRight, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
-import { IconButton, resolvePortalUrl, useLanguage } from "@alphatrade/shared";
+import { IconButton, resolvePortalUrl, useLanguage, useModalFocus } from "@alphatrade/shared";
+import { useLocation } from "react-router-dom";
 
 export type SuperAdminNavigationItem = [string, LucideIcon, string];
 
@@ -26,28 +27,11 @@ type TriggerProps = {
 };
 
 const MOBILE_VIEWPORT_QUERY = "(max-width: 767px)";
-const FOCUSABLE_SELECTOR =
-  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 function isMobileViewport(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function"
     ? window.matchMedia(MOBILE_VIEWPORT_QUERY).matches
     : false;
-}
-
-function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-    (element) => {
-      if (
-        element.tabIndex < 0 ||
-        element.matches(":disabled") ||
-        element.closest('[hidden], [inert], [aria-hidden="true"]')
-      )
-        return false;
-      const styles = window.getComputedStyle(element);
-      return styles.display !== "none" && styles.visibility !== "hidden";
-    },
-  );
 }
 
 export function SuperAdminNavTrigger({ mobileNavOpen, triggerRef, onToggle }: TriggerProps) {
@@ -80,6 +64,13 @@ export default function SuperAdminNavigation({
 }: Props) {
   const { t } = useLanguage();
   const asideRef = useRef<HTMLElement>(null);
+  const location = useLocation();
+  function sectionHref(key: string) {
+    const params = new URLSearchParams(location.search);
+    if (key === "overview") params.delete("section");
+    else params.set("section", key);
+    return `${location.pathname}${params.size ? `?${params}` : ""}`;
+  }
   const [mobileViewport, setMobileViewport] = useState(isMobileViewport);
 
   useEffect(() => {
@@ -91,56 +82,13 @@ export default function SuperAdminNavigation({
     return () => mediaQuery.removeEventListener("change", updateViewport);
   }, []);
 
-  useEffect(() => {
-    if (!mobileNavOpen || !mobileViewport) return;
-    document.body.classList.add("is-scroll-locked");
-    const frame = window.requestAnimationFrame(() => {
-      getFocusableElements(asideRef.current ?? document.body)[0]?.focus();
-    });
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
-        event.preventDefault();
-        triggerRef?.current?.focus();
-        onClose();
-        return;
-      }
-      if (event.key !== "Tab") return;
-      const aside = asideRef.current;
-      if (!aside) return;
-      const focusable = getFocusableElements(aside);
-      if (!focusable.length) {
-        event.preventDefault();
-        aside.focus();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (!aside.contains(active)) {
-        event.preventDefault();
-        first.focus();
-      } else if (event.shiftKey && active === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && active === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      document.body.classList.remove("is-scroll-locked");
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [mobileNavOpen, mobileViewport, onClose, triggerRef]);
-
   const handleDismiss = () => {
     triggerRef?.current?.focus();
     onClose();
   };
   const mobileDrawerClosed = mobileViewport && !mobileNavOpen;
   const mobileDrawerOpen = mobileViewport && mobileNavOpen;
+  useModalFocus(asideRef, mobileDrawerOpen, handleDismiss);
 
   return (
     <>
@@ -190,14 +138,26 @@ export default function SuperAdminNavigation({
         </div>
         <nav className="grid gap-[5px] min-w-0" aria-label={t("superAdminMenu")}>
           {navigation.map(([key, Icon, label]) => (
-            <button
-              type="button"
+            <a
+              href={sectionHref(key)}
               key={key}
               className={`flex min-w-0 items-center gap-[11px] min-h-12 overflow-hidden px-3 rounded-lg border-0 bg-transparent text-left text-[13px] font-bold md:min-h-[45px] md:text-left cursor-pointer transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""} ${section === key ? "bg-brand-soft text-brand-dark shadow-[inset_3px_0_0_var(--color-brand)]" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}
               aria-label={collapsed ? label : undefined}
               title={collapsed ? label : undefined}
               aria-current={section === key ? "page" : undefined}
-              onClick={() => onNavigate(key)}
+              onClick={(event) => {
+                if (
+                  event.defaultPrevented ||
+                  (typeof event.button === "number" && event.button !== 0) ||
+                  event.metaKey ||
+                  event.ctrlKey ||
+                  event.shiftKey ||
+                  event.altKey
+                )
+                  return;
+                event.preventDefault();
+                onNavigate(key);
+              }}
               onMouseEnter={() => onPrefetch(key)}
               onFocus={() => onPrefetch(key)}
             >
@@ -207,7 +167,7 @@ export default function SuperAdminNavigation({
               >
                 {label}
               </span>
-            </button>
+            </a>
           ))}
         </nav>
         <a

@@ -96,9 +96,70 @@ const values = {
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe("admin UI release coverage", () => {
+  it("traps mobile inspector focus, keeps it open under preview Escape, and restores its trigger", async () => {
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        matches: query === "(max-width: 1023px)",
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    );
+    mediaMocks.listMediaAssets.mockResolvedValue({
+      items: [asset],
+      page: 1,
+      limit: 28,
+      totalCount: 1,
+      nextPage: null,
+    });
+    mediaMocks.getMediaAsset.mockResolvedValue(asset);
+    render(
+      <LanguageProvider>
+        <MediaSection />
+      </LanguageProvider>,
+    );
+    const trigger = await screen.findByRole("button", { name: "Promotion banner" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const inspector = await screen.findByRole("dialog", { name: "Media Details" });
+    expect(inspector.getAttribute("aria-modal")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(inspector));
+    expect(document.body.style.overflow).toBe("hidden");
+    const close = within(inspector).getByRole("button", { name: "Close" });
+    const last = within(inspector).getByRole("button", { name: "Delete permanently" });
+    last.focus();
+    fireEvent.keyDown(last, { key: "Tab" });
+    expect(document.activeElement).toBe(close);
+    fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(last);
+
+    const previewTrigger = within(inspector).getAllByRole("button", { name: "View full image" })[0];
+    previewTrigger.focus();
+    fireEvent.click(previewTrigger);
+    const preview = await screen.findByRole("dialog", { name: "Promotion banner" });
+    await waitFor(() => expect(document.activeElement).toBe(preview));
+    fireEvent.keyDown(preview, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Promotion banner" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Media Details" })).toBe(inspector);
+    expect(document.activeElement).toBe(previewTrigger);
+    expect(document.body.style.overflow).toBe("hidden");
+
+    close.focus();
+    fireEvent.click(close);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Media Details" })).toBeNull());
+    expect(document.activeElement).toBe(trigger);
+    expect(document.body.style.overflow).not.toBe("hidden");
+  });
+
   it("renders the media gallery grid, list, and inspector metadata", async () => {
     mediaMocks.listMediaAssets.mockResolvedValue({
       items: [asset],
@@ -193,7 +254,7 @@ describe("admin UI release coverage", () => {
     await waitFor(() => expect(screen.queryByLabelText("Media Details")).toBeNull());
   });
 
-  it("shows an error toast and closes the inspector when saving details fails", async () => {
+  it("keeps details editable with an inline error after a failed save and supports retry", async () => {
     mediaMocks.listMediaAssets.mockResolvedValue({
       items: [asset],
       page: 1,
@@ -209,10 +270,26 @@ describe("admin UI release coverage", () => {
     );
 
     fireEvent.click(await screen.findByRole("button", { name: "Promotion banner" }));
+    fireEvent.change(screen.getByLabelText("Title", { exact: true }), {
+      target: { value: "Updated banner" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Save details" }));
     await waitFor(() => expect(mediaMocks.updateMediaAsset).toHaveBeenCalledOnce());
-    expect(screen.queryByLabelText("Media Details")).toBeNull();
-    expect(screen.getByText("Unable to save media details. Please try again.")).toBeTruthy();
+    const inspector = screen.getByLabelText("Media Details");
+    expect(await within(inspector).findByRole("alert")).toHaveProperty(
+      "textContent",
+      "Unable to save media details. Please try again.",
+    );
+    expect((screen.getByLabelText("Title", { exact: true }) as HTMLInputElement).value).toBe(
+      "Updated banner",
+    );
+    mediaMocks.updateMediaAsset.mockResolvedValueOnce({ ...asset, title: "Updated banner" });
+    fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    await waitFor(() => expect(screen.queryByLabelText("Media Details")).toBeNull());
+    expect(mediaMocks.updateMediaAsset).toHaveBeenLastCalledWith(asset.id, {
+      title: "Updated banner",
+      alt_text: asset.altText,
+    });
   });
 
   it("shows subtle queued and processing indicators on media cards", async () => {

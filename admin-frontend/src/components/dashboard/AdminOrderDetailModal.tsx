@@ -718,14 +718,28 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                   ))}
                 </select>
                 {nextStatus === "cancelled" && (
-                  <input
-                    name="cancel-reason"
-                    placeholder={t("rejectReason")}
-                    maxLength={500}
-                    value={cancelReason}
-                    onChange={(e) => setCancelReason(e.target.value)}
-                    className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                  />
+                  <div className="flex flex-col gap-1">
+                    <label
+                      htmlFor="admin-cancel-reason"
+                      className="text-xs font-semibold text-slate-700"
+                    >
+                      {t("rejectReason")}{" "}
+                      <span className="text-red-600" aria-hidden="true">
+                        *
+                      </span>
+                    </label>
+                    <input
+                      id="admin-cancel-reason"
+                      name="cancel-reason"
+                      placeholder={t("rejectReason")}
+                      maxLength={500}
+                      value={cancelReason}
+                      onChange={(e) => setCancelReason(e.target.value)}
+                      required
+                      aria-required="true"
+                      className="h-11 rounded-xl border border-slate-300 bg-white px-3 text-xs text-ink focus-visible:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    />
+                  </div>
                 )}
               </div>
               <div className="flex justify-end">

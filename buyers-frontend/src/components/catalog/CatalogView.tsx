@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BrowserRouter, useInRouterContext, useSearchParams } from "react-router-dom";
+import { BrowserRouter, Link, useInRouterContext, useSearchParams } from "react-router-dom";
 import type { BusinessContent, Product } from "@alphatrade/shared";
 import {
   FilterChip,
@@ -8,6 +8,7 @@ import {
   useCatalogData,
   useLanguage,
   localizeCategory,
+  resolveLocalizedProductField,
 } from "@alphatrade/shared";
 import { DEFAULT_BUSINESS_CONTENT } from "@alphatrade/shared/api";
 import { useCart } from "@/contexts/CartContext";
@@ -18,6 +19,7 @@ import { CatalogHero } from "./CatalogHero";
 import { CatalogToolbar } from "./CatalogToolbar";
 import { PromoBanner } from "./PromoBanner";
 import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
+import { canPurchaseProduct, hasProductDiscount } from "./productRules";
 
 type Props = {
   categories: string[];
@@ -32,6 +34,7 @@ type Props = {
   favoriteProducts: Product[];
   favoriteProductsLoading: boolean;
   favoriteProductsError: boolean;
+  favoriteProductsRefetch?: () => Promise<unknown[]>;
   onToggleFavorite: (productId: number) => void;
 };
 
@@ -88,6 +91,7 @@ function CatalogViewContent({
   favoriteProducts,
   favoriteProductsLoading,
   favoriteProductsError,
+  favoriteProductsRefetch = async () => [],
   onToggleFavorite,
 }: Props) {
   const { add, decrease, getProductQty, setProductQty } = useCart();
@@ -107,6 +111,7 @@ function CatalogViewContent({
   const loadedCatalogQueryKeyRef = useRef<string | null>(null);
   const loadedCatalogPageCountRef = useRef(0);
   const loadMoreInFlightRef = useRef(false);
+  const clearingFiltersRef = useRef(false);
 
   useEffect(() => {
     const trimmed = searchQuery.trim();
@@ -180,7 +185,9 @@ function CatalogViewContent({
   );
 
   const clearFilters = useCallback(() => {
+    clearingFiltersRef.current = true;
     setSearchQuery("");
+    setSearchDebounced("");
     updateQuery({
       q: undefined,
       category: undefined,
@@ -221,12 +228,9 @@ function CatalogViewContent({
     return [...productMap.values()];
   }, [catalogPages]);
   const facets = firstCatalogPage?.facets;
-  const totalCount =
-    filters.category === "Favourites"
-      ? favoriteIds.length
-      : (firstCatalogPage?.totalCount ?? facets?.totalCount ?? items.length);
-  const inStockCount = facets?.inStockCount ?? 0;
-  const offerCount = facets?.offerCount ?? 0;
+  const totalCatalogCount = firstCatalogPage?.totalCount ?? facets?.totalCount ?? items.length;
+  const inStockCatalogCount = facets?.inStockCount ?? 0;
+  const offerCatalogCount = facets?.offerCount ?? 0;
   const categoryCounts = facets?.categoryCounts ?? {};
   const loading =
     filters.category === "Favourites" ? favoriteProductsLoading : catalogQuery.isPending;
@@ -296,15 +300,71 @@ function CatalogViewContent({
   }, [facets, filters, firstCatalogPage, items.length, searchDebounced]);
 
   useEffect(() => {
-    updateQuery({ q: searchDebounced || undefined });
-  }, [searchDebounced, updateQuery]);
-
-  const displayedItems = useMemo(() => {
-    if (filters.category === "Favourites") {
-      return favoriteProducts;
+    if (clearingFiltersRef.current) {
+      clearingFiltersRef.current = false;
+      return;
     }
-    return items;
-  }, [favoriteProducts, filters.category, items]);
+    const currentQ = searchParams.get("q") ?? "";
+    const nextQ = searchDebounced.trim();
+    if (currentQ !== nextQ) {
+      updateQuery({ q: nextQ || undefined });
+    }
+  }, [searchDebounced, searchParams, updateQuery]);
+
+  const favoriteItems = useMemo(() => {
+    if (filters.category !== "Favourites") return [];
+    const query = searchDebounced.trim().toLocaleLowerCase();
+    const filtered = favoriteProducts.filter((product) => {
+      if (query) {
+        const searchable = [
+          resolveLocalizedProductField(product.localized, language, "name", product.name),
+          resolveLocalizedProductField(
+            product.localized,
+            language,
+            "description",
+            product.description ?? "",
+          ),
+          resolveLocalizedProductField(product.localized, language, "pack", product.pack),
+          product.sku,
+          product.category,
+          localizeCategory(product.category, language, product.categoryLocalized),
+          product.badge ?? "",
+        ]
+          .join(" ")
+          .toLocaleLowerCase();
+        if (!searchable.includes(query)) return false;
+      }
+      if (filters.inStockOnly && !canPurchaseProduct(product)) return false;
+      if (filters.specialOffersOnly && !hasProductDiscount(product)) return false;
+      return true;
+    });
+
+    if (filters.sort === "Featured") return filtered;
+    const direction = filters.sort === "Price: low to high" ? 1 : -1;
+    return filtered
+      .map((product, index) => ({ product, index }))
+      .sort(
+        (left, right) =>
+          direction * (left.product.price - right.product.price) || left.index - right.index,
+      )
+      .map(({ product }) => product);
+  }, [favoriteProducts, filters, language, searchDebounced]);
+
+  const displayedItems = filters.category === "Favourites" ? favoriteItems : items;
+  const totalCount =
+    filters.category === "Favourites"
+      ? favoriteProductsLoading
+        ? favoriteIds.length
+        : favoriteItems.length
+      : totalCatalogCount;
+  const inStockCount =
+    filters.category === "Favourites"
+      ? favoriteProducts.filter(canPurchaseProduct).length
+      : inStockCatalogCount;
+  const offerCount =
+    filters.category === "Favourites"
+      ? favoriteProducts.filter(hasProductDiscount).length
+      : offerCatalogCount;
 
   const activeFilters = useMemo(() => {
     const chips: { key: string; label: string; remove: () => void }[] = [];
@@ -382,14 +442,33 @@ function CatalogViewContent({
     [decrease],
   );
 
+  const overviewParams = new URLSearchParams(searchParams);
+  overviewParams.set("view", "buyer");
+  overviewParams.delete("buyerSection");
+  overviewParams.delete("buyerOrder");
+  overviewParams.delete("product");
+
   return (
     <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8 pb-20">
       {/* Breadcrumbs */}
-      <div className="flex items-center gap-1.5 text-xs text-slate-500 py-3 mb-1 font-medium select-none">
-        <span>{t("overview")}</span>
-        <ChevronRight size={13} aria-hidden="true" />
-        <b className="text-slate-800 font-bold">{t("tradeCatalog")}</b>
-      </div>
+      <nav aria-label={t("breadcrumbs")} className="py-3 mb-1 font-medium select-none">
+        <ol className="flex items-center gap-1.5 text-xs text-slate-500">
+          <li>
+            <Link
+              to={{ search: overviewParams.toString() }}
+              className="inline-flex min-h-11 items-center rounded-md px-1 hover:text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              {t("overview")}
+            </Link>
+          </li>
+          <li aria-hidden="true">
+            <ChevronRight size={13} />
+          </li>
+          <li aria-current="page">
+            <b className="text-slate-800 font-bold">{t("tradeCatalog")}</b>
+          </li>
+        </ol>
+      </nav>
 
       {/* Hero Header */}
       <CatalogHero
@@ -443,7 +522,7 @@ function CatalogViewContent({
           {/* Toolbar */}
           <CatalogToolbar
             category={filters.category}
-            totalCount={filters.category === "Favourites" ? favoriteIds.length : totalCount}
+            totalCount={totalCount}
             itemsCount={displayedItems.length}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
@@ -507,7 +586,7 @@ function CatalogViewContent({
           ) : null}
 
           {/* Error Message */}
-          {errorMessage && !loading && displayedItems.length === 0 ? (
+          {errorMessage && !loading ? (
             <div
               role="alert"
               aria-live="assertive"
@@ -516,7 +595,11 @@ function CatalogViewContent({
               <span>{t(errorMessage)}</span>
               <button
                 type="button"
-                onClick={() => void catalogQuery.refetch()}
+                onClick={() =>
+                  void (filters.category === "Favourites"
+                    ? favoriteProductsRefetch()
+                    : catalogQuery.refetch())
+                }
                 className="min-h-11 px-3.5 py-2 text-xs font-bold text-red-700 bg-white border border-red-300 rounded-lg hover:bg-red-100 hover:border-red-400 transition-colors cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
               >
                 {t("retry")}
@@ -558,7 +641,18 @@ function CatalogViewContent({
                     </Button>
                   }
                 />
-              ) : null
+              ) : (
+                <EmptyState
+                  icon={<Search size={28} />}
+                  title={t("noFavoritesMatch")}
+                  description={t("noFavoritesMatchDesc")}
+                  action={
+                    <Button variant="secondary" onClick={clearFilters}>
+                      {t("clearFilters")}
+                    </Button>
+                  }
+                />
+              )
             ) : (
               <EmptyState
                 icon={<Search size={28} />}

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
+import { transferableAbortController } from "node:util";
 import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import type { NotificationDestination } from "@alphatrade/shared/api";
@@ -294,11 +295,16 @@ vi.mock("@/api/media", () => mediaMocks);
 describe("admin application workflows", () => {
   afterEach(() => {
     cleanup();
+    vi.unstubAllGlobals();
   });
 
   beforeEach(() => {
     cleanup();
     vi.clearAllMocks();
+    // Node's Request and its signal must come from the same realm under jsdom.
+    const controller = transferableAbortController();
+    vi.stubGlobal("AbortController", controller.constructor);
+    vi.stubGlobal("AbortSignal", controller.signal.constructor);
     mediaMocks.listMediaAssets.mockResolvedValue({
       items: [],
       page: 1,
@@ -409,14 +415,14 @@ describe("admin application workflows", () => {
     const navigation = document.querySelector<HTMLElement>("#admin-dashboard-navigation");
     expect(navigation?.className).not.toContain("-translate-x-full");
     expect(menuTrigger.getAttribute("aria-expanded")).toBe("true");
-    expect(screen.getByRole("button", { name: "Close menu" })).toBeTruthy();
+    expect(within(navigation!).getByRole("button", { name: "Close menu" })).toBeTruthy();
 
     fireEvent.click(within(navigation!).getByRole("button", { name: "Buyer management" }));
     await screen.findByRole("table", { name: "Buyer management" });
     expect(navigation?.className).toContain("-translate-x-full");
 
     fireEvent.click(menuTrigger);
-    fireEvent.click(screen.getByRole("button", { name: "Close menu" }));
+    fireEvent.click(within(navigation!).getByRole("button", { name: "Close menu" }));
     expect(navigation?.className).toContain("-translate-x-full");
     expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
   });
@@ -466,7 +472,7 @@ describe("admin application workflows", () => {
         <App />
       </LanguageProvider>,
     );
-    expect(screen.getByRole("heading", { name: "Platform overview" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Platform overview" })).toBeTruthy();
 
     fireEvent.click(screen.getAllByRole("button", { name: "Buyer management" })[0]);
     await screen.findByRole("table", { name: "Buyer management" });
@@ -996,9 +1002,9 @@ describe("admin application workflows", () => {
   it.each(adminTransitionSequences)(
     "[NAV-ADMIN-001 NAV-ADMIN-002 NAV-ADMIN-004 NAV-ADMIN-005 NAV-ADMIN-007] preserves Admin route invariants for $name",
     async ({ actions }) => {
-      window.history.replaceState(null, "", "/?section=buyers&buyerPage=2");
+      window.history.replaceState({ idx: 0 }, "", "/?section=buyers&buyerPage=2");
       if (actions.includes("back")) {
-        window.history.pushState(null, "", "/?section=orders&orderPage=3");
+        window.history.pushState({ idx: 1 }, "", "/?section=orders&orderPage=3");
       }
       render(
         <LanguageProvider>

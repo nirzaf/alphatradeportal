@@ -28,7 +28,7 @@ export function Button({
 
   const variantStyles = {
     primary:
-      "bg-brand text-white hover:bg-brand-dark focus-visible:ring-brand shadow-sm hover:shadow active:bg-brand-dark",
+      "bg-brand-btn text-white hover:bg-brand-btn-hover focus-visible:ring-brand shadow-sm hover:shadow active:bg-brand-btn-hover",
     secondary:
       "bg-surface text-ink border border-border hover:bg-surface-subtle hover:border-border-dark focus-visible:ring-brand shadow-sm",
     outline:

@@ -4,6 +4,7 @@ import { BrowserRouter, useInRouterContext, useLocation, useNavigate } from "rea
 import {
   AsyncButton,
   Dialog,
+  useModalFocus,
   IconButton,
   isAbortError,
   localizeErrorCode,
@@ -59,6 +60,7 @@ import {
   Store,
   Truck,
   Users,
+  X,
 } from "lucide-react";
 
 const AdminOrderDetailModal = lazy(() => import("./AdminOrderDetailModal"));
@@ -88,6 +90,7 @@ type Props = {
   onCloseNav: () => void;
   navCollapsed: boolean;
   onToggleNavCollapsed: () => void;
+  onBusinessContentDirtyChange?: (dirty: boolean) => void;
   user?: Pick<User, "role">;
 };
 
@@ -120,8 +123,9 @@ function AdminDashboardContent({
   onPortalRefresh,
   navOpen,
   onCloseNav,
-  navCollapsed,
+  navCollapsed: desktopNavCollapsed,
   onToggleNavCollapsed,
+  onBusinessContentDirtyChange,
   user,
 }: Props) {
   const { t, language } = useLanguage();
@@ -212,6 +216,12 @@ function AdminDashboardContent({
   const productFormDirtyRef = useRef(false);
   const [productCloseRequest, setProductCloseRequest] = useState<"add" | "edit" | null>(null);
   const [pickerTarget, setPickerTarget] = useState<"new" | "edit" | null>(null);
+  const navigationRef = useRef<HTMLElement>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    () =>
+      typeof window.matchMedia === "function" && window.matchMedia("(max-width: 1023px)").matches,
+  );
+  const navCollapsed = !isMobileViewport && desktopNavCollapsed;
 
   function updateProductFormDirty(value: boolean) {
     productFormDirtyRef.current = value;
@@ -326,17 +336,15 @@ function AdminDashboardContent({
   }
 
   useEffect(() => {
-    if (!navOpen) return;
-    document.body.classList.add("is-scroll-locked");
-    function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onCloseNav();
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.body.classList.remove("is-scroll-locked");
-      document.removeEventListener("keydown", onKeyDown);
-    };
-  }, [navOpen, onCloseNav]);
+    if (typeof window.matchMedia !== "function") return;
+    const mediaQuery = window.matchMedia("(max-width: 1023px)");
+    const updateViewport = () => setIsMobileViewport(mediaQuery.matches);
+    updateViewport();
+    mediaQuery.addEventListener("change", updateViewport);
+    return () => mediaQuery.removeEventListener("change", updateViewport);
+  }, []);
+
+  useModalFocus(navigationRef, navOpen && isMobileViewport, onCloseNav);
 
   function handleMediaPickerSelect(urls: string[]) {
     if (!pickerTarget || !urls.length) return;
@@ -391,7 +399,8 @@ function AdminDashboardContent({
 
   function updateQuery(updates: Record<string, AdminQueryUpdate>) {
     const query = updateAdminQuery(location.search, updates);
-    navigate(`${location.pathname}${query ? `?${query}` : ""}`, { replace: true });
+    const destination = `${location.pathname}${query ? `?${query}` : ""}`;
+    navigate(destination, { replace: true });
   }
 
   function setSection(next: AdminSection) {
@@ -1337,19 +1346,24 @@ function AdminDashboardContent({
   return (
     <div className="flex min-h-dvh bg-slate-50/50">
       {navOpen && (
-        <button
-          type="button"
-          className="fixed inset-0 bg-black/40 z-40 lg:hidden cursor-pointer backdrop-blur-xs border-0"
+        <div
+          className="fixed inset-0 bg-black/40 z-40 lg:hidden cursor-pointer backdrop-blur-xs"
           onClick={onCloseNav}
-          aria-label={t("closeMenu")}
+          aria-hidden="true"
         />
       )}
 
       {/* Sidebar Navigation */}
       <aside
+        ref={navigationRef}
         id="admin-dashboard-navigation"
         className={`fixed lg:sticky top-0 left-0 h-dvh lg:h-[calc(100dvh-73px)] lg:top-[73px] z-40 bg-white border-r border-slate-200 flex flex-col justify-between transition-transform duration-300 overflow-hidden ${navCollapsed ? "w-16" : "w-64"} ${navOpen ? "translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
         aria-label={t("adminConsole")}
+        aria-hidden={isMobileViewport && !navOpen ? "true" : undefined}
+        aria-modal={isMobileViewport && navOpen ? true : undefined}
+        role={isMobileViewport && navOpen ? "dialog" : undefined}
+        inert={isMobileViewport && !navOpen ? true : undefined}
+        tabIndex={-1}
       >
         <div className={`space-y-1.5 overflow-x-hidden ${navCollapsed ? "p-2" : "p-3"}`}>
           <div
@@ -1361,12 +1375,18 @@ function AdminDashboardContent({
               </span>
             )}
             <IconButton
-              className="size-11 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 grid place-items-center cursor-pointer transition-colors"
+              className="hidden lg:inline-grid size-11 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-slate-900 place-items-center cursor-pointer transition-colors"
               label={navCollapsed ? t("expandSidebar") : t("collapseSidebar")}
               aria-controls="admin-dashboard-navigation"
               aria-expanded={!navCollapsed}
               icon={navCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
               onClick={onToggleNavCollapsed}
+            />
+            <IconButton
+              className="lg:hidden"
+              label={t("closeMenu")}
+              icon={<X size={18} />}
+              onClick={onCloseNav}
             />
           </div>
 
@@ -1613,7 +1633,12 @@ function AdminDashboardContent({
 
           {section === "manual" && <AdminUserManual onNavigate={setSection} />}
 
-          {section === "business-content" && <BusinessContentSection onSaved={onPortalRefresh} />}
+          {section === "business-content" && (
+            <BusinessContentSection
+              onSaved={onPortalRefresh}
+              onDirtyChange={onBusinessContentDirtyChange}
+            />
+          )}
 
           {section === "catalog" && (
             <>

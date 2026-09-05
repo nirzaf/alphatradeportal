@@ -1,5 +1,7 @@
 @theme {
   --color-brand: #ed1c24;
+  --color-brand-btn: #c4141c;
+  --color-brand-btn-hover: #9e0e15;
   --color-brand-dark: #b5121a;
   --color-brand-soft: #fff0f1;
   --color-brand-black: #111827;
