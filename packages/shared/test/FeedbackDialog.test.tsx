@@ -113,4 +113,28 @@ describe("FeedbackDialog", () => {
     await waitFor(() => expect(screen.getByText(/விரிவான பிழை விவரங்கள் இல்லை/)).toBeTruthy());
     expect(screen.queryByText(/0 விரிவான பிழை விவரங்கள் இல்லை/)).toBeNull();
   });
+
+  it("focuses the subject field when subject is invalid", () => {
+    renderDialog();
+    fireEvent.submit(screen.getByRole("button", { name: "Submit feedback" }).closest("form")!);
+    expect(document.activeElement).toBe(screen.getByLabelText("Subject"));
+  });
+
+  it("focuses the message field when message is invalid", () => {
+    renderDialog();
+    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "Valid Subject" } });
+    fireEvent.submit(screen.getByRole("button", { name: "Submit feedback" }).closest("form")!);
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: /^Message/ }));
+  });
+
+  it("guards against accidental close when draft is entered", () => {
+    const { onClose } = renderDialog();
+    fireEvent.change(screen.getByLabelText("Subject"), { target: { value: "Work in progress" } });
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole("heading", { name: /unsaved.*changes/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(onClose).toHaveBeenCalledOnce();
+  });
 });

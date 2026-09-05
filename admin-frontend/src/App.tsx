@@ -1,7 +1,14 @@
-import { lazy, Suspense, useCallback, useState } from "react";
-import { BrowserRouter, useLocation, useNavigate } from "react-router-dom";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import {
+  createBrowserRouter,
+  RouterProvider,
+  useBlocker,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import {
   AsyncButton,
+  Dialog,
   PortalSupportAccessGate,
   Toast,
   useLanguage,
@@ -20,7 +27,7 @@ import ResetPasswordScreen from "@/components/auth/ResetPasswordScreen";
 import AdminHeader from "@/components/layout/AdminHeader";
 import AdminDashboard from "@/components/dashboard/AdminDashboard";
 import AdminAuthShell from "@/components/auth/AdminAuthShell";
-import { updateAdminQuery } from "@/components/dashboard/adminDashboardQuery";
+import { readAdminQuery, updateAdminQuery } from "@/components/dashboard/adminDashboardQuery";
 
 const FeedbackDialog = lazy(() => import("@alphatrade/shared/components/common/FeedbackDialog"));
 
@@ -67,9 +74,41 @@ function AppContent() {
   const { toast, showToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+  const [businessContentDirty, setBusinessContentDirty] = useState(false);
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState("");
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      businessContentDirty &&
+      (currentLocation.pathname !== nextLocation.pathname ||
+        readAdminQuery(new URLSearchParams(nextLocation.search)).section !== "business-content"),
+  );
+
+  function cancelNavigation() {
+    if (loggingOut) return;
+    setConfirmLogout(false);
+    setLogoutError("");
+    if (blocker.state === "blocked") blocker.reset();
+  }
+
+  async function performLogout() {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    setLogoutError("");
+    try {
+      await logout();
+      setConfirmLogout(false);
+    } catch (error) {
+      setLogoutError(error instanceof Error ? error.message : t("unexpectedErrorTitle"));
+    } finally {
+      setLoggingOut(false);
+    }
+  }
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
   const [adminNavOpen, setAdminNavOpen] = useState(false);
+  const adminNavTriggerRef = useRef<HTMLButtonElement>(null);
   const [adminNavCollapsed, setAdminNavCollapsed] = useState(
     () => window.localStorage.getItem("atc.admin.navCollapsed") === "1",
   );
@@ -142,12 +181,16 @@ function AppContent() {
       <AdminHeader
         user={user}
         portalData={portalData}
-        onLogout={() => void logout()}
+        onLogout={() => {
+          if (businessContentDirty) setConfirmLogout(true);
+          else return performLogout();
+        }}
         onProfile={() => setShowProfileModal(true)}
         onFeedback={() => setShowFeedbackDialog(true)}
         onNotificationNavigate={handleNotificationNavigate}
         onPortalRefresh={refetch}
         navOpen={adminNavOpen}
+        navTriggerRef={adminNavTriggerRef}
         onMenu={() => setAdminNavOpen((value) => !value)}
       />
 
@@ -158,6 +201,7 @@ function AppContent() {
       >
         <AdminDashboard
           user={user}
+          onBusinessContentDirtyChange={setBusinessContentDirty}
           portalData={portalData}
           isFetching={isFetching}
           onPortalRefresh={refetch}
@@ -173,6 +217,48 @@ function AppContent() {
           }
         />
       </main>
+
+      {(blocker.state === "blocked" || confirmLogout) && (
+        <Dialog
+          kicker={t("businessContent")}
+          title={t("unsavedBusinessContentChanges")}
+          closeLabel={t("close")}
+          onClose={cancelNavigation}
+        >
+          <p className="text-sm text-slate-600">{t("unsavedBusinessContentChanges")}</p>
+          {logoutError && (
+            <p role="alert" className="text-sm text-red-700">
+              {logoutError}
+            </p>
+          )}
+          <div className="flex justify-end gap-3">
+            <button
+              type="button"
+              disabled={loggingOut}
+              className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold hover:bg-slate-50"
+              onClick={cancelNavigation}
+            >
+              {t("cancel")}
+            </button>
+            <AsyncButton
+              type="button"
+              pending={loggingOut}
+              pendingLabel={t("submitting")}
+              onClick={() => {
+                if (confirmLogout) void performLogout();
+                else if (blocker.state === "blocked") blocker.proceed();
+              }}
+            >
+              {t("discardChanges")}
+            </AsyncButton>
+          </div>
+        </Dialog>
+      )}
+      {logoutError && !confirmLogout && (
+        <p role="alert" className="m-4 text-sm text-red-700">
+          {logoutError}
+        </p>
+      )}
 
       {showProfileModal && <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />}
       {showFeedbackDialog && (
@@ -199,9 +285,12 @@ function AppContent() {
 }
 
 export default function App() {
-  return (
-    <BrowserRouter>
-      <AppContent />
-    </BrowserRouter>
-  );
+  const [router, setRouter] = useState<ReturnType<typeof createBrowserRouter> | null>(null);
+  useEffect(() => {
+    // Own history listeners for this mount, including StrictMode replay and test cleanup.
+    const instance = createBrowserRouter([{ path: "*", element: <AppContent /> }]);
+    setRouter(instance);
+    return () => instance.dispose();
+  }, []);
+  return router ? <RouterProvider router={router} /> : null;
 }

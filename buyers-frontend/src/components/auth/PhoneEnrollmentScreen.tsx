@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
 import { sendPhoneOtp, useAuth, verifyPhoneOtp } from "@alphatrade/shared/auth";
 import SegmentedOtpInput from "./SegmentedOtpInput";
@@ -11,15 +11,24 @@ export default function PhoneEnrollmentScreen() {
   const [sent, setSent] = useState(false);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
+  const [resendSeconds, setResendSeconds] = useState(0);
+
+  useEffect(() => {
+    if (resendSeconds <= 0) return;
+    const timer = window.setTimeout(() => setResendSeconds((value) => value - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendSeconds]);
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (working || (!sent && resendSeconds > 0)) return;
     setWorking(true);
     setError("");
     try {
       if (!sent) {
         await sendPhoneOtp(phoneNumber);
         setSent(true);
+        setResendSeconds(60);
       } else {
         await verifyPhoneOtp(phoneNumber, otp, true);
         await refreshUser();
@@ -29,6 +38,27 @@ export default function PhoneEnrollmentScreen() {
     } finally {
       setWorking(false);
     }
+  }
+
+  async function resendOtp() {
+    if (working || !phoneNumber || resendSeconds > 0) return;
+    setWorking(true);
+    setError("");
+    try {
+      await sendPhoneOtp(phoneNumber);
+      setOtp("");
+      setResendSeconds(60);
+    } catch {
+      setError(t("otpSendFailed"));
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  function useAnotherNumber() {
+    setSent(false);
+    setOtp("");
+    setError("");
   }
 
   return (
@@ -110,9 +140,34 @@ export default function PhoneEnrollmentScreen() {
                 {error}
               </div>
             )}
+            {sent && (
+              <div className="flex flex-wrap justify-between gap-3 mt-3">
+                <button
+                  type="button"
+                  onClick={() => void resendOtp()}
+                  disabled={working || resendSeconds > 0}
+                  className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 hover:underline hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {resendSeconds > 0 ? t("resendIn", { seconds: resendSeconds }) : t("resendCode")}
+                </button>
+                <button
+                  type="button"
+                  onClick={useAnotherNumber}
+                  disabled={working}
+                  className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 hover:underline hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {t("useAnotherMobileNumber")}
+                </button>
+              </div>
+            )}
+            {!sent && resendSeconds > 0 && (
+              <p role="status" className="mt-3 text-sm text-ink-muted">
+                {t("resendIn", { seconds: resendSeconds })}
+              </p>
+            )}
             <button
-              className="w-full min-h-[50px] mt-3 border-0 bg-brand text-white rounded-xl flex items-center justify-center gap-2 px-3.5 py-3 text-sm font-bold hover:bg-brand-dark hover:shadow-[0_8px_20px_rgba(181,18,26,.2)] disabled:opacity-72 disabled:cursor-not-allowed cursor-pointer"
-              disabled={working}
+              className="w-full min-h-[50px] mt-3 border-0 bg-brand-btn text-white rounded-xl flex items-center justify-center gap-2 px-3.5 py-3 text-sm font-bold hover:bg-brand-btn-hover hover:shadow-[0_8px_20px_rgba(181,18,26,.2)] disabled:opacity-72 disabled:cursor-not-allowed cursor-pointer"
+              disabled={working || (!sent && resendSeconds > 0)}
             >
               {working
                 ? t("submitting")

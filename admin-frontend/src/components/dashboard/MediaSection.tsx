@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   AsyncButton,
   Dialog,
+  useModalFocus,
   isAbortError,
   queryKeys,
   Toast,
@@ -109,10 +110,16 @@ export default function MediaSection({
 
   // Inspector & selection state
   const [selectedAsset, setSelectedAsset] = useState<MediaAssetItem | null>(null);
+  const inspectorRef = useRef<HTMLElement>(null);
+  const [isMobileViewport, setIsMobileViewport] = useState(
+    () =>
+      typeof window.matchMedia === "function" && window.matchMedia("(max-width: 1023px)").matches,
+  );
   const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [editTitle, setEditTitle] = useState("");
   const [editAlt, setEditAlt] = useState("");
   const [isSavingDetails, setIsSavingDetails] = useState(false);
+  const [detailsError, setDetailsError] = useState("");
   const [copiedUrl, setCopiedUrl] = useState(false);
   const [pendingDeletionIds, setPendingDeletionIds] = useState<number[] | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -143,6 +150,17 @@ export default function MediaSection({
         : error;
   const selectedAssetId = selectedAsset?.id ?? pendingInitialAssetId ?? null;
   const selectedAssetQuery = useAdminMediaAsset(selectedAssetId);
+
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
+    const mediaQuery = window.matchMedia("(max-width: 1023px)");
+    const updateViewport = () => setIsMobileViewport(mediaQuery.matches);
+    updateViewport();
+    mediaQuery.addEventListener("change", updateViewport);
+    return () => mediaQuery.removeEventListener("change", updateViewport);
+  }, []);
+
+  useModalFocus(inspectorRef, Boolean(selectedAsset) && isMobileViewport, handleCloseInspector);
 
   useEffect(() => {
     if (previousInitialAssetId.current === initialAssetId) return;
@@ -222,6 +240,7 @@ export default function MediaSection({
   }
 
   function handleSelectAsset(asset: MediaAssetItem) {
+    setDetailsError("");
     setSelectedAsset(asset);
     queryClient.setQueryData(queryKeys.adminMediaAsset(asset.id), asset);
     setEditTitle(asset.title || "");
@@ -231,6 +250,7 @@ export default function MediaSection({
   }
 
   function handleCloseInspector() {
+    setDetailsError("");
     setSelectedAsset(null);
     setPendingInitialAssetId(null);
     onInitialAssetClear?.();
@@ -266,6 +286,7 @@ export default function MediaSection({
   async function handleSaveDetails() {
     if (!selectedAsset || isSavingDetails) return;
     setIsSavingDetails(true);
+    setDetailsError("");
     try {
       const updated = await updateMediaAsset(selectedAsset.id, {
         title: editTitle,
@@ -276,10 +297,8 @@ export default function MediaSection({
       setError("");
       showToast(t("mediaDetailsSaved"));
       handleCloseInspector();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : t("generalError"));
-      showToast(t("mediaDetailsSaveFailed"), "error");
-      handleCloseInspector();
+    } catch {
+      setDetailsError(t("mediaDetailsSaveFailed"));
     } finally {
       setIsSavingDetails(false);
     }
@@ -878,8 +897,12 @@ export default function MediaSection({
               aria-label={t("close")}
             />
             <aside
+              ref={inspectorRef}
               className="relative z-10 max-h-[calc(100dvh-24px)] w-full min-w-0 overflow-y-auto overscroll-contain rounded-t-3xl border border-slate-200 bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-modal lg:sticky lg:top-20 lg:max-h-[calc(100dvh-6rem)] lg:w-80 lg:shrink-0 lg:rounded-2xl lg:shadow-xs"
               aria-label={t("mediaDetails")}
+              aria-modal={isMobileViewport ? true : undefined}
+              role={isMobileViewport ? "dialog" : undefined}
+              tabIndex={-1}
             >
               <div className="flex items-center justify-between pb-3 border-b border-slate-100">
                 <h3 className="font-display font-bold text-sm text-ink">{t("mediaDetails")}</h3>
@@ -1149,9 +1172,14 @@ export default function MediaSection({
 
                 {/* Actions */}
                 <div className="space-y-2 pt-2 border-t border-slate-100">
+                  {detailsError && (
+                    <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">
+                      {detailsError}
+                    </p>
+                  )}
                   <button
                     type="button"
-                    className="w-full min-h-11 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    className="w-full min-h-11 rounded-xl bg-brand-btn hover:bg-brand-btn-hover text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                     disabled={isSavingDetails}
                     onClick={handleSaveDetails}
                   >
@@ -1220,6 +1248,8 @@ export default function MediaSection({
           title={t("deleteMedia")}
           closeLabel={t("close")}
           onClose={() => !isDeleting && setPendingDeletionIds(null)}
+          overlayClassName="z-[60]"
+          className="z-[61]"
         >
           <form
             className="space-y-5"

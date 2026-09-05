@@ -16,6 +16,7 @@ import {
 import { RequestError, isAbortError } from "@alphatrade/shared/api";
 import * as api from "@/api/superAdmin";
 import { useSuperAdminFeedback, useSuperAdminFeedbackDetail } from "@/hooks/useSuperAdminData";
+import { queryPage, useOperationalQuery } from "@/hooks/useOperationalQuery";
 
 type Props = {
   selectedFeedbackId: number | null;
@@ -45,15 +46,28 @@ export default function FeedbackPanel({
 }: Props) {
   const { t, formatDate, language } = useLanguage();
   const queryClient = useQueryClient();
-  const [page, setPage] = useState(1);
-  const [filters, setFilters] = useState<{
-    search: string;
-    status: api.FeedbackStatus | "";
-    source_portal: api.FeedbackSource | "";
-    category: api.FeedbackCategory | "";
-    date_from: string;
-    date_to: string;
-  }>({ search: "", status: "", source_portal: "", category: "", date_from: "", date_to: "" });
+  const [route, updateRoute] = useOperationalQuery("feedback", {
+    Page: "1",
+    Search: "",
+    Status: "",
+    Source: "",
+    Category: "",
+    From: "",
+    To: "",
+  });
+  const page = queryPage(route.Page);
+  const setPage = (value: number) => updateRoute({ Page: String(value) });
+  const filters = useMemo(
+    () => ({
+      search: route.Search,
+      status: parseStatus(route.Status),
+      source_portal: parseSource(route.Source),
+      category: parseCategory(route.Category),
+      date_from: route.From,
+      date_to: route.To,
+    }),
+    [route],
+  );
   const [detail, setDetail] = useState<api.FeedbackDetail | null>(null);
   const [draftStatus, setDraftStatus] = useState<api.FeedbackStatus>("new");
   const [draftInternalNotes, setDraftInternalNotes] = useState("");
@@ -64,7 +78,7 @@ export default function FeedbackPanel({
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState(route.Search.trim());
   const feedbackListUpdates = useRef(
     new Map<number, Pick<api.FeedbackListItem, "status" | "updatedAt">>(),
   );
@@ -258,8 +272,7 @@ export default function FeedbackPanel({
             autoComplete="off"
             placeholder={t("feedbackSearchPlaceholder")}
             onChange={(event) => {
-              setPage(1);
-              setFilters((current) => ({ ...current, search: event.target.value }));
+              updateRoute({ Search: event.target.value, Page: "1" }, true);
             }}
           />
           <Select
@@ -269,8 +282,7 @@ export default function FeedbackPanel({
             label={t("status")}
             value={filters.status}
             onChange={(event) => {
-              setPage(1);
-              setFilters((current) => ({ ...current, status: parseStatus(event.target.value) }));
+              updateRoute({ Status: parseStatus(event.target.value), Page: "1" });
             }}
           >
             <option value="">{t("allStatuses")}</option>
@@ -287,11 +299,7 @@ export default function FeedbackPanel({
             label={t("feedbackSource")}
             value={filters.source_portal}
             onChange={(event) => {
-              setPage(1);
-              setFilters((current) => ({
-                ...current,
-                source_portal: parseSource(event.target.value),
-              }));
+              updateRoute({ Source: parseSource(event.target.value), Page: "1" });
             }}
           >
             <option value="">{t("allSources")}</option>
@@ -308,11 +316,7 @@ export default function FeedbackPanel({
             label={t("feedbackCategory")}
             value={filters.category}
             onChange={(event) => {
-              setPage(1);
-              setFilters((current) => ({
-                ...current,
-                category: parseCategory(event.target.value),
-              }));
+              updateRoute({ Category: parseCategory(event.target.value), Page: "1" });
             }}
           >
             <option value="">{t("allCategories")}</option>
@@ -330,8 +334,7 @@ export default function FeedbackPanel({
             type="date"
             value={filters.date_from}
             onChange={(event) => {
-              setPage(1);
-              setFilters((current) => ({ ...current, date_from: event.target.value }));
+              updateRoute({ From: event.target.value, Page: "1" });
             }}
           />
           <TextInput
@@ -342,8 +345,7 @@ export default function FeedbackPanel({
             type="date"
             value={filters.date_to}
             onChange={(event) => {
-              setPage(1);
-              setFilters((current) => ({ ...current, date_to: event.target.value }));
+              updateRoute({ To: event.target.value, Page: "1" });
             }}
           />
           <button

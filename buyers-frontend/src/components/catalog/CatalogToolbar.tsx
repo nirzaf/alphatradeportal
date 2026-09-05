@@ -121,13 +121,13 @@ export function CatalogToolbar({
           ) : null}
         </div>
 
-        <div className="flex w-full items-center justify-between gap-3 sm:w-auto sm:justify-end">
+        <div className="flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
           {/* Mobile Filter Button */}
           <button
             type="button"
             onClick={onOpenMobileFilters}
             aria-label={t("openFilters")}
-            className="flex min-h-11 lg:hidden items-center gap-2 px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 active:bg-slate-100 border border-border rounded-xl shadow-2xs transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            className="flex min-h-11 self-start shrink-0 lg:hidden items-center gap-2 px-3.5 py-2 text-xs font-bold text-slate-700 bg-white hover:bg-slate-50 active:bg-slate-100 border border-border rounded-xl shadow-2xs transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           >
             <SlidersHorizontal size={16} aria-hidden="true" />
             <span>
@@ -137,14 +137,14 @@ export function CatalogToolbar({
           </button>
 
           {/* Sort Select Dropdown */}
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center gap-2">
             <label
               htmlFor="catalog-sort"
               className="text-xs text-slate-500 font-medium whitespace-nowrap"
             >
               {t("sortBy")}
             </label>
-            <div className="relative">
+            <div className="relative min-w-0 flex-1 sm:flex-initial">
               <select
                 id="catalog-sort"
                 aria-label={t("sortBy")}
@@ -154,7 +154,7 @@ export function CatalogToolbar({
                     e.target.value as "Featured" | "Price: low to high" | "Price: high to low",
                   )
                 }
-                className="min-h-11 pl-3 pr-8 py-1.5 text-xs font-bold text-slate-700 bg-white border border-border rounded-xl appearance-none shadow-2xs cursor-pointer focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft"
+                className="min-h-11 w-full min-w-0 pl-3 pr-8 py-1.5 text-xs font-bold text-slate-700 bg-white border border-border rounded-xl appearance-none shadow-2xs cursor-pointer focus:outline-none focus:border-brand focus:ring-2 focus:ring-brand-soft"
               >
                 <option value="Featured">{t("featured")}</option>
                 <option value="Price: low to high">{t("priceLowHigh")}</option>

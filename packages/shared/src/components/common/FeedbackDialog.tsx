@@ -1,4 +1,4 @@
-import { type ChangeEvent, useEffect, useState } from "react";
+import { type ChangeEvent, useEffect, useRef, useState } from "react";
 import type { SubmitEvent } from "react";
 import { Camera, Send } from "lucide-react";
 import Dialog from "./Dialog";
@@ -47,6 +47,8 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
   const [subject, setSubject] = useState("");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [subjectError, setSubjectError] = useState("");
+  const [messageError, setMessageError] = useState("");
   const [pending, setPending] = useState(false);
   const [screenshot, setScreenshot] = useState<Blob | null>(null);
   const [screenshotFailureCode, setScreenshotFailureCode] = useState<
@@ -59,6 +61,12 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
   const [capturing, setCapturing] = useState(false);
   const [capturedAt, setCapturedAt] = useState<string | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [discardPromptOpen, setDiscardPromptOpen] = useState(false);
+  const subjectRef = useRef<HTMLInputElement>(null);
+  const messageRef = useRef<HTMLTextAreaElement>(null);
+
+  const feedbackDirty =
+    category !== "general" || Boolean(subject) || Boolean(message) || acknowledged;
 
   async function capture(): Promise<void> {
     setCapturing(true);
@@ -93,7 +101,10 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
     setSubject("");
     setMessage("");
     setError("");
+    setSubjectError("");
+    setMessageError("");
     setAcknowledged(false);
+    setDiscardPromptOpen(false);
     setScreenshot(null);
     setDiagnosticSnapshot(null);
     setCapturedAt(null);
@@ -117,12 +128,20 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
     event.preventDefault();
     const trimmedSubject = subject.trim();
     const trimmedMessage = message.trim();
+    setSubjectError("");
+    setMessageError("");
     if (trimmedSubject.length < 3) {
-      setError(t("feedbackSubjectError"));
+      const nextError = t("feedbackSubjectError");
+      setSubjectError(nextError);
+      setError(nextError);
+      subjectRef.current?.focus();
       return;
     }
     if (trimmedMessage.length < 10) {
-      setError(t("feedbackMessageError"));
+      const nextError = t("feedbackMessageError");
+      setMessageError(nextError);
+      setError(nextError);
+      messageRef.current?.focus();
       return;
     }
     if (pending || capturing || !diagnosticSnapshot || !acknowledged) return;
@@ -173,139 +192,198 @@ export default function FeedbackDialog({ open, onClose, submitFeedback, onSubmit
     diagnosticSnapshot?.events.filter((event) => Boolean(event.stack || event.componentStack))
       .length ?? 0;
 
+  function requestClose() {
+    if (pending) return;
+    if (feedbackDirty) {
+      setDiscardPromptOpen(true);
+      return;
+    }
+    onClose();
+  }
+
   if (!open) return null;
   return (
-    <Dialog
-      kicker={t("feedbackKicker")}
-      title={t("sendFeedback")}
-      closeLabel={t("close")}
-      onClose={() => !pending && onClose()}
-    >
-      <form className="space-y-5" onSubmit={(event) => void handleSubmit(event)}>
-        <p className="text-sm leading-6 text-ink-muted">{t("feedbackPrivacyNotice")}</p>
-        <div
-          className="rounded-xl border border-border bg-surface-subtle p-3 text-xs text-ink-muted"
-          aria-live="polite"
-        >
-          <div className="flex items-center gap-2 font-bold text-ink">
-            <Camera size={15} aria-hidden="true" />
-            {capturing
-              ? t("feedbackScreenshotCapturing")
-              : screenshot
-                ? t("feedbackScreenshotReady")
-                : screenshotFailureCode
-                  ? t("feedbackScreenshotCaptureFailed")
-                  : t("feedbackScreenshotUnavailable")}
-          </div>
-          {screenshot && previewUrl && (
-            <img
-              src={previewUrl}
-              alt={t("feedbackScreenshotAlt")}
-              className="mt-3 max-h-48 w-full rounded-lg border border-border object-contain"
-            />
-          )}
-          {capturedAt && (
+    <>
+      <Dialog
+        kicker={t("feedbackKicker")}
+        title={t("sendFeedback")}
+        closeLabel={t("close")}
+        onClose={requestClose}
+      >
+        <form noValidate className="space-y-5" onSubmit={(event) => void handleSubmit(event)}>
+          <p className="text-sm leading-6 text-ink-muted">{t("feedbackPrivacyNotice")}</p>
+          <div
+            className="rounded-xl border border-border bg-surface-subtle p-3 text-xs text-ink-muted"
+            aria-live="polite"
+          >
+            <div className="flex items-center gap-2 font-bold text-ink">
+              <Camera size={15} aria-hidden="true" />
+              {capturing
+                ? t("feedbackScreenshotCapturing")
+                : screenshot
+                  ? t("feedbackScreenshotReady")
+                  : screenshotFailureCode
+                    ? t("feedbackScreenshotCaptureFailed")
+                    : t("feedbackScreenshotUnavailable")}
+            </div>
+            {screenshot && previewUrl && (
+              <img
+                src={previewUrl}
+                alt={t("feedbackScreenshotAlt")}
+                className="mt-3 max-h-48 w-full rounded-lg border border-border object-contain"
+              />
+            )}
+            {capturedAt && (
+              <p className="mt-1">
+                {t("feedbackCaptureTimestamp")}: {formatTime(capturedAt)}
+              </p>
+            )}
+            {!capturing && (
+              <button
+                type="button"
+                className="mt-2 text-brand-dark underline"
+                onClick={() => void capture()}
+              >
+                {t("feedbackRetakeScreenshot")}
+              </button>
+            )}
             <p className="mt-1">
-              {t("feedbackCaptureTimestamp")}: {formatTime(capturedAt)}
+              {diagnosticEventCount} {t("feedbackDiagnosticEvents")} ·{" "}
+              {detailedErrorEventCount > 0
+                ? `${detailedErrorEventCount} ${t("feedbackStacksPresent")}`
+                : t("feedbackStacksAbsent")}
             </p>
-          )}
-          {!capturing && (
-            <button
-              type="button"
-              className="mt-2 text-brand-dark underline"
-              onClick={() => void capture()}
-            >
-              {t("feedbackRetakeScreenshot")}
-            </button>
-          )}
-          <p className="mt-1">
-            {diagnosticEventCount} {t("feedbackDiagnosticEvents")} ·{" "}
-            {detailedErrorEventCount > 0
-              ? `${detailedErrorEventCount} ${t("feedbackStacksPresent")}`
-              : t("feedbackStacksAbsent")}
-          </p>
-        </div>
-        <Select
-          label={t("feedbackCategory")}
-          name="feedback-category"
-          autoComplete="off"
-          value={category}
-          onChange={(event: ChangeEvent<HTMLSelectElement>) =>
-            setCategory(parseCategory(event.target.value))
-          }
-        >
-          {categories.map(({ value, key }) => (
-            <option key={value} value={value}>
-              {t(key)}
-            </option>
-          ))}
-        </Select>
-        <TextInput
-          label={t("feedbackSubject")}
-          value={subject}
-          onChange={(event: ChangeEvent<HTMLInputElement>) => setSubject(event.target.value)}
-          maxLength={160}
-          placeholder={t("feedbackSubjectPlaceholder")}
-          autoComplete="off"
-          required
-        />
-        <label
-          className="flex flex-col gap-1.5 w-full text-xs font-bold text-ink tracking-wide"
-          htmlFor="feedback-message"
-        >
-          {t("feedbackMessage")}
-          <textarea
-            id="feedback-message"
-            name="feedback-message"
+          </div>
+          <Select
+            label={t("feedbackCategory")}
+            name="feedback-category"
             autoComplete="off"
-            value={message}
-            onChange={(event) => setMessage(event.target.value)}
-            maxLength={5000}
-            minLength={10}
-            rows={6}
-            placeholder={t("feedbackMessagePlaceholder")}
-            className="w-full rounded-xl border border-border bg-surface px-3.5 py-3 text-sm font-normal text-ink"
+            value={category}
+            onChange={(event: ChangeEvent<HTMLSelectElement>) =>
+              setCategory(parseCategory(event.target.value))
+            }
+          >
+            {categories.map(({ value, key }) => (
+              <option key={value} value={value}>
+                {t(key)}
+              </option>
+            ))}
+          </Select>
+          <TextInput
+            id="feedback-subject"
+            ref={subjectRef}
+            label={t("feedbackSubject")}
+            error={subjectError}
+            value={subject}
+            onChange={(event: ChangeEvent<HTMLInputElement>) => {
+              setSubject(event.target.value);
+              setSubjectError("");
+            }}
+            maxLength={160}
+            placeholder={t("feedbackSubjectPlaceholder")}
+            autoComplete="off"
             required
           />
-          <span className="font-normal text-ink-muted">{message.length}/5000</span>
-        </label>
-        <label className="flex gap-2 text-xs text-ink-muted">
-          <input
-            type="checkbox"
-            name="feedback-privacy-acknowledgement"
-            checked={acknowledged}
-            onChange={(event) => setAcknowledged(event.target.checked)}
-          />
-          {t("feedbackPrivacyAcknowledgement")}
-        </label>
-        {error && (
-          <p
-            className="rounded-lg border border-error/20 bg-error-soft px-3 py-2 text-xs font-semibold text-error-text"
-            role="alert"
+          <label
+            className="flex flex-col gap-1.5 w-full text-xs font-bold text-ink tracking-wide"
+            htmlFor="feedback-message"
           >
-            {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2.5">
-          <button
-            type="button"
-            className="min-h-11 rounded-xl border border-border bg-white px-4 text-sm font-bold text-ink"
-            onClick={onClose}
-            disabled={pending}
-          >
-            {t("cancel")}
-          </button>
-          <AsyncButton
-            type="submit"
-            pending={pending}
-            disabled={capturing || !diagnosticSnapshot || !acknowledged}
-            pendingLabel={t("submitting")}
-          >
-            <Send size={15} aria-hidden="true" />
-            <span>{t("submitFeedback")}</span>
-          </AsyncButton>
-        </div>
-      </form>
-    </Dialog>
+            {t("feedbackMessage")}
+            <textarea
+              ref={messageRef}
+              id="feedback-message"
+              name="feedback-message"
+              autoComplete="off"
+              value={message}
+              onChange={(event) => {
+                setMessage(event.target.value);
+                setMessageError("");
+              }}
+              maxLength={5000}
+              minLength={10}
+              rows={6}
+              placeholder={t("feedbackMessagePlaceholder")}
+              aria-describedby={messageError ? "feedback-message-error" : undefined}
+              aria-invalid={Boolean(messageError)}
+              className="w-full rounded-xl border border-border bg-surface px-3.5 py-3 text-sm font-normal text-ink"
+              required
+            />
+            {messageError && (
+              <span id="feedback-message-error" className="text-xs font-medium text-error">
+                {messageError}
+              </span>
+            )}
+            <span className="font-normal text-ink-muted">{message.length}/5000</span>
+          </label>
+          <label className="flex gap-2 text-xs text-ink-muted">
+            <input
+              type="checkbox"
+              name="feedback-privacy-acknowledgement"
+              checked={acknowledged}
+              onChange={(event) => setAcknowledged(event.target.checked)}
+            />
+            {t("feedbackPrivacyAcknowledgement")}
+          </label>
+          {error && (
+            <p
+              className="rounded-lg border border-error/20 bg-error-soft px-3 py-2 text-xs font-semibold text-error-text"
+              role="alert"
+            >
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2.5">
+            <button
+              type="button"
+              className="min-h-11 rounded-xl border border-border bg-white px-4 text-sm font-bold text-ink"
+              onClick={requestClose}
+              disabled={pending}
+            >
+              {t("cancel")}
+            </button>
+            <AsyncButton
+              type="submit"
+              pending={pending}
+              disabled={capturing || !diagnosticSnapshot || !acknowledged}
+              pendingLabel={t("submitting")}
+            >
+              <Send size={15} aria-hidden="true" />
+              <span>{t("submitFeedback")}</span>
+            </AsyncButton>
+          </div>
+        </form>
+      </Dialog>
+      {discardPromptOpen && (
+        <Dialog
+          kicker={t("feedbackKicker")}
+          title={t("feedbackUnsavedWarning")}
+          closeLabel={t("close")}
+          onClose={() => setDiscardPromptOpen(false)}
+        >
+          <div className="space-y-4">
+            <p className="text-sm leading-6 text-ink-muted">{t("feedbackUnsavedWarning")}</p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                className="min-h-11 rounded-lg border border-border bg-white px-4 text-xs font-bold text-ink hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                onClick={() => setDiscardPromptOpen(false)}
+              >
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-lg border border-error/20 bg-error-soft px-4 text-xs font-bold text-error-text hover:bg-error-soft/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error"
+                onClick={() => {
+                  setDiscardPromptOpen(false);
+                  onClose();
+                }}
+              >
+                {t("discardChanges")}
+              </button>
+            </div>
+          </div>
+        </Dialog>
+      )}
+    </>
   );
 }

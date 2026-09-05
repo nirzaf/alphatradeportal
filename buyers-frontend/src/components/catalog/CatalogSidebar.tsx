@@ -1,7 +1,6 @@
-import React from "react";
-import { IconButton, useLanguage, localizeCategory, cn } from "@alphatrade/shared";
+import { Dialog, IconButton, useLanguage, localizeCategory, cn } from "@alphatrade/shared";
 import type { BusinessContent } from "@alphatrade/shared";
-import { ChevronRight, Heart, PanelLeftClose, PanelLeftOpen, Store, Truck, X } from "lucide-react";
+import { ChevronRight, Heart, PanelLeftClose, PanelLeftOpen, Store, Truck } from "lucide-react";
 
 export interface CatalogSidebarProps {
   categories: string[];
@@ -46,15 +45,6 @@ export function CatalogSidebar({
 }: CatalogSidebarProps) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
 
-  React.useEffect(() => {
-    if (!mobileOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onCloseMobile();
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [mobileOpen, onCloseMobile]);
-
   const uniqueCategories = Array.from(
     new Set([
       "All products",
@@ -64,60 +54,12 @@ export function CatalogSidebar({
     ]),
   );
 
-  return (
-    <>
-      {/* Mobile Backdrop Scrim */}
-      {mobileOpen && (
-        <div
-          className="fixed inset-0 bg-slate-950/40 backdrop-blur-xs z-50 lg:hidden transition-opacity"
-          onClick={onCloseMobile}
-          aria-hidden="true"
-        />
-      )}
-
-      {/* Aside Container */}
-      <aside
-        className={cn(
-          "bg-surface rounded-2xl border border-border transition-[transform,box-shadow] duration-200 overscroll-contain",
-          // Mobile Sheet styling
-          "fixed top-0 bottom-0 left-0 z-50 w-[min(340px,88vw)] p-5 overflow-y-auto shadow-2xl lg:shadow-none",
-          "lg:static lg:w-auto lg:p-4 lg:z-auto",
-          mobileOpen ? "translate-x-0" : "-translate-x-full max-lg:hidden lg:translate-x-0",
-          collapsed ? "lg:w-16 lg:p-2" : "lg:w-[230px]",
-        )}
-      >
-        {/* Header / Collapse Bar */}
-        <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
-          {!collapsed && (
-            <h3 className="font-display font-bold text-sm text-slate-900 tracking-tight">
-              {t("categories")}
-            </h3>
-          )}
-
-          {/* Desktop Toggle Button */}
-          <div className="hidden lg:flex items-center mx-auto">
-            <IconButton
-              label={collapsed ? t("expandFilters") : t("collapseFilters")}
-              icon={collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
-              aria-expanded={!collapsed}
-              className="size-8 text-slate-500 hover:text-slate-900 bg-transparent hover:bg-slate-100 rounded-lg"
-              onClick={onToggleCollapsed}
-            />
-          </div>
-
-          {/* Mobile Close Button */}
-          <div className="flex lg:hidden">
-            <IconButton
-              label={t("closeFilters")}
-              icon={<X size={18} />}
-              className="size-11 text-slate-500 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 rounded-full"
-              onClick={onCloseMobile}
-            />
-          </div>
-        </div>
-
+  function sidebarBody(isMobile = false) {
+    const showCollapsedShortcuts = collapsed && !isMobile;
+    return (
+      <>
         {/* Collapsed Shortcut Buttons */}
-        {collapsed && (
+        {showCollapsedShortcuts && (
           <div className="flex flex-col items-center gap-2 mt-2">
             <IconButton
               label={t("allProducts")}
@@ -154,7 +96,7 @@ export function CatalogSidebar({
         )}
 
         {/* Sidebar Body */}
-        {!collapsed && (
+        {!showCollapsedShortcuts && (
           <div className="flex flex-col gap-5">
             {/* Category Navigation */}
             <div className="flex flex-col gap-0.5">
@@ -174,7 +116,7 @@ export function CatalogSidebar({
                     type="button"
                     onClick={() => {
                       onSelectCategory(category);
-                      onCloseMobile();
+                      if (isMobile) onCloseMobile();
                     }}
                     className={cn(
                       "flex min-h-11 items-center justify-between w-full px-3 py-2 text-xs font-sans rounded-xl transition-[background-color,color,border-color] text-left cursor-pointer group",
@@ -270,6 +212,50 @@ export function CatalogSidebar({
             </div>
           </div>
         )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      {mobileOpen && (
+        <Dialog
+          variant="drawer"
+          kicker={t("tradeCatalog")}
+          title={t("categories")}
+          closeLabel={t("closeFilters")}
+          onClose={onCloseMobile}
+          className="!left-0 !right-auto !w-[min(340px,88vw)] !max-w-[340px]"
+          contentClassName="p-5"
+        >
+          {sidebarBody(true)}
+        </Dialog>
+      )}
+
+      <aside
+        className={cn(
+          "hidden bg-surface rounded-2xl border border-border transition-[transform,box-shadow] duration-200 overscroll-contain lg:block",
+          collapsed ? "lg:w-16 lg:p-2" : "lg:w-[230px] lg:p-4",
+        )}
+        aria-label={t("categories")}
+      >
+        <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
+          {!collapsed && (
+            <h3 className="font-display font-bold text-sm text-slate-900 tracking-tight">
+              {t("categories")}
+            </h3>
+          )}
+          <div className="flex items-center mx-auto">
+            <IconButton
+              label={collapsed ? t("expandFilters") : t("collapseFilters")}
+              icon={collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+              aria-expanded={!collapsed}
+              className="size-8 text-slate-500 hover:text-slate-900 bg-transparent hover:bg-slate-100 rounded-lg"
+              onClick={onToggleCollapsed}
+            />
+          </div>
+        </div>
+        {sidebarBody()}
       </aside>
     </>
   );

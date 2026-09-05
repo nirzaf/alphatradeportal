@@ -19,13 +19,40 @@ import {
 import { useAdminBusinessContent } from "@/hooks/useAdminData";
 import MediaPickerModal from "./MediaPickerModal";
 
-type Props = { onSaved?: () => void };
+type Props = { onSaved?: () => void; onDirtyChange?: (dirty: boolean) => void };
 
-export default function BusinessContentSection({ onSaved }: Props) {
+type BroadcastCampaignState = {
+  promo_banner_url: string;
+  promo_banner_link_url: string;
+  promo_banner_active: boolean;
+  campaign_type: "new_products" | "promotional_offers";
+};
+
+function broadcastCampaignState(values: BusinessContentValues): BroadcastCampaignState {
+  return {
+    promo_banner_url: values.promo_banner_url ?? values.promoBannerUrl ?? "",
+    promo_banner_link_url: values.promo_banner_link_url ?? "",
+    promo_banner_active: Boolean(values.promo_banner_active),
+    campaign_type: values.campaign_type === "new_products" ? "new_products" : "promotional_offers",
+  };
+}
+
+function campaignStateEqual(left: BroadcastCampaignState, right: BroadcastCampaignState): boolean {
+  return (
+    left.promo_banner_url === right.promo_banner_url &&
+    left.promo_banner_link_url === right.promo_banner_link_url &&
+    left.promo_banner_active === right.promo_banner_active &&
+    left.campaign_type === right.campaign_type
+  );
+}
+
+export default function BusinessContentSection({ onSaved, onDirtyChange }: Props) {
   const { t, formatCurrency } = useLanguage();
   const queryClient = useQueryClient();
   const contentQuery = useAdminBusinessContent();
   const [values, setValues] = useState<BusinessContentValues | null>(null);
+  const [persistedValues, setPersistedValues] = useState<BusinessContentValues | null>(null);
+  const [persistedCampaign, setPersistedCampaign] = useState<BroadcastCampaignState | null>(null);
   const [reason, setReason] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -38,9 +65,40 @@ export default function BusinessContentSection({ onSaved }: Props) {
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
   const broadcastJobId = broadcastResult?.job_id;
   const broadcastStatus = broadcastResult?.status;
+  const currentCampaign = values ? broadcastCampaignState(values) : null;
+  const campaignHasUnsavedChanges = Boolean(
+    persistedCampaign && currentCampaign && !campaignStateEqual(currentCampaign, persistedCampaign),
+  );
+  const dirty = Boolean(
+    values &&
+    persistedValues &&
+    (JSON.stringify(values) !== JSON.stringify(persistedValues) || reason.trim()),
+  );
 
   useEffect(() => {
-    if (contentQuery.data) setValues((current) => current ?? contentQuery.data.values);
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warnBeforeUnload);
+    return () => window.removeEventListener("beforeunload", warnBeforeUnload);
+  }, [dirty]);
+
+  useEffect(() => {
+    if (contentQuery.data) {
+      setValues((current) => current ?? contentQuery.data.values);
+      setPersistedValues((current) => current ?? contentQuery.data.values);
+      setPersistedCampaign(
+        (current) => current ?? broadcastCampaignState(contentQuery.data.values),
+      );
+    }
   }, [contentQuery.data]);
 
   useEffect(() => {
@@ -119,13 +177,16 @@ export default function BusinessContentSection({ onSaved }: Props) {
     setError("");
     try {
       const response = await saveBusinessContent(values, reason.trim());
-      setValues(response.values);
+      // A slow save must not replace edits made after this request was submitted.
+      setValues((current) => (current === values ? response.values : current));
+      setPersistedValues(response.values);
+      setPersistedCampaign(broadcastCampaignState(response.values));
       queryClient.setQueryData(queryKeys.adminBusinessContent(), (current) =>
         current
           ? { ...current, values: response.values }
           : { values: response.values, defaults: response.values },
       );
-      setReason("");
+      setReason((current) => (current === reason ? "" : current));
       setSaved(true);
       onSaved?.();
     } catch (cause) {
@@ -136,7 +197,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
   }
 
   async function broadcast() {
-    if (broadcasting) return;
+    if (broadcasting || campaignHasUnsavedChanges) return;
     setBroadcasting(true);
     setBroadcastError("");
     setBroadcastResult(null);
@@ -193,7 +254,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
     ["finance_contact_message", t("financeContactMessage")],
   ];
 
-  const bannerUrl = values.promo_banner_url ?? "";
+  const bannerUrl = currentCampaign?.promo_banner_url ?? "";
   const isBannerActive = Boolean(values.promo_banner_active);
   const languageTabs: Array<[Language, string]> = [
     ["en", t("english")],
@@ -241,7 +302,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
                     type="button"
                     aria-pressed={editorLanguage === language}
                     onClick={() => setEditorLanguage(language)}
-                    className={`min-h-11 rounded-md px-3 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-50"}`}
+                    className={`min-h-11 rounded-md px-3 text-xs font-bold transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${editorLanguage === language ? "bg-brand-btn hover:bg-brand-btn-hover text-white" : "text-slate-600 hover:bg-slate-50"}`}
                   >
                     {label}
                     {language !== "en" && missingCount > 0 ? ` · ${missingCount}` : ""}
@@ -377,22 +438,26 @@ export default function BusinessContentSection({ onSaved }: Props) {
               <div className="flex-1">
                 <p className="text-sm font-bold text-ink">{t("broadcastToAllBuyers")}</p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {isBannerActive
-                    ? values.campaign_type === "new_products"
-                      ? t("campaignTypeNewProducts")
-                      : t("campaignTypePromoOffers")
-                    : t("broadcastInactiveBanner")}
+                  {campaignHasUnsavedChanges
+                    ? t("saveCampaignBeforeBroadcast")
+                    : isBannerActive
+                      ? values.campaign_type === "new_products"
+                        ? t("campaignTypeNewProducts")
+                        : t("campaignTypePromoOffers")
+                      : t("broadcastInactiveBanner")}
                 </p>
               </div>
               <button
                 type="button"
-                disabled={!isBannerActive || !bannerUrl || broadcasting}
+                disabled={
+                  !isBannerActive || !bannerUrl || broadcasting || campaignHasUnsavedChanges
+                }
                 onClick={() => {
                   setBroadcastResult(null);
                   setBroadcastError("");
                   setShowBroadcastConfirm(true);
                 }}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand px-4 text-xs font-extrabold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand-btn px-4 text-xs font-extrabold text-white transition hover:bg-brand-btn-hover disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
                 <Radio size={14} aria-hidden="true" />
                 <span>{t("broadcastToAllBuyers")}</span>
@@ -533,7 +598,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
           pendingLabel={t("submitting")}
           disabled={reason.trim().length < 10}
           onClick={() => void save()}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand px-5 text-sm font-extrabold text-white transition hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-50"
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-brand-btn px-5 text-sm font-extrabold text-white transition hover:bg-brand-btn-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Save size={17} aria-hidden="true" />
           {t("saveBusinessContent")}
@@ -547,7 +612,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
           {error}
         </p>
       )}
-      {saved && (
+      {saved && !dirty && (
         <p
           className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm font-semibold text-emerald-800"
           role="status"
@@ -586,14 +651,14 @@ export default function BusinessContentSection({ onSaved }: Props) {
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1 text-xs text-slate-700">
               <div>
                 <span className="font-bold">{t("campaignType")}:</span>{" "}
-                {values.campaign_type === "new_products"
+                {persistedCampaign?.campaign_type === "new_products"
                   ? t("campaignTypeNewProducts")
                   : t("campaignTypePromoOffers")}
               </div>
-              {values.promo_banner_link_url && (
+              {persistedCampaign?.promo_banner_link_url && (
                 <div>
                   <span className="font-bold">{t("landingUrl")}</span>{" "}
-                  {values.promo_banner_link_url}
+                  {persistedCampaign.promo_banner_link_url}
                 </div>
               )}
             </div>
@@ -610,7 +675,7 @@ export default function BusinessContentSection({ onSaved }: Props) {
                 pending={broadcasting}
                 pendingLabel={t("submitting")}
                 onClick={() => void broadcast()}
-                className="flex-1 min-h-11 rounded-xl bg-brand text-xs font-extrabold text-white hover:bg-brand-dark transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                className="flex-1 min-h-11 rounded-xl bg-brand-btn text-xs font-extrabold text-white hover:bg-brand-btn-hover transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
                 {t("broadcastToAllBuyers")}
               </AsyncButton>

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, Pause, Play, Search } from "lucide-react";
 import { AsyncButton, useLanguage } from "@alphatrade/shared";
 import * as api from "@/api/superAdmin";
+import { useOperationalQuery, useQueryDraft } from "@/hooks/useOperationalQuery";
 import {
   useSuperAdminLogSources,
   useSuperAdminLogTrace,
@@ -11,7 +12,8 @@ import {
 const MAX_VISIBLE_LOGS = 500;
 
 function localDateToIso(value: string): string | undefined {
-  return value ? new Date(value).toISOString() : undefined;
+  const date = new Date(value);
+  return value && Number.isFinite(date.getTime()) ? date.toISOString() : undefined;
 }
 
 function logDate(timestamp: string): Date | null {
@@ -49,19 +51,31 @@ const LEVEL_BORDER: Record<string, string> = {
 export default function LogsPanel() {
   const { t, formatDateTime } = useLanguage();
   const [entries, setEntries] = useState<api.LogEntry[]>([]);
-  const [filters, setFilters] = useState({
-    service: "",
-    level: "",
-    q: "",
-    from: "",
-    to: "",
+  const [route, updateRoute] = useOperationalQuery("log", {
+    Service: "",
+    Level: "",
+    Search: "",
+    From: "",
+    To: "",
+    Live: "true",
+    Trace: "",
   });
-  const [applied, setApplied] = useState(filters);
+  const applied = useMemo(
+    () => ({
+      service: route.Service,
+      level: route.Level,
+      q: route.Search,
+      from: route.From,
+      to: route.To,
+    }),
+    [route.Service, route.Level, route.Search, route.From, route.To],
+  );
+  const [filters, setFilters] = useQueryDraft(applied);
   const [cursor, setCursor] = useState<string>();
-  const [live, setLive] = useState(true);
+  const live = route.Live !== "false";
   const [requesting, setRequesting] = useState(true);
   const [error, setError] = useState("");
-  const [traceId, setTraceId] = useState("");
+  const [traceId, setTraceId] = useQueryDraft(route.Trace);
   const [loadRequest, setLoadRequest] = useState({
     incremental: false,
     cursor: undefined as string | undefined,
@@ -69,7 +83,7 @@ export default function LogsPanel() {
   });
   const loadInFlight = useRef(false);
   const sourcesQuery = useSuperAdminLogSources();
-  const traceQuery = useSuperAdminLogTrace(traceId);
+  const traceQuery = useSuperAdminLogTrace(route.Trace);
   const sources = sourcesQuery.data?.sources ?? [];
   const trace = traceQuery.data ?? null;
   const requestFilters = useMemo<api.LogFilters>(
@@ -140,6 +154,7 @@ export default function LogsPanel() {
   const queryError = sourcesQuery.error ?? traceQuery.error ?? logsQuery.error;
   useEffect(() => {
     setCursor(undefined);
+    loadInFlight.current = false;
     void load(false);
   }, [requestFilters]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -151,7 +166,7 @@ export default function LogsPanel() {
   }, [live, load, requestFilters.to]);
 
   const inspectTrace = (id: string) => {
-    setTraceId(id);
+    updateRoute({ Trace: id });
     setError("");
   };
 
@@ -162,7 +177,15 @@ export default function LogsPanel() {
         onSubmit={(event) => {
           event.preventDefault();
           setCursor(undefined);
-          setApplied({ ...filters });
+          if (JSON.stringify(filters) === JSON.stringify(applied)) void load(false);
+          else
+            updateRoute({
+              Service: filters.service,
+              Level: filters.level,
+              Search: filters.q.trim(),
+              From: filters.from,
+              To: filters.to,
+            });
         }}
       >
         <label className="grid gap-[5px] text-ink-muted text-[9px] font-black uppercase">
@@ -259,7 +282,7 @@ export default function LogsPanel() {
           className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-xl border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           type="button"
           aria-pressed={live}
-          onClick={() => setLive((value) => !value)}
+          onClick={() => updateRoute({ Live: String(!live) })}
         >
           {live ? <Pause size={15} aria-hidden="true" /> : <Play size={15} aria-hidden="true" />}
           {live ? t("pauseLiveLogs") : t("resumeLiveLogs")}

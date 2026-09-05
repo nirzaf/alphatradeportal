@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { queryPage, useOperationalQuery, useQueryDraft } from "@/hooks/useOperationalQuery";
 import type { SubmitEvent } from "react";
 import { CircleAlert, MailCheck, RefreshCw, Search } from "lucide-react";
 import { Pagination, useLanguage } from "@alphatrade/shared";
@@ -45,10 +45,14 @@ function formatTimestamp(value: string) {
 
 export default function MailTransactionsPanel() {
   const { t, formatNumber } = useLanguage();
-  const [page, setPage] = useState(1);
-  const [eventType, setEventType] = useState("");
-  const [search, setSearch] = useState("");
-  const [appliedSearch, setAppliedSearch] = useState("");
+  const [route, updateRoute] = useOperationalQuery("mail", { Page: "1", Event: "", Search: "" });
+  const page = queryPage(route.Page);
+  const eventType = eventTypes.includes(route.Event as (typeof eventTypes)[number])
+    ? route.Event
+    : "";
+  const appliedSearch = route.Search;
+  const [search, setSearch] = useQueryDraft(appliedSearch);
+  const setPage = (value: number) => updateRoute({ Page: String(value) });
   const transactionsQuery = useSuperAdminMailTransactions({
     page,
     limit: 25,
@@ -67,9 +71,8 @@ export default function MailTransactionsPanel() {
   function applySearch(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const normalized = search.trim();
-    setAppliedSearch(normalized);
-    if (page !== 1) setPage(1);
-    else if (normalized === appliedSearch) void transactionsQuery.refetch();
+    if (page === 1 && normalized === appliedSearch) void transactionsQuery.refetch();
+    else updateRoute({ Search: normalized, Page: "1" });
   }
 
   const importantCounts = [
@@ -150,8 +153,7 @@ export default function MailTransactionsPanel() {
           autoComplete="off"
           value={eventType}
           onChange={(event) => {
-            setEventType(event.target.value);
-            setPage(1);
+            updateRoute({ Event: event.target.value, Page: "1" });
           }}
           className="min-h-11 rounded-lg border border-border bg-white px-3 text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >

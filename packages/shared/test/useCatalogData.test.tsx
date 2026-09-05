@@ -108,7 +108,12 @@ describe("useCatalogData", () => {
       wrapper: createQueryWrapper(),
     });
 
-    expect(result.current).toEqual({ products: [], isPending: false, error: null });
+    expect(result.current).toEqual({
+      products: [],
+      isPending: false,
+      error: null,
+      refetch: expect.any(Function),
+    });
     expect(getCatalogProduct).not.toHaveBeenCalled();
   });
 
@@ -141,5 +146,47 @@ describe("useCatalogData", () => {
     await waitFor(() => expect(result.current.first.products).toHaveLength(1));
     expect(result.current.second.products).toHaveLength(1);
     expect(getCatalogProduct).toHaveBeenCalledTimes(1);
+  });
+
+  it("retries saved-product failures without scanning the catalog and restores saved order", async () => {
+    getCatalogProduct.mockImplementation(async (id: number) => {
+      if (id === 5) throw new Error("temporarily unavailable");
+      return { id, name: `Product ${id}` };
+    });
+    const { result } = renderHook(() => useCatalogProductsByIds([5, 9, 5]), {
+      wrapper: createQueryWrapper(),
+    });
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    expect(result.current.products.map(({ id }) => id)).toEqual([9]);
+    expect(result.current.error?.message).toBe("temporarily unavailable");
+
+    getCatalogProduct.mockImplementation(async (id: number) => ({ id, name: `Product ${id}` }));
+    await act(async () => {
+      await result.current.refetch();
+    });
+    await waitFor(() => expect(result.current.error).toBeNull());
+    expect(result.current.products.map(({ id }) => id)).toEqual([5, 9]);
+    expect(getCatalogProduct.mock.calls.map(([id]) => id)).toEqual([5, 9, 5, 9]);
+    expect(getCatalogPage).not.toHaveBeenCalled();
+  });
+
+  it("reflects reordered and removed favourites without refetching fresh cached products", async () => {
+    getCatalogProduct.mockImplementation(async (id: number) => ({ id, name: `Product ${id}` }));
+    const { result, rerender } = renderHook(({ ids }) => useCatalogProductsByIds(ids), {
+      initialProps: { ids: [5, 9] },
+      wrapper: createQueryWrapper(),
+    });
+    await waitFor(() => expect(result.current.products).toHaveLength(2));
+    const originalProducts = result.current.products;
+    rerender({ ids: [5, 9] });
+    expect(result.current.products).toBe(originalProducts);
+    rerender({ ids: [9, 5] });
+    expect(result.current.products.map(({ id }) => id)).toEqual([9, 5]);
+    rerender({ ids: [9] });
+    expect(result.current.products.map(({ id }) => id)).toEqual([9]);
+    await act(async () => {
+      await result.current.refetch();
+    });
+    expect(getCatalogProduct.mock.calls.map(([id]) => id)).toEqual([5, 9, 9]);
   });
 });

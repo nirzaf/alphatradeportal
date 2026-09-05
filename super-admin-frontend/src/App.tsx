@@ -39,6 +39,7 @@ import {
   PasswordField,
   ResponsiveTable,
   Toast,
+  localizeErrorCode,
   localizeStatus,
   useLanguage,
   useNotifications,
@@ -760,7 +761,9 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const [settings, setSettings] = useState<Record<string, unknown>>({});
   const [settingsDirty, setSettingsDirty] = useState(false);
   const [pendingNavigation, setPendingNavigation] = useState<PendingNavigation | null>(null);
+  const [pendingSettingsRefresh, setPendingSettingsRefresh] = useState(false);
   const [action, setAction] = useState<PrivilegedAction | null>(null);
+  const [actionError, setActionError] = useState("");
   const [reprocessDialogOpen, setReprocessDialogOpen] = useState(false);
   const [openAsPortal, setOpenAsPortal] = useState<"admin" | "buyer" | null>(null);
   const [pending, setPending] = useState(false);
@@ -861,6 +864,9 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   useEffect(() => {
     if (!settingsDirty && healthQuery.data?.settings) setSettings(healthQuery.data.settings);
   }, [healthQuery.data, settingsDirty]);
+  useEffect(() => {
+    setActionError("");
+  }, [action]);
 
   const load = useCallback(async () => {
     setError("");
@@ -884,7 +890,6 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
       return;
     }
     if (section === "settings") {
-      setSettingsDirty(false);
       await queryClient.invalidateQueries({ queryKey: ["super-admin", "settings"] });
       return;
     }
@@ -892,6 +897,20 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
       await queryClient.invalidateQueries({ queryKey: ["super-admin", "health"] });
     }
   }, [queryClient, section]);
+
+  function requestRefresh() {
+    if (section === "settings" && settingsDirty) {
+      setPendingSettingsRefresh(true);
+      return;
+    }
+    void load();
+  }
+
+  async function discardSettingsAndRefresh() {
+    setPendingSettingsRefresh(false);
+    setSettingsDirty(false);
+    await load();
+  }
   useEffect(() => {
     if (!settingsDirty) return;
     const warnBeforeUnload = (event: BeforeUnloadEvent) => {
@@ -906,6 +925,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     if (!action || pending) return;
     setPending(true);
     setError("");
+    setActionError("");
     try {
       await action.run(input);
       setAction(null);
@@ -921,7 +941,15 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
         ].includes(cause.code || "")
       ) {
         onStepUpRequired();
-      } else setError(cause instanceof Error ? cause.message : t("unableLoad"));
+      } else {
+        setActionError(
+          cause instanceof RequestError
+            ? localizeErrorCode("en", cause.code, cause.requestId) || cause.message
+            : cause instanceof Error
+              ? cause.message
+              : t("unableLoad"),
+        );
+      }
     } finally {
       setPending(false);
     }
@@ -986,9 +1014,10 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     commitNavigation(params, replace);
   };
   const navigate = (next: Section) => {
-    const params = new URLSearchParams();
-    if (next !== "overview") params.set("section", next);
-    requestNavigation(params, true);
+    const params = new URLSearchParams(searchParams);
+    if (next === "overview") params.delete("section");
+    else params.set("section", next);
+    requestNavigation(params, false);
   };
   const handleNotificationNavigate = (destination: NotificationDestination) => {
     const params = new URLSearchParams(searchParams);
@@ -1175,7 +1204,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                 pendingLabel={t("refreshing")}
                 label={t("refreshData")}
                 icon={<RefreshCw size={18} />}
-                onClick={() => void load()}
+                onClick={requestRefresh}
               />
             </div>
             {(error || queryError) && (
@@ -1800,7 +1829,10 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                   setAction({
                     title: t("saveSettings"),
                     confirmation: "APPLY SETTINGS",
-                    run: (input) => api.saveSettings(editableSettings(settings), input),
+                    run: async (input) => {
+                      await api.saveSettings(editableSettings(settings), input);
+                      setSettingsDirty(false);
+                    },
                   });
                 }}
               >
@@ -2005,9 +2037,40 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
         <ConfirmationDialog
           action={action}
           pending={pending}
-          onClose={() => !pending && setAction(null)}
+          error={actionError}
+          onClose={() => {
+            if (!pending) setAction(null);
+          }}
           onConfirm={runAction}
         />
+      )}
+      {pendingSettingsRefresh && (
+        <Dialog
+          kicker={t("systemSettings")}
+          title={t("unsavedSettingsChanges")}
+          closeLabel={t("close")}
+          onClose={() => setPendingSettingsRefresh(false)}
+        >
+          <div className="space-y-4">
+            <p className="text-sm leading-6 text-ink-muted">{t("refreshSettingsWarning")}</p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                className="min-h-11 rounded-lg border border-border bg-white px-4 text-xs font-bold hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                onClick={() => setPendingSettingsRefresh(false)}
+              >
+                {t("cancel")}
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-lg border border-error/20 bg-error-soft px-4 text-xs font-bold text-error-text hover:bg-error-soft/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error"
+                onClick={() => void discardSettingsAndRefresh()}
+              >
+                {t("discardAndRefresh")}
+              </button>
+            </div>
+          </div>
+        </Dialog>
       )}
       {pendingNavigation && (
         <Dialog

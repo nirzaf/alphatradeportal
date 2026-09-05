@@ -1,3 +1,4 @@
+import { BrowserRouter } from "react-router-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider, QueryProvider } from "@alphatrade/shared";
@@ -40,9 +41,11 @@ describe("MailTransactionsPanel", () => {
   it("shows provider events and applies accessible search filters", async () => {
     render(
       <LanguageProvider fixedLanguage="en">
-        <QueryProvider>
-          <MailTransactionsPanel />
-        </QueryProvider>
+        <BrowserRouter>
+          <QueryProvider>
+            <MailTransactionsPanel />
+          </QueryProvider>
+        </BrowserRouter>
       </LanguageProvider>,
     );
     expect(await screen.findByText("buyer@example.test")).toBeTruthy();

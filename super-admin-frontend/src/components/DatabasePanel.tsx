@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
+import { queryPage, useOperationalQuery, useQueryDraft } from "@/hooks/useOperationalQuery";
 import { ArrowUpRight, Database, Search } from "lucide-react";
 import { AsyncButton, Pagination, useLanguage } from "@alphatrade/shared";
 import * as api from "@/api/superAdmin";
@@ -39,48 +40,54 @@ function displayValue(value: unknown): string {
 
 export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
   const { t } = useLanguage();
-  const [selectedKey, setSelectedKey] = useState("");
-  const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [filterField, setFilterField] = useState("");
-  const [filterValue, setFilterValue] = useState("");
-  const [sort, setSort] = useState("");
-  const [direction, setDirection] = useState("desc");
-  const [applied, setApplied] = useState({
-    search: "",
-    filterField: "",
-    filterValue: "",
-    sort: "",
-    direction: "desc",
+  const [route, updateRoute] = useOperationalQuery("database", {
+    Entity: "",
+    Page: "1",
+    Search: "",
+    Field: "",
+    Value: "",
+    Sort: "",
+    Direction: "desc",
   });
+  const page = queryPage(route.Page);
+  const setPage = (value: number) => updateRoute({ Page: String(value) });
   const entitiesQuery = useSuperAdminDatabaseEntities();
   const entityData = entitiesQuery.data?.entities;
   const entities = useMemo(() => entityData ?? [], [entityData]);
   const selected = useMemo(
-    () => entities.find((entity) => entity.key === selectedKey),
-    [entities, selectedKey],
+    () => entities.find((entity) => entity.key === route.Entity) ?? entities[0],
+    [entities, route.Entity],
   );
-
-  useEffect(() => {
-    setSelectedKey((current) => current || entities[0]?.key || "");
-  }, [entities]);
-
-  useEffect(() => {
-    if (!selected) return;
-    setSort(selected.defaultSort);
-    setApplied({
-      search: "",
-      filterField: "",
-      filterValue: "",
-      sort: selected.defaultSort,
-      direction: "desc",
+  const selectedKey = selected?.key ?? "";
+  const applied = useMemo(
+    () => ({
+      search: route.Search,
+      filterField: selected?.filterFields.includes(route.Field) ? route.Field : "",
+      filterValue: route.Value,
+      sort: selected?.sortFields.includes(route.Sort) ? route.Sort : (selected?.defaultSort ?? ""),
+      direction: route.Direction === "asc" ? "asc" : "desc",
+    }),
+    [route, selected],
+  );
+  const [draft, setDraft] = useQueryDraft(applied);
+  const { search, filterField, filterValue, sort, direction } = draft;
+  const setSearch = (search: string) => setDraft((current) => ({ ...current, search }));
+  const setFilterField = (filterField: string) =>
+    setDraft((current) => ({ ...current, filterField, filterValue: "" }));
+  const setFilterValue = (filterValue: string) =>
+    setDraft((current) => ({ ...current, filterValue }));
+  const setSort = (sort: string) => setDraft((current) => ({ ...current, sort }));
+  const setDirection = (direction: string) => setDraft((current) => ({ ...current, direction }));
+  const setSelectedKey = (Entity: string) =>
+    updateRoute({
+      Entity,
+      Page: "1",
+      Search: "",
+      Field: "",
+      Value: "",
+      Sort: "",
+      Direction: "desc",
     });
-    setSearch("");
-    setFilterField("");
-    setFilterValue("");
-    setDirection("desc");
-    setPage(1);
-  }, [selectedKey, selected]);
 
   const recordFilters = useMemo<Record<string, string | number>>(
     () => ({
@@ -104,13 +111,14 @@ export default function DatabasePanel({ baseDomain, onNavigate }: Props) {
   const queryError = entitiesQuery.error ?? recordsQuery.error;
   const displayError = queryError instanceof Error ? queryError.message : "";
   const applyFilters = () => {
-    setPage(1);
-    setApplied({
-      search: search.trim(),
-      filterField,
-      filterValue: filterValue.trim(),
-      sort,
-      direction,
+    updateRoute({
+      Page: "1",
+      Entity: selectedKey,
+      Search: search.trim(),
+      Field: filterField,
+      Value: filterField ? filterValue.trim() : "",
+      Sort: sort,
+      Direction: direction,
     });
   };
   const entityLabel = (entity: api.DatabaseEntity) =>

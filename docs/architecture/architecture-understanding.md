@@ -343,6 +343,14 @@ Evidence: [diagnostic script](../../scripts/diagnose.py),
 
 ## 11. Frontend navigation contract
 
+Super Admin operational panels use `useOperationalQuery` namespaces (`cockpit`,
+`database`, `log`, `feedback`, `mail`, `imageAudit`, `imageUsage`, and
+`communication`). Applied values come directly from React Router search params;
+form drafts are temporary until submission and reset on history navigation.
+Filter changes reset their own page atomically and retain other namespaces.
+Native sidebar links support browser tab actions; ordinary navigation preserves
+parameters and pushes history through the App's unsaved-settings guard.
+
 All three SPAs use `react-router-dom` and treat the **URL as the single
 authoritative navigation state**. Component state must not mirror URL state;
 updates that preserve existing parameters use functional search-parameter

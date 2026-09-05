@@ -783,6 +783,48 @@ The release is production-ready when:
 
 ## 22. Implementation-Status Matrix
 
+Buyer favourites use the visible search, price sort, stock and offer filters,
+with matching counts, clear-filter recovery, and retry for failed saved-product
+lookups (including partial failures). Checkout failures remain in the review
+dialog with localized error-code guidance or a safe request reference; failed
+submissions retain the cart, review details and idempotency key. Buyer mobile
+filters remain expanded independently of the persisted desktop collapse state.
+Buyer, Admin and Super Admin modal navigation/inspectors share the dialog focus
+stack, scroll lock and focus restoration; nested backdrops layer above the parent
+surface and dismiss only the top dialog. Narrow Buyer headers use compact
+language controls, and filter/sort controls stack without localized overflow.
+Profile and feedback drafts prompt
+before all modal close paths; feedback validation identifies and focuses the
+invalid field. Optional profile values can be cleared. Phone enrollment and
+profile updates support cooldown-controlled resend and number correction without
+persisting OTPs. Shared primary/async buttons use an accessible dark-red action
+token; the brand artwork token is unchanged. Buyer login is an on-demand chunk
+with a localized loading state, within the unchanged bundle budget.
+
+Super Admin operational filter state is URL-backed across cockpit periods,
+database entity/search/sort/page, logs and trace selection, feedback filters/page,
+mail events/search/page, image usage dates, image audit filters/page, and
+communication reporting periods. Native sidebar links preserve these parameters;
+ordinary section navigation pushes history through the unsaved-settings guard.
+Report-form drafts remain transient until Apply/Run, and history restores the
+applied controls. Dirty settings refresh requires discard confirmation, and
+privileged-action failures remain visible inside their confirmation dialog.
+
+Admin campaign draft protection covers Dashboard section navigation, header
+notification destinations, logout, browser Back/Forward, and browser unload.
+React Router's data-router blocker owns in-app transitions; cancelling preserves
+the editor and URL, discarding follows the original history destination, and
+successful saves clear the warning. Logout waits for discard confirmation; a
+failed logout retains the draft and offers retry. Failed saves
+retain the draft and keep campaign broadcasting blocked. Broadcast confirmation
+uses the last saved campaign settings. Media-picker pagination retains selections
+across pages and resets to page 1 when search or format changes; failed library
+loads offer retry and failed or empty uploads show an inline alert. Mobile media
+inspectors retain editable details after failed saves with inline retry guidance,
+and share dialog focus handling, including nested-preview Escape and
+returning focus to the initiating asset. Focus and draft behavior are covered by
+Admin component regressions; these checks are not production-browser evidence.
+
 OTP email presentation is implemented as a compact branded layout across Buyer,
 Admin, and Super Admin templates in English, Tamil, and Sinhala: code, expiry,
 and a brief security reminder. See [Email templates](./EMAIL_TEMPLATES.md).
@@ -1082,6 +1124,35 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | `nginx/nginx.conf`                                                                                                                                                                                                                                                                                                                                                                                                                                                | Routing rules for buyer, Admin, and Super Admin static roots plus auth-service and FastAPI API proxies                                                                                                                                                                                                                                                                                                                                                    |
 
 ### 24.2 Feature → files
+
+Buyer favourites filtering and result recovery live in
+`buyers-frontend/src/components/catalog/CatalogView.tsx`; saved-product lookup
+ordering/refetch is owned by `packages/shared/src/hooks/useCatalogData.ts`.
+`CartDrawer.tsx` owns checkout review errors. `CatalogSidebar.tsx` reuses the
+shared `Dialog.tsx` mobile presentation; `Header.tsx` supplies native navigation
+links. `LoginScreen.tsx`, `PhoneEnrollmentScreen.tsx` and shared `ProfileModal.tsx`
+own OTP recovery controls. Shared `ProfileModal.tsx` and `FeedbackDialog.tsx`
+protect transient drafts; translations remain in the canonical dictionary.
+Regressions live in Buyer `catalog.test.tsx`, `HeaderSearch.test.tsx`,
+`LoginScreen.test.tsx`, `ui-coverage.test.tsx`, and shared `Dialog.test.tsx`,
+`ProfileModal.test.tsx`, `FeedbackDialog.test.tsx`, `coverage.test.tsx`, and
+`useCatalogData.test.tsx`.
+
+Super Admin operational query ownership lives in
+`super-admin-frontend/src/hooks/useOperationalQuery.ts` and the consuming
+`components/*Panel.tsx` / `components/cockpit/CockpitOverview.tsx` files.
+`components/SuperAdminNavigation.tsx` supplies native sidebar destinations;
+`App.tsx` owns guarded section transitions. Regression coverage lives in
+`super-admin-frontend/src/test/operational-url.test.tsx`,
+`navigation-regressions.test.tsx`, and `App.test.tsx`.
+
+Campaign draft tracking and browser-unload warnings live in Admin
+`BusinessContentSection.tsx`; `AdminDashboard.tsx` reports draft state to `App.tsx`,
+which owns the React Router blocker and shared discard dialog, including logout.
+Regression coverage is in `admin-frontend/src/test/BusinessContentSection.test.tsx`.
+`MediaPickerModal.test.tsx` covers selection, pagination, and load/upload recovery;
+`ui-coverage.test.tsx` exercises mobile `MediaSection.tsx` inspector focus with the
+shared `useModalFocus` implementation in `packages/shared/src/components/common/Dialog.tsx`.
 
 Compact OTP email rendering and localized copy belong to
 `auth-service/src/templates.ts`; rendering and registration coverage live in

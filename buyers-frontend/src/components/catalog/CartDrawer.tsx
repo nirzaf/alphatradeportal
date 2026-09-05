@@ -1,10 +1,11 @@
 import { useRef, useState } from "react";
 import type { Product } from "@alphatrade/shared";
-import { resolveLocalizedProductField, useLanguage } from "@alphatrade/shared";
+import { localizeErrorCode, resolveLocalizedProductField, useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { submitOrder } from "@/api/orders";
 import { AsyncButton, Dialog, IconButton, useAsyncAction } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 
 type Props = {
   products: Product[];
@@ -27,6 +28,7 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
   const effectivePaymentDisclaimer = paymentDisclaimer ?? t("paymentSeparately");
   const submitAction = useAsyncAction();
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [orderError, setOrderError] = useState("");
   const [removalProduct, setRemovalProduct] = useState<Product | null>(null);
   const submissionRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
@@ -49,19 +51,32 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
       };
     }
     try {
+      setOrderError("");
       const res = await submitAction.run(() => submitOrder(orderItems, submissionRef.current?.key));
       if (!res) return;
       submissionRef.current = null;
       clear();
       onClose();
       showToast(t("orderSubmitted", { id: res.order_number }));
-    } catch {
-      showToast(t("orderFailed"));
+    } catch (cause) {
+      const localized =
+        cause instanceof RequestError
+          ? localizeErrorCode(language, cause.code, cause.requestId)
+          : null;
+      setOrderError(
+        localized ||
+          (cause instanceof RequestError && cause.requestId
+            ? t("orderFailedWithReference", { requestId: cause.requestId })
+            : t("orderFailed")),
+      );
     }
   }
 
   function openReview() {
-    if (cartCount > 0 && !submitAction.isPending) setReviewOpen(true);
+    if (cartCount > 0 && !submitAction.isPending) {
+      setOrderError("");
+      setReviewOpen(true);
+    }
   }
 
   return (
@@ -154,7 +169,7 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
               {formatCurrency(cartTotal)}
             </b>
           </div>
-          <p className="text-[11px] text-slate-400">{effectivePaymentDisclaimer}</p>
+          <p className="text-[11px] text-slate-600">{effectivePaymentDisclaimer}</p>
           <AsyncButton
             className="w-full min-h-[48px] px-6 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-sm flex items-center justify-center gap-2 cursor-pointer transition-colors"
             type="button"
@@ -181,19 +196,28 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
             </p>
             <dl className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs">
               <div>
-                <dt className="text-slate-400 font-bold uppercase text-[10px]">{t("products")}</dt>
+                <dt className="text-slate-600 font-bold uppercase text-[10px]">{t("products")}</dt>
                 <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
                   {formatNumber(productCount)}
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-400 font-bold uppercase text-[10px]">{t("cases")}</dt>
+                <dt className="text-slate-600 font-bold uppercase text-[10px]">{t("cases")}</dt>
                 <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
                   {formatNumber(cartCount)}
                 </dd>
               </div>
             </dl>
-            <p className="text-[11px] text-slate-400">{effectivePaymentDisclaimer}</p>
+            <p className="text-[11px] text-slate-600">{effectivePaymentDisclaimer}</p>
+            {orderError && (
+              <p
+                className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm font-semibold leading-6 text-red-800"
+                role="alert"
+                aria-live="assertive"
+              >
+                {orderError}
+              </p>
+            )}
             <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
               <button
                 type="button"

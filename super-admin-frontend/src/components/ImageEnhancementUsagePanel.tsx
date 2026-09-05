@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useOperationalQuery, useQueryDraft } from "@/hooks/useOperationalQuery";
 import { useLanguage } from "@alphatrade/shared";
 import {
   CalendarRange,
@@ -27,9 +28,15 @@ function defaultDateRange() {
 export default function ImageEnhancementUsagePanel() {
   const { t, formatDate, formatNumber } = useLanguage();
   const initialRange = useMemo(defaultDateRange, []);
-  const [fromDate, setFromDate] = useState(initialRange.from);
-  const [toDate, setToDate] = useState(initialRange.to);
-  const [appliedRange, setAppliedRange] = useState(initialRange);
+  const [route, updateRoute] = useOperationalQuery("imageUsage", {
+    From: initialRange.from,
+    To: initialRange.to,
+  });
+  const appliedRange = { from: route.From, to: route.To };
+  const [draft, setDraft] = useQueryDraft(appliedRange);
+  const { from: fromDate, to: toDate } = draft;
+  const setFromDate = (from: string) => setDraft((current) => ({ ...current, from }));
+  const setToDate = (to: string) => setDraft((current) => ({ ...current, to }));
   const reportQuery = useSuperAdminImageUsage({
     date_from: appliedRange.from,
     date_to: appliedRange.to,
@@ -44,7 +51,7 @@ export default function ImageEnhancementUsagePanel() {
       void reportQuery.refetch();
       return;
     }
-    setAppliedRange(nextRange);
+    updateRoute({ From: nextRange.from, To: nextRange.to });
   }
 
   const maximumRequested = Math.max(...(report?.daily.map((day) => day.requested) ?? [0]), 1);

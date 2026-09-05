@@ -40,11 +40,29 @@ describe("Dialog focus management", () => {
     childTrigger.focus();
     fireEvent.click(childTrigger);
 
+    const parent = screen.getByRole("dialog", { name: "Parent" });
+    const child = screen.getByRole("dialog", { name: "Child" });
+    const childOverlay = child.previousElementSibling as HTMLElement;
+    expect(Number(childOverlay.style.zIndex)).toBeGreaterThan(Number(parent.style.zIndex));
+    expect(Number(child.style.zIndex)).toBeGreaterThan(Number(childOverlay.style.zIndex));
+    // Even a directly dispatched background event cannot dismiss a lower modal.
+    fireEvent.mouseDown(parent.previousElementSibling!);
+    expect(screen.getAllByRole("dialog")).toHaveLength(2);
     expect(document.body.style.overflow).toBe("hidden");
     fireEvent.keyDown(screen.getByRole("dialog", { name: "Child" }), { key: "Escape" });
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Child" })).toBeNull());
     expect(document.body.style.overflow).toBe("hidden");
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Open child" }));
+
+    fireEvent.click(childTrigger);
+    screen.getByRole("dialog", { name: "Child" }).focus();
+    expect(
+      fireEvent.mouseDown(screen.getByRole("dialog", { name: "Child" }).previousElementSibling!),
+    ).toBe(false);
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Child" })).toBeNull());
+    expect(screen.getByRole("dialog", { name: "Parent" })).toBeTruthy();
+    expect(document.body.style.overflow).toBe("hidden");
+    expect(document.activeElement).toBe(childTrigger);
 
     fireEvent.click(screen.getByRole("button", { name: "Close parent" }));
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "Parent" })).toBeNull());
@@ -77,6 +95,11 @@ describe("Dialog focus management", () => {
     expect(document.activeElement).toBe(last);
     fireEvent.keyDown(last, { key: "Tab" });
     expect(document.activeElement).toBe(closeButton);
+    document.body.tabIndex = -1;
+    document.body.focus();
+    fireEvent.keyDown(document.body, { key: "Tab" });
+    expect(document.activeElement).toBe(closeButton);
+    document.body.removeAttribute("tabindex");
     expect((screen.getByRole("button", { name: "Disabled" }) as HTMLButtonElement).disabled).toBe(
       true,
     );

@@ -34,6 +34,7 @@ type Props = {
   onProfile: () => void;
   onMenu: () => void;
   navOpen: boolean;
+  navTriggerRef?: React.RefObject<HTMLButtonElement | null>;
   onPortalRefresh?: () => void | Promise<void>;
   onFeedback?: () => void;
   onNotificationNavigate: (destination: NotificationDestination) => void;
@@ -46,6 +47,7 @@ export default function AdminHeader({
   onProfile,
   onMenu,
   navOpen,
+  navTriggerRef,
   onPortalRefresh,
   onFeedback,
   onNotificationNavigate,
@@ -94,7 +96,8 @@ export default function AdminHeader({
       <header className="sticky top-0 z-30 flex flex-nowrap items-center justify-between gap-x-1 px-2 py-2.5 sm:gap-x-4 sm:px-6 sm:py-3 bg-white/95 backdrop-blur-xs border-b border-slate-200 shadow-xs">
         <div className="flex min-w-0 flex-1 items-center gap-0.5 sm:gap-2.5">
           <IconButton
-            className="md:hidden size-10 rounded-xl"
+            ref={navTriggerRef}
+            className="lg:hidden size-11 rounded-xl"
             label={navOpen ? t("close") : t("openMenu")}
             aria-controls="admin-dashboard-navigation"
             aria-expanded={navOpen}

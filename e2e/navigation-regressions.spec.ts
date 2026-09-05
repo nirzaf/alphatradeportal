@@ -99,11 +99,11 @@ test("@navigation @regression [NAV-BUYER-005] catalog search remains visible aft
   page,
 }) => {
   await browserSignIn(page, BUYER_URL, BUYER_EMAIL);
-  await page.getByRole("button", { name: "My orders" }).click();
+  await page.getByRole("link", { name: "My orders", exact: true }).click();
   await expect(page.getByRole("heading", { name: "My orders" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Search orders" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Catalog" }).click();
+  await page.getByRole("link", { name: "Catalog", exact: true }).click();
   const search = page.getByRole("searchbox", { name: /Search products/ });
   await expect(search).toBeVisible();
   await search.fill("tea");
@@ -373,7 +373,7 @@ test("@navigation @regression [NAV-SUPER-003 NAV-SUPER-004] dirty Settings guard
     },
   ]);
   await browserSuperAdminSignIn(page, SUPER_ADMIN_EMAIL);
-  await page.getByRole("button", { name: "System settings" }).click();
+  await page.getByRole("link", { name: "System settings" }).click();
   await expect(page.getByRole("heading", { name: "System settings" })).toBeVisible();
   const setting = page.getByRole("checkbox").first();
   const toggledSettingValue = !(await setting.isChecked());

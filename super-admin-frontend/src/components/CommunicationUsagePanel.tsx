@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useOperationalQuery, useQueryDraft } from "@/hooks/useOperationalQuery";
 import { useLanguage } from "@alphatrade/shared";
 import {
   Activity,
@@ -37,15 +38,20 @@ function defaultFilterState() {
 export default function CommunicationUsagePanel() {
   const { t, formatDate, formatNumber } = useLanguage();
   const defaults = useMemo(defaultFilterState, []);
-  const [filterMode, setFilterMode] = useState<"dateRange" | "month">("dateRange");
-  const [fromDate, setFromDate] = useState(defaults.fromDate);
-  const [toDate, setToDate] = useState(defaults.toDate);
-  const [month, setMonth] = useState(defaults.month);
-  const [appliedFilters, setAppliedFilters] = useState<{
-    date_from?: string;
-    date_to?: string;
-    month?: string;
-  }>({ date_from: defaults.fromDate, date_to: defaults.toDate });
+  const [route, updateRoute] = useOperationalQuery("communication", {
+    Mode: "dateRange",
+    From: defaults.fromDate,
+    To: defaults.toDate,
+    Month: defaults.month,
+  });
+  const [draft, setDraft] = useQueryDraft(route);
+  const { Mode: filterMode, From: fromDate, To: toDate, Month: month } = draft;
+  const setFilterMode = (Mode: string) => setDraft((current) => ({ ...current, Mode }));
+  const setFromDate = (From: string) => setDraft((current) => ({ ...current, From }));
+  const setToDate = (To: string) => setDraft((current) => ({ ...current, To }));
+  const setMonth = (Month: string) => setDraft((current) => ({ ...current, Month }));
+  const appliedFilters =
+    route.Mode === "month" ? { month: route.Month } : { date_from: route.From, date_to: route.To };
   const reportQuery = useSuperAdminCommunicationUsage(appliedFilters);
   const report = reportQuery.data;
   const loading = reportQuery.isFetching;
@@ -58,7 +64,7 @@ export default function CommunicationUsagePanel() {
       void reportQuery.refetch();
       return;
     }
-    setAppliedFilters(nextFilters);
+    updateRoute(draft);
   }
 
   const metrics = report

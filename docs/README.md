@@ -97,15 +97,17 @@ state as proof of the current checkout.
 
 ## Architecture documents
 
-| Document                                                                               | Classification                   | Purpose                                                                         |
-| -------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------- |
-| [Architecture understanding](./architecture/architecture-understanding.md)             | Current                          | System context, containers, modules, flows, data topology, and model confidence |
-| [System model evidence](./architecture/system-model.evidence.md)                       | Current                          | Claim-to-source evidence index                                                  |
-| [Living architecture checks](./architecture/living-architecture-checks.md)             | Current                          | Repeatable model and staleness checks                                           |
-| [Frontend API transport inventory](./architecture/frontend-api-transport-inventory.md) | Current                          | Endpoint response ownership, generated mappings, and OpenAPI gaps               |
-| [Regeneration summary](./architecture/regeneration-summary.md)                         | Current procedure                | How and when to refresh architecture artifacts                                  |
-| [Architecture health report](./architecture/architecture-health-report.md)             | Historical with current addendum | Original model-quality review and subsequent corrections                        |
-| [Modular-monolith final report](./architecture/modular-monolith-final-report.md)       | Historical with current addendum | Refactor rationale, final boundaries, and enforcement evidence                  |
+| Document                                                                                                | Classification                   | Purpose                                                                         |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------- |
+| [Architecture understanding](./architecture/architecture-understanding.md)                              | Current                          | System context, containers, modules, flows, data topology, and model confidence |
+| [System model evidence](./architecture/system-model.evidence.md)                                        | Current                          | Claim-to-source evidence index                                                  |
+| [Living architecture checks](./architecture/living-architecture-checks.md)                              | Current                          | Repeatable model and staleness checks                                           |
+| [Frontend API transport inventory](./architecture/frontend-api-transport-inventory.md)                  | Current                          | Endpoint response ownership, generated mappings, and OpenAPI gaps               |
+| [Regeneration summary](./architecture/regeneration-summary.md)                                          | Current procedure                | How and when to refresh architecture artifacts                                  |
+| [Architecture health report](./architecture/architecture-health-report.md)                              | Historical with current addendum | Original model-quality review and subsequent corrections                        |
+| [Modular-monolith final report](./architecture/modular-monolith-final-report.md)                        | Historical with current addendum | Refactor rationale, final boundaries, and enforcement evidence                  |
+| [Exported architecture understanding](../outputs/architecture/alphatrade-architecture-understanding.md) | Historical                       | Generated comprehensive architecture overview snapshot                          |
+| [Exported architecture evidence index](../outputs/architecture/alphatrade-evidence-index.md)            | Historical                       | Generated architectural claim-to-source evidence index snapshot                 |
 
 ## Review and historical records
 

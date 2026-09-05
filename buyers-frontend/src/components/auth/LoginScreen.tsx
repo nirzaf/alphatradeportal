@@ -476,14 +476,22 @@ export default function LoginScreen() {
                 {resendSeconds > 0 ? t("resendIn", { seconds: resendSeconds }) : t("resendCode")}
               </button>
             )}
-            {mode === "verify-phone" && (
+            {(mode === "verify-phone" || mode === "reset-phone") && (
               <button
                 type="button"
-                onClick={() => changeMode("register")}
+                onClick={() => {
+                  if (mode === "reset-phone") {
+                    setNewPassword("");
+                    setConfirmPassword("");
+                    changeMode("forgot");
+                  } else {
+                    changeMode("register");
+                  }
+                }}
                 disabled={busy}
                 className="min-h-11 border-0 bg-transparent text-brand text-[13px] font-bold px-1 hover:underline hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md disabled:text-ink-subtle disabled:cursor-not-allowed cursor-pointer transition-colors"
               >
-                {t("newMobileNumber")}
+                {t(mode === "reset-phone" ? "useAnotherMobileNumber" : "newMobileNumber")}
               </button>
             )}
             {mode !== "login" && (

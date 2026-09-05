@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
+import { useOperationalQuery, useQueryDraft } from "@/hooks/useOperationalQuery";
 import { CalendarRange, CheckCircle2, CircleAlert, RefreshCw } from "lucide-react";
 import { useLanguage } from "@alphatrade/shared";
 import { useSuperAdminCockpit } from "@/hooks/useSuperAdminData";
@@ -55,13 +56,29 @@ export default function CockpitOverview({
 }) {
   const { t, formatDate } = useLanguage();
   const initial = useMemo(defaults, []);
-  const [preset, setPreset] = useState<Preset>("thisMonth");
-  const [from, setFrom] = useState(initial.from);
-  const [to, setTo] = useState(initial.to);
-  const [month, setMonth] = useState(initial.month);
-  const [appliedFilters, setAppliedFilters] = useState(() =>
-    filterFor("thisMonth", initial.from, initial.to, initial.month),
-  );
+  const [route, updateRoute] = useOperationalQuery("cockpit", {
+    Preset: "thisMonth",
+    From: initial.from,
+    To: initial.to,
+    Month: initial.month,
+  });
+  const appliedPreset: Preset = [
+    "today",
+    "last7",
+    "last30",
+    "thisMonth",
+    "custom",
+    "month",
+  ].includes(route.Preset)
+    ? (route.Preset as Preset)
+    : "thisMonth";
+  const [draft, setDraft] = useQueryDraft({ ...route, Preset: appliedPreset });
+  const { Preset: preset, From: from, To: to, Month: month } = draft;
+  const setPreset = (Preset: Preset) => setDraft((current) => ({ ...current, Preset }));
+  const setFrom = (From: string) => setDraft((current) => ({ ...current, From }));
+  const setTo = (To: string) => setDraft((current) => ({ ...current, To }));
+  const setMonth = (Month: string) => setDraft((current) => ({ ...current, Month }));
+  const appliedFilters = filterFor(appliedPreset, route.From, route.To, route.Month);
   const summaryQuery = useSuperAdminCockpit(appliedFilters);
   const { refetch: refetchSummary } = summaryQuery;
   const summary = summaryQuery.data ?? null;
@@ -72,11 +89,19 @@ export default function CockpitOverview({
     void refetchSummary();
   }
   function selectPreset(next: Preset) {
-    setPreset(next);
-    if (next !== "custom" && next !== "month") setAppliedFilters(filterFor(next, from, to, month));
+    if (next === "custom" || next === "month") setPreset(next);
+    else {
+      const filters = filterFor(next, from, to, month);
+      updateRoute({
+        Preset: next,
+        From: filters.date_from ?? initial.from,
+        To: filters.date_to ?? initial.to,
+        Month: filters.month ?? month,
+      });
+    }
   }
   function loadFor(next: Preset) {
-    setAppliedFilters(filterFor(next, from, to, month));
+    updateRoute({ ...draft, Preset: next });
   }
   useEffect(() => {
     if (refreshKey > 0) void refetchSummary();

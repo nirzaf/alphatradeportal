@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { LanguageProvider, QueryProvider } from "@alphatrade/shared";
 import MediaPickerModal from "@/components/dashboard/MediaPickerModal";
+import { uploadMediaFiles } from "@/api/media";
 
 const { useAdminMedia } = vi.hoisted(() => ({
   useAdminMedia: vi.fn(),
@@ -47,6 +48,124 @@ afterEach(() => {
 });
 
 describe("MediaPickerModal", () => {
+  it("keeps selections across pages and resets pagination when searching or filtering", async () => {
+    const second = { ...asset, id: 8, title: "Second banner", publicUrl: "/second.webp" };
+    useAdminMedia.mockImplementation(({ page }) => ({
+      data: {
+        items: page === 1 ? [asset] : [second],
+        page,
+        limit: 30,
+        totalCount: 31,
+        nextPage: page === 1 ? 2 : null,
+      },
+      isFetching: false,
+    }));
+    const onSelect = vi.fn();
+    render(
+      <Providers>
+        <MediaPickerModal onClose={vi.fn()} onSelect={onSelect} />
+      </Providers>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Select media asset: Promotion banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(screen.getByRole("button", { name: "Select media asset: Second banner" }));
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "banner" } });
+    expect(useAdminMedia).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, search: "banner", limit: 30 }),
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "All formats" }), {
+      target: { value: "image/webp" },
+    });
+    expect(useAdminMedia).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, mimeType: "image/webp" }),
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Insert into product (2)" }));
+    expect(onSelect).toHaveBeenCalledWith(["/banner.webp", "/second.webp"]);
+  });
+
+  it("announces a library failure and retries instead of claiming there are no assets", () => {
+    const refetch = vi.fn();
+    useAdminMedia.mockReturnValue({ error: new Error("Offline"), isFetching: false, refetch });
+    render(
+      <Providers>
+        <MediaPickerModal onClose={vi.fn()} onSelect={vi.fn()} />
+      </Providers>,
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "We couldn't load the media library. Try again.",
+    );
+    expect(screen.queryByText("No media assets found")).toBeNull();
+    fireEvent.click(within(screen.getByRole("alert")).getByRole("button"));
+    expect(refetch).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["network rejection", null, "We couldn't upload the media. Try again."],
+    ["unsuccessful response", { ok: false, items: [] }, "We couldn't upload the media. Try again."],
+    [
+      "empty successful response",
+      { ok: true, items: [] },
+      "The upload finished, but no usable media was returned.",
+    ],
+  ])("retains the upload UI and announces %s", async (_name, response, message) => {
+    useAdminMedia.mockReturnValue({ data: { items: [], totalCount: 0 }, isFetching: false });
+    if (response) vi.mocked(uploadMediaFiles).mockResolvedValueOnce(response);
+    else vi.mocked(uploadMediaFiles).mockRejectedValueOnce(new Error("Offline"));
+    const onSelect = vi.fn();
+    render(
+      <Providers>
+        <MediaPickerModal onClose={vi.fn()} onSelect={onSelect} />
+      </Providers>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Upload / Camera" }));
+    const input = screen.getByLabelText("Upload Files");
+    fireEvent.change(input, {
+      target: { files: [new File(["image"], "banner.webp", { type: "image/webp" })] },
+    });
+    expect((await screen.findByRole("alert")).textContent).toBe(message);
+    expect(screen.getByLabelText("Upload Files")).toBeTruthy();
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("uses only approved enhancements and replaces the current banner in single-select mode", () => {
+    const candidate = { ...asset, enhancedUrl: "/unapproved.webp", enhancementStatus: "ready" };
+    const approved = {
+      ...asset,
+      id: 8,
+      title: "Approved banner",
+      publicUrl: "/other.webp",
+      enhancedUrl: "/approved.webp",
+      enhancementStatus: "approved",
+    };
+    useAdminMedia.mockReturnValue({
+      data: { items: [candidate, approved], totalCount: 2, limit: 30 },
+      isFetching: false,
+    });
+    const onSelect = vi.fn();
+    render(
+      <Providers>
+        <MediaPickerModal
+          multiple={false}
+          selectedUrls={["/original-selection.webp"]}
+          onClose={vi.fn()}
+          onSelect={onSelect}
+        />
+      </Providers>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Select media asset: Promotion banner" }));
+    expect(
+      within(screen.getByRole("button", { name: "Select media asset: Promotion banner" }))
+        .getByRole("img")
+        .getAttribute("src"),
+    ).toBe("/banner.webp");
+    fireEvent.click(screen.getByRole("button", { name: "Select media asset: Approved banner" }));
+    fireEvent.click(screen.getByRole("button", { name: "Insert into product (1)" }));
+    expect(onSelect).toHaveBeenCalledWith(["/approved.webp"]);
+  });
+
   it("labels the media group, names the format filter, and exposes pressed asset buttons", async () => {
     useAdminMedia.mockReturnValue({
       data: { items: [asset], page: 1, limit: 30, totalCount: 1, nextPage: null },

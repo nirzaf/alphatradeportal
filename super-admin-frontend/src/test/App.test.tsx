@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
@@ -436,7 +436,7 @@ describe("super-admin portal", () => {
       "System health",
       "Backup & Recovery",
     ]) {
-      fireEvent.click(screen.getByRole("button", { name: section }));
+      fireEvent.click(screen.getByRole("link", { name: section }));
       await waitFor(() =>
         expect(screen.getByRole("heading", { name: section, level: 1 })).toBeTruthy(),
       );
@@ -461,7 +461,7 @@ describe("super-admin portal", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Collapse navigation" }));
 
-    expect(screen.getByRole("button", { name: "All users" }).getAttribute("aria-label")).toBe(
+    expect(screen.getByRole("link", { name: "All users" }).getAttribute("aria-label")).toBe(
       "All users",
     );
     expect(
@@ -627,7 +627,7 @@ describe("super-admin portal", () => {
         <App />
       </LanguageProvider>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Communication Usage" }));
+    fireEvent.click(screen.getByRole("link", { name: "Communication Usage" }));
     await waitFor(() =>
       expect(screen.getByRole("heading", { name: "Communication Usage", level: 2 })).toBeTruthy(),
     );
@@ -652,7 +652,7 @@ describe("super-admin portal", () => {
         <App />
       </LanguageProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Database operations" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Database operations" }));
     expect(await screen.findByText("image_enhancement_api_key")).toBeTruthy();
     expect(screen.getAllByText("Redacted").length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /Manage records/ }));
@@ -665,7 +665,7 @@ describe("super-admin portal", () => {
         <App />
       </LanguageProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "AI image enhancement" }));
+    fireEvent.click(await screen.findByRole("link", { name: "AI image enhancement" }));
     expect(
       await screen.findByRole("heading", { name: "Enhancement usage", level: 2 }),
     ).toBeTruthy();
@@ -691,7 +691,7 @@ describe("super-admin portal", () => {
         <App />
       </LanguageProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "AI image enhancement" }));
+    fireEvent.click(await screen.findByRole("link", { name: "AI image enhancement" }));
     fireEvent.click(screen.getByRole("button", { name: "Reprocess selected products" }));
     const input = screen.getByLabelText("Product IDs");
     expect(input.getAttribute("name")).toBe("reprocess-product-ids");
@@ -713,12 +713,12 @@ describe("super-admin portal", () => {
         <App />
       </LanguageProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "All users" }));
+    fireEvent.click(await screen.findByRole("link", { name: "All users" }));
     const userSearch = screen.getByRole("textbox", { name: "Search users" });
     expect(userSearch.getAttribute("name")).toBe("user-search");
     expect(userSearch.getAttribute("autocomplete")).toBe("off");
 
-    fireEvent.click(screen.getByRole("button", { name: "Audit logs" }));
+    fireEvent.click(screen.getByRole("link", { name: "Audit logs" }));
     const auditEventType = screen.getByRole("textbox", { name: "Event type" });
     expect(auditEventType.getAttribute("name")).toBe("audit-event-type");
     expect(auditEventType.getAttribute("autocomplete")).toBe("off");
@@ -749,7 +749,7 @@ describe("super-admin portal", () => {
         <App />
       </LanguageProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Audit logs" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Audit logs" }));
     await screen.findByText("super_admin_otp_verified");
 
     const timestamp = document.querySelector('time[datetime="2026-08-26T09:07:05Z"]');
@@ -814,7 +814,7 @@ describe("super-admin portal", () => {
         <App />
       </LanguageProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Orders" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Orders" }));
 
     expect(await screen.findByText("AT-ALL-ORDERS-SUBMITTED")).toBeTruthy();
     expect(screen.getAllByText("Submitted").length).toBeGreaterThan(1);
@@ -831,7 +831,7 @@ describe("super-admin portal", () => {
         <App />
       </LanguageProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "Live logs" }));
+    fireEvent.click(await screen.findByRole("link", { name: "Live logs" }));
     expect(await screen.findByText("request complete")).toBeTruthy();
     expect(document.querySelector("time")?.textContent).toMatch(/\d{1,2}:\d{2}:\d{2}/);
     const liveButton = screen.getByRole("button", { name: "Pause live logs" });
@@ -857,7 +857,7 @@ describe("super-admin portal", () => {
         <App />
       </LanguageProvider>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: "System settings" }));
+    fireEvent.click(await screen.findByRole("link", { name: "System settings" }));
     await screen.findByRole("heading", { name: "System settings", level: 1 });
     fireEvent.change(screen.getByLabelText("Default image enhancement model"), {
       target: { value: "mai-image-2-5-flash" },
@@ -880,6 +880,131 @@ describe("super-admin portal", () => {
       reason: "Approved runtime configuration update",
       confirmation: "APPLY SETTINGS",
     });
+  });
+
+  it("keeps dirty settings on refresh cancellation and reloads only after discard", async () => {
+    window.history.replaceState(null, "", "/?section=settings");
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    const model = (await screen.findByLabelText(
+      "Default image enhancement model",
+    )) as HTMLSelectElement;
+    await waitFor(() => expect(model.value).toBe("gemini-3.1-flash-lite-image"));
+    fireEvent.change(model, { target: { value: "mai-image-2-5-flash" } });
+    const initialCalls = vi.mocked(api.settings).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh data" }));
+    const warning = screen.getByRole("dialog", { name: "You have unsaved settings changes." });
+    expect(vi.mocked(api.settings).mock.calls.length).toBe(initialCalls);
+    fireEvent.click(within(warning).getByRole("button", { name: "Cancel" }));
+    expect(model.value).toBe("mai-image-2-5-flash");
+    expect(vi.mocked(api.settings).mock.calls.length).toBe(initialCalls);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh data" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard and refresh" }));
+    await waitFor(() => expect(vi.mocked(api.settings).mock.calls.length).toBe(initialCalls + 1));
+    await waitFor(() => expect(model.value).toBe("gemini-3.1-flash-lite-image"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    const cleanCalls = vi.mocked(api.settings).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Refresh data" }));
+    await waitFor(() => expect(vi.mocked(api.settings).mock.calls.length).toBe(cleanCalls + 1));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("clears dirty settings only after a successful save so refresh and navigation need no discard", async () => {
+    window.history.replaceState(null, "", "/?section=settings");
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    const model = (await screen.findByLabelText(
+      "Default image enhancement model",
+    )) as HTMLSelectElement;
+    await waitFor(() => expect(model.value).toBe("gemini-3.1-flash-lite-image"));
+    fireEvent.change(model, { target: { value: "mai-image-2-5-flash" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    fireEvent.change(screen.getByLabelText("Reason for this privileged action"), {
+      target: { value: "Approved runtime configuration update" },
+    });
+    fireEvent.change(screen.getByLabelText(/Type APPLY SETTINGS/), {
+      target: { value: "APPLY SETTINGS" },
+    });
+    const initialCalls = vi.mocked(api.settings).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await waitFor(() => expect(vi.mocked(api.settings).mock.calls.length).toBe(initialCalls + 1));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh data" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(vi.mocked(api.settings).mock.calls.length).toBe(initialCalls + 2));
+    fireEvent.click(screen.getByRole("link", { name: "All users" }));
+    await screen.findByRole("heading", { name: "All users", level: 1 });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("pushes native sidebar destinations, preserves filters, and guards dirty settings", async () => {
+    window.history.replaceState(null, "", "/?section=settings&logSearch=timeout&keep=1");
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    const model = await screen.findByLabelText("Default image enhancement model");
+    await waitFor(() =>
+      expect((model as HTMLSelectElement).value).toBe("gemini-3.1-flash-lite-image"),
+    );
+    fireEvent.change(model, { target: { value: "mai-image-2-5-flash" } });
+    fireEvent.click(screen.getByRole("link", { name: "All users" }));
+    expect(new URLSearchParams(window.location.search).get("section")).toBe("settings");
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+    expect((model as HTMLSelectElement).value).toBe("mai-image-2-5-flash");
+    fireEvent.click(screen.getByRole("link", { name: "All users" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    await screen.findByRole("heading", { name: "All users", level: 1 });
+    expect(new URLSearchParams(window.location.search).get("logSearch")).toBe("timeout");
+    expect(new URLSearchParams(window.location.search).get("keep")).toBe("1");
+    window.history.back();
+    await screen.findByRole("heading", { name: "System settings", level: 1 });
+    window.history.forward();
+    await screen.findByRole("heading", { name: "All users", level: 1 });
+  });
+
+  it("announces failed privileged actions inside the dialog, retains input, and permits retry", async () => {
+    vi.mocked(api.saveSettings).mockRejectedValueOnce(new Error("Save failed; retry the request."));
+    window.history.replaceState(null, "", "/?section=settings");
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    const model = (await screen.findByLabelText(
+      "Default image enhancement model",
+    )) as HTMLSelectElement;
+    await waitFor(() => expect(model.value).toBe("gemini-3.1-flash-lite-image"));
+    fireEvent.change(model, { target: { value: "mai-image-2-5-flash" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    const dialog = screen.getByRole("dialog");
+    const reason = within(dialog).getByLabelText(
+      "Reason for this privileged action",
+    ) as HTMLTextAreaElement;
+    const confirmation = within(dialog).getByLabelText(/Type APPLY SETTINGS/) as HTMLInputElement;
+    fireEvent.change(reason, { target: { value: "Approved runtime configuration update" } });
+    fireEvent.change(confirmation, { target: { value: "APPLY SETTINGS" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toContain(
+      "Save failed; retry the request.",
+    );
+    expect(reason.value).toBe("Approved runtime configuration update");
+    expect(confirmation.value).toBe("APPLY SETTINGS");
+    expect(model.value).toBe("mai-image-2-5-flash");
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.saveSettings).toHaveBeenCalledTimes(2);
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Save settings" }));
+    expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
   });
 
   it.each(superTransitionSequences)(
@@ -907,7 +1032,7 @@ describe("super-admin portal", () => {
           const params = new URLSearchParams(window.location.search);
           const section = params.get("section") ?? "overview";
           const currentButton = screen
-            .getAllByRole("button", { name: sectionLabels[section] })
+            .getAllByRole("link", { name: sectionLabels[section] })
             .find((button) => button.getAttribute("aria-current") === "page");
           expect(currentButton).toBeTruthy();
           expect(params.has("feedbackId")).toBe(screen.queryByTestId("feedback-panel") !== null);
@@ -921,13 +1046,13 @@ describe("super-admin portal", () => {
       for (const action of actions) {
         switch (action) {
           case "users":
-            fireEvent.click(screen.getByRole("button", { name: "All users" }));
+            fireEvent.click(screen.getByRole("link", { name: "All users" }));
             break;
           case "orders":
-            fireEvent.click(screen.getByRole("button", { name: "Orders" }));
+            fireEvent.click(screen.getByRole("link", { name: "Orders" }));
             break;
           case "settings":
-            fireEvent.click(screen.getByRole("button", { name: "System settings" }));
+            fireEvent.click(screen.getByRole("link", { name: "System settings" }));
             break;
           case "feedback":
             fireEvent.click(screen.getByRole("button", { name: "Notifications" }));

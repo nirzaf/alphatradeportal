@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   LanguageProvider,
@@ -81,6 +82,7 @@ const savedProduct: Product = {
 
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.clearAllMocks();
   window.history.replaceState(null, "", "/");
 });
@@ -113,6 +115,187 @@ describe("buyer UI release coverage", () => {
     );
     expect(screen.getByRole("button", { name: /All products/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Favourites/i })).toBeTruthy();
+  });
+
+  it("keeps mobile filters expanded and restores focus through a nested policy dialog and Escape", async () => {
+    const onToggleStock = vi.fn();
+    const onToggleOffers = vi.fn();
+    const onSelectCategory = vi.fn();
+    const previousOverflow = document.body.style.overflow;
+    function MobileFilters() {
+      const [open, setOpen] = useState(false);
+      const [policyOpen, setPolicyOpen] = useState(false);
+      return (
+        <>
+          <button onClick={() => setOpen(true)}>Open filters</button>
+          <CatalogSidebar
+            categories={["Beverages"]}
+            categoryCounts={{ Beverages: 1 }}
+            selectedCategory="All products"
+            totalCount={1}
+            favoritesCount={0}
+            onSelectCategory={onSelectCategory}
+            inStockOnly={false}
+            onToggleInStockOnly={onToggleStock}
+            inStockCount={1}
+            specialOffersOnly={false}
+            onToggleSpecialOffersOnly={onToggleOffers}
+            offerCount={0}
+            onDeliveryPolicy={() => setPolicyOpen(true)}
+            mobileOpen={open}
+            onCloseMobile={() => setOpen(false)}
+            collapsed
+            onToggleCollapsed={vi.fn()}
+            businessContent={{ delivery_free_threshold: 100000 } as BusinessContent}
+          />
+          {policyOpen && (
+            <DeliveryPolicyModal
+              onClose={() => setPolicyOpen(false)}
+              content={{ delivery_free_threshold: 100000 } as BusinessContent}
+            />
+          )}
+        </>
+      );
+    }
+    render(
+      <LanguageProvider>
+        <MobileFilters />
+      </LanguageProvider>,
+    );
+    const trigger = screen.getByRole("button", { name: "Open filters" });
+    trigger.focus();
+    fireEvent.click(trigger);
+    const drawer = screen.getByRole("dialog", { name: "Categories" });
+    await waitFor(() => expect(document.activeElement).toBe(drawer));
+    expect(document.body.style.overflow).toBe("hidden");
+    fireEvent.click(within(drawer).getByRole("checkbox", { name: /In stock/ }));
+    fireEvent.click(within(drawer).getByRole("checkbox", { name: /Special offers/ }));
+    expect(onToggleStock).toHaveBeenCalledWith(true);
+    expect(onToggleOffers).toHaveBeenCalledWith(true);
+    const close = within(drawer).getByRole("button", { name: "Close filters" });
+    const policy = within(drawer).getByRole("button", { name: "View delivery policy" });
+    close.focus();
+    fireEvent.keyDown(close, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(policy);
+    fireEvent.keyDown(policy, { key: "Tab" });
+    expect(document.activeElement).toBe(close);
+
+    policy.focus();
+    fireEvent.click(policy);
+    const policyDialog = screen.getByRole("dialog", { name: "Delivery & shipping policy" });
+    await waitFor(() => expect(document.activeElement).toBe(policyDialog));
+    fireEvent.keyDown(policyDialog, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Delivery & shipping policy" })).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Categories" })).toBe(drawer);
+    expect(document.activeElement).toBe(policy);
+    expect(document.body.style.overflow).toBe("hidden");
+    fireEvent.keyDown(policy, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(document.body.style.overflow).toBe(previousOverflow);
+
+    fireEvent.click(trigger);
+    const category = within(screen.getByRole("dialog", { name: "Categories" })).getByRole(
+      "button",
+      { name: /Beverages/ },
+    );
+    category.focus();
+    fireEvent.click(category);
+    expect(onSelectCategory).toHaveBeenCalledWith("Beverages");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("waits 60 seconds before resending enrollment OTP and clears the previous code", async () => {
+    vi.useFakeTimers();
+    render(
+      <LanguageProvider>
+        <PhoneEnrollmentScreen />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Mobile number" }), {
+      target: { value: "0771234567" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Verification code" }), {
+      target: { value: "123456" },
+    });
+    const resend = screen.getByRole("button", { name: "Resend in 60s" }) as HTMLButtonElement;
+    expect(resend.disabled).toBe(true);
+    fireEvent.click(resend);
+    expect(authMocks.sendPhoneOtp).toHaveBeenCalledTimes(1);
+    for (let second = 0; second < 59; second++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+    }
+    expect(
+      (screen.getByRole("button", { name: "Resend in 1s" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Resend code" }));
+    });
+    expect(authMocks.sendPhoneOtp.mock.calls).toEqual([["0771234567"], ["0771234567"]]);
+    expect(
+      (screen.getByRole("textbox", { name: "Verification code" }) as HTMLInputElement).value,
+    ).toBe("");
+    expect(
+      (screen.getByRole("button", { name: "Resend in 60s" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it("changes enrollment number without bypassing cooldown or carrying over the old OTP", async () => {
+    vi.useFakeTimers();
+    render(
+      <LanguageProvider>
+        <PhoneEnrollmentScreen />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByRole("textbox", { name: "Mobile number" }), {
+      target: { value: "0771234567" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send verification code" }));
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: "Verification code" }), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Use another mobile number" }));
+    const phone = screen.getByRole("textbox", { name: "Mobile number" }) as HTMLInputElement;
+    expect(phone.disabled).toBe(false);
+    expect(screen.queryByRole("textbox", { name: "Verification code" })).toBeNull();
+    fireEvent.change(phone, { target: { value: "0719876543" } });
+    const send = screen.getByRole("button", {
+      name: "Send verification code",
+    }) as HTMLButtonElement;
+    expect(send.disabled).toBe(true);
+    fireEvent.submit(send.closest("form")!);
+    expect(authMocks.sendPhoneOtp).toHaveBeenCalledTimes(1);
+    for (let second = 0; second < 60; second++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+    }
+    expect(send.disabled).toBe(false);
+    await act(async () => {
+      fireEvent.click(send);
+    });
+    expect(authMocks.sendPhoneOtp.mock.calls).toEqual([["0771234567"], ["0719876543"]]);
+    expect(
+      (screen.getByRole("textbox", { name: "Verification code" }) as HTMLInputElement).value,
+    ).toBe("");
+    fireEvent.change(screen.getByRole("textbox", { name: "Verification code" }), {
+      target: { value: "654321" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Verify and continue" }));
+    });
+    expect(authMocks.verifyPhoneOtp).toHaveBeenCalledWith("0719876543", "654321", true);
   });
 
   it("renders product image navigation and authentication recovery shells", () => {
