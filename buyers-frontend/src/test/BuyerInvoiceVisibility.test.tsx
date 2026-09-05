@@ -1,10 +1,18 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
-import { LanguageProvider, type PortalData } from "@alphatrade/shared";
+import { LanguageProvider, QueryProvider, type PortalData } from "@alphatrade/shared";
 import BuyerDashboard from "@/components/dashboard/buyer/BuyerDashboard";
 
-vi.mock("@/api/orders", () => ({ getInvoicePdf: vi.fn() }));
+vi.mock("@/api/orders", () => ({
+  getInvoicePdf: vi.fn(),
+  getMyOrders: vi.fn(async () => ({
+    orders: portalData.orders,
+    page: 1,
+    limit: 10,
+    totalCount: 3,
+  })),
+}));
 
 const portalData: PortalData = {
   products: [],
@@ -46,18 +54,20 @@ const portalData: PortalData = {
 afterEach(cleanup);
 
 describe("buyer dashboard invoice availability", () => {
-  it("shows valid approved invoices and hides revoked or never-issued invoices", () => {
+  it("shows valid approved invoices and hides revoked or never-issued invoices", async () => {
     render(
       <MemoryRouter>
         <LanguageProvider>
-          <BuyerDashboard
-            user={{ name: "Buyer" }}
-            portalData={portalData}
-            isFetching={false}
-            setView={vi.fn()}
-            setTrackingOrder={vi.fn()}
-            businessContent={{ finance_contact_message: "Finance support" } as never}
-          />
+          <QueryProvider>
+            <BuyerDashboard
+              user={{ name: "Buyer" }}
+              portalData={portalData}
+              isFetching={false}
+              setView={vi.fn()}
+              setTrackingOrder={vi.fn()}
+              businessContent={{ finance_contact_message: "Finance support" } as never}
+            />
+          </QueryProvider>
         </LanguageProvider>
       </MemoryRouter>,
     );
@@ -66,8 +76,8 @@ describe("buyer dashboard invoice availability", () => {
     expect(screen.getByRole("button", { name: "View invoice AT-APPROVED" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "View invoice AT-HISTORICAL" })).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: /My orders/i }));
-    expect(screen.getAllByText("Not available")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("link", { name: /My orders/i }));
+    expect(await screen.findAllByText("Not available")).toHaveLength(2);
     expect(
       screen.queryByRole("button", { name: "Download Invoice (PDF) AT-CANCELLED" }),
     ).toBeNull();

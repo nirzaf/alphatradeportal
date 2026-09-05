@@ -1,8 +1,13 @@
 import { BrowserRouter } from "react-router-dom";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
-import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
+import {
+  LanguageProvider as BaseLanguageProvider,
+  QueryProvider,
+  queryKeys,
+} from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import FeedbackPanel from "@/components/FeedbackPanel";
 import * as api from "@/api/superAdmin";
@@ -63,6 +68,42 @@ const detail = {
   diagnosticErrorCount: 0,
 };
 
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+async function renderReview() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const onSelectFeedback = vi.fn();
+  render(
+    <BaseLanguageProvider fixedLanguage="en">
+      <BrowserRouter>
+        <QueryClientProvider client={client}>
+          <FeedbackPanel
+            selectedFeedbackId={7}
+            onSelectFeedback={onSelectFeedback}
+            onStepUpRequired={vi.fn()}
+          />
+        </QueryClientProvider>
+      </BrowserRouter>
+    </BaseLanguageProvider>,
+  );
+  await screen.findByRole("heading", { name: "Catalog search issue" });
+  const dialog = screen.getByRole("dialog");
+  return {
+    client,
+    onSelectFeedback,
+    dialog,
+    notes: within(dialog).getByLabelText("Internal notes") as HTMLTextAreaElement,
+    status: within(dialog).getByLabelText("Status") as HTMLSelectElement,
+    save: within(dialog).getByRole("button", { name: "Save feedback" }) as HTMLButtonElement,
+  };
+}
+
 describe("FeedbackPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -79,7 +120,111 @@ describe("FeedbackPanel", () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("locks edits and every dialog dismissal through save and list/detail refetch", async () => {
+    const pendingSave = deferred<api.FeedbackDetail>();
+    updateFeedback.mockReturnValueOnce(pendingSave.promise);
+    const { notes, status, save, dialog, onSelectFeedback } = await renderReview();
+    const pendingList = deferred<Awaited<ReturnType<typeof api.feedback>>>();
+    const pendingDetail = deferred<api.FeedbackDetail>();
+    feedback.mockReturnValueOnce(pendingList.promise);
+    feedbackDetail.mockReturnValueOnce(pendingDetail.promise);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.change(notes, { target: { value: "Reviewed" } });
+    fireEvent.change(status, { target: { value: "resolved" } });
+    fireEvent.click(save);
+
+    function expectLocked() {
+      expect(notes.disabled).toBe(true);
+      expect(status.disabled).toBe(true);
+      expect(save.disabled).toBe(true);
+      fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+      fireEvent.keyDown(document, { key: "Escape" });
+      fireEvent.mouseDown(dialog.previousElementSibling!);
+      expect(onSelectFeedback).not.toHaveBeenCalled();
+      expect(confirm).not.toHaveBeenCalled();
+    }
+    expectLocked();
+    await act(async () =>
+      pendingSave.resolve({ ...detail, status: "resolved", internalNotes: "Reviewed" }),
+    );
+    await waitFor(() => expect(feedbackDetail).toHaveBeenCalledTimes(2));
+    expectLocked();
+    await act(async () =>
+      pendingList.resolve({ items: [item], page: 1, limit: 25, totalCount: 1, nextPage: null }),
+    );
+    expectLocked();
+    // Even a stale refetch cannot replace the successful save's baseline.
+    await act(async () => pendingDetail.resolve(detail));
+    await waitFor(() => expect(notes.disabled).toBe(false));
+    expect(notes.value).toBe("Reviewed");
+    expect(status.value).toBe("resolved");
+    expect(save.disabled).toBe(true);
+    expect(within(dialog).getByRole("status")).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(onSelectFeedback).toHaveBeenCalledWith(null);
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("preserves dirty notes and status when the detail query refreshes", async () => {
+    const { client, notes, status, save, dialog, onSelectFeedback } = await renderReview();
+    fireEvent.change(notes, { target: { value: "My unsaved triage" } });
+    fireEvent.change(status, { target: { value: "in_review" } });
+    feedbackDetail.mockResolvedValueOnce({
+      ...detail,
+      internalNotes: "Another reviewer",
+      status: "dismissed",
+    });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: queryKeys.superAdminFeedbackDetail(7) });
+    });
+    expect(notes.value).toBe("My unsaved triage");
+    expect(status.value).toBe("in_review");
+    expect(save.disabled).toBe(false);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(onSelectFeedback).not.toHaveBeenCalled();
+  });
+
+  it("accepts fresh detail data while clean", async () => {
+    const { client, notes, status, save } = await renderReview();
+    feedbackDetail.mockResolvedValueOnce({
+      ...detail,
+      internalNotes: "Fresh triage",
+      status: "in_review",
+    });
+    await act(async () => {
+      await client.invalidateQueries({ queryKey: queryKeys.superAdminFeedbackDetail(7) });
+    });
+    await waitFor(() => expect(notes.value).toBe("Fresh triage"));
+    expect(status.value).toBe("in_review");
+    expect(save.disabled).toBe(true);
+  });
+
+  it("keeps failed drafts editable and reports save errors inside the dialog", async () => {
+    updateFeedback.mockRejectedValueOnce(new Error("Offline"));
+    const { notes, status, save, dialog } = await renderReview();
+    fireEvent.change(notes, { target: { value: "Keep this draft" } });
+    fireEvent.change(status, { target: { value: "in_review" } });
+    fireEvent.click(save);
+    expect(await within(dialog).findByRole("alert")).toBeTruthy();
+    expect(notes.value).toBe("Keep this draft");
+    expect(status.value).toBe("in_review");
+    expect(notes.disabled).toBe(false);
+    expect(status.disabled).toBe(false);
+    expect(save.disabled).toBe(false);
+    expect(within(dialog).queryByRole("status")).toBeNull();
+  });
+
+  it("keeps list errors outside the open review dialog", async () => {
+    feedback.mockRejectedValueOnce(new Error("Offline"));
+    const { dialog } = await renderReview();
+    const alert = await screen.findByRole("alert");
+    expect(dialog.contains(alert)).toBe(false);
   });
 
   it("filters, opens a feedback detail, and saves status and notes", async () => {
@@ -213,54 +358,64 @@ describe("FeedbackPanel", () => {
     );
   });
 
-  it("opens a screenshot in a large viewer and revokes its object URL", async () => {
-    const screenshot = {
-      id: 22,
-      kind: "screenshot" as const,
-      filename: "feedback.png",
-      mimeType: "image/png",
-      sizeBytes: 128,
-      sha256: "sha256",
-      width: 1600,
-      height: 900,
-      createdAt: "2026-08-23T00:00:00Z",
-    };
-    feedbackDetail.mockResolvedValue({
-      ...detail,
-      artifactStatus: "complete",
-      diagnosticEventCount: 1,
-      diagnosticErrorCount: 0,
-      attachments: [screenshot],
-    });
-    feedbackAttachment.mockResolvedValue({
-      blob: new Blob(["image"], { type: "image/png" }),
-      filename: screenshot.filename,
-    });
-    const createObjectURL = vi.fn(() => "blob:feedback-preview");
-    const revokeObjectURL = vi.fn();
-    vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
+  it.each([
+    [1600, 900],
+    [null, null],
+  ])(
+    "opens a screenshot with dimensions %s x %s and revokes its object URL",
+    async (width, height) => {
+      const screenshot = {
+        id: 22,
+        kind: "screenshot" as const,
+        filename: "feedback.png",
+        mimeType: "image/png",
+        sizeBytes: 128,
+        sha256: "sha256",
+        width,
+        height,
+        createdAt: "2026-08-23T00:00:00Z",
+      };
+      feedbackDetail.mockResolvedValue({
+        ...detail,
+        artifactStatus: "complete",
+        diagnosticEventCount: 1,
+        diagnosticErrorCount: 0,
+        attachments: [screenshot],
+      });
+      feedbackAttachment.mockResolvedValue({
+        blob: new Blob(["image"], { type: "image/png" }),
+        filename: screenshot.filename,
+      });
+      const createObjectURL = vi.fn(() => "blob:feedback-preview");
+      const revokeObjectURL = vi.fn();
+      vi.stubGlobal("URL", { createObjectURL, revokeObjectURL });
 
-    render(
-      <LanguageProvider fixedLanguage="en">
-        <FeedbackPanel
-          selectedFeedbackId={7}
-          onSelectFeedback={vi.fn()}
-          onStepUpRequired={vi.fn()}
-        />
-      </LanguageProvider>,
-    );
-    await screen.findByRole("heading", { name: "Catalog search issue" });
-    fireEvent.click(screen.getByRole("button", { name: "Preview screenshot" }));
+      render(
+        <LanguageProvider fixedLanguage="en">
+          <FeedbackPanel
+            selectedFeedbackId={7}
+            onSelectFeedback={vi.fn()}
+            onStepUpRequired={vi.fn()}
+          />
+        </LanguageProvider>,
+      );
+      await screen.findByRole("heading", { name: "Catalog search issue" });
+      fireEvent.click(screen.getByRole("button", { name: "Preview screenshot" }));
 
-    expect(feedbackAttachment).toHaveBeenCalledWith(7, 22, { signal: expect.any(AbortSignal) });
-    expect(
-      (await screen.findByRole("img", { name: "Sanitized feedback screenshot" })).getAttribute(
-        "src",
-      ),
-    ).toBe("blob:feedback-preview");
+      expect(feedbackAttachment).toHaveBeenCalledWith(7, 22, { signal: expect.any(AbortSignal) });
+      expect(
+        (await screen.findByRole("img", { name: "Sanitized feedback screenshot" })).getAttribute(
+          "src",
+        ),
+      ).toBe("blob:feedback-preview");
+      const preview = screen.getByRole("img", { name: "Sanitized feedback screenshot" });
+      expect(preview.getAttribute("width")).toBe(width === null ? null : String(width));
+      expect(preview.getAttribute("height")).toBe(height === null ? null : String(height));
+      expect(preview.parentElement?.className).toContain("min-h-[min(72dvh,720px)]");
 
-    const closeButtons = screen.getAllByRole("button", { name: "Close" });
-    fireEvent.click(closeButtons[closeButtons.length - 1]);
-    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:feedback-preview"));
-  });
+      const closeButtons = screen.getAllByRole("button", { name: "Close" });
+      fireEvent.click(closeButtons[closeButtons.length - 1]);
+      await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith("blob:feedback-preview"));
+    },
+  );
 });

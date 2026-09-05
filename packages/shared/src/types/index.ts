@@ -208,6 +208,12 @@ export type UserRetentionRow = {
 };
 
 export type PortalData = {
+  spendingSummary?: {
+    periodStart: string;
+    periodEnd: string;
+    months: { month: string; total: number }[];
+    total: number;
+  };
   products: Product[];
   categories: string[];
   categoryLocalized?: Record<string, LocalizedCategoryValues>;

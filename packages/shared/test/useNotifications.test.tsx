@@ -87,6 +87,9 @@ describe("realtime notification query integration", () => {
     expect(invalidate).toHaveBeenCalledWith({
       queryKey: queryKeys.notifications(12, 20),
     });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.buyerOrders() });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.portalData("buyer") });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["buyer", "order"] });
   });
 
   it("keeps the low-frequency safety refresh at one minute", async () => {

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@alphatrade/shared";
 import { AlertTriangle, PackageCheck, XCircle } from "lucide-react";
 import { Dialog, localizeErrorCode, localizeStatus, useLanguage } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -19,6 +21,7 @@ type Props = {
 };
 
 export default function TrackingDrawer({ order, onClose }: Props) {
+  const queryClient = useQueryClient();
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const detailQuery = useBuyerOrderDetail(order.id);
   const [detailOverride, setDetailOverride] = useState<OrderDetail | null>(null);
@@ -51,6 +54,8 @@ export default function TrackingDrawer({ order, onClose }: Props) {
     setCancelError(null);
     try {
       await cancelMyOrder(orderNum, cancelReason.trim() || undefined);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.buyerOrders() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.portalData("buyer") });
       setCancelledMessage(t("orderCancelledSuccess", { id: orderNum }));
       setConfirmingCancel(false);
       const refreshed = await detailQuery.refetch();

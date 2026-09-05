@@ -343,6 +343,16 @@ Evidence: [diagnostic script](../../scripts/diagnose.py),
 
 ## 11. Frontend navigation contract
 
+Buyer order history owns its page and search in the URL and requests 10 rows
+from `/api/v1/orders`; changing search resets the page, and browser history
+restores the applied query. Filtering and total counts belong to the backend,
+not the dashboard's recent-order preview. Buyer destination controls use genuine
+links so opening a destination in a new tab remains available. Saved lookup
+errors provide an explicit retry. The dashboard's six-month spending data comes
+from the independent, uncapped `spendingSummary` aggregate; the latest-order
+card reports status without inventing a delivery ETA. See
+[API](../API.md) and [Project features](../PROJECT_FEATURES.md) for the contract.
+
 Super Admin operational panels use `useOperationalQuery` namespaces (`cockpit`,
 `database`, `log`, `feedback`, `mail`, `imageAudit`, `imageUsage`, and
 `communication`). Applied values come directly from React Router search params;

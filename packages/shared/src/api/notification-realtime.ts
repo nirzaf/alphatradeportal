@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { RequestError, requestStream } from "./client";
+import { queryKeys } from "../query/keys";
 import { consumeNotificationStream, NOTIFICATION_STREAM_PATH } from "./notification-stream";
 
 const RECONNECT_INITIAL_MS = 1_000;
@@ -47,6 +48,9 @@ export function startNotificationRealtime({
 
   const refreshNotifications = () => {
     void queryClient.invalidateQueries({ queryKey: notificationQueryKey });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.buyerOrders() });
+    void queryClient.invalidateQueries({ queryKey: ["buyer", "order"] });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.portalData("buyer") });
   };
 
   const handleOnline = () => {
@@ -75,6 +79,7 @@ export function startNotificationRealtime({
         if (disposed) break;
 
         if (hasConnected) {
+          refreshNotifications();
           await queryClient.refetchQueries({
             queryKey: notificationQueryKey,
             type: "active",

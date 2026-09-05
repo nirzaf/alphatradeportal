@@ -13,6 +13,7 @@ describe("portal API", () => {
     request.mockResolvedValue({ categories: [], orders: [], stats: null });
 
     await expect(getBuyerDashboard()).resolves.toMatchObject({ categories: [] });
+    expect((await getBuyerDashboard()).spendingSummary).toBeUndefined();
     expect(request).toHaveBeenCalledWith("/buyer/dashboard");
   });
 
@@ -33,6 +34,12 @@ describe("portal API", () => {
 
   it("maps decimal dashboard and reporting fields into numeric view models", async () => {
     request.mockResolvedValueOnce({
+      spendingSummary: {
+        periodStart: "2026-04-01",
+        periodEnd: "2026-10-01",
+        months: [{ month: "2026-04-01", total: "9000.75" }],
+        total: "9000.75",
+      },
       categories: [],
       retention: [{ periodDays: 30, rate: "42.50", snapshotDate: "2026-08-31" }],
       userRetention: [],
@@ -56,6 +63,12 @@ describe("portal API", () => {
     });
 
     await expect(getBuyerDashboard()).resolves.toMatchObject({
+      spendingSummary: {
+        periodStart: "2026-04-01",
+        periodEnd: "2026-10-01",
+        months: [{ month: "2026-04-01", total: 9000.75 }],
+        total: 9000.75,
+      },
       retention: [{ rate: 42.5 }],
       orders: [{ amount: 1250.5, invoice_available: false, invoice_generated_at: null }],
       stats: { grossOrderValue: 9000.75 },

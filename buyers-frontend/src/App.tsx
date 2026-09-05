@@ -414,6 +414,7 @@ function AppContent() {
                 favoriteProductsLoading={favoriteProductsQuery.isPending}
                 favoriteProductsError={Boolean(favoriteProductsQuery.error)}
                 onOpenProduct={openProduct}
+                favoriteProductsRefetch={favoriteProductsQuery.refetch}
                 businessContent={businessContent}
               />
             )}
@@ -462,7 +463,7 @@ function AppContent() {
               <TrackingDrawer order={activeTrackingOrder} onClose={closeTrackingOrder} />
             )}
           </Suspense>
-          {toast && <Toast message={toast} />}
+          {toast && <Toast message={toast} aboveMobileNavigation />}
           {error && (
             <div
               className="m-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"

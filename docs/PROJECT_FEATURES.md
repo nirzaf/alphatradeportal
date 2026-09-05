@@ -518,13 +518,20 @@ or click-query parameters.
   onboarding and any unsupported dynamic content still use the documented
   English fallback.
 
-### 12.2 Accessibility (Implemented)
+### 12.2 Accessibility (Implemented foundations; conformance unverified)
 
 - Implemented: skip-to-content link, semantic landmarks, ARIA labels, live regions for loading/error states, keyboard-visible focus states, responsive layout with mobile bottom tab bar/drawers, and semantic table-to-card rendering.
 - Buyer business-profile fields are locked for the complete save-and-refresh transaction, preserve drafts on failure, and expose an accessible pending status without locking independent email or phone verification forms.
 - Shared `IconButton` and `Tooltip` primitives provide 44px minimum targets, accessible names, keyboard-focus tooltips, disabled/loading states, contextual labels, and reduced-motion support. High-consequence actions such as save, submit, approve, reject, archive, restore, and security actions retain visible text.
 - Desktop Buyer filters, Admin navigation, and Super Admin navigation can collapse to compact icon rails; the preference is persisted locally per portal. Mobile layouts reset to drawer behavior so controls remain discoverable and do not create horizontal overflow. Escape closes mobile drawers and focus-visible states remain available.
-- Target: **WCAG 2.2 AA**. Remaining work is formal assistive-technology and contrast certification rather than missing control semantics.
+- Targeted control fixes include genuine Buyer destination links,
+  keyboard-operable Admin upload triggers, explicit Saved retry, and pending,
+  success, and error feedback within the relevant dialog. Save protection must
+  preserve drafts throughout asynchronous work.
+- Target: **WCAG 2.2 AA**, not a conformance claim. The listed foundations and
+  targeted fixes do not establish complete keyboard, screen-reader, focus,
+  contrast, or responsive coverage; remaining defects require verification
+  and remediation through assistive-technology and browser testing.
 
 ---
 
@@ -582,11 +589,23 @@ and the migration-provisioned EdDSA key without creating users or sessions.
 
 `GET /api/v1/portal` is limited to: current user summary, permissions, feature flags, small dashboard summary (counts + totals), notification **unread count**, localization preference. Full catalogs, order lists, notification lists, and analytics move to their own paginated endpoints.
 
+The Buyer dashboard uses `GET /api/v1/buyer/dashboard`. Its `spendingSummary`
+aggregates all qualifying owned orders across six `Asia/Colombo` calendar
+months (current plus five prior), independently of the recent-order row cap.
+Creation month determines the bucket; only current `approved`, `processing`,
+`dispatched`, and `delivered` statuses contribute. Empty months are zero-filled.
+The dashboard renders these server totals and a latest-order status card;
+no delivery ETA is inferred from order date or status. See [API](./API.md)
+for the response fields and exclusive period end.
+
 ### 13.4 List endpoint contract
 
 Offset-paginated buyer order history and Admin buyer, product, and order lists
-use a fixed page size of 10 and return `items`, `page`, `limit`, `totalCount`,
-and `nextPage`. Admin and Buyer SPA filters, sort state, active section, and
+use a UI page size of 10 and return `page`, `limit`, `totalCount`,
+and `nextPage`, with rows in `orders` for Buyer history and `items` for Admin
+lists. Buyer order-number search is optional, trimmed, literal, and
+case-insensitive, and applies to both rows and the total count. Admin and Buyer
+SPA filters, sort state, active section, and
 page are restored through `URLSearchParams`; changing a search/filter resets
 the page to 1. Empty states are explicit and scoped to the affected list.
 
@@ -596,7 +615,8 @@ resolution. Super Admin users, orders, and audit logs use their endpoint
 specific limits: users/orders/audit UI requests are 10 rows, while the
 allowlisted database record browser defaults to 25 and Loki log queries use a
 bounded cursor window for live polling/export. Summary widgets intentionally
-remain bounded previews rather than full list endpoints.
+remain bounded previews rather than full list endpoints; the Buyer spending
+aggregate is not computed from those previews.
 
 ### 13.5 Bulk import semantics
 
@@ -784,6 +804,19 @@ The release is production-ready when:
 ---
 
 ## 22. Implementation-Status Matrix
+
+The targeted UI corrections are recorded below. Their automated and browser
+checks must pass before release; documentation alone is not release or
+accessibility evidence.
+
+| UI correction                                         | Implemented behavior                                                                                                             |
+| ----------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| Buyer order history                                   | Server pagination of 10 rows; URL-owned page/search, page reset on search changes, and filtered server totals                    |
+| Buyer spending and latest order                       | Six Sri Lankan calendar months of uncapped qualifying order value; latest actual order status with no unsupported ETA            |
+| Buyer navigation and Saved recovery                   | Genuine destination links retain browser tab actions; Saved lookup failures expose retry                                         |
+| Admin upload and Super Admin feedback save protection | Keyboard-operable upload selection; review drafts survive background refresh; saving disables review fields and blocks dismissal |
+| Dialog feedback and screenshot dimensions             | Review success and errors appear inside the detail dialog; screenshot previews use positive attachment dimensions when available |
+| Accessibility qualification                           | Targeted control improvements; WCAG 2.2 AA remains a target pending broader verification                                         |
 
 Buyer favourites use the visible search, price sort, stock and offer filters,
 with matching counts, clear-filter recovery, and retry for failed saved-product
@@ -1126,6 +1159,24 @@ Locate any feature by domain. Paths are relative to the repository root. When a 
 | `nginx/nginx.conf`                                                                                                                                                                                                                                                                                                                                                                                                                                                | Routing rules for buyer, Admin, and Super Admin static roots plus auth-service and FastAPI API proxies                                                                                                                                                                                                                                                                                                                                                    |
 
 ### 24.2 Feature → files
+
+Remaining UI-fix ownership: Buyer history requests live in
+`buyers-frontend/src/api/orders.ts`; `BuyerOrders.tsx` under
+`buyers-frontend/src/components/dashboard/buyer/` owns URL parameters
+`buyerOrderPage` and `buyerOrderSearch`. Spending, latest-order
+status, destination links, and Saved retry live in
+`buyers-frontend/src/components/dashboard/buyer/BuyerDashboard.tsx` and its
+`buyers-frontend/src/App.tsx` wiring. Server search belongs to
+`backend/app/modules/orders/router.py`; the uncapped monthly aggregate belongs
+to `backend/app/modules/reporting/buyer_spending.py`, with response composition
+in `portal_router.py` and fields in `schemas.py` in that reporting module.
+Admin upload controls live in `MediaPickerModal.tsx` and `ProductFormFields.tsx`
+under `admin-frontend/src/components/dashboard/`. Super Admin feedback-review
+draft/save protection, dialog-local success/error messages, and screenshot
+preview dimensions belong to
+`super-admin-frontend/src/components/FeedbackPanel.tsx`. Shared submission
+feedback lives in `packages/shared/src/components/common/FeedbackDialog.tsx`;
+viewport capture sizing belongs to `packages/shared/src/diagnostics/screenshot.ts`.
 
 Buyer favourites filtering and result recovery live in
 `buyers-frontend/src/components/catalog/CatalogView.tsx`; saved-product lookup

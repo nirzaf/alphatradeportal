@@ -110,6 +110,7 @@ export default function ProductFormFields({
         <span>{t("sku")}</span>
         <input
           name="sku"
+          autoComplete="off"
           spellCheck={false}
           value={value.sku}
           onChange={(event) => onFieldChange("sku", event.target.value)}
@@ -161,6 +162,7 @@ export default function ProductFormFields({
           <span>{t("productName")}</span>
           <input
             name="product-name"
+            autoComplete="off"
             ref={productNameRef}
             value={localizedField("name")}
             onChange={(event) => updateLocalized("name", event.target.value)}
@@ -186,6 +188,7 @@ export default function ProductFormFields({
           <span>{t("productDescription")}</span>
           <textarea
             name="product-description"
+            autoComplete="off"
             value={localizedField("description")}
             onChange={(event) => updateLocalized("description", event.target.value)}
             rows={3}
@@ -203,6 +206,7 @@ export default function ProductFormFields({
           <span>{t("packSize")}</span>
           <input
             name="localized-pack"
+            autoComplete="off"
             value={localizedField("pack")}
             onChange={(event) => updateLocalized("pack", event.target.value)}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink"
@@ -215,6 +219,7 @@ export default function ProductFormFields({
           <span>{t("category")}</span>
           <select
             name="category"
+            autoComplete="off"
             value={value.category}
             aria-invalid={Boolean(errors.category)}
             onChange={(event) => onFieldChange("category", event.target.value)}
@@ -250,6 +255,7 @@ export default function ProductFormFields({
           </span>
           <input
             name="pack"
+            autoComplete="off"
             value={value.pack}
             onChange={(event) => onFieldChange("pack", event.target.value)}
             aria-invalid={Boolean(errors.pack)}
@@ -266,6 +272,7 @@ export default function ProductFormFields({
           <span>{t("price")}</span>
           <input
             name="price"
+            autoComplete="off"
             type="number"
             min="0.01"
             step="0.01"
@@ -287,6 +294,7 @@ export default function ProductFormFields({
           </span>
           <input
             name="stock"
+            autoComplete="off"
             type="number"
             min="0"
             step="1"

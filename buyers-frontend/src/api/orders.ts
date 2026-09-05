@@ -21,17 +21,23 @@ export function submitOrder(items: OrderItemCreate[], idempotencyKey = createIde
   });
 }
 
-export function getMyOrders() {
-  return request<OrderListWire>("/orders").then((response) => ({
-    ...response,
-    orders: response.orders.map((order): OrderRow => ({
-      ...order,
-      amount: Number(order.amount),
-      buyer: order.buyer ?? undefined,
-      invoice_available: order.invoice_available,
-      invoice_generated_at: order.invoice_generated_at ?? null,
-    })),
-  }));
+export function getMyOrders(
+  options: { page?: number; search?: string; signal?: AbortSignal } = {},
+) {
+  const params = new URLSearchParams({ page: String(options.page ?? 1), limit: "10" });
+  if (options.search?.trim()) params.set("search", options.search.trim());
+  return request<OrderListWire>(`/orders?${params}`, { signal: options.signal }).then(
+    (response) => ({
+      ...response,
+      orders: response.orders.map((order): OrderRow => ({
+        ...order,
+        amount: Number(order.amount),
+        buyer: order.buyer ?? undefined,
+        invoice_available: order.invoice_available,
+        invoice_generated_at: order.invoice_generated_at ?? null,
+      })),
+    }),
+  );
 }
 
 export function getOrderDetail(orderNumber: string, signal?: AbortSignal) {

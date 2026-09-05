@@ -67,6 +67,24 @@ policy.
 
 ## Navigation gate family
 
+Acceptance coverage for the approved remaining UI fixes must verify Buyer
+history beyond the first 10 rows, literal case-insensitive order-number search
+(including `%`, `_`, and whitespace), matching filtered counts, search page
+reset, reload and Back/Forward restoration, and native destination-link tab
+actions. Saved lookup failures must recover through the displayed retry.
+
+Dashboard checks must cover Sri Lankan month boundaries and year rollover,
+zero-total months, the four qualifying statuses, exclusion of other statuses,
+and totals exceeding the recent-order preview cap. The latest-order card must
+show actual status without an unsupported ETA. Admin checks must exercise
+upload selection with keyboard only. Super Admin feedback-review checks must
+cover blocked dismissal and disabled fields during save, preserved drafts after
+errors or background refresh, dialog-local save feedback, and screenshot
+preview width/height metadata with safe handling of absent or invalid values.
+Capture checks must verify viewport-bounded dimensions on scrolled roots.
+These are acceptance requirements, not a record of passing tests or WCAG 2.2 AA
+conformance; report results from the actual test run.
+
 Portal navigation state is URL-authoritative, and the contract is enforced at
 four tiers rather than by review alone:
 

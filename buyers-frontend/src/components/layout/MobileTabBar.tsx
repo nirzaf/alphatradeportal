@@ -1,4 +1,4 @@
-import React from "react";
+import { Link, useLocation } from "react-router-dom";
 import { useLanguage, cn } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import { ShoppingBag, ShoppingCart, Store } from "lucide-react";
@@ -11,7 +11,23 @@ type Props = {
   setCartOpen: (v: boolean) => void;
 };
 
-export default function MobileTabBar({ view, setView, onOpenBuyerSection, setCartOpen }: Props) {
+export default function MobileTabBar({ view, setCartOpen }: Props) {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const ordersActive = view === "buyer" && params.get("buyerSection") === "orders";
+  function destination(orders: boolean) {
+    const next = new URLSearchParams(params);
+    next.delete("product");
+    next.delete("buyerOrder");
+    if (orders) {
+      next.set("view", "buyer");
+      next.set("buyerSection", "orders");
+    } else {
+      next.delete("view");
+      next.delete("buyerSection");
+    }
+    return { pathname: location.pathname, search: next.toString() };
+  }
   const { cartCount } = useCart();
   const { t } = useLanguage();
 
@@ -20,31 +36,29 @@ export default function MobileTabBar({ view, setView, onOpenBuyerSection, setCar
       className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 px-2 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom,0px))] flex items-center justify-around md:hidden shadow-lg"
       aria-label={t("portalNavigation")}
     >
-      <button
-        type="button"
+      <Link
+        to={destination(false)}
         className={cn(
           "flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 transition-[background-color,color,box-shadow] cursor-pointer select-none text-[11px] font-bold font-sans",
           view === "catalog" ? "text-brand" : "text-slate-500 hover:text-slate-800",
         )}
-        onClick={() => setView("catalog")}
         aria-current={view === "catalog" ? "page" : undefined}
       >
         <Store size={20} aria-hidden="true" />
         <span>{t("catalog")}</span>
-      </button>
+      </Link>
 
-      <button
-        type="button"
+      <Link
+        to={destination(true)}
         className={cn(
           "flex min-h-11 min-w-16 flex-col items-center justify-center gap-1 rounded-xl px-3 py-1 transition-[background-color,color,box-shadow] cursor-pointer select-none text-[11px] font-bold font-sans",
-          view === "buyer" ? "text-brand" : "text-slate-500 hover:text-slate-800",
+          ordersActive ? "text-brand" : "text-slate-500 hover:text-slate-800",
         )}
-        onClick={() => onOpenBuyerSection("orders")}
-        aria-current={view === "buyer" ? "page" : undefined}
+        aria-current={ordersActive ? "page" : undefined}
       >
         <ShoppingBag size={20} aria-hidden="true" />
         <span>{t("myOrders")}</span>
-      </button>
+      </Link>
 
       <button
         type="button"

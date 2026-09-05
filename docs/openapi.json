@@ -3419,6 +3419,22 @@
               "default": 10,
               "title": "Limit"
             }
+          },
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
           }
         ],
         "responses": {
@@ -7292,6 +7308,9 @@
       },
       "BuyerDashboardResponse": {
         "properties": {
+          "spendingSummary": {
+            "$ref": "#/components/schemas/SpendingSummary"
+          },
           "categories": {
             "items": {
               "type": "string"
@@ -7347,6 +7366,9 @@
           }
         },
         "type": "object",
+        "required": [
+          "spendingSummary"
+        ],
         "title": "BuyerDashboardResponse"
       },
       "BuyerListResponse": {
@@ -13094,6 +13116,57 @@
         },
         "type": "object",
         "title": "ShipmentInfo"
+      },
+      "SpendingMonth": {
+        "properties": {
+          "month": {
+            "type": "string",
+            "title": "Month"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "month",
+          "total"
+        ],
+        "title": "SpendingMonth"
+      },
+      "SpendingSummary": {
+        "properties": {
+          "periodStart": {
+            "type": "string",
+            "title": "Periodstart"
+          },
+          "periodEnd": {
+            "type": "string",
+            "title": "Periodend"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/SpendingMonth"
+            },
+            "type": "array",
+            "title": "Months"
+          },
+          "total": {
+            "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "periodStart",
+          "periodEnd",
+          "months",
+          "total"
+        ],
+        "title": "SpendingSummary"
       },
       "StageRestoreRequest": {
         "properties": {

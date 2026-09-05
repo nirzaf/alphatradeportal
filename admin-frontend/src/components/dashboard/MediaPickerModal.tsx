@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Dialog, Pagination, useLanguage } from "@alphatrade/shared";
 import { useAdminMedia } from "@/hooks/useAdminData";
@@ -35,6 +35,7 @@ export default function MediaPickerModal({
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState("");
   const [showCamera, setShowCamera] = useState(false);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
 
   const mediaQuery = useAdminMedia(
     { page, limit: 30, search, mimeType, sort: "newest" },
@@ -61,6 +62,7 @@ export default function MediaPickerModal({
   }
 
   async function handleFileUpload(files: FileList | File[]) {
+    if (isUploading) return;
     const fileArray = Array.from(files);
     if (!fileArray.length) return;
     setIsUploading(true);
@@ -149,19 +151,26 @@ export default function MediaPickerModal({
                 <p className="text-xs text-slate-500 max-w-xs">{t("uploadFirstMedia")}</p>
 
                 <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
-                  <label className="inline-flex items-center gap-2 min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-within:ring-2 focus-within:ring-brand">
+                  <button
+                    type="button"
+                    disabled={isUploading}
+                    onClick={() => uploadInputRef.current?.click()}
+                    className="inline-flex items-center gap-2 min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:opacity-50"
+                  >
                     <Plus size={16} aria-hidden="true" /> {t("uploadFiles")}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/avif"
-                      multiple={multiple}
-                      disabled={isUploading}
-                      onChange={(e) => {
-                        if (e.target.files) void handleFileUpload(e.target.files);
-                      }}
-                      className="hidden"
-                    />
-                  </label>
+                  </button>
+                  <input
+                    ref={uploadInputRef}
+                    type="file"
+                    aria-label={t("uploadFiles")}
+                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    multiple={multiple}
+                    disabled={isUploading}
+                    onChange={(e) => {
+                      if (e.target.files) void handleFileUpload(e.target.files);
+                    }}
+                    className="hidden"
+                  />
 
                   <button
                     type="button"

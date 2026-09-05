@@ -106,10 +106,19 @@ Admin session verification is likewise email based:
 ### Buyer bootstrap and catalog
 
 - `GET /api/v1/buyer/dashboard` returns only Buyer dashboard statistics,
-  recent orders, categories, retention data, and unread notification count. An
+  recent orders, `spendingSummary`, categories, retention data, and unread notification count. An
   active Buyer or an elevated active Super Admin may call it; a Super Admin is
   scoped to the authenticated account and is not impersonating a Buyer. It does
   not serialize the product catalog.
+- `spendingSummary` contains `periodStart`, exclusive `periodEnd`, `months`
+  (`month`: first-of-month ISO date, `total`: monetary amount), and the combined
+  `total`. It covers the current Sri Lankan calendar month and five prior months
+  in `Asia/Colombo`, oldest first, including zero-total months. Amounts sum
+  `total_amount` by order creation month for the authenticated account's orders
+  currently in `approved`, `processing`, `dispatched`, or `delivered` status;
+  `submitted`, `rejected`, and `cancelled` are excluded. This database aggregate
+  has no order-row cap and is independent of the bounded recent-order preview
+  and paginated history. It is order value, not a payment or cash-receipt ledger.
 - `GET /api/v1/portal` remains a one-release compatibility endpoint. New Buyer
   clients do not use its legacy `products` field. Admin and elevated Super
   Admin clients use its staff-shaped response for the Admin portal.
@@ -189,6 +198,15 @@ responses retain exact stock regardless of buyer visibility.
 | POST   | `/api/v1/orders/{order_number}/cancel`  | Cancel an owned `submitted`, `approved`, or `processing` order before dispatch; buyer reason is optional and defaults to `Cancelled by buyer`; the persisted reservation ownership marker controls release, and Admins are notified                                                                                                                                                                                             |
 | GET    | `/api/v1/orders/{order_number}/invoice` | Render a current valid PDF for the owning Buyer or a matching current-version 7-day token; cancelled/rejected/revoked invoices return the safe unavailable response                                                                                                                                                                                                                                                             |
 | GET    | `/api/v1/invoices/{token}`              | Direct time-limited (7-day, configured-secret-signed) inline PDF view from SMS/email links                                                                                                                                                                                                                                                                                                                                      |
+
+`GET /api/v1/orders` accepts `page` (default 1), `limit` (default 10, range
+1–10), and optional `search`. Search trims surrounding whitespace and matches
+a literal, case-insensitive substring of the owned order number; `%` and `_`
+are literal characters, not wildcard operators. Omitted or blank search leaves
+history unfiltered. Both the rows and `totalCount` use the same ownership and
+search predicates. Results are newest first by creation time, then ID, and
+return `orders`, `page`, `limit`, `totalCount`, and nullable `nextPage`.
+The Buyer history UI requests 10 rows and restores page/search from the URL.
 
 Approval inserts pending cache metadata, increments `invoice_version`, and
 clears `invoice_revoked_at`; the worker renders/uploads the optional cache after

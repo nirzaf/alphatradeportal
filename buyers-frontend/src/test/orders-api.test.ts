@@ -6,9 +6,21 @@ vi.mock("@alphatrade/shared/api", async (importOriginal) => {
   return { ...actual, request };
 });
 
-const { submitOrder } = await import("@/api/orders");
+const { submitOrder, getMyOrders } = await import("@/api/orders");
 
 describe("buyer order API", () => {
+  it("requests ten server-filtered orders with cancellation and maps decimals", async () => {
+    const signal = new AbortController().signal;
+    request.mockResolvedValueOnce({
+      orders: [{ id: "AT-1", amount: "123.45" }],
+      page: 2,
+      nextPage: 3,
+    });
+    expect((await getMyOrders({ page: 2, search: " AT & 1 ", signal })).orders[0].amount).toBe(
+      123.45,
+    );
+    expect(request).toHaveBeenLastCalledWith("/orders?page=2&limit=10&search=AT+%26+1", { signal });
+  });
   it("sends the supplied idempotency key", async () => {
     request.mockResolvedValueOnce({
       ok: true,

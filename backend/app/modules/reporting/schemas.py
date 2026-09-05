@@ -81,7 +81,20 @@ class PortalResponse(BaseModel):
     unreadNotifications: int = 0
 
 
+class SpendingMonth(BaseModel):
+    month: str
+    total: Decimal
+
+
+class SpendingSummary(BaseModel):
+    periodStart: str
+    periodEnd: str
+    months: list[SpendingMonth]
+    total: Decimal
+
+
 class BuyerDashboardResponse(BaseModel):
+    spendingSummary: SpendingSummary
     categories: list[str] = Field(default_factory=list)
     categoryLocalized: dict[str, dict[str, str]] = Field(default_factory=dict)
     retention: list[RetentionRow] = Field(default_factory=list)
