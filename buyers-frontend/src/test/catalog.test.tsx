@@ -674,6 +674,101 @@ describe("buyer catalog and cart", () => {
     expect(vi.mocked(submitOrder).mock.calls[1]?.[1]).toBe(firstKey);
   });
 
+  it("locks the cart and every review close path until checkout settles", async () => {
+    let rejectSubmission: ((error: Error) => void) | undefined;
+    let resolveSubmission:
+      | ((value: {
+          ok: true;
+          order_number: string;
+          total: string;
+          items: number;
+          priceWarnings: never[];
+        }) => void)
+      | undefined;
+    vi.mocked(submitOrder).mockImplementation(
+      () =>
+        new Promise((resolve, reject) => {
+          resolveSubmission = resolve;
+          rejectSubmission = reject;
+        }),
+    );
+    const onClose = vi.fn();
+    const showToast = vi.fn();
+
+    function PendingHarness() {
+      const cart = useCart();
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => cart.add(1)}>
+            Seed tea
+          </button>
+          <button type="button" onClick={() => cart.add(2)}>
+            Seed rice
+          </button>
+          {open && (
+            <CartDrawer
+              products={products}
+              onClose={() => {
+                onClose();
+                setOpen(false);
+              }}
+              showToast={showToast}
+            />
+          )}
+        </>
+      );
+    }
+
+    render(<PendingHarness />, { wrapper: Providers });
+    fireEvent.click(screen.getByRole("button", { name: "Seed tea" }));
+    fireEvent.click(screen.getByRole("button", { name: "Seed rice" }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+    await waitFor(() => expect(submitOrder).toHaveBeenCalledOnce());
+
+    expect(screen.getByRole("status").textContent).toContain("Submitting");
+    expect(screen.getByRole("dialog", { name: "Review your order" })).toBeTruthy();
+    for (const button of screen.getAllByRole("button", {
+      name: /Remove from cart|Increase|Decrease/,
+    })) {
+      expect((button as HTMLButtonElement).disabled).toBe(true);
+    }
+    expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    const dialogs = screen.getAllByRole("dialog");
+    const reviewDialog = dialogs[dialogs.length - 1]!;
+    const closeButtons = screen.getAllByRole("button", { name: "Close" });
+    fireEvent.click(closeButtons[closeButtons.length - 1]!);
+    fireEvent.keyDown(reviewDialog, { key: "Escape" });
+    fireEvent.mouseDown(reviewDialog.previousElementSibling!);
+    expect(screen.getByRole("dialog", { name: "Review your order" })).toBeTruthy();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText("2 products · 2 cases total")).toBeTruthy();
+
+    rejectSubmission?.(new Error("network timeout"));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("dialog", { name: "Review your order" })).toBeTruthy();
+    expect(screen.getByText("2 products · 2 cases total")).toBeTruthy();
+    const firstKey = vi.mocked(submitOrder).mock.calls[0]?.[1];
+
+    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+    await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(submitOrder).mock.calls[1]?.[1]).toBe(firstKey);
+    resolveSubmission?.({
+      ok: true,
+      order_number: "AT-PENDING",
+      total: "300.00",
+      items: 2,
+      priceWarnings: [],
+    });
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining("AT-PENDING"));
+    expect(screen.queryByText("2 products · 2 cases total")).toBeNull();
+  });
+
   it("reports order submission failures and keeps the cart", async () => {
     vi.mocked(submitOrder).mockRejectedValueOnce(new Error("timeout"));
     const showToast = vi.fn();

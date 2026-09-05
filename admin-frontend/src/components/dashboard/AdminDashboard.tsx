@@ -756,7 +756,8 @@ function AdminDashboardContent({
 
   async function requestImageEnhancements(force = false, imageIds = selectedEnhancementIds) {
     const productId = newProductId ?? editingProduct?.id;
-    if (!productId || enhancementActionRef.current || imageIds.length === 0) return;
+    if (productSaving || !productId || enhancementActionRef.current || imageIds.length === 0)
+      return;
     const generation = dialogGeneration.current;
     enhancementActionRef.current = true;
     setEnhancementAction(true);
@@ -783,7 +784,7 @@ function AdminDashboardContent({
 
   async function reviewEnhancements(decision: "approve" | "reject", imageIds: number[]) {
     const productId = newProductId ?? editingProduct?.id;
-    if (!productId || enhancementReviewAction || imageIds.length === 0) return;
+    if (productSaving || !productId || enhancementReviewAction || imageIds.length === 0) return;
     const generation = dialogGeneration.current;
     setEnhancementReviewAction(true);
     try {
@@ -962,11 +963,12 @@ function AdminDashboardContent({
       (item) => item.status !== "not_started" && item.status !== "rejected",
     );
     const toggleImage = (imageId: number, checked: boolean) =>
-      setSelectedEnhancementIds((current) =>
-        checked
+      setSelectedEnhancementIds((current) => {
+        if (productSaving) return current;
+        return checked
           ? Array.from(new Set([...current, imageId]))
-          : current.filter((id) => id !== imageId),
-      );
+          : current.filter((id) => id !== imageId);
+      });
 
     return (
       <section
@@ -991,7 +993,9 @@ function AdminDashboardContent({
             icon={<Sparkles size={17} strokeWidth={2.2} />}
             pending={enhancementAction}
             pendingLabel={t("queueingEnhancement")}
-            disabled={enhancementLoading || enhancementAction || runnableItems.length === 0}
+            disabled={
+              productSaving || enhancementLoading || enhancementAction || runnableItems.length === 0
+            }
             data-processing={enhancementAction ? "true" : undefined}
             onClick={() =>
               void requestImageEnhancements(
@@ -1022,7 +1026,7 @@ function AdminDashboardContent({
                     <input
                       type="checkbox"
                       checked={selectedEnhancementIds.includes(item.imageId)}
-                      disabled={selectionDisabled}
+                      disabled={productSaving || selectionDisabled}
                       onChange={(event) => toggleImage(item.imageId, event.target.checked)}
                       className="rounded text-purple-600 focus:ring-purple-500"
                     />
@@ -1093,7 +1097,7 @@ function AdminDashboardContent({
                             ? "approve"
                             : undefined
                         }
-                        disabled={enhancementReviewAction}
+                        disabled={productSaving || enhancementReviewAction}
                         onClick={() => void reviewEnhancements("approve", [item.imageId])}
                       >
                         {t("approveEnhancedImage")}
@@ -1111,7 +1115,7 @@ function AdminDashboardContent({
                             ? "reject"
                             : undefined
                         }
-                        disabled={enhancementReviewAction}
+                        disabled={productSaving || enhancementReviewAction}
                         onClick={() => void reviewEnhancements("reject", [item.imageId])}
                       >
                         {t("rejectEnhancedImage")}
@@ -1128,7 +1132,7 @@ function AdminDashboardContent({
             <button
               type="button"
               className="min-h-11 px-3.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
-              disabled={enhancementReviewAction}
+              disabled={productSaving || enhancementReviewAction}
               onClick={() =>
                 void reviewEnhancements(
                   "approve",
@@ -1141,7 +1145,7 @@ function AdminDashboardContent({
             <button
               type="button"
               className="min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-              disabled={enhancementReviewAction}
+              disabled={productSaving || enhancementReviewAction}
               onClick={() =>
                 void reviewEnhancements(
                   "reject",
@@ -1165,7 +1169,7 @@ function AdminDashboardContent({
                 failedItems.map((item) => item.imageId),
               )
             }
-            disabled={enhancementAction}
+            disabled={productSaving || enhancementAction}
           >
             {t("retryEnhancements")}
           </button>
@@ -1812,11 +1816,13 @@ function AdminDashboardContent({
                       categories={categories}
                       errors={productFormErrors}
                       skuEditable={false}
+                      disabled={productSaving || productDetailLoading || imageUploading}
                       imagesLoading={productDetailLoading}
                       imageUploading={imageUploading}
                       imageAssets={imageEnhancements}
                       pendingPreviews={pendingPreviews}
                       onFieldChange={(field: ProductFormField, value) => {
+                        if (productSaving) return;
                         updateProductFormDirty(true);
                         setEditingProduct((product) =>
                           product ? { ...product, [field]: value } : null,
@@ -1827,6 +1833,7 @@ function AdminDashboardContent({
                         }));
                       }}
                       onLocalizedFieldChange={(language: Language, field, value) => {
+                        if (productSaving) return;
                         updateProductFormDirty(true);
                         setEditingProduct((product) =>
                           product
@@ -1841,16 +1848,19 @@ function AdminDashboardContent({
                         );
                       }}
                       onToggleShowStock={(show) => {
+                        if (productSaving) return;
                         updateProductFormDirty(true);
                         setEditingProduct((product) =>
                           product ? { ...product, show_stock_to_buyers: show } : null,
                         );
                       }}
                       onImageUpload={(event) => {
+                        if (productSaving) return;
                         updateProductFormDirty(true);
                         handleEditImageUpload(event);
                       }}
                       onRemoveImage={(url) => {
+                        if (productSaving) return;
                         updateProductFormDirty(true);
                         removeStagedImage(url);
                         setEditingProduct((product) =>
@@ -1862,7 +1872,9 @@ function AdminDashboardContent({
                             : null,
                         );
                       }}
-                      onOpenMediaPicker={() => setPickerTarget("edit")}
+                      onOpenMediaPicker={() => {
+                        if (!productSaving) setPickerTarget("edit");
+                      }}
                     />
                     {renderEnhancementPanel()}
                     <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">

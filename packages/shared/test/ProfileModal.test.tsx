@@ -1,20 +1,25 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProfileModal from "../src/components/common/ProfileModal";
 import { LanguageProvider } from "../src/i18n";
 import type { User } from "../src/types";
 
 const mocks = vi.hoisted(() => ({
+  requestEmail: vi
+    .fn()
+    .mockResolvedValue({ ok: true, email: "added@example.test", expiresIn: 900 }),
   sendPhoneOtp: vi.fn().mockResolvedValue(undefined),
   verifyPhoneOtp: vi.fn().mockResolvedValue(undefined),
   refreshUser: vi.fn().mockResolvedValue(undefined),
+  updateProfile: vi.fn(),
 }));
 vi.mock("../src/auth/auth-client", () => ({
   authClient: { revokeSessions: vi.fn() },
-  requestBuyerEmailVerification: vi.fn(),
+  requestBuyerEmailVerification: mocks.requestEmail,
   sendPhoneOtp: mocks.sendPhoneOtp,
   verifyPhoneOtp: mocks.verifyPhoneOtp,
 }));
+vi.mock("../src/api/auth", () => ({ updateProfile: mocks.updateProfile }));
 vi.mock("../src/contexts/AuthContext", () => ({
   useAuth: () => ({ refreshUser: mocks.refreshUser }),
   useOptionalAuth: () => null,
@@ -114,5 +119,104 @@ describe("profile draft and OTP recovery", () => {
     );
     expect(screen.queryByLabelText("Verification code")).toBeNull();
     expect(mocks.verifyPhoneOtp).not.toHaveBeenCalled();
+  });
+
+  it("associates field errors with the first invalid profile field and focuses it", () => {
+    const invalidBuyer = { ...buyer, business_name: "", contact_name: "" };
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={invalidBuyer} onClose={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    const profileForm = screen.getByLabelText(/Business name/i).closest("form")!;
+    fireEvent.submit(profileForm);
+
+    const businessName = screen.getByLabelText(/Business name/i);
+    const contactName = screen.getByLabelText(/Contact name/i);
+    expect(document.activeElement).toBe(businessName);
+    expect(businessName.getAttribute("aria-invalid")).toBe("true");
+    expect(businessName.getAttribute("aria-describedby")).toBe("profile-business-name-error");
+    expect(screen.getByText("Business name is required.")).toBeTruthy();
+    expect(contactName.getAttribute("aria-invalid")).toBe("true");
+    expect(contactName.getAttribute("aria-describedby")).toBe("profile-contact-name-error");
+    expect(screen.getByText("Contact name is required.")).toBeTruthy();
+    expect(mocks.updateProfile).not.toHaveBeenCalled();
+  });
+
+  it("uses native email validation, supports form submission, and prevents duplicates", async () => {
+    const emailBuyer = { ...buyer, email: null };
+    let resolveEmail!: (value: { ok: true; email: string; expiresIn: number }) => void;
+    mocks.requestEmail.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveEmail = resolve;
+      }),
+    );
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={emailBuyer} onClose={vi.fn()} />
+      </LanguageProvider>,
+    );
+    const email = screen.getByLabelText(/Add email address/i) as HTMLInputElement;
+    const emailForm = email.closest("form")!;
+    fireEvent.change(email, { target: { value: "not-an-email" } });
+    fireEvent.submit(emailForm);
+    expect(email.checkValidity()).toBe(false);
+    expect(mocks.requestEmail).not.toHaveBeenCalled();
+
+    fireEvent.change(email, { target: { value: "added@example.test" } });
+    fireEvent.submit(emailForm);
+    fireEvent.submit(emailForm);
+    await waitFor(() => expect(mocks.requestEmail).toHaveBeenCalledOnce());
+    resolveEmail({ ok: true, email: "added@example.test", expiresIn: 900 });
+    await waitFor(() =>
+      expect(screen.getAllByText(/Verification link sent/i).length).toBeGreaterThan(0),
+    );
+  });
+
+  it("uses native six-digit OTP validation while retaining the phone cooldown flow", async () => {
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={buyer} onClose={vi.fn()} />
+      </LanguageProvider>,
+    );
+    const phone = screen.getByLabelText(/New mobile number/i) as HTMLInputElement;
+    const phoneForm = phone.closest("form")!;
+    fireEvent.change(phone, { target: { value: "0777654321" } });
+    fireEvent.submit(phoneForm);
+    await screen.findByLabelText("Verification code");
+    const otp = screen.getByLabelText("Verification code") as HTMLInputElement;
+    fireEvent.change(otp, { target: { value: "12345" } });
+    fireEvent.submit(phoneForm);
+    expect(otp.checkValidity()).toBe(false);
+    expect(mocks.verifyPhoneOtp).not.toHaveBeenCalled();
+
+    fireEvent.change(otp, { target: { value: "123456" } });
+    fireEvent.submit(phoneForm);
+    await waitFor(() =>
+      expect(mocks.verifyPhoneOtp).toHaveBeenCalledWith("0777654321", "123456", true),
+    );
+  });
+
+  it("protects dirty drafts during unload and removes the guard after discard", () => {
+    const onClose = vi.fn();
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <ProfileModal user={buyer} onClose={onClose} />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByLabelText(/Business name/i), {
+      target: { value: "Unsaved Shop" },
+    });
+    const blockedEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(blockedEvent);
+    expect(blockedEvent.defaultPrevented).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    const cleanEvent = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(cleanEvent);
+    expect(cleanEvent.defaultPrevented).toBe(false);
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });

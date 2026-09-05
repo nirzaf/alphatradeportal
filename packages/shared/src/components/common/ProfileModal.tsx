@@ -1,5 +1,5 @@
 import Dialog from "./Dialog";
-import { useLanguage } from "../../i18n";
+import { localizeErrorCode, useLanguage, type TranslationKey } from "../../i18n";
 import {
   authClient,
   requestBuyerEmailVerification,
@@ -25,6 +25,16 @@ type ProfileField =
   | "street_address"
   | "business_type";
 
+type RequiredProfileField = "business_name" | "contact_name";
+
+function getErrorCode(cause: unknown): string | null {
+  if (!cause || typeof cause !== "object") return null;
+  const code = (cause as { code?: unknown }).code;
+  if (typeof code === "string" && code) return code;
+  const message = cause instanceof Error ? cause.message : "";
+  return /^[A-Z][A-Z0-9_]+$/.test(message) ? message : null;
+}
+
 function profileFormFromUser(user: User) {
   return {
     business_name: user.business_name ?? "",
@@ -38,9 +48,11 @@ function profileFormFromUser(user: User) {
 }
 
 export default function ProfileModal({ user, onClose }: Props) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const { refreshUser } = useAuth();
-  const [message, setMessage] = useState("");
+  const [requestError, setRequestError] = useState("");
+  const [statusMessage, setStatusMessage] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<RequiredProfileField, string>>>({});
   const [form, setForm] = useState(() => profileFormFromUser(user));
   const [initialForm, setInitialForm] = useState(() => profileFormFromUser(user));
   const previousUser = useRef(user);
@@ -55,6 +67,11 @@ export default function ProfileModal({ user, onClose }: Props) {
   const [emailPending, setEmailPending] = useState(false);
   const [emailSaving, setEmailSaving] = useState(false);
   const [discardPromptOpen, setDiscardPromptOpen] = useState(false);
+  const businessNameRef = useRef<HTMLInputElement>(null);
+  const contactNameRef = useRef<HTMLInputElement>(null);
+  const savingRef = useRef(false);
+  const phoneSavingRef = useRef(false);
+  const emailSavingRef = useRef(false);
   const profileDirty =
     user.role === "buyer" &&
     (Object.entries(form).some(
@@ -80,14 +97,46 @@ export default function ProfileModal({ user, onClose }: Props) {
     return () => window.clearTimeout(timer);
   }, [resendSeconds]);
 
+  useEffect(() => {
+    if (!profileDirty) return;
+    const handleBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [profileDirty]);
+
+  function safeRequestError(cause: unknown, fallback: TranslationKey): string {
+    const code = getErrorCode(cause);
+    const localized = localizeErrorCode(language, code);
+    if (localized) return localized;
+    const fallbackByCode: Partial<Record<string, TranslationKey>> = {
+      EMAIL_ALREADY_IN_USE: "emailAlreadyInUse",
+      INVALID_PHONE_NUMBER: "invalidMobileNumber",
+      OTP_SEND_FAILED: "otpSendFailed",
+      INVALID_OTP: "invalidOtp",
+      OTP_INVALID: "invalidOtp",
+      OTP_EXPIRED: "invalidOtp",
+    };
+    return t(fallbackByCode[code ?? ""] ?? fallback);
+  }
+
+  function clearFeedback() {
+    setRequestError("");
+    setStatusMessage("");
+  }
+
   async function revokeOtherSessions() {
     if (revoking) return;
     setRevoking(true);
+    clearFeedback();
     try {
       const result = await authClient.revokeSessions();
-      setMessage(result.error ? t("sessionsRevokeFailed") : t("sessionsRevoked"));
+      if (result.error) setRequestError(t("sessionsRevokeFailed"));
+      else setStatusMessage(t("sessionsRevoked"));
     } catch {
-      setMessage(t("sessionsRevokeFailed"));
+      setRequestError(t("sessionsRevokeFailed"));
     } finally {
       setRevoking(false);
     }
@@ -95,8 +144,15 @@ export default function ProfileModal({ user, onClose }: Props) {
 
   async function saveProfile(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!form.business_name.trim() || !form.contact_name.trim()) {
-      setMessage(t(!form.business_name.trim() ? "businessNameRequired" : "contactNameRequired"));
+    if (saving || savingRef.current) return;
+    clearFeedback();
+    const nextFieldErrors: Partial<Record<RequiredProfileField, string>> = {};
+    if (!form.business_name.trim()) nextFieldErrors.business_name = t("businessNameRequired");
+    if (!form.contact_name.trim()) nextFieldErrors.contact_name = t("contactNameRequired");
+    setFieldErrors(nextFieldErrors);
+    if (Object.keys(nextFieldErrors).length) {
+      if (nextFieldErrors.business_name) businessNameRef.current?.focus();
+      else contactNameRef.current?.focus();
       return;
     }
     const fields = Object.fromEntries(
@@ -105,60 +161,74 @@ export default function ProfileModal({ user, onClose }: Props) {
         .map(([name, value]) => [name, value.trim() || null]),
     ) as ProfileFields;
     if (!Object.keys(fields).length) return;
-    if (saving) return;
+    savingRef.current = true;
     setSaving(true);
-    setMessage("");
     try {
       const updatedUser = await updateProfile(fields);
       await refreshUser();
       const nextForm = profileFormFromUser(updatedUser);
       setForm(nextForm);
       setInitialForm(nextForm);
-      setMessage(t("profileSaved"));
+      setFieldErrors({});
+      setStatusMessage(t("profileSaved"));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : t("unableLoad"));
+      setRequestError(safeRequestError(error, "unableSubmitProfile"));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   }
 
   async function startPhoneUpdate() {
-    if (phoneSaving || resendSeconds > 0) return;
+    if (phoneSaving || phoneSavingRef.current || resendSeconds > 0) return;
+    phoneSavingRef.current = true;
     setPhoneSaving(true);
-    setMessage("");
+    clearFeedback();
     try {
       await sendPhoneOtp(phoneDraft);
       setResendSeconds(60);
       setPhoneOtp("");
       setPhoneStep("verify");
-      setMessage(t("otpSent"));
+      setStatusMessage(t("otpSent"));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : t("otpSendFailed"));
+      setRequestError(safeRequestError(error, "otpSendFailed"));
     } finally {
+      phoneSavingRef.current = false;
       setPhoneSaving(false);
     }
   }
 
   async function completePhoneUpdate() {
-    if (phoneSaving) return;
+    if (phoneSaving || phoneSavingRef.current) return;
+    phoneSavingRef.current = true;
     setPhoneSaving(true);
-    setMessage("");
+    clearFeedback();
     try {
       await verifyPhoneOtp(phoneDraft, phoneOtp, true);
       await refreshUser();
       setPhoneStep("idle");
       setPhoneDraft("");
       setPhoneOtp("");
-      setMessage(t("mobileUpdated"));
-    } catch {
-      setMessage(t("invalidOtp"));
+      setStatusMessage(t("mobileUpdated"));
+    } catch (error) {
+      setRequestError(safeRequestError(error, "invalidOtp"));
     } finally {
+      phoneSavingRef.current = false;
       setPhoneSaving(false);
     }
   }
 
   function requestClose() {
-    if (saving || phoneSaving || emailSaving || revoking) return;
+    if (
+      saving ||
+      savingRef.current ||
+      phoneSaving ||
+      phoneSavingRef.current ||
+      emailSaving ||
+      emailSavingRef.current ||
+      revoking
+    )
+      return;
     if (profileDirty) {
       setDiscardPromptOpen(true);
       return;
@@ -167,25 +237,63 @@ export default function ProfileModal({ user, onClose }: Props) {
   }
 
   async function sendEmailVerification() {
-    if (emailSaving || !emailDraft.trim()) return;
+    if (emailSaving || emailSavingRef.current) return;
+    emailSavingRef.current = true;
     setEmailSaving(true);
-    setMessage("");
+    clearFeedback();
     try {
       await requestBuyerEmailVerification(emailDraft);
       setEmailPending(true);
-      setMessage(t("emailVerificationSent"));
+      setStatusMessage(t("emailVerificationSent"));
     } catch (error) {
-      const code = error instanceof Error ? error.message : "";
-      setMessage(
-        code === "EMAIL_ALREADY_IN_USE" ? t("emailAlreadyInUse") : t("emailVerificationFailed"),
-      );
+      setRequestError(safeRequestError(error, "emailVerificationFailed"));
     } finally {
+      emailSavingRef.current = false;
       setEmailSaving(false);
     }
   }
 
-  const setField = (name: ProfileField) => (event: React.ChangeEvent<HTMLInputElement>) =>
+  function handleEmailVerificationSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (emailSaving) return;
+    if (!event.currentTarget.checkValidity()) {
+      event.currentTarget.reportValidity();
+      return;
+    }
+    void sendEmailVerification();
+  }
+
+  function handlePhoneSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (phoneSaving) return;
+    if (!event.currentTarget.checkValidity()) {
+      event.currentTarget.reportValidity();
+      return;
+    }
+    void (phoneStep === "verify" ? completePhoneUpdate() : startPhoneUpdate());
+  }
+
+  const setField = (name: ProfileField) => (event: React.ChangeEvent<HTMLInputElement>) => {
     setForm((current) => ({ ...current, [name]: event.target.value }));
+    if (name === "business_name" || name === "contact_name") {
+      setFieldErrors((current) => ({ ...current, [name]: undefined }));
+    }
+    clearFeedback();
+  };
+
+  function discardChanges() {
+    setDiscardPromptOpen(false);
+    setForm(initialForm);
+    setFieldErrors({});
+    setEmailDraft("");
+    setEmailPending(false);
+    setPhoneDraft("");
+    setPhoneOtp("");
+    setPhoneStep("idle");
+    setResendSeconds(0);
+    clearFeedback();
+    onClose();
+  }
 
   return (
     <>
@@ -224,7 +332,7 @@ export default function ProfileModal({ user, onClose }: Props) {
         </div>
 
         {user.role === "buyer" && (
-          <form onSubmit={saveProfile} className="mt-1" aria-busy={saving}>
+          <form onSubmit={saveProfile} className="mt-1" aria-busy={saving} noValidate>
             <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
               {t("businessProfile")}
             </span>
@@ -232,25 +340,55 @@ export default function ProfileModal({ user, onClose }: Props) {
               {t("businessName")}{" "}
               <input
                 name="business-name"
+                id="profile-business-name"
                 required
                 autoComplete="organization"
                 value={form.business_name}
                 onChange={setField("business_name")}
                 maxLength={160}
+                ref={businessNameRef}
+                aria-invalid={Boolean(fieldErrors.business_name)}
+                aria-describedby={
+                  fieldErrors.business_name ? "profile-business-name-error" : undefined
+                }
                 className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
               />
+              {fieldErrors.business_name && (
+                <small
+                  id="profile-business-name-error"
+                  className="mt-1 block text-xs font-semibold text-error-text"
+                  role="alert"
+                >
+                  {fieldErrors.business_name}
+                </small>
+              )}
             </label>
             <label className="block font-bold text-ink-muted text-xs mb-3.5">
               {t("contactName")}{" "}
               <input
                 name="contact-name"
+                id="profile-contact-name"
                 required
                 autoComplete="name"
                 value={form.contact_name}
                 onChange={setField("contact_name")}
                 maxLength={120}
+                ref={contactNameRef}
+                aria-invalid={Boolean(fieldErrors.contact_name)}
+                aria-describedby={
+                  fieldErrors.contact_name ? "profile-contact-name-error" : undefined
+                }
                 className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
               />
+              {fieldErrors.contact_name && (
+                <small
+                  id="profile-contact-name-error"
+                  className="mt-1 block text-xs font-semibold text-error-text"
+                  role="alert"
+                >
+                  {fieldErrors.contact_name}
+                </small>
+              )}
             </label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block font-bold text-ink-muted text-xs mb-3.5">
@@ -289,7 +427,7 @@ export default function ProfileModal({ user, onClose }: Props) {
         )}
 
         {user.role === "buyer" && (
-          <div className="mt-1">
+          <form className="mt-1" onSubmit={handleEmailVerificationSubmit} aria-busy={emailSaving}>
             <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
               {t("emailAddress")}
             </span>
@@ -307,11 +445,16 @@ export default function ProfileModal({ user, onClose }: Props) {
                   <input
                     type="email"
                     name="email"
+                    id="profile-email"
                     autoComplete="email"
                     spellCheck={false}
                     value={emailDraft}
-                    onChange={(event) => setEmailDraft(event.target.value)}
+                    onChange={(event) => {
+                      setEmailDraft(event.target.value);
+                      clearFeedback();
+                    }}
                     disabled={emailSaving}
+                    required
                     className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15 disabled:opacity-60"
                   />
                 </label>
@@ -322,9 +465,8 @@ export default function ProfileModal({ user, onClose }: Props) {
                 )}
                 <div className="flex justify-end gap-2 border-t border-border pt-[15px]">
                   <button
-                    type="button"
-                    disabled={emailSaving || !emailDraft.trim()}
-                    onClick={() => void sendEmailVerification()}
+                    type="submit"
+                    disabled={emailSaving}
                     className="border border-border bg-white text-ink-muted rounded-md px-3.5 py-2.5 text-xs disabled:opacity-60 cursor-pointer"
                   >
                     {emailSaving
@@ -336,11 +478,11 @@ export default function ProfileModal({ user, onClose }: Props) {
                 </div>
               </>
             )}
-          </div>
+          </form>
         )}
 
         {user.role === "buyer" && (
-          <div className="mt-1">
+          <form className="mt-1" onSubmit={handlePhoneSubmit} aria-busy={phoneSaving}>
             <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
               {t("mobileVerification")}
             </span>
@@ -349,11 +491,16 @@ export default function ProfileModal({ user, onClose }: Props) {
               <input
                 type="tel"
                 name="phone"
+                id="profile-phone"
                 autoComplete="tel"
                 placeholder="07XXXXXXXX…"
                 value={phoneDraft}
-                onChange={(event) => setPhoneDraft(event.target.value)}
+                onChange={(event) => {
+                  setPhoneDraft(event.target.value);
+                  clearFeedback();
+                }}
                 disabled={phoneSaving || phoneStep === "verify"}
+                required
                 className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15 disabled:opacity-60"
               />
             </label>
@@ -362,15 +509,21 @@ export default function ProfileModal({ user, onClose }: Props) {
                 {t("verificationCode")}{" "}
                 <input
                   name="phone-otp"
+                  id="profile-phone-otp"
                   autoComplete="one-time-code"
                   inputMode="numeric"
                   pattern="[0-9]{6}"
+                  minLength={6}
                   maxLength={6}
                   spellCheck={false}
                   autoCorrect="off"
                   autoCapitalize="off"
                   value={phoneOtp}
-                  onChange={(event) => setPhoneOtp(event.target.value.replace(/\D/g, ""))}
+                  onChange={(event) => {
+                    setPhoneOtp(event.target.value.replace(/\D/g, ""));
+                    clearFeedback();
+                  }}
+                  required
                   className="mt-1.5 block w-full h-11 border border-border rounded-md px-2.5 outline-none bg-white text-ink text-[13px] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/15"
                 />
               </label>
@@ -391,7 +544,7 @@ export default function ProfileModal({ user, onClose }: Props) {
                   onClick={() => {
                     setPhoneStep("idle");
                     setPhoneOtp("");
-                    setMessage("");
+                    clearFeedback();
                   }}
                   className="min-h-11 border-0 bg-transparent text-brand text-xs font-bold px-1 hover:underline hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md disabled:text-ink-subtle disabled:cursor-not-allowed"
                 >
@@ -406,15 +559,8 @@ export default function ProfileModal({ user, onClose }: Props) {
             )}
             <div className="flex justify-end gap-2 border-t border-border pt-[15px]">
               <button
-                type="button"
-                disabled={
-                  phoneSaving ||
-                  !phoneDraft ||
-                  (phoneStep === "verify" ? phoneOtp.length !== 6 : resendSeconds > 0)
-                }
-                onClick={() =>
-                  void (phoneStep === "verify" ? completePhoneUpdate() : startPhoneUpdate())
-                }
+                type="submit"
+                disabled={phoneSaving || (phoneStep === "idle" && resendSeconds > 0)}
                 className="border border-border bg-white text-ink-muted rounded-md px-3.5 py-2.5 text-xs disabled:opacity-60 cursor-pointer"
               >
                 {phoneSaving
@@ -424,7 +570,7 @@ export default function ProfileModal({ user, onClose }: Props) {
                     : t("sendVerificationCode")}
               </button>
             </div>
-          </div>
+          </form>
         )}
 
         <div className="flex justify-end gap-2 border-t border-border pt-[15px]">
@@ -438,19 +584,29 @@ export default function ProfileModal({ user, onClose }: Props) {
           </button>
           <button
             type="button"
+            disabled={saving || phoneSaving || emailSaving || revoking}
             onClick={requestClose}
-            className="border border-border bg-white text-ink-muted rounded-md px-3.5 py-2.5 text-xs cursor-pointer"
+            className="border border-border bg-white text-ink-muted rounded-md px-3.5 py-2.5 text-xs cursor-pointer disabled:opacity-60"
           >
             {t("closeProfile")}
           </button>
         </div>
-        {message && (
+        {requestError && (
+          <div
+            className="rounded-md bg-red-50 text-error-text border border-red-200 px-2.5 py-2 text-xs leading-relaxed mt-2.5 break-words"
+            role="alert"
+            aria-live="assertive"
+          >
+            {requestError}
+          </div>
+        )}
+        {statusMessage && (
           <div
             className="rounded-md bg-blue-50 text-blue-800 border border-blue-200 px-2.5 py-2 text-xs leading-relaxed mt-2.5 break-words"
             role="status"
             aria-live="polite"
           >
-            {message}
+            {statusMessage}
           </div>
         )}
       </Dialog>
@@ -475,8 +631,7 @@ export default function ProfileModal({ user, onClose }: Props) {
                 type="button"
                 className="min-h-11 rounded-lg border border-error/20 bg-error-soft px-4 text-xs font-bold text-error-text hover:bg-error-soft/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-error"
                 onClick={() => {
-                  setDiscardPromptOpen(false);
-                  onClose();
+                  discardChanges();
                 }}
               >
                 {t("discardChanges")}

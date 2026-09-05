@@ -17,6 +17,7 @@ import {
   getPreviousPurchaseQuantity,
   getProductSavings,
   getStockState,
+  normalizeManualPurchaseQuantity,
   showsExactStock,
 } from "./productRules";
 
@@ -128,17 +129,10 @@ function ProductCardComponent({
 
   const handleInputBlur = () => {
     const parsed = parseInt(typedQty, 10);
-    let nextQuantity: number;
-    if (isNaN(parsed) || parsed < minQty) {
-      nextQuantity = minQty;
-    } else if (parsed > maxQty) {
-      nextQuantity = maxQty;
-    } else {
-      nextQuantity = getNextPurchaseQuantity(product, parsed);
-    }
+    const nextQuantity = normalizeManualPurchaseQuantity(product, parsed);
     setQuantity(nextQuantity);
     setTypedQty(String(nextQuantity));
-    if (inCartQty > 0 && onSetCartQty) {
+    if (inCartQty > 0 && onSetCartQty && nextQuantity !== inCartQty) {
       onSetCartQty(product, nextQuantity);
     }
   };

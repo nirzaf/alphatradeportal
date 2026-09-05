@@ -47,6 +47,24 @@ export function normalizePurchaseQuantity(product: Product, requested: number): 
   );
 }
 
+/**
+ * Normalize a value entered directly into a quantity field.
+ *
+ * Unlike cart writes, manual input rounds an off-step value up so the next
+ * valid order quantity is not silently lost. Existing valid values are kept
+ * unchanged; the cart normalizer remains floor-based for compatibility.
+ */
+export function normalizeManualPurchaseQuantity(product: Product, requested: number): number {
+  const minimum = getMinimumQuantity(product);
+  const maximum = getMaximumValidQuantity(product);
+  if (maximum < minimum) return 0;
+  if (!Number.isFinite(requested) || requested <= 0) return minimum;
+  const clamped = Math.min(Math.max(Math.trunc(requested), minimum), maximum);
+  const increment = getOrderIncrement(product);
+  const remainder = (clamped - minimum) % increment;
+  return remainder === 0 ? clamped : Math.min(clamped + increment - remainder, maximum);
+}
+
 export function getNextPurchaseQuantity(product: Product, current: number): number {
   return normalizePurchaseQuantity(
     product,

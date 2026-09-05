@@ -170,50 +170,86 @@ export default function SuperAdminNavigation({
             </a>
           ))}
         </nav>
-        <a
-          className={`mt-auto flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline transition-[color,background-color] duration-200 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 rounded-lg ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
-          href={resolvePortalUrl("buyer", baseDomain)}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={t("buyerPortal")}
-          title={collapsed ? t("buyerPortal") : undefined}
-          onClick={(event) => {
-            if (onOpenAs) {
-              event.preventDefault();
-              onOpenAs("buyer");
-            }
-            onClose();
-          }}
-        >
-          <span
-            className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
+        <div className="mt-auto grid min-w-0 gap-2">
+          <a
+            className={`flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline transition-[color,background-color] duration-200 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 rounded-lg ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
+            href={resolvePortalUrl("buyer", baseDomain)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t("buyerPortal")}
+            title={collapsed ? t("buyerPortal") : undefined}
+            onClick={(event) => {
+              if (
+                event.defaultPrevented ||
+                (typeof event.button === "number" && event.button !== 0) ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              onClose();
+            }}
           >
-            {t("buyerPortal")}
-          </span>
-          <ArrowUpRight size={16} aria-hidden="true" />
-        </a>
-        <a
-          className={`mt-auto flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline transition-[color,background-color] duration-200 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 rounded-lg ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
-          href={resolvePortalUrl("admin", baseDomain)}
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={t("adminConsole")}
-          title={collapsed ? t("adminConsole") : undefined}
-          onClick={(event) => {
-            if (onOpenAs) {
-              event.preventDefault();
-              onOpenAs("admin");
-            }
-            onClose();
-          }}
-        >
-          <span
-            className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
+            <span
+              className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
+            >
+              {t("buyerPortal")}
+            </span>
+            <ArrowUpRight size={16} aria-hidden="true" />
+          </a>
+          {onOpenAs && (
+            <button
+              type="button"
+              className="min-h-11 w-full rounded-lg border border-border-subtle bg-white px-3 text-left text-xs font-bold text-ink-muted transition-[color,background-color,border-color] hover:border-brand hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+              onClick={() => {
+                onOpenAs("buyer");
+                onClose();
+              }}
+            >
+              Open as Buyer
+            </button>
+          )}
+          <a
+            className={`flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline transition-[color,background-color] duration-200 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 rounded-lg ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
+            href={resolvePortalUrl("admin", baseDomain)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={t("adminConsole")}
+            title={collapsed ? t("adminConsole") : undefined}
+            onClick={(event) => {
+              if (
+                event.defaultPrevented ||
+                (typeof event.button === "number" && event.button !== 0) ||
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              onClose();
+            }}
           >
-            {t("adminConsole")}
-          </span>
-          <ArrowUpRight size={16} aria-hidden="true" />
-        </a>
+            <span
+              className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
+            >
+              {t("adminConsole")}
+            </span>
+            <ArrowUpRight size={16} aria-hidden="true" />
+          </a>
+          {onOpenAs && (
+            <button
+              type="button"
+              className="min-h-11 w-full rounded-lg border border-border-subtle bg-white px-3 text-left text-xs font-bold text-ink-muted transition-[color,background-color,border-color] hover:border-brand hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+              onClick={() => {
+                onOpenAs("admin");
+                onClose();
+              }}
+            >
+              Open as Admin
+            </button>
+          )}
+        </div>
       </aside>
     </>
   );

@@ -72,6 +72,18 @@ describe("catalog purchase presentation", () => {
     expect(screen.getByText(/2 in cart/i)).toBeTruthy();
   });
 
+  it("does not change a valid quantity or cart value on an untouched blur", () => {
+    const onSetCartQty = vi.fn();
+    renderCard({ onSetCartQty, inCartQty: 4 });
+    const quantityInput = screen.getByRole("textbox");
+
+    fireEvent.focus(quantityInput);
+    fireEvent.blur(quantityInput);
+
+    expect((quantityInput as HTMLInputElement).value).toBe("4");
+    expect(onSetCartQty).not.toHaveBeenCalled();
+  });
+
   it("adds the MOQ and exposes an unavailable state when stock is below MOQ", () => {
     const onAddToCart = vi.fn();
     const { rerender } = renderCard({ onAddToCart });

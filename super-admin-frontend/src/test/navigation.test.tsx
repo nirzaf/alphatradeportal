@@ -1,7 +1,7 @@
 import { BrowserRouter } from "react-router-dom";
 import { act, useRef, useState, type RefObject } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { fireEvent } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, beforeEach, afterEach, vi } from "vitest";
 import { Activity } from "lucide-react";
 import { Dialog, LanguageProvider } from "@alphatrade/shared";
@@ -185,8 +185,9 @@ describe("Super Admin mobile navigation", () => {
     expect(onNavigate).toHaveBeenCalledWith("users");
   });
 
-  it("opens the support picker from the portal links when configured", async () => {
+  it("keeps direct portal links native and exposes separate support actions", async () => {
     const onOpenAs = vi.fn();
+    const onClose = vi.fn();
     const triggerRef = { current: null } as RefObject<HTMLButtonElement | null>;
     await act(async () =>
       root.render(
@@ -197,7 +198,7 @@ describe("Super Admin mobile navigation", () => {
               navigation={[["overview", Activity, "Overview"]]}
               baseDomain="example.test"
               mobileNavOpen
-              onClose={vi.fn()}
+              onClose={onClose}
               onNavigate={vi.fn()}
               onOpenAs={onOpenAs}
             />
@@ -205,8 +206,26 @@ describe("Super Admin mobile navigation", () => {
         </BrowserRouter>,
       ),
     );
-    container.querySelector<HTMLAnchorElement>('a[aria-label="BUYER PORTAL"]')?.click();
-    container.querySelector<HTMLAnchorElement>('a[aria-label="ADMIN CONSOLE"]')?.click();
+    const buyerLink = container.querySelector<HTMLAnchorElement>('a[aria-label="BUYER PORTAL"]')!;
+    const adminLink = container.querySelector<HTMLAnchorElement>('a[aria-label="ADMIN CONSOLE"]')!;
+    expect(buyerLink.target).toBe("_blank");
+    expect(adminLink.target).toBe("_blank");
+    expect(buyerLink.rel).toBe("noopener noreferrer");
+    expect(adminLink.rel).toBe("noopener noreferrer");
+
+    const preventNavigation = (event: MouseEvent) => event.preventDefault();
+    document.addEventListener("click", preventNavigation);
+    try {
+      fireEvent.click(buyerLink, { ctrlKey: true });
+      fireEvent.click(adminLink, { button: 1 });
+    } finally {
+      document.removeEventListener("click", preventNavigation);
+    }
+    expect(onOpenAs).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open as Buyer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open as Admin" }));
     expect(onOpenAs).toHaveBeenNthCalledWith(1, "buyer");
     expect(onOpenAs).toHaveBeenNthCalledWith(2, "admin");
     void triggerRef;

@@ -37,6 +37,21 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
     ? resolveLocalizedProductField(removalProduct.localized, language, "name", removalProduct.name)
     : "";
 
+  function requestDrawerClose() {
+    if (submitAction.isPending) return;
+    onClose();
+  }
+
+  function requestReviewClose() {
+    if (submitAction.isPending) return;
+    setReviewOpen(false);
+  }
+
+  function requestRemovalClose() {
+    if (submitAction.isPending) return;
+    setRemovalProduct(null);
+  }
+
   async function handleSubmitOrder() {
     if (cartCount === 0 || submitAction.isPending) return;
     const orderItems = Object.entries(cart).map(([id, qty]) => ({
@@ -55,6 +70,8 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
       const res = await submitAction.run(() => submitOrder(orderItems, submissionRef.current?.key));
       if (!res) return;
       submissionRef.current = null;
+      setReviewOpen(false);
+      setRemovalProduct(null);
       clear();
       onClose();
       showToast(t("orderSubmitted", { id: res.order_number }));
@@ -85,9 +102,22 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
       kicker={t("yourOrder")}
       title={t("shoppingCart")}
       closeLabel={t("close")}
-      onClose={onClose}
+      onClose={requestDrawerClose}
     >
-      <div className="flex-1 overflow-y-auto p-4 sm:p-6 divide-y divide-slate-100">
+      {submitAction.isPending && (
+        <p
+          className="border-b border-brand/15 bg-brand-soft px-4 py-2.5 text-xs font-semibold text-brand-dark sm:px-6"
+          role="status"
+          aria-live="polite"
+          aria-atomic="true"
+        >
+          {t("submitting")}
+        </p>
+      )}
+      <div
+        className="flex-1 overflow-y-auto p-4 sm:p-6 divide-y divide-slate-100"
+        aria-busy={submitAction.isPending}
+      >
         {cartCount === 0 ? (
           <div className="py-16 text-center space-y-3">
             <ShoppingCart size={48} className="mx-auto text-slate-300" aria-hidden="true" />
@@ -123,7 +153,10 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
                       variant="danger"
                       label={t("removeCartItemAction", { name: displayName })}
                       icon={<Trash2 size={14} />}
-                      onClick={() => setRemovalProduct(p)}
+                      disabled={submitAction.isPending}
+                      onClick={() => {
+                        if (!submitAction.isPending) setRemovalProduct(p);
+                      }}
                     />
                   </div>
                   <small className="block text-[11px] text-slate-500">{displayPack}</small>
@@ -136,7 +169,10 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
                         className="size-11 rounded-none bg-transparent hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors"
                         label={t("decreaseProductAction", { name: displayName })}
                         icon={<Minus size={12} />}
-                        onClick={() => decrease(p.id)}
+                        disabled={submitAction.isPending}
+                        onClick={() => {
+                          if (!submitAction.isPending) decrease(p.id);
+                        }}
                       />
                       <b className="px-2 font-display font-extrabold text-xs text-ink tabular-nums">
                         {formatNumber(qty)}
@@ -145,7 +181,10 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
                         className="size-11 rounded-none bg-transparent hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors"
                         label={t("increaseProductAction", { name: displayName })}
                         icon={<Plus size={12} />}
-                        onClick={() => add(p.id)}
+                        disabled={submitAction.isPending}
+                        onClick={() => {
+                          if (!submitAction.isPending) add(p.id);
+                        }}
                       />
                     </div>
                   </div>
@@ -186,7 +225,7 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
           title={t("reviewOrder")}
           kicker={t("yourOrder")}
           closeLabel={t("close")}
-          onClose={() => setReviewOpen(false)}
+          onClose={requestReviewClose}
         >
           <div className="space-y-4">
             <p className="text-xs text-slate-600">
@@ -222,7 +261,7 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
               <button
                 type="button"
                 className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                onClick={() => setReviewOpen(false)}
+                onClick={requestReviewClose}
                 disabled={submitAction.isPending}
               >
                 {t("cancel")}
@@ -245,12 +284,13 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
           title={t("removeFromCart")}
           kicker={t("shoppingCart")}
           closeLabel={t("close")}
-          onClose={() => setRemovalProduct(null)}
+          onClose={requestRemovalClose}
         >
           <form
             className="space-y-5"
             onSubmit={(event) => {
               event.preventDefault();
+              if (submitAction.isPending) return;
               remove(removalProduct.id);
               setRemovalProduct(null);
             }}
@@ -261,12 +301,17 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
-                onClick={() => setRemovalProduct(null)}
+                onClick={requestRemovalClose}
+                disabled={submitAction.isPending}
                 className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
                 {t("cancel")}
               </button>
-              <AsyncButton type="submit" className="min-h-11 bg-error text-white hover:bg-error/90">
+              <AsyncButton
+                type="submit"
+                disabled={submitAction.isPending}
+                className="min-h-11 bg-error text-white hover:bg-error/90"
+              >
                 {t("removeFromCart")}
               </AsyncButton>
             </div>

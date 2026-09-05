@@ -488,14 +488,14 @@ describe("super-admin portal", () => {
     expect(screen.getByRole("dialog", { name: "Mock notifications" })).toBeTruthy();
   });
 
-  it("opens the user picker from the Buyer Portal link", async () => {
+  it("opens the user picker from the explicit Open as Buyer action", async () => {
     render(
       <LanguageProvider fixedLanguage="en">
         <App />
       </LanguageProvider>,
     );
     await screen.findByRole("heading", { name: "Overview", level: 1 });
-    fireEvent.click(screen.getByRole("link", { name: "BUYER PORTAL" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open as Buyer" }));
     expect(await screen.findByRole("dialog", { name: "Open as Buyer" })).toBeTruthy();
   });
 
