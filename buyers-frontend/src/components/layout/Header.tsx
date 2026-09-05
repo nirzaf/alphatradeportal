@@ -201,7 +201,7 @@ export default function Header({
           </Link>
           <Link
             to={destination("buyer", "orders")}
-            className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors hover:bg-brand hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${view === "buyer" ? "bg-brand-soft text-brand-dark" : "text-slate-700"}`}
+            className={`inline-flex min-h-11 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition-colors hover:bg-brand hover:text-white cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${view === "buyer" && buyerSection === "orders" ? "bg-brand-soft text-brand-dark" : "text-slate-700"}`}
             aria-label={t("myOrders")}
             aria-current={view === "buyer" && buyerSection === "orders" ? "page" : undefined}
           >

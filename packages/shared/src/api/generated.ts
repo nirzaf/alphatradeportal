@@ -1989,6 +1989,7 @@ export interface components {
         };
         /** BuyerDashboardResponse */
         BuyerDashboardResponse: {
+            spendingSummary: components["schemas"]["SpendingSummary"];
             /** Categories */
             categories?: string[];
             /** Categorylocalized */
@@ -3846,6 +3847,24 @@ export interface components {
             tracking_reference?: string | null;
             /** Status */
             status?: string | null;
+        };
+        /** SpendingMonth */
+        SpendingMonth: {
+            /** Month */
+            month: string;
+            /** Total */
+            total: string;
+        };
+        /** SpendingSummary */
+        SpendingSummary: {
+            /** Periodstart */
+            periodStart: string;
+            /** Periodend */
+            periodEnd: string;
+            /** Months */
+            months: components["schemas"]["SpendingMonth"][];
+            /** Total */
+            total: string;
         };
         /** StageRestoreRequest */
         StageRestoreRequest: {
@@ -6079,6 +6098,7 @@ export interface operations {
             query?: {
                 page?: number;
                 limit?: number;
+                search?: string | null;
             };
             header?: never;
             path?: never;

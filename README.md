@@ -40,6 +40,14 @@ Campaign broadcasting requires saved banner settings and confirms the saved
 campaign. The media picker supports pagination, preserves selections across
 pages, and presents retryable library and upload errors.
 
+The approved remaining UI contract includes Buyer history with 10-row server
+pagination and URL-backed search, genuine destination links, Saved retry, a
+latest-order status card, and six Sri Lankan calendar months of server-aggregated
+spending. Admin refinements cover keyboard upload; Super Admin feedback review
+adds save protection, dialog-local feedback, and screenshot preview dimensions. See
+[`docs/PROJECT_FEATURES.md`](docs/PROJECT_FEATURES.md) §12, §13, and §22 for
+scope and verification qualifications; WCAG 2.2 AA remains a target.
+
 ```
 Internet ──▶ Nginx (SSL, HTTP/2, Gzip, static caching)
                │

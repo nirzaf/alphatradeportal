@@ -38,6 +38,29 @@ If the first render still fails, a second attempt neutralizes all images before
 rendering. This prevents a slow or misconfigured CDN asset from making feedback
 capture fail or hang while preserving the surrounding UI evidence.
 
+Capture dimensions must be finite, positive, and bounded to the visible
+viewport at 1x scale, including when the portal root is scrolled or partially
+outside the viewport. Screenshot-dimension regression checks must inspect the
+resulting image rather than treating a successful capture promise as proof.
+
+## Dialog and save-protection contract
+
+The approved UI fixes require capture/submission progress and actionable errors
+to remain visible in the feedback dialog, with submission success clearly
+acknowledged. Pending submission prevents duplicate sends and accidental
+dismissal; recoverable failures preserve the draft for retry. Unsaved feedback
+requires discard confirmation, and field validation identifies and focuses the
+invalid input.
+
+Super Admin feedback review preserves its draft and saved baseline during
+background refreshes. While saving, review fields are disabled and dismissal
+is blocked; a successful save installs the returned baseline. Review success
+and failure messages appear inside the active detail dialog, while list-fetch
+errors remain in the list. Screenshot previews use positive attachment width
+and height metadata when available and retain responsive size constraints;
+missing or invalid dimensions are omitted. These control requirements do not
+constitute a full accessibility conformance assessment.
+
 ## Transaction, storage, and mail behavior
 
 The feedback row, one diagnostics attachment, optional screenshot attachment,

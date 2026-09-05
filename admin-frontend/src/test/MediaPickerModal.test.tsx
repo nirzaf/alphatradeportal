@@ -48,6 +48,45 @@ afterEach(() => {
 });
 
 describe("MediaPickerModal", () => {
+  it.each([true, false])(
+    "opens the file input from a real button and locks uploads (multiple=%s)",
+    async (multiple) => {
+      useAdminMedia.mockReturnValue({ data: { items: [], totalCount: 0 }, isFetching: false });
+      let finish!: (value: Awaited<ReturnType<typeof uploadMediaFiles>>) => void;
+      vi.mocked(uploadMediaFiles).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+      );
+      render(
+        <Providers>
+          <MediaPickerModal multiple={multiple} onClose={vi.fn()} onSelect={vi.fn()} />
+        </Providers>,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Upload / Camera" }));
+      const button = screen.getByRole("button", { name: "Upload Files" }) as HTMLButtonElement;
+      const input = screen.getByLabelText("Upload Files") as HTMLInputElement;
+      const click = vi.spyOn(input, "click");
+      button.focus();
+      expect(document.activeElement).toBe(button);
+      fireEvent.click(button);
+      expect(click).toHaveBeenCalledOnce();
+      expect(input.accept).toBe("image/jpeg,image/png,image/webp,image/avif");
+      expect(input.multiple).toBe(multiple);
+      fireEvent.change(input, {
+        target: { files: [new File(["image"], "banner.webp", { type: "image/webp" })] },
+      });
+      expect(button.disabled).toBe(true);
+      expect(input.disabled).toBe(true);
+      fireEvent.click(button);
+      expect(click).toHaveBeenCalledOnce();
+      finish({ ok: false, items: [] });
+      await screen.findByRole("alert");
+      expect(button.disabled).toBe(false);
+      click.mockRestore();
+    },
+  );
+
   it("keeps selections across pages and resets pagination when searching or filtering", async () => {
     const second = { ...asset, id: 8, title: "Second banner", publicUrl: "/second.webp" };
     useAdminMedia.mockImplementation(({ page }) => ({

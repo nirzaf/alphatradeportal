@@ -1,4 +1,4 @@
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import type { BusinessContent, PortalData, Product, User } from "@alphatrade/shared";
 import {
   localizeStatus,
@@ -9,7 +9,6 @@ import {
   useLanguage,
 } from "@alphatrade/shared";
 import {
-  Check,
   CircleDollarSign,
   Clock3,
   ChevronRight,
@@ -18,11 +17,11 @@ import {
   PackageCheck,
   Plus,
   RefreshCw,
-  Search,
   ShoppingBag,
   Truck,
   UserCheck,
 } from "lucide-react";
+import BuyerOrders from "./BuyerOrders";
 import InvoiceActions from "@/components/common/InvoiceActions";
 import type { TrackingOrder } from "@/components/common/TrackingDrawer";
 
@@ -97,6 +96,7 @@ type Props = {
   favoriteProducts?: Product[];
   favoriteProductsLoading?: boolean;
   favoriteProductsError?: boolean;
+  favoriteProductsRefetch?: () => unknown;
   onOpenProduct?: (product: Product) => void;
 };
 
@@ -113,6 +113,7 @@ export default function BuyerDashboard({
   favoriteProducts = [],
   favoriteProductsLoading = false,
   favoriteProductsError = false,
+  favoriteProductsRefetch = () => undefined,
   onOpenProduct = () => undefined,
 }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
@@ -123,7 +124,6 @@ export default function BuyerDashboard({
   const section: BuyerSection = validSections.includes(requestedSection as BuyerSection)
     ? (requestedSection as BuyerSection)
     : "overview";
-  const orderSearch = searchParams.get("buyerOrderSearch") ?? "";
 
   function updateQuery(updates: Record<string, string | undefined>) {
     setSearchParams(
@@ -140,9 +140,6 @@ export default function BuyerDashboard({
   function setSection(next: BuyerSection) {
     updateQuery({ buyerSection: next === "overview" ? undefined : next });
   }
-  function setOrderSearch(next: string) {
-    updateQuery({ buyerOrderSearch: next });
-  }
 
   const liveOrders = portalData.orders.map((o) => ({
     id: o.id,
@@ -154,49 +151,45 @@ export default function BuyerDashboard({
     invoice_available: o.invoice_available,
     invoice_generated_at: o.invoice_generated_at,
   }));
-  const filteredOrders = liveOrders.filter((order) =>
-    order.id.toString().toLowerCase().includes(orderSearch.trim().toLowerCase()),
-  );
-  const totalSpend = portalData.orders.reduce((sum, order) => sum + Number(order.amount), 0);
-  const monthBuckets = Array.from({ length: 6 }, (_, index) => {
-    const date = new Date();
-    date.setDate(1);
-    date.setMonth(date.getMonth() - 5 + index);
-    return {
-      date,
-      label: new Intl.DateTimeFormat(language === "en" ? "en-LK" : language + "-LK", {
-        month: "short",
-      }).format(date),
-      total: 0,
-    };
-  });
-  portalData.orders.forEach((order) => {
-    const date = new Date(order.date);
-    const bucket = monthBuckets.find(
-      (month) =>
-        month.date.getFullYear() === date.getFullYear() &&
-        month.date.getMonth() === date.getMonth(),
-    );
-    if (bucket) bucket.total += Number(order.amount);
-  });
+  const totalSpend = portalData.spendingSummary?.total ?? 0;
+  const monthBuckets = (portalData.spendingSummary?.months ?? []).map((month) => ({
+    label: new Intl.DateTimeFormat(language === "en" ? "en-LK" : language + "-LK", {
+      month: "short",
+      timeZone: "UTC",
+    }).format(new Date(month.month)),
+    total: month.total,
+  }));
+  function sectionDestination(next: BuyerSection) {
+    const params = new URLSearchParams(searchParams);
+    params.set("view", "buyer");
+    if (next === "overview") params.delete("buyerSection");
+    else params.set("buyerSection", next);
+    return { search: params.toString() };
+  }
   const maxMonthlySpend = Math.max(...monthBuckets.map((month) => month.total), 1);
   const monthlySpend = monthBuckets.map((month) => ({
     ...month,
     height: month.total ? Math.max(8, (month.total / maxMonthlySpend) * 100) : 0,
   }));
-  const chartSummary = t("monthlySpendChartSummary", { total: formatCurrency(totalSpend) });
+  const spendLabel = portalData.spendingSummary ? formatCurrency(totalSpend) : t("unavailable");
+  const chartSummary = portalData.spendingSummary
+    ? t("monthlySpendChartSummary", { total: spendLabel })
+    : t("unavailable");
 
   return (
     <div className="min-h-[calc(100dvh-114px)] grid grid-cols-1 md:grid-cols-[230px_1fr] bg-slate-100/60">
-      <aside className="hidden md:flex flex-col justify-between bg-white border-r border-slate-200 p-5">
+      <aside className="flex flex-col justify-between bg-white border-r border-slate-200 p-3 md:p-5">
         <div className="space-y-6">
-          <div>
+          <div className="hidden md:block">
             <span className="block text-[11px] font-black uppercase tracking-wider text-brand mb-1">
               {t("buyerPortal")}
             </span>
             <h2 className="font-display font-extrabold text-lg text-ink">{t("buyerPortal")}</h2>
           </div>
-          <nav aria-label={t("portalNavigation")} className="space-y-1">
+          <nav
+            aria-label={t("portalNavigation")}
+            className="grid grid-cols-2 gap-1 md:block md:space-y-1"
+          >
             {[
               {
                 id: "overview" as const,
@@ -207,19 +200,19 @@ export default function BuyerDashboard({
               { id: "saved" as const, label: t("savedProducts"), icon: <Heart size={18} /> },
               { id: "reorders" as const, label: t("reorderLists"), icon: <RefreshCw size={18} /> },
             ].map((item) => (
-              <button
+              <Link
                 key={item.id}
-                type="button"
+                to={sectionDestination(item.id)}
+                aria-current={section === item.id ? "page" : undefined}
                 className={`w-full min-h-11 px-3.5 py-2.5 rounded-xl font-bold text-xs flex items-center gap-3 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${section === item.id ? "bg-brand text-white shadow-xs" : "text-slate-600 hover:bg-slate-50"}`}
-                onClick={() => setSection(item.id)}
               >
                 {item.icon} {item.label}
-              </button>
+              </Link>
             ))}
           </nav>
         </div>
         <div
-          className={`p-3 rounded-xl border flex items-center gap-2.5 ${isSuperAdminSupport ? "border-violet-200 bg-violet-50/60 text-violet-900" : "border-emerald-200 bg-emerald-50/50 text-emerald-800"}`}
+          className={`p-3 rounded-xl border hidden md:flex items-center gap-2.5 ${isSuperAdminSupport ? "border-violet-200 bg-violet-50/60 text-violet-900" : "border-emerald-200 bg-emerald-50/50 text-emerald-800"}`}
           role={isSuperAdminSupport ? "status" : undefined}
         >
           <UserCheck
@@ -280,23 +273,23 @@ export default function BuyerDashboard({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Metric
                   icon={<CircleDollarSign size={20} />}
-                  label={t("recordedSpend")}
-                  value={formatCurrency(totalSpend)}
-                  foot={t("submittedOrders")}
+                  label={t("buyerSixMonthSpend")}
+                  value={spendLabel}
+                  foot={t("lastSixMonths")}
                 />
                 <Metric
                   icon={<ShoppingBag size={20} />}
                   label={t("ordersOnRecord")}
-                  value={formatNumber(liveOrders.length)}
+                  value={formatNumber(portalData.stats?.totalOrders ?? liveOrders.length)}
                   foot={t("submittedOrders")}
                 />
                 <Metric
                   icon={<Truck size={20} />}
                   label={t("inTransit")}
                   value={formatNumber(
-                    liveOrders.filter((o) => o.raw_status === "processing").length,
+                    liveOrders.filter((o) => o.raw_status === "dispatched").length,
                   )}
-                  foot={t("estimatedArrival")}
+                  foot={localizeStatus("dispatched", language)}
                 />
                 <Metric
                   icon={<Clock3 size={20} />}
@@ -318,13 +311,14 @@ export default function BuyerDashboard({
                   title={t("monthlySpend")}
                   action={t("lastSixMonths")}
                 />
+                <p className="mb-3 text-xs text-slate-600">{t("buyerSpendScope")}</p>
                 <div className="p-4 rounded-xl bg-slate-50 border border-slate-100 flex items-center justify-between mb-4">
                   <div>
                     <small className="block text-[10px] font-black uppercase text-slate-400 tracking-wider">
                       {t("totalSpend")}
                     </small>
                     <b className="font-display font-extrabold text-xl text-ink tabular-nums">
-                      {formatCurrency(totalSpend)}
+                      {spendLabel}
                     </b>
                   </div>
                 </div>
@@ -383,60 +377,10 @@ export default function BuyerDashboard({
                       </b>
                     </div>
                     <div className="space-y-3 py-2">
-                      {(() => {
-                        const status = liveOrders[0]?.raw_status || "";
-                        const isPrep =
-                          status === "processing" ||
-                          status === "dispatched" ||
-                          status === "delivered";
-                        const isShipped = status === "dispatched" || status === "delivered";
-                        const isDelivered = status === "delivered";
-                        return (
-                          <>
-                            <div className="flex items-center gap-3 text-xs">
-                              <span className="size-6 rounded-full bg-emerald-500 text-white grid place-items-center text-xs font-bold">
-                                <Check size={13} />
-                              </span>
-                              <div>
-                                <b className="block font-bold text-ink">{t("orderConfirmed")}</b>
-                                <small className="text-slate-400">{liveOrders[0]?.date}</small>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-3 text-xs">
-                              <span
-                                className={`size-6 rounded-full grid place-items-center text-xs font-bold ${isPrep ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400"}`}
-                              >
-                                {isPrep ? <Check size={13} /> : <Truck size={13} />}
-                              </span>
-                              <div>
-                                <b className="block font-bold text-ink">{t("preparingOrder")}</b>
-                                <small className="text-slate-400">{t("packingItems")}</small>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-3 text-xs">
-                              <span
-                                className={`size-6 rounded-full grid place-items-center text-xs font-bold ${isShipped ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400"}`}
-                              >
-                                {isShipped ? <Check size={13} /> : <Truck size={13} />}
-                              </span>
-                              <div>
-                                <b className="block font-bold text-ink">{t("outForDelivery")}</b>
-                                <small className="text-slate-400">{t("expectedTomorrow")}</small>
-                              </div>
-                            </div>
-                            <div className="flex items-center gap-3 text-xs">
-                              <span
-                                className={`size-6 rounded-full grid place-items-center text-xs font-bold ${isDelivered ? "bg-emerald-500 text-white" : "bg-slate-100 text-slate-400"}`}
-                              >
-                                {isDelivered ? <Check size={13} /> : <PackageCheck size={13} />}
-                              </span>
-                              <div>
-                                <b className="block font-bold text-ink">{t("delivered")}</b>
-                              </div>
-                            </div>
-                          </>
-                        );
-                      })()}
+                      <p className="font-bold text-ink" role="status">
+                        {localizeStatus(liveOrders[0].raw_status, language)}
+                      </p>
+                      <p className="text-slate-500">{liveOrders[0].date}</p>
                     </div>
                     <button
                       type="button"
@@ -537,72 +481,12 @@ export default function BuyerDashboard({
                     : t("reorderLists")}
               </h1>
             </div>
-            {section === "orders" && (
-              <section className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-4">
-                <div className="flex items-center">
-                  <label className="flex items-center gap-2 px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 focus-within:bg-white focus-within:border-brand focus-within:ring-2 focus-within:ring-brand/20 w-full max-w-sm">
-                    <Search size={16} className="text-slate-400 shrink-0" aria-hidden="true" />
-                    <span className="sr-only">{t("searchOrders")}</span>
-                    <input
-                      name="order-search"
-                      value={orderSearch}
-                      onChange={(event) => setOrderSearch(event.target.value)}
-                      placeholder={t("searchOrders")}
-                      aria-label={t("searchOrders")}
-                      autoComplete="off"
-                      spellCheck={false}
-                      className="w-full border-0 bg-transparent text-xs text-ink outline-none"
-                    />
-                  </label>
-                </div>
-                <ResponsiveTable
-                  caption={t("myOrders")}
-                  rows={filteredOrders}
-                  getRowKey={(order) => order.id}
-                  empty={
-                    <>
-                      <h3 className="font-display font-bold text-sm text-ink">{t("noOrders")}</h3>
-                      <p className="text-xs text-slate-500">{t("ordersWillAppear")}</p>
-                    </>
-                  }
-                  columns={[
-                    {
-                      key: "order",
-                      label: t("order"),
-                      render: (order) => <span className="font-bold text-brand">#{order.id}</span>,
-                    },
-                    { key: "date", label: t("date"), render: (order) => order.date },
-                    {
-                      key: "items",
-                      label: t("items"),
-                      render: (order) => `${formatNumber(order.items)} ${t("cases")}`,
-                    },
-                    {
-                      key: "amount",
-                      label: t("totalSpend"),
-                      render: (order) => <b>{order.amount}</b>,
-                    },
-                    {
-                      key: "status",
-                      label: t("status"),
-                      render: (order) => <span>{order.status}</span>,
-                    },
-                    {
-                      key: "invoice",
-                      label: t("invoice"),
-                      className:
-                        "w-[1%] whitespace-nowrap max-tablet:w-auto max-tablet:whitespace-normal",
-                      render: (order) =>
-                        order.invoice_available ? (
-                          <InvoiceActions orderNumber={order.id} />
-                        ) : (
-                          <span className="text-xs text-slate-400">{t("invoiceUnavailable")}</span>
-                        ),
-                    },
-                  ]}
-                />
-              </section>
-            )}
+            {section === "orders" &&
+              (isSuperAdminSupport ? (
+                <p role="status">{t("superAdminSupportViewDesc")}</p>
+              ) : (
+                <BuyerOrders />
+              ))}
             {section === "saved" &&
               (favoriteProductsLoading && favoriteProducts.length === 0 ? (
                 <div
@@ -613,12 +497,19 @@ export default function BuyerDashboard({
                   <RefreshCw size={36} className="mx-auto animate-spin text-slate-300" />
                   <p className="text-sm font-bold text-ink">{t("loadingPortal")}</p>
                 </div>
-              ) : favoriteProductsError && favoriteProducts.length === 0 ? (
+              ) : favoriteProductsError ? (
                 <div
                   className="py-16 text-center text-red-700 space-y-3 bg-white rounded-2xl border border-red-200 p-8 shadow-2xs"
                   role="alert"
                 >
                   <p className="text-sm font-bold">{t("unableLoadCatalog")}</p>
+                  <button
+                    type="button"
+                    className="min-h-11 px-4"
+                    onClick={() => void favoriteProductsRefetch()}
+                  >
+                    {t("retry")}
+                  </button>
                 </div>
               ) : favoriteIds.length === 0 ? (
                 <div className="py-16 text-center text-slate-400 space-y-3 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs">
@@ -670,7 +561,14 @@ export default function BuyerDashboard({
                 </section>
               ) : (
                 <div className="py-16 text-center text-slate-400 space-y-3 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs">
-                  <p className="text-sm font-bold text-ink">{t("unableLoadCatalog")}</p>
+                  <p className="text-sm font-bold text-ink">{t("buyerSavedUnavailable")}</p>
+                  <button
+                    type="button"
+                    className="min-h-11 px-4"
+                    onClick={() => void favoriteProductsRefetch()}
+                  >
+                    {t("retry")}
+                  </button>
                 </div>
               ))}
             {section === "reorders" && (

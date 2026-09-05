@@ -7,6 +7,7 @@ from sqlalchemy.orm import selectinload
 
 from app.modules.catalog.public import Product, ProductCategory, ProductImage
 from app.modules.notifications.public import Notification
+from app.modules.reporting.buyer_spending import get_buyer_spending_summary
 from app.modules.reporting.models import RetentionSnapshot
 from app.modules.reporting.schemas import (
     AdminRetentionResponse,
@@ -233,7 +234,10 @@ async def get_buyer_dashboard(
             role=buyer.role,
         )
     portal = await _build_portal_data(db, buyer, include_products=False, staff_view=False)
-    return BuyerDashboardResponse(**portal.model_dump(exclude={"products"}))
+    return BuyerDashboardResponse(
+        **portal.model_dump(exclude={"products"}),
+        spendingSummary=await get_buyer_spending_summary(db, buyer.id),
+    )
 
 
 @router.get("/admin/reporting/retention", response_model=AdminRetentionResponse)

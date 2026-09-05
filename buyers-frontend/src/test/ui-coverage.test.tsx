@@ -498,7 +498,7 @@ describe("buyer UI release coverage", () => {
       </BrowserRouter>,
       { wrapper: LanguageProvider },
     );
-    expect(screen.getByText(/Unable to load catalog products/)).toBeTruthy();
+    expect(screen.getByText(/saved products are currently unavailable/)).toBeTruthy();
   });
 
   it.each([

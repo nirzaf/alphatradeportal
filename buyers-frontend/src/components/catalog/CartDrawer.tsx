@@ -1,4 +1,6 @@
 import { useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { queryKeys } from "@alphatrade/shared";
 import type { Product } from "@alphatrade/shared";
 import { localizeErrorCode, resolveLocalizedProductField, useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
@@ -23,6 +25,7 @@ function createSubmissionKey(): string {
 }
 
 export default function CartDrawer({ products, onClose, showToast, paymentDisclaimer }: Props) {
+  const queryClient = useQueryClient();
   const { items: cart, cartCount, cartTotal, add, decrease, remove, clear } = useCart();
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const effectivePaymentDisclaimer = paymentDisclaimer ?? t("paymentSeparately");
@@ -69,6 +72,8 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
       setOrderError("");
       const res = await submitAction.run(() => submitOrder(orderItems, submissionRef.current?.key));
       if (!res) return;
+      void queryClient.invalidateQueries({ queryKey: queryKeys.buyerOrders() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.portalData("buyer") });
       submissionRef.current = null;
       setReviewOpen(false);
       setRemovalProduct(null);

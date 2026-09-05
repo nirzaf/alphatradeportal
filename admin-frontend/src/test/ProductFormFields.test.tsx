@@ -53,6 +53,18 @@ function renderFields(
 describe("ProductFormFields localization tabs", () => {
   afterEach(() => cleanup());
 
+  it("disables autocomplete on product metadata in every locale", () => {
+    const { container } = renderFields();
+    for (const tab of ["English", "தமிழ்", "සිංහල"]) {
+      fireEvent.click(screen.getByRole("button", { name: tab }));
+      const fields = container.querySelectorAll(
+        "input:not([type=file]):not([type=checkbox]), textarea, select",
+      );
+      expect(fields.length).toBeGreaterThan(0);
+      for (const field of fields) expect(field.getAttribute("autocomplete")).toBe("off");
+    }
+  });
+
   it.each([
     ["English", true],
     ["தமிழ்", false],

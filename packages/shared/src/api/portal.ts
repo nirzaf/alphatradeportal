@@ -113,6 +113,16 @@ function mapCategoryLocalized(
 
 function mapBuyerDashboard(response: BuyerDashboardWire): BuyerDashboardView {
   return {
+    spendingSummary: response.spendingSummary
+      ? {
+          ...response.spendingSummary,
+          total: Number(response.spendingSummary.total),
+          months: response.spendingSummary.months.map((month) => ({
+            ...month,
+            total: Number(month.total),
+          })),
+        }
+      : undefined,
     categories: response.categories ?? [],
     categoryLocalized: mapCategoryLocalized(response.categoryLocalized),
     retention: (response.retention ?? []).map(mapRetention),

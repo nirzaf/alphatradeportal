@@ -439,16 +439,18 @@ async def list_orders(
     buyer: Annotated[User, Depends(require_role("buyer"))],
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=10),
+    search: Annotated[str | None, Query()] = None,
 ) -> OrderListResponse:
     offset, limit = page_params(page, limit)
-    count_result = await db.execute(
-        select(func.count()).select_from(Order).where(Order.buyer_id == buyer.id)
-    )
+    predicates = [Order.buyer_id == buyer.id]
+    if search and (search_term := search.strip()):
+        predicates.append(Order.order_number.icontains(search_term, autoescape=True))
+    count_result = await db.execute(select(func.count()).select_from(Order).where(*predicates))
     total = count_result.scalar_one()
     result = await db.execute(
         select(Order)
-        .where(Order.buyer_id == buyer.id)
-        .order_by(Order.created_at.desc())
+        .where(*predicates)
+        .order_by(Order.created_at.desc(), Order.id.desc())
         .offset(offset)
         .limit(limit)
     )

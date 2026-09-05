@@ -48,6 +48,7 @@ export function useNotifications(
   limit = 20,
   options: UseNotificationsOptions = {},
 ) {
+  const queryClient = useQueryClient();
   const realtime = options.realtime === true;
   const pollIntervalMs = realtime
     ? NOTIFICATION_SAFETY_REFRESH_MS
@@ -63,7 +64,20 @@ export function useNotifications(
     staleTime: 5_000,
     refetchInterval: pollIntervalMs,
     retry: 0,
-    queryFn: ({ signal }) => getNotifications(limit, signal),
+    queryFn: async ({ signal }) => {
+      const previous = queryClient.getQueryData<NotificationListResponse>(
+        queryKeys.notifications(userId, limit),
+      );
+      const next = await getNotifications(limit, signal);
+      const signature = (data: NotificationListResponse) =>
+        JSON.stringify(data.notifications.map(({ read: _read, ...notification }) => notification));
+      if (previous && signature(previous) !== signature(next)) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.buyerOrders() });
+        void queryClient.invalidateQueries({ queryKey: ["buyer", "order"] });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.portalData("buyer") });
+      }
+      return next;
+    },
   });
 }
 

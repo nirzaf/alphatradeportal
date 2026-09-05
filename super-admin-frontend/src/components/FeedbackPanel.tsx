@@ -69,6 +69,7 @@ export default function FeedbackPanel({
     [route],
   );
   const [detail, setDetail] = useState<api.FeedbackDetail | null>(null);
+  const observedDetailQuery = useRef<api.FeedbackDetail | null>(null);
   const [draftStatus, setDraftStatus] = useState<api.FeedbackStatus>("new");
   const [draftInternalNotes, setDraftInternalNotes] = useState("");
   const [saving, setSaving] = useState(false);
@@ -147,15 +148,23 @@ export default function FeedbackPanel({
   useEffect(() => {
     if (!selectedFeedbackId) {
       setDetail(null);
+      observedDetailQuery.current = null;
       closePreview();
       return;
     }
     const value = detailQuery.data;
     if (value?.id !== selectedFeedbackId) return;
+    if (detail?.id === selectedFeedbackId && observedDetailQuery.current === value) return;
+    observedDetailQuery.current = value;
+    // Consume refreshes while editing/saving without replaying them when the
+    // draft becomes clean. A subsequent clean refresh can update the baseline.
+    if (detail?.id === selectedFeedbackId && (dirty || saving)) return;
     setDetail(value);
     setDraftStatus(value.status);
     setDraftInternalNotes(value.internalNotes ?? "");
-  }, [closePreview, detailQuery.data, selectedFeedbackId]);
+    setError("");
+    setSuccess("");
+  }, [closePreview, detail?.id, detailQuery.data, dirty, saving, selectedFeedbackId]);
 
   useEffect(
     () => () => {
@@ -222,6 +231,13 @@ export default function FeedbackPanel({
       const listUpdate = { status: updated.status, updatedAt: updated.updatedAt } as const;
       feedbackListUpdates.current.set(updated.id, listUpdate);
       await queryClient.invalidateQueries({ queryKey: ["super-admin", "feedback"] });
+      // Query notifications and unlocking can be batched into one render.
+      // Consume the refetch snapshot before unlocking so it cannot replace
+      // the authoritative save response when the effect next runs.
+      observedDetailQuery.current =
+        queryClient.getQueryData<api.FeedbackDetail>(
+          queryKeys.superAdminFeedbackDetail(updated.id),
+        ) ?? null;
       setSuccess(t("feedbackUpdated"));
     } catch (cause) {
       if (
@@ -257,6 +273,7 @@ export default function FeedbackPanel({
   const sourceLabel = (value: api.FeedbackSource) =>
     value === "buyer" ? t("feedbackSourceBuyer") : t("feedbackSourceAdmin");
   function closeDetail() {
+    if (saving) return;
     if (dirty && !window.confirm(t("feedbackUnsavedWarning"))) return;
     onSelectFeedback(null);
   }
@@ -364,20 +381,12 @@ export default function FeedbackPanel({
           </button>
         </div>
       </div>
-      {(error || queryErrorMessage) && (
+      {queryErrorMessage && (
         <p
           className="rounded-xl border border-error/20 bg-error-soft px-4 py-3 text-xs font-semibold text-error-text"
           role="alert"
         >
-          {error || queryErrorMessage}
-        </p>
-      )}
-      {success && (
-        <p
-          className="rounded-xl border border-success/20 bg-success-soft px-4 py-3 text-xs font-semibold text-success-text"
-          role="status"
-        >
-          {success}
+          {queryErrorMessage}
         </p>
       )}
       <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
@@ -450,7 +459,7 @@ export default function FeedbackPanel({
           onPageChange={setPage}
         />
       </section>
-      {detail && (
+      {detail && detail.id === selectedFeedbackId && (
         <Dialog
           kicker={t("feedbackKicker")}
           title={detail.subject}
@@ -459,162 +468,188 @@ export default function FeedbackPanel({
           className="w-[min(720px,calc(100%-30px))]"
         >
           <div className="space-y-5">
-            <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
-              <div>
-                <span className="block text-ink-muted">{t("feedbackReference")}</span>
-                <strong>#{detail.id}</strong>
-              </div>
-              <div>
-                <span className="block text-ink-muted">{t("feedbackSource")}</span>
-                <strong>{sourceLabel(detail.sourcePortal)}</strong>
-              </div>
-              <div>
-                <span className="block text-ink-muted">{t("feedbackCategory")}</span>
-                <strong>{categoryLabel(detail.category)}</strong>
-              </div>
-              <div>
-                <span className="block text-ink-muted">{t("submittedBy")}</span>
-                <strong>{detail.submitterName || t("buyerAccount")}</strong>
-              </div>
-              <div>
-                <span className="block text-ink-muted">{t("feedbackEmail")}</span>
-                <strong>{detail.submitterEmail || t("notAvailable")}</strong>
-              </div>
-              <div>
-                <span className="block text-ink-muted">{t("feedbackBusiness")}</span>
-                <strong>{detail.submitterBusinessName || t("notAvailable")}</strong>
-              </div>
-              <div>
-                <span className="block text-ink-muted">{t("feedbackRole")}</span>
-                <strong>{detail.submitterRole || t("notAvailable")}</strong>
-              </div>
-              <div>
-                <span className="block text-ink-muted">{t("feedbackSubmittedAt")}</span>
-                <strong>{formatDate(detail.createdAt)}</strong>
-              </div>
-            </div>
-            <div className="rounded-xl border border-border bg-surface-subtle p-4">
-              <p className="m-0 whitespace-pre-wrap text-sm leading-6 text-ink">{detail.message}</p>
-            </div>
-            {detail.pagePath && (
-              <code className="block rounded-lg bg-surface-subtle p-3 text-xs text-ink-muted">
-                {t("feedbackPage")}: {detail.pagePath}
-              </code>
+            {saving && (
+              <p role="status" className="text-xs font-semibold text-ink-muted">
+                {t("saving")}
+              </p>
             )}
-            <div className="rounded-xl border border-border p-4 text-xs">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <strong>
-                  {t("feedbackArtifactStatus")}: {detail.artifactStatus}
-                </strong>
-                <span>
-                  {detail.diagnosticEventCount} {t("feedbackDiagnosticEvents")}
-                </span>
-              </div>
-              <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                {(detail.attachments ?? []).map((attachment) =>
-                  attachment.kind === "screenshot" ? (
-                    <div
-                      key={attachment.id}
-                      className="rounded-xl border border-brand/20 bg-brand-soft/30 p-3"
-                    >
-                      <div className="flex items-start gap-3">
-                        <span className="rounded-lg bg-white p-2 text-brand-dark shadow-sm">
-                          <ImageIcon size={17} aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <strong className="block text-sm text-ink">
-                            {t("feedbackScreenshot")}
-                          </strong>
-                          <span className="block truncate text-xs text-ink-muted">
-                            {attachment.filename}
-                          </span>
-                          <span className="block text-xs text-ink-muted">
-                            {attachment.width && attachment.height
-                              ? `${attachment.width} × ${attachment.height}`
-                              : t("notAvailable")}
-                          </span>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 font-bold text-white transition hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
-                        onClick={() => void loadArtifact(attachment)}
-                        disabled={previewLoading && previewAttachment?.id === attachment.id}
-                        aria-busy={previewLoading && previewAttachment?.id === attachment.id}
-                      >
-                        <Eye size={15} aria-hidden="true" />
-                        {previewLoading && previewAttachment?.id === attachment.id
-                          ? t("loadingPortal")
-                          : t("feedbackScreenshot")}
-                      </button>
-                    </div>
-                  ) : (
-                    <button
-                      key={attachment.id}
-                      type="button"
-                      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-3 font-bold transition hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                      onClick={() => void loadArtifact(attachment)}
-                    >
-                      <Download size={14} aria-hidden="true" />
-                      {t("feedbackDownloadDiagnostics")}
-                    </button>
-                  ),
-                )}
-              </div>
-            </div>
-            <Select
-              id="feedback-detail-status"
-              name="feedback-detail-status"
-              autoComplete="off"
-              label={t("status")}
-              value={draftStatus}
-              onChange={(event) => {
-                const next = parseStatus(event.target.value);
-                if (next) setDraftStatus(next);
-              }}
-              disabled={saving}
-            >
-              {statusOptions.map((value) => (
-                <option key={value} value={value}>
-                  {statusLabel(value)}
-                </option>
-              ))}
-            </Select>
-            <label
-              className="flex flex-col gap-1.5 text-xs font-bold text-ink"
-              htmlFor="feedback-internal-notes"
-            >
-              {t("feedbackInternalNotes")}
-              <textarea
-                id="feedback-internal-notes"
-                name="feedback-internal-notes"
-                autoComplete="off"
-                spellCheck={false}
-                autoCorrect="off"
-                autoCapitalize="off"
-                value={draftInternalNotes}
-                onChange={(event) => setDraftInternalNotes(event.target.value)}
-                maxLength={5000}
-                rows={4}
-                className="w-full rounded-xl border border-border px-3.5 py-3 text-sm font-normal"
-              />
-            </label>
-            <div className="border-t border-border pt-4 text-xs text-ink-muted">
-              {t("feedbackResolution")}:{" "}
-              {detail.resolvedAt
-                ? `${formatDate(detail.resolvedAt)} · ${detail.resolvedByUserId ?? t("notAvailable")}`
-                : t("feedbackNoResolution")}
-            </div>
-            <div className="flex justify-end">
-              <button
-                type="button"
-                className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-xs font-bold text-white disabled:opacity-50"
-                onClick={() => void saveUpdate()}
-                disabled={saving || !dirty}
+            {error && (
+              <p
+                className="rounded-xl border border-error/20 bg-error-soft px-4 py-3 text-xs font-semibold text-error-text"
+                role="alert"
               >
-                <Save size={15} aria-hidden="true" />
-                {t("saveFeedback")}
-              </button>
+                {error}
+              </p>
+            )}
+            {success && (
+              <p
+                className="rounded-xl border border-success/20 bg-success-soft px-4 py-3 text-xs font-semibold text-success-text"
+                role="status"
+              >
+                {success}
+              </p>
+            )}
+            <div className="space-y-5" aria-busy={saving}>
+              <div className="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
+                <div>
+                  <span className="block text-ink-muted">{t("feedbackReference")}</span>
+                  <strong>#{detail.id}</strong>
+                </div>
+                <div>
+                  <span className="block text-ink-muted">{t("feedbackSource")}</span>
+                  <strong>{sourceLabel(detail.sourcePortal)}</strong>
+                </div>
+                <div>
+                  <span className="block text-ink-muted">{t("feedbackCategory")}</span>
+                  <strong>{categoryLabel(detail.category)}</strong>
+                </div>
+                <div>
+                  <span className="block text-ink-muted">{t("submittedBy")}</span>
+                  <strong>{detail.submitterName || t("buyerAccount")}</strong>
+                </div>
+                <div>
+                  <span className="block text-ink-muted">{t("feedbackEmail")}</span>
+                  <strong>{detail.submitterEmail || t("notAvailable")}</strong>
+                </div>
+                <div>
+                  <span className="block text-ink-muted">{t("feedbackBusiness")}</span>
+                  <strong>{detail.submitterBusinessName || t("notAvailable")}</strong>
+                </div>
+                <div>
+                  <span className="block text-ink-muted">{t("feedbackRole")}</span>
+                  <strong>{detail.submitterRole || t("notAvailable")}</strong>
+                </div>
+                <div>
+                  <span className="block text-ink-muted">{t("feedbackSubmittedAt")}</span>
+                  <strong>{formatDate(detail.createdAt)}</strong>
+                </div>
+              </div>
+              <div className="rounded-xl border border-border bg-surface-subtle p-4">
+                <p className="m-0 whitespace-pre-wrap text-sm leading-6 text-ink">
+                  {detail.message}
+                </p>
+              </div>
+              {detail.pagePath && (
+                <code className="block rounded-lg bg-surface-subtle p-3 text-xs text-ink-muted">
+                  {t("feedbackPage")}: {detail.pagePath}
+                </code>
+              )}
+              <div className="rounded-xl border border-border p-4 text-xs">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <strong>
+                    {t("feedbackArtifactStatus")}: {detail.artifactStatus}
+                  </strong>
+                  <span>
+                    {detail.diagnosticEventCount} {t("feedbackDiagnosticEvents")}
+                  </span>
+                </div>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  {(detail.attachments ?? []).map((attachment) =>
+                    attachment.kind === "screenshot" ? (
+                      <div
+                        key={attachment.id}
+                        className="rounded-xl border border-brand/20 bg-brand-soft/30 p-3"
+                      >
+                        <div className="flex items-start gap-3">
+                          <span className="rounded-lg bg-white p-2 text-brand-dark shadow-sm">
+                            <ImageIcon size={17} aria-hidden="true" />
+                          </span>
+                          <div className="min-w-0 flex-1">
+                            <strong className="block text-sm text-ink">
+                              {t("feedbackScreenshot")}
+                            </strong>
+                            <span className="block truncate text-xs text-ink-muted">
+                              {attachment.filename}
+                            </span>
+                            <span className="block text-xs text-ink-muted">
+                              {attachment.width && attachment.height
+                                ? `${attachment.width} × ${attachment.height}`
+                                : t("notAvailable")}
+                            </span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          className="mt-3 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-brand px-3 font-bold text-white transition hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 disabled:cursor-wait disabled:opacity-60"
+                          onClick={() => void loadArtifact(attachment)}
+                          disabled={previewLoading && previewAttachment?.id === attachment.id}
+                          aria-busy={previewLoading && previewAttachment?.id === attachment.id}
+                        >
+                          <Eye size={15} aria-hidden="true" />
+                          {previewLoading && previewAttachment?.id === attachment.id
+                            ? t("loadingPortal")
+                            : t("feedbackScreenshot")}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        key={attachment.id}
+                        type="button"
+                        className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-border px-3 font-bold transition hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                        onClick={() => void loadArtifact(attachment)}
+                      >
+                        <Download size={14} aria-hidden="true" />
+                        {t("feedbackDownloadDiagnostics")}
+                      </button>
+                    ),
+                  )}
+                </div>
+              </div>
+              <Select
+                id="feedback-detail-status"
+                name="feedback-detail-status"
+                autoComplete="off"
+                label={t("status")}
+                value={draftStatus}
+                onChange={(event) => {
+                  const next = parseStatus(event.target.value);
+                  if (next) setDraftStatus(next);
+                }}
+                disabled={saving}
+              >
+                {statusOptions.map((value) => (
+                  <option key={value} value={value}>
+                    {statusLabel(value)}
+                  </option>
+                ))}
+              </Select>
+              <label
+                className="flex flex-col gap-1.5 text-xs font-bold text-ink"
+                htmlFor="feedback-internal-notes"
+              >
+                {t("feedbackInternalNotes")}
+                <textarea
+                  id="feedback-internal-notes"
+                  name="feedback-internal-notes"
+                  autoComplete="off"
+                  spellCheck={false}
+                  autoCorrect="off"
+                  autoCapitalize="off"
+                  value={draftInternalNotes}
+                  disabled={saving}
+                  onChange={(event) => setDraftInternalNotes(event.target.value)}
+                  maxLength={5000}
+                  rows={4}
+                  className="w-full rounded-xl border border-border px-3.5 py-3 text-sm font-normal"
+                />
+              </label>
+              <div className="border-t border-border pt-4 text-xs text-ink-muted">
+                {t("feedbackResolution")}:{" "}
+                {detail.resolvedAt
+                  ? `${formatDate(detail.resolvedAt)} · ${detail.resolvedByUserId ?? t("notAvailable")}`
+                  : t("feedbackNoResolution")}
+              </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-xs font-bold text-white disabled:opacity-50"
+                  onClick={() => void saveUpdate()}
+                  disabled={saving || !dirty}
+                >
+                  <Save size={15} aria-hidden="true" />
+                  {t("saveFeedback")}
+                </button>
+              </div>
             </div>
           </div>
         </Dialog>
@@ -650,6 +685,16 @@ export default function FeedbackPanel({
               <img
                 src={previewUrl}
                 alt={t("feedbackScreenshotAlt")}
+                width={
+                  previewAttachment.width && previewAttachment.width > 0
+                    ? previewAttachment.width
+                    : undefined
+                }
+                height={
+                  previewAttachment.height && previewAttachment.height > 0
+                    ? previewAttachment.height
+                    : undefined
+                }
                 className="max-h-[min(68dvh,680px)] max-w-full rounded-lg object-contain shadow-2xl"
               />
             )}
