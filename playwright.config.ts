@@ -80,9 +80,15 @@ const projectTestMatch = suite === "navigation" ? navigationProjectTests : repea
 
 const projects = requestedBrowsers.flatMap((name, browserIndex) => {
   const browser = name as DeviceMapKey;
+  // Full Chromium avoids the headless-shell native new-tab regression:
+  // https://github.com/microsoft/playwright/issues/42142
+  const browserUse = {
+    ...(browserDevices[browser] ?? browserDevices.chromium),
+    ...(browser === "chromium" ? { channel: "chromium" } : {}),
+  };
   const desktop = {
     name,
-    use: browserDevices[browser] ?? browserDevices.chromium,
+    use: browserUse,
     // Stateful end-to-end journeys share one intentionally realistic test
     // database and therefore run once. Additional browser projects exercise
     // the stateless responsive matrix without replaying privileged mutations.
@@ -100,7 +106,7 @@ const projects = requestedBrowsers.flatMap((name, browserIndex) => {
         name: `${name}-${profile.name}`,
         testMatch: projectTestMatch,
         use: {
-          ...(browserDevices[browser] ?? browserDevices.chromium),
+          ...browserUse,
           ...device,
         },
       };

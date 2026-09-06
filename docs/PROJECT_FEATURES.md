@@ -366,6 +366,10 @@ If a product's price changed while items sit in a client-side cart, submission u
 
 ### 8.4 Buyer reorder and claims
 
+Buyer Overview reserves the notification-preferences controls while loading so
+order links do not move during activation. Controls remain disabled until the
+account-scoped values arrive; failed loads expose an explicit retry action.
+
 - `GET /api/v1/orders/{order_number}/reorder` is delivered-only and previews every line against current product rules, price, and availability. Adjusted and unavailable lines remain visible; only explicitly accepted available lines enter the cart.
 - Delivered orders can create replacement or damaged-item claims through a separate lifecycle (`submitted → under_review → approved/rejected/cancelled`). The API locks fulfilled quantities and active claims, enforces Buyer ownership, records audit/notification/outbox effects, and accepts sanitized private evidence images.
 

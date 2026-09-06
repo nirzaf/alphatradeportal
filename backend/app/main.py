@@ -56,9 +56,9 @@ logger = logging.getLogger("alphatrade")
 configure_logging()
 
 try:
-    import pillow_heif
+    from pillow_heif.as_plugin import register_heif_opener
 
-    pillow_heif.register_heif_opener()
+    register_heif_opener()
 except Exception as exc:
     log_event(
         action="startup.optional_image_decoder_unavailable",

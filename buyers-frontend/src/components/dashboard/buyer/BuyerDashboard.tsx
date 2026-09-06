@@ -127,6 +127,8 @@ export default function BuyerDashboard({
   const [preferences, setPreferences] = useState<BuyerNotificationPreferences | null>(null);
   const [preferencesSaving, setPreferencesSaving] = useState(false);
   const [preferencesMessage, setPreferencesMessage] = useState("");
+  const [preferencesLoadAttempt, setPreferencesLoadAttempt] = useState(0);
+  const [preferencesLoadError, setPreferencesLoadError] = useState(false);
   const [searchParams] = useSearchParams();
   const requestedSection = searchParams.get("buyerSection") as BuyerSection | null;
   const validSections: BuyerSection[] = ["overview", "orders", "saved", "reorders", "claims"];
@@ -135,16 +137,22 @@ export default function BuyerDashboard({
     : "overview";
 
   useEffect(() => {
+    setPreferences(null);
+    setPreferencesMessage("");
+    setPreferencesLoadError(false);
     if (!user.id || user.role !== "buyer") {
-      setPreferences(null);
       return;
     }
     const controller = new AbortController();
     void getBuyerNotificationPreferences(controller.signal)
-      .then(setPreferences)
-      .catch(() => undefined);
+      .then((value) => {
+        if (!controller.signal.aborted) setPreferences(value);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setPreferencesLoadError(true);
+      });
     return () => controller.abort();
-  }, [user.id, user.role]);
+  }, [user.id, user.role, preferencesLoadAttempt]);
 
   async function savePreferences() {
     if (!preferences || preferencesSaving) return;
@@ -330,11 +338,11 @@ export default function BuyerDashboard({
               </div>
             )}
 
-            {preferences && !isSuperAdminSupport && (
+            {!!user.id && user.role === "buyer" && !isSuperAdminSupport && (
               <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
                 <PanelHead kicker={t("account")} title={t("notificationPreferences")} />
                 <div className="grid gap-5 md:grid-cols-2">
-                  <fieldset className="space-y-2">
+                  <fieldset className="space-y-2" disabled={!preferences || preferencesSaving}>
                     <legend className="text-xs font-extrabold text-ink">
                       {t("promotionalNotifications")}
                     </legend>
@@ -352,8 +360,9 @@ export default function BuyerDashboard({
                         <input
                           type="checkbox"
                           className="size-4 accent-brand"
-                          checked={preferences[key]}
+                          checked={preferences?.[key] ?? false}
                           onChange={(event) =>
+                            preferences &&
                             setPreferences({ ...preferences, [key]: event.target.checked })
                           }
                         />
@@ -361,7 +370,7 @@ export default function BuyerDashboard({
                       </label>
                     ))}
                   </fieldset>
-                  <fieldset className="space-y-2">
+                  <fieldset className="space-y-2" disabled={!preferences || preferencesSaving}>
                     <legend className="text-xs font-extrabold text-ink">
                       {t("stockNotifications")}
                     </legend>
@@ -379,8 +388,9 @@ export default function BuyerDashboard({
                         <input
                           type="checkbox"
                           className="size-4 accent-brand"
-                          checked={preferences[key]}
+                          checked={preferences?.[key] ?? false}
                           onChange={(event) =>
+                            preferences &&
                             setPreferences({ ...preferences, [key]: event.target.checked })
                           }
                         />
@@ -393,14 +403,21 @@ export default function BuyerDashboard({
                   <button
                     type="button"
                     className="min-h-11 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                    disabled={preferencesSaving}
-                    onClick={() => void savePreferences()}
+                    disabled={preferencesSaving || (!preferences && !preferencesLoadError)}
+                    onClick={() => {
+                      if (preferences) void savePreferences();
+                      else setPreferencesLoadAttempt((attempt) => attempt + 1);
+                    }}
                   >
-                    {preferencesSaving ? t("submitting") : t("savePreferences")}
+                    {!preferences && preferencesLoadError
+                      ? t("retry")
+                      : preferencesSaving
+                        ? t("submitting")
+                        : t("savePreferences")}
                   </button>
-                  {preferencesMessage && (
+                  {(preferencesMessage || preferencesLoadError) && (
                     <span className="text-xs font-semibold text-slate-600" role="status">
-                      {preferencesMessage}
+                      {preferencesLoadError ? t("preferencesFailed") : preferencesMessage}
                     </span>
                   )}
                 </div>
@@ -510,7 +527,7 @@ export default function BuyerDashboard({
                 action={
                   <Link
                     to={sectionDestination("orders")}
-                    className="min-h-11 rounded-lg px-3 text-xs font-bold text-slate-500 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    className="inline-flex min-h-11 items-center justify-center rounded-lg px-3 text-xs font-bold text-slate-500 hover:bg-slate-50 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   >
                     {t("viewAllOrders")}
                   </Link>

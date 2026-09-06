@@ -312,9 +312,37 @@ test("@regression buyer secondary destinations use native links and preserve que
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await mockDashboard(page);
+  let releasePreferences!: () => void;
+  const preferencesReady = new Promise<void>((resolve) => {
+    releasePreferences = resolve;
+  });
+  await page.route("**/api/v1/buyer/notification-preferences", async (route) => {
+    await preferencesReady;
+    await route.fulfill({
+      json: {
+        promotionalInApp: true,
+        promotionalEmail: false,
+        promotionalSms: false,
+        stockAlertInApp: true,
+        stockAlertEmail: false,
+        stockAlertSms: false,
+      },
+    });
+  });
   await page.goto(`${overviewUrl}&q=tea&category=Tea`);
 
   const viewAllOrders = page.getByRole("link", { name: "View all orders", exact: true });
+  await expect(viewAllOrders).toBeVisible();
+  const initialTop = await viewAllOrders.evaluate(
+    (element) => element.getBoundingClientRect().top + window.scrollY,
+  );
+  releasePreferences();
+  await expect(page.getByRole("button", { name: "Save preferences", exact: true })).toBeEnabled();
+  await expect
+    .poll(() =>
+      viewAllOrders.evaluate((element) => element.getBoundingClientRect().top + window.scrollY),
+    )
+    .toBe(initialTop);
   const ordersSearch = new URL((await viewAllOrders.getAttribute("href"))!, page.url())
     .searchParams;
   expect(ordersSearch.get("view")).toBe("buyer");

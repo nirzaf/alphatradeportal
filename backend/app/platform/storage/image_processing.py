@@ -44,9 +44,9 @@ from app.platform.storage.models import DerivedAssetCleanupJob
 from app.platform.storage.object_storage import get_s3_client, read_storage_object
 
 try:
-    import pillow_heif
+    from pillow_heif.as_plugin import register_heif_opener
 
-    pillow_heif.register_heif_opener()
+    register_heif_opener()
 except Exception:
     pass
 

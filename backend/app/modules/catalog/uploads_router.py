@@ -26,9 +26,9 @@ from app.platform.settings.config import settings
 from app.platform.storage.object_storage import get_s3_client
 
 try:
-    import pillow_heif
+    from pillow_heif.as_plugin import register_heif_opener
 
-    pillow_heif.register_heif_opener()
+    register_heif_opener()
 except Exception:
     pass
 
