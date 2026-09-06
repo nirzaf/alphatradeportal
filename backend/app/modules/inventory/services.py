@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any
 
-from app.modules.catalog.public import Product
+from app.modules.catalog.public import Product, normalize_quantity
 from app.platform.observability.observability import log_event
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -57,28 +57,31 @@ async def get_current_reorder_items(
         requested = int(item.quantity)
         minimum = max(int(product.minimum_order or 1), 1)
         increment = max(int(product.order_increment or 1), 1)
-        suggested = max(requested, minimum)
-        suggested = minimum + ((suggested - minimum) // increment) * increment
-        if product.max_quantity is not None and suggested > product.max_quantity:
-            suggested = int(product.max_quantity)
+        available = product.available_stock if enabled else None
+        historical_price = getattr(item, "unit_price", None)
+        if historical_price is not None and historical_price != product.price:
+            issues.append("PRICE_CHANGED")
+        limits = [value for value in (product.max_quantity, available) if value is not None]
+        suggested = normalize_quantity(
+            requested, minimum, increment, min(limits) if limits else None
+        )
+        if product.max_quantity is not None and requested > product.max_quantity:
             issues.append("MAX_QUANTITY_CHANGED")
         if suggested != requested:
             issues.append("ORDER_RULE_CHANGED")
-        available = product.available_stock if enabled else None
         if not product.active:
             state = "unavailable"
+            suggested = None
             issues.append("PRODUCT_INACTIVE")
         elif enabled and (available or 0) <= 0:
             state = "unavailable"
             suggested = None
             issues.append("OUT_OF_STOCK")
-        elif enabled and suggested > (available or 0):
+        elif suggested is None:
+            state = "unavailable"
+            issues.append("NO_VALID_QUANTITY")
+        elif enabled and requested > (available or 0):
             state = "adjusted"
-            suggested = (
-                (available or 0) - ((available or 0) - minimum) % increment
-                if (available or 0) >= minimum
-                else None
-            )
             issues.append("INSUFFICIENT_STOCK")
         else:
             state = "available" if not issues else "adjusted"
@@ -92,7 +95,10 @@ async def get_current_reorder_items(
                 "requested_quantity": requested,
                 "suggested_quantity": suggested,
                 "current_price": product.price,
-                "available_stock": available,
+                "historical_price": historical_price,
+                "available_stock": available
+                if getattr(product, "show_stock_to_buyers", False)
+                else None,
                 "state": state,
                 "issues": issues,
             }

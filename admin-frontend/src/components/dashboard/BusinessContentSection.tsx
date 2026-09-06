@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image as ImageIcon, Radio, Save, Trash2, Truck } from "lucide-react";
 import {
@@ -70,6 +70,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
     audience_criteria: CampaignAudience | null;
   } | null>(null);
   const [audiencePreviewing, setAudiencePreviewing] = useState(false);
+  const audienceGeneration = useRef(0);
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
   const broadcastJobId = broadcastResult?.job_id;
   const broadcastStatus = broadcastResult?.status;
@@ -205,18 +206,17 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   }
 
   async function broadcast() {
-    if (broadcasting || campaignHasUnsavedChanges) return;
+    if (broadcasting || campaignHasUnsavedChanges || !audiencePreview) return;
     setBroadcasting(true);
     setBroadcastError("");
     setBroadcastResult(null);
     setShowBroadcastConfirm(false);
     try {
       const selectedAudience = Object.keys(audience).length ? audience : undefined;
-      const result = selectedAudience
-        ? await broadcastPromo(selectedAudience)
-        : await broadcastPromo();
+      const result = await broadcastPromo(selectedAudience, audiencePreview.audience_count);
       setBroadcastResult(result);
     } catch (cause) {
+      setAudiencePreview(null);
       setBroadcastError(cause instanceof Error ? cause.message : t("unableLoad"));
     } finally {
       setBroadcasting(false);
@@ -224,6 +224,8 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   }
 
   function updateAudience(key: keyof CampaignAudience, value: string) {
+    ++audienceGeneration.current;
+    setShowBroadcastConfirm(false);
     setAudience((current) => {
       const next = { ...current };
       const trimmed = value.trim();
@@ -232,7 +234,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
         const parsed = Number(trimmed);
         if (Number.isInteger(parsed) && parsed > 0) next[key] = parsed;
         else delete next[key];
-      } else next[key] = trimmed;
+      } else next[key] = value;
       return next;
     });
     setAudiencePreview(null);
@@ -241,8 +243,10 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   async function previewAudience() {
     if (audiencePreviewing) return;
     setAudiencePreviewing(true);
+    const generation = audienceGeneration.current;
     try {
-      setAudiencePreview(await previewPromo(Object.keys(audience).length ? audience : undefined));
+      const result = await previewPromo(Object.keys(audience).length ? audience : undefined);
+      if (generation === audienceGeneration.current) setAudiencePreview(result);
     } catch (cause) {
       setBroadcastError(cause instanceof Error ? cause.message : t("unableLoad"));
     } finally {
@@ -519,7 +523,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
           <div className="flex flex-col gap-3 border-t border-slate-100 pt-4">
             <div className="flex items-start gap-3">
               <div className="flex-1">
-                <p className="text-sm font-bold text-ink">{t("broadcastToAllBuyers")}</p>
+                <p className="text-sm font-bold text-ink">{t("broadcastSelectedBuyers")}</p>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {campaignHasUnsavedChanges
                     ? t("saveCampaignBeforeBroadcast")
@@ -533,7 +537,11 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
               <button
                 type="button"
                 disabled={
-                  !isBannerActive || !bannerUrl || broadcasting || campaignHasUnsavedChanges
+                  !isBannerActive ||
+                  !bannerUrl ||
+                  broadcasting ||
+                  campaignHasUnsavedChanges ||
+                  !audiencePreview
                 }
                 onClick={() => {
                   setBroadcastResult(null);
@@ -543,7 +551,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand-btn px-4 text-xs font-extrabold text-white transition hover:bg-brand-btn-hover disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
                 <Radio size={14} aria-hidden="true" />
-                <span>{t("broadcastToAllBuyers")}</span>
+                <span>{t("broadcastSelectedBuyers")}</span>
               </button>
             </div>
 
@@ -730,7 +738,9 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
                 <Radio size={18} aria-hidden="true" />
               </span>
             </div>
-            <p className="text-sm text-slate-600 leading-relaxed">{t("broadcastConfirmDesc")}</p>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              {t("campaignDeliveryEligibility")}
+            </p>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1 text-xs text-slate-700">
               <div>
                 <span className="font-bold">{t("campaignType")}:</span>{" "}
@@ -749,6 +759,23 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
                 {audiencePreview
                   ? t("audiencePreviewCount", { count: audiencePreview.audience_count })
                   : t("audienceAllActive")}
+                {Object.entries(audience).map(([key, value]) => (
+                  <div key={key}>
+                    {t(
+                      (
+                        {
+                          province: "audienceProvince",
+                          district: "audienceDistrict",
+                          businessType: "audienceBusinessType",
+                          purchasedCategory: "audiencePurchasedCategory",
+                          purchasedWithinDays: "audiencePurchasedWithinDays",
+                          inactiveDays: "audienceInactiveDays",
+                        } as const
+                      )[key as keyof CampaignAudience],
+                    )}
+                    : {value}
+                  </div>
+                ))}
               </div>
             </div>
             <div className="flex gap-3">
@@ -766,7 +793,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
                 onClick={() => void broadcast()}
                 className="flex-1 min-h-11 rounded-xl bg-brand-btn text-xs font-extrabold text-white hover:bg-brand-btn-hover transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
-                {t("broadcastToAllBuyers")}
+                {t("broadcastSelectedBuyers")}
               </AsyncButton>
             </div>
           </div>

@@ -5,6 +5,12 @@ export type DraftCartSnapshot = {
   items: DraftCartItem[];
   version: number;
   updatedAt?: string | null;
+  notices?: Array<{
+    productId: number;
+    requestedQuantity: number;
+    quantity: number | null;
+    code: string;
+  }>;
 };
 
 export type BuyerNotificationPreferences = {
@@ -53,6 +59,7 @@ export type ReorderPreview = {
     requested_quantity: number;
     suggested_quantity?: number | null;
     current_price?: number | string | null;
+    historical_price?: number | string | null;
     issues: string[];
     state: "available" | "adjusted" | "unavailable";
   }>;
@@ -88,10 +95,10 @@ export function getDraftCart(signal?: AbortSignal) {
   return request<DraftCartSnapshot>("/buyer/draft-cart", signal ? { signal } : undefined);
 }
 
-export function saveDraftCart(items: DraftCartItem[]) {
+export function saveDraftCart(items: DraftCartItem[], expectedVersion: number) {
   return request<DraftCartSnapshot>("/buyer/draft-cart", {
     method: "PUT",
-    body: JSON.stringify({ items }),
+    body: JSON.stringify({ items, expectedVersion }),
   });
 }
 
@@ -123,6 +130,10 @@ export function removeStockAlert(productId: number) {
   return request<void>(`/notifications/stock-alerts/${productId}`, { method: "DELETE" });
 }
 
+export function listStockAlerts(signal?: AbortSignal) {
+  return request<StockAlert[]>("/notifications/stock-alerts", { signal });
+}
+
 export function getReorderPreview(orderNumber: string, signal?: AbortSignal) {
   return request<ReorderPreview>(
     `/orders/${encodeURIComponent(orderNumber)}/reorder`,
@@ -130,8 +141,8 @@ export function getReorderPreview(orderNumber: string, signal?: AbortSignal) {
   );
 }
 
-export function listClaims(signal?: AbortSignal) {
-  return request<Claim[]>("/claims", signal ? { signal } : undefined);
+export function listClaims(signal?: AbortSignal, filters = "") {
+  return request<Claim[]>(`/claims?${filters}`, signal ? { signal } : undefined);
 }
 
 export function createClaim(

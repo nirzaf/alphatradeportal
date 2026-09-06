@@ -19,7 +19,11 @@ from app.modules.notifications.worker import (
     outbox_flush_loop,
     stock_alert_worker_loop,
 )
-from app.modules.orders.worker import invoice_cleanup_worker_loop, reservation_expiry_worker_loop
+from app.modules.orders.worker import (
+    claim_artifact_cleanup_loop,
+    invoice_cleanup_worker_loop,
+    reservation_expiry_worker_loop,
+)
 from app.platform.concurrency import close_cpu_executor
 from app.platform.database.database import engine
 from app.platform.http.client import close_http_clients
@@ -45,6 +49,7 @@ def _worker_loops():
         ("mail_transaction_cleanup", mail_transaction_cleanup_loop),
         ("catalog_analytics_cleanup", catalog_analytics_cleanup_loop),
         ("feedback_artifact_cleanup", feedback_artifact_cleanup_loop),
+        ("claim_artifact_cleanup", claim_artifact_cleanup_loop),
     )
     if settings.worker_group == "all":
         return loops
@@ -57,6 +62,7 @@ def _worker_loops():
             "mail_transaction_cleanup",
             "catalog_analytics_cleanup",
             "feedback_artifact_cleanup",
+            "claim_artifact_cleanup",
         },
     }
     # `core` remains a one-release compatibility role for local operators. It

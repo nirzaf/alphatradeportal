@@ -63,6 +63,13 @@ describe("shared API failure diagnostics", () => {
     );
   });
 
+  it.each([204, 205])("accepts an empty successful %s response", async (status) => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status }));
+    await expect(
+      request<void>("/notifications/stock-alerts/1", { method: "DELETE" }),
+    ).resolves.toBeUndefined();
+  });
+
   it("forces multipart POST without adding a JSON content type", async () => {
     const body = new FormData();
     body.set("message", "hello");

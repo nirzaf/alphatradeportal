@@ -39,6 +39,9 @@ class Session:
     async def commit(self):
         self.commits += 1
 
+    async def flush(self):
+        pass
+
     async def get(self, model, object_id):
         return self.objects.get((model, object_id))
 
@@ -100,7 +103,7 @@ def make_buyer(user_id, *, email="buyer@example.test", phone="+94770000000", lan
 @pytest.mark.asyncio
 async def test_campaign_creation_lookup_and_serialization(monkeypatch):
     job = make_job(completed_at=datetime(2026, 8, 27, 1, tzinfo=timezone.utc))
-    db = Session([Result(), Result(value=job), Result(value=job)])
+    db = Session([Result(), Result(value=job), Result(), Result(value=10), Result(value=job)])
     monkeypatch.setattr(campaigns, "uuid4", lambda: "generated-id")
 
     created = await campaigns.create_campaign_job(
@@ -119,7 +122,9 @@ async def test_campaign_creation_lookup_and_serialization(monkeypatch):
     assert payload["campaign_type"] == "new_products"
     assert payload["created_at"].startswith("2026-08-27")
     assert payload["completed_at"].startswith("2026-08-27")
-    assert len(db.statements) == 3
+    assert len(db.statements) == 5
+    assert job.audience_count == 10
+    assert job.audience_snapshot_at is not None
 
 
 @pytest.mark.asyncio

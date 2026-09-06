@@ -13,11 +13,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.administration.campaigns import (
     CAMPAIGN_TEMPLATES,
-    count_active_buyers,
+    count_audience,
     create_campaign_job,
     get_campaign_job,
     serialize_campaign,
-    snapshot_audience,
 )
 from app.modules.administration.content_schemas import BusinessContentPatch, CampaignAudienceRequest
 from app.modules.administration.runtime_settings import (
@@ -183,6 +182,8 @@ async def broadcast_promo_banner(
     resolved_idempotency_key = idempotency_key.strip() if idempotency_key else str(uuid4())
     if not _IDEMPOTENCY_KEY_RE.fullmatch(resolved_idempotency_key):
         raise HTTPException(status_code=422, detail="INVALID_IDEMPOTENCY_KEY")
+    if body is None or body.expected_audience_count is None:
+        raise HTTPException(status_code=422, detail="CAMPAIGN_PREVIEW_REQUIRED")
     job = await create_campaign_job(
         db,
         campaign_type=campaign_type,
@@ -193,6 +194,7 @@ async def broadcast_promo_banner(
         audience_criteria=(
             body.audience.model_dump(exclude_none=True) if body and body.audience else None
         ),
+        expected_audience_count=body.expected_audience_count,
     )
     request_id = request.headers.get("x-request-id")
     await record_audit_event(
@@ -221,11 +223,7 @@ async def preview_promo_broadcast(
     body: CampaignAudienceRequest | None = None,
 ) -> dict[str, Any]:
     criteria = body.audience.model_dump(exclude_none=True) if body and body.audience else None
-    audience_count = (
-        await count_active_buyers(db)
-        if criteria is None
-        else len(await snapshot_audience(db, criteria))
-    )
+    audience_count = await count_audience(db, criteria or {})
     return {"audience_count": audience_count, "audience_criteria": criteria}
 
 

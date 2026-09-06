@@ -194,6 +194,12 @@ vi.mock("@alphatrade/shared/components/common/NotificationMenu", () => ({
   ),
 }));
 
+vi.mock("@/api/adminClaims", () => ({
+  listAdminClaims: vi.fn().mockResolvedValue([]),
+  updateAdminClaim: vi.fn(),
+  downloadAdminClaimAttachment: vi.fn(),
+}));
+
 vi.mock("@/api/buyers", () => ({
   getBuyers: vi.fn().mockResolvedValue({
     buyers: [
@@ -589,10 +595,9 @@ describe("admin application workflows", () => {
       </LanguageProvider>,
     );
 
-    await screen.findByRole("heading", { name: "Tea" });
-    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
-
-    await screen.findByRole("heading", { name: "Tea" });
+    // The review deep link opens the editor automatically. Wait for that form,
+    // not a heading shared by the catalog card, details, and editor.
+    await screen.findByRole("textbox", { name: "SKU" });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Approve image" })).toBeNull());
     expect(reviewImageEnhancements).not.toHaveBeenCalled();
     expect(document.querySelector('[data-review-action="approve"]')).toBeNull();

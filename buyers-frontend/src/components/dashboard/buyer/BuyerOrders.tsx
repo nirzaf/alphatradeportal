@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   localizeStatus,
@@ -14,18 +14,21 @@ import { getMyOrders } from "@/api/orders";
 import { useCart } from "@/contexts/CartContext";
 import InvoiceActions from "@/components/common/InvoiceActions";
 
-export default function BuyerOrders() {
+export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?: boolean }) {
   const { t, language, formatDate, formatCurrency, formatNumber } = useLanguage();
   const [params, setParams] = useSearchParams();
   const rawPage = Number(params.get("buyerOrderPage") ?? 1);
   const page = Number.isSafeInteger(rawPage) && rawPage > 0 ? rawPage : 1;
   const search = params.get("buyerOrderSearch") ?? "";
   const query = useQuery({
-    queryKey: queryKeys.buyerOrders({ page, search: search.trim() }),
-    queryFn: ({ signal }) => getMyOrders({ page, search, signal }),
+    queryKey: [...queryKeys.buyerOrders({ page, search: search.trim() }), deliveredOnly],
+    queryFn: ({ signal }) =>
+      getMyOrders({ page, search, signal, ...(deliveredOnly ? { deliveredOnly: true } : {}) }),
     retry: 0,
   });
-  const { addProduct } = useCart();
+  const { addProduct, replaceItems, cartCount } = useCart();
+  const [reorderMode, setReorderMode] = useState<"merge" | "replace">("merge");
+  const [reorderSaving, setReorderSaving] = useState(false);
   const [reorderOrder, setReorderOrder] = useState<string | null>(null);
   const [claimOrder, setClaimOrder] = useState<string | null>(null);
   const [claimItemId, setClaimItemId] = useState<number | null>(null);
@@ -35,6 +38,7 @@ export default function BuyerOrders() {
   const [claimFiles, setClaimFiles] = useState<File[]>([]);
   const [claimSaving, setClaimSaving] = useState(false);
   const [claimMessage, setClaimMessage] = useState("");
+  const claimRequest = useRef<{ fingerprint: string; key: string } | null>(null);
   const reorderQuery = useQuery({
     queryKey: queryKeys.buyerReorder(reorderOrder ?? ""),
     enabled: Boolean(reorderOrder),
@@ -63,12 +67,14 @@ export default function BuyerOrders() {
     claimItems.find((item) => item.order_item_id === claimItemId) ?? claimItems[0];
 
   function openReorder(orderNumber: string) {
+    setReorderMode("merge");
     setReorderOrder(orderNumber);
     setClaimOrder(null);
     setClaimMessage("");
   }
 
   function openClaim(orderNumber: string) {
+    claimRequest.current = null;
     setClaimOrder(orderNumber);
     setReorderOrder(orderNumber);
     setClaimItemId(null);
@@ -78,7 +84,8 @@ export default function BuyerOrders() {
   }
 
   async function addAvailableItems() {
-    if (!reorderQuery.data) return;
+    if (!reorderQuery.data || reorderSaving) return;
+    setReorderSaving(true);
     const available = reorderQuery.data.items.filter(
       (item) => item.state !== "unavailable" && item.suggested_quantity,
     );
@@ -88,6 +95,21 @@ export default function BuyerOrders() {
         product: await getCatalogProduct(item.product_id).catch(() => null),
       })),
     );
+    setReorderSaving(false);
+    if (loaded.some(({ product }) => !product)) {
+      setClaimMessage(t("reorderUnavailable"));
+      return;
+    }
+    if (reorderMode === "replace") {
+      replaceItems(
+        loaded.flatMap(({ item, product }) =>
+          product && item.suggested_quantity
+            ? [{ product, quantity: item.suggested_quantity }]
+            : [],
+        ),
+      );
+      return;
+    }
     for (const { item, product } of loaded) {
       if (product && item.suggested_quantity) addProduct(product, item.suggested_quantity);
     }
@@ -98,20 +120,17 @@ export default function BuyerOrders() {
     if (!claimOrder || !selectedClaimItem || claimSaving) return;
     setClaimSaving(true);
     setClaimMessage("");
-    const key =
-      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-        ? `buyer-claim-${crypto.randomUUID()}`
-        : `buyer-claim-${Date.now()}`;
+    const body = {
+      reason: claimReason,
+      notes: claimNotes.trim() || undefined,
+      items: [{ order_item_id: selectedClaimItem.order_item_id, quantity: claimQuantity }],
+    };
+    const fingerprint = JSON.stringify([claimOrder, body]);
+    if (claimRequest.current?.fingerprint !== fingerprint) {
+      claimRequest.current = { fingerprint, key: `buyer-claim-${crypto.randomUUID()}` };
+    }
     try {
-      const claim = await createClaim(
-        claimOrder,
-        {
-          reason: claimReason,
-          notes: claimNotes.trim() || undefined,
-          items: [{ order_item_id: selectedClaimItem.order_item_id, quantity: claimQuantity }],
-        },
-        key,
-      );
+      const claim = await createClaim(claimOrder, body, claimRequest.current.key);
       let attachmentFailed = false;
       for (const file of claimFiles) {
         try {
@@ -290,7 +309,7 @@ export default function BuyerOrders() {
                           </b>
                           <span className="text-slate-500">
                             {item.state === "adjusted"
-                              ? t("reorderAdjusted")
+                              ? `${t("reorderAdjusted")}: ${formatNumber(item.requested_quantity)} → ${formatNumber(item.suggested_quantity ?? 0)} ${t("cases")}`
                               : item.state === "unavailable"
                                 ? t("reorderUnavailableItem")
                                 : `${item.suggested_quantity} ${t("cases")}`}
@@ -298,6 +317,13 @@ export default function BuyerOrders() {
                         </span>
                         {item.current_price != null && (
                           <b className="shrink-0 text-brand">
+                            {item.historical_price != null &&
+                              Number(item.historical_price) !== Number(item.current_price) && (
+                                <>
+                                  <s>{formatCurrency(Number(item.historical_price))}</s>
+                                  {" → "}
+                                </>
+                              )}
                             {formatCurrency(Number(item.current_price))}
                           </b>
                         )}
@@ -305,13 +331,31 @@ export default function BuyerOrders() {
                     ))}
                   </ul>
                   {!claimOrder && availableReorderItems.length > 0 && (
-                    <button
-                      type="button"
-                      className="min-h-11 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                      onClick={() => void addAvailableItems()}
-                    >
-                      {t("addAvailableToCart")}
-                    </button>
+                    <div>
+                      {cartCount > 0 && (
+                        <label>
+                          {t("reorderCartChoice")}
+                          <select
+                            className="min-h-11 px-3"
+                            value={reorderMode}
+                            onChange={(event) =>
+                              setReorderMode(event.target.value as "merge" | "replace")
+                            }
+                          >
+                            <option value="merge">{t("mergeCart")}</option>
+                            <option value="replace">{t("replaceCart")}</option>
+                          </select>
+                        </label>
+                      )}
+                      <button
+                        type="button"
+                        disabled={reorderSaving}
+                        className="min-h-11 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                        onClick={() => void addAvailableItems()}
+                      >
+                        {t("addAvailableToCart")}
+                      </button>
+                    </div>
                   )}
                   {claimOrder && claimItems.length > 0 && (
                     <form

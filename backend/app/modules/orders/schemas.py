@@ -149,6 +149,7 @@ class ReorderItemOut(BaseModel):
     requested_quantity: int
     suggested_quantity: int | None = None
     current_price: Decimal | None = None
+    historical_price: Decimal | None = None
     available_stock: int | None = None
     state: str
     issues: list[str] = []

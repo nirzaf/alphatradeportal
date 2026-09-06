@@ -12,8 +12,16 @@ const activeBuyer = {
   status: "active",
 };
 
-const { mockedUseCatalogProduct } = vi.hoisted(() => ({
+const { mockedUseCatalogProduct, translate } = vi.hoisted(() => ({
   mockedUseCatalogProduct: vi.fn(),
+  translate: (key: string) => key,
+}));
+
+vi.mock("@/api/buyerFeatures", () => ({
+  getSavedProductIds: vi.fn().mockResolvedValue([]),
+  importLegacyFavorites: vi.fn().mockResolvedValue({ productIds: [] }),
+  saveProduct: vi.fn().mockResolvedValue({ productIds: [] }),
+  removeSavedProduct: vi.fn().mockResolvedValue({ productIds: [] }),
 }));
 
 const catalogItem = {
@@ -98,10 +106,14 @@ vi.mock("@/components/catalog/CatalogView", () => {
     onProductClick,
     searchQuery,
     setSearchQuery,
+    favoriteIds,
+    onToggleFavorite,
   }: {
     onProductClick: (product: Product) => void;
     searchQuery: string;
     setSearchQuery: (query: string) => void;
+    favoriteIds: number[];
+    onToggleFavorite: (id: number) => void;
   }) {
     const [, setSearchParams] = useSearchParams();
 
@@ -120,6 +132,9 @@ vi.mock("@/components/catalog/CatalogView", () => {
     return (
       <div data-testid="catalog-view">
         <h2>All products</h2>
+        <button aria-pressed={favoriteIds.includes(7)} onClick={() => onToggleFavorite(7)}>
+          Favorite item
+        </button>
         <button
           type="button"
           onClick={() => onProductClick({ id: 7, name: "Catalog item" } as Product)}
@@ -241,7 +256,7 @@ vi.mock("@alphatrade/shared", () => ({
   Toast: () => null,
   resolveLocalizedText: (value: string) => value,
   useLanguage: () => ({
-    t: (key: string) => key,
+    t: translate,
     language: "en",
   }),
   useToast: () => ({ toast: null, showToast: vi.fn() }),
@@ -254,9 +269,25 @@ vi.mock("@alphatrade/shared", () => ({
 }));
 
 import App from "@/App";
+import {
+  getSavedProductIds,
+  importLegacyFavorites,
+  saveProduct,
+  removeSavedProduct,
+} from "@/api/buyerFeatures";
 
 afterEach(cleanup);
 beforeEach(() => {
+  localStorage.clear();
+  activeBuyer.id = 1;
+  vi.mocked(getSavedProductIds).mockReset().mockResolvedValue([]);
+  vi.mocked(importLegacyFavorites)
+    .mockReset()
+    .mockResolvedValue({ productIds: [7] });
+  vi.mocked(saveProduct)
+    .mockReset()
+    .mockResolvedValue({ productIds: [7] });
+  vi.mocked(removeSavedProduct).mockReset().mockResolvedValue({ productIds: [] });
   mockedUseCatalogProduct.mockImplementation((productId: number | null) => ({
     data: productId === 42 ? deepLinkedItem : productId === 7 ? catalogItem : undefined,
     error: null,
@@ -265,6 +296,82 @@ beforeEach(() => {
 });
 
 describe("Buyer app workflow navigation", () => {
+  it("remembers an account-scoped legacy import decision and cleans up only after success", async () => {
+    window.history.replaceState({}, "", "/");
+    localStorage.setItem("atc.buyer.favorites", "[7]");
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const first = render(<App />);
+    await waitFor(() => expect(confirm).toHaveBeenCalledOnce());
+    first.unmount();
+    const second = render(<App />);
+    await waitFor(() => expect(getSavedProductIds).toHaveBeenCalledTimes(2));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(localStorage.getItem("atc.buyer.favorites")).toBe("[7]");
+    second.unmount();
+    activeBuyer.id = 2;
+    confirm.mockReturnValue(true);
+    vi.mocked(importLegacyFavorites).mockRejectedValueOnce(new Error("offline"));
+    const third = render(<App />);
+    await waitFor(() => expect(importLegacyFavorites).toHaveBeenCalledOnce());
+    expect(localStorage.getItem("atc.buyer.favorites")).toBe("[7]");
+    third.unmount();
+    render(<App />);
+    await waitFor(() => expect(localStorage.getItem("atc.buyer.favorites")).toBeNull());
+    expect(screen.getByRole("button", { name: "Favorite item" })).toHaveProperty(
+      "ariaPressed",
+      "true",
+    );
+    confirm.mockRestore();
+  });
+
+  it("serializes favorites and does not let an older failure undo a newer action", async () => {
+    window.history.replaceState({}, "", "/");
+    let reject!: (error: Error) => void;
+    vi.mocked(saveProduct).mockImplementationOnce(
+      () =>
+        new Promise((_, fail) => {
+          reject = fail;
+        }),
+    );
+    render(<App />);
+    await waitFor(() => expect(getSavedProductIds).toHaveBeenCalledOnce());
+    const favorite = screen.getByRole("button", { name: "Favorite item" });
+    fireEvent.click(favorite);
+    await waitFor(() => expect(saveProduct).toHaveBeenCalledOnce());
+    fireEvent.click(favorite);
+    expect(removeSavedProduct).not.toHaveBeenCalled();
+    reject(new Error("offline"));
+    await waitFor(() => expect(removeSavedProduct).toHaveBeenCalledOnce());
+    expect(favorite.getAttribute("aria-pressed")).toBe("false");
+  });
+
+  it("rolls back multiple failed toggles to confirmed state and fences a Buyer switch", async () => {
+    window.history.replaceState({}, "", "/");
+    vi.mocked(saveProduct).mockRejectedValueOnce(new Error("offline"));
+    vi.mocked(removeSavedProduct).mockRejectedValueOnce(new Error("offline"));
+    const view = render(<App />);
+    await waitFor(() => expect(getSavedProductIds).toHaveBeenCalledOnce());
+    const favorite = screen.getByRole("button", { name: "Favorite item" });
+    fireEvent.click(favorite);
+    fireEvent.click(favorite);
+    await waitFor(() => expect(removeSavedProduct).toHaveBeenCalledOnce());
+    await waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("false"));
+    let fail!: (error: Error) => void;
+    vi.mocked(saveProduct).mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+    );
+    fireEvent.click(favorite);
+    await waitFor(() => expect(saveProduct).toHaveBeenCalledTimes(2));
+    activeBuyer.id = 2;
+    vi.mocked(getSavedProductIds).mockResolvedValueOnce([7]);
+    view.rerender(<App />);
+    await waitFor(() => expect(getSavedProductIds).toHaveBeenCalledTimes(2));
+    fail(new Error("old Buyer failure"));
+    await waitFor(() => expect(favorite.getAttribute("aria-pressed")).toBe("true"));
+  });
   it("[NAV-BUYER-001] opens the URL-backed My Orders section from the header workflow action", async () => {
     window.history.replaceState({}, "", "/");
     render(<App />);

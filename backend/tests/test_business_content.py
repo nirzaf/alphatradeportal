@@ -119,6 +119,7 @@ async def test_broadcast_promo_banner_enqueues_durable_job_without_request_time_
         db=session,
         admin=admin,
         idempotency_key="campaign-request-123",
+        body=business_content_router.CampaignAudienceRequest(expectedAudienceCount=10),
     )
 
     assert result["ok"] is True

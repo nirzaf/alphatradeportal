@@ -662,7 +662,13 @@ recent `rclone copy` with `--max-age 48h --no-traverse` and a nightly full
 reconciliation. It backs up both the public `products` bucket and the private
 `FEEDBACK_STORAGE_BUCKET` artifact bucket through separate
 `RCLONE_SOURCE`/`RCLONE_DEST` and `RCLONE_FEEDBACK_SOURCE`/
-`RCLONE_FEEDBACK_DEST` settings; routine `sync` is prohibited so
+`RCLONE_FEEDBACK_DEST` settings, plus `RCLONE_CLAIMS_SOURCE`/`RCLONE_CLAIMS_DEST`
+for the private `claims-private` bucket. Configure these before activating the updated backup
+scripts; missing claims configuration fails closed.
+Set `RUSTFS_CONTAINER=alphatrade-rustfs` in that environment to resolve the current
+`ckc_default` address for the `rustfs` rclone remote on every backup and verification
+run. The scripts are executable for direct systemd invocation and fail closed
+when the configured container has no address. Routine `sync` is prohibited so
 destination-only historical objects survive source deletion. Install the
 systemd templates in `infra/systemd/`, configure root-only
 `/etc/ckc-backup.env` and `rclone.conf`, and run the one-way checks plus

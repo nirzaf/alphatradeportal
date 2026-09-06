@@ -24,10 +24,11 @@ class CampaignAudience(BaseModel):
     )
     inactive_days: int | None = Field(default=None, alias="inactiveDays", ge=1, le=3650)
 
-    model_config = {"extra": "forbid", "populate_by_name": True}
+    model_config = {"extra": "forbid", "populate_by_name": True, "str_strip_whitespace": True}
 
 
 class CampaignAudienceRequest(BaseModel):
     audience: CampaignAudience | None = None
+    expected_audience_count: int | None = Field(default=None, alias="expectedAudienceCount", ge=0)
 
     model_config = {"extra": "forbid"}

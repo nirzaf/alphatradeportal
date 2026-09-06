@@ -18,8 +18,8 @@ export type AdminClaim = {
   }>;
 };
 
-export function listAdminClaims(signal?: AbortSignal) {
-  return request<AdminClaim[]>("/admin/claims", signal ? { signal } : undefined);
+export function listAdminClaims(signal?: AbortSignal, filters = "") {
+  return request<AdminClaim[]>(`/admin/claims?${filters}`, signal ? { signal } : undefined);
 }
 
 export function updateAdminClaim(

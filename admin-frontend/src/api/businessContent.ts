@@ -54,12 +54,12 @@ export type CampaignAudience = {
   inactiveDays?: number;
 };
 
-export function broadcastPromo(audience?: CampaignAudience) {
+export function broadcastPromo(audience?: CampaignAudience, expectedAudienceCount?: number) {
   const options: RequestInit = {
     method: "POST",
     headers: { "Idempotency-Key": crypto.randomUUID() },
   };
-  if (audience && Object.keys(audience).length) options.body = JSON.stringify({ audience });
+  options.body = JSON.stringify({ audience, expectedAudienceCount });
   return request<CampaignJobResponse & { ok: boolean }>(
     "/admin/business-content/broadcast",
     options,

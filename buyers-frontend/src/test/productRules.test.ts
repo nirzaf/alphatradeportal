@@ -27,8 +27,10 @@ const baseProduct: Product = {
 describe("catalog purchase rules", () => {
   it("normalizes quantities to MOQ and order increments", () => {
     expect(normalizePurchaseQuantity(baseProduct, 1)).toBe(100);
-    expect(normalizePurchaseQuantity(baseProduct, 109)).toBe(100);
-    expect(normalizePurchaseQuantity(baseProduct, 119)).toBe(110);
+    expect(normalizePurchaseQuantity(baseProduct, 109)).toBe(110);
+    expect(normalizePurchaseQuantity(baseProduct, 119)).toBe(120);
+    expect(normalizePurchaseQuantity(baseProduct, 100.5)).toBe(110);
+    expect(normalizePurchaseQuantity(baseProduct, 999)).toBe(120);
     expect(getNextPurchaseQuantity(baseProduct, 120)).toBe(120);
     expect(getPreviousPurchaseQuantity(baseProduct, 110)).toBe(100);
     expect(getPreviousPurchaseQuantity(baseProduct, 100)).toBe(0);

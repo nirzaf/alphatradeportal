@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { Product } from "@alphatrade/shared";
+import { LanguageProvider } from "@alphatrade/shared";
 import { describe, expect, it } from "vitest";
 import { CartProvider, useCart } from "@/contexts/CartContext";
 
@@ -45,6 +46,7 @@ describe("CartProvider purchase enforcement", () => {
       <CartProvider products={[product]}>
         <CartHarness />
       </CartProvider>,
+      { wrapper: LanguageProvider },
     );
     const quantity = () => screen.getByTestId("quantity").textContent;
 
@@ -53,7 +55,7 @@ describe("CartProvider purchase enforcement", () => {
     fireEvent.click(screen.getByRole("button", { name: "add" }));
     expect(quantity()).toBe("110");
     fireEvent.click(screen.getByRole("button", { name: "set-invalid" }));
-    expect(quantity()).toBe("100");
+    expect(quantity()).toBe("110");
     fireEvent.click(screen.getByRole("button", { name: "set-over-max" }));
     expect(quantity()).toBe("110");
     fireEvent.click(screen.getByRole("button", { name: "decrease" }));

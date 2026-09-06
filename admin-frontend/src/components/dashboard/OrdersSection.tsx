@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import {
   AsyncButton,
   Pagination,
@@ -49,12 +50,36 @@ export default function OrdersSection({
   const [claimsError, setClaimsError] = useState("");
   const [claimAction, setClaimAction] = useState<string | null>(null);
   const [attachmentAction, setAttachmentAction] = useState<string | null>(null);
+  const [params, setParams] = useSearchParams();
+  const claimFilters = new URLSearchParams();
+  for (const key of ["beforeId", "status", "orderNumber"]) {
+    const value = params.get(`claim_${key}`);
+    if (value) claimFilters.set(key, value);
+  }
+  const claimFilterQuery = claimFilters.toString();
+  function updateClaimFilter(key: string, value: string) {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (key !== "beforeId") next.delete("claim_beforeId");
+        if (value) next.set(`claim_${key}`, value);
+        else next.delete(`claim_${key}`);
+        return next;
+      },
+      { replace: key !== "beforeId" },
+    );
+  }
 
   useEffect(() => {
     const controller = new AbortController();
     setClaimsLoading(true);
-    void listAdminClaims(controller.signal)
-      .then(setClaims)
+    void listAdminClaims(controller.signal, claimFilterQuery)
+      .then((rows) => {
+        if (!controller.signal.aborted) {
+          setClaims(rows);
+          setClaimsError("");
+        }
+      })
       .catch((cause) => {
         if (!controller.signal.aborted) {
           setClaimsError(cause instanceof Error ? cause.message : t("unableLoad"));
@@ -64,7 +89,7 @@ export default function OrdersSection({
         if (!controller.signal.aborted) setClaimsLoading(false);
       });
     return () => controller.abort();
-  }, [t]);
+  }, [t, claimFilterQuery]);
 
   async function transitionClaim(
     claimId: number,
@@ -291,6 +316,43 @@ export default function OrdersSection({
             {claimsError}
           </p>
         )}
+        <label>
+          {t("claimStatus")}
+          <select
+            className="min-h-11 px-3"
+            value={claimFilters.get("status") ?? ""}
+            onChange={(event) => updateClaimFilter("status", event.target.value)}
+          >
+            <option value="">{t("allStatuses")}</option>
+            {["submitted", "under_review", "approved", "rejected", "cancelled"].map((status) => (
+              <option key={status} value={status}>
+                {localizeStatus(status, language)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t("searchOrders")}
+          <input
+            className="min-h-11 px-3"
+            value={claimFilters.get("orderNumber") ?? ""}
+            onChange={(event) => updateClaimFilter("orderNumber", event.target.value)}
+          />
+        </label>
+        <button
+          className="min-h-11 px-3"
+          disabled={claimsLoading || !claimFilters.has("beforeId")}
+          onClick={() => updateClaimFilter("beforeId", "")}
+        >
+          {t("reset")}
+        </button>
+        <button
+          className="min-h-11 px-3"
+          disabled={claimsLoading || claims.length < 20}
+          onClick={() => updateClaimFilter("beforeId", String(claims.at(-1)?.id))}
+        >
+          {t("paginationNext")}
+        </button>
         {claimsLoading ? (
           <p className="text-xs font-semibold text-slate-500" role="status">
             {t("loadingPortal")}

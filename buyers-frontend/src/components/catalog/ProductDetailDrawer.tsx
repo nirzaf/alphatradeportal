@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Product } from "@alphatrade/shared";
 import {
   Dialog,
@@ -9,7 +9,12 @@ import {
   useLanguage,
 } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
-import { subscribeStockAlert } from "@/api/buyerFeatures";
+import {
+  listStockAlerts,
+  removeStockAlert,
+  subscribeStockAlert,
+  type StockAlert,
+} from "@/api/buyerFeatures";
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, PackageSearch, X } from "lucide-react";
 import {
   canPurchaseProduct,
@@ -24,9 +29,10 @@ import {
 type Props = {
   product: Product;
   onClose: () => void;
+  buyerId?: number;
 };
 
-export default function ProductDetailDrawer({ product: p, onClose }: Props) {
+export default function ProductDetailDrawer({ product: p, onClose, buyerId }: Props) {
   const { add, decrease, getProductQty } = useCart();
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const displayName = resolveLocalizedProductField(p.localized, language, "name", p.name);
@@ -42,6 +48,37 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
   const [stockAlertSaving, setStockAlertSaving] = useState(false);
   const [stockAlertSaved, setStockAlertSaved] = useState(false);
   const [stockAlertError, setStockAlertError] = useState(false);
+  const [stockAlertLoading, setStockAlertLoading] = useState(false);
+  const [stockChannels, setStockChannels] = useState<StockAlert["channels"]>(["in_app"]);
+  const stockGeneration = useRef(0);
+  useEffect(() => {
+    const generation = ++stockGeneration.current;
+    setStockAlertSaved(false);
+    setStockAlertError(false);
+    setStockAlertSaving(false);
+    setStockChannels(["in_app"]);
+    if (!buyerId) return;
+    const controller = new AbortController();
+    setStockAlertLoading(true);
+    void listStockAlerts(controller.signal)
+      .then((alerts) => {
+        if (generation !== stockGeneration.current) return;
+        const alert = alerts.find((alert) => alert.productId === p.id && alert.active);
+        setStockAlertSaved(Boolean(alert));
+        if (alert) setStockChannels(alert.channels);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted && generation === stockGeneration.current)
+          setStockAlertError(true);
+      })
+      .finally(() => {
+        if (generation === stockGeneration.current) setStockAlertLoading(false);
+      });
+    return () => {
+      stockGeneration.current = generation + 1;
+      controller.abort();
+    };
+  }, [buyerId, p.id]);
   const minimumQuantity = getMinimumQuantity(p);
   const maximumQuantity = getMaximumValidQuantity(p);
   const stockState = getStockState(p);
@@ -67,16 +104,18 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
   }
 
   async function requestStockAlert() {
-    if (stockAlertSaving || stockAlertSaved) return;
+    if (stockAlertSaving || stockAlertLoading || !buyerId || !stockChannels.length) return;
+    const generation = stockGeneration.current;
     setStockAlertSaving(true);
     setStockAlertError(false);
     try {
-      await subscribeStockAlert(p.id);
-      setStockAlertSaved(true);
+      if (stockAlertSaved) await removeStockAlert(p.id);
+      else await subscribeStockAlert(p.id, stockChannels);
+      if (generation === stockGeneration.current) setStockAlertSaved(!stockAlertSaved);
     } catch {
-      setStockAlertError(true);
+      if (generation === stockGeneration.current) setStockAlertError(true);
     } finally {
-      setStockAlertSaving(false);
+      if (generation === stockGeneration.current) setStockAlertSaving(false);
     }
   }
 
@@ -267,17 +306,46 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
         </div>
       </div>
       <div className="p-4 sm:p-6 border-t border-slate-200 bg-white">
-        {stockState === "out_of_stock" && (
+        {buyerId && (stockState === "out_of_stock" || stockAlertSaved) && (
           <div className="mb-3 space-y-2">
+            {!stockAlertSaved && (
+              <fieldset disabled={stockAlertSaving || stockAlertLoading}>
+                <legend>{t("stockNotifications")}</legend>
+                {(["in_app", "email", "sms"] as const).map((channel) => (
+                  <label key={channel} className="inline-flex min-h-11 items-center gap-2 px-2">
+                    <input
+                      type="checkbox"
+                      checked={stockChannels.includes(channel)}
+                      onChange={(event) =>
+                        setStockChannels((current) =>
+                          event.target.checked
+                            ? [...current, channel]
+                            : current.filter((value) => value !== channel),
+                        )
+                      }
+                    />
+                    {t(
+                      (
+                        {
+                          in_app: "inAppNotifications",
+                          email: "emailNotifications",
+                          sms: "smsNotifications",
+                        } as const
+                      )[channel],
+                    )}
+                  </label>
+                ))}
+              </fieldset>
+            )}
             <AsyncButton
               type="button"
               className="w-full min-h-11 rounded-xl border border-brand/30 bg-brand-soft px-4 text-xs font-bold text-brand-dark hover:bg-brand-soft/70"
               pending={stockAlertSaving}
               pendingLabel={t("submitting")}
-              disabled={stockAlertSaved}
+              disabled={stockAlertLoading || (!stockAlertSaved && !stockChannels.length)}
               onClick={() => void requestStockAlert()}
             >
-              {stockAlertSaved ? t("stockAlertSaved") : t("notifyWhenAvailable")}
+              {stockAlertSaved ? t("cancel") : t("notifyWhenAvailable")}
             </AsyncButton>
             {stockAlertError && (
               <p className="text-xs font-semibold text-red-700" role="alert">

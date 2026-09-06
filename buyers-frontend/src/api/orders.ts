@@ -35,10 +35,11 @@ export function submitOrder(
 }
 
 export function getMyOrders(
-  options: { page?: number; search?: string; signal?: AbortSignal } = {},
+  options: { page?: number; search?: string; signal?: AbortSignal; deliveredOnly?: boolean } = {},
 ) {
   const params = new URLSearchParams({ page: String(options.page ?? 1), limit: "10" });
   if (options.search?.trim()) params.set("search", options.search.trim());
+  if (options.deliveredOnly) params.set("deliveredOnly", "true");
   return request<OrderListWire>(`/orders?${params}`, { signal: options.signal }).then(
     (response) => ({
       ...response,

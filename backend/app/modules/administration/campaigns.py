@@ -8,7 +8,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import and_, func, insert, or_, select, update
+from fastapi import HTTPException
+from sqlalchemy import and_, func, insert, literal, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.modules.administration.campaign_models import CampaignJob, CampaignRecipient
@@ -76,6 +77,7 @@ async def create_campaign_job(
     created_by: int,
     idempotency_key: str,
     audience_criteria: dict[str, Any] | None = None,
+    expected_audience_count: int | None = None,
 ) -> CampaignJob:
     job_id = str(uuid4())
     await db.execute(
@@ -89,7 +91,7 @@ async def create_campaign_job(
             created_by=created_by,
             status="queued",
             next_attempt_at=_utcnow(),
-            audience_criteria=audience_criteria,
+            audience_criteria=audience_criteria or {},
             audience_snapshot_at=None,
         )
         .on_conflict_do_nothing(index_elements=[CampaignJob.idempotency_key])
@@ -101,14 +103,34 @@ async def create_campaign_job(
             .with_for_update()
         )
     ).scalar_one()
-    if audience_criteria is not None and getattr(job, "audience_snapshot_at", None) is None:
-        audience_ids = await snapshot_audience(db, audience_criteria)
-        if audience_ids:
-            await db.execute(
-                insert(CampaignRecipient),
-                [{"campaign_job_id": job.id, "buyer_id": buyer_id} for buyer_id in audience_ids],
+    if job.id != job_id and (
+        job.campaign_type != campaign_type
+        or job.banner_url != banner_url
+        or job.link_url != link_url
+        or (job.audience_criteria or {}) != (audience_criteria or {})
+        or job.created_by != created_by
+    ):
+        raise HTTPException(status_code=409, detail="IDEMPOTENCY_KEY_REUSED")
+    if getattr(job, "audience_snapshot_at", None) is None:
+        await db.execute(
+            insert(CampaignRecipient).from_select(
+                ["campaign_job_id", "buyer_id"],
+                select(literal(job.id), User.id).where(
+                    *_audience_predicates(audience_criteria or {})
+                ),
             )
-        job.audience_count = len(audience_ids)
+        )
+        job.audience_count = int(
+            (
+                await db.execute(
+                    select(func.count())
+                    .select_from(CampaignRecipient)
+                    .where(CampaignRecipient.campaign_job_id == job.id)
+                )
+            ).scalar_one()
+        )
+        if expected_audience_count is not None and job.audience_count != expected_audience_count:
+            raise HTTPException(status_code=409, detail="CAMPAIGN_AUDIENCE_CHANGED")
         job.audience_snapshot_at = _utcnow()
         await db.flush()
     return job
@@ -171,6 +193,14 @@ async def count_active_buyers(db) -> int:
             await db.execute(
                 select(func.count(User.id)).where(User.role == "buyer", User.status == "active")
             )
+        ).scalar_one()
+    )
+
+
+async def count_audience(db, criteria: dict[str, Any]) -> int:
+    return int(
+        (
+            await db.execute(select(func.count(User.id)).where(*_audience_predicates(criteria)))
         ).scalar_one()
     )
 

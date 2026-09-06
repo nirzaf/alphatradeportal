@@ -17,6 +17,24 @@ endpoint is intentionally retained at the canonical resource path
 
 ## Viewing the docs
 
+### Buyer-feature concurrency and confirmation contracts
+
+- Draft PUT requires `{items, expectedVersion}`; DELETE requires `?expectedVersion=N`.
+  Both mutations return the authoritative versioned snapshot, including normalization notices.
+  A missing draft starts at version zero. Every mutation, including checkout's atomic clear,
+  increments the retained row version. Stale mutations return `409 DRAFT_VERSION_CONFLICT`.
+  GET/PUT return normalization `notices` with product ID, requested and accepted quantities.
+- Orders accept `deliveredOnly=true` for reorder candidates. New checkout requests reject
+  requested delivery dates before today in `Asia/Colombo`; successful replay is checked first.
+- Buyer/Admin claim lists accept `beforeId`, `limit` (default 20, maximum 100), `status`, and
+  `orderNumber`. Results are descending by immutable claim ID; use the final ID as the next
+  cursor. A short or empty page is terminal.
+- Campaign broadcast requires `expectedAudienceCount` from preview. Recipient IDs are
+  snapshotted for filtered and all-active campaigns; a changed count returns
+  `409 CAMPAIGN_AUDIENCE_CHANGED` without persisting a job. Preview uses SQL aggregation.
+- Stock subscriptions notify once, then become inactive. POST explicitly rearms an
+  unavailable product; DELETE cancels. Account/channel eligibility is rechecked by the worker.
+
 When the backend is running locally (`docker compose up -d` starts it, or
 `uvicorn app.main:app` is run from `backend/`):
 

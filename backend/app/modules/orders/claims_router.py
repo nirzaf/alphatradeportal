@@ -6,8 +6,9 @@ import uuid
 from datetime import datetime, timezone
 from typing import Annotated, cast
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Response, UploadFile
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.buyers.public import User
@@ -172,6 +173,15 @@ async def create_claim(
     ).scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=404, detail="ORDER_NOT_FOUND")
+    existing = (
+        await db.execute(select(OrderClaim).where(OrderClaim.idempotency_key == key))
+    ).scalar_one_or_none()
+    if existing is not None:
+        if existing.buyer_id != buyer.id:
+            raise HTTPException(status_code=422, detail="IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_BUYER")
+        if existing.request_hash != request_hash:
+            raise HTTPException(status_code=409, detail="IDEMPOTENCY_KEY_REUSED")
+        return await _claim_out(db, existing)
     if order.status != "delivered":
         raise HTTPException(status_code=409, detail="CLAIMS_REQUIRE_DELIVERED_ORDER")
 
@@ -221,8 +231,23 @@ async def create_claim(
         created_at=now,
         updated_at=now,
     )
-    db.add(claim)
-    await db.flush()
+    try:
+        async with db.begin_nested():
+            db.add(claim)
+            await db.flush()
+    except IntegrityError:
+        existing = (
+            await db.execute(select(OrderClaim).where(OrderClaim.idempotency_key == key))
+        ).scalar_one_or_none()
+        if existing is None:
+            raise
+        if existing.buyer_id != buyer.id:
+            raise HTTPException(
+                status_code=422, detail="IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_BUYER"
+            ) from None
+        if existing.request_hash != request_hash:
+            raise HTTPException(status_code=409, detail="IDEMPOTENCY_KEY_REUSED") from None
+        return await _claim_out(db, existing)
     for requested in body.items:
         db.add(
             OrderClaimItem(
@@ -288,14 +313,24 @@ async def create_claim(
 async def list_claims(
     db: Annotated[AsyncSession, Depends(get_db)],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
+    before_id: int | None = Query(None, alias="beforeId", gt=0),
+    limit: int = Query(20, ge=1, le=100),
+    claim_status: ClaimStatus | None = Query(None, alias="status"),
+    order_number: str | None = Query(None, alias="orderNumber", max_length=80),
 ) -> list[ClaimOut]:
+    predicates = [OrderClaim.buyer_id == buyer.id]
+    if before_id is not None:
+        predicates.append(OrderClaim.id < before_id)
+    if claim_status is not None:
+        predicates.append(OrderClaim.status == claim_status)
+    if order_number is not None:
+        predicates.append(
+            OrderClaim.order_id.in_(select(Order.id).where(Order.order_number == order_number))
+        )
     claims = (
         (
             await db.execute(
-                select(OrderClaim)
-                .where(OrderClaim.buyer_id == buyer.id)
-                .order_by(OrderClaim.created_at.desc(), OrderClaim.id.desc())
-                .limit(100)
+                select(OrderClaim).where(*predicates).order_by(OrderClaim.id.desc()).limit(limit)
             )
         )
         .scalars()
@@ -450,13 +485,24 @@ async def download_admin_claim_attachment(
 async def list_admin_claims(
     db: Annotated[AsyncSession, Depends(get_db)],
     _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    before_id: int | None = Query(None, alias="beforeId", gt=0),
+    limit: int = Query(20, ge=1, le=100),
+    claim_status: ClaimStatus | None = Query(None, alias="status"),
+    order_number: str | None = Query(None, alias="orderNumber", max_length=80),
 ) -> list[ClaimOut]:
+    predicates = []
+    if before_id is not None:
+        predicates.append(OrderClaim.id < before_id)
+    if claim_status is not None:
+        predicates.append(OrderClaim.status == claim_status)
+    if order_number is not None:
+        predicates.append(
+            OrderClaim.order_id.in_(select(Order.id).where(Order.order_number == order_number))
+        )
     claims = (
         (
             await db.execute(
-                select(OrderClaim)
-                .order_by(OrderClaim.created_at.desc(), OrderClaim.id.desc())
-                .limit(100)
+                select(OrderClaim).where(*predicates).order_by(OrderClaim.id.desc()).limit(limit)
             )
         )
         .scalars()

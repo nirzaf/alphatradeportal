@@ -1,15 +1,37 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { localizeStatus, queryKeys, useLanguage } from "@alphatrade/shared";
 import { downloadClaimAttachment, listClaims } from "@/api/buyerFeatures";
 
 export default function BuyerClaims() {
   const { t, language, formatDate, formatNumber } = useLanguage();
   const [attachmentAction, setAttachmentAction] = useState<string | null>(null);
+  const [attachmentError, setAttachmentError] = useState(false);
+  const [params, setParams] = useSearchParams();
+  const filters = new URLSearchParams();
+  for (const key of ["beforeId", "status", "orderNumber"]) {
+    const value = params.get(`claim_${key}`);
+    if (value) filters.set(key, value);
+  }
+  const filterQuery = filters.toString();
+  function updateFilter(key: string, value: string) {
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current);
+        if (key !== "beforeId") next.delete("claim_beforeId");
+        if (value) next.set(`claim_${key}`, value);
+        else next.delete(`claim_${key}`);
+        return next;
+      },
+      { replace: key !== "beforeId" },
+    );
+  }
   const query = useQuery({
-    queryKey: queryKeys.buyerClaims(),
-    queryFn: ({ signal }) => listClaims(signal),
+    queryKey: [...queryKeys.buyerClaims(), filterQuery],
+    queryFn: ({ signal }) => listClaims(signal, filterQuery),
     retry: 0,
+    placeholderData: keepPreviousData,
   });
 
   function reasonLabel(reason: string) {
@@ -28,6 +50,7 @@ export default function BuyerClaims() {
     const action = `${claimId}:${attachmentId}`;
     if (attachmentAction) return;
     setAttachmentAction(action);
+    setAttachmentError(false);
     try {
       const { blob } = await downloadClaimAttachment(claimId, attachmentId);
       const url = URL.createObjectURL(blob);
@@ -35,7 +58,7 @@ export default function BuyerClaims() {
       if (!popup) window.location.assign(url);
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch {
-      // The list remains usable when a protected attachment has expired or was removed.
+      setAttachmentError(true);
     } finally {
       setAttachmentAction(null);
     }
@@ -65,16 +88,47 @@ export default function BuyerClaims() {
       </div>
     );
   }
-  if (!query.data.length) {
-    return (
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
-        <h2 className="font-display text-base font-extrabold text-ink">{t("noClaims")}</h2>
-        <p className="mt-1 text-sm text-slate-600">{t("claimsDesc")}</p>
-      </section>
-    );
-  }
   return (
     <section className="space-y-3" aria-label={t("claims")}>
+      {attachmentError && <p role="alert">{t("unableLoad")}</p>}
+      <label>
+        {t("claimStatus")}
+        <select
+          className="min-h-11 px-3"
+          value={filters.get("status") ?? ""}
+          onChange={(event) => updateFilter("status", event.target.value)}
+        >
+          <option value="">{t("allStatuses")}</option>
+          {["submitted", "under_review", "approved", "rejected", "cancelled"].map((status) => (
+            <option key={status} value={status}>
+              {localizeStatus(status, language)}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t("searchOrders")}
+        <input
+          className="min-h-11 px-3"
+          value={filters.get("orderNumber") ?? ""}
+          onChange={(event) => updateFilter("orderNumber", event.target.value)}
+        />
+      </label>
+      <button
+        className="min-h-11 px-3"
+        disabled={!filters.has("beforeId")}
+        onClick={() => updateFilter("beforeId", "")}
+      >
+        {t("reset")}
+      </button>
+      <button
+        className="min-h-11 px-3"
+        disabled={query.isPlaceholderData || query.data.length < 20}
+        onClick={() => updateFilter("beforeId", String(query.data.at(-1)?.id))}
+      >
+        {t("paginationNext")}
+      </button>
+      {!query.data.length && <p>{t("noClaims")}</p>}
       {query.data.map((claim) => (
         <article
           key={claim.id}

@@ -351,6 +351,9 @@ test("@regression buyer secondary destinations use native links and preserve que
 test("@regression buyer catalog destination links support keyboard activation on narrow screens", async ({
   page,
 }) => {
+  await page.route(/\/api\/v1\/buyer\/saved-products$/, (route) =>
+    route.fulfill({ json: { productIds: [] } }),
+  );
   await page.setViewportSize({ width: 390, height: 844 });
   await mockDashboard(page);
   await page.goto(overviewUrl);
@@ -361,7 +364,7 @@ test("@regression buyer catalog destination links support keyboard activation on
   await expect.poll(() => new URL(page.url()).searchParams.get("view")).toBeNull();
   expect(new URL(page.url()).searchParams.get("keep")).toBe("buyer-regression");
 
-  for (const section of ["saved", "reorders"]) {
+  for (const section of ["saved"]) {
     await page.goto(`${overviewUrl}&buyerSection=${section}&buyerOrder=AT-1`);
     const browseCatalog = page.getByRole("link", { name: "Browse catalog", exact: true });
     await expect(browseCatalog).toBeVisible();

@@ -35,6 +35,7 @@ class SessionContext:
                 "mail_transaction_cleanup",
                 "catalog_analytics_cleanup",
                 "feedback_artifact_cleanup",
+                "claim_artifact_cleanup",
             },
         ),
     ],
@@ -55,6 +56,7 @@ def test_core_worker_role_remains_a_compatibility_alias(monkeypatch):
         "mail_transaction_cleanup",
         "catalog_analytics_cleanup",
         "feedback_artifact_cleanup",
+        "claim_artifact_cleanup",
         "stock_alert",
     }
 
@@ -222,6 +224,7 @@ async def test_worker_supervision_cancels_siblings_on_failure(monkeypatch):
     monkeypatch.setattr(root_worker, "mail_transaction_cleanup_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "catalog_analytics_cleanup_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "feedback_artifact_cleanup_loop", sibling_worker)
+    monkeypatch.setattr(root_worker, "claim_artifact_cleanup_loop", sibling_worker)
     monkeypatch.setattr(root_worker, "register_settings_provider", fake_register_settings_provider)
     monkeypatch.setattr(
         root_worker,

@@ -8,12 +8,14 @@ import {
   useState,
 } from "react";
 import type { Product } from "@alphatrade/shared";
-import { getCatalogProduct } from "@alphatrade/shared/api";
+import { useLanguage } from "@alphatrade/shared";
+import { getCatalogProduct, RequestError } from "@alphatrade/shared/api";
 import { getDraftCart, saveDraftCart } from "@/api/buyerFeatures";
 import {
   getMinimumQuantity,
   getOrderIncrement,
   normalizePurchaseQuantity,
+  normalizeManualPurchaseQuantity,
 } from "@/components/catalog/productRules";
 
 type CartContextType = {
@@ -26,6 +28,7 @@ type CartContextType = {
   setProductQty: (id: number, qty: number) => void;
   remove: (id: number) => void;
   clear: () => void;
+  replaceItems: (items: Array<{ product: Product; quantity: number }>) => void;
   getProductQty: (id: number) => number;
   getProduct: (id: number) => Product | undefined;
 };
@@ -44,6 +47,13 @@ export function CartProvider({
   const [cart, setCart] = useState<Record<number, number>>({});
   const [draftLoaded, setDraftLoaded] = useState(!buyerId);
   const [draftProducts, setDraftProducts] = useState<Product[]>([]);
+  const { t } = useLanguage();
+  const [draftError, setDraftError] = useState<"failed" | "conflict" | null>(null);
+  const [draftAdjusted, setDraftAdjusted] = useState(false);
+  const [reload, setReload] = useState(0);
+  const version = useRef(0);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const saveBlocked = useRef(false);
   const identityGeneration = useRef(0);
   const saveSequence = useRef(0);
   const skipNextDraftSave = useRef(false);
@@ -54,6 +64,10 @@ export function CartProvider({
 
   useEffect(() => {
     const generation = ++identityGeneration.current;
+    version.current = 0;
+    saveBlocked.current = true;
+    setDraftError(null);
+    setDraftAdjusted(false);
     skipNextDraftSave.current = false;
     setCart({});
     setDraftProducts([]);
@@ -63,18 +77,23 @@ export function CartProvider({
     void getDraftCart(controller.signal)
       .then((snapshot) => {
         if (generation !== identityGeneration.current) return;
+        version.current = snapshot.version;
+        saveBlocked.current = false;
+        skipNextDraftSave.current = true;
+        setDraftAdjusted(Boolean(snapshot.notices?.length));
         setCart(
           Object.fromEntries(
             snapshot.items.map(({ productId, quantity }) => [productId, quantity]),
           ),
         );
+        setDraftLoaded(true);
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (generation === identityGeneration.current) setDraftLoaded(true);
+      .catch(() => {
+        if (generation === identityGeneration.current && !controller.signal.aborted)
+          setDraftError("failed");
       });
     return () => controller.abort();
-  }, [buyerId]);
+  }, [buyerId, reload]);
 
   useEffect(() => {
     if (!buyerId || !draftLoaded || !cart) return;
@@ -88,6 +107,10 @@ export function CartProvider({
       unknownIds.map((id) => getCatalogProduct(id, controller.signal).catch(() => null)),
     ).then((loaded) => {
       if (generation !== identityGeneration.current) return;
+      if (!loaded.some(Boolean)) {
+        setDraftError("failed");
+        return;
+      }
       setDraftProducts((current) => {
         const byId = new Map(current.map((product) => [product.id, product]));
         for (const product of loaded) if (product) byId.set(product.id, product);
@@ -110,12 +133,34 @@ export function CartProvider({
       quantity,
     }));
     const timer = window.setTimeout(() => {
-      void saveDraftCart(items)
-        .catch(() => undefined)
-        .then(() => {
-          if (generation !== identityGeneration.current || sequence !== saveSequence.current)
-            return;
-        });
+      saveQueue.current = saveQueue.current.then(async () => {
+        if (
+          generation !== identityGeneration.current ||
+          sequence !== saveSequence.current ||
+          saveBlocked.current
+        )
+          return;
+        try {
+          const snapshot = await saveDraftCart(items, version.current);
+          if (generation !== identityGeneration.current) return;
+          version.current = snapshot.version;
+          setDraftAdjusted(Boolean(snapshot.notices?.length));
+          if (sequence === saveSequence.current) {
+            skipNextDraftSave.current = true;
+            setCart(
+              Object.fromEntries(
+                snapshot.items.map(({ productId, quantity }) => [productId, quantity]),
+              ),
+            );
+          }
+        } catch (error) {
+          if (generation !== identityGeneration.current) return;
+          saveBlocked.current = true;
+          setDraftError(
+            error instanceof RequestError && error.status === 409 ? "conflict" : "failed",
+          );
+        }
+      });
     }, 450);
     return () => window.clearTimeout(timer);
   }, [buyerId, cart, draftLoaded]);
@@ -139,15 +184,13 @@ export function CartProvider({
   );
 
   const addProduct = useCallback((product: Product, amount?: number) => {
-    setDraftProducts((current) =>
-      current.some((item) => item.id === product.id) ? current : [...current, product],
-    );
+    setDraftProducts((current) => [...current.filter((item) => item.id !== product.id), product]);
     setCart((current) => {
       const existing = current[product.id] || 0;
       const requested = existing
         ? existing + (amount == null ? getOrderIncrement(product) : Math.max(Math.trunc(amount), 1))
         : (amount ?? getMinimumQuantity(product));
-      const nextQty = normalizePurchaseQuantity(product, requested);
+      const nextQty = normalizeManualPurchaseQuantity(product, requested);
       return nextQty > 0 ? { ...current, [product.id]: nextQty } : current;
     });
   }, []);
@@ -213,9 +256,42 @@ export function CartProvider({
   }, [productsById]);
 
   const clear = useCallback(() => {
+    ++identityGeneration.current;
+    ++saveSequence.current;
+    saveBlocked.current = true;
     skipNextDraftSave.current = true;
     setCart({});
-  }, []);
+    if (buyerId) {
+      const generation = identityGeneration.current;
+      void getDraftCart()
+        .then((snapshot) => {
+          if (generation !== identityGeneration.current) return;
+          version.current = snapshot.version;
+          saveBlocked.current = false;
+          skipNextDraftSave.current = false;
+          setCart((current) => ({ ...current }));
+        })
+        .catch(() => {
+          if (generation === identityGeneration.current) setDraftError("failed");
+        });
+    }
+  }, [buyerId]);
+
+  async function keepLocalCart() {
+    const generation = identityGeneration.current;
+    try {
+      const snapshot = await getDraftCart();
+      if (generation !== identityGeneration.current) return;
+      version.current = snapshot.version;
+      saveBlocked.current = false;
+      skipNextDraftSave.current = false;
+      setDraftError(null);
+      setDraftLoaded(true);
+      setCart((current) => ({ ...current }));
+    } catch {
+      if (generation === identityGeneration.current) setDraftError("failed");
+    }
+  }
 
   const remove = useCallback((id: number) => {
     setCart((current) => {
@@ -224,6 +300,20 @@ export function CartProvider({
       delete next[id];
       return next;
     });
+  }, []);
+
+  const replaceItems = useCallback((items: Array<{ product: Product; quantity: number }>) => {
+    setDraftProducts(items.map(({ product }) => product));
+    setCart(
+      Object.fromEntries(
+        items
+          .map(({ product, quantity }) => [
+            product.id,
+            normalizeManualPurchaseQuantity(product, quantity),
+          ])
+          .filter(([, quantity]) => quantity > 0),
+      ),
+    );
   }, []);
 
   const getProductQty = useCallback((id: number) => cart[id] || 0, [cart]);
@@ -249,6 +339,7 @@ export function CartProvider({
       setProductQty,
       remove,
       clear,
+      replaceItems,
       getProductQty,
       getProduct,
     }),
@@ -262,12 +353,35 @@ export function CartProvider({
       setProductQty,
       remove,
       clear,
+      replaceItems,
       getProductQty,
       getProduct,
     ],
   );
 
-  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+  return (
+    <CartContext.Provider value={value}>
+      {buyerId && draftError && (
+        <div role="alert" className="p-4">
+          <p>{t(draftError === "conflict" ? "draftConflict" : "draftSaveFailed")}</p>
+          <button className="min-h-11 px-3" onClick={() => setReload((value) => value + 1)}>
+            {t("reloadSavedCart")}
+          </button>
+          {draftLoaded && (
+            <button className="min-h-11 px-3" onClick={() => void keepLocalCart()}>
+              {t("keepMyCart")}
+            </button>
+          )}
+        </div>
+      )}
+      {buyerId && draftAdjusted && (
+        <p role="status" className="p-4">
+          {t("draftAdjusted")}
+        </p>
+      )}
+      {children}
+    </CartContext.Provider>
+  );
 }
 
 export function useCart() {

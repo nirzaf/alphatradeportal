@@ -51,6 +51,7 @@ export const WORKER_LOOP_DOCUMENTATION_TERMS = {
   catalog_analytics_cleanup: ["catalog-analytics-cleanup", "catalog-analytics retention"],
   feedback_artifact_cleanup: ["feedback-artifact-cleanup", "feedback-artifact cleanup"],
   stock_alert: ["stock-alert", "stock alert"],
+  claim_artifact_cleanup: ["claim-artifact-cleanup"],
 };
 
 function lineNumberAt(text, index) {

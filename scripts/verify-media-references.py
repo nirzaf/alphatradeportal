@@ -54,6 +54,18 @@ async def collect_references(session: AsyncSession) -> list[dict[str, str]]:
             value = str(row["value"]).strip()
             if value:
                 references.append({"source": source, "value": value})
+    for row in (
+        await session.execute(
+            text("SELECT object_key, bucket_name FROM order_claim_attachments")
+        )
+    ).mappings():
+        references.append(
+            {
+                "source": "claim_attachment",
+                "value": row["object_key"],
+                "bucket": row["bucket_name"],
+            }
+        )
     return references
 
 
@@ -87,15 +99,17 @@ async def main() -> int:
     unresolved: list[dict[str, str]] = []
     for reference in references:
         value = reference["value"]
-        key = value if "://" not in value else key_from_url(value, bucket)
+        reference_bucket = reference.get("bucket", bucket)
+        key = value if "://" not in value else key_from_url(value, reference_bucket)
         if not key:
             unresolved.append(reference)
             continue
-        if key in seen:
+        identity = f"{reference_bucket}/{key}"
+        if identity in seen:
             continue
-        seen.add(key)
+        seen.add(identity)
         try:
-            client.head_object(Bucket=bucket, Key=key)
+            client.head_object(Bucket=reference_bucket, Key=key)
         except (BotoCoreError, ClientError) as exc:
             code = getattr(exc, "response", {}).get("Error", {}).get("Code", "unknown")
             missing.append({**reference, "key": key, "error": str(code)})

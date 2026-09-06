@@ -12,6 +12,7 @@ const mocks = vi.hoisted(() => ({
   useAdminBusinessContent: vi.fn(),
   saveBusinessContent: vi.fn(),
   broadcastPromo: vi.fn(),
+  previewPromo: vi.fn(),
   getPromoBroadcastJob: vi.fn(),
   logout: vi.fn(),
 }));
@@ -154,6 +155,7 @@ function editBanner(value = "https://cdn.example.test/changed.webp") {
 }
 
 beforeEach(() => {
+  mocks.previewPromo.mockResolvedValue({ audience_count: 3, audience_criteria: null });
   // Match Node's Request realm without mocking the router or its history blocker.
   const controller = transferableAbortController();
   vi.stubGlobal("AbortController", controller.constructor);
@@ -181,6 +183,37 @@ afterEach(() => {
 });
 
 describe("campaign draft and saved snapshot", () => {
+  it("ignores a late preview after criteria change and requires a fresh preview", async () => {
+    await renderEditor();
+    let complete!: (value: { audience_count: number; audience_criteria: null }) => void;
+    mocks.previewPromo.mockReturnValueOnce(
+      new Promise((resolve) => {
+        complete = resolve;
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Preview audience" }));
+    fireEvent.change(screen.getByLabelText("Province"), { target: { value: "Western" } });
+    await act(async () => complete({ audience_count: 7, audience_criteria: null }));
+    expect(
+      (screen.getByRole("button", { name: "Broadcast to selected Buyers" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Preview audience" }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Broadcast to selected Buyers" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Broadcast to selected Buyers" }));
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.textContent).toContain("Western");
+    expect(dialog.textContent).not.toContain("All active Buyers");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Broadcast to selected Buyers" }));
+    await waitFor(() =>
+      expect(mocks.broadcastPromo).toHaveBeenCalledWith({ province: "Western" }, 3),
+    );
+  });
   it("keeps newer edits dirty when an earlier in-flight save completes", async () => {
     await renderEditor();
     editBanner();
@@ -208,7 +241,7 @@ describe("campaign draft and saved snapshot", () => {
     ).toBe("Newer campaign update");
     expect(unloadIsBlocked()).toBe(true);
     expect(
-      (screen.getByRole("button", { name: "Broadcast to All Buyers" }) as HTMLButtonElement)
+      (screen.getByRole("button", { name: "Broadcast to selected Buyers" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
     expect(mocks.saveBusinessContent).toHaveBeenCalledWith(submitted, "First campaign update");
@@ -269,7 +302,7 @@ describe("campaign draft and saved snapshot", () => {
       "Save failed. Try again.",
     );
     expect(
-      (screen.getByRole("button", { name: "Broadcast to All Buyers" }) as HTMLButtonElement)
+      (screen.getByRole("button", { name: "Broadcast to selected Buyers" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
     expect(unloadIsBlocked()).toBe(true);
@@ -291,16 +324,24 @@ describe("campaign draft and saved snapshot", () => {
       target: { value: "Update seasonal promotion" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save business content" }));
+    await screen.findByText("Business content saved");
     await waitFor(() => expect(unloadIsBlocked()).toBe(false));
     expect(
       (screen.getByLabelText("Promotional Banner Image URL") as HTMLInputElement).value,
     ).toContain("saved.webp");
-    fireEvent.click(screen.getByRole("button", { name: "Broadcast to All Buyers" }));
+    fireEvent.click(screen.getByRole("button", { name: "Preview audience" }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: "Broadcast to selected Buyers" }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Broadcast to selected Buyers" }));
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("https://example.test/canonical")).toBeTruthy();
     expect(within(dialog).getByText("New Products Arrived")).toBeTruthy();
     expect(mocks.broadcastPromo).not.toHaveBeenCalled();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Broadcast to All Buyers" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Broadcast to selected Buyers" }));
     await waitFor(() => expect(mocks.broadcastPromo).toHaveBeenCalledOnce());
   });
 
@@ -313,7 +354,7 @@ describe("campaign draft and saved snapshot", () => {
     ).toContain("new-banner.webp");
     expect(unloadIsBlocked()).toBe(true);
     expect(
-      (screen.getByRole("button", { name: "Broadcast to All Buyers" }) as HTMLButtonElement)
+      (screen.getByRole("button", { name: "Broadcast to selected Buyers" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
   });
