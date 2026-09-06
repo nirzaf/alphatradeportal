@@ -4,7 +4,7 @@
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `045_image_queue_hardening`
+> **Backend migration head:** `046_buyer_portal_features`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -47,7 +47,7 @@ python3 scripts/migration_head.py
 ```
 
 The expected head for this 2026-09-03 audit is
-`045_image_queue_hardening`. If the helper reports another head, update all
+`046_buyer_portal_features`. If the helper reports another head, update all
 current architecture and reliability documents from the new migration before
 continuing. Preserve unrelated worktree changes; do not clean or reset them.
 
@@ -154,7 +154,7 @@ Run the targeted architecture and documentation gates:
 
 ```bash
 pnpm run check:docs
-test "$(python3 scripts/migration_head.py)" = "045_image_queue_hardening"
+test "$(python3 scripts/migration_head.py)" = "046_buyer_portal_features"
 PYTHONPATH=backend python3 -m pytest -q backend/tests/test_architecture.py
 pnpm run check:api-contract
 git diff --check

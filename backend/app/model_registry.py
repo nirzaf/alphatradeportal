@@ -7,7 +7,7 @@ not need to know about business modules.
 from app.modules.administration.campaign_models import CampaignJob, CampaignRecipient
 from app.modules.administration.runtime_settings import SystemSetting
 from app.modules.analytics.models import CatalogAnalyticsEvent
-from app.modules.buyers.models import User
+from app.modules.buyers.models import BuyerNotificationPreference, DraftCart, SavedProduct, User
 from app.modules.catalog.models import (
     Product,
     ProductCategory,
@@ -24,11 +24,15 @@ from app.modules.notifications.models import (
     CommunicationDeliveryEvent,
     MailTransactionEvent,
     Notification,
+    StockAlert,
 )
 from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.orders.models import (
     IdempotencyKey,
     Order,
+    OrderClaim,
+    OrderClaimAttachment,
+    OrderClaimItem,
     OrderItem,
     OrderItemAdjustment,
     OrderStatusHistory,
@@ -43,8 +47,10 @@ __all__ = [
     "CampaignJob",
     "CampaignRecipient",
     "CatalogAnalyticsEvent",
+    "BuyerNotificationPreference",
     "CommunicationDeliveryEvent",
     "DerivedAssetCleanupJob",
+    "DraftCart",
     "EmailOutbox",
     "FeedbackAttachment",
     "FeedbackEntry",
@@ -54,7 +60,11 @@ __all__ = [
     "MediaAsset",
     "MediaAssetJob",
     "Notification",
+    "StockAlert",
     "Order",
+    "OrderClaim",
+    "OrderClaimAttachment",
+    "OrderClaimItem",
     "OrderItem",
     "OrderItemAdjustment",
     "OrderStatusHistory",
@@ -64,6 +74,7 @@ __all__ = [
     "ProductImageEnhancement",
     "ProductImageJob",
     "RetentionSnapshot",
+    "SavedProduct",
     "SmsOutbox",
     "StagedProductUpload",
     "StockAdjustment",

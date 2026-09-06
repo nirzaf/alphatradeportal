@@ -140,6 +140,69 @@ class OrderCancelRequest(BaseModel):
     reason: str | None = Field(default="Cancelled by buyer", max_length=500)
 
 
+class ReorderItemOut(BaseModel):
+    order_item_id: int
+    product_id: int
+    name: str | None = None
+    sku: str | None = None
+    pack: str | None = None
+    requested_quantity: int
+    suggested_quantity: int | None = None
+    current_price: Decimal | None = None
+    available_stock: int | None = None
+    state: str
+    issues: list[str] = []
+
+
+class ReorderResponse(BaseModel):
+    order_number: str
+    items: list[ReorderItemOut]
+
+
+ClaimReason = Literal["damaged", "missing", "wrong_item", "quality_issue", "other"]
+ClaimStatus = Literal["submitted", "under_review", "approved", "rejected", "cancelled"]
+
+
+class ClaimItemCreate(BaseModel):
+    order_item_id: int = Field(gt=0)
+    quantity: int = Field(gt=0, le=100000)
+
+
+class ClaimCreate(BaseModel):
+    reason: ClaimReason
+    notes: str | None = Field(default=None, max_length=2000)
+    items: list[ClaimItemCreate] = Field(min_length=1, max_length=100)
+
+
+class ClaimAttachmentOut(BaseModel):
+    id: int
+    filename: str
+    mime_type: str
+    size_bytes: int
+    created_at: str
+
+
+class ClaimItemOut(ClaimItemCreate):
+    product_id: int
+
+
+class ClaimOut(BaseModel):
+    id: int
+    order_number: str
+    status: ClaimStatus
+    reason: ClaimReason
+    notes: str | None = None
+    created_at: str
+    updated_at: str
+    items: list[ClaimItemOut]
+    attachments: list[ClaimAttachmentOut] = []
+
+
+class ClaimStatusUpdate(BaseModel):
+    status: Literal["under_review", "approved", "rejected", "cancelled"]
+    reason: str | None = Field(default=None, max_length=1000)
+
+
 class OrderRejectRequest(BaseModel):
     reason: str | None = Field(default=None, max_length=500)
     reason_code: str | None = Field(default=None, max_length=60)

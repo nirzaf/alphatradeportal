@@ -2,7 +2,7 @@
 
 > Documentation map: [README](./README.md)
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `045_image_queue_hardening`
+> **Backend migration head:** `046_buyer_portal_features`
 
 This document records the production performance controls implemented for the
 single-VPS AlphaTrade deployment. Performance claims require measurements from
@@ -50,7 +50,7 @@ migration 041 adds responsive-image metadata and cleanup; migration 042 adds
 restart-safe Gemini Batch API references and cost controls; migration 043 adds
 durable MAI request throttling and requester ownership; migration 044 adds
 durable requested/provider/executed image-model provenance
-and verification status; the current head, migration 045, adds generation-aware
+and verification status; migration 045 adds generation-aware
 queue fencing, persisted execution specifications and source checksums,
 candidate/approved media projections, durable cleanup guards, immutable-key
 verification, and worker heartbeat telemetry.

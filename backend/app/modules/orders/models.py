@@ -9,10 +9,12 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -147,6 +149,87 @@ class IdempotencyKey(Base):
     response_json: Mapped[dict | None] = mapped_column("response", JSON, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class OrderClaim(Base):
+    """A separate replacement/shortage claim lifecycle for delivered orders."""
+
+    __tablename__ = "order_claims"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('submitted','under_review','approved','rejected','cancelled')",
+            name="valid_order_claim_status",
+        ),
+        Index("ix_order_claims_buyer_created", "buyer_id", "created_at"),
+        Index("ix_order_claims_order_status", "order_id", "status"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    order_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("orders.id", ondelete="CASCADE"), nullable=False
+    )
+    buyer_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="CASCADE"), nullable=False
+    )
+    status: Mapped[str] = mapped_column(String(20), nullable=False, default="submitted")
+    reason: Mapped[str] = mapped_column(String(40), nullable=False)
+    notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    idempotency_key: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    resolved_by: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="SET NULL"), nullable=True
+    )
+
+
+class OrderClaimItem(Base):
+    __tablename__ = "order_claim_items"
+    __table_args__ = (
+        CheckConstraint("quantity > 0", name="claim_item_quantity_positive"),
+        UniqueConstraint("claim_id", "order_item_id", name="uq_order_claim_items_claim_item"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    claim_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("order_claims.id", ondelete="CASCADE"), nullable=False
+    )
+    order_item_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("order_items.id", ondelete="RESTRICT"), nullable=False
+    )
+    product_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("products.id", ondelete="RESTRICT"), nullable=False
+    )
+    quantity: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class OrderClaimAttachment(Base):
+    __tablename__ = "order_claim_attachments"
+    __table_args__ = (
+        CheckConstraint("size_bytes > 0", name="claim_attachment_size_positive"),
+        Index("ix_order_claim_attachments_claim", "claim_id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    claim_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("order_claims.id", ondelete="CASCADE"), nullable=False
+    )
+    bucket_name: Mapped[str] = mapped_column(String(63), nullable=False)
+    object_key: Mapped[str] = mapped_column(String(512), nullable=False, unique=True)
+    filename: Mapped[str] = mapped_column(String(190), nullable=False)
+    mime_type: Mapped[str] = mapped_column(String(100), nullable=False)
+    size_bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    width: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    height: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
 
 
 class OrderItemAdjustment(Base):

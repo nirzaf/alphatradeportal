@@ -20,8 +20,9 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.buyers.public import User
+from app.modules.buyers.public import User, clear_buyer_draft_cart
 from app.modules.inventory.public import (
+    get_current_reorder_items,
     lock_and_validate_products_for_order,
     reserve_stock_for_items,
 )
@@ -49,6 +50,8 @@ from app.modules.orders.schemas import (
     OrderListResponse,
     OrderOut,
     PriceWarning,
+    ReorderItemOut,
+    ReorderResponse,
 )
 from app.platform.auth.access import require_role
 from app.platform.auth.jwt_verifier import oauth2_scheme, verify_access_token
@@ -122,6 +125,9 @@ def _payload_hash(body: OrderCreate) -> str:
             "requested_delivery_date": body.requested_delivery_date.isoformat()
             if body.requested_delivery_date
             else None,
+            "delivery_address": body.delivery_address,
+            "billing_address": body.billing_address,
+            "notes": body.notes,
         },
         sort_keys=True,
     )
@@ -286,6 +292,18 @@ async def create_order(
             enable_inventory=bool(runtime_values["enable_inventory"]),
         )
 
+    def profile_address() -> str | None:
+        parts = [
+            getattr(buyer, "street_address", None),
+            getattr(buyer, "city", None),
+            getattr(buyer, "district", None),
+            getattr(buyer, "province", None),
+        ]
+        value = ", ".join(part.strip() for part in parts if isinstance(part, str) and part.strip())
+        return value or None
+
+    delivery_address = (body.delivery_address or "").strip() or profile_address()
+    billing_address = (body.billing_address or "").strip() or delivery_address
     order_number = f"AT-{secrets.token_hex(5).upper()}"
     order = Order(
         order_number=order_number,
@@ -297,10 +315,10 @@ async def create_order(
         business_name=buyer.business_name,
         contact_name=buyer.contact_name,
         phone=buyer.phone,
-        billing_address=body.billing_address,
-        delivery_address=body.delivery_address,
-        po_reference=body.po_reference,
-        payment_terms=body.payment_terms,
+        billing_address=billing_address,
+        delivery_address=delivery_address,
+        po_reference=body.po_reference.strip() if body.po_reference else None,
+        payment_terms=body.payment_terms.strip() if body.payment_terms else None,
         requested_delivery_date=body.requested_delivery_date,
         notes=body.notes,
         idempotency_key=idempotency_key,
@@ -394,6 +412,7 @@ async def create_order(
         entity_type="order",
         entity_id=order_number,
     )
+    await clear_buyer_draft_cart(db, buyer_id)
     await record_audit_event(
         db,
         event_type="order_created",
@@ -506,6 +525,35 @@ async def order_detail(
 ) -> OrderDetailOut:
     order = await _get_owned_order(db, buyer, order_number)
     return await build_order_detail(db, order)
+
+
+@router.get("/orders/{order_number}/reorder", response_model=ReorderResponse)
+async def reorder_preview(
+    order_number: str,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    buyer: Annotated[User, Depends(require_role("buyer"))],
+) -> ReorderResponse:
+    """Preview a delivered order using current price, rules, and availability."""
+    order = await _get_owned_order(db, buyer, order_number)
+    if order.status != "delivered":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT, detail="REORDER_REQUIRES_DELIVERED_ORDER"
+        )
+    items = (
+        (
+            await db.execute(
+                select(OrderItem).where(OrderItem.order_id == order.id).order_by(OrderItem.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    values = await get_values(db)
+    current = await get_current_reorder_items(db, list(items), values)
+    return ReorderResponse(
+        order_number=order.order_number,
+        items=[ReorderItemOut(**item) for item in current],
+    )
 
 
 @router.post("/orders/{order_number}/cancel")

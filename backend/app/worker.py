@@ -14,7 +14,11 @@ from app.modules.catalog.worker import (
 from app.modules.feedback.worker import feedback_artifact_cleanup_loop
 from app.modules.media.worker import media_enhancement_worker_loop
 from app.modules.notifications.public import notify_image_enhancement_ready
-from app.modules.notifications.worker import mail_transaction_cleanup_loop, outbox_flush_loop
+from app.modules.notifications.worker import (
+    mail_transaction_cleanup_loop,
+    outbox_flush_loop,
+    stock_alert_worker_loop,
+)
 from app.modules.orders.worker import invoice_cleanup_worker_loop, reservation_expiry_worker_loop
 from app.platform.concurrency import close_cpu_executor
 from app.platform.database.database import engine
@@ -31,6 +35,7 @@ def _worker_loops():
     loops = (
         ("outbox", lambda: outbox_flush_loop(runtime_settings_provider=get_values)),
         ("campaign_fanout", campaign_fanout_worker_loop),
+        ("stock_alert", stock_alert_worker_loop),
         ("product_image", image_enhancement_worker_loop),
         ("image_variants", image_variant_worker_loop),
         ("media", media_enhancement_worker_loop),
@@ -44,7 +49,7 @@ def _worker_loops():
     if settings.worker_group == "all":
         return loops
     groups = {
-        "notification": {"outbox", "campaign_fanout"},
+        "notification": {"outbox", "campaign_fanout", "stock_alert"},
         "media": {"product_image", "image_variants", "media", "invoice_cleanup"},
         "maintenance": {
             "product_upload",

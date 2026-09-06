@@ -12,8 +12,10 @@ import {
 import {
   broadcastPromo,
   getPromoBroadcastJob,
+  previewPromo,
   saveBusinessContent,
   type BusinessContentValues,
+  type CampaignAudience,
   type CampaignJobResponse,
 } from "@/api/businessContent";
 import { useAdminBusinessContent } from "@/hooks/useAdminData";
@@ -62,6 +64,12 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   const [broadcasting, setBroadcasting] = useState(false);
   const [broadcastResult, setBroadcastResult] = useState<CampaignJobResponse | null>(null);
   const [broadcastError, setBroadcastError] = useState("");
+  const [audience, setAudience] = useState<CampaignAudience>({});
+  const [audiencePreview, setAudiencePreview] = useState<{
+    audience_count: number;
+    audience_criteria: CampaignAudience | null;
+  } | null>(null);
+  const [audiencePreviewing, setAudiencePreviewing] = useState(false);
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
   const broadcastJobId = broadcastResult?.job_id;
   const broadcastStatus = broadcastResult?.status;
@@ -203,12 +211,42 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
     setBroadcastResult(null);
     setShowBroadcastConfirm(false);
     try {
-      const result = await broadcastPromo();
+      const selectedAudience = Object.keys(audience).length ? audience : undefined;
+      const result = selectedAudience
+        ? await broadcastPromo(selectedAudience)
+        : await broadcastPromo();
       setBroadcastResult(result);
     } catch (cause) {
       setBroadcastError(cause instanceof Error ? cause.message : t("unableLoad"));
     } finally {
       setBroadcasting(false);
+    }
+  }
+
+  function updateAudience(key: keyof CampaignAudience, value: string) {
+    setAudience((current) => {
+      const next = { ...current };
+      const trimmed = value.trim();
+      if (!trimmed) delete next[key];
+      else if (key === "purchasedWithinDays" || key === "inactiveDays") {
+        const parsed = Number(trimmed);
+        if (Number.isInteger(parsed) && parsed > 0) next[key] = parsed;
+        else delete next[key];
+      } else next[key] = trimmed;
+      return next;
+    });
+    setAudiencePreview(null);
+  }
+
+  async function previewAudience() {
+    if (audiencePreviewing) return;
+    setAudiencePreviewing(true);
+    try {
+      setAudiencePreview(await previewPromo(Object.keys(audience).length ? audience : undefined));
+    } catch (cause) {
+      setBroadcastError(cause instanceof Error ? cause.message : t("unableLoad"));
+    } finally {
+      setAudiencePreviewing(false);
     }
   }
 
@@ -407,6 +445,51 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
               <option value="promotional_offers">{t("campaignTypePromoOffers")}</option>
             </select>
           </div>
+
+          <fieldset className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+            <legend className="px-1 text-sm font-extrabold text-ink">
+              {t("campaignAudience")}
+            </legend>
+            <p className="text-xs text-slate-500">{t("campaignAudienceHint")}</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              {(
+                [
+                  ["province", "audienceProvince"],
+                  ["district", "audienceDistrict"],
+                  ["businessType", "audienceBusinessType"],
+                  ["purchasedCategory", "audiencePurchasedCategory"],
+                  ["purchasedWithinDays", "audiencePurchasedWithinDays"],
+                  ["inactiveDays", "audienceInactiveDays"],
+                ] as const
+              ).map(([key, labelKey]) => (
+                <label key={key} className="block text-xs font-semibold text-slate-700">
+                  {t(labelKey)}
+                  <input
+                    type={key.endsWith("Days") ? "number" : "text"}
+                    min={key.endsWith("Days") ? 1 : undefined}
+                    className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink outline-none focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/10"
+                    value={audience[key] ?? ""}
+                    onChange={(event) => updateAudience(key, event.target.value)}
+                  />
+                </label>
+              ))}
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                disabled={audiencePreviewing}
+                onClick={() => void previewAudience()}
+              >
+                {audiencePreviewing ? t("submitting") : t("previewAudience")}
+              </button>
+              {audiencePreview && (
+                <span className="text-xs font-semibold text-slate-700" role="status">
+                  {t("audiencePreviewCount", { count: audiencePreview.audience_count })}
+                </span>
+              )}
+            </div>
+          </fieldset>
 
           {/* Active Toggle */}
           <label className="flex min-h-11 items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm font-bold text-ink cursor-pointer">
@@ -661,6 +744,12 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
                   {persistedCampaign.promo_banner_link_url}
                 </div>
               )}
+              <div>
+                <span className="font-bold">{t("campaignAudience")}:</span>{" "}
+                {audiencePreview
+                  ? t("audiencePreviewCount", { count: audiencePreview.audience_count })
+                  : t("audienceAllActive")}
+              </div>
             </div>
             <div className="flex gap-3">
               <button

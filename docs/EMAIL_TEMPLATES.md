@@ -48,7 +48,7 @@ addresses, user-agent strings, or click URL query parameters/fragments.
 
 ## 1. Global Email Design System & Branding Shell
 
-All 23 email templates use official branding and responsive, table-based HTML. The three OTP templates use a compact layout; other messages use the full notification shell. Every template is defined for the three supported mail locales — English (`en`), Sinhala (`si`), and Tamil (`ta`) — through `MAIL_TEMPLATE_NAMES`, `LOCALIZED_TEMPLATE_DEFINITIONS`, `MAIL_UI_LABELS`, and `MAIL_FALLBACK_COPY` in `auth-service/src/templates.ts`; `SupportedMailLocale` is the authoritative locale union.
+All 25 email templates use official branding and responsive, table-based HTML. The three OTP templates use a compact layout; other messages use the full notification shell. Every template is defined for the three supported mail locales — English (`en`), Sinhala (`si`), and Tamil (`ta`) — through `MAIL_TEMPLATE_NAMES`, `LOCALIZED_TEMPLATE_DEFINITIONS`, `MAIL_UI_LABELS`, and `MAIL_FALLBACK_COPY` in `auth-service/src/templates.ts`; `SupportedMailLocale` is the authoritative locale union.
 
 ### Brand Tokens & Colors
 
@@ -88,7 +88,7 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 
 ---
 
-## 2. Full Catalog of Email Templates (23 Templates)
+## 2. Full Catalog of Email Templates (25 Templates)
 
 ### Category A: Authentication, Verification & Security
 
@@ -291,7 +291,23 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 **Action Button** `Open Backup & Recovery` links to the Super Admin portal.
 **Data Fields** `severity`, `rootDiskUsage`, `diskAvailable`, `ciCacheUsage`, `checkedAt`, `recommendedAction`, `url`
 
-#### 23. `image-enhancement-ready`
+#### 23. `claim-notification`
+
+**Purpose** Notify a buyer when a replacement or damaged-item claim is submitted or changes state.
+**Dynamic Subject** `Claim #AT-XXXXXXXXXX: {Status} | ALPHA TRADE CENTRE`
+**Structured Details Box** `Order reference`: Claim order number (`data.orderNumber`); `Current status`: Localized claim status (`data.status`); `Reason / update`: Claim reason or state explanation (`data.reason`)
+**Action Button** `View order history`
+**Data Fields** `name`, `businessName`, `orderNumber`, `status`, `reason`
+
+#### 24. `stock-alert`
+
+**Purpose** Notify a buyer when a subscribed product becomes available again.
+**Dynamic Subject** `{productName} back in stock | ALPHA TRADE CENTRE`
+**Structured Details Box** `Product`: Product name (`data.productName`)
+**Action Button** `Open buyer portal`
+**Data Fields** `name`, `productName`
+
+#### 25. `image-enhancement-ready`
 
 **Purpose** Notify the Admin or Super Admin who requested an image enhancement that the queued candidate is ready for review.
 **Preheader** The enhanced image is ready for authenticated review in the Admin Console.
@@ -327,6 +343,8 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 | `promo-promotional-offers` |   ✓    |   —    |   —   |       ✓        |       —       |    —     |    —     |
 | `feedback-notification`    |   —    |   —    |   ✓   |       ✓        |       —       |    —     |    —     |
 | `system-alert`             |   ✓    |   —    |   ✓   |       —        |       —       |    —     |    —     |
+| `claim-notification`       |   ✓    |   —    |   —   |       ✓        |       ✓       |    ✓     |    ✓     |
+| `stock-alert`              |   ✓    |   —    |   —   |       —        |       —       |    —     |    —     |
 | `image-enhancement-ready`  |   ✓    |   —    |   ✓   |       —        |       —       |    —     |    —     |
 
 ---

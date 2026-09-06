@@ -142,6 +142,17 @@ function AppContent() {
         case "mediaAsset":
           updates = { section: "media", mediaAssetId: destination.assetId };
           break;
+        case "product":
+          updates = {
+            section: "catalog",
+            productId: destination.productId,
+            reviewImageId: undefined,
+            reviewIntent: undefined,
+          };
+          break;
+        case "claim":
+          updates = { section: "orders" };
+          break;
         case "feedback":
           return;
       }

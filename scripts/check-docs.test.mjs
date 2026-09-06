@@ -145,10 +145,11 @@ describe("mail template count drift", () => {
       "Transactional mail uses 20 branded English templates.",
       "locale-aware outbox payloads, and all 21 auth-service mail templates",
       "22 professional mail definitions, shared official branding",
+      "All 23 email templates share a responsive shell.",
     ];
     for (const line of stale) {
       assert.ok(
-        findTemplateCountClaims(`${line}\n`, 23).length >= 1,
+        findTemplateCountClaims(`${line}\n`, 25).length >= 1,
         `expected a finding for: ${line}`,
       );
     }
@@ -156,19 +157,19 @@ describe("mail template count drift", () => {
 
   it("accepts the derived count in every phrasing", () => {
     const current = [
-      "## 2. Full Catalog of Email Templates (23 Templates)",
-      "All 23 email templates share a responsive shell.",
-      "Transactional mail uses 23 branded templates.",
-      "all 23 auth-service mail templates",
-      "23 trilingual (en/si/ta) mail definitions",
+      "## 2. Full Catalog of Email Templates (25 Templates)",
+      "All 25 email templates share a responsive shell.",
+      "Transactional mail uses 25 branded templates.",
+      "all 25 auth-service mail templates",
+      "25 trilingual (en/si/ta) mail definitions",
     ];
     for (const line of current) {
-      assert.deepEqual(findTemplateCountClaims(`${line}\n`, 23), [], `false positive: ${line}`);
+      assert.deepEqual(findTemplateCountClaims(`${line}\n`, 25), [], `false positive: ${line}`);
     }
   });
 
   it("ignores unrelated numbers near the word templates", () => {
-    assert.deepEqual(findTemplateCountClaims("Retry up to 5 attempts for 3 recipients.\n", 23), []);
+    assert.deepEqual(findTemplateCountClaims("Retry up to 5 attempts for 3 recipients.\n", 25), []);
   });
 });
 

@@ -13,6 +13,7 @@ from app.modules.administration import system_logs_router as system_logs
 from app.modules.administration.public import get_values as admin_get_values
 from app.modules.analytics import router as analytics
 from app.modules.buyers import admin_router as buyers
+from app.modules.buyers import features_router as buyer_features
 from app.modules.buyers import onboarding_router as onboarding
 from app.modules.buyers import users_router as users
 from app.modules.buyers.public import load_user_for_auth
@@ -23,6 +24,7 @@ from app.modules.feedback import router as feedback
 from app.modules.feedback import super_admin_router as super_admin_feedback
 from app.modules.media import router as media
 from app.modules.notifications import router as notifications
+from app.modules.notifications import stock_alerts_router
 from app.modules.notifications import webhook_router as provider_webhooks
 from app.modules.notifications.public import (
     create_notification,
@@ -30,6 +32,7 @@ from app.modules.notifications.public import (
     notify_image_enhancement_ready,
 )
 from app.modules.orders import admin_router as admin_orders
+from app.modules.orders import claims_router as order_claims
 from app.modules.orders import router as orders
 from app.modules.reporting import admin_buyers_router as reporting_admin_buyers
 from app.modules.reporting import cockpit_router as reporting_cockpit
@@ -121,6 +124,7 @@ app.include_router(health_router)
 app.include_router(system_logs.router)
 app.include_router(business_content.router)
 app.include_router(users.router)
+app.include_router(buyer_features.router)
 app.include_router(onboarding.router)
 app.include_router(portal.router)
 app.include_router(reporting_admin_buyers.router)
@@ -128,12 +132,14 @@ app.include_router(reporting_cockpit.router)
 app.include_router(buyers.router)
 app.include_router(catalog.router)
 app.include_router(orders.router)
+app.include_router(order_claims.router)
 app.include_router(admin_orders.router)
 app.include_router(products.catalog_router)
 app.include_router(products.admin_product_bulk_router)
 app.include_router(products.admin_products_router)
 app.include_router(products.admin_categories_router)
 app.include_router(notifications.router)
+app.include_router(stock_alerts_router.router)
 app.include_router(provider_webhooks.router)
 app.include_router(uploads.router)
 app.include_router(media.router)

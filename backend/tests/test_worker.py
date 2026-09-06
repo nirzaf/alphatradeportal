@@ -25,7 +25,7 @@ class SessionContext:
 @pytest.mark.parametrize(
     ("group", "expected"),
     [
-        ("notification", {"outbox", "campaign_fanout"}),
+        ("notification", {"outbox", "campaign_fanout", "stock_alert"}),
         ("media", {"product_image", "image_variants", "media", "invoice_cleanup"}),
         (
             "maintenance",
@@ -55,6 +55,7 @@ def test_core_worker_role_remains_a_compatibility_alias(monkeypatch):
         "mail_transaction_cleanup",
         "catalog_analytics_cleanup",
         "feedback_artifact_cleanup",
+        "stock_alert",
     }
 
 

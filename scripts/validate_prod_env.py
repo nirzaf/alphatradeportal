@@ -95,6 +95,7 @@ def validate_production_env(env_path: Path) -> list[str]:
     ):
         errors.append("FEEDBACK_NOTIFICATION_EMAIL must be a valid email address.")
     feedback_bucket = env.get("FEEDBACK_STORAGE_BUCKET", "feedback-private").strip()
+    claim_bucket = env.get("CLAIM_STORAGE_BUCKET", "claims-private").strip()
     rustfs_bucket = env.get("RUSTFS_BUCKET", "products").strip()
     if feedback_bucket and (
         not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", feedback_bucket)
@@ -102,6 +103,13 @@ def validate_production_env(env_path: Path) -> list[str]:
     ):
         errors.append(
             "FEEDBACK_STORAGE_BUCKET must be a valid bucket distinct from RUSTFS_BUCKET."
+        )
+    if claim_bucket and (
+        not re.fullmatch(r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", claim_bucket)
+        or claim_bucket in {rustfs_bucket, feedback_bucket}
+    ):
+        errors.append(
+            "CLAIM_STORAGE_BUCKET must be a valid bucket distinct from other buckets."
         )
     for key, minimum, maximum in (
         ("FEEDBACK_SCREENSHOT_UPLOAD_MAX_BYTES", 1, 8 * 1024 * 1024),

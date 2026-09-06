@@ -8,17 +8,19 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from uuid import uuid4
 
-from sqlalchemy import insert, or_, select
+from sqlalchemy import and_, func, insert, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.modules.administration.campaign_models import CampaignJob, CampaignRecipient
-from app.modules.buyers.public import User
+from app.modules.buyers.public import BuyerNotificationPreference, User
+from app.modules.catalog.public import Product
 from app.modules.notifications.public import (
     EmailOutbox,
     SmsOutbox,
     campaign_sms,
     create_notification,
 )
+from app.modules.orders.public import Order, OrderItem
 from app.platform.database.database import async_session
 from app.platform.observability.observability import log_event
 from app.platform.observability.redaction import redact_text
@@ -57,6 +59,8 @@ def serialize_campaign(job: CampaignJob) -> dict[str, Any]:
         "notifications_created": job.notifications_queued,
         "sms_queued": job.sms_queued,
         "emails_queued": job.emails_queued,
+        "audience_count": getattr(job, "audience_count", 0) or 0,
+        "audience_criteria": getattr(job, "audience_criteria", None),
         "last_error": job.last_error,
         "created_at": job.created_at.isoformat() if job.created_at else None,
         "completed_at": job.completed_at.isoformat() if job.completed_at else None,
@@ -71,6 +75,7 @@ async def create_campaign_job(
     link_url: str,
     created_by: int,
     idempotency_key: str,
+    audience_criteria: dict[str, Any] | None = None,
 ) -> CampaignJob:
     job_id = str(uuid4())
     await db.execute(
@@ -84,13 +89,90 @@ async def create_campaign_job(
             created_by=created_by,
             status="queued",
             next_attempt_at=_utcnow(),
+            audience_criteria=audience_criteria,
+            audience_snapshot_at=None,
         )
         .on_conflict_do_nothing(index_elements=[CampaignJob.idempotency_key])
     )
     job = (
-        await db.execute(select(CampaignJob).where(CampaignJob.idempotency_key == idempotency_key))
+        await db.execute(
+            select(CampaignJob)
+            .where(CampaignJob.idempotency_key == idempotency_key)
+            .with_for_update()
+        )
     ).scalar_one()
+    if audience_criteria is not None and getattr(job, "audience_snapshot_at", None) is None:
+        audience_ids = await snapshot_audience(db, audience_criteria)
+        if audience_ids:
+            await db.execute(
+                insert(CampaignRecipient),
+                [{"campaign_job_id": job.id, "buyer_id": buyer_id} for buyer_id in audience_ids],
+            )
+        job.audience_count = len(audience_ids)
+        job.audience_snapshot_at = _utcnow()
+        await db.flush()
     return job
+
+
+def _audience_predicates(criteria: dict[str, Any]) -> list[Any]:
+    predicates: list[Any] = [User.role == "buyer", User.status == "active"]
+    if criteria.get("province"):
+        predicates.append(User.province == criteria["province"])
+    if criteria.get("district"):
+        predicates.append(User.district == criteria["district"])
+    if criteria.get("business_type"):
+        predicates.append(User.business_type == criteria["business_type"])
+    if criteria.get("inactive_days"):
+        predicates.append(
+            or_(
+                User.last_active_at.is_(None),
+                User.last_active_at < _utcnow() - timedelta(days=criteria["inactive_days"]),
+            )
+        )
+    purchased = criteria.get("purchased_category")
+    within_days = criteria.get("purchased_within_days")
+    if purchased or within_days:
+        purchase_predicates: list[Any] = [Order.buyer_id == User.id, Order.status == "delivered"]
+        if within_days:
+            purchase_predicates.append(Order.created_at >= _utcnow() - timedelta(days=within_days))
+        if purchased:
+            purchase_predicates.extend(
+                [
+                    OrderItem.order_id == Order.id,
+                    Product.id == OrderItem.product_id,
+                    Product.category == purchased,
+                ]
+            )
+        predicates.append(
+            select(Order.id)
+            .join(OrderItem, OrderItem.order_id == Order.id)
+            .join(Product, Product.id == OrderItem.product_id)
+            .where(*purchase_predicates)
+            .exists()
+        )
+    return predicates
+
+
+async def snapshot_audience(db, criteria: dict[str, Any]) -> list[int]:
+    return list(
+        (
+            await db.execute(
+                select(User.id).where(and_(*_audience_predicates(criteria))).order_by(User.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def count_active_buyers(db) -> int:
+    return int(
+        (
+            await db.execute(
+                select(func.count(User.id)).where(User.role == "buyer", User.status == "active")
+            )
+        ).scalar_one()
+    )
 
 
 async def get_campaign_job(db, job_id: str) -> CampaignJob | None:
@@ -141,22 +223,42 @@ async def _process_campaign_batch(lease: CampaignLease) -> str:
         ).scalar_one_or_none()
         if job is None:
             return "claim_lost"
-        buyers = (
-            (
-                await session.execute(
-                    select(User)
-                    .where(
-                        User.role == "buyer",
-                        User.status == "active",
-                        User.id > job.last_buyer_id,
+        if job.audience_criteria is not None:
+            buyers = (
+                (
+                    await session.execute(
+                        select(User)
+                        .join(CampaignRecipient, CampaignRecipient.buyer_id == User.id)
+                        .where(
+                            CampaignRecipient.campaign_job_id == job.id,
+                            CampaignRecipient.sent_at.is_(None),
+                            User.role == "buyer",
+                            User.status == "active",
+                        )
+                        .order_by(User.id)
+                        .limit(settings.campaign_fanout_batch_size)
                     )
-                    .order_by(User.id)
-                    .limit(settings.campaign_fanout_batch_size)
                 )
+                .scalars()
+                .all()
             )
-            .scalars()
-            .all()
-        )
+        else:
+            buyers = (
+                (
+                    await session.execute(
+                        select(User)
+                        .where(
+                            User.role == "buyer",
+                            User.status == "active",
+                            User.id > job.last_buyer_id,
+                        )
+                        .order_by(User.id)
+                        .limit(settings.campaign_fanout_batch_size)
+                    )
+                )
+                .scalars()
+                .all()
+            )
         if not buyers:
             job.status = "completed"
             job.completed_at = now
@@ -167,29 +269,55 @@ async def _process_campaign_batch(lease: CampaignLease) -> str:
             return "completed"
 
         buyer_ids = [buyer.id for buyer in buyers]
-        existing_ids = set(
-            (
-                await session.execute(
-                    select(CampaignRecipient.buyer_id).where(
-                        CampaignRecipient.campaign_job_id == job.id,
-                        CampaignRecipient.buyer_id.in_(buyer_ids),
+        existing_ids = set()
+        if job.audience_criteria is None:
+            existing_ids = set(
+                (
+                    await session.execute(
+                        select(CampaignRecipient.buyer_id).where(
+                            CampaignRecipient.campaign_job_id == job.id,
+                            CampaignRecipient.buyer_id.in_(buyer_ids),
+                            CampaignRecipient.sent_at.is_not(None),
+                        )
                     )
                 )
+                .scalars()
+                .all()
             )
-            .scalars()
-            .all()
-        )
         pending_buyers = [buyer for buyer in buyers if buyer.id not in existing_ids]
         template = CAMPAIGN_TEMPLATES.get(
             job.campaign_type, CAMPAIGN_TEMPLATES["promotional_offers"]
         )
 
         if pending_buyers:
-            await session.execute(
-                insert(CampaignRecipient),
-                [{"campaign_job_id": job.id, "buyer_id": buyer.id} for buyer in pending_buyers],
+            if job.audience_criteria is None:
+                await session.execute(
+                    insert(CampaignRecipient),
+                    [{"campaign_job_id": job.id, "buyer_id": buyer.id} for buyer in pending_buyers],
+                )
+            preference_rows = (
+                (
+                    await session.execute(
+                        select(BuyerNotificationPreference).where(
+                            BuyerNotificationPreference.buyer_id.in_(
+                                [buyer.id for buyer in pending_buyers]
+                            )
+                        )
+                    )
+                )
+                .scalars()
+                .all()
             )
-            for buyer in pending_buyers:
+            preferences = {preference.buyer_id: preference for preference in preference_rows}
+
+            def opted_in(buyer_id: int, field: str) -> bool:
+                preference = preferences.get(buyer_id)
+                return preference is None or getattr(preference, field, None) is not False
+
+            in_app_buyers = [
+                buyer for buyer in pending_buyers if opted_in(buyer.id, "promotional_in_app")
+            ]
+            for buyer in in_app_buyers:
                 await create_notification(
                     session,
                     user_id=buyer.id,
@@ -221,7 +349,7 @@ async def _process_campaign_batch(lease: CampaignLease) -> str:
                     "entity_id": job.id,
                 }
                 for buyer in pending_buyers
-                if buyer.phone
+                if buyer.phone and opted_in(buyer.id, "promotional_sms")
             ]
             email_rows = [
                 {
@@ -246,13 +374,22 @@ async def _process_campaign_batch(lease: CampaignLease) -> str:
                     "entity_id": job.id,
                 }
                 for buyer in pending_buyers
-                if buyer.email
+                if buyer.email and opted_in(buyer.id, "promotional_email")
             ]
             if sms_rows:
                 await session.execute(insert(SmsOutbox), sms_rows)
             if email_rows:
                 await session.execute(insert(EmailOutbox), email_rows)
-            job.notifications_queued += len(pending_buyers)
+            if job.audience_criteria is not None:
+                await session.execute(
+                    update(CampaignRecipient)
+                    .where(
+                        CampaignRecipient.campaign_job_id == job.id,
+                        CampaignRecipient.buyer_id.in_([buyer.id for buyer in pending_buyers]),
+                    )
+                    .values(sent_at=now)
+                )
+            job.notifications_queued += len(in_app_buyers)
             job.sms_queued += len(sms_rows)
             job.emails_queued += len(email_rows)
             job.processed_count += len(pending_buyers)

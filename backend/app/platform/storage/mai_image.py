@@ -43,7 +43,9 @@ async def _auth_headers(api_key: str) -> dict[str, str]:
     global _entra_credential
     if settings.azure_mai_use_entra_id:
         if _entra_credential is None:
-            from azure.identity import DefaultAzureCredential
+            from azure.identity import (  # pyright: ignore[reportMissingImports]
+                DefaultAzureCredential,  # pyright: ignore[reportMissingImports]
+            )
 
             _entra_credential = DefaultAzureCredential()
         try:

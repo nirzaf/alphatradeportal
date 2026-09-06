@@ -118,6 +118,15 @@ async def require_buyer_portal_access(
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION")
 
 
+async def require_buyer_owner(
+    current_user: ActiveUser, identity: CurrentIdentity
+) -> AuthenticatedUser:
+    """Require a real Buyer session for Buyer-owned mutations and private data."""
+    if current_user.role != "buyer" or identity.get("support_session_id"):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="BUYER_ONLY")
+    return current_user
+
+
 SuperAdmin = Annotated[AuthenticatedUser, Depends(require_super_admin)]
 
 
@@ -152,6 +161,7 @@ __all__ = [
     "require_active_user",
     "require_active_stream_user",
     "require_buyer_portal_access",
+    "require_buyer_owner",
     "require_recent_super_admin",
     "require_role",
     "require_super_admin",

@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `045_image_queue_hardening`
+> **Backend migration head:** `046_buyer_portal_features`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -18,9 +18,9 @@ authoritative.
 - FastAPI owns business authorization, transactions, read models, and durable
   outbox creation.
 - PostgreSQL is the shared durable store and queue-coordination mechanism.
-- The dedicated worker owns provider outboxes, reservation expiry, invoice
-  object cleanup, staged upload cleanup, product/media enhancement, and
-  mail-transaction retention loops.
+- The dedicated worker owns provider outboxes, campaign fan-out, back-in-stock
+  alert delivery, reservation expiry, invoice object cleanup, staged upload
+  cleanup, product/media enhancement, and mail-transaction retention loops.
 - RustFS owns product and media object bytes.
 - Production CD owns exact-source activation and source-level rollback.
 
@@ -94,7 +94,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `045_image_queue_hardening`.
+The expected result is `046_buyer_portal_features`.
 
 Database writes follow this order:
 

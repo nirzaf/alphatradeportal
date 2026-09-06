@@ -1,7 +1,7 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@alphatrade/shared";
-import type { Product } from "@alphatrade/shared";
+import type { Product, User } from "@alphatrade/shared";
 import { localizeErrorCode, resolveLocalizedProductField, useLanguage } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
@@ -11,6 +11,7 @@ import { RequestError } from "@alphatrade/shared/api";
 
 type Props = {
   products: Product[];
+  user?: Pick<User, "street_address" | "city" | "district" | "province">;
   onClose: () => void;
   showToast: (msg: string) => void;
   paymentDisclaimer?: string;
@@ -24,15 +25,36 @@ function createSubmissionKey(): string {
   return `buyer-order-${randomUuid}`;
 }
 
-export default function CartDrawer({ products, onClose, showToast, paymentDisclaimer }: Props) {
+function profileAddress(user?: Props["user"]): string {
+  if (!user) return "";
+  return [user.street_address, user.city, user.district, user.province]
+    .filter((part): part is string => Boolean(part?.trim()))
+    .map((part) => part.trim())
+    .join(", ");
+}
+
+export default function CartDrawer({
+  products: _products,
+  user,
+  onClose,
+  showToast,
+  paymentDisclaimer,
+}: Props) {
   const queryClient = useQueryClient();
-  const { items: cart, cartCount, cartTotal, add, decrease, remove, clear } = useCart();
+  const { items: cart, cartCount, cartTotal, add, decrease, remove, clear, getProduct } = useCart();
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const effectivePaymentDisclaimer = paymentDisclaimer ?? t("paymentSeparately");
   const submitAction = useAsyncAction();
   const [reviewOpen, setReviewOpen] = useState(false);
   const [orderError, setOrderError] = useState("");
   const [removalProduct, setRemovalProduct] = useState<Product | null>(null);
+  const [deliveryAddress, setDeliveryAddress] = useState(() => profileAddress(user));
+  const [billingAddress, setBillingAddress] = useState(() => profileAddress(user));
+  const [sameAddress, setSameAddress] = useState(true);
+  const [poReference, setPoReference] = useState("");
+  const [paymentTerms, setPaymentTerms] = useState("");
+  const [requestedDeliveryDate, setRequestedDeliveryDate] = useState("");
+  const [notes, setNotes] = useState("");
   const submissionRef = useRef<{ fingerprint: string; key: string } | null>(null);
 
   const productCount = Object.keys(cart).length;
@@ -55,13 +77,29 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
     setRemovalProduct(null);
   }
 
+  useEffect(() => {
+    const address = profileAddress(user);
+    setDeliveryAddress(address);
+    setBillingAddress(address);
+    setSameAddress(true);
+  }, [user]);
+
   async function handleSubmitOrder() {
     if (cartCount === 0 || submitAction.isPending) return;
     const orderItems = Object.entries(cart).map(([id, qty]) => ({
       product_id: Number(id),
       quantity: qty,
     }));
-    const fingerprint = JSON.stringify(orderItems);
+    const payload = {
+      items: orderItems,
+      po_reference: poReference.trim() || undefined,
+      payment_terms: paymentTerms.trim() || undefined,
+      requested_delivery_date: requestedDeliveryDate || undefined,
+      delivery_address: deliveryAddress.trim() || undefined,
+      billing_address: (sameAddress ? deliveryAddress : billingAddress).trim() || undefined,
+      notes: notes.trim() || undefined,
+    };
+    const fingerprint = JSON.stringify(payload);
     if (submissionRef.current?.fingerprint !== fingerprint) {
       submissionRef.current = {
         fingerprint,
@@ -70,7 +108,9 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
     }
     try {
       setOrderError("");
-      const res = await submitAction.run(() => submitOrder(orderItems, submissionRef.current?.key));
+      const res = await submitAction.run(() =>
+        submitOrder(user ? payload : orderItems, submissionRef.current?.key),
+      );
       if (!res) return;
       void queryClient.invalidateQueries({ queryKey: queryKeys.buyerOrders() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.portalData("buyer") });
@@ -131,7 +171,7 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
           </div>
         ) : (
           Object.entries(cart).map(([id, qty]) => {
-            const p = products.find((x) => x.id === +id);
+            const p = getProduct(+id);
             if (!p) return null;
             const displayName = resolveLocalizedProductField(p.localized, language, "name", p.name);
             const displayPack = resolveLocalizedProductField(p.localized, language, "pack", p.pack);
@@ -252,6 +292,85 @@ export default function CartDrawer({ products, onClose, showToast, paymentDiscla
                 </dd>
               </div>
             </dl>
+            <div className="space-y-3 border-t border-slate-100 pt-4">
+              <h3 className="font-display text-sm font-extrabold text-ink">
+                {t("checkoutDetails")}
+              </h3>
+              <label className="block text-xs font-bold text-slate-700">
+                {t("deliveryAddress")}
+                <textarea
+                  className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  value={deliveryAddress}
+                  onChange={(event) => {
+                    setDeliveryAddress(event.target.value);
+                    if (sameAddress) setBillingAddress(event.target.value);
+                  }}
+                  aria-label={t("deliveryAddress")}
+                />
+              </label>
+              <label className="flex min-h-11 items-center gap-2 text-xs font-bold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={sameAddress}
+                  onChange={(event) => {
+                    setSameAddress(event.target.checked);
+                    if (event.target.checked) setBillingAddress(deliveryAddress);
+                  }}
+                  className="size-4 accent-brand"
+                />
+                {t("billingSameAsDelivery")}
+              </label>
+              {!sameAddress && (
+                <label className="block text-xs font-bold text-slate-700">
+                  {t("billingAddress")}
+                  <textarea
+                    className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    value={billingAddress}
+                    onChange={(event) => setBillingAddress(event.target.value)}
+                    aria-label={t("billingAddress")}
+                  />
+                </label>
+              )}
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block text-xs font-bold text-slate-700">
+                  {t("poReference")}{" "}
+                  <span className="font-normal text-slate-500">({t("optional")})</span>
+                  <input
+                    className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    value={poReference}
+                    onChange={(event) => setPoReference(event.target.value)}
+                  />
+                </label>
+                <label className="block text-xs font-bold text-slate-700">
+                  {t("requestedDeliveryDate")}{" "}
+                  <span className="font-normal text-slate-500">({t("optional")})</span>
+                  <input
+                    type="date"
+                    className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    value={requestedDeliveryDate}
+                    onChange={(event) => setRequestedDeliveryDate(event.target.value)}
+                  />
+                </label>
+              </div>
+              <label className="block text-xs font-bold text-slate-700">
+                {t("paymentTerms")}{" "}
+                <span className="font-normal text-slate-500">({t("optional")})</span>
+                <input
+                  className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  value={paymentTerms}
+                  onChange={(event) => setPaymentTerms(event.target.value)}
+                />
+              </label>
+              <label className="block text-xs font-bold text-slate-700">
+                {t("orderNotes")}{" "}
+                <span className="font-normal text-slate-500">({t("optional")})</span>
+                <textarea
+                  className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                />
+              </label>
+            </div>
             <p className="text-[11px] text-slate-600">{effectivePaymentDisclaimer}</p>
             {orderError && (
               <p

@@ -40,6 +40,8 @@ export type NotificationDestination =
       status?: string;
     }
   | { kind: "feedback"; feedbackId: number }
+  | { kind: "product"; productId: number }
+  | { kind: "claim"; claimId: number }
   | { kind: "productImage"; productId: number }
   | { kind: "mediaAsset"; assetId: number };
 
@@ -240,6 +242,14 @@ export default function NotificationMenu({
     if (notification.entity_type === "feedback") {
       const feedbackId = positiveInteger(entityId);
       return feedbackId === null ? null : { kind: "feedback", feedbackId };
+    }
+    if (notification.entity_type === "product") {
+      const productId = positiveInteger(entityId);
+      return productId === null ? null : { kind: "product", productId };
+    }
+    if (notification.entity_type === "claim") {
+      const claimId = positiveInteger(entityId);
+      return claimId === null ? null : { kind: "claim", claimId };
     }
     if (notification.entity_type === "product_image") {
       const productId = positiveInteger(entityId);

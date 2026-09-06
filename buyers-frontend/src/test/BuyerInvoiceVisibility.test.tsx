@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
 import { LanguageProvider, QueryProvider, type PortalData } from "@alphatrade/shared";
+import { CartProvider } from "@/contexts/CartContext";
 import BuyerDashboard from "@/components/dashboard/buyer/BuyerDashboard";
 
 vi.mock("@/api/orders", () => ({
@@ -59,13 +60,15 @@ describe("buyer dashboard invoice availability", () => {
       <MemoryRouter>
         <LanguageProvider>
           <QueryProvider>
-            <BuyerDashboard
-              user={{ name: "Buyer" }}
-              portalData={portalData}
-              isFetching={false}
-              setTrackingOrder={vi.fn()}
-              businessContent={{ finance_contact_message: "Finance support" } as never}
-            />
+            <CartProvider products={portalData.products}>
+              <BuyerDashboard
+                user={{ name: "Buyer" }}
+                portalData={portalData}
+                isFetching={false}
+                setTrackingOrder={vi.fn()}
+                businessContent={{ finance_contact_message: "Finance support" } as never}
+              />
+            </CartProvider>
           </QueryProvider>
         </LanguageProvider>
       </MemoryRouter>,

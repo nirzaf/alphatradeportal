@@ -13,6 +13,7 @@ from app.modules.notifications.models import (
     CommunicationDeliveryEvent,
     MailTransactionEvent,
     Notification,
+    StockAlert,
 )
 from app.modules.notifications.outbox import (
     backlog_snapshot,
@@ -34,6 +35,7 @@ __all__ = [
     "CommunicationDeliveryEvent",
     "MailTransactionEvent",
     "Notification",
+    "StockAlert",
     "SmsOutbox",
     "backlog_snapshot",
     "buyer_account_status_sms",

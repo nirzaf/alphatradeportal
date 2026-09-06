@@ -14,6 +14,8 @@ export const queryKeys = {
   buyerOrderDetail: (orderNumber: string) => ["buyer", "order", orderNumber] as const,
   buyerOrders: (filters?: { page: number; search: string }) =>
     filters ? (["buyer", "orders", filters] as const) : (["buyer", "orders"] as const),
+  buyerReorder: (orderNumber: string) => ["buyer", "reorder", orderNumber] as const,
+  buyerClaims: () => ["buyer", "claims"] as const,
   adminBuyers: (filters: { page: number; search: string; status: string }) =>
     ["admin", "buyers", filters] as const,
   adminOrders: (filters: { page: number; search: string; status: string; limit: number }) =>

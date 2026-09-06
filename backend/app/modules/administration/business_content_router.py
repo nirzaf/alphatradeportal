@@ -13,11 +13,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.administration.campaigns import (
     CAMPAIGN_TEMPLATES,
+    count_active_buyers,
     create_campaign_job,
     get_campaign_job,
     serialize_campaign,
+    snapshot_audience,
 )
-from app.modules.administration.content_schemas import BusinessContentPatch
+from app.modules.administration.content_schemas import BusinessContentPatch, CampaignAudienceRequest
 from app.modules.administration.runtime_settings import (
     SETTING_DEFAULTS,
     SETTING_VALIDATORS,
@@ -155,6 +157,7 @@ async def broadcast_promo_banner(
     db: Annotated[AsyncSession, Depends(get_db)],
     admin: Admin,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    body: CampaignAudienceRequest | None = None,
 ) -> dict[str, Any]:
     """Create a durable campaign job; fan-out never runs in this request."""
 
@@ -187,6 +190,9 @@ async def broadcast_promo_banner(
         link_url=link_url or _PORTAL_URL,
         created_by=admin.id,
         idempotency_key=resolved_idempotency_key,
+        audience_criteria=(
+            body.audience.model_dump(exclude_none=True) if body and body.audience else None
+        ),
     )
     request_id = request.headers.get("x-request-id")
     await record_audit_event(
@@ -206,6 +212,21 @@ async def broadcast_promo_banner(
     )
 
     return {"ok": True, **serialize_campaign(job)}
+
+
+@router.post("/admin/business-content/broadcast/preview")
+async def preview_promo_broadcast(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _admin: Admin,
+    body: CampaignAudienceRequest | None = None,
+) -> dict[str, Any]:
+    criteria = body.audience.model_dump(exclude_none=True) if body and body.audience else None
+    audience_count = (
+        await count_active_buyers(db)
+        if criteria is None
+        else len(await snapshot_audience(db, criteria))
+    )
+    return {"audience_count": audience_count, "audience_criteria": criteria}
 
 
 @router.get("/admin/business-content/broadcast/{job_id}")
