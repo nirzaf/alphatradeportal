@@ -74,6 +74,16 @@ class FakeSession:
         self.statements = []
         self.info = {}
 
+    async def get(self, model, identity, **_kwargs):
+        return next(
+            (
+                item
+                for item in self.added
+                if isinstance(item, model) and getattr(item, "buyer_id", None) == identity
+            ),
+            None,
+        )
+
     async def execute(self, *_args, **_kwargs):
         statement = _args[0] if _args else None
         self.statements.append(statement)
@@ -84,6 +94,11 @@ class FakeSession:
         if is_runtime_settings_query:
             return FakeResult(rows=[])
         statement_str = str(statement) if statement is not None else ""
+        if (
+            statement_str.startswith("SELECT portal_users.id \nFROM portal_users")
+            and getattr(statement, "_for_update_arg", None) is not None
+        ):
+            return FakeResult(value=1)
         if "FROM system_settings" in statement_str:
             return FakeResult(value=None)
         if "SELECT media_assets.object_key, media_assets.mime_type" in statement_str:

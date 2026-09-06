@@ -178,6 +178,7 @@ it("rejects cart writes for missing products and stock below MOQ", () => {
     <CartProvider products={[unavailable]}>
       <CartEdgeHarness product={unavailable} />
     </CartProvider>,
+    { wrapper: LanguageProvider },
   );
   fireEvent.click(screen.getByRole("button", { name: "missing-add" }));
   fireEvent.click(screen.getByRole("button", { name: "missing-decrease" }));

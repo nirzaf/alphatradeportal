@@ -102,7 +102,7 @@ The exact dependency DAG is executable policy:
 
 ```text
 administration -> buyers, catalog, inventory, media, notifications, orders, reporting
-buyers         -> notifications
+buyers         -> catalog, notifications
 catalog        -> none
 feedback       -> buyers, notifications
 inventory      -> catalog
@@ -190,14 +190,14 @@ transactions. Buyer and Order lifecycle writes enqueue durable email/SMS rows
 atomically, and the worker performs delivery afterward. Invoice cache deletion
 is also post-commit and retryable; database revocation remains authoritative.
 
-The dedicated worker supervises twelve queue loops plus one group-scoped
+The dedicated worker supervises thirteen queue loops plus one group-scoped
 heartbeat task under a single `asyncio.TaskGroup`. Production partitions them
 across three services with `WORKER_GROUP`; `core` remains a one-release
 compatibility role for local operators.
 
 1. email and SMS outbox flush;
 2. durable `campaign-fanout` drained in resumable keyset batches;
-3. `stock-alert` availability-cycle delivery;
+3. `stock-alert` one-shot delivery with explicit Buyer rearming;
 4. product-image enhancement;
 5. responsive `image-variants` generation and derivative cleanup;
 6. media-library enhancement;
@@ -208,10 +208,12 @@ compatibility role for local operators.
     transaction;
 11. bounded `catalog-analytics-cleanup` retention; and
 12. paginated `feedback-artifact-cleanup`, which scans private storage to
-    completion before deleting only old, unreferenced objects.
+    completion before deleting only old, unreferenced objects;
+13. bounded `claim-artifact-cleanup`, with age protection, paginated storage scans,
+    and a fresh database reference check before deleting an orphan.
 
 Group membership: `notification` = loops 1-3; `media` = loops 4, 5, 6, and 9;
-`maintenance` = loops 7, 8, 10, 11, and 12; `core` = `notification` ∪
+`maintenance` = loops 7, 8, 10, 11, 12, and 13; `core` = `notification` ∪
 `maintenance`. Evidence: [worker composition root](../../backend/app/worker.py).
 
 Email/SMS claims use short transactions and lock-safe claiming. Delivery uses

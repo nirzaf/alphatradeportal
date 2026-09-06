@@ -14,6 +14,7 @@ import json
 import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import func, select
@@ -267,6 +268,12 @@ async def create_order(
         if replay is not None:
             return OrderCreateResponse(**replay)
 
+    if (
+        body.requested_delivery_date is not None
+        and body.requested_delivery_date < datetime.now(ZoneInfo("Asia/Colombo")).date()
+    ):
+        raise HTTPException(status_code=422, detail="REQUESTED_DELIVERY_DATE_IN_PAST")
+
     (
         products,
         total,
@@ -459,9 +466,12 @@ async def list_orders(
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=10),
     search: Annotated[str | None, Query()] = None,
+    delivered_only: Annotated[bool, Query(alias="deliveredOnly")] = False,
 ) -> OrderListResponse:
     offset, limit = page_params(page, limit)
     predicates = [Order.buyer_id == buyer.id]
+    if delivered_only:
+        predicates.append(Order.status == "delivered")
     if search and (search_term := search.strip()):
         predicates.append(Order.order_number.icontains(search_term, autoescape=True))
     count_result = await db.execute(select(func.count()).select_from(Order).where(*predicates))

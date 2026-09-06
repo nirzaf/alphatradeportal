@@ -15,6 +15,7 @@ from app.modules.catalog.models import (
     ProductImageJob,
     StagedProductUpload,
 )
+from app.modules.catalog.quantity import normalize_quantity
 from app.modules.catalog.uploads import (
     claim_uploads,
     cleanup_expired_uploads,
@@ -34,6 +35,7 @@ __all__ = [
     "delete_derived_asset",
     "enqueue_product_images",
     "enhancement_status",
+    "normalize_quantity",
     "release_pending_uploads",
     "review_product_images",
 ]

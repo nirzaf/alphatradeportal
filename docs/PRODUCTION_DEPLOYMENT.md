@@ -248,8 +248,13 @@ entire `products` bucket, including `products/staged/` originals and
 `products/optimized/` derivatives, and separately transfers the private
 `FEEDBACK_STORAGE_BUCKET` artifact bucket to its restricted SharePoint
 destination. Configure `RCLONE_SOURCE`/`RCLONE_DEST` and
-`RCLONE_FEEDBACK_SOURCE`/`RCLONE_FEEDBACK_DEST`; never point the feedback
+`RCLONE_FEEDBACK_SOURCE`/`RCLONE_FEEDBACK_DEST` and
+`RCLONE_CLAIMS_SOURCE`/`RCLONE_CLAIMS_DEST` for `claims-private`; never point a private
 destination at a public media location.
+Set `RUSTFS_CONTAINER=alphatrade-rustfs` in the root-only backup environment on
+the production host. Both executable media scripts resolve its current
+`ckc_default` address on each run and override the `rustfs` rclone endpoint;
+an absent address fails closed instead of using a stale container IP.
 The 15-minute recent job uses `--max-age 48h --no-traverse`; the nightly
 reconciliation has no age filter. Routine `sync` is intentionally prohibited.
 `scripts/verify-rustfs-backup.sh` runs one-way checks, and

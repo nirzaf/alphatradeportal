@@ -43,6 +43,17 @@ def main() -> int:
             item.update({"status": payload.get("status"), "ageSeconds": age})
             if payload.get("status") != "success" or age > max_age:
                 failures.append(filename)
+            if filename == "rustfs-last-success.json" and not all(
+                isinstance(payload.get(key), int) and payload[key] >= 0
+                for key in (
+                    "claimsSourceObjects",
+                    "claimsSourceBytes",
+                    "claimsDestinationObjects",
+                    "claimsDestinationBytes",
+                )
+            ):
+                item["claimsCoverage"] = "missing"
+                failures.append(filename)
         except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
             item.update({"status": "missing_or_invalid", "error": type(exc).__name__})
             failures.append(filename)

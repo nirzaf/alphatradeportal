@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@alphatrade/shared";
 import type { Product, User } from "@alphatrade/shared";
@@ -77,12 +77,12 @@ export default function CartDrawer({
     setRemovalProduct(null);
   }
 
-  useEffect(() => {
-    const address = profileAddress(user);
-    setDeliveryAddress(address);
-    setBillingAddress(address);
-    setSameAddress(true);
-  }, [user]);
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Colombo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 
   async function handleSubmitOrder() {
     if (cartCount === 0 || submitAction.isPending) return;
@@ -100,6 +100,14 @@ export default function CartDrawer({
       notes: notes.trim() || undefined,
     };
     const fingerprint = JSON.stringify(payload);
+    if (
+      requestedDeliveryDate &&
+      requestedDeliveryDate < today &&
+      submissionRef.current?.fingerprint !== fingerprint
+    ) {
+      setOrderError(t("deliveryDateInPast"));
+      return;
+    }
     if (submissionRef.current?.fingerprint !== fingerprint) {
       submissionRef.current = {
         fingerprint,
@@ -346,6 +354,7 @@ export default function CartDrawer({
                   <span className="font-normal text-slate-500">({t("optional")})</span>
                   <input
                     type="date"
+                    min={today}
                     className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     value={requestedDeliveryDate}
                     onChange={(event) => setRequestedDeliveryDate(event.target.value)}

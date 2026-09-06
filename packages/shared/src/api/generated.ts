@@ -2328,6 +2328,8 @@ export interface components {
         /** CampaignAudienceRequest */
         CampaignAudienceRequest: {
             audience?: components["schemas"]["CampaignAudience"] | null;
+            /** Expectedaudiencecount */
+            expectedAudienceCount?: number | null;
         };
         /** CatalogAnalyticsAccepted */
         CatalogAnalyticsAccepted: {
@@ -2769,17 +2771,30 @@ export interface components {
             /** Workerheartbeatageseconds */
             workerHeartbeatAgeSeconds?: number | null;
         };
-        /** DraftCartIn */
-        DraftCartIn: {
-            /** Items */
-            items?: components["schemas"]["DraftCartItem"][];
-        };
         /** DraftCartItem */
         DraftCartItem: {
             /** Productid */
             productId: number;
             /** Quantity */
             quantity: number;
+        };
+        /** DraftCartMutation */
+        DraftCartMutation: {
+            /** Items */
+            items?: components["schemas"]["DraftCartItem"][];
+            /** Expectedversion */
+            expectedVersion: number;
+        };
+        /** DraftCartNotice */
+        DraftCartNotice: {
+            /** Productid */
+            productId: number;
+            /** Requestedquantity */
+            requestedQuantity: number;
+            /** Quantity */
+            quantity: number | null;
+            /** Code */
+            code: string;
         };
         /** DraftCartOut */
         DraftCartOut: {
@@ -2789,6 +2804,8 @@ export interface components {
             version: number;
             /** Updatedat */
             updatedAt?: string | null;
+            /** Notices */
+            notices?: components["schemas"]["DraftCartNotice"][];
         };
         /** FeedbackAttachmentOut */
         FeedbackAttachmentOut: {
@@ -4146,6 +4163,8 @@ export interface components {
             suggested_quantity?: number | null;
             /** Current Price */
             current_price?: string | null;
+            /** Historical Price */
+            historical_price?: string | null;
             /** Available Stock */
             available_stock?: number | null;
             /** State */
@@ -4989,7 +5008,12 @@ export interface operations {
     };
     list_admin_claims_api_v1_admin_claims_get: {
         parameters: {
-            query?: never;
+            query?: {
+                beforeId?: number | null;
+                limit?: number;
+                status?: ("submitted" | "under_review" | "approved" | "rejected" | "cancelled") | null;
+                orderNumber?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -5003,6 +5027,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClaimOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -6276,7 +6309,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DraftCartIn"];
+                "application/json": components["schemas"]["DraftCartMutation"];
             };
         };
         responses: {
@@ -6302,7 +6335,9 @@ export interface operations {
     };
     delete_draft_cart_api_v1_buyer_draft_cart_delete: {
         parameters: {
-            query?: never;
+            query: {
+                expectedVersion: number;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6310,11 +6345,22 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Successful Response */
-            204: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DraftCartOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
@@ -6620,7 +6666,12 @@ export interface operations {
     };
     list_claims_api_v1_claims_get: {
         parameters: {
-            query?: never;
+            query?: {
+                beforeId?: number | null;
+                limit?: number;
+                status?: ("submitted" | "under_review" | "approved" | "rejected" | "cancelled") | null;
+                orderNumber?: string | null;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -6634,6 +6685,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClaimOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -7072,6 +7132,7 @@ export interface operations {
                 page?: number;
                 limit?: number;
                 search?: string | null;
+                deliveredOnly?: boolean;
             };
             header?: never;
             path?: never;

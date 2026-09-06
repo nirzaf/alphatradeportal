@@ -119,6 +119,12 @@ await database.query(
    ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,updated_at=NOW()`,
 );
 
+await database.query(
+  `INSERT INTO products (sku,name,category,description,pack,price,stock,reserved_stock,order_increment,minimum_order,featured_rank,active)
+   VALUES ('E2E-ALERT','E2E Stock Alert Product','GENERAL HOUSEHOLDS','Deterministic unavailable product for stock subscription tests','case',500.00,0,0,1,1,2,true)
+   ON CONFLICT (sku) DO UPDATE SET stock=0,reserved_stock=0,active=true`,
+);
+
 const seededOrder = await database.query<{ id: string }>(
   `INSERT INTO orders (
      order_number,buyer_id,total_amount,status,item_count,business_name,contact_name,phone,

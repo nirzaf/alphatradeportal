@@ -212,7 +212,7 @@ describe("admin UI release coverage", () => {
     mediaMocks.getMediaAsset.mockResolvedValue(asset);
     const onInitialAssetClear = vi.fn();
 
-    render(
+    const view = render(
       <LanguageProvider>
         <MediaSection initialAssetId={asset.id} onInitialAssetClear={onInitialAssetClear} />
       </LanguageProvider>,
@@ -223,10 +223,14 @@ describe("admin UI release coverage", () => {
     expect(within(inspector).getByText("Enhanced candidate")).toBeTruthy();
     expect(mediaMocks.getMediaAsset).toHaveBeenCalledWith(asset.id, expect.any(AbortSignal));
     fireEvent.click(within(inspector).getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(screen.queryByLabelText("Media Details")).toBeNull(), {
-      timeout: 5000,
-    });
     expect(onInitialAssetClear).toHaveBeenCalledOnce();
+    // The router clears this prop after the close callback in the real parent.
+    view.rerender(
+      <LanguageProvider>
+        <MediaSection initialAssetId={null} onInitialAssetClear={onInitialAssetClear} />
+      </LanguageProvider>,
+    );
+    await waitFor(() => expect(screen.queryByLabelText("Media Details")).toBeNull());
   });
 
   it("[NAV-ADMIN-005] clears a comparison inspector when its deep-link target is removed", async () => {

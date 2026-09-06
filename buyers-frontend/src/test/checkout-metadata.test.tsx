@@ -1,0 +1,104 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import { LanguageProvider, QueryProvider, type Product } from "@alphatrade/shared";
+import { CartProvider, useCart } from "@/contexts/CartContext";
+import CartDrawer from "@/components/catalog/CartDrawer";
+import { submitOrder } from "@/api/orders";
+
+vi.mock("@/api/orders", () => ({ submitOrder: vi.fn() }));
+const products: Product[] = [
+  {
+    id: 1,
+    sku: "TEA",
+    name: "Tea",
+    category: "Tea",
+    pack: "case",
+    price: 10,
+    min: 1,
+    stock: 10,
+    images: [],
+  },
+];
+function Checkout({ street }: { street: string }) {
+  const cart = useCart();
+  return (
+    <>
+      <button onClick={() => cart.add(1)}>Seed</button>
+      <CartDrawer
+        products={products}
+        user={{ street_address: street, city: "Colombo", district: "Colombo", province: "Western" }}
+        onClose={vi.fn()}
+        showToast={vi.fn()}
+      />
+    </>
+  );
+}
+function View({ street = "Original" }: { street?: string }) {
+  return (
+    <LanguageProvider>
+      <QueryProvider>
+        <CartProvider products={products}>
+          <Checkout street={street} />
+        </CartProvider>
+      </QueryProvider>
+    </LanguageProvider>
+  );
+}
+afterEach(() => {
+  cleanup();
+  vi.resetAllMocks();
+});
+
+it("preserves metadata through profile refresh and failure, with payload-aware retry keys", async () => {
+  vi.mocked(submitOrder).mockRejectedValue(new Error("network timeout"));
+  const view = render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  expect((screen.getByLabelText("Delivery address") as HTMLTextAreaElement).value).toContain(
+    "Original",
+  );
+  fireEvent.change(screen.getByLabelText("Delivery address"), { target: { value: "Warehouse A" } });
+  fireEvent.change(screen.getByLabelText(/PO reference/), { target: { value: "PO-42" } });
+  fireEvent.change(screen.getByLabelText(/Order notes/), { target: { value: "Handle carefully" } });
+  view.rerender(<View street="Changed profile" />);
+  expect((screen.getByLabelText("Delivery address") as HTMLTextAreaElement).value).toBe(
+    "Warehouse A",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await screen.findByRole("alert");
+  expect(submitOrder).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      delivery_address: "Warehouse A",
+      billing_address: "Warehouse A",
+      po_reference: "PO-42",
+      notes: "Handle carefully",
+    }),
+    expect.any(String),
+  );
+  const key = vi.mocked(submitOrder).mock.calls[0][1];
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(submitOrder).mock.calls[1][1]).toBe(key);
+  await waitFor(() =>
+    expect(
+      (screen.getByRole("button", { name: "Confirm and submit order" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
+  fireEvent.change(screen.getByLabelText(/PO reference/), { target: { value: "PO-43" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(3));
+  expect(vi.mocked(submitOrder).mock.calls[2][1]).not.toBe(key);
+});
+
+it("rejects a new checkout with a past date before sending the API request", async () => {
+  render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  fireEvent.change(screen.getByLabelText(/Requested delivery date/), {
+    target: { value: "2000-01-01" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await screen.findByText("Choose today or a future delivery date.");
+  expect(submitOrder).not.toHaveBeenCalled();
+});

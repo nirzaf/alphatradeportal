@@ -107,29 +107,26 @@ describe("buyer UI remediation", () => {
     expect(catalogSearch.get("q")).toBe("tea");
     expect(catalogSearch.get("category")).toBe("Tea");
   });
-  it.each(["saved", "reorders"] as const)(
-    "uses a native catalog link from the empty %s state",
-    (section) => {
-      window.history.replaceState(
-        null,
-        "",
-        `/?view=buyer&buyerSection=${section}&keep=1&buyerOrder=AT-1`,
-      );
-      mount();
+  it.each(["saved"] as const)("uses a native catalog link from the empty %s state", (section) => {
+    window.history.replaceState(
+      null,
+      "",
+      `/?view=buyer&buyerSection=${section}&keep=1&buyerOrder=AT-1`,
+    );
+    mount();
 
-      const browseCatalog = screen.getByRole("link", { name: /^Browse catalog$/ });
-      const catalogSearch = new URL(browseCatalog.getAttribute("href")!, window.location.href)
-        .searchParams;
-      expect(browseCatalog.tagName).toBe("A");
-      expect(browseCatalog.className).toContain("inline-flex");
-      expect(browseCatalog.className).toContain("items-center");
-      expect(browseCatalog.className).toContain("justify-center");
-      expect(catalogSearch.get("view")).toBeNull();
-      expect(catalogSearch.get("buyerSection")).toBeNull();
-      expect(catalogSearch.get("buyerOrder")).toBeNull();
-      expect(catalogSearch.get("keep")).toBe("1");
-    },
-  );
+    const browseCatalog = screen.getByRole("link", { name: /^Browse catalog$/ });
+    const catalogSearch = new URL(browseCatalog.getAttribute("href")!, window.location.href)
+      .searchParams;
+    expect(browseCatalog.tagName).toBe("A");
+    expect(browseCatalog.className).toContain("inline-flex");
+    expect(browseCatalog.className).toContain("items-center");
+    expect(browseCatalog.className).toContain("justify-center");
+    expect(catalogSearch.get("view")).toBeNull();
+    expect(catalogSearch.get("buyerSection")).toBeNull();
+    expect(catalogSearch.get("buyerOrder")).toBeNull();
+    expect(catalogSearch.get("keep")).toBe("1");
+  });
   it("fetches pages and server search, preserves unrelated URL state, and resets page on search", async () => {
     window.history.replaceState(
       null,

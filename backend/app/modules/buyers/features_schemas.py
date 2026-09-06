@@ -29,10 +29,22 @@ class DraftCartIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class DraftCartMutation(DraftCartIn):
+    expected_version: int = Field(alias="expectedVersion", ge=0)
+
+
+class DraftCartNotice(BaseModel):
+    product_id: int = Field(alias="productId")
+    requested_quantity: int = Field(alias="requestedQuantity")
+    quantity: int | None
+    code: str
+
+
 class DraftCartOut(BaseModel):
     items: list[DraftCartItem]
     version: int
     updated_at: str | None = Field(default=None, alias="updatedAt")
+    notices: list[DraftCartNotice] = Field(default_factory=list)
 
     model_config = ConfigDict(populate_by_name=True)
 

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { BrowserRouter, useLocation, useSearchParams } from "react-router-dom";
 import { useAuth } from "@alphatrade/shared/auth";
 import { CartProvider } from "@/contexts/CartContext";
@@ -86,6 +86,12 @@ function AppContent() {
   const { content: businessContent } = useBusinessContent(!!user);
   const [catalogProductCache, setCatalogProductCache] = useState<Product[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
+  const favoriteState = useRef<number[]>([]);
+  const favoriteGeneration = useRef(0);
+  const favoritesReady = useRef(false);
+  const favoriteQueues = useRef(new Map<number, Promise<void>>());
+  const favoriteMutations = useRef(new Map<number, number>());
+  const confirmedFavorites = useRef(new Set<number>());
   const { toast, showToast } = useToast();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -236,6 +242,13 @@ function AppContent() {
   }, [searchParams]);
 
   useEffect(() => {
+    const generation = ++favoriteGeneration.current;
+    favoritesReady.current = false;
+    favoriteState.current = [];
+    setFavoriteIds([]);
+    favoriteQueues.current.clear();
+    favoriteMutations.current.clear();
+    confirmedFavorites.current.clear();
     if (!canLoadFavoriteProducts) {
       setFavoriteIds([]);
       return;
@@ -244,24 +257,48 @@ function AppContent() {
     void getSavedProductIds()
       .then(async (savedIds) => {
         if (disposed) return;
-        setFavoriteIds(normalizeFavoriteIds(savedIds));
+        favoriteState.current = normalizeFavoriteIds(savedIds);
+        confirmedFavorites.current = new Set(favoriteState.current);
+        setFavoriteIds(favoriteState.current);
         const legacyIds = readFavoriteIds();
         if (!legacyIds.length) return;
+        const decisionKey = `${FAVORITES_STORAGE_KEY}.decision.${user?.id}`;
+        try {
+          if (window.localStorage.getItem(decisionKey)) return;
+        } catch {
+          /* Storage may be disabled. */
+        }
         const shouldImport = window.confirm(t("importSavedProductsConfirm"));
-        if (!shouldImport) return;
+        if (!shouldImport) {
+          try {
+            window.localStorage.setItem(decisionKey, "declined");
+          } catch {
+            /* Best effort. */
+          }
+          return;
+        }
         const imported = await importLegacyFavorites(legacyIds);
         try {
+          window.localStorage.setItem(decisionKey, "imported");
           window.localStorage.removeItem(FAVORITES_STORAGE_KEY);
         } catch {
           // Local cleanup is best effort after the server import succeeds.
         }
-        if (!disposed) setFavoriteIds(normalizeFavoriteIds(imported.productIds));
+        if (!disposed && generation === favoriteGeneration.current) {
+          favoriteState.current = normalizeFavoriteIds(imported.productIds);
+          confirmedFavorites.current = new Set(favoriteState.current);
+          setFavoriteIds(favoriteState.current);
+        }
       })
-      .catch(() => undefined);
+      .catch(() => undefined)
+      .finally(() => {
+        if (generation === favoriteGeneration.current) favoritesReady.current = true;
+      });
     return () => {
       disposed = true;
+      favoriteGeneration.current = generation + 1;
     };
-  }, [canLoadFavoriteProducts, t]);
+  }, [canLoadFavoriteProducts, t, user?.id]);
 
   useEffect(() => {
     if (favoriteProducts.length === 0) return;
@@ -316,22 +353,41 @@ function AppContent() {
         : { id: trackingOrderId };
   const toggleFavorite = useCallback(
     (productId: number) => {
-      if (!canLoadFavoriteProducts) return;
-      const added = !favoriteIds.includes(productId);
-      setFavoriteIds((current) =>
-        added ? [...current, productId] : current.filter((value) => value !== productId),
-      );
+      if (!canLoadFavoriteProducts || !favoritesReady.current) return;
+      const added = !favoriteState.current.includes(productId);
+      const generation = favoriteGeneration.current;
+      const mutation = (favoriteMutations.current.get(productId) ?? 0) + 1;
+      favoriteMutations.current.set(productId, mutation);
+      favoriteState.current = added
+        ? [...favoriteState.current, productId]
+        : favoriteState.current.filter((id) => id !== productId);
+      setFavoriteIds(favoriteState.current);
       trackCatalogEvent("favourite_toggled", {
         productId,
         metadata: { state: added ? "added" : "removed" },
       });
-      void (added ? saveProduct(productId) : removeSavedProduct(productId)).catch(() => {
-        setFavoriteIds((current) =>
-          added ? current.filter((value) => value !== productId) : [...current, productId],
-        );
+      const queued = (favoriteQueues.current.get(productId) ?? Promise.resolve()).then(async () => {
+        if (generation !== favoriteGeneration.current) return;
+        try {
+          await (added ? saveProduct(productId) : removeSavedProduct(productId));
+          if (generation !== favoriteGeneration.current) return;
+          if (added) confirmedFavorites.current.add(productId);
+          else confirmedFavorites.current.delete(productId);
+        } catch {
+          if (
+            generation !== favoriteGeneration.current ||
+            mutation !== favoriteMutations.current.get(productId)
+          )
+            return;
+          favoriteState.current = confirmedFavorites.current.has(productId)
+            ? [...new Set([...favoriteState.current, productId])]
+            : favoriteState.current.filter((id) => id !== productId);
+          setFavoriteIds(favoriteState.current);
+        }
       });
+      favoriteQueues.current.set(productId, queued);
     },
-    [canLoadFavoriteProducts, favoriteIds],
+    [canLoadFavoriteProducts],
   );
 
   if (location.pathname === "/reset-password")
@@ -489,7 +545,11 @@ function AppContent() {
               />
             )}
             {activeProduct && (
-              <ProductDetailDrawer product={activeProduct} onClose={closeProduct} />
+              <ProductDetailDrawer
+                product={activeProduct}
+                onClose={closeProduct}
+                buyerId={canLoadFavoriteProducts ? user?.id : undefined}
+              />
             )}
             {showProfileModal && (
               <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />

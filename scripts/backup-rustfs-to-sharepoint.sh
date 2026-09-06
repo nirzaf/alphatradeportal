@@ -8,6 +8,8 @@ set -Eeuo pipefail
 #   RCLONE_DEST=alphatrade-sharepoint:RustFS-Backup/products
 #   RCLONE_FEEDBACK_SOURCE=rustfs:feedback-private
 #   RCLONE_FEEDBACK_DEST=alphatrade-sharepoint:RustFS-Backup/feedback-private
+#   RCLONE_CLAIMS_SOURCE=rustfs:claims-private
+#   RCLONE_CLAIMS_DEST=alphatrade-sharepoint:RustFS-Backup/claims-private
 # Optional: BACKUP_STATUS_DIR, BACKUP_LOCK_FILE, RCLONE_BWLIMIT, RCLONE_TRANSFERS,
 #           RCLONE_CHECKERS, RCLONE_MAX_AGE (defaults to 48h for recent mode).
 
@@ -23,6 +25,15 @@ source "$env_file"
 : "${RCLONE_DEST:?RCLONE_DEST must be set}"
 : "${RCLONE_FEEDBACK_SOURCE:?RCLONE_FEEDBACK_SOURCE must be set}"
 : "${RCLONE_FEEDBACK_DEST:?RCLONE_FEEDBACK_DEST must be set}"
+: "${RCLONE_CLAIMS_SOURCE:?RCLONE_CLAIMS_SOURCE must be set}"
+: "${RCLONE_CLAIMS_DEST:?RCLONE_CLAIMS_DEST must be set}"
+
+# Container addresses change on deployment; resolve the configured RustFS remote per run.
+if [[ -n "${RUSTFS_CONTAINER:-}" ]]; then
+  rustfs_ip="$(docker inspect --format '{{(index .NetworkSettings.Networks "ckc_default").IPAddress}}' "$RUSTFS_CONTAINER")"
+  test -n "$rustfs_ip" || { echo "RustFS container has no ckc_default address" >&2; exit 1; }
+  export RCLONE_CONFIG_RUSTFS_ENDPOINT="http://$rustfs_ip:9000"
+fi
 
 status_dir="${BACKUP_STATUS_DIR:-/var/lib/ckc-backup}"
 log_dir="${BACKUP_LOG_DIR:-/var/log/ckc-backup}"
@@ -37,30 +48,36 @@ log_file="$log_dir/rustfs-sharepoint-${mode}.log"
 status_file="$status_dir/rustfs-last-success.json"
 
 common_args=(--config "$RCLONE_CONFIG" --transfers "${RCLONE_TRANSFERS:-4}" --checkers "${RCLONE_CHECKERS:-8}" --retries "${RCLONE_RETRIES:-10}" --low-level-retries "${RCLONE_LOW_LEVEL_RETRIES:-20}" --stats 1m --log-level INFO --log-file "$log_file")
-if [[ -n "${RCLONE_BWLIMIT:-10M}" ]]; then common_args+=(--bwlimit "$RCLONE_BWLIMIT"); fi
+if [[ -n "${RCLONE_BWLIMIT-10M}" ]]; then common_args+=(--bwlimit "${RCLONE_BWLIMIT-10M}"); fi
 
 if [[ "$mode" == recent ]]; then
   rclone copy "${common_args[@]}" --max-age "${RCLONE_MAX_AGE:-48h}" --no-traverse "$RCLONE_SOURCE" "$RCLONE_DEST"
   rclone copy "${common_args[@]}" --max-age "${RCLONE_MAX_AGE:-48h}" --no-traverse "$RCLONE_FEEDBACK_SOURCE" "$RCLONE_FEEDBACK_DEST"
+  rclone copy "${common_args[@]}" --max-age "${RCLONE_MAX_AGE:-48h}" --no-traverse "$RCLONE_CLAIMS_SOURCE" "$RCLONE_CLAIMS_DEST"
 else
   rclone copy "${common_args[@]}" "$RCLONE_SOURCE" "$RCLONE_DEST"
   rclone copy "${common_args[@]}" "$RCLONE_FEEDBACK_SOURCE" "$RCLONE_FEEDBACK_DEST"
+  rclone copy "${common_args[@]}" "$RCLONE_CLAIMS_SOURCE" "$RCLONE_CLAIMS_DEST"
 fi
 
 source_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_SOURCE")"
 destination_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_DEST")"
 feedback_source_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_FEEDBACK_SOURCE")"
 feedback_destination_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_FEEDBACK_DEST")"
+claims_source_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_CLAIMS_SOURCE")"
+claims_destination_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_CLAIMS_DEST")"
 completed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 completed_epoch="$(date +%s)"
-python3 - "$status_file" "$started_at" "$completed_at" "$mode" "$source_json" "$destination_json" "$feedback_source_json" "$feedback_destination_json" <<'PY'
+python3 - "$status_file" "$started_at" "$completed_at" "$mode" "$source_json" "$destination_json" "$feedback_source_json" "$feedback_destination_json" "$claims_source_json" "$claims_destination_json" <<'PY'
 import json, pathlib, sys
 
-path, started, completed, mode, source_raw, destination_raw, feedback_source_raw, feedback_destination_raw = sys.argv[1:]
+path, started, completed, mode, source_raw, destination_raw, feedback_source_raw, feedback_destination_raw, claims_source_raw, claims_destination_raw = sys.argv[1:]
 source = json.loads(source_raw)
 destination = json.loads(destination_raw)
 feedback_source = json.loads(feedback_source_raw)
 feedback_destination = json.loads(feedback_destination_raw)
+claims_source = json.loads(claims_source_raw)
+claims_destination = json.loads(claims_destination_raw)
 payload = {
     "status": "success",
     "mode": mode,
@@ -75,6 +92,10 @@ payload = {
     "feedbackDestinationObjects": feedback_destination.get("count", 0),
     "feedbackDestinationBytes": feedback_destination.get("bytes", 0),
     "appendPreserving": True,
+    "claimsSourceObjects": claims_source.get("count", 0),
+    "claimsSourceBytes": claims_source.get("bytes", 0),
+    "claimsDestinationObjects": claims_destination.get("count", 0),
+    "claimsDestinationBytes": claims_destination.get("bytes", 0),
 }
 pathlib.Path(path).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
 PY

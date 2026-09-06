@@ -647,27 +647,108 @@
         ],
         "summary": "List Admin Claims",
         "operationId": "list_admin_claims_api_v1_admin_claims_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "beforeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Beforeid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "submitted",
+                    "under_review",
+                    "approved",
+                    "rejected",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "orderNumber",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ordernumber"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/ClaimOut"
                   },
-                  "type": "array",
                   "title": "Response List Admin Claims Api V1 Admin Claims Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/admin/claims/{claim_id}": {
@@ -2778,6 +2859,11 @@
         ],
         "summary": "Get Draft Cart",
         "operationId": "get_draft_cart_api_v1_buyer_draft_cart_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
@@ -2789,12 +2875,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       },
       "put": {
         "tags": [
@@ -2802,15 +2883,20 @@
         ],
         "summary": "Save Draft Cart",
         "operationId": "save_draft_cart_api_v1_buyer_draft_cart_put",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DraftCartIn"
+                "$ref": "#/components/schemas/DraftCartMutation"
               }
             }
-          },
-          "required": true
+          }
         },
         "responses": {
           "200": {
@@ -2833,12 +2919,7 @@
               }
             }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       },
       "delete": {
         "tags": [
@@ -2846,16 +2927,45 @@
         ],
         "summary": "Delete Draft Cart",
         "operationId": "delete_draft_cart_api_v1_buyer_draft_cart_delete",
-        "responses": {
-          "204": {
-            "description": "Successful Response"
-          }
-        },
         "security": [
           {
             "OAuth2PasswordBearer": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "expectedVersion",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "title": "Expectedversion"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DraftCartOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/buyer/notification-preferences": {
@@ -3472,27 +3582,108 @@
         ],
         "summary": "List Claims",
         "operationId": "list_claims_api_v1_claims_get",
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "beforeId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Beforeid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "submitted",
+                    "under_review",
+                    "approved",
+                    "rejected",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "orderNumber",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ordernumber"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response",
             "content": {
               "application/json": {
                 "schema": {
+                  "type": "array",
                   "items": {
                     "$ref": "#/components/schemas/ClaimOut"
                   },
-                  "type": "array",
                   "title": "Response List Claims Api V1 Claims Get"
                 }
               }
             }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
           }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ]
+        }
       }
     },
     "/api/v1/claims/{claim_id}": {
@@ -4225,6 +4416,16 @@
                 }
               ],
               "title": "Search"
+            }
+          },
+          {
+            "name": "deliveredOnly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Deliveredonly"
             }
           }
         ],
@@ -8700,6 +8901,18 @@
                 "type": "null"
               }
             ]
+          },
+          "expectedAudienceCount": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expectedaudiencecount"
           }
         },
         "additionalProperties": false,
@@ -10003,21 +10216,6 @@
         ],
         "title": "DeliveryQueue"
       },
-      "DraftCartIn": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/DraftCartItem"
-            },
-            "type": "array",
-            "maxItems": 100,
-            "title": "Items"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "DraftCartIn"
-      },
       "DraftCartItem": {
         "properties": {
           "productId": {
@@ -10039,6 +10237,64 @@
           "quantity"
         ],
         "title": "DraftCartItem"
+      },
+      "DraftCartMutation": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DraftCartItem"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Items"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expectedversion"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expectedVersion"
+        ],
+        "title": "DraftCartMutation"
+      },
+      "DraftCartNotice": {
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "title": "Productid"
+          },
+          "requestedQuantity": {
+            "type": "integer",
+            "title": "Requestedquantity"
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "type": "object",
+        "required": [
+          "productId",
+          "requestedQuantity",
+          "quantity",
+          "code"
+        ],
+        "title": "DraftCartNotice"
       },
       "DraftCartOut": {
         "properties": {
@@ -10063,6 +10319,13 @@
               }
             ],
             "title": "Updatedat"
+          },
+          "notices": {
+            "items": {
+              "$ref": "#/components/schemas/DraftCartNotice"
+            },
+            "type": "array",
+            "title": "Notices"
           }
         },
         "type": "object",
@@ -14455,6 +14718,18 @@
               }
             ],
             "title": "Current Price"
+          },
+          "historical_price": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Historical Price"
           },
           "available_stock": {
             "anyOf": [

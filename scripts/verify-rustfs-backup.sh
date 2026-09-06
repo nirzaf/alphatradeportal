@@ -12,6 +12,14 @@ source "$env_file"
 : "${RCLONE_DEST:?RCLONE_DEST must be set}"
 : "${RCLONE_FEEDBACK_SOURCE:?RCLONE_FEEDBACK_SOURCE must be set}"
 : "${RCLONE_FEEDBACK_DEST:?RCLONE_FEEDBACK_DEST must be set}"
+: "${RCLONE_CLAIMS_SOURCE:?RCLONE_CLAIMS_SOURCE must be set}"
+: "${RCLONE_CLAIMS_DEST:?RCLONE_CLAIMS_DEST must be set}"
+
+if [[ -n "${RUSTFS_CONTAINER:-}" ]]; then
+  rustfs_ip="$(docker inspect --format '{{(index .NetworkSettings.Networks "ckc_default").IPAddress}}' "$RUSTFS_CONTAINER")"
+  test -n "$rustfs_ip" || { echo "RustFS container has no ckc_default address" >&2; exit 1; }
+  export RCLONE_CONFIG_RUSTFS_ENDPOINT="http://$rustfs_ip:9000"
+fi
 
 status_dir="${BACKUP_STATUS_DIR:-/var/lib/ckc-backup}"
 log_dir="${BACKUP_LOG_DIR:-/var/log/ckc-backup}"
@@ -21,6 +29,7 @@ args=(--config "$RCLONE_CONFIG" --one-way --size-only --log-level INFO --log-fil
 if [[ "$mode" == download ]]; then args+=(--download); fi
 rclone check "${args[@]}" "$RCLONE_SOURCE" "$RCLONE_DEST"
 rclone check "${args[@]}" "$RCLONE_FEEDBACK_SOURCE" "$RCLONE_FEEDBACK_DEST"
+rclone check "${args[@]}" "$RCLONE_CLAIMS_SOURCE" "$RCLONE_CLAIMS_DEST"
 now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 python3 - "$status_dir/verification-last-success.json" "$now" "$mode" <<'PY'
 import json, pathlib, sys

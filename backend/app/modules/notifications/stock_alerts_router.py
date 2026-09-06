@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime, timezone
 from typing import Annotated, cast
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import BigInteger, Boolean, Integer, String, column, select, table
+from pydantic import EmailStr, TypeAdapter, ValidationError
+from sqlalchemy import BigInteger, Boolean, Integer, String, column, func, select, table
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.notifications.models import StockAlert
@@ -39,6 +42,8 @@ _users = table(
     column("contact_name", String),
     column("business_name", String),
     column("language_preference", String),
+    column("status", String),
+    column("role", String),
 )
 _preferences = table(
     "buyer_notification_preferences",
@@ -47,6 +52,19 @@ _preferences = table(
     column("stock_alert_email", Boolean),
     column("stock_alert_sms", Boolean),
 )
+
+
+def _valid_destination(channel: str, user) -> bool:
+    if channel == "email":
+        email = user.get("email") or ""
+        try:
+            TypeAdapter(EmailStr).validate_python(email)
+        except ValidationError:
+            return False
+        return not email.lower().endswith("@alphatrade.invalid")
+    if channel == "sms":
+        return re.fullmatch(r"(?:\+94|94|0)7[0-8]\d{7}", user.get("phone") or "") is not None
+    return True
 
 
 def _out(alert: StockAlert) -> StockAlertOut:
@@ -110,6 +128,27 @@ async def subscribe_stock_alert(
     if int(product.get("stock") or 0) - int(product.get("reserved_stock") or 0) > 0:
         raise HTTPException(status_code=409, detail="PRODUCT_ALREADY_AVAILABLE")
     channels: list[str] = list(dict.fromkeys(body.channels)) or ["in_app"]
+    user = (await db.execute(select(_users).where(_users.c.id == buyer.id))).mappings().one()
+    preference = (
+        (await db.execute(select(_preferences).where(_preferences.c.buyer_id == buyer.id)))
+        .mappings()
+        .one_or_none()
+    )
+    for channel in channels:
+        enabled = (
+            preference.get(f"stock_alert_{channel}")
+            if preference is not None
+            else channel == "in_app"
+        )
+        if not enabled:
+            raise HTTPException(status_code=422, detail="STOCK_ALERT_CHANNEL_DISABLED")
+        if not _valid_destination(channel, user):
+            raise HTTPException(status_code=422, detail="STOCK_ALERT_DESTINATION_REQUIRED")
+    await db.execute(
+        pg_insert(StockAlert)
+        .values(buyer_id=buyer.id, product_id=body.product_id, channels_json=channels, active=True)
+        .on_conflict_do_nothing(index_elements=[StockAlert.buyer_id, StockAlert.product_id])
+    )
     alert = (
         await db.execute(
             select(StockAlert)
@@ -125,6 +164,7 @@ async def subscribe_stock_alert(
     else:
         alert.channels_json = channels
         alert.active = True
+        alert.last_available = False
     await db.flush()
     return _out(alert)
 
@@ -155,10 +195,19 @@ async def process_stock_alert_batch() -> int:
             await db.execute(
                 select(StockAlert, _products.c.name, _products.c.stock, _products.c.reserved_stock)
                 .join(_products, _products.c.id == StockAlert.product_id)
-                .where(StockAlert.active.is_(True), _products.c.active.is_(True))
+                .join(_users, _users.c.id == StockAlert.buyer_id)
+                .where(
+                    StockAlert.active.is_(True),
+                    _products.c.active.is_(True),
+                    func.coalesce(_products.c.stock, 0)
+                    - func.coalesce(_products.c.reserved_stock, 0)
+                    > 0,
+                    _users.c.status == "active",
+                    _users.c.role == "buyer",
+                )
                 .order_by(StockAlert.product_id, StockAlert.id)
                 .limit(settings.stock_alert_batch_size)
-                .with_for_update(skip_locked=True)
+                .with_for_update(skip_locked=True, of=StockAlert)
             )
         ).all()
         processed = 0
@@ -168,14 +217,20 @@ async def process_stock_alert_batch() -> int:
             if not available:
                 alert.last_available = False
                 continue
-            if alert.last_available:
-                continue
             alert.last_available = True
             alert.availability_cycle += 1
             if alert.notified_cycle == alert.availability_cycle:
                 continue
             user = (
-                (await db.execute(select(_users).where(_users.c.id == alert.buyer_id)))
+                (
+                    await db.execute(
+                        select(_users).where(
+                            _users.c.id == alert.buyer_id,
+                            _users.c.status == "active",
+                            _users.c.role == "buyer",
+                        )
+                    )
+                )
                 .mappings()
                 .one_or_none()
             )
@@ -193,7 +248,7 @@ async def process_stock_alert_batch() -> int:
 
             def opted_in(channel: str) -> bool:
                 key = f"stock_alert_{channel}"
-                return preference is None or preference.get(key) is not False
+                return bool(preference.get(key)) if preference is not None else channel == "in_app"
 
             title = f"{product_name} is back in stock"
             body = "The product you requested is available again. Open the catalog to order it."
@@ -210,7 +265,11 @@ async def process_stock_alert_batch() -> int:
                     entity_type="product",
                     entity_id=str(alert.product_id),
                 )
-            if "email" in alert.channels_json and opted_in("email"):
+            if (
+                "email" in alert.channels_json
+                and opted_in("email")
+                and _valid_destination("email", user)
+            ):
                 await queue_email(
                     db,
                     "stock-alert",
@@ -223,7 +282,7 @@ async def process_stock_alert_batch() -> int:
                     entity_id=alert.product_id,
                     language=user.get("language_preference"),
                 )
-            if "sms" in alert.channels_json and opted_in("sms"):
+            if "sms" in alert.channels_json and opted_in("sms") and _valid_destination("sms", user):
                 await queue_sms(
                     db,
                     user.get("phone"),
@@ -234,6 +293,7 @@ async def process_stock_alert_batch() -> int:
                     entity_id=alert.product_id,
                 )
             alert.notified_cycle = alert.availability_cycle
+            alert.active = False
             alert.updated_at = now
             processed += 1
         await db.commit()

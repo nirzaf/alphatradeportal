@@ -143,7 +143,10 @@ test("@smoke @agent-critical buyer completes a keyboard-operable order journey",
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("heading", { name: "All products" })).toBeVisible();
-  const addButton = page.getByRole("button", { name: "Add to cart", exact: true }).last();
+  const addButton = page
+    .getByRole("button", { name: "Add to cart", exact: true })
+    .and(page.locator(":enabled"))
+    .first();
   await addButton.focus();
   await page.keyboard.press("Enter");
   const cartButton = page.getByRole("button", { name: "Shopping cart" });

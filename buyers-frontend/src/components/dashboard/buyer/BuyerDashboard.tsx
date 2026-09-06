@@ -682,19 +682,12 @@ export default function BuyerDashboard({
                   </button>
                 </div>
               ))}
-            {section === "reorders" && (
-              <div className="py-16 text-center text-slate-400 space-y-3 bg-white rounded-2xl border border-slate-200 p-8 shadow-2xs">
-                <RefreshCw size={36} className="mx-auto text-slate-300" />
-                <h3 className="font-display font-bold text-sm text-ink">{t("noReorderLists")}</h3>
-                <p className="text-xs text-slate-500 max-w-xs mx-auto">{t("reorderListsDesc")}</p>
-                <Link
-                  to={catalogDestination()}
-                  className="inline-flex min-h-11 items-center justify-center px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                >
-                  {t("browseCatalog")}
-                </Link>
-              </div>
-            )}
+            {section === "reorders" &&
+              (isSuperAdminSupport ? (
+                <p role="status">{t("superAdminSupportViewDesc")}</p>
+              ) : (
+                <BuyerOrders deliveredOnly />
+              ))}
           </div>
         )}
       </div>
