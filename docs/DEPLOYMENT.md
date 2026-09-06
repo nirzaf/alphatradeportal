@@ -649,6 +649,11 @@ the PostgreSQL records and, when the test RustFS service is available, the
 original/optimized media objects and their database references. It does not
 validate a production dump, the Neon target, or SharePoint credentials.
 
+Browser release checks use Playwright's full Chromium headless channel rather
+than the separate headless shell, which has an intermittent native new-tab
+[regression](https://github.com/microsoft/playwright/issues/42142). Firefox and
+WebKit remain unchanged; no-retry stability and flaky-test rejection still apply.
+
 ## Neon mirror and object-storage recovery
 
 `scripts/backup-to-neon.sh` streams a destructive full logical mirror to a Neon

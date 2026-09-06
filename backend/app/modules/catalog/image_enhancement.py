@@ -18,9 +18,9 @@ from typing import Any
 from botocore.exceptions import BotoCoreError, ClientError
 
 try:
-    import pillow_heif
+    from pillow_heif.as_plugin import register_heif_opener
 
-    pillow_heif.register_heif_opener()
+    register_heif_opener()
 except Exception:
     pass
 from sqlalchemy import and_, or_, select, update

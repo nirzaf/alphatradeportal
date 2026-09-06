@@ -4,6 +4,7 @@ import { BrowserRouter } from "react-router-dom";
 import { CartProvider } from "@/contexts/CartContext";
 import { LanguageProvider, QueryProvider, Toast, type PortalData } from "@alphatrade/shared";
 import BuyerDashboard from "@/components/dashboard/buyer/BuyerDashboard";
+import * as buyerFeatures from "@/api/buyerFeatures";
 const { getMyOrders } = vi.hoisted(() => ({ getMyOrders: vi.fn() }));
 vi.mock("@/api/orders", () => ({ getMyOrders, getInvoicePdf: vi.fn() }));
 const order = (status = "submitted") => ({
@@ -47,8 +48,42 @@ beforeEach(() => {
   getMyOrders.mockReset();
   window.history.replaceState(null, "", "/");
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 describe("buyer UI remediation", () => {
+  it("reserves disabled preference controls while loading and supports load recovery", async () => {
+    vi.spyOn(buyerFeatures, "getBuyerNotificationPreferences")
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue({
+        promotionalInApp: true,
+        promotionalEmail: false,
+        promotionalSms: false,
+        stockAlertInApp: true,
+        stockAlertEmail: false,
+        stockAlertSms: false,
+      });
+    mount(portal, { user: { id: 1, name: "Buyer", role: "buyer" } });
+    const preferences = screen
+      .getByRole("heading", { name: "Notification preferences" })
+      .closest("section")!;
+    expect(within(preferences).getAllByRole("checkbox")).toHaveLength(6);
+    expect(
+      within(preferences)
+        .getByRole("button", { name: "Save preferences" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
+    fireEvent.click(await within(preferences).findByRole("button", { name: "Try again" }));
+    await waitFor(() =>
+      expect(
+        within(preferences)
+          .getByRole("button", { name: "Save preferences" })
+          .hasAttribute("disabled"),
+      ).toBe(false),
+    );
+    expect(buyerFeatures.getBuyerNotificationPreferences).toHaveBeenCalledTimes(2);
+  });
   it.each([
     "submitted",
     "approved",
