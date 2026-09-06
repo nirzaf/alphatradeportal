@@ -2,12 +2,14 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Product } from "@alphatrade/shared";
 import {
   Dialog,
+  AsyncButton,
   IconButton,
   localizeCategory,
   resolveLocalizedProductField,
   useLanguage,
 } from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
+import { subscribeStockAlert } from "@/api/buyerFeatures";
 import { ChevronLeft, ChevronRight, Maximize2, Minus, Plus, PackageSearch, X } from "lucide-react";
 import {
   canPurchaseProduct,
@@ -37,6 +39,9 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
   const [selectedImage, setSelectedImage] = useState(0);
   const [fullScreenOpen, setFullScreenOpen] = useState(false);
   const [failedImages, setFailedImages] = useState<Set<string>>(() => new Set());
+  const [stockAlertSaving, setStockAlertSaving] = useState(false);
+  const [stockAlertSaved, setStockAlertSaved] = useState(false);
+  const [stockAlertError, setStockAlertError] = useState(false);
   const minimumQuantity = getMinimumQuantity(p);
   const maximumQuantity = getMaximumValidQuantity(p);
   const stockState = getStockState(p);
@@ -59,6 +64,20 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
 
   function markImageFailed(image: string) {
     setFailedImages((current) => new Set(current).add(image));
+  }
+
+  async function requestStockAlert() {
+    if (stockAlertSaving || stockAlertSaved) return;
+    setStockAlertSaving(true);
+    setStockAlertError(false);
+    try {
+      await subscribeStockAlert(p.id);
+      setStockAlertSaved(true);
+    } catch {
+      setStockAlertError(true);
+    } finally {
+      setStockAlertSaving(false);
+    }
   }
 
   const showImage = useCallback(
@@ -248,6 +267,25 @@ export default function ProductDetailDrawer({ product: p, onClose }: Props) {
         </div>
       </div>
       <div className="p-4 sm:p-6 border-t border-slate-200 bg-white">
+        {stockState === "out_of_stock" && (
+          <div className="mb-3 space-y-2">
+            <AsyncButton
+              type="button"
+              className="w-full min-h-11 rounded-xl border border-brand/30 bg-brand-soft px-4 text-xs font-bold text-brand-dark hover:bg-brand-soft/70"
+              pending={stockAlertSaving}
+              pendingLabel={t("submitting")}
+              disabled={stockAlertSaved}
+              onClick={() => void requestStockAlert()}
+            >
+              {stockAlertSaved ? t("stockAlertSaved") : t("notifyWhenAvailable")}
+            </AsyncButton>
+            {stockAlertError && (
+              <p className="text-xs font-semibold text-red-700" role="alert">
+                {t("stockAlertFailed")}
+              </p>
+            )}
+          </div>
+        )}
         {cartQuantity ? (
           <div className="space-y-3">
             <div>

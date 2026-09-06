@@ -24,6 +24,27 @@ from app.platform.settings.config import settings
 SettingsProvider = Callable[[Any], Awaitable[dict[str, Any]]]
 
 
+async def stock_alert_worker_loop() -> None:
+    """Background loop: notify Buyers when subscribed products become available."""
+    from app.modules.notifications.stock_alerts_router import process_stock_alert_batch
+
+    while True:
+        try:
+            await process_stock_alert_batch()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - queue errors must not stop supervision
+            log_event(
+                action="stock_alert.worker.failed",
+                status=500,
+                level="ERROR",
+                component="stock_alert",
+                error_type=type(exc).__name__,
+                message="Stock alert worker cycle failed",
+            )
+        await asyncio.sleep(settings.stock_alert_worker_interval_seconds)
+
+
 async def _default_runtime_settings(_session: Any) -> dict[str, Any]:
     return {
         "outbox_flush_enabled": settings.outbox_flush_enabled,

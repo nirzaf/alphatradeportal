@@ -1,6 +1,19 @@
-import { Pagination, ResponsiveTable, localizeStatus, useLanguage } from "@alphatrade/shared";
+import { useEffect, useState } from "react";
+import {
+  AsyncButton,
+  Pagination,
+  ResponsiveTable,
+  localizeStatus,
+  useLanguage,
+} from "@alphatrade/shared";
 import type { AdminOrderRow } from "@alphatrade/shared";
 import { Eye, Search } from "lucide-react";
+import {
+  downloadAdminClaimAttachment,
+  listAdminClaims,
+  updateAdminClaim,
+  type AdminClaim,
+} from "@/api/adminClaims";
 
 type Props = {
   orders: AdminOrderRow[];
@@ -31,6 +44,75 @@ export default function OrdersSection({
 }: Props) {
   const { t, language, formatCurrency, formatDate, formatNumber } = useLanguage();
   const safeOrders = orders || [];
+  const [claims, setClaims] = useState<AdminClaim[]>([]);
+  const [claimsLoading, setClaimsLoading] = useState(true);
+  const [claimsError, setClaimsError] = useState("");
+  const [claimAction, setClaimAction] = useState<string | null>(null);
+  const [attachmentAction, setAttachmentAction] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setClaimsLoading(true);
+    void listAdminClaims(controller.signal)
+      .then(setClaims)
+      .catch((cause) => {
+        if (!controller.signal.aborted) {
+          setClaimsError(cause instanceof Error ? cause.message : t("unableLoad"));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setClaimsLoading(false);
+      });
+    return () => controller.abort();
+  }, [t]);
+
+  async function transitionClaim(
+    claimId: number,
+    nextStatus: "under_review" | "approved" | "rejected" | "cancelled",
+  ) {
+    const action = `${claimId}:${nextStatus}`;
+    if (claimAction) return;
+    setClaimAction(action);
+    setClaimsError("");
+    try {
+      const updated = await updateAdminClaim(claimId, nextStatus);
+      setClaims((current) => current.map((claim) => (claim.id === claimId ? updated : claim)));
+    } catch (cause) {
+      setClaimsError(cause instanceof Error ? cause.message : t("unableLoad"));
+    } finally {
+      setClaimAction(null);
+    }
+  }
+
+  async function openAttachment(claimId: number, attachmentId: number) {
+    const action = `${claimId}:${attachmentId}`;
+    if (attachmentAction) return;
+    setAttachmentAction(action);
+    setClaimsError("");
+    try {
+      const { blob } = await downloadAdminClaimAttachment(claimId, attachmentId);
+      const url = URL.createObjectURL(blob);
+      const popup = window.open(url, "_blank", "noopener,noreferrer");
+      if (!popup) window.location.assign(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (cause) {
+      setClaimsError(cause instanceof Error ? cause.message : t("unableLoad"));
+    } finally {
+      setAttachmentAction(null);
+    }
+  }
+
+  function claimReasonLabel(reason: string) {
+    return (
+      {
+        damaged: t("claimDamaged"),
+        missing: t("claimMissing"),
+        wrong_item: t("claimWrongItem"),
+        quality_issue: t("claimQualityIssue"),
+        other: t("claimOther"),
+      }[reason] ?? reason
+    );
+  }
 
   const getStatusBadge = (orderStatus: string) => {
     switch (orderStatus) {
@@ -184,6 +266,107 @@ export default function OrdersSection({
           disabled={loading}
           onPageChange={onPage}
         />
+      </section>
+
+      <section
+        className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
+        aria-labelledby="admin-claims-title"
+      >
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <span className="block text-[10px] font-black uppercase tracking-wider text-brand">
+              {t("claims")}
+            </span>
+            <h2 id="admin-claims-title" className="font-display text-lg font-extrabold text-ink">
+              {t("claims")}
+            </h2>
+            <p className="mt-1 text-xs text-slate-600">{t("claimsDesc")}</p>
+          </div>
+        </div>
+        {claimsError && (
+          <p
+            className="mb-3 rounded-xl border border-red-200 bg-red-50 p-3 text-xs font-semibold text-red-700"
+            role="alert"
+          >
+            {claimsError}
+          </p>
+        )}
+        {claimsLoading ? (
+          <p className="text-xs font-semibold text-slate-500" role="status">
+            {t("loadingPortal")}
+          </p>
+        ) : claims.length === 0 ? (
+          <p className="text-xs font-semibold text-slate-500">{t("noClaims")}</p>
+        ) : (
+          <ul className="space-y-3">
+            {claims.map((claim) => {
+              const actions =
+                claim.status === "submitted"
+                  ? ([
+                      ["under_review", t("markUnderReview")],
+                      ["cancelled", t("cancel")],
+                    ] as const)
+                  : claim.status === "under_review"
+                    ? ([
+                        ["approved", t("approve")],
+                        ["rejected", t("reject")],
+                        ["cancelled", t("cancel")],
+                      ] as const)
+                    : [];
+              return (
+                <li key={claim.id} className="rounded-xl border border-slate-200 p-3 sm:p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-extrabold text-ink">
+                        #{claim.order_number} · {t("claimStatus")}:{" "}
+                        {localizeStatus(claim.status, language)}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-600">
+                        {t("claimReason")}: {claimReasonLabel(claim.reason)} ·{" "}
+                        {formatNumber(claim.items.length)} {t("items")}
+                      </p>
+                      {claim.notes && <p className="mt-2 text-xs text-slate-700">{claim.notes}</p>}
+                    </div>
+                    {actions.length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {actions.map(([status, label]) => (
+                          <AsyncButton
+                            key={status}
+                            type="button"
+                            pending={claimAction === `${claim.id}:${status}`}
+                            pendingLabel={t("submitting")}
+                            disabled={claimAction !== null}
+                            onClick={() => void transitionClaim(claim.id, status)}
+                            className="min-h-11 px-3 text-xs"
+                          >
+                            {label}
+                          </AsyncButton>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  {claim.attachments.length > 0 && (
+                    <div className="mt-3 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                      {claim.attachments.map((attachment) => (
+                        <button
+                          key={attachment.id}
+                          type="button"
+                          className="min-h-11 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:border-brand/40 hover:bg-brand-soft/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-wait disabled:opacity-60"
+                          disabled={attachmentAction !== null}
+                          onClick={() => void openAttachment(claim.id, attachment.id)}
+                        >
+                          {attachmentAction === `${claim.id}:${attachment.id}`
+                            ? t("loadingPortal")
+                            : attachment.filename}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </section>
     </div>
   );

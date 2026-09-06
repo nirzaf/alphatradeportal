@@ -15,14 +15,19 @@ def main() -> None:
     secret_key = os.getenv("RUSTFS_SECRET_KEY", "alphatrade-secret")
     bucket = os.getenv("RUSTFS_BUCKET", "products")
     feedback_bucket = os.getenv("FEEDBACK_STORAGE_BUCKET", "feedback-private")
+    claim_bucket = os.getenv("CLAIM_STORAGE_BUCKET", "claims-private")
     feedback_retention_days = int(os.getenv("FEEDBACK_ARTIFACT_RETENTION_DAYS", "14"))
     if not 1 <= feedback_retention_days <= 14:
         print(
             "FEEDBACK_ARTIFACT_RETENTION_DAYS must be between 1 and 14", file=sys.stderr
         )
         sys.exit(1)
-    if feedback_bucket == bucket:
-        print("FEEDBACK_STORAGE_BUCKET must differ from RUSTFS_BUCKET", file=sys.stderr)
+    private_buckets = {feedback_bucket, claim_bucket}
+    if bucket in private_buckets or len(private_buckets) != 2:
+        print(
+            "Private storage buckets must be distinct from each other and RUSTFS_BUCKET",
+            file=sys.stderr,
+        )
         sys.exit(1)
 
     print(f"Connecting to RustFS at {endpoint}...")
@@ -47,6 +52,7 @@ def main() -> None:
 
     ensure_bucket(bucket)
     ensure_bucket(feedback_bucket)
+    ensure_bucket(claim_bucket)
 
     # ── set public-read policy ─────────────────────────────────────
     policy = {
@@ -70,22 +76,23 @@ def main() -> None:
             file=sys.stderr,
         )
 
-    try:
-        s3.delete_bucket_policy(Bucket=feedback_bucket)
-        print("Private feedback bucket policy removed")
-    except ClientError as e:
-        code = e.response["Error"].get("Code", "error")
-        if code in {
-            "NoSuchBucketPolicy",
-            "NoSuchBucketPolicyConfiguration",
-            "NoSuchBucket",
-        }:
-            print("Private feedback bucket has no public policy")
-        else:
-            print(
-                f"Warning: could not remove feedback bucket policy: {code}",
-                file=sys.stderr,
-            )
+    for private_bucket in (feedback_bucket, claim_bucket):
+        try:
+            s3.delete_bucket_policy(Bucket=private_bucket)
+            print(f"Private bucket policy removed: {private_bucket}")
+        except ClientError as e:
+            code = e.response["Error"].get("Code", "error")
+            if code in {
+                "NoSuchBucketPolicy",
+                "NoSuchBucketPolicyConfiguration",
+                "NoSuchBucket",
+            }:
+                print(f"Private bucket has no public policy: {private_bucket}")
+            else:
+                print(
+                    f"Warning: could not remove private bucket policy for {private_bucket}: {code}",
+                    file=sys.stderr,
+                )
 
     try:
         s3.put_bucket_lifecycle_configuration(

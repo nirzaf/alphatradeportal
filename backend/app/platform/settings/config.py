@@ -50,6 +50,8 @@ class Settings(BaseSettings):
     campaign_worker_interval_seconds: float = Field(default=2.0, ge=0.1, le=60)
     campaign_job_lease_seconds: int = Field(default=120, ge=30, le=900)
     campaign_job_max_attempts: int = Field(default=5, ge=1, le=20)
+    stock_alert_worker_interval_seconds: float = Field(default=15.0, ge=1, le=300)
+    stock_alert_batch_size: int = Field(default=100, ge=10, le=500)
     # Unapproved reservations auto-release after this many days (spec §7.2).
     reservation_expiry_days: int = 7
     reservation_expiry_interval_seconds: int = 3600
@@ -67,6 +69,7 @@ class Settings(BaseSettings):
     rustfs_secret_key: str = "alphatrade-secret"
     rustfs_bucket: str = "products"
     feedback_storage_bucket: str = "feedback-private"
+    claim_storage_bucket: str = "claims-private"
     rustfs_public_url: str = "http://localhost:9000"
     feedback_screenshot_upload_max_bytes: int = Field(
         default=4 * 1024 * 1024, ge=1, le=8 * 1024 * 1024
@@ -204,6 +207,12 @@ class Settings(BaseSettings):
         ):
             raise ValueError(
                 "FEEDBACK_STORAGE_BUCKET must be a valid bucket distinct from RUSTFS_BUCKET"
+            )
+        if not re.fullmatch(
+            r"[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]", self.claim_storage_bucket
+        ) or self.claim_storage_bucket in {self.rustfs_bucket, self.feedback_storage_bucket}:
+            raise ValueError(
+                "CLAIM_STORAGE_BUCKET must be a valid bucket distinct from other buckets"
             )
         if self.environment.lower() == "production":
             if self.internal_mail_token == "local-mail-token":

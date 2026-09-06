@@ -16,6 +16,12 @@ import {
 import { getAccessTokenClaims } from "@alphatrade/shared/auth";
 import { submitBuyerFeedback } from "@alphatrade/shared/api";
 import type { NotificationDestination } from "@alphatrade/shared/api";
+import {
+  getSavedProductIds,
+  importLegacyFavorites,
+  removeSavedProduct,
+  saveProduct,
+} from "@/api/buyerFeatures";
 import Header from "@/components/layout/Header";
 import CatalogView from "@/components/catalog/CatalogView";
 import MobileTabBar from "@/components/layout/MobileTabBar";
@@ -79,7 +85,7 @@ function AppContent() {
   const { portalData, isFetching, error } = usePortalData(canLoadBuyerPortal);
   const { content: businessContent } = useBusinessContent(!!user);
   const [catalogProductCache, setCatalogProductCache] = useState<Product[]>([]);
-  const [favoriteIds, setFavoriteIds] = useState<number[]>(readFavoriteIds);
+  const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
   const { toast, showToast } = useToast();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -140,7 +146,7 @@ function AppContent() {
     [updateQuery],
   );
   const openBuyerSection = useCallback(
-    (section: "overview" | "orders" | "saved") => {
+    (section: "overview" | "orders" | "saved" | "claims") => {
       updateQuery({
         view: "buyer",
         buyerSection: section === "overview" ? undefined : section,
@@ -151,6 +157,17 @@ function AppContent() {
 
   const handleNotificationNavigate = useCallback(
     (destination: NotificationDestination) => {
+      if (destination.kind === "product") {
+        updateQuery(
+          { view: undefined, buyerSection: undefined, product: String(destination.productId) },
+          false,
+        );
+        return;
+      }
+      if (destination.kind === "claim") {
+        updateQuery({ view: "buyer", buyerSection: "claims", buyerOrder: undefined }, false);
+        return;
+      }
       if (destination.kind !== "order") return;
       updateQuery(
         {
@@ -219,12 +236,32 @@ function AppContent() {
   }, [searchParams]);
 
   useEffect(() => {
-    try {
-      window.localStorage.setItem(FAVORITES_STORAGE_KEY, JSON.stringify(favoriteIds));
-    } catch {
-      // Local preference persistence is best effort.
+    if (!canLoadFavoriteProducts) {
+      setFavoriteIds([]);
+      return;
     }
-  }, [favoriteIds]);
+    let disposed = false;
+    void getSavedProductIds()
+      .then(async (savedIds) => {
+        if (disposed) return;
+        setFavoriteIds(normalizeFavoriteIds(savedIds));
+        const legacyIds = readFavoriteIds();
+        if (!legacyIds.length) return;
+        const shouldImport = window.confirm(t("importSavedProductsConfirm"));
+        if (!shouldImport) return;
+        const imported = await importLegacyFavorites(legacyIds);
+        try {
+          window.localStorage.removeItem(FAVORITES_STORAGE_KEY);
+        } catch {
+          // Local cleanup is best effort after the server import succeeds.
+        }
+        if (!disposed) setFavoriteIds(normalizeFavoriteIds(imported.productIds));
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+    };
+  }, [canLoadFavoriteProducts, t]);
 
   useEffect(() => {
     if (favoriteProducts.length === 0) return;
@@ -277,16 +314,25 @@ function AppContent() {
       : selectedTrackingOrder?.id === trackingOrderId
         ? selectedTrackingOrder
         : { id: trackingOrderId };
-  const toggleFavorite = useCallback((productId: number) => {
-    setFavoriteIds((current) => {
-      const added = !current.includes(productId);
+  const toggleFavorite = useCallback(
+    (productId: number) => {
+      if (!canLoadFavoriteProducts) return;
+      const added = !favoriteIds.includes(productId);
+      setFavoriteIds((current) =>
+        added ? [...current, productId] : current.filter((value) => value !== productId),
+      );
       trackCatalogEvent("favourite_toggled", {
         productId,
         metadata: { state: added ? "added" : "removed" },
       });
-      return added ? [...current, productId] : current.filter((value) => value !== productId);
-    });
-  }, []);
+      void (added ? saveProduct(productId) : removeSavedProduct(productId)).catch(() => {
+        setFavoriteIds((current) =>
+          added ? current.filter((value) => value !== productId) : [...current, productId],
+        );
+      });
+    },
+    [canLoadFavoriteProducts, favoriteIds],
+  );
 
   if (location.pathname === "/reset-password")
     return (
@@ -346,7 +392,10 @@ function AppContent() {
     );
 
   return (
-    <CartProvider products={catalogProductCache}>
+    <CartProvider
+      products={catalogProductCache}
+      buyerId={user.role === "buyer" ? user.id : undefined}
+    >
       <div className="min-h-dvh bg-surface-subtle text-ink">
         <a
           className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:bg-white focus:text-ink focus:shadow-lg focus:rounded-lg focus:border focus:border-slate-300"
@@ -429,6 +478,7 @@ function AppContent() {
             {cartOpen && (
               <CartDrawer
                 products={catalogProductCache}
+                user={user}
                 onClose={() => setCartOpen(false)}
                 showToast={showToast}
                 paymentDisclaimer={resolveLocalizedText(

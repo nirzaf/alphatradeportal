@@ -11,10 +11,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Admin Business Content
-         * @description **Requires admin role and MFA.**
-         */
+        /** Get Admin Business Content */
         get: operations["get_admin_business_content_api_v1_admin_business_content_get"];
         put?: never;
         post?: never;
@@ -24,8 +21,6 @@ export interface paths {
         /**
          * Patch Admin Business Content
          * @description Update only allowlisted business facts and append an audit event.
-         *
-         *     **Requires admin role and MFA.**
          */
         patch: operations["patch_admin_business_content_api_v1_admin_business_content_patch"];
         trace?: never;
@@ -42,10 +37,25 @@ export interface paths {
         /**
          * Broadcast Promo Banner
          * @description Create a durable campaign job; fan-out never runs in this request.
-         *
-         *     **Requires admin role and MFA.**
          */
         post: operations["broadcast_promo_banner_api_v1_admin_business_content_broadcast_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/business-content/broadcast/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview Promo Broadcast */
+        post: operations["preview_promo_broadcast_api_v1_admin_business_content_broadcast_preview_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -59,10 +69,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Promo Broadcast Job
-         * @description **Requires admin role and MFA.**
-         */
+        /** Get Promo Broadcast Job */
         get: operations["get_promo_broadcast_job_api_v1_admin_business_content_broadcast__job_id__get"];
         put?: never;
         post?: never;
@@ -82,8 +89,6 @@ export interface paths {
         /**
          * List Buyers
          * @description Read-model report for admin buyer management with aggregate spend and order statistics.
-         *
-         *     **Requires admin role and MFA.**
          */
         get: operations["list_buyers_api_v1_admin_buyers_get"];
         put?: never;
@@ -107,10 +112,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Update Buyer Status
-         * @description **Requires admin role and MFA.**
-         */
+        /** Update Buyer Status */
         patch: operations["update_buyer_status_api_v1_admin_buyers__buyer_id__status_patch"];
         trace?: never;
     };
@@ -122,15 +124,9 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /**
-         * Bulk Upsert Products
-         * @description **Requires admin role and MFA.**
-         */
+        /** Bulk Upsert Products */
         put: operations["bulk_upsert_products_api_v1_admin_catalog_put"];
-        /**
-         * Upsert Product
-         * @description **Requires admin role and MFA.**
-         */
+        /** Upsert Product */
         post: operations["upsert_product_api_v1_admin_catalog_post"];
         delete?: never;
         options?: never;
@@ -145,16 +141,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Admin Categories
-         * @description **Requires admin role and MFA.**
-         */
+        /** List Admin Categories */
         get: operations["list_admin_categories_api_v1_admin_categories_get"];
         put?: never;
-        /**
-         * Create Category
-         * @description **Requires admin role and MFA.**
-         */
+        /** Create Category */
         post: operations["create_category_api_v1_admin_categories_post"];
         delete?: never;
         options?: never;
@@ -175,11 +165,59 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Patch Category
-         * @description **Requires admin role and MFA.**
-         */
+        /** Patch Category */
         patch: operations["patch_category_api_v1_admin_categories__category_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Admin Claims */
+        get: operations["list_admin_claims_api_v1_admin_claims_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/claims/{claim_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Admin Claim */
+        patch: operations["update_admin_claim_api_v1_admin_claims__claim_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/claims/{claim_id}/attachments/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Admin Claim Attachment */
+        get: operations["download_admin_claim_attachment_api_v1_admin_claims__claim_id__attachments__attachment_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/feedback": {
@@ -191,10 +229,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Submit Admin Feedback
-         * @description **Requires admin role and MFA.**
-         */
+        /** Submit Admin Feedback */
         post: operations["submit_admin_feedback_api_v1_admin_feedback_post"];
         delete?: never;
         options?: never;
@@ -209,10 +244,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Media Assets
-         * @description **Requires admin role and MFA.**
-         */
+        /** List Media Assets */
         get: operations["list_media_assets_api_v1_admin_media_get"];
         put?: never;
         post?: never;
@@ -234,8 +266,6 @@ export interface paths {
         /**
          * Sync Catalog Media
          * @description Sync catalog product images into the media library.
-         *
-         *     **Requires admin role and MFA.**
          */
         post: operations["sync_catalog_media_api_v1_admin_media_sync_post"];
         delete?: never;
@@ -253,10 +283,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Upload Media Assets
-         * @description **Requires admin role and MFA.**
-         */
+        /** Upload Media Assets */
         post: operations["upload_media_assets_api_v1_admin_media_upload_post"];
         delete?: never;
         options?: never;
@@ -271,24 +298,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Media Asset
-         * @description **Requires admin role and MFA.**
-         */
+        /** Get Media Asset */
         get: operations["get_media_asset_api_v1_admin_media__asset_id__get"];
         put?: never;
         post?: never;
-        /**
-         * Delete Media Asset
-         * @description **Requires admin role and MFA.**
-         */
+        /** Delete Media Asset */
         delete: operations["delete_media_asset_api_v1_admin_media__asset_id__delete"];
         options?: never;
         head?: never;
-        /**
-         * Update Media Asset
-         * @description **Requires admin role and MFA.**
-         */
+        /** Update Media Asset */
         patch: operations["update_media_asset_api_v1_admin_media__asset_id__patch"];
         trace?: never;
     };
@@ -301,10 +319,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Enhance Media Asset
-         * @description **Requires admin role and MFA.**
-         */
+        /** Enhance Media Asset */
         post: operations["enhance_media_asset_api_v1_admin_media__asset_id__enhance_post"];
         delete?: never;
         options?: never;
@@ -321,10 +336,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Review Media Enhancement
-         * @description **Requires admin role and MFA.**
-         */
+        /** Review Media Enhancement */
         post: operations["review_media_enhancement_api_v1_admin_media__asset_id__enhance_apply_post"];
         delete?: never;
         options?: never;
@@ -339,10 +351,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Orders Admin
-         * @description **Requires admin role and MFA.**
-         */
+        /** List Orders Admin */
         get: operations["list_orders_admin_api_v1_admin_orders_get"];
         put?: never;
         post?: never;
@@ -359,10 +368,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Order Detail Admin
-         * @description **Requires admin role and MFA.**
-         */
+        /** Order Detail Admin */
         get: operations["order_detail_admin_api_v1_admin_orders__order_id__get"];
         put?: never;
         post?: never;
@@ -384,8 +390,6 @@ export interface paths {
         /**
          * Alter Order
          * @description Modify submitted order items (partial quantity reduction / complete removal).
-         *
-         *     **Requires admin role and MFA.**
          */
         post: operations["alter_order_api_v1_admin_orders__order_id__alter_post"];
         delete?: never;
@@ -406,8 +410,6 @@ export interface paths {
         /**
          * Approve Order
          * @description Approve a submitted order (`submitted` → `approved`).
-         *
-         *     **Requires admin role and MFA.**
          */
         post: operations["approve_order_api_v1_admin_orders__order_id__approve_post"];
         delete?: never;
@@ -427,8 +429,6 @@ export interface paths {
         /**
          * Update Fulfillment
          * @description Edit fulfillment quantities before dispatch (spec §10.2).
-         *
-         *     **Requires admin role and MFA.**
          */
         put: operations["update_fulfillment_api_v1_admin_orders__order_id__items_put"];
         post?: never;
@@ -450,8 +450,6 @@ export interface paths {
         /**
          * Reject Order
          * @description Reject a submitted order; the reason is mandatory and visible to the buyer.
-         *
-         *     **Requires admin role and MFA.**
          */
         post: operations["reject_order_api_v1_admin_orders__order_id__reject_post"];
         delete?: never;
@@ -469,10 +467,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Record Shipment
-         * @description **Requires admin role and MFA.**
-         */
+        /** Record Shipment */
         post: operations["record_shipment_api_v1_admin_orders__order_id__shipment_post"];
         delete?: never;
         options?: never;
@@ -496,8 +491,6 @@ export interface paths {
         /**
          * Update Order Status
          * @description Update the fulfilment status of an approved order (processing/dispatched/delivered/cancelled).
-         *
-         *     **Requires admin role and MFA.**
          */
         patch: operations["update_order_status_api_v1_admin_orders__order_id__status_patch"];
         trace?: never;
@@ -509,16 +502,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * List Admin Products
-         * @description **Requires admin role and MFA.**
-         */
+        /** List Admin Products */
         get: operations["list_admin_products_api_v1_admin_products_get"];
         put?: never;
-        /**
-         * Create Product
-         * @description **Requires admin role and MFA.**
-         */
+        /** Create Product */
         post: operations["create_product_api_v1_admin_products_post"];
         delete?: never;
         options?: never;
@@ -539,8 +526,6 @@ export interface paths {
          * Bulk Upsert
          * @description Validate-before-execute bulk import (§13.5): any invalid row aborts with
          *     per-row errors and no writes are performed.
-         *
-         *     **Requires admin role and MFA.**
          */
         post: operations["bulk_upsert_api_v1_admin_products_bulk_upsert_post"];
         delete?: never;
@@ -556,10 +541,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Sku Availability
-         * @description **Requires admin role and MFA.**
-         */
+        /** Sku Availability */
         get: operations["sku_availability_api_v1_admin_products_sku_availability_get"];
         put?: never;
         post?: never;
@@ -576,24 +558,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Admin Product
-         * @description **Requires admin role and MFA.**
-         */
+        /** Get Admin Product */
         get: operations["get_admin_product_api_v1_admin_products__product_id__get"];
-        /**
-         * Replace Product
-         * @description **Requires admin role and MFA.**
-         */
+        /** Replace Product */
         put: operations["replace_product_api_v1_admin_products__product_id__put"];
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Patch Product
-         * @description **Requires admin role and MFA.**
-         */
+        /** Patch Product */
         patch: operations["patch_product_api_v1_admin_products__product_id__patch"];
         trace?: never;
     };
@@ -604,16 +577,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Get Image Enhancements
-         * @description **Requires admin role and MFA.**
-         */
+        /** Get Image Enhancements */
         get: operations["get_image_enhancements_api_v1_admin_products__product_id__image_enhancements_get"];
         put?: never;
-        /**
-         * Queue Image Enhancements
-         * @description **Requires admin role and MFA.**
-         */
+        /** Queue Image Enhancements */
         post: operations["queue_image_enhancements_api_v1_admin_products__product_id__image_enhancements_post"];
         delete?: never;
         options?: never;
@@ -630,10 +597,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Review Image Enhancements
-         * @description **Requires admin role and MFA.**
-         */
+        /** Review Image Enhancements */
         post: operations["review_image_enhancements_api_v1_admin_products__product_id__image_enhancements_review_post"];
         delete?: never;
         options?: never;
@@ -654,10 +618,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /**
-         * Update Product Status
-         * @description **Requires admin role and MFA.**
-         */
+        /** Update Product Status */
         patch: operations["update_product_status_api_v1_admin_products__product_id__status_patch"];
         trace?: never;
     };
@@ -671,8 +632,6 @@ export interface paths {
         /**
          * Get Admin Retention
          * @description Return retention snapshots plus a page-scoped buyer activity matrix.
-         *
-         *     **Requires admin role and MFA.**
          */
         get: operations["get_admin_retention_api_v1_admin_reporting_retention_get"];
         put?: never;
@@ -692,10 +651,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Upload Product Image
-         * @description **Requires admin role and MFA.**
-         */
+        /** Upload Product Image */
         post: operations["upload_product_image_api_v1_admin_upload_product_image_post"];
         delete?: never;
         options?: never;
@@ -712,10 +668,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Upload Product Images
-         * @description **Requires admin role and MFA.**
-         */
+        /** Upload Product Images */
         post: operations["upload_product_images_api_v1_admin_upload_product_images_post"];
         delete?: never;
         options?: never;
@@ -732,10 +685,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Release Product Images
-         * @description **Requires admin role and MFA.**
-         */
+        /** Release Product Images */
         post: operations["release_product_images_api_v1_admin_upload_product_images_release_post"];
         delete?: never;
         options?: never;
@@ -795,6 +745,95 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/buyer/draft-cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Draft Cart */
+        get: operations["get_draft_cart_api_v1_buyer_draft_cart_get"];
+        /** Save Draft Cart */
+        put: operations["save_draft_cart_api_v1_buyer_draft_cart_put"];
+        post?: never;
+        /** Delete Draft Cart */
+        delete: operations["delete_draft_cart_api_v1_buyer_draft_cart_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/buyer/notification-preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Notification Preferences */
+        get: operations["get_notification_preferences_api_v1_buyer_notification_preferences_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Patch Notification Preferences */
+        patch: operations["patch_notification_preferences_api_v1_buyer_notification_preferences_patch"];
+        trace?: never;
+    };
+    "/api/v1/buyer/saved-products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Saved Products */
+        get: operations["get_saved_products_api_v1_buyer_saved_products_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/buyer/saved-products/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Import Legacy Favorites */
+        post: operations["import_legacy_favorites_api_v1_buyer_saved_products_import_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/buyer/saved-products/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Save Product */
+        post: operations["save_product_api_v1_buyer_saved_products__product_id__post"];
+        /** Unsave Product */
+        delete: operations["unsave_product_api_v1_buyer_saved_products__product_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -863,6 +902,74 @@ export interface paths {
         };
         /** Catalog Detail */
         get: operations["catalog_detail_api_v1_catalog__product_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Claims */
+        get: operations["list_claims_api_v1_claims_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/claims/{claim_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Claim */
+        get: operations["get_claim_api_v1_claims__claim_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/claims/{claim_id}/attachments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add Claim Attachment */
+        post: operations["add_claim_attachment_api_v1_claims__claim_id__attachments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/claims/{claim_id}/attachments/{attachment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Claim Attachment */
+        get: operations["download_claim_attachment_api_v1_claims__claim_id__attachments__attachment_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -982,6 +1089,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/notifications/stock-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Stock Alerts */
+        get: operations["list_stock_alerts_api_v1_notifications_stock_alerts_get"];
+        put?: never;
+        /** Subscribe Stock Alert */
+        post: operations["subscribe_stock_alert_api_v1_notifications_stock_alerts_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/stock-alerts/{product_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Stock Alert */
+        delete: operations["remove_stock_alert_api_v1_notifications_stock_alerts__product_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/notifications/{notification_id}/read": {
         parameters: {
             query?: never;
@@ -1088,6 +1230,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{order_number}/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Claim */
+        post: operations["create_claim_api_v1_orders__order_number__claims_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{order_number}/invoice": {
         parameters: {
             query?: never;
@@ -1100,6 +1259,26 @@ export interface paths {
          * @description Download a PDF invoice using either a valid 7-day secure token or authenticated session.
          */
         get: operations["download_order_invoice_api_v1_orders__order_number__invoice_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_number}/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reorder Preview
+         * @description Preview a delivered order using current price, rules, and availability.
+         */
+        get: operations["reorder_preview_api_v1_orders__order_number__reorder_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1889,6 +2068,11 @@ export interface components {
             /** Items */
             items: components["schemas"]["AttentionItem"][];
         };
+        /** Body_add_claim_attachment_api_v1_claims__claim_id__attachments_post */
+        Body_add_claim_attachment_api_v1_claims__claim_id__attachments_post: {
+            /** File */
+            file: string;
+        };
         /** Body_submit_admin_feedback_api_v1_admin_feedback_post */
         Body_submit_admin_feedback_api_v1_admin_feedback_post: {
             /**
@@ -2033,6 +2217,36 @@ export interface components {
             /** Nextpage */
             nextPage?: number | null;
         };
+        /** BuyerNotificationPreferences */
+        BuyerNotificationPreferences: {
+            /** Promotionalinapp */
+            promotionalInApp: boolean;
+            /** Promotionalemail */
+            promotionalEmail: boolean;
+            /** Promotionalsms */
+            promotionalSms: boolean;
+            /** Stockalertinapp */
+            stockAlertInApp: boolean;
+            /** Stockalertemail */
+            stockAlertEmail: boolean;
+            /** Stockalertsms */
+            stockAlertSms: boolean;
+        };
+        /** BuyerNotificationPreferencesPatch */
+        BuyerNotificationPreferencesPatch: {
+            /** Promotionalinapp */
+            promotionalInApp?: boolean | null;
+            /** Promotionalemail */
+            promotionalEmail?: boolean | null;
+            /** Promotionalsms */
+            promotionalSms?: boolean | null;
+            /** Stockalertinapp */
+            stockAlertInApp?: boolean | null;
+            /** Stockalertemail */
+            stockAlertEmail?: boolean | null;
+            /** Stockalertsms */
+            stockAlertSms?: boolean | null;
+        };
         /** BuyerOut */
         BuyerOut: {
             /** Id */
@@ -2092,6 +2306,28 @@ export interface components {
             withoutRecentOrder: number;
             /** Recent */
             recent?: components["schemas"]["RecentBuyer"][];
+        };
+        /**
+         * CampaignAudience
+         * @description Optional AND-combined audience filters snapshotted at job creation.
+         */
+        CampaignAudience: {
+            /** Province */
+            province?: string | null;
+            /** District */
+            district?: string | null;
+            /** Businesstype */
+            businessType?: string | null;
+            /** Purchasedcategory */
+            purchasedCategory?: string | null;
+            /** Purchasedwithindays */
+            purchasedWithinDays?: number | null;
+            /** Inactivedays */
+            inactiveDays?: number | null;
+        };
+        /** CampaignAudienceRequest */
+        CampaignAudienceRequest: {
+            audience?: components["schemas"]["CampaignAudience"] | null;
         };
         /** CatalogAnalyticsAccepted */
         CatalogAnalyticsAccepted: {
@@ -2273,6 +2509,87 @@ export interface components {
                 [key: string]: string;
             } | null;
         };
+        /** ClaimAttachmentOut */
+        ClaimAttachmentOut: {
+            /** Id */
+            id: number;
+            /** Filename */
+            filename: string;
+            /** Mime Type */
+            mime_type: string;
+            /** Size Bytes */
+            size_bytes: number;
+            /** Created At */
+            created_at: string;
+        };
+        /** ClaimCreate */
+        ClaimCreate: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "damaged" | "missing" | "wrong_item" | "quality_issue" | "other";
+            /** Notes */
+            notes?: string | null;
+            /** Items */
+            items: components["schemas"]["ClaimItemCreate"][];
+        };
+        /** ClaimItemCreate */
+        ClaimItemCreate: {
+            /** Order Item Id */
+            order_item_id: number;
+            /** Quantity */
+            quantity: number;
+        };
+        /** ClaimItemOut */
+        ClaimItemOut: {
+            /** Order Item Id */
+            order_item_id: number;
+            /** Quantity */
+            quantity: number;
+            /** Product Id */
+            product_id: number;
+        };
+        /** ClaimOut */
+        ClaimOut: {
+            /** Id */
+            id: number;
+            /** Order Number */
+            order_number: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "submitted" | "under_review" | "approved" | "rejected" | "cancelled";
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "damaged" | "missing" | "wrong_item" | "quality_issue" | "other";
+            /** Notes */
+            notes?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Updated At */
+            updated_at: string;
+            /** Items */
+            items: components["schemas"]["ClaimItemOut"][];
+            /**
+             * Attachments
+             * @default []
+             */
+            attachments: components["schemas"]["ClaimAttachmentOut"][];
+        };
+        /** ClaimStatusUpdate */
+        ClaimStatusUpdate: {
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "under_review" | "approved" | "rejected" | "cancelled";
+            /** Reason */
+            reason?: string | null;
+        };
         /** CockpitPeriod */
         CockpitPeriod: {
             /** Datefrom */
@@ -2451,6 +2768,27 @@ export interface components {
             workerHeartbeatAt?: string | null;
             /** Workerheartbeatageseconds */
             workerHeartbeatAgeSeconds?: number | null;
+        };
+        /** DraftCartIn */
+        DraftCartIn: {
+            /** Items */
+            items?: components["schemas"]["DraftCartItem"][];
+        };
+        /** DraftCartItem */
+        DraftCartItem: {
+            /** Productid */
+            productId: number;
+            /** Quantity */
+            quantity: number;
+        };
+        /** DraftCartOut */
+        DraftCartOut: {
+            /** Items */
+            items: components["schemas"]["DraftCartItem"][];
+            /** Version */
+            version: number;
+            /** Updatedat */
+            updatedAt?: string | null;
         };
         /** FeedbackAttachmentOut */
         FeedbackAttachmentOut: {
@@ -2812,6 +3150,16 @@ export interface components {
             };
             /** Daily */
             daily: components["schemas"]["ImageEnhancementUsageDay"][];
+        };
+        /** LegacyFavoritesImportIn */
+        LegacyFavoritesImportIn: {
+            /** Productids */
+            productIds: number[];
+            /**
+             * Confirmed
+             * @default false
+             */
+            confirmed: boolean;
         };
         /** LogEntryOut */
         LogEntryOut: {
@@ -3780,6 +4128,41 @@ export interface components {
             /** Upload Ids */
             upload_ids: string[];
         };
+        /** ReorderItemOut */
+        ReorderItemOut: {
+            /** Order Item Id */
+            order_item_id: number;
+            /** Product Id */
+            product_id: number;
+            /** Name */
+            name?: string | null;
+            /** Sku */
+            sku?: string | null;
+            /** Pack */
+            pack?: string | null;
+            /** Requested Quantity */
+            requested_quantity: number;
+            /** Suggested Quantity */
+            suggested_quantity?: number | null;
+            /** Current Price */
+            current_price?: string | null;
+            /** Available Stock */
+            available_stock?: number | null;
+            /** State */
+            state: string;
+            /**
+             * Issues
+             * @default []
+             */
+            issues: string[];
+        };
+        /** ReorderResponse */
+        ReorderResponse: {
+            /** Order Number */
+            order_number: string;
+            /** Items */
+            items: components["schemas"]["ReorderItemOut"][];
+        };
         /** ResponsiveImageSource */
         ResponsiveImageSource: {
             /** Url */
@@ -3812,6 +4195,11 @@ export interface components {
              * @enum {string}
              */
             role: "admin" | "super_admin";
+        };
+        /** SavedProductIdsOut */
+        SavedProductIdsOut: {
+            /** Productids */
+            productIds: number[];
         };
         /** SecuritySummary */
         SecuritySummary: {
@@ -3908,6 +4296,26 @@ export interface components {
              * @enum {string}
              */
             status: "active" | "rejected" | "suspended" | "disabled";
+        };
+        /** StockAlertCreate */
+        StockAlertCreate: {
+            /** Productid */
+            productId: number;
+            /** Channels */
+            channels?: ("in_app" | "email" | "sms")[];
+        };
+        /** StockAlertOut */
+        StockAlertOut: {
+            /** Id */
+            id: number;
+            /** Productid */
+            productId: number;
+            /** Channels */
+            channels: ("in_app" | "email" | "sms")[];
+            /** Active */
+            active: boolean;
+            /** Notifiedcycle */
+            notifiedCycle: number | null;
         };
         /** SuperAdminUserList */
         SuperAdminUserList: {
@@ -4252,10 +4660,49 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CampaignAudienceRequest"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_promo_broadcast_api_v1_admin_business_content_broadcast_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["CampaignAudienceRequest"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4527,6 +4974,93 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_admin_claims_api_v1_admin_claims_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"][];
+                };
+            };
+        };
+    };
+    update_admin_claim_api_v1_admin_claims__claim_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimStatusUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_admin_claim_attachment_api_v1_admin_claims__claim_id__attachments__attachment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: number;
+                attachment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -5713,6 +6247,245 @@ export interface operations {
             };
         };
     };
+    get_draft_cart_api_v1_buyer_draft_cart_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftCartOut"];
+                };
+            };
+        };
+    };
+    save_draft_cart_api_v1_buyer_draft_cart_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DraftCartIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DraftCartOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_draft_cart_api_v1_buyer_draft_cart_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    get_notification_preferences_api_v1_buyer_notification_preferences_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerNotificationPreferences"];
+                };
+            };
+        };
+    };
+    patch_notification_preferences_api_v1_buyer_notification_preferences_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BuyerNotificationPreferencesPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerNotificationPreferences"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_saved_products_api_v1_buyer_saved_products_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedProductIdsOut"];
+                };
+            };
+        };
+    };
+    import_legacy_favorites_api_v1_buyer_saved_products_import_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LegacyFavoritesImportIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedProductIdsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_product_api_v1_buyer_saved_products__product_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedProductIdsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unsave_product_api_v1_buyer_saved_products__product_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SavedProductIdsOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_catalog_api_v1_catalog_get: {
         parameters: {
             query?: {
@@ -5832,6 +6605,124 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_claims_api_v1_claims_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"][];
+                };
+            };
+        };
+    };
+    get_claim_api_v1_claims__claim_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_claim_attachment_api_v1_claims__claim_id__attachments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_add_claim_attachment_api_v1_claims__claim_id__attachments_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimAttachmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_claim_attachment_api_v1_claims__claim_id__attachments__attachment_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: number;
+                attachment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -5995,6 +6886,88 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NotificationListResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_stock_alerts_api_v1_notifications_stock_alerts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockAlertOut"][];
+                };
+            };
+        };
+    };
+    subscribe_stock_alert_api_v1_notifications_stock_alerts_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StockAlertCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StockAlertOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_stock_alert_api_v1_notifications_stock_alerts__product_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                product_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -6229,6 +7202,43 @@ export interface operations {
             };
         };
     };
+    create_claim_api_v1_orders__order_number__claims_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: string | null;
+            };
+            path: {
+                order_number: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClaimCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_order_invoice_api_v1_orders__order_number__invoice_get: {
         parameters: {
             query?: {
@@ -6249,6 +7259,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reorder_preview_api_v1_orders__order_number__reorder_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_number: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReorderResponse"];
                 };
             };
             /** @description Validation Error */

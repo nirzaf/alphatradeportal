@@ -1,4 +1,5 @@
 import { Link, useSearchParams } from "react-router-dom";
+import { useEffect, useState } from "react";
 import type { BusinessContent, PortalData, Product, User } from "@alphatrade/shared";
 import {
   localizeStatus,
@@ -10,6 +11,7 @@ import {
 } from "@alphatrade/shared";
 import {
   CircleDollarSign,
+  ClipboardList,
   Clock3,
   ChevronRight,
   Heart,
@@ -22,8 +24,14 @@ import {
   UserCheck,
 } from "lucide-react";
 import BuyerOrders from "./BuyerOrders";
+import BuyerClaims from "./BuyerClaims";
 import InvoiceActions from "@/components/common/InvoiceActions";
 import type { TrackingOrder } from "@/components/common/TrackingDrawer";
+import {
+  getBuyerNotificationPreferences,
+  patchBuyerNotificationPreferences,
+  type BuyerNotificationPreferences,
+} from "@/api/buyerFeatures";
 
 function Metric({
   icon,
@@ -86,7 +94,7 @@ function PanelHead({
 }
 
 type Props = {
-  user: Pick<User, "name"> & Partial<Pick<User, "role">>;
+  user: Pick<User, "name"> & Partial<Pick<User, "id" | "role">>;
   portalData: PortalData;
   isFetching: boolean;
   setTrackingOrder: (order: TrackingOrder) => void;
@@ -99,7 +107,7 @@ type Props = {
   onOpenProduct?: (product: Product) => void;
 };
 
-type BuyerSection = "overview" | "orders" | "saved" | "reorders";
+type BuyerSection = "overview" | "orders" | "saved" | "reorders" | "claims";
 
 export default function BuyerDashboard({
   user,
@@ -116,12 +124,41 @@ export default function BuyerDashboard({
 }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const isSuperAdminSupport = user.role === "super_admin";
+  const [preferences, setPreferences] = useState<BuyerNotificationPreferences | null>(null);
+  const [preferencesSaving, setPreferencesSaving] = useState(false);
+  const [preferencesMessage, setPreferencesMessage] = useState("");
   const [searchParams] = useSearchParams();
   const requestedSection = searchParams.get("buyerSection") as BuyerSection | null;
-  const validSections: BuyerSection[] = ["overview", "orders", "saved", "reorders"];
+  const validSections: BuyerSection[] = ["overview", "orders", "saved", "reorders", "claims"];
   const section: BuyerSection = validSections.includes(requestedSection as BuyerSection)
     ? (requestedSection as BuyerSection)
     : "overview";
+
+  useEffect(() => {
+    if (!user.id || user.role !== "buyer") {
+      setPreferences(null);
+      return;
+    }
+    const controller = new AbortController();
+    void getBuyerNotificationPreferences(controller.signal)
+      .then(setPreferences)
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [user.id, user.role]);
+
+  async function savePreferences() {
+    if (!preferences || preferencesSaving) return;
+    setPreferencesSaving(true);
+    setPreferencesMessage("");
+    try {
+      setPreferences(await patchBuyerNotificationPreferences(preferences));
+      setPreferencesMessage(t("preferencesSaved"));
+    } catch {
+      setPreferencesMessage(t("preferencesFailed"));
+    } finally {
+      setPreferencesSaving(false);
+    }
+  }
 
   const liveOrders = portalData.orders.map((o) => ({
     id: o.id,
@@ -188,6 +225,7 @@ export default function BuyerDashboard({
               { id: "orders" as const, label: t("myOrders"), icon: <ShoppingBag size={18} /> },
               { id: "saved" as const, label: t("savedProducts"), icon: <Heart size={18} /> },
               { id: "reorders" as const, label: t("reorderLists"), icon: <RefreshCw size={18} /> },
+              { id: "claims" as const, label: t("claims"), icon: <ClipboardList size={18} /> },
             ].map((item) => (
               <Link
                 key={item.id}
@@ -290,6 +328,83 @@ export default function BuyerDashboard({
                   )}
                 />
               </div>
+            )}
+
+            {preferences && !isSuperAdminSupport && (
+              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <PanelHead kicker={t("account")} title={t("notificationPreferences")} />
+                <div className="grid gap-5 md:grid-cols-2">
+                  <fieldset className="space-y-2">
+                    <legend className="text-xs font-extrabold text-ink">
+                      {t("promotionalNotifications")}
+                    </legend>
+                    {(
+                      [
+                        ["promotionalInApp", t("inAppNotifications")],
+                        ["promotionalEmail", t("emailNotifications")],
+                        ["promotionalSms", t("smsNotifications")],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <label
+                        key={key}
+                        className="flex min-h-11 items-center gap-2 text-xs font-semibold text-slate-700"
+                      >
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-brand"
+                          checked={preferences[key]}
+                          onChange={(event) =>
+                            setPreferences({ ...preferences, [key]: event.target.checked })
+                          }
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </fieldset>
+                  <fieldset className="space-y-2">
+                    <legend className="text-xs font-extrabold text-ink">
+                      {t("stockNotifications")}
+                    </legend>
+                    {(
+                      [
+                        ["stockAlertInApp", t("inAppNotifications")],
+                        ["stockAlertEmail", t("emailNotifications")],
+                        ["stockAlertSms", t("smsNotifications")],
+                      ] as const
+                    ).map(([key, label]) => (
+                      <label
+                        key={key}
+                        className="flex min-h-11 items-center gap-2 text-xs font-semibold text-slate-700"
+                      >
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-brand"
+                          checked={preferences[key]}
+                          onChange={(event) =>
+                            setPreferences({ ...preferences, [key]: event.target.checked })
+                          }
+                        />
+                        {label}
+                      </label>
+                    ))}
+                  </fieldset>
+                </div>
+                <div className="mt-4 flex flex-wrap items-center gap-3">
+                  <button
+                    type="button"
+                    className="min-h-11 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                    disabled={preferencesSaving}
+                    onClick={() => void savePreferences()}
+                  >
+                    {preferencesSaving ? t("submitting") : t("savePreferences")}
+                  </button>
+                  {preferencesMessage && (
+                    <span className="text-xs font-semibold text-slate-600" role="status">
+                      {preferencesMessage}
+                    </span>
+                  )}
+                </div>
+              </section>
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -458,14 +573,18 @@ export default function BuyerDashboard({
                   ? t("myOrders")
                   : section === "saved"
                     ? t("savedProducts")
-                    : t("reorderLists")}
+                    : section === "reorders"
+                      ? t("reorderLists")
+                      : t("claims")}
               </span>
               <h1 className="font-display font-extrabold text-2xl sm:text-3xl text-ink tracking-tight">
                 {section === "orders"
                   ? t("myOrders")
                   : section === "saved"
                     ? t("savedProducts")
-                    : t("reorderLists")}
+                    : section === "reorders"
+                      ? t("reorderLists")
+                      : t("claims")}
               </h1>
             </div>
             {section === "orders" &&
@@ -473,6 +592,12 @@ export default function BuyerDashboard({
                 <p role="status">{t("superAdminSupportViewDesc")}</p>
               ) : (
                 <BuyerOrders />
+              ))}
+            {section === "claims" &&
+              (isSuperAdminSupport ? (
+                <p role="status">{t("superAdminSupportViewDesc")}</p>
+              ) : (
+                <BuyerClaims />
               ))}
             {section === "saved" &&
               (favoriteProductsLoading && favoriteProducts.length === 0 ? (

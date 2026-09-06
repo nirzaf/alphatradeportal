@@ -14,6 +14,8 @@ export const MAIL_TEMPLATE_NAMES = [
   "account-reactivated",
   "order-confirmation",
   "order-status-update",
+  "claim-notification",
+  "stock-alert",
   "admin-order-submitted",
   "admin-order-cancelled",
   "super-admin-otp",
@@ -170,6 +172,23 @@ const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
     message: "The status of your order has changed. The latest available details are shown below.",
     actionLabel: "View order history",
     defaultAction: "order-history",
+  },
+  "claim-notification": {
+    subject: "Your ALPHA TRADE CENTRE order claim was updated",
+    title: "Order claim update",
+    preheader: "There is an update for your replacement or damaged-item claim.",
+    message: "Your order claim has been received or updated. The latest details are shown below.",
+    actionLabel: "View order history",
+    defaultAction: "order-history",
+  },
+  "stock-alert": {
+    subject: "ALPHA TRADE CENTRE product is back in stock",
+    title: "Product back in stock",
+    preheader: "A product you requested is available again.",
+    message:
+      "The product you requested is available again. Open the buyer portal to place an order.",
+    actionLabel: "Open buyer portal",
+    defaultAction: "buyer-portal",
   },
   "admin-order-submitted": {
     subject: "New wholesale order submitted for review",
@@ -363,6 +382,23 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       actionLabel: "ඇණවුම් ඉතිහාසය බලන්න",
       defaultAction: "order-history",
     },
+    "claim-notification": {
+      subject: "ඔබගේ ALPHA TRADE CENTRE ඇණවුම් හිමිකම යාවත්කාලීන කර ඇත",
+      title: "ඇණවුම් හිමිකම් යාවත්කාලීනය",
+      preheader: "ඔබගේ ප්‍රතිස්ථාපන හෝ හානි වූ භාණ්ඩ හිමිකම පිළිබඳ යාවත්කාලීනයක් ඇත.",
+      message: "ඔබගේ ඇණවුම් හිමිකම ලැබී හෝ යාවත්කාලීන කර ඇත. නවතම විස්තර පහතින් දැක්වේ.",
+      actionLabel: "ඇණවුම් ඉතිහාසය බලන්න",
+      defaultAction: "order-history",
+    },
+    "stock-alert": {
+      subject: "ALPHA TRADE CENTRE නිෂ්පාදනය නැවත තොගයට පැමිණ ඇත",
+      title: "නිෂ්පාදනය නැවත තොගයේ ඇත",
+      preheader: "ඔබ ඉල්ලා සිටි නිෂ්පාදනය නැවත ලබා ගත හැක.",
+      message:
+        "ඔබ ඉල්ලා සිටි නිෂ්පාදනය නැවත ලබා ගත හැක. ඇණවුමක් කිරීමට ගැනුම්කරු පෝර්ටලය විවෘත කරන්න.",
+      actionLabel: "ගැනුම්කරු පෝර්ටලය විවෘත කරන්න",
+      defaultAction: "buyer-portal",
+    },
     "admin-order-submitted": {
       subject: "සමාලෝචනය සඳහා නව තොග ඇණවුමක් ඉදිරිපත් කර ඇත",
       title: "නව ඇණවුමක් ලැබී ඇත",
@@ -552,6 +588,24 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
         "உங்கள் ஆர்டரின் நிலை மாறியுள்ளது. கிடைக்கும் சமீபத்திய விவரங்கள் கீழே காட்டப்பட்டுள்ளன.",
       actionLabel: "ஆர்டர் வரலாற்றைப் பார்க்கவும்",
       defaultAction: "order-history",
+    },
+    "claim-notification": {
+      subject: "உங்கள் ALPHA TRADE CENTRE ஆர்டர் கோரிக்கை புதுப்பிக்கப்பட்டது",
+      title: "ஆர்டர் கோரிக்கை புதுப்பிப்பு",
+      preheader: "உங்கள் மாற்று அல்லது சேதமடைந்த பொருள் கோரிக்கை குறித்த புதுப்பிப்பு உள்ளது.",
+      message:
+        "உங்கள் ஆர்டர் கோரிக்கை பெறப்பட்டது அல்லது புதுப்பிக்கப்பட்டது. சமீபத்திய விவரங்கள் கீழே உள்ளன.",
+      actionLabel: "ஆர்டர் வரலாற்றைப் பார்க்கவும்",
+      defaultAction: "order-history",
+    },
+    "stock-alert": {
+      subject: "ALPHA TRADE CENTRE தயாரிப்பு மீண்டும் கையிருப்பில் உள்ளது",
+      title: "தயாரிப்பு மீண்டும் கையிருப்பில் உள்ளது",
+      preheader: "நீங்கள் கேட்ட தயாரிப்பு மீண்டும் கிடைக்கிறது.",
+      message:
+        "நீங்கள் கேட்ட தயாரிப்பு மீண்டும் கிடைக்கிறது. ஆர்டர் செய்ய வாங்குபவர் போர்டலைத் திறக்கவும்.",
+      actionLabel: "வாங்குபவர் போர்டலைத் திறக்கவும்",
+      defaultAction: "buyer-portal",
     },
     "admin-order-submitted": {
       subject: "பரிசீலனைக்காக புதிய மொத்த விற்பனை ஆர்டர் சமர்ப்பிக்கப்பட்டது",
@@ -758,6 +812,7 @@ type MailUiLabels = {
   newStatus: string;
   unknown: string;
   order: string;
+  product: string;
   feedbackSubjectPrefix: string;
   systemSubjectPrefix: string;
   storage: string;
@@ -835,6 +890,7 @@ const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
     newStatus: "new",
     unknown: "unknown",
     order: "Order",
+    product: "Product",
     feedbackSubjectPrefix: "AlphaTradeCentre Feedback",
     systemSubjectPrefix: "AlphaTradeCentre System",
     storage: "Storage",
@@ -899,6 +955,7 @@ const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
     newStatus: "නව",
     unknown: "නොදනී",
     order: "ඇණවුම",
+    product: "නිෂ්පාදනය",
     feedbackSubjectPrefix: "AlphaTradeCentre ප්‍රතිචාරය",
     systemSubjectPrefix: "AlphaTradeCentre පද්ධතිය",
     storage: "ගබඩා",
@@ -964,6 +1021,7 @@ const MAIL_UI_LABELS: Record<SupportedMailLocale, MailUiLabels> = {
     newStatus: "புதியது",
     unknown: "தெரியவில்லை",
     order: "ஆர்டர்",
+    product: "தயாரிப்பு",
     feedbackSubjectPrefix: "AlphaTradeCentre கருத்து",
     systemSubjectPrefix: "AlphaTradeCentre கணினி",
     storage: "சேமிப்பகம்",
@@ -1048,6 +1106,7 @@ function templateDetails(
     "order-status-update",
     "admin-order-submitted",
     "admin-order-cancelled",
+    "claim-notification",
   ]);
   const details: Array<[string, string]> = [];
 
@@ -1059,7 +1118,12 @@ function templateDetails(
       businessName || (adminTemplate ? fallback.buyerAccount : fallback.businessAccount),
     ]);
   }
-  if (orderNumber && (template === "order-confirmation" || template === "order-status-update")) {
+  if (
+    orderNumber &&
+    (template === "order-confirmation" ||
+      template === "order-status-update" ||
+      template === "claim-notification")
+  ) {
     details.push([
       labels.orderReference,
       orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`,
@@ -1074,6 +1138,17 @@ function templateDetails(
           ? readableStatus(fallback.missingStatus)
           : fallback.missingStatus,
     ]);
+  }
+  if (template === "claim-notification") {
+    details.push([
+      labels.currentStatus,
+      status ? localizedStatus(status, language) : fallback.missingStatus,
+    ]);
+    details.push([labels.reasonUpdate, reason || fallback.missingOrderUpdate]);
+  }
+  if (template === "stock-alert") {
+    const productName = stringValue(data.productName);
+    if (productName) details.push([labels.product, productName]);
   }
   if (["application-rejected", "account-suspended", "account-disabled"].includes(template)) {
     details.push([labels.reasonUpdate, reason || fallback.missingDecisionReason]);
@@ -1215,6 +1290,22 @@ function dynamicSubject(
   }
   if (template === "order-status-update" && orderNumber) {
     return `${labels.order} ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`}: ${status ? localizedStatus(status, language) : fallback.missingStatus} | ALPHA TRADE CENTRE`;
+  }
+  if (template === "claim-notification" && orderNumber) {
+    const claim = language === "si" ? "හිමිකම" : language === "ta" ? "கோரிக்கை" : "Claim";
+    return `${claim} ${orderNumber.startsWith("#") ? orderNumber : `#${orderNumber}`}: ${status ? localizedStatus(status, language) : fallback.missingStatus} | ALPHA TRADE CENTRE`;
+  }
+  if (template === "stock-alert") {
+    const productName = safeHeaderValue(stringValue(data.productName));
+    if (productName) {
+      const available =
+        language === "si"
+          ? "නැවත තොගයේ ඇත"
+          : language === "ta"
+            ? "மீண்டும் கையிருப்பில் உள்ளது"
+            : "back in stock";
+      return `${productName} ${available} | ALPHA TRADE CENTRE`;
+    }
   }
   if (template === "admin-order-submitted" && orderNumber) {
     const alert =

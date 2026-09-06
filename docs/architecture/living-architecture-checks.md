@@ -4,7 +4,7 @@
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `045_image_queue_hardening`
+> **Backend migration head:** `046_buyer_portal_features`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -31,7 +31,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 pnpm run check:docs
-test "$(python3 scripts/migration_head.py)" = "045_image_queue_hardening"
+test "$(python3 scripts/migration_head.py)" = "046_buyer_portal_features"
 ```
 
 The migration helper derives the single head from revision/down-revision
@@ -97,7 +97,7 @@ The source invariants behind these checks are:
 | Invariant                                                                                                                                                                                                            | Controlling source                                                                                                                                                          |
 | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | FastAPI root runs no queue workers; its lifespan starts and stops the notification LISTEN/SSE listener                                                                                                               | [FastAPI composition root](../../backend/app/main.py), [notification realtime](../../backend/app/modules/notifications/realtime.py)                                         |
-| Three production worker services partition eleven supervised loops by `WORKER_GROUP` (`notification`, `media`, `maintenance`); `core` is a one-release local compatibility role — see [deployment](../DEPLOYMENT.md) | [Worker composition root](../../backend/app/worker.py), [production Compose](../../docker-compose.prod.yml)                                                                 |
+| Three production worker services partition twelve supervised loops by `WORKER_GROUP` (`notification`, `media`, `maintenance`); `core` is a one-release local compatibility role — see [deployment](../DEPLOYMENT.md) | [Worker composition root](../../backend/app/worker.py), [production Compose](../../docker-compose.prod.yml)                                                                 |
 | Outbox claims, stale recovery, exponential scheduling, and five-attempt terminal state are durable                                                                                                                   | [Notification outbox](../../backend/app/modules/notifications/outbox.py)                                                                                                    |
 | Pool/connect/command/readiness timeouts are explicit                                                                                                                                                                 | [Settings](../../backend/app/platform/settings/config.py), [database](../../backend/app/platform/database/database.py), [health](../../backend/app/platform/http/health.py) |
 | RustFS requests have bounded SDK timeouts and attempts                                                                                                                                                               | [Object storage](../../backend/app/platform/storage/object_storage.py)                                                                                                      |

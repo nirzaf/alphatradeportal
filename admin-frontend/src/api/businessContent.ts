@@ -45,11 +45,35 @@ export function saveBusinessContent(values: Partial<BusinessContentValues>, reas
   });
 }
 
-export function broadcastPromo() {
-  return request<CampaignJobResponse & { ok: boolean }>("/admin/business-content/broadcast", {
+export type CampaignAudience = {
+  province?: string;
+  district?: string;
+  businessType?: string;
+  purchasedCategory?: string;
+  purchasedWithinDays?: number;
+  inactiveDays?: number;
+};
+
+export function broadcastPromo(audience?: CampaignAudience) {
+  const options: RequestInit = {
     method: "POST",
     headers: { "Idempotency-Key": crypto.randomUUID() },
-  });
+  };
+  if (audience && Object.keys(audience).length) options.body = JSON.stringify({ audience });
+  return request<CampaignJobResponse & { ok: boolean }>(
+    "/admin/business-content/broadcast",
+    options,
+  );
+}
+
+export function previewPromo(audience?: CampaignAudience) {
+  return request<{ audience_count: number; audience_criteria: CampaignAudience | null }>(
+    "/admin/business-content/broadcast/preview",
+    {
+      method: "POST",
+      body: JSON.stringify(audience && Object.keys(audience).length ? { audience } : {}),
+    },
+  );
 }
 
 export type CampaignJobResponse = {
@@ -61,6 +85,8 @@ export type CampaignJobResponse = {
   emails_queued: number;
   notifications_created: number;
   last_error?: string | null;
+  audience_count?: number;
+  audience_criteria?: CampaignAudience | null;
 };
 
 export function getPromoBroadcastJob(jobId: string) {

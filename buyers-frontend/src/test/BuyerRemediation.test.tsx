@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserRouter } from "react-router-dom";
+import { CartProvider } from "@/contexts/CartContext";
 import { LanguageProvider, QueryProvider, Toast, type PortalData } from "@alphatrade/shared";
 import BuyerDashboard from "@/components/dashboard/buyer/BuyerDashboard";
 const { getMyOrders } = vi.hoisted(() => ({ getMyOrders: vi.fn() }));
@@ -27,14 +28,16 @@ function mount(data = portal, extra = {}) {
     <BrowserRouter>
       <LanguageProvider>
         <QueryProvider>
-          <BuyerDashboard
-            user={{ name: "Buyer", role: "buyer" }}
-            portalData={data}
-            isFetching={false}
-            setTrackingOrder={vi.fn()}
-            businessContent={{} as never}
-            {...extra}
-          />
+          <CartProvider products={data.products}>
+            <BuyerDashboard
+              user={{ name: "Buyer", role: "buyer" }}
+              portalData={data}
+              isFetching={false}
+              setTrackingOrder={vi.fn()}
+              businessContent={{} as never}
+              {...extra}
+            />
+          </CartProvider>
         </QueryProvider>
       </LanguageProvider>
     </BrowserRouter>,

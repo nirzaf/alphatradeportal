@@ -1,0 +1,243 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from typing import Annotated, cast
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import BigInteger, Boolean, Integer, String, column, select, table
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.modules.notifications.models import StockAlert
+from app.modules.notifications.public import queue_email, queue_sms
+from app.modules.notifications.service import create_notification
+from app.modules.notifications.stock_alerts_schemas import (
+    StockAlertChannel,
+    StockAlertCreate,
+    StockAlertOut,
+)
+from app.platform.auth.access import require_buyer_owner
+from app.platform.auth.identity import AuthenticatedUser
+from app.platform.database.database import async_session, get_db
+from app.platform.settings.config import settings
+from app.platform.settings.runtime_values import get_runtime_values
+
+router = APIRouter(prefix="/api/v1/notifications/stock-alerts", tags=["stock-alerts"])
+
+_products = table(
+    "products",
+    column("id", BigInteger),
+    column("name", String),
+    column("stock", Integer),
+    column("reserved_stock", Integer),
+    column("active", Boolean),
+)
+_users = table(
+    "portal_users",
+    column("id", BigInteger),
+    column("email", String),
+    column("phone", String),
+    column("contact_name", String),
+    column("business_name", String),
+    column("language_preference", String),
+)
+_preferences = table(
+    "buyer_notification_preferences",
+    column("buyer_id", BigInteger),
+    column("stock_alert_in_app", Boolean),
+    column("stock_alert_email", Boolean),
+    column("stock_alert_sms", Boolean),
+)
+
+
+def _out(alert: StockAlert) -> StockAlertOut:
+    channels = cast(list[StockAlertChannel], list(alert.channels_json or ["in_app"]))
+    return StockAlertOut(
+        id=alert.id,
+        productId=alert.product_id,
+        channels=channels,
+        active=alert.active,
+        notifiedCycle=alert.notified_cycle,
+    )
+
+
+async def _inventory_enabled(db: AsyncSession) -> bool:
+    return bool((await get_runtime_values(db)).get("enable_inventory", settings.enable_inventory))
+
+
+@router.get("", response_model=list[StockAlertOut])
+async def list_stock_alerts(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
+) -> list[StockAlertOut]:
+    if not await _inventory_enabled(db):
+        return []
+    rows = (
+        (
+            await db.execute(
+                select(StockAlert)
+                .where(StockAlert.buyer_id == buyer.id, StockAlert.active.is_(True))
+                .order_by(StockAlert.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [_out(row) for row in rows]
+
+
+@router.post("", response_model=StockAlertOut, status_code=201)
+async def subscribe_stock_alert(
+    body: StockAlertCreate,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
+) -> StockAlertOut:
+    if not await _inventory_enabled(db):
+        raise HTTPException(status_code=409, detail="INVENTORY_DISABLED")
+    product = (
+        (
+            await db.execute(
+                select(_products.c.id, _products.c.stock, _products.c.reserved_stock).where(
+                    _products.c.id == body.product_id,
+                    _products.c.active.is_(True),
+                )
+            )
+        )
+        .mappings()
+        .one_or_none()
+    )
+    if product is None:
+        raise HTTPException(status_code=404, detail="PRODUCT_NOT_FOUND")
+    if int(product.get("stock") or 0) - int(product.get("reserved_stock") or 0) > 0:
+        raise HTTPException(status_code=409, detail="PRODUCT_ALREADY_AVAILABLE")
+    channels: list[str] = list(dict.fromkeys(body.channels)) or ["in_app"]
+    alert = (
+        await db.execute(
+            select(StockAlert)
+            .where(StockAlert.buyer_id == buyer.id, StockAlert.product_id == body.product_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if alert is None:
+        alert = StockAlert(
+            buyer_id=buyer.id, product_id=body.product_id, channels_json=channels, active=True
+        )
+        db.add(alert)
+    else:
+        alert.channels_json = channels
+        alert.active = True
+    await db.flush()
+    return _out(alert)
+
+
+@router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def remove_stock_alert(
+    product_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
+) -> None:
+    alert = (
+        await db.execute(
+            select(StockAlert)
+            .where(StockAlert.buyer_id == buyer.id, StockAlert.product_id == product_id)
+            .with_for_update()
+        )
+    ).scalar_one_or_none()
+    if alert is not None:
+        await db.delete(alert)
+
+
+async def process_stock_alert_batch() -> int:
+    """Notify each subscription once when its product crosses into availability."""
+    async with async_session() as db:
+        if not await _inventory_enabled(db):
+            return 0
+        rows = (
+            await db.execute(
+                select(StockAlert, _products.c.name, _products.c.stock, _products.c.reserved_stock)
+                .join(_products, _products.c.id == StockAlert.product_id)
+                .where(StockAlert.active.is_(True), _products.c.active.is_(True))
+                .order_by(StockAlert.product_id, StockAlert.id)
+                .limit(settings.stock_alert_batch_size)
+                .with_for_update(skip_locked=True)
+            )
+        ).all()
+        processed = 0
+        now = datetime.now(timezone.utc)
+        for alert, product_name, stock, reserved_stock in rows:
+            available = int(stock or 0) - int(reserved_stock or 0) > 0
+            if not available:
+                alert.last_available = False
+                continue
+            if alert.last_available:
+                continue
+            alert.last_available = True
+            alert.availability_cycle += 1
+            if alert.notified_cycle == alert.availability_cycle:
+                continue
+            user = (
+                (await db.execute(select(_users).where(_users.c.id == alert.buyer_id)))
+                .mappings()
+                .one_or_none()
+            )
+            if user is None:
+                continue
+            preference = (
+                (
+                    await db.execute(
+                        select(_preferences).where(_preferences.c.buyer_id == alert.buyer_id)
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+
+            def opted_in(channel: str) -> bool:
+                key = f"stock_alert_{channel}"
+                return preference is None or preference.get(key) is not False
+
+            title = f"{product_name} is back in stock"
+            body = "The product you requested is available again. Open the catalog to order it."
+            if "in_app" in alert.channels_json and opted_in("in_app"):
+                await create_notification(
+                    db,
+                    user_id=alert.buyer_id,
+                    notification_type="stock_alert",
+                    title=title,
+                    body=body,
+                    title_key="notificationStockAlertTitle",
+                    body_key="notificationStockAlertBody",
+                    variables={"productName": product_name},
+                    entity_type="product",
+                    entity_id=str(alert.product_id),
+                )
+            if "email" in alert.channels_json and opted_in("email"):
+                await queue_email(
+                    db,
+                    "stock-alert",
+                    user.get("email"),
+                    {
+                        "name": user.get("contact_name") or user.get("business_name") or "Buyer",
+                        "productName": product_name,
+                    },
+                    entity_type="product",
+                    entity_id=alert.product_id,
+                    language=user.get("language_preference"),
+                )
+            if "sms" in alert.channels_json and opted_in("sms"):
+                await queue_sms(
+                    db,
+                    user.get("phone"),
+                    f"{product_name} is back in stock at Alpha Trade Centre.",
+                    purpose="stock-alert",
+                    language=user.get("language_preference"),
+                    entity_type="product",
+                    entity_id=alert.product_id,
+                )
+            alert.notified_cycle = alert.availability_cycle
+            alert.updated_at = now
+            processed += 1
+        await db.commit()
+        return processed
+
+
+__all__ = ["process_stock_alert_batch", "router"]

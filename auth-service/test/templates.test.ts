@@ -52,6 +52,19 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
     status: "dispatched",
     reason: "Handed to the carrier.",
   },
+  "claim-notification": {
+    name: "Buyer",
+    businessName: "Buyer Stores",
+    orderNumber: "AT-100",
+    claimId: "7",
+    status: "under_review",
+    reason: "Damaged item",
+  },
+  "stock-alert": {
+    name: "Buyer",
+    productName: "Roasted Cashew Nuts",
+    url: "https://alphatradecentre.com/?product=7",
+  },
   "admin-order-submitted": {
     name: "Admin",
     businessName: "Buyer Stores",
@@ -124,7 +137,7 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
 };
 
 test("mail templates retain official branding and use the appropriate shell", () => {
-  assert.equal(MAIL_TEMPLATE_NAMES.length, 23);
+  assert.equal(MAIL_TEMPLATE_NAMES.length, 25);
   for (const template of MAIL_TEMPLATE_NAMES) {
     const rendered = renderTemplate(
       template,

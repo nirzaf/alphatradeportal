@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   localizeStatus,
@@ -8,7 +8,10 @@ import {
   ResponsiveTable,
   useLanguage,
 } from "@alphatrade/shared";
+import { getCatalogProduct } from "@alphatrade/shared/api";
+import { createClaim, getReorderPreview, uploadClaimAttachment } from "@/api/buyerFeatures";
 import { getMyOrders } from "@/api/orders";
+import { useCart } from "@/contexts/CartContext";
 import InvoiceActions from "@/components/common/InvoiceActions";
 
 export default function BuyerOrders() {
@@ -21,6 +24,22 @@ export default function BuyerOrders() {
     queryKey: queryKeys.buyerOrders({ page, search: search.trim() }),
     queryFn: ({ signal }) => getMyOrders({ page, search, signal }),
     retry: 0,
+  });
+  const { addProduct } = useCart();
+  const [reorderOrder, setReorderOrder] = useState<string | null>(null);
+  const [claimOrder, setClaimOrder] = useState<string | null>(null);
+  const [claimItemId, setClaimItemId] = useState<number | null>(null);
+  const [claimReason, setClaimReason] = useState("damaged");
+  const [claimQuantity, setClaimQuantity] = useState(1);
+  const [claimNotes, setClaimNotes] = useState("");
+  const [claimFiles, setClaimFiles] = useState<File[]>([]);
+  const [claimSaving, setClaimSaving] = useState(false);
+  const [claimMessage, setClaimMessage] = useState("");
+  const reorderQuery = useQuery({
+    queryKey: queryKeys.buyerReorder(reorderOrder ?? ""),
+    enabled: Boolean(reorderOrder),
+    retry: 0,
+    queryFn: ({ signal }) => getReorderPreview(reorderOrder ?? "", signal),
   });
   function update(page: number, search: string, replace = false) {
     setParams(
@@ -36,6 +55,84 @@ export default function BuyerOrders() {
     );
   }
   const count = query.data?.totalCount ?? 0;
+  const claimItems = (reorderQuery.data?.items ?? []).filter((item) => item.requested_quantity > 0);
+  const availableReorderItems = claimItems.filter(
+    (item) => item.state !== "unavailable" && item.suggested_quantity,
+  );
+  const selectedClaimItem =
+    claimItems.find((item) => item.order_item_id === claimItemId) ?? claimItems[0];
+
+  function openReorder(orderNumber: string) {
+    setReorderOrder(orderNumber);
+    setClaimOrder(null);
+    setClaimMessage("");
+  }
+
+  function openClaim(orderNumber: string) {
+    setClaimOrder(orderNumber);
+    setReorderOrder(orderNumber);
+    setClaimItemId(null);
+    setClaimQuantity(1);
+    setClaimMessage("");
+    setClaimFiles([]);
+  }
+
+  async function addAvailableItems() {
+    if (!reorderQuery.data) return;
+    const available = reorderQuery.data.items.filter(
+      (item) => item.state !== "unavailable" && item.suggested_quantity,
+    );
+    const loaded = await Promise.all(
+      available.map(async (item) => ({
+        item,
+        product: await getCatalogProduct(item.product_id).catch(() => null),
+      })),
+    );
+    for (const { item, product } of loaded) {
+      if (product && item.suggested_quantity) addProduct(product, item.suggested_quantity);
+    }
+  }
+
+  async function submitClaim(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!claimOrder || !selectedClaimItem || claimSaving) return;
+    setClaimSaving(true);
+    setClaimMessage("");
+    const key =
+      typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+        ? `buyer-claim-${crypto.randomUUID()}`
+        : `buyer-claim-${Date.now()}`;
+    try {
+      const claim = await createClaim(
+        claimOrder,
+        {
+          reason: claimReason,
+          notes: claimNotes.trim() || undefined,
+          items: [{ order_item_id: selectedClaimItem.order_item_id, quantity: claimQuantity }],
+        },
+        key,
+      );
+      let attachmentFailed = false;
+      for (const file of claimFiles) {
+        try {
+          await uploadClaimAttachment(claim.id, file);
+        } catch {
+          attachmentFailed = true;
+        }
+      }
+      setClaimMessage(
+        attachmentFailed
+          ? `${t("claimSubmitted")} ${t("claimAttachmentFailed")}`
+          : t("claimSubmitted"),
+      );
+      setClaimFiles([]);
+      setClaimOrder(null);
+    } catch {
+      setClaimMessage(t("unableSave"));
+    } finally {
+      setClaimSaving(false);
+    }
+  }
   useEffect(() => {
     if (!query.isSuccess || query.data.totalCount == null) return;
     const lastPage = Math.max(1, Math.ceil(query.data.totalCount / 10));
@@ -111,6 +208,29 @@ export default function BuyerOrders() {
                     t("invoiceUnavailable")
                   ),
               },
+              {
+                key: "buyer-actions",
+                label: t("actions"),
+                render: (order) =>
+                  order.status === "delivered" ? (
+                    <div className="flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        className="min-h-11 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:border-brand/40 hover:bg-brand-soft/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        onClick={() => openReorder(order.id)}
+                      >
+                        {t("buyAgain")}
+                      </button>
+                      <button
+                        type="button"
+                        className="min-h-11 rounded-xl border border-slate-200 px-3 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        onClick={() => openClaim(order.id)}
+                      >
+                        {t("submitClaim")}
+                      </button>
+                    </div>
+                  ) : null,
+              },
             ]}
           />
           {search && (
@@ -125,6 +245,168 @@ export default function BuyerOrders() {
             disabled={query.isFetching}
             onPageChange={(next) => update(next, search)}
           />
+          {(reorderOrder || claimMessage) && (
+            <section
+              className="space-y-4 rounded-2xl border border-brand/20 bg-brand-soft/20 p-4"
+              aria-live="polite"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <h3 className="font-display text-sm font-extrabold text-ink">
+                    {claimOrder ? t("submitClaim") : t("reorderCurrent")}
+                  </h3>
+                  {reorderOrder && <p className="mt-1 text-xs text-slate-600">#{reorderOrder}</p>}
+                </div>
+                <button
+                  type="button"
+                  className="min-h-11 rounded-xl px-3 text-xs font-bold text-slate-600 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  onClick={() => {
+                    setReorderOrder(null);
+                    setClaimOrder(null);
+                  }}
+                >
+                  {t("close")}
+                </button>
+              </div>
+              {reorderQuery.isPending ? (
+                <p role="status" className="text-xs font-semibold text-slate-600">
+                  {t("reorderLoading")}
+                </p>
+              ) : reorderQuery.isError ? (
+                <p role="alert" className="text-xs font-semibold text-red-700">
+                  {t("reorderUnavailable")}
+                </p>
+              ) : (
+                <>
+                  <ul className="space-y-2">
+                    {(reorderQuery.data?.items ?? []).map((item) => (
+                      <li
+                        key={item.order_item_id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                      >
+                        <span className="min-w-0">
+                          <b className="block truncate text-ink">
+                            {item.name || item.sku || item.product_id}
+                          </b>
+                          <span className="text-slate-500">
+                            {item.state === "adjusted"
+                              ? t("reorderAdjusted")
+                              : item.state === "unavailable"
+                                ? t("reorderUnavailableItem")
+                                : `${item.suggested_quantity} ${t("cases")}`}
+                          </span>
+                        </span>
+                        {item.current_price != null && (
+                          <b className="shrink-0 text-brand">
+                            {formatCurrency(Number(item.current_price))}
+                          </b>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                  {!claimOrder && availableReorderItems.length > 0 && (
+                    <button
+                      type="button"
+                      className="min-h-11 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                      onClick={() => void addAvailableItems()}
+                    >
+                      {t("addAvailableToCart")}
+                    </button>
+                  )}
+                  {claimOrder && claimItems.length > 0 && (
+                    <form
+                      className="space-y-3 border-t border-brand/15 pt-3"
+                      onSubmit={(event) => void submitClaim(event)}
+                    >
+                      {claimItems.length > 1 && (
+                        <label className="block text-xs font-bold text-slate-700">
+                          {t("claimItem")}
+                          <select
+                            className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink"
+                            value={selectedClaimItem?.order_item_id ?? ""}
+                            onChange={(event) => {
+                              const itemId = Number(event.target.value);
+                              setClaimItemId(itemId);
+                              const item = claimItems.find(
+                                (candidate) => candidate.order_item_id === itemId,
+                              );
+                              setClaimQuantity(
+                                Math.min(claimQuantity, item?.requested_quantity ?? 1),
+                              );
+                            }}
+                          >
+                            {claimItems.map((item) => (
+                              <option key={item.order_item_id} value={item.order_item_id}>
+                                {item.name || item.sku || item.product_id}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
+                      <label className="block text-xs font-bold text-slate-700">
+                        {t("claimReason")}
+                        <select
+                          className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink"
+                          value={claimReason}
+                          onChange={(event) => setClaimReason(event.target.value)}
+                        >
+                          <option value="damaged">{t("claimDamaged")}</option>
+                          <option value="missing">{t("claimMissing")}</option>
+                          <option value="wrong_item">{t("claimWrongItem")}</option>
+                          <option value="quality_issue">{t("claimQualityIssue")}</option>
+                          <option value="other">{t("claimOther")}</option>
+                        </select>
+                      </label>
+                      <label className="block text-xs font-bold text-slate-700">
+                        {t("claimQuantity")}
+                        <input
+                          type="number"
+                          min={1}
+                          max={selectedClaimItem?.requested_quantity ?? 1}
+                          className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink"
+                          value={claimQuantity}
+                          onChange={(event) =>
+                            setClaimQuantity(Math.max(1, Number(event.target.value) || 1))
+                          }
+                        />
+                      </label>
+                      <label className="block text-xs font-bold text-slate-700">
+                        {t("claimAttachments")}
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          multiple
+                          className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-normal text-ink"
+                          onChange={(event) =>
+                            setClaimFiles(Array.from(event.target.files ?? []).slice(0, 4))
+                          }
+                        />
+                      </label>
+                      <label className="block text-xs font-bold text-slate-700">
+                        {t("claimNotes")}{" "}
+                        <span className="font-normal text-slate-500">({t("optional")})</span>
+                        <textarea
+                          className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink"
+                          value={claimNotes}
+                          onChange={(event) => setClaimNotes(event.target.value)}
+                        />
+                      </label>
+                      <button
+                        type="submit"
+                        disabled={claimSaving}
+                        className="min-h-11 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {claimSaving ? t("submitting") : t("submitClaim")}
+                      </button>
+                    </form>
+                  )}
+                </>
+              )}
+              {claimMessage && (
+                <p className="text-xs font-semibold text-slate-700">{claimMessage}</p>
+              )}
+            </section>
+          )}
         </>
       )}
     </section>

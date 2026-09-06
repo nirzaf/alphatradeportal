@@ -23,6 +23,83 @@ class InventoryError(RuntimeError):
     code: str
 
 
+async def get_current_reorder_items(
+    db: AsyncSession, order_items: list[Any], runtime_values: dict[str, Any]
+) -> list[dict[str, Any]]:
+    """Project delivered order lines against current product rules and stock."""
+    product_ids = sorted({item.product_id for item in order_items})
+    products = {
+        product.id: product
+        for product in (
+            await db.execute(
+                select(Product).where(Product.id.in_(product_ids)).order_by(Product.id)
+            )
+        )
+        .scalars()
+        .all()
+    }
+    enabled = bool(runtime_values.get("enable_inventory", False))
+    result: list[dict[str, Any]] = []
+    for item in order_items:
+        product = products.get(item.product_id)
+        issues: list[str] = []
+        if product is None:
+            result.append(
+                {
+                    "order_item_id": item.id,
+                    "product_id": item.product_id,
+                    "requested_quantity": item.quantity,
+                    "state": "unavailable",
+                    "issues": ["PRODUCT_NOT_FOUND"],
+                }
+            )
+            continue
+        requested = int(item.quantity)
+        minimum = max(int(product.minimum_order or 1), 1)
+        increment = max(int(product.order_increment or 1), 1)
+        suggested = max(requested, minimum)
+        suggested = minimum + ((suggested - minimum) // increment) * increment
+        if product.max_quantity is not None and suggested > product.max_quantity:
+            suggested = int(product.max_quantity)
+            issues.append("MAX_QUANTITY_CHANGED")
+        if suggested != requested:
+            issues.append("ORDER_RULE_CHANGED")
+        available = product.available_stock if enabled else None
+        if not product.active:
+            state = "unavailable"
+            issues.append("PRODUCT_INACTIVE")
+        elif enabled and (available or 0) <= 0:
+            state = "unavailable"
+            suggested = None
+            issues.append("OUT_OF_STOCK")
+        elif enabled and suggested > (available or 0):
+            state = "adjusted"
+            suggested = (
+                (available or 0) - ((available or 0) - minimum) % increment
+                if (available or 0) >= minimum
+                else None
+            )
+            issues.append("INSUFFICIENT_STOCK")
+        else:
+            state = "available" if not issues else "adjusted"
+        result.append(
+            {
+                "order_item_id": item.id,
+                "product_id": product.id,
+                "name": product.name,
+                "sku": product.sku,
+                "pack": product.pack,
+                "requested_quantity": requested,
+                "suggested_quantity": suggested,
+                "current_price": product.price,
+                "available_stock": available,
+                "state": state,
+                "issues": issues,
+            }
+        )
+    return result
+
+
 async def lock_and_validate_products_for_order(
     db: AsyncSession,
     items: list[Any],

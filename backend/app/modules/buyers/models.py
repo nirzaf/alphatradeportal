@@ -1,7 +1,19 @@
 import enum
 from datetime import datetime
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, Index, String, func
+from sqlalchemy import (
+    JSON,
+    BigInteger,
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    UniqueConstraint,
+    func,
+)
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.platform.database.database import Base
@@ -71,4 +83,77 @@ class User(Base):
     )
 
 
-__all__ = ["User", "UserRole", "UserStatus"]
+class SavedProduct(Base):
+    """A Buyer-owned saved catalog product."""
+
+    __tablename__ = "buyer_saved_products"
+    __table_args__ = (
+        UniqueConstraint("buyer_id", "product_id", name="uq_buyer_saved_products_owner_product"),
+        Index("ix_buyer_saved_products_buyer_created", "buyer_id", "created_at"),
+    )
+
+    buyer_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="CASCADE"), primary_key=True
+    )
+    product_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class DraftCart(Base):
+    """The latest Buyer cart snapshot; it never reserves inventory."""
+
+    __tablename__ = "buyer_draft_carts"
+
+    buyer_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="CASCADE"), primary_key=True
+    )
+    items_json: Mapped[list[dict[str, int]]] = mapped_column(JSON, nullable=False, default=list)
+    version: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+class BuyerNotificationPreference(Base):
+    """Buyer choices applied when promotional and stock-alert messages are queued."""
+
+    __tablename__ = "buyer_notification_preferences"
+
+    buyer_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="CASCADE"), primary_key=True
+    )
+    promotional_in_app: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    promotional_email: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    promotional_sms: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    stock_alert_in_app: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=True, server_default="true"
+    )
+    stock_alert_email: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    stock_alert_sms: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now(), onupdate=func.now()
+    )
+
+
+__all__ = [
+    "BuyerNotificationPreference",
+    "DraftCart",
+    "SavedProduct",
+    "User",
+    "UserRole",
+    "UserStatus",
+]
