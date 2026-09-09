@@ -8,6 +8,26 @@
 > [project feature specification](PROJECT_FEATURES.md). Re-run the current
 > Playwright and local release gates before making a release claim.
 
+## Current addendum (2026-09-09)
+
+The current responsive shell contract is owned by
+`e2e/mobile-responsive.spec.ts` and `playwright.config.ts`, not by the
+historical pass counts below.
+
+- The stateless responsive spec currently checks Buyer, Admin, and Super Admin
+  public shells at 12 desktop/tablet widths: 320px, 360px, 375px, 390px,
+  412px, 430px, 480px, 768px, 1024px, 1280px, 1440px, and 1920px at a height
+  of 844px.
+- The Playwright project matrix also includes mobile device projects for iPhone
+  SE, Pixel 7, and iPad Mini, gated by `E2E_MOBILE` and filtered by
+  browser/device compatibility.
+- Stateful E2E journeys still run once against the isolated disposable test
+  stack, while the responsive shell specification is repeated across the
+  requested desktop and mobile browser profiles.
+- Use `pnpm run test:e2e`, `pnpm run test:e2e:navigation`, or `pnpm run test:ci`
+  for current release evidence. Do not treat the historical numeric totals in
+  this document as the present gate.
+
 ## Status
 
 The public responsive shells for the Buyer, Admin, and Super Admin portals
@@ -28,7 +48,7 @@ journey has been browser-verified locally.
 - `e2e/mobile-responsive.spec.ts` asserts viewport metadata, no horizontal
   overflow, and visible control bounds for all three public shells.
 
-## Browser and viewport evidence
+## Original recorded browser and viewport evidence
 
 The responsive suite covers 320px, 360px, 375px, 390px, 412px, 430px, 480px,
 768px, and 1024px at a height of 844px, plus the configured iPhone SE, Pixel

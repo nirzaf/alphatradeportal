@@ -186,8 +186,14 @@ if (
   );
 }
 
-const composeBase = readFileSync(resolve(repositoryRoot, "docker-compose.yml"), "utf8");
-const composeProduction = readFileSync(resolve(repositoryRoot, "docker-compose.prod.yml"), "utf8");
+const composeBase = readFileSync(resolve(repositoryRoot, "docker-compose.yml"), "utf8").replace(
+  /\r\n/g,
+  "\n",
+);
+const composeProduction = readFileSync(
+  resolve(repositoryRoot, "docker-compose.prod.yml"),
+  "utf8",
+).replace(/\r\n/g, "\n");
 const productionAppBlock =
   composeProduction.match(/\n\x20{2}app:\n([\s\S]*?)(?=\n\x20{2}[a-z0-9-]+:|$)/)?.[1] ?? "";
 const productionWorkerBlock =

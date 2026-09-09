@@ -2,7 +2,7 @@
 
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
-> **Last code audit:** 2026-09-03
+> **Last code audit:** 2026-09-09
 > **Backend migration head:** `046_buyer_portal_features`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
@@ -219,7 +219,7 @@ Edit `.env` and set all required values. At minimum you need:
 docker compose up -d
 ```
 
-This starts PostgreSQL, runs Alembic migrations, starts the FastAPI backend with hot-reload, starts RustFS for product image storage, and serves the frontend via Nginx on port **8080**.
+This starts PostgreSQL, runs Alembic migrations, starts the FastAPI backend with hot-reload, starts RustFS for product image storage, and serves the Buyer frontend via Nginx on port **8080**.
 
 ### 3. Seed the database
 
@@ -231,16 +231,19 @@ Creates the admin account and (optionally) demo buyer data. Set `SEED_INCLUDE_DE
 
 ### 4. Access the application
 
-| Service               | URL                                                       |
-| --------------------- | --------------------------------------------------------- |
-| Buyer Portal (Nginx)  | http://localhost:8080                                     |
-| Admin Console (Nginx) | http://localhost:8080 (with Host header: admin.localhost) |
-| Backend API           | http://localhost:8000                                     |
-| API docs (Swagger)    | http://localhost:8000/docs                                |
+| Service              | URL                    |
+| -------------------- | ---------------------- |
+| Buyer Portal (Nginx) | http://localhost:8080  |
+| Backend API          | http://localhost:8000  |
+| API docs (Swagger)   | http://localhost:8000/docs |
+
+Admin and Super Admin local UIs are served by the Vite dev servers below
+(`http://localhost:5174` and `http://localhost:5175`). The development Nginx
+mount serves only the Buyer build.
 
 ### Observability stack
 
-Start Grafana, Loki, and Vector for end-to-end request tracing across `backend`, `auth-service`, `nginx`, PostgreSQL, the background worker, and the health monitor. Vector includes `ckc-worker-1` and `alphatrade-health-monitor`; the production `pnpm run start` workflow enables this profile automatically so the Super Admin live-log console remains available:
+Start Grafana, Loki, and Vector for end-to-end request tracing across `backend`, `auth-service`, `nginx`, PostgreSQL, all three production worker containers, and the health monitor. Vector includes `ckc-worker-1`, `ckc-worker-media-1`, `ckc-worker-maintenance-1`, and `alphatrade-health-monitor`; the production `pnpm run start` workflow enables this profile automatically so the Super Admin live-log console remains available:
 
 ```bash
 # local-only: Loki and Grafana bind to 127.0.0.1 on ports 3100 and 3001
@@ -287,13 +290,13 @@ For faster iteration, run the Vite dev servers separately from the pnpm workspac
 pnpm install
 
 # Buyer portal (port 5173)
-pnpm run dev:buyers-frontend   # → http://localhost:5173 (proxies /api to :8000)
+pnpm run dev:buyers-frontend   # → http://localhost:5173 (/api/auth -> :3000, /api -> :8000)
 
 # Admin console (port 5174)
-pnpm run dev:admin-frontend    # → http://localhost:5174 (proxies /api to :8000)
+pnpm run dev:admin-frontend    # → http://localhost:5174 (/api/auth -> :3000, /api -> :8000)
 
 # Super Admin portal (port 5175)
-pnpm run dev:super-admin-frontend  # → http://localhost:5175 (proxies /api to :8000)
+pnpm run dev:super-admin-frontend  # → http://localhost:5175 (/api/auth -> :3000, /api -> :8000)
 ```
 
 ## Testing
@@ -334,7 +337,8 @@ For AI/automation runs, pull OTP values from structured `test_otp_trace` logs
 instead of Mailpit with either `E2E_AUTONOMOUS_OTP=true pnpm run test:e2e` or
 the equivalent `pnpm run test:e2e:agent` / `pnpm run test:e2e:logs-otp`. Point
 the suite at a staging stack by exporting `BUYER_URL`, `ADMIN_URL`,
-`TEST_AUTH_URL`, `TEST_APP_URL`, and `E2E_OTP_SOURCE=logs`. These paths are
+`SUPER_ADMIN_URL`, `TEST_AUTH_URL`, `TEST_APP_URL`, and `E2E_OTP_SOURCE=logs`.
+These paths are
 intended only for disposable test stacks and do not affect production behavior.
 `pnpm run test:e2e:native` skips Compose entirely and drives Playwright against
 already-running local services.
@@ -458,12 +462,12 @@ Daily production observation and remediation follow [`docs/MAINTAINER_LOG_OPERAT
 ## Scripts
 
 [`AGENTS.md`](AGENTS.md) Common Workflows is the complete, verbatim command
-reference for all 74 root scripts. The most-used entries:
+reference for all 75 root scripts. The most-used entries:
 
 | Command                                                | Description                                                                            |
 | ------------------------------------------------------ | -------------------------------------------------------------------------------------- |
 | `pnpm run dev`                                         | Buyer SPA dev server; `dev:admin-frontend` / `dev:super-admin-frontend` for the others |
-| `pnpm run build`                                       | Build all services (three frontends, backend, auth-service, e2e)                       |
+| `pnpm run build`                                       | Build all services (three frontends, backend, auth-service, e2e) plus infrastructure syntax checks |
 | `pnpm run start`                                       | Production stack via docker compose                                                    |
 | `pnpm run db:migrate` / `pnpm run db:seed`             | Alembic migrations and PostgreSQL seeding                                              |
 | `pnpm run check:docs`                                  | Validate the complete tracked Markdown set and current migration-head ownership        |
@@ -483,9 +487,9 @@ that need explanation beyond their name:
 | `AUTH_JWT_ISSUER` / `AUTH_JWT_AUDIENCE`                           | JWT `iss` and `aud` claims                                                                                     | `https://api.${BASE_DOMAIN}` / `alpha-trade-fastapi`                                                                       |
 | `MAIL_PROVIDER` / `MAIL_FALLBACK_PROVIDER`                        | Centralized auth-service mail transport and fallback                                                           | `smtp` in source defaults; production sets `usesend` with `resend`                                                         |
 | `USESEND_API_BASE_URL` / `USESEND_FROM`                           | UseSend gateway origin and approved Microsoft 365 mailbox or alias                                             | `https://mailserver.quadrate.lk/api/v1` / `mail@alphatradecentre.com`                                                      |
-| `SMS_PROVIDER` / `TEXTLK_API_TOKEN` / `TEXTLK_SENDER_ID`          | Text.lk transport and server-only credential plus approved sender ID                                           | `disabled` / – / –                                                                                                         |
+| `SMS_PROVIDER` / `TEXTLK_API_TOKEN` / `TEXTLK_SENDER_ID`          | Buyer OTP and business-SMS transport plus the server-only Text.lk credential and approved sender ID            | Source defaults to `console` outside production; `.env.example` pins `disabled`; production should use `textlk`           |
 | `VITE_API_URL` / `VITE_BASE_DOMAIN`                               | Frontend API origin and base domain for cross-portal links; never hard-code a base domain in executable source | `/api` / `${BASE_DOMAIN}`                                                                                                  |
-| `RUSTFS_BUCKET` / `FEEDBACK_STORAGE_BUCKET`                       | Public product bucket and the private feedback-artifact bucket, which must differ                              | `products` / `feedback-private`                                                                                            |
+| `RUSTFS_BUCKET` / `FEEDBACK_STORAGE_BUCKET` / `CLAIM_STORAGE_BUCKET` | Public product bucket plus the private feedback-artifact and claim-attachment buckets; the private buckets must remain separate from the public media bucket | `products` / `feedback-private` / `claims-private`                                                                         |
 | `FEEDBACK_ARTIFACT_RETENTION_DAYS`                                | Maximum private feedback artifact retention enforced by the cleanup loop                                       | `14`                                                                                                                       |
 | `INVOICE_SIGNING_SECRET`                                          | Dedicated secret for seven-day public invoice tokens; production requires at least 32 characters               | –                                                                                                                          |
 | `GEMINI_MODEL` / `GEMINI_ALLOWED_MODELS` / `GEMINI_BATCH_ENABLED` | Default and allowlisted image-editing models and the discounted asynchronous Batch API                         | `gemini-3.1-flash-lite-image` / Flash Lite + Flash / `true`                                                                |

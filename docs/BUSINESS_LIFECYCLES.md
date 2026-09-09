@@ -1,7 +1,7 @@
 # Business Lifecycles
 
 > **Authority:** current executable lifecycle reference.
-> **Last code audit:** 2026-09-03
+> **Last code audit:** 2026-09-09
 > **Backend migration head:** `046_buyer_portal_features`
 
 This document describes the business state machines implemented by the portal.
@@ -274,12 +274,37 @@ Payment is negotiated and arranged outside the portal. `delivered` means the
 order was delivered; it does **not** mean paid. The portal has no
 `payment_pending`, `paid`, `payment_failed`, `refunded`, or gateway lifecycle.
 
-## 17. Damaged-goods and replacement boundary
+## 17. Order-claim lifecycle
 
-Report damaged goods promptly through the configured support contact. The
-operations team reviews replacement requests outside the order state machine.
-There is currently no in-portal replacement case submission or tracking
-lifecycle.
+Delivered orders have a separate in-portal claim lifecycle for damaged,
+missing, wrong-item, quality-issue, or other replacement/shortage requests.
+Claims are not order-status transitions and never reopen the order state
+machine.
+
+Canonical claim statuses: `submitted`, `under_review`, `approved`, `rejected`,
+`cancelled`.
+
+| From           | Allowed to                            | Notes                                                                 |
+| -------------- | ------------------------------------- | --------------------------------------------------------------------- |
+| `submitted`    | `under_review`, `cancelled`           | Buyer creates the claim; Admin may move it into review or cancel it. |
+| `under_review` | `approved`, `rejected`, `cancelled`   | Resolution records `resolved_at` and `resolved_by`.                  |
+| `approved`     | —                                     | Terminal.                                                            |
+| `rejected`     | —                                     | Terminal.                                                            |
+| `cancelled`    | —                                     | Terminal.                                                            |
+
+Claims may be created only for the Buyer's own `delivered` orders. The request
+is idempotent by `Idempotency-Key` (or an auto-generated server key), validates
+that every requested claim item belongs to the order, rejects duplicate line
+items in the same request, and prevents active claims from exceeding the line's
+fulfilled quantity. Buyer claim reasons are `damaged`, `missing`,
+`wrong_item`, `quality_issue`, and `other`.
+
+Each claim writes a buyer-owned `order_claims` row plus `order_claim_items`.
+Buyers may upload up to four sanitized private image attachments, stored under
+the dedicated `CLAIM_STORAGE_BUCKET`. Admins review claims through the Admin
+claim routes, and each status change writes audit evidence, updates the buyer's
+notification feed, and queues the `claim-notification` email when the buyer has
+a real email address.
 
 ## 18. Terminal and exceptional states by actor
 
@@ -288,6 +313,7 @@ lifecycle.
 | Buyer account   | `rejected`, `suspended`, `disabled` restrict access; each may be reconsidered only through listed transitions | Admin or elevated Super Admin                    |
 | Order normal    | `rejected`, `cancelled`, `delivered`                                                                          | Admin; Buyer/system may cancel only pre-dispatch |
 | Order exception | `approved ↔ rejected`                                                                                         | Recently elevated Super Admin only               |
+| Claim           | `approved`, `rejected`, `cancelled`                                                                           | Admin review workflow                            |
 | Invoice         | revoked on eligible cancel/reject; valid through delivery                                                     | Canonical order lifecycle                        |
 | Product         | inactive/archived                                                                                             | Admin                                            |
 | Category        | inactive only when no active products reference it                                                            | Admin                                            |
