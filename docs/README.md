@@ -115,15 +115,15 @@ These documents preserve the scope and evidence of a specific audit. Their
 dated test results and scores are historical; use the current commands below
 for release decisions.
 
-| Document                                                                  | Classification      | Purpose                                                                                         |
-| ------------------------------------------------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------- |
-| [Ponytail over-engineering audit](./PONYTAIL_AUDIT.md)                    | Point-in-time audit | Ranked complexity and bloat cuts for the 2026-08-30 snapshot, plus a dated disposition addendum |
-| [Code review](./CODE_REVIEW.md)                                           | Historical          | Findings, dispositions, and remediation history                                                 |
-| [Phase 2 architectural audit](./PHASE2_ARCHITECTURAL_AUDIT.md)            | Historical          | Ordering-phase architecture outcome                                                             |
+| Document                                                                  | Classification                   | Purpose                                                                                                       |
+| ------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| [Ponytail over-engineering audit](./PONYTAIL_AUDIT.md)                    | Point-in-time audit              | Ranked complexity and bloat cuts for the 2026-08-30 snapshot, plus a dated disposition addendum               |
+| [Code review](./CODE_REVIEW.md)                                           | Historical                       | Findings, dispositions, and remediation history                                                               |
+| [Phase 2 architectural audit](./PHASE2_ARCHITECTURAL_AUDIT.md)            | Historical                       | Ordering-phase architecture outcome                                                                           |
 | [Mobile responsiveness audit](./MOBILE_RESPONSIVENESS_AUDIT.md)           | Historical with current addendum | Viewport findings, the live responsive-shell contract addendum, and the reusable authenticated browser recipe |
-| [Test automation baseline](./testing/TEST_AUTOMATION_PHASE0_PRECHANGE.md) | Point-in-time audit | Pre-change automation audit; re-run current tools, never overwrite the dated baseline           |
-| [Test automation gap plan](./testing/TEST_AUTOMATION_GAP_PLAN.md)         | Historical          | Original gap-closure plan; superseded by [Test automation status](./TEST_AUTOMATION_STATUS.md)  |
-| [VPS infrastructure audit report](../VPS Infrastructure Audit Report.md)  | Point-in-time audit | Point-in-time host posture and remediation evidence; re-verify live state before acting         |
+| [Test automation baseline](./testing/TEST_AUTOMATION_PHASE0_PRECHANGE.md) | Point-in-time audit              | Pre-change automation audit; re-run current tools, never overwrite the dated baseline                         |
+| [Test automation gap plan](./testing/TEST_AUTOMATION_GAP_PLAN.md)         | Historical                       | Original gap-closure plan; superseded by [Test automation status](./TEST_AUTOMATION_STATUS.md)                |
+| [VPS infrastructure audit report](../VPS Infrastructure Audit Report.md)  | Point-in-time audit              | Point-in-time host posture and remediation evidence; re-verify live state before acting                       |
 
 ## Provider submission artifacts
 

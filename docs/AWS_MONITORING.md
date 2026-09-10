@@ -73,7 +73,7 @@ python3 -m json.tool /tmp/alphatrade-health-result.json
 ## GitHub App prerequisite
 
 Create a dedicated GitHub App and install it only on the private
-`AlphaTradeBuyersPortal` repository. Grant only repository Metadata read and
+`alphatradeportal` repository. Grant only repository Metadata read and
 Issues read/write. Do not grant Contents, Actions, Pull requests,
 Administration, Secrets, Deployments, or organization permissions.
 
@@ -117,7 +117,7 @@ ENABLE_INCIDENT_BRIDGE=true \
 INCIDENT_BRIDGE_GITHUB_APP_ID='<numeric-app-id>' \
 INCIDENT_BRIDGE_GITHUB_INSTALLATION_ID='<numeric-installation-id>' \
 INCIDENT_BRIDGE_GITHUB_OWNER='nirzaf' \
-INCIDENT_BRIDGE_GITHUB_REPOSITORY='AlphaTradeBuyersPortal' \
+INCIDENT_BRIDGE_GITHUB_REPOSITORY='alphatradeportal' \
 INCIDENT_BRIDGE_GITHUB_BOT_LOGIN='your-app-name[bot]' \
 INCIDENT_BRIDGE_GITHUB_BOT_ID='<numeric-bot-user-id>' \
 ./infra/aws/deploy-monitoring.sh

@@ -284,13 +284,13 @@ machine.
 Canonical claim statuses: `submitted`, `under_review`, `approved`, `rejected`,
 `cancelled`.
 
-| From           | Allowed to                            | Notes                                                                 |
-| -------------- | ------------------------------------- | --------------------------------------------------------------------- |
-| `submitted`    | `under_review`, `cancelled`           | Buyer creates the claim; Admin may move it into review or cancel it. |
-| `under_review` | `approved`, `rejected`, `cancelled`   | Resolution records `resolved_at` and `resolved_by`.                  |
-| `approved`     | —                                     | Terminal.                                                            |
-| `rejected`     | —                                     | Terminal.                                                            |
-| `cancelled`    | —                                     | Terminal.                                                            |
+| From           | Allowed to                          | Notes                                                                |
+| -------------- | ----------------------------------- | -------------------------------------------------------------------- |
+| `submitted`    | `under_review`, `cancelled`         | Buyer creates the claim; Admin may move it into review or cancel it. |
+| `under_review` | `approved`, `rejected`, `cancelled` | Resolution records `resolved_at` and `resolved_by`.                  |
+| `approved`     | —                                   | Terminal.                                                            |
+| `rejected`     | —                                   | Terminal.                                                            |
+| `cancelled`    | —                                   | Terminal.                                                            |
 
 Claims may be created only for the Buyer's own `delivered` orders. The request
 is idempotent by `Idempotency-Key` (or an auto-generated server key), validates
