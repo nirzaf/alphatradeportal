@@ -29,16 +29,17 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
-        ]
+        ],
+        "description": "**Requires admin role and MFA.**"
       },
       "patch": {
         "tags": [
           "business-content"
         ],
         "summary": "Patch Admin Business Content",
-        "description": "Update only allowlisted business facts and append an audit event.",
+        "description": "Update only allowlisted business facts and append an audit event.\n\n**Requires admin role and MFA.**",
         "operationId": "patch_admin_business_content_api_v1_admin_business_content_patch",
         "requestBody": {
           "content": {
@@ -76,7 +77,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -87,11 +88,11 @@
           "business-content"
         ],
         "summary": "Broadcast Promo Banner",
-        "description": "Create a durable campaign job; fan-out never runs in this request.",
+        "description": "Create a durable campaign job; fan-out never runs in this request.\n\n**Requires admin role and MFA.**",
         "operationId": "broadcast_promo_banner_api_v1_admin_business_content_broadcast_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -205,9 +206,10 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
-        ]
+        ],
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/business-content/broadcast/{job_id}": {
@@ -219,7 +221,7 @@
         "operationId": "get_promo_broadcast_job_api_v1_admin_business_content_broadcast__job_id__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -256,7 +258,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/buyers": {
@@ -265,11 +268,11 @@
           "admin"
         ],
         "summary": "List Buyers",
-        "description": "Read-model report for admin buyer management with aggregate spend and order statistics.",
+        "description": "Read-model report for admin buyer management with aggregate spend and order statistics.\n\n**Requires admin role and MFA.**",
         "operationId": "list_buyers_api_v1_admin_buyers_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -362,7 +365,7 @@
         "operationId": "update_buyer_status_api_v1_admin_buyers__buyer_id__status_patch",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -411,7 +414,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/catalog": {
@@ -455,9 +459,10 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
-        ]
+        ],
+        "description": "**Requires admin role and MFA.**"
       },
       "post": {
         "tags": [
@@ -499,9 +504,10 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
-        ]
+        ],
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/categories": {
@@ -530,9 +536,10 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
-        ]
+        ],
+        "description": "**Requires admin role and MFA.**"
       },
       "post": {
         "tags": [
@@ -576,9 +583,10 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
-        ]
+        ],
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/categories/{category_id}": {
@@ -590,7 +598,7 @@
         "operationId": "patch_category_api_v1_admin_categories__category_id__patch",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -637,7 +645,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/claims": {
@@ -649,7 +658,7 @@
         "operationId": "list_admin_claims_api_v1_admin_claims_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -748,7 +757,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/claims/{claim_id}": {
@@ -760,7 +770,7 @@
         "operationId": "update_admin_claim_api_v1_admin_claims__claim_id__patch",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -805,7 +815,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/claims/{claim_id}/attachments/{attachment_id}": {
@@ -817,7 +828,7 @@
         "operationId": "download_admin_claim_attachment_api_v1_admin_claims__claim_id__attachments__attachment_id__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -859,7 +870,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/feedback": {
@@ -903,9 +915,10 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
-        ]
+        ],
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/media": {
@@ -917,7 +930,7 @@
         "operationId": "list_media_assets_api_v1_admin_media_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1008,7 +1021,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/media/sync": {
@@ -1017,7 +1031,7 @@
           "media"
         ],
         "summary": "Sync Catalog Media",
-        "description": "Sync catalog product images into the media library.",
+        "description": "Sync catalog product images into the media library.\n\n**Requires admin role and MFA.**",
         "operationId": "sync_catalog_media_api_v1_admin_media_sync_post",
         "responses": {
           "200": {
@@ -1033,7 +1047,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -1079,9 +1093,10 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
-        ]
+        ],
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/media/{asset_id}": {
@@ -1093,7 +1108,7 @@
         "operationId": "get_media_asset_api_v1_admin_media__asset_id__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1128,7 +1143,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       },
       "patch": {
         "tags": [
@@ -1138,7 +1154,7 @@
         "operationId": "update_media_asset_api_v1_admin_media__asset_id__patch",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1183,7 +1199,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       },
       "delete": {
         "tags": [
@@ -1193,7 +1210,7 @@
         "operationId": "delete_media_asset_api_v1_admin_media__asset_id__delete",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1230,7 +1247,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/media/{asset_id}/enhance": {
@@ -1242,7 +1260,7 @@
         "operationId": "enhance_media_asset_api_v1_admin_media__asset_id__enhance_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1277,7 +1295,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/media/{asset_id}/enhance/apply": {
@@ -1289,7 +1308,7 @@
         "operationId": "review_media_enhancement_api_v1_admin_media__asset_id__enhance_apply_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1334,7 +1353,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/orders": {
@@ -1346,7 +1366,7 @@
         "operationId": "list_orders_admin_api_v1_admin_orders_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1488,7 +1508,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/orders/{order_id}": {
@@ -1500,7 +1521,7 @@
         "operationId": "order_detail_admin_api_v1_admin_orders__order_id__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1535,7 +1556,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/orders/{order_id}/alter": {
@@ -1544,11 +1566,11 @@
           "admin-orders"
         ],
         "summary": "Alter Order",
-        "description": "Modify submitted order items (partial quantity reduction / complete removal).",
+        "description": "Modify submitted order items (partial quantity reduction / complete removal).\n\n**Requires admin role and MFA.**",
         "operationId": "alter_order_api_v1_admin_orders__order_id__alter_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1604,11 +1626,11 @@
           "admin-orders"
         ],
         "summary": "Approve Order",
-        "description": "Approve a submitted order (`submitted` \u2192 `approved`).",
+        "description": "Approve a submitted order (`submitted` \u2192 `approved`).\n\n**Requires admin role and MFA.**",
         "operationId": "approve_order_api_v1_admin_orders__order_id__approve_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1654,11 +1676,11 @@
           "admin-orders"
         ],
         "summary": "Update Fulfillment",
-        "description": "Edit fulfillment quantities before dispatch (spec \u00a710.2).",
+        "description": "Edit fulfillment quantities before dispatch (spec \u00a710.2).\n\n**Requires admin role and MFA.**",
         "operationId": "update_fulfillment_api_v1_admin_orders__order_id__items_put",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1714,11 +1736,11 @@
           "admin-orders"
         ],
         "summary": "Reject Order",
-        "description": "Reject a submitted order; the reason is mandatory and visible to the buyer.",
+        "description": "Reject a submitted order; the reason is mandatory and visible to the buyer.\n\n**Requires admin role and MFA.**",
         "operationId": "reject_order_api_v1_admin_orders__order_id__reject_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1777,7 +1799,7 @@
         "operationId": "record_shipment_api_v1_admin_orders__order_id__shipment_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1824,7 +1846,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/orders/{order_id}/status": {
@@ -1833,11 +1856,11 @@
           "admin-orders"
         ],
         "summary": "Update Order Status",
-        "description": "Update the fulfilment status of an approved order (processing/dispatched/delivered/cancelled).",
+        "description": "Update the fulfilment status of an approved order (processing/dispatched/delivered/cancelled).\n\n**Requires admin role and MFA.**",
         "operationId": "update_order_status_api_v1_admin_orders__order_id__status_patch",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -1896,7 +1919,7 @@
         "operationId": "list_admin_products_api_v1_admin_products_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -2010,7 +2033,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       },
       "post": {
         "tags": [
@@ -2020,7 +2044,7 @@
         "operationId": "create_product_api_v1_admin_products_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -2056,7 +2080,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/products/bulk-upsert": {
@@ -2065,7 +2090,7 @@
           "admin-products"
         ],
         "summary": "Bulk Upsert",
-        "description": "Validate-before-execute bulk import (\u00a713.5): any invalid row aborts with\nper-row errors and no writes are performed.",
+        "description": "Validate-before-execute bulk import (\u00a713.5): any invalid row aborts with\nper-row errors and no writes are performed.\n\n**Requires admin role and MFA.**",
         "operationId": "bulk_upsert_api_v1_admin_products_bulk_upsert_post",
         "requestBody": {
           "content": {
@@ -2103,7 +2128,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -2117,7 +2142,7 @@
         "operationId": "sku_availability_api_v1_admin_products_sku_availability_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -2158,7 +2183,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/products/{product_id}": {
@@ -2170,7 +2196,7 @@
         "operationId": "get_admin_product_api_v1_admin_products__product_id__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -2207,7 +2233,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       },
       "patch": {
         "tags": [
@@ -2217,7 +2244,7 @@
         "operationId": "patch_product_api_v1_admin_products__product_id__patch",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -2264,7 +2291,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       },
       "put": {
         "tags": [
@@ -2274,7 +2302,7 @@
         "operationId": "replace_product_api_v1_admin_products__product_id__put",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -2321,7 +2349,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/products/{product_id}/image-enhancements": {
@@ -2333,7 +2362,7 @@
         "operationId": "queue_image_enhancements_api_v1_admin_products__product_id__image_enhancements_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -2380,7 +2409,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       },
       "get": {
         "tags": [
@@ -2390,7 +2420,7 @@
         "operationId": "get_image_enhancements_api_v1_admin_products__product_id__image_enhancements_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -2427,7 +2457,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/products/{product_id}/image-enhancements/review": {
@@ -2439,7 +2470,7 @@
         "operationId": "review_image_enhancements_api_v1_admin_products__product_id__image_enhancements_review_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -2486,7 +2517,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/products/{product_id}/status": {
@@ -2498,7 +2530,7 @@
         "operationId": "update_product_status_api_v1_admin_products__product_id__status_patch",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -2545,7 +2577,8 @@
               }
             }
           }
-        }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/reporting/retention": {
@@ -2554,11 +2587,11 @@
           "portal"
         ],
         "summary": "Get Admin Retention",
-        "description": "Return retention snapshots plus a page-scoped buyer activity matrix.",
+        "description": "Return retention snapshots plus a page-scoped buyer activity matrix.\n\n**Requires admin role and MFA.**",
         "operationId": "get_admin_retention_api_v1_admin_reporting_retention_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -2651,9 +2684,10 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
-        ]
+        ],
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/upload/product-images": {
@@ -2697,9 +2731,10 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
-        ]
+        ],
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/upload/product-images/release": {
@@ -2754,9 +2789,10 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
-        ]
+        ],
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/analytics/events": {
@@ -2800,7 +2836,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -2822,7 +2858,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/v1/buyer/dashboard": {
@@ -2847,7 +2888,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -2861,7 +2902,7 @@
         "operationId": "get_draft_cart_api_v1_buyer_draft_cart_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "responses": {
@@ -2885,7 +2926,7 @@
         "operationId": "save_draft_cart_api_v1_buyer_draft_cart_put",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "requestBody": {
@@ -2929,7 +2970,7 @@
         "operationId": "delete_draft_cart_api_v1_buyer_draft_cart_delete",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -2989,7 +3030,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       },
@@ -3033,7 +3074,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -3059,7 +3100,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -3105,7 +3146,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -3212,7 +3253,7 @@
         "deprecated": true,
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -3365,7 +3406,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -3379,7 +3420,7 @@
         "operationId": "list_catalog_v2_api_v1_catalog_v2_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -3535,7 +3576,7 @@
         "operationId": "catalog_detail_api_v1_catalog__product_id__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -3584,7 +3625,7 @@
         "operationId": "list_claims_api_v1_claims_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -3695,7 +3736,7 @@
         "operationId": "get_claim_api_v1_claims__claim_id__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -3742,7 +3783,7 @@
         "operationId": "add_claim_attachment_api_v1_claims__claim_id__attachments_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -3799,7 +3840,7 @@
         "operationId": "download_claim_attachment_api_v1_claims__claim_id__attachments__attachment_id__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -3885,7 +3926,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -3912,7 +3953,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/v1/health/live": {
@@ -3938,7 +3980,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/v1/health/ready": {
@@ -3962,7 +4005,8 @@
               }
             }
           }
-        }
+        },
+        "security": []
       }
     },
     "/api/v1/invoices/{token}": {
@@ -4003,7 +4047,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/v1/notifications": {
@@ -4015,7 +4064,7 @@
         "operationId": "list_notifications_api_v1_notifications_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -4091,7 +4140,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       },
@@ -4135,7 +4184,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -4149,7 +4198,7 @@
         "operationId": "remove_stock_alert_api_v1_notifications_stock_alerts__product_id__delete",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -4189,7 +4238,7 @@
         "operationId": "mark_read_api_v1_notifications__notification_id__read_patch",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -4272,7 +4321,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -4298,7 +4347,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -4312,7 +4361,7 @@
         "operationId": "create_order_api_v1_orders_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -4375,7 +4424,7 @@
         "operationId": "list_orders_api_v1_orders_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -4462,7 +4511,7 @@
         "operationId": "order_detail_api_v1_orders__order_number__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -4510,7 +4559,7 @@
         "operationId": "cancel_order_api_v1_orders__order_number__cancel_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -4569,7 +4618,7 @@
         "operationId": "create_claim_api_v1_orders__order_number__claims_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -4644,7 +4693,7 @@
         "operationId": "download_order_invoice_api_v1_orders__order_number__invoice_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -4706,7 +4755,7 @@
         "operationId": "reorder_preview_api_v1_orders__order_number__reorder_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -4766,7 +4815,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -4780,7 +4829,7 @@
         "operationId": "audit_logs_api_v1_super_admin_audit_logs_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -4945,7 +4994,7 @@
         "operationId": "export_audit_logs_api_v1_super_admin_audit_logs_export_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -5109,7 +5158,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -5123,7 +5172,7 @@
         "operationId": "backup_job_api_v1_super_admin_backups_jobs__job_id__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -5170,7 +5219,7 @@
         "operationId": "start_backup_operation_api_v1_super_admin_backups_operations__operation__post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -5247,7 +5296,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -5261,7 +5310,7 @@
         "operationId": "cockpit_summary_api_v1_super_admin_cockpit_summary_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -5355,7 +5404,7 @@
         "operationId": "mail_transactions_api_v1_super_admin_communications_transactions_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -5484,7 +5533,7 @@
         "operationId": "communication_usage_api_v1_super_admin_communications_usage_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -5584,7 +5633,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -5598,7 +5647,7 @@
         "operationId": "database_records_api_v1_super_admin_database_entities__entity_key__records_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -5750,7 +5799,7 @@
         "operationId": "list_feedback_api_v1_super_admin_feedback_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -5927,7 +5976,7 @@
         "operationId": "get_feedback_api_v1_super_admin_feedback__feedback_id__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -5972,7 +6021,7 @@
         "operationId": "update_feedback_api_v1_super_admin_feedback__feedback_id__patch",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -6029,7 +6078,7 @@
         "operationId": "get_feedback_attachment_api_v1_super_admin_feedback__feedback_id__attachments__attachment_id__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -6084,7 +6133,7 @@
         "operationId": "image_enhancement_audit_api_v1_super_admin_image_enhancements_audit_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -6268,7 +6317,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -6282,7 +6331,7 @@
         "operationId": "image_enhancement_usage_api_v1_super_admin_image_enhancements_usage_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -6354,7 +6403,7 @@
         "operationId": "logs_api_v1_super_admin_logs_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -6517,7 +6566,7 @@
         "operationId": "export_logs_api_v1_super_admin_logs_export_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -6671,7 +6720,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -6721,7 +6770,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -6735,7 +6784,7 @@
         "operationId": "list_eligible_orders_api_v1_super_admin_orders_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -6831,7 +6880,7 @@
         "operationId": "override_order_decision_api_v1_super_admin_orders__order_id__override_decision_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -6902,7 +6951,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -6916,7 +6965,7 @@
         "operationId": "validate_staged_restore_api_v1_super_admin_restores__job_id__validate_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -6973,7 +7022,7 @@
         "operationId": "stage_recovery_point_api_v1_super_admin_restores__recovery_point_id__stage_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -7044,7 +7093,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       },
@@ -7090,7 +7139,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -7118,7 +7167,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -7132,7 +7181,7 @@
         "operationId": "list_users_api_v1_super_admin_users_get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -7278,7 +7327,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -7292,7 +7341,7 @@
         "operationId": "reset_user_mfa_api_v1_super_admin_users__user_id__mfa_reset_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -7353,7 +7402,7 @@
         "operationId": "emergency_password_reset_api_v1_super_admin_users__user_id__password_reset_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -7414,7 +7463,7 @@
         "operationId": "update_user_role_api_v1_super_admin_users__user_id__role_patch",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -7475,7 +7524,7 @@
         "operationId": "revoke_user_sessions_api_v1_super_admin_users__user_id__sessions_revoke_post",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -7536,7 +7585,7 @@
         "operationId": "update_user_status_api_v1_super_admin_users__user_id__status_patch",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -7597,7 +7646,7 @@
         "operationId": "system_logs_by_correlation_api_v1_system_logs__correlation_id__get",
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ],
         "parameters": [
@@ -7726,7 +7775,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -7752,7 +7801,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -7799,7 +7848,7 @@
         },
         "security": [
           {
-            "OAuth2PasswordBearer": []
+            "bearerAuth": []
           }
         ]
       }
@@ -7898,7 +7947,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     }
   },
@@ -9264,6 +9318,11 @@
           "showStockToBuyers": {
             "type": "boolean",
             "title": "Showstocktobuyers",
+            "default": false
+          },
+          "inventoryEnabled": {
+            "type": "boolean",
+            "title": "Inventoryenabled",
             "default": false
           },
           "image": {
@@ -13946,6 +14005,11 @@
             "title": "Showstocktobuyers",
             "default": false
           },
+          "inventoryEnabled": {
+            "type": "boolean",
+            "title": "Inventoryenabled",
+            "default": false
+          },
           "image": {
             "anyOf": [
               {
@@ -14981,7 +15045,12 @@
             "anyOf": [
               {
                 "type": "string",
-                "maxLength": 40
+                "enum": [
+                  "processing",
+                  "dispatched",
+                  "delivered",
+                  "cancelled"
+                ]
               },
               {
                 "type": "null"

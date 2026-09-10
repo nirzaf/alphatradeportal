@@ -118,6 +118,7 @@ async def lock_and_validate_products_for_order(
     )
     products = {product.id: product for product in result.scalars().all()}
 
+    requested_quantities: dict[int, int] = defaultdict(int)
     total = Decimal("0")
     total_items = 0
     price_warnings: list[dict[str, Any]] = []
@@ -155,7 +156,11 @@ async def lock_and_validate_products_for_order(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Quantity for {product.name} must be in multiples of {product.order_increment} (minimum {product.minimum_order})",
             )
-        if product.max_quantity is not None and item.quantity > product.max_quantity:
+        requested_quantities[product.id] += item.quantity
+        if (
+            product.max_quantity is not None
+            and requested_quantities[product.id] > product.max_quantity
+        ):
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail=f"Maximum quantity for {product.name} is {product.max_quantity}",
@@ -163,7 +168,7 @@ async def lock_and_validate_products_for_order(
 
         if bool(runtime_values.get("enable_inventory", False)):
             available = product.available_stock
-            if item.quantity > available:
+            if requested_quantities[product.id] > available:
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail={
@@ -172,7 +177,7 @@ async def lock_and_validate_products_for_order(
                         "message": f"Only {available} units available for {product.name}",
                         "product_id": product.id,
                         "available_stock": available,
-                        "requested_quantity": item.quantity,
+                        "requested_quantity": requested_quantities[product.id],
                     },
                 )
 
@@ -217,9 +222,19 @@ def reserve_stock_for_items(
     if not enable_inventory:
         return
 
+    requested_quantities: dict[int, int] = defaultdict(int)
     for item_data in order_items_data:
-        product = products[item_data["product_id"]]
-        product.reserved_stock += item_data["quantity"]
+        requested_quantities[item_data["product_id"]] += item_data["quantity"]
+
+    # Keep this guard even though the caller validates under a row lock. It
+    # makes the mutation boundary all-or-nothing for duplicate product lines.
+    for product_id, quantity in requested_quantities.items():
+        product = products.get(product_id)
+        if product is None or quantity > product.available_stock:
+            raise InventoryError("INSUFFICIENT_STOCK")
+
+    for product_id, quantity in requested_quantities.items():
+        products[product_id].reserved_stock += quantity
 
 
 async def apply_transition_stock_effects(
@@ -377,12 +392,19 @@ async def release_reservations_for_items(
     )
     products = {product.id: product for product in locked_products}
 
+    release_quantities: dict[int, int] = defaultdict(int)
     for item in items:
         p_id = item.product_id if hasattr(item, "product_id") else item["product_id"]
         qty = item.quantity if hasattr(item, "quantity") else item["quantity"]
+        release_quantities[p_id] += qty
+
+    for p_id, qty in release_quantities.items():
         product = products.get(p_id)
         if product is None:
             raise InventoryError("ORDER_PRODUCT_NOT_FOUND")
         if product.reserved_stock < qty:
             raise InventoryError("INVENTORY_RESERVATION_INCONSISTENT")
+
+    for p_id, qty in release_quantities.items():
+        product = products[p_id]
         product.reserved_stock -= qty

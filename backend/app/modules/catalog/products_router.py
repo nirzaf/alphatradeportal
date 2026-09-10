@@ -61,6 +61,20 @@ admin_categories_router = APIRouter(prefix="/api/v1/admin/categories", tags=["ad
 SORTABLE_FIELDS = {"price", "name", "created_at", "featured_rank"}
 
 
+def _ensure_stock_covers_reservations(product: Product, requested_stock: int | None) -> None:
+    if requested_stock is None or requested_stock >= product.reserved_stock:
+        return
+    raise HTTPException(
+        status_code=status.HTTP_409_CONFLICT,
+        detail={
+            "code": "STOCK_BELOW_RESERVED",
+            "message": "Stock cannot be lower than units already reserved for open orders",
+            "stock": requested_stock,
+            "reservedStock": product.reserved_stock,
+        },
+    )
+
+
 class ResponsiveImageSource(BaseModel):
     url: str
     width: int = Field(ge=1)
@@ -83,6 +97,7 @@ class CatalogPageResponse(BaseModel):
         inStock: bool = True
         availability: str = "in_stock"
         showStockToBuyers: bool = False
+        inventoryEnabled: bool = False
         image: str | None = None
         images: list[str] = Field(default_factory=list)
         imageSources: list[ResponsiveImageSource] = Field(default_factory=list)
@@ -114,11 +129,7 @@ def _product_row(
     primary_source = (
         product.preferred_image_urls[0] if product.preferred_image_urls else product.image_url
     )
-    is_in_stock = (
-        (product.available_stock > 0)
-        if enable_inventory
-        else (product.stock > 0 if product.stock is not None else True)
-    )
+    is_in_stock = (product.available_stock > 0) if enable_inventory else True
     row: dict[str, Any] = {
         "id": product.id,
         "sku": product.sku,
@@ -146,6 +157,7 @@ def _product_row(
         "increment": product.order_increment,
         "maxQuantity": product.max_quantity,
         "showStockToBuyers": show_stock,
+        "inventoryEnabled": enable_inventory,
         "inStock": is_in_stock,
         "availability": "in_stock" if is_in_stock else "out_of_stock",
     }
@@ -925,6 +937,7 @@ async def patch_product(
     # Category rows are always locked before product rows, matching category
     # rename/deactivation and avoiding a product→category deadlock cycle.
     product = await _get_product_or_404(db, product_id, for_update=True)
+    _ensure_stock_covers_reservations(product, updates.get("stock"))
     if product.category != original_category_name:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -1035,7 +1048,7 @@ async def update_product_status(
         product_id=product_id,
         request_id=request_id,
     )
-    product = await _get_product_or_404(db, product_id)
+    product = await _get_product_or_404(db, product_id, for_update=True)
     has_required_identity = True
     if body.active:
         await require_active_category(db, product.category)
@@ -1119,6 +1132,7 @@ async def replace_product(
         ).scalar_one_or_none()
         if conflict is not None and conflict.id != product.id:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS")
+    _ensure_stock_covers_reservations(product, body.stock)
     previous = {"sku": product.sku, "name": product.name, "price": str(product.price)}
     product.sku = body.sku
     product.name = body.name
@@ -1319,7 +1333,10 @@ async def bulk_upsert(
         )
 
     existing_result = await db.execute(
-        select(Product).where(Product.sku.in_([row.sku for row in body.products]))
+        select(Product)
+        .where(Product.sku.in_([row.sku for row in body.products]))
+        .order_by(Product.id)
+        .with_for_update()
     )
     by_sku = {product.sku: product for product in existing_result.scalars().all()}
 
@@ -1351,6 +1368,11 @@ async def bulk_upsert(
         raise HTTPException(
             status_code=422, detail={"message": "Validation failed", "errors": errors}
         )
+
+    for row in body.products:
+        existing_product = by_sku.get(row.sku)
+        if existing_product is not None:
+            _ensure_stock_covers_reservations(existing_product, row.stock)
 
     created = 0
     updated = 0

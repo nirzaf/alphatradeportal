@@ -13,9 +13,10 @@ export function getOrderIncrement(product: Product): number {
 }
 
 export function getEffectiveMaximum(product: Product): number {
-  const limits = [product.maxQuantity, product.stock].filter(
-    (value): value is number => value != null && Number.isFinite(value),
-  );
+  const limits = [
+    product.maxQuantity,
+    ...(product.inventoryEnabled === false ? [] : [product.stock]),
+  ].filter((value): value is number => value != null && Number.isFinite(value));
   return limits.length ? Math.min(...limits) : Number.POSITIVE_INFINITY;
 }
 
@@ -28,9 +29,10 @@ export function getMaximumValidQuantity(product: Product): number {
 }
 
 export function canPurchaseProduct(product: Product): boolean {
+  const inventoryEnabled = product.inventoryEnabled !== false;
   return (
-    product.inStock !== false &&
-    !(product.stock != null && product.stock <= 0) &&
+    (!inventoryEnabled || product.inStock !== false) &&
+    (!inventoryEnabled || !(product.stock != null && product.stock <= 0)) &&
     getMaximumValidQuantity(product) >= getMinimumQuantity(product)
   );
 }
@@ -76,6 +78,7 @@ export function getPreviousPurchaseQuantity(product: Product, current: number): 
 }
 
 export function getStockState(product: Product): ProductStockState {
+  if (product.inventoryEnabled === false) return "in_stock";
   if (!canPurchaseProduct(product)) return "out_of_stock";
   const threshold = product.lowStockThreshold ?? DEFAULT_LOW_STOCK_THRESHOLD;
   if (product.stock != null && product.stock <= threshold) return "low_stock";

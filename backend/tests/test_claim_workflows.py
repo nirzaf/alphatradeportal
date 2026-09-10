@@ -107,14 +107,23 @@ async def test_claim_create_enforces_quantity_and_replays_after_order_lock(monke
 @pytest.mark.parametrize("admin", [False, True])
 async def test_claim_cursor_filters_and_evidence_are_preserved(admin):
     claim = claim_record()
+    order = SimpleNamespace(id=claim.order_id, order_number="AT-1")
     attachment = SimpleNamespace(
         id=3,
+        claim_id=claim.id,
         filename="proof.webp",
         mime_type="image/webp",
         size_bytes=12,
         created_at=claim.created_at,
     )
-    db = database([FakeResult(rows=[claim]), FakeResult(rows=[]), FakeResult(rows=[attachment])])
+    db = database(
+        [
+            FakeResult(rows=[claim]),
+            FakeResult(rows=[order]),
+            FakeResult(rows=[]),
+            FakeResult(rows=[attachment]),
+        ]
+    )
     listing = claims.list_admin_claims if admin else claims.list_claims
     output = await listing(
         db,
@@ -129,6 +138,52 @@ async def test_claim_cursor_filters_and_evidence_are_preserved(admin):
     assert "ORDER BY order_claims.id DESC" in sql and "LIMIT" in sql
     assert "order_claims.id <" in sql and "order_claims.status =" in sql
     assert ("order_claims.buyer_id =" in sql) is not admin
+
+
+@pytest.mark.asyncio
+async def test_claim_listing_hydrates_page_with_bounded_queries():
+    first = claim_record()
+    second = claim_record()
+    second.id = 8
+    second.order_id = 2
+    db = database(
+        [
+            FakeResult(rows=[first, second]),
+            FakeResult(
+                rows=[
+                    SimpleNamespace(id=1, order_number="AT-1"),
+                    SimpleNamespace(id=2, order_number="AT-2"),
+                ]
+            ),
+            FakeResult(
+                rows=[
+                    SimpleNamespace(
+                        claim_id=first.id,
+                        order_item_id=10,
+                        product_id=20,
+                        quantity=1,
+                    )
+                ]
+            ),
+            FakeResult(
+                rows=[
+                    SimpleNamespace(
+                        claim_id=second.id,
+                        id=11,
+                        filename="second.webp",
+                        mime_type="image/webp",
+                        size_bytes=12,
+                        created_at=second.created_at,
+                    )
+                ]
+            ),
+        ]
+    )
+    output = await claims.list_claims(db, SimpleNamespace(id=1), limit=20)
+    assert [item.order_number for item in output] == ["AT-1", "AT-2"]
+    assert output[0].items[0].order_item_id == 10
+    assert output[1].attachments[0].filename == "second.webp"
+    assert db.execute.await_count == 4
 
 
 @pytest.mark.asyncio

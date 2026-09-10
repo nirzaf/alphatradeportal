@@ -99,11 +99,20 @@ def test_inventory_disabled_never_exposes_raw_stock(monkeypatch):
 def test_out_of_stock_reported_without_quantity(monkeypatch):
     """Behaviour 7: out-of-stock state is communicated without disclosing quantity."""
     product = make_product(stock=0, reserved=0, show_stock=False)
-    monkeypatch.setattr(settings, "enable_inventory", False)
-    row = catalog_product_row(product, False)
+    monkeypatch.setattr(settings, "enable_inventory", True)
+    row = catalog_product_row(product, True)
     assert row["inStock"] is False
     assert row["availability"] == "out_of_stock"
     assert row["stock"] is None
+
+
+def test_zero_stock_remains_orderable_when_inventory_is_disabled(monkeypatch):
+    product = make_product(stock=0, reserved=0, show_stock=False)
+    monkeypatch.setattr(settings, "enable_inventory", False)
+    row = catalog_product_row(product, False)
+    assert row["inventoryEnabled"] is False
+    assert row["inStock"] is True
+    assert row["availability"] == "in_stock"
 
 
 def test_admin_serialization_always_returns_exact_stock(monkeypatch):

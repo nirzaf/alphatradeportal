@@ -18,6 +18,7 @@ class ProductRow(BaseModel):
     inStock: bool = True
     availability: str = "in_stock"
     showStockToBuyers: bool = False
+    inventoryEnabled: bool = False
     image: str | None = None
     images: list[str] = Field(default_factory=list)
     badge: str | None = None

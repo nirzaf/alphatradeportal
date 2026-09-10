@@ -175,6 +175,7 @@ function AdminDashboardContent({
   const [skuAvailable, setSkuAvailable] = useState<boolean | null>(null);
   const [newProductId, setNewProductId] = useState<number | null>(null);
   const [imageUploading, setImageUploading] = useState(false);
+  const productCreateInFlight = useRef(false);
   const [pendingPreviews, setPendingPreviews] = useState<string[]>([]);
   const [stagedUploads, setStagedUploads] = useState<StagedProductUpload[]>([]);
   const uploadController = useRef<AbortController | null>(null);
@@ -550,10 +551,12 @@ function AdminDashboardContent({
 
   async function handleAddProduct(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (newProductId !== null || imageUploading) return;
+    if (newProductId !== null || imageUploading || productSaving || productCreateInFlight.current)
+      return;
     const errors = validateProductForm(newProduct);
     reportProductValidation(errors);
     if (Object.keys(errors).length || skuAvailable === false) return;
+    productCreateInFlight.current = true;
     setProductSaving(true);
     try {
       setCatalogError("");
@@ -573,6 +576,7 @@ function AdminDashboardContent({
     } catch (error) {
       setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
     } finally {
+      productCreateInFlight.current = false;
       setProductSaving(false);
     }
   }

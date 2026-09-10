@@ -73,7 +73,7 @@ async def test_outbox_flush_loop_runs_flush_and_snapshot_when_enabled(monkeypatc
             "outbox_flush_interval_seconds": 0.01,
         }
 
-    async def fake_flush(_session, max_items):
+    async def fake_flush(max_items):
         calls.append(f"flush:{max_items}")
         return 1
 
@@ -109,7 +109,7 @@ async def test_outbox_flush_loop_skips_flush_when_disabled(monkeypatch):
             "outbox_flush_interval_seconds": 0.01,
         }
 
-    async def fake_flush(_session, max_items):
+    async def fake_flush(max_items):
         calls.append(f"flush:{max_items}")
         return 0
 
@@ -148,7 +148,7 @@ async def test_outbox_flush_loop_survives_transient_exception(monkeypatch):
             "outbox_flush_interval_seconds": 0.01,
         }
 
-    async def fake_flush(_session, max_items):
+    async def fake_flush(max_items):
         return 0
 
     async def fake_snapshot(_session):

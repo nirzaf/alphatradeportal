@@ -26,6 +26,7 @@ from app.modules.catalog.products_router import (
     list_catalog,
     patch_category,
     patch_product,
+    replace_product,
     sku_availability,
     update_product_status,
 )
@@ -420,6 +421,70 @@ async def test_product_patch_rejects_a_stale_editor_before_applying_changes():
     assert error.value.status_code == 409
     assert error.value.detail == "PRODUCT_EDIT_CONFLICT"
     assert product.name == "Ceylon Tea"
+
+
+@pytest.mark.asyncio
+async def test_product_patch_rejects_stock_below_reserved_units_before_mutation():
+    product = make_product()
+    product.updated_at = datetime(2026, 8, 14, tzinfo=timezone.utc)
+    category = ProductCategory(id=1, name="Beverages", active=True)
+
+    with pytest.raises(HTTPException) as error:
+        await patch_product(
+            product.id,
+            ProductPatch(stock=1),
+            request(),
+            FakeSession([FakeResult(product), FakeResult(category), FakeResult(product)]),
+            make_user(role="admin"),
+        )
+
+    assert error.value.status_code == 409
+    assert error.value.detail["code"] == "STOCK_BELOW_RESERVED"
+    assert product.stock == 10
+
+
+@pytest.mark.asyncio
+async def test_product_replace_locks_and_rejects_stock_below_reserved_units():
+    product = make_product()
+    category = ProductCategory(id=1, name="Beverages", active=True)
+
+    with pytest.raises(HTTPException) as error:
+        await replace_product(
+            product.id,
+            ProductCreate(
+                sku=product.sku,
+                name=product.name,
+                category=product.category,
+                price=product.price,
+                stock=1,
+            ),
+            request(),
+            FakeSession([FakeResult(product), FakeResult(category)]),
+            make_user(role="admin"),
+        )
+
+    assert error.value.status_code == 409
+    assert error.value.detail["code"] == "STOCK_BELOW_RESERVED"
+    assert product.stock == 10
+
+
+@pytest.mark.asyncio
+async def test_bulk_upsert_rejects_stock_below_reserved_before_any_row_changes():
+    existing = make_product("EXISTING")
+    active_category = ProductCategory(id=1, name="Beverages", sort_order=1, active=True)
+    row = product_body("EXISTING").model_copy(update={"stock": 1})
+
+    with pytest.raises(HTTPException) as error:
+        await bulk_upsert(
+            BulkProductsRequest(products=[row]),
+            request(),
+            FakeSession([FakeResult(rows=[existing]), FakeResult(rows=[active_category])]),
+            make_user(role="admin"),
+        )
+
+    assert error.value.status_code == 409
+    assert error.value.detail["code"] == "STOCK_BELOW_RESERVED"
+    assert existing.name == "Ceylon Tea"
 
 
 @pytest.mark.asyncio

@@ -68,15 +68,14 @@ async def outbox_flush_loop(
         try:
             async with async_session() as session:
                 values = await settings_fn(session)
-                with observability_context(correlation_id=job_id):
-                    if values.get("outbox_flush_enabled", settings.outbox_flush_enabled):
-                        batch_size = values.get(
-                            "outbox_flush_batch_size", settings.outbox_flush_batch_size
-                        )
-                        processed = await outbox_service.flush_pending(
-                            session, max_items=batch_size
-                        )
-                    await outbox_service.backlog_snapshot(session)
+            with observability_context(correlation_id=job_id):
+                if values.get("outbox_flush_enabled", settings.outbox_flush_enabled):
+                    batch_size = values.get(
+                        "outbox_flush_batch_size", settings.outbox_flush_batch_size
+                    )
+                    processed = await outbox_service.flush_pending(max_items=batch_size)
+                async with async_session() as snapshot_session:
+                    await outbox_service.backlog_snapshot(snapshot_session)
                 interval_seconds = values.get(
                     "outbox_flush_interval_seconds", settings.outbox_flush_interval_seconds
                 )

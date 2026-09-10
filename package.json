@@ -36,6 +36,7 @@
     "check:api-contract": "node scripts/check-api-contract.mjs",
     "check:docs": "node scripts/check-docs.mjs",
     "check:compose": "python3 scripts/check-compose-topology.py",
+    "check:indexes": "PYTHONPATH=backend python3 -m app.platform.database.index_checks",
     "check:migrations": "python3 scripts/check_migration_safety.py",
     "check:i18n": "node scripts/check-localization.mjs",
     "check:bundle-size": "node scripts/check-bundle-size.mjs",

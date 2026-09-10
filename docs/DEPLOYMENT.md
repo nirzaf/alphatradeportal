@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `046_buyer_portal_features`
+> **Backend migration head:** `047_stock_reserved_invariant`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -188,7 +188,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 pnpm run check:migrations
 ```
 
-The head must be `046_buyer_portal_features`, and the migration-safety command
+The head must be `047_stock_reserved_invariant`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -332,7 +332,7 @@ done
 "${COMPOSE[@]}" logs --no-color --tail=100 worker worker-media worker-maintenance
 ```
 
-The migration query must return `046_buyer_portal_features`.
+The migration query must return `047_stock_reserved_invariant`.
 
 The backend image build runs `pip check` and `python -m app.runtime_smoke` after
 installing production dependencies. The smoke imports the worker composition
@@ -544,6 +544,15 @@ release is incompatible, name the destructive/incompatible operations, require
 a Recovery Point, and select `recovery_controlled_release`. That declaration
 does not authorize deployment: the automatic wrapper always exits before build
 or activation when such a revision is newly staged.
+
+Migration 047 is the current example: it first fails closed if any product has
+`stock < reserved_stock`, then adds the matching database check. The product
+PATCH, PUT, and bulk writers reject that state before the migration is applied;
+the migration never auto-corrects stock or reservations. After the approved
+schema change, run the read-only queue-index checker
+`PYTHONPATH=backend python3 -m app.platform.database.index_checks` against the
+same database. A missing or structurally different queue index is a release
+failure, not an instruction to repair indexes automatically.
 
 ### Recovery-controlled high-risk release procedure
 

@@ -73,6 +73,54 @@ async def test_sms_outbox_marks_entry_failed_after_retry_budget(monkeypatch):
     assert entry.last_error == "SMS provider timed out"
 
 
+async def test_direct_delivery_telemetry_uses_the_attempt_that_was_sent(monkeypatch):
+    events = []
+
+    def capture_event(**kwargs):
+        events.append(kwargs)
+
+    async def unavailable_mailer(*_args, **_kwargs):
+        raise TimeoutError("SMTP timed out")
+
+    async def unavailable_sms(*_args, **_kwargs):
+        raise TimeoutError("SMS provider timed out")
+
+    monkeypatch.setattr(outbox_service, "log_event", capture_event)
+    monkeypatch.setattr(outbox_service, "_send_mail_with_delivery_key", unavailable_mailer)
+    monkeypatch.setattr(outbox_service, "_send_sms_with_delivery_key", unavailable_sms)
+
+    email_entry = EmailOutbox(
+        id=44,
+        template="order-status",
+        recipient="buyer@example.test",
+        data_json={},
+        retry_count=0,
+        status="pending",
+    )
+    sms_entry = SmsOutbox(
+        id=45,
+        recipient="+94770000000",
+        message="Order update",
+        purpose="order-update",
+        retry_count=0,
+        status="pending",
+    )
+
+    assert await outbox_service.try_deliver(email_entry) is False
+    assert await outbox_service.try_deliver_sms(sms_entry) is False
+
+    assert [
+        (event["action"], event["attempt"])
+        for event in events
+        if event["action"] in {"email.delivery.started", "email.delivery.failed"}
+    ] == [("email.delivery.started", 1), ("email.delivery.failed", 1)]
+    assert [
+        (event["action"], event["attempt"])
+        for event in events
+        if event["action"] in {"sms.delivery.started", "sms.delivery.failed"}
+    ] == [("sms.delivery.started", 1), ("sms.delivery.failed", 1)]
+
+
 async def test_outbox_backlog_snapshot_emits_warning(caplog, monkeypatch):
     monkeypatch.setattr(
         "app.platform.settings.config.settings.outbox_pending_warning_threshold", 50
@@ -217,6 +265,26 @@ async def test_due_claims_use_one_atomic_statement_per_channel(monkeypatch):
     assert "skip locked" in claim_sql
 
 
+async def test_stale_claim_recovery_consumes_one_attempt_with_sanitized_reason(monkeypatch):
+    email_session = AsyncMock()
+    email_session.execute = AsyncMock(return_value=FakeResult(rows=[1]))
+    sms_session = AsyncMock()
+    sms_session.execute = AsyncMock(return_value=FakeResult(rows=[2]))
+    contexts = [SessionContext(email_session), SessionContext(sms_session)]
+    monkeypatch.setattr(outbox_service, "async_session", lambda: contexts.pop(0))
+
+    assert await outbox_service._recover_stale_processing_rows() == 1
+    assert await outbox_service._recover_stale_sms_processing_rows() == 1
+    email_statement = email_session.execute.await_args.args[0]
+    sms_statement = sms_session.execute.await_args.args[0]
+    for statement in (email_statement, sms_statement):
+        compiled = statement.compile(dialect=postgresql.dialect())
+        assert outbox_service.STALE_CLAIM_ERROR in compiled.params.values()
+        assert "retry_count" in str(statement)
+    email_session.commit.assert_awaited_once()
+    sms_session.commit.assert_awaited_once()
+
+
 async def test_flush_pending_delivers_email_and_sms_with_bounded_concurrency(monkeypatch):
     monkeypatch.setattr(outbox_service, "_recover_stale_processing_rows", AsyncMock(return_value=1))
     monkeypatch.setattr(
@@ -243,5 +311,5 @@ async def test_flush_pending_delivers_email_and_sms_with_bounded_concurrency(mon
     monkeypatch.setattr(outbox_service, "_deliver_claimed_row", delivered)
     monkeypatch.setattr(outbox_service, "_deliver_claimed_sms_row", delivered)
 
-    assert await outbox_service.flush_pending(AsyncMock(), max_items=20) == 4
+    assert await outbox_service.flush_pending(max_items=20) == 4
     assert peak >= 2

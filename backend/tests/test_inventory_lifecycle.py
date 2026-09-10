@@ -5,6 +5,7 @@ import pytest
 from app.modules.catalog.models import Product
 from app.modules.catalog.service import catalog_product_row
 from app.modules.inventory.services import (
+    InventoryError,
     adjust_stock_for_decision_override,
     apply_transition_stock_effects,
     lock_and_validate_products_for_order,
@@ -182,3 +183,53 @@ async def test_effective_runtime_flag_wins_over_opposite_static_value(monkeypatc
         enable_inventory=runtime_enabled,
     )
     assert override_product.reserved_stock == (10 if runtime_enabled else 0)
+
+
+@pytest.mark.asyncio
+async def test_duplicate_product_lines_use_aggregate_stock_and_preserve_line_snapshots():
+    stocked = product(stock=12, reserved=0)
+    items = [
+        SimpleNamespace(product_id=1, quantity=6, expected_unit_price=None),
+        SimpleNamespace(product_id=1, quantity=6, expected_unit_price=None),
+    ]
+
+    products, total, total_items, order_items_data, _ = await lock_and_validate_products_for_order(
+        FakeSession([FakeResult(rows=[stocked])]), items, {"enable_inventory": True}
+    )
+    reserve_stock_for_items(products, order_items_data, enable_inventory=True)
+
+    assert total == Decimal("1200")
+    assert total_items == 12
+    assert [line["quantity"] for line in order_items_data] == [6, 6]
+    assert stocked.reserved_stock == 12
+
+
+@pytest.mark.asyncio
+async def test_duplicate_product_lines_reject_aggregate_stock_without_reservation():
+    stocked = product(stock=10, reserved=0)
+    items = [
+        SimpleNamespace(product_id=1, quantity=6, expected_unit_price=None),
+        SimpleNamespace(product_id=1, quantity=6, expected_unit_price=None),
+    ]
+
+    with pytest.raises(HTTPException) as error:
+        await lock_and_validate_products_for_order(
+            FakeSession([FakeResult(rows=[stocked])]), items, {"enable_inventory": True}
+        )
+
+    assert error.value.status_code == 409
+    assert error.value.detail["requested_quantity"] == 12
+    assert stocked.reserved_stock == 0
+
+
+def test_reservation_boundary_rejects_aggregate_overage_without_partial_mutation():
+    stocked = product(stock=10, reserved=0)
+
+    with pytest.raises(InventoryError, match="INSUFFICIENT_STOCK"):
+        reserve_stock_for_items(
+            {1: stocked},
+            [{"product_id": 1, "quantity": 6}, {"product_id": 1, "quantity": 6}],
+            enable_inventory=True,
+        )
+
+    assert stocked.reserved_stock == 0

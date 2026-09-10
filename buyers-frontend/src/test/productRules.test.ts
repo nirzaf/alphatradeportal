@@ -44,6 +44,17 @@ describe("catalog purchase rules", () => {
     expect(normalizePurchaseQuantity(unavailable, 100)).toBe(0);
   });
 
+  it("does not use physical stock as a purchase limit when inventory is disabled", () => {
+    const inventoryDisabled = {
+      ...baseProduct,
+      inventoryEnabled: false,
+      inStock: true,
+      stock: 0,
+    };
+    expect(getMaximumValidQuantity(inventoryDisabled)).toBe(130);
+    expect(canPurchaseProduct(inventoryDisabled)).toBe(true);
+  });
+
   it("keeps valid manual quantities and rounds off-step input upward", () => {
     expect(normalizeManualPurchaseQuantity(baseProduct, 100)).toBe(100);
     expect(normalizeManualPurchaseQuantity(baseProduct, 110)).toBe(110);

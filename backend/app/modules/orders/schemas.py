@@ -238,4 +238,11 @@ class FulfillmentUpdate(BaseModel):
 class ShipmentInfo(BaseModel):
     carrier: str | None = Field(default=None, max_length=80)
     tracking_reference: str | None = Field(default=None, max_length=120)
-    status: str | None = Field(default=None, max_length=40)
+    status: Literal["processing", "dispatched", "delivered", "cancelled"] | None = None
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def normalize_status(cls, value: object) -> object:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value

@@ -21,6 +21,7 @@ from app.modules.notifications.stock_alerts_schemas import (
 from app.platform.auth.access import require_buyer_owner
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import async_session, get_db
+from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 from app.platform.settings.runtime_values import get_runtime_values
 
@@ -187,7 +188,7 @@ async def remove_stock_alert(
 
 
 async def process_stock_alert_batch() -> int:
-    """Notify each subscription once when its product crosses into availability."""
+    """Queue each eligible subscription once; return the number actually notified."""
     async with async_session() as db:
         if not await _inventory_enabled(db):
             return 0
@@ -210,7 +211,7 @@ async def process_stock_alert_batch() -> int:
                 .with_for_update(skip_locked=True, of=StockAlert)
             )
         ).all()
-        processed = 0
+        notified = 0
         now = datetime.now(timezone.utc)
         for alert, product_name, stock, reserved_stock in rows:
             available = int(stock or 0) - int(reserved_stock or 0) > 0
@@ -252,6 +253,7 @@ async def process_stock_alert_batch() -> int:
 
             title = f"{product_name} is back in stock"
             body = "The product you requested is available again. Open the catalog to order it."
+            queued = False
             if "in_app" in alert.channels_json and opted_in("in_app"):
                 await create_notification(
                     db,
@@ -265,12 +267,13 @@ async def process_stock_alert_batch() -> int:
                     entity_type="product",
                     entity_id=str(alert.product_id),
                 )
+                queued = True
             if (
                 "email" in alert.channels_json
                 and opted_in("email")
                 and _valid_destination("email", user)
             ):
-                await queue_email(
+                email_entry = await queue_email(
                     db,
                     "stock-alert",
                     user.get("email"),
@@ -282,8 +285,9 @@ async def process_stock_alert_batch() -> int:
                     entity_id=alert.product_id,
                     language=user.get("language_preference"),
                 )
+                queued = email_entry is not None or queued
             if "sms" in alert.channels_json and opted_in("sms") and _valid_destination("sms", user):
-                await queue_sms(
+                sms_entry = await queue_sms(
                     db,
                     user.get("phone"),
                     f"{product_name} is back in stock at Alpha Trade Centre.",
@@ -292,12 +296,26 @@ async def process_stock_alert_batch() -> int:
                     entity_type="product",
                     entity_id=alert.product_id,
                 )
+                queued = sms_entry is not None or queued
+            if not queued:
+                alert.active = False
+                alert.updated_at = now
+                log_event(
+                    action="stock_alert.skipped",
+                    status=200,
+                    level="INFO",
+                    status_code=200,
+                    message="Stock alert skipped because no eligible channel was queued",
+                    stock_alert_id=alert.id,
+                    product_id=alert.product_id,
+                )
+                continue
             alert.notified_cycle = alert.availability_cycle
             alert.active = False
             alert.updated_at = now
-            processed += 1
+            notified += 1
         await db.commit()
-        return processed
+        return notified
 
 
 __all__ = ["process_stock_alert_batch", "router"]
