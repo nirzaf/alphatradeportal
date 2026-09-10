@@ -15,10 +15,14 @@ try {
   const result =
     process.platform === "win32"
       ? spawnSync(windowsCommand, { cwd: repositoryRoot, encoding: "utf8", shell: true })
-      : spawnSync("pnpm", ["exec", "openapi-typescript", "docs/openapi.json", "-o", temporaryPath], {
-          cwd: repositoryRoot,
-          encoding: "utf8",
-        });
+      : spawnSync(
+          "pnpm",
+          ["exec", "openapi-typescript", "docs/openapi.json", "-o", temporaryPath],
+          {
+            cwd: repositoryRoot,
+            encoding: "utf8",
+          },
+        );
   if (result.status !== 0) {
     process.stderr.write(result.stdout ?? "");
     process.stderr.write(result.stderr ?? "");

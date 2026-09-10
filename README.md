@@ -231,10 +231,10 @@ Creates the admin account and (optionally) demo buyer data. Set `SEED_INCLUDE_DE
 
 ### 4. Access the application
 
-| Service              | URL                    |
-| -------------------- | ---------------------- |
-| Buyer Portal (Nginx) | http://localhost:8080  |
-| Backend API          | http://localhost:8000  |
+| Service              | URL                        |
+| -------------------- | -------------------------- |
+| Buyer Portal (Nginx) | http://localhost:8080      |
+| Backend API          | http://localhost:8000      |
 | API docs (Swagger)   | http://localhost:8000/docs |
 
 Admin and Super Admin local UIs are served by the Vite dev servers below
@@ -464,36 +464,36 @@ Daily production observation and remediation follow [`docs/MAINTAINER_LOG_OPERAT
 [`AGENTS.md`](AGENTS.md) Common Workflows is the complete, verbatim command
 reference for all 75 root scripts. The most-used entries:
 
-| Command                                                | Description                                                                            |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `pnpm run dev`                                         | Buyer SPA dev server; `dev:admin-frontend` / `dev:super-admin-frontend` for the others |
+| Command                                                | Description                                                                                        |
+| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------- |
+| `pnpm run dev`                                         | Buyer SPA dev server; `dev:admin-frontend` / `dev:super-admin-frontend` for the others             |
 | `pnpm run build`                                       | Build all services (three frontends, backend, auth-service, e2e) plus infrastructure syntax checks |
-| `pnpm run start`                                       | Production stack via docker compose                                                    |
-| `pnpm run db:migrate` / `pnpm run db:seed`             | Alembic migrations and PostgreSQL seeding                                              |
-| `pnpm run check:docs`                                  | Validate the complete tracked Markdown set and current migration-head ownership        |
-| `pnpm run check:phase`                                 | Full modernization quality gate                                                        |
-| `pnpm run test` / `pnpm run test:ci`                   | Fast all-service suite / complete local release gate                                   |
-| `PYTHONPATH=backend python3 scripts/export_openapi.py` | Regenerate the OpenAPI spec, then `pnpm run generate:api`                              |
+| `pnpm run start`                                       | Production stack via docker compose                                                                |
+| `pnpm run db:migrate` / `pnpm run db:seed`             | Alembic migrations and PostgreSQL seeding                                                          |
+| `pnpm run check:docs`                                  | Validate the complete tracked Markdown set and current migration-head ownership                    |
+| `pnpm run check:phase`                                 | Full modernization quality gate                                                                    |
+| `pnpm run test` / `pnpm run test:ci`                   | Fast all-service suite / complete local release gate                                               |
+| `PYTHONPATH=backend python3 scripts/export_openapi.py` | Regenerate the OpenAPI spec, then `pnpm run generate:api`                                          |
 
 ## Environment Variables
 
 [`.env.example`](.env.example) is the authoritative full list. The variables
 that need explanation beyond their name:
 
-| Variable                                                          | Description                                                                                                    | Default                                                                                                                    |
-| ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `BASE_DOMAIN` / `PORTAL_DOMAIN`                                   | Base domain for all subdomains and the primary portal domain                                                   | `localhost` / `${BASE_DOMAIN}`                                                                                             |
-| `AUTH_JWKS_URL`                                                   | JWKS URL used by FastAPI                                                                                       | Internal `http://auth-service:3000/api/auth/jwks` locally; public `https://api.${BASE_DOMAIN}/api/auth/jwks` in production |
-| `AUTH_JWT_ISSUER` / `AUTH_JWT_AUDIENCE`                           | JWT `iss` and `aud` claims                                                                                     | `https://api.${BASE_DOMAIN}` / `alpha-trade-fastapi`                                                                       |
-| `MAIL_PROVIDER` / `MAIL_FALLBACK_PROVIDER`                        | Centralized auth-service mail transport and fallback                                                           | `smtp` in source defaults; production sets `usesend` with `resend`                                                         |
-| `USESEND_API_BASE_URL` / `USESEND_FROM`                           | UseSend gateway origin and approved Microsoft 365 mailbox or alias                                             | `https://mailserver.quadrate.lk/api/v1` / `mail@alphatradecentre.com`                                                      |
-| `SMS_PROVIDER` / `TEXTLK_API_TOKEN` / `TEXTLK_SENDER_ID`          | Buyer OTP and business-SMS transport plus the server-only Text.lk credential and approved sender ID            | Source defaults to `console` outside production; `.env.example` pins `disabled`; production should use `textlk`           |
-| `VITE_API_URL` / `VITE_BASE_DOMAIN`                               | Frontend API origin and base domain for cross-portal links; never hard-code a base domain in executable source | `/api` / `${BASE_DOMAIN}`                                                                                                  |
+| Variable                                                             | Description                                                                                                                                                  | Default                                                                                                                    |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| `BASE_DOMAIN` / `PORTAL_DOMAIN`                                      | Base domain for all subdomains and the primary portal domain                                                                                                 | `localhost` / `${BASE_DOMAIN}`                                                                                             |
+| `AUTH_JWKS_URL`                                                      | JWKS URL used by FastAPI                                                                                                                                     | Internal `http://auth-service:3000/api/auth/jwks` locally; public `https://api.${BASE_DOMAIN}/api/auth/jwks` in production |
+| `AUTH_JWT_ISSUER` / `AUTH_JWT_AUDIENCE`                              | JWT `iss` and `aud` claims                                                                                                                                   | `https://api.${BASE_DOMAIN}` / `alpha-trade-fastapi`                                                                       |
+| `MAIL_PROVIDER` / `MAIL_FALLBACK_PROVIDER`                           | Centralized auth-service mail transport and fallback                                                                                                         | `smtp` in source defaults; production sets `usesend` with `resend`                                                         |
+| `USESEND_API_BASE_URL` / `USESEND_FROM`                              | UseSend gateway origin and approved Microsoft 365 mailbox or alias                                                                                           | `https://mailserver.quadrate.lk/api/v1` / `mail@alphatradecentre.com`                                                      |
+| `SMS_PROVIDER` / `TEXTLK_API_TOKEN` / `TEXTLK_SENDER_ID`             | Buyer OTP and business-SMS transport plus the server-only Text.lk credential and approved sender ID                                                          | Source defaults to `console` outside production; `.env.example` pins `disabled`; production should use `textlk`            |
+| `VITE_API_URL` / `VITE_BASE_DOMAIN`                                  | Frontend API origin and base domain for cross-portal links; never hard-code a base domain in executable source                                               | `/api` / `${BASE_DOMAIN}`                                                                                                  |
 | `RUSTFS_BUCKET` / `FEEDBACK_STORAGE_BUCKET` / `CLAIM_STORAGE_BUCKET` | Public product bucket plus the private feedback-artifact and claim-attachment buckets; the private buckets must remain separate from the public media bucket | `products` / `feedback-private` / `claims-private`                                                                         |
-| `FEEDBACK_ARTIFACT_RETENTION_DAYS`                                | Maximum private feedback artifact retention enforced by the cleanup loop                                       | `14`                                                                                                                       |
-| `INVOICE_SIGNING_SECRET`                                          | Dedicated secret for seven-day public invoice tokens; production requires at least 32 characters               | –                                                                                                                          |
-| `GEMINI_MODEL` / `GEMINI_ALLOWED_MODELS` / `GEMINI_BATCH_ENABLED` | Default and allowlisted image-editing models and the discounted asynchronous Batch API                         | `gemini-3.1-flash-lite-image` / Flash Lite + Flash / `true`                                                                |
-| `RELEASE_SHA` / `DEPLOYED_AT`                                     | Immutable release identity written by deployment automation                                                    | `unknown` outside deployment                                                                                               |
+| `FEEDBACK_ARTIFACT_RETENTION_DAYS`                                   | Maximum private feedback artifact retention enforced by the cleanup loop                                                                                     | `14`                                                                                                                       |
+| `INVOICE_SIGNING_SECRET`                                             | Dedicated secret for seven-day public invoice tokens; production requires at least 32 characters                                                             | –                                                                                                                          |
+| `GEMINI_MODEL` / `GEMINI_ALLOWED_MODELS` / `GEMINI_BATCH_ENABLED`    | Default and allowlisted image-editing models and the discounted asynchronous Batch API                                                                       | `gemini-3.1-flash-lite-image` / Flash Lite + Flash / `true`                                                                |
+| `RELEASE_SHA` / `DEPLOYED_AT`                                        | Immutable release identity written by deployment automation                                                                                                  | `unknown` outside deployment                                                                                               |
 
 Database, health, object-storage, and batch-polling deadline variables are
 bounded in `backend/app/platform/settings/config.py` and documented in

@@ -1,7 +1,7 @@
 # ALPHA TRADE CENTRE — Phase 0 Test Discovery & Audit (Pre-change Draft)
 
 Audit date: 2026-08-20  
-Repository: `nirzaf/AlphaTradeBuyersPortal`  
+Repository: `nirzaf/alphatradeportal`
 Audited branch: `main`  
 Audited commit: `d485464ad612bb6e39db266b9ea6e639a23c5f6f`  
 Audited tree: `f4da99482a28fa25ca06199d73e2f23063d718bd`

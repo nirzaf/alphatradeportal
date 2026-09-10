@@ -26,7 +26,7 @@ function environment(overrides = {}) {
     GITHUB_APP_ID: "12345",
     GITHUB_INSTALLATION_ID: "67890",
     GITHUB_OWNER: "nirzaf",
-    GITHUB_REPOSITORY: "AlphaTradeBuyersPortal",
+    GITHUB_REPOSITORY: "alphatradeportal",
     GITHUB_BOT_LOGIN: "alphatrade-incidents[bot]",
     GITHUB_BOT_ID: "98765",
     GITHUB_APP_PRIVATE_KEY_PARAMETER:
@@ -281,7 +281,7 @@ test("transient GitHub API failures retry within a fixed limit", async () => {
         ? jsonResponse({ message: "temporary" }, 503)
         : installationTokenResponse();
     }
-    if (url === "https://api.github.com/repos/nirzaf/AlphaTradeBuyersPortal")
+    if (url === "https://api.github.com/repos/nirzaf/alphatradeportal")
       return jsonResponse({ private: true });
     throw new Error(`Unexpected request ${url}`);
   };
