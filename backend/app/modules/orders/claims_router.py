@@ -3,6 +3,8 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from collections import defaultdict
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from typing import Annotated, cast
 
@@ -58,30 +60,12 @@ def _iso(value: datetime | None) -> str:
     return value.isoformat() if value else ""
 
 
-async def _claim_out(db: AsyncSession, claim: OrderClaim) -> ClaimOut:
-    order = await db.get(Order, claim.order_id)
-    items = (
-        (
-            await db.execute(
-                select(OrderClaimItem)
-                .where(OrderClaimItem.claim_id == claim.id)
-                .order_by(OrderClaimItem.id)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    attachments = (
-        (
-            await db.execute(
-                select(OrderClaimAttachment)
-                .where(OrderClaimAttachment.claim_id == claim.id)
-                .order_by(OrderClaimAttachment.id)
-            )
-        )
-        .scalars()
-        .all()
-    )
+def _claim_to_out(
+    claim: OrderClaim,
+    order: Order | None,
+    items: Sequence[OrderClaimItem],
+    attachments: Sequence[OrderClaimAttachment],
+) -> ClaimOut:
     return ClaimOut(
         id=claim.id,
         order_number=order.order_number if order else "",
@@ -107,6 +91,81 @@ async def _claim_out(db: AsyncSession, claim: OrderClaim) -> ClaimOut:
             for attachment in attachments
         ],
     )
+
+
+async def _claims_out(db: AsyncSession, claims: Sequence[OrderClaim]) -> list[ClaimOut]:
+    """Hydrate a claim page with bounded queries instead of per-claim lookups."""
+    if not claims:
+        return []
+
+    claim_ids = [claim.id for claim in claims]
+    order_ids = {claim.order_id for claim in claims}
+    orders = (await db.execute(select(Order).where(Order.id.in_(order_ids)))).scalars().all()
+    items = (
+        (
+            await db.execute(
+                select(OrderClaimItem)
+                .where(OrderClaimItem.claim_id.in_(claim_ids))
+                .order_by(OrderClaimItem.claim_id, OrderClaimItem.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    attachments = (
+        (
+            await db.execute(
+                select(OrderClaimAttachment)
+                .where(OrderClaimAttachment.claim_id.in_(claim_ids))
+                .order_by(OrderClaimAttachment.claim_id, OrderClaimAttachment.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    orders_by_id = {order.id: order for order in orders}
+    items_by_claim: defaultdict[int, list[OrderClaimItem]] = defaultdict(list)
+    attachments_by_claim: defaultdict[int, list[OrderClaimAttachment]] = defaultdict(list)
+    for item in items:
+        items_by_claim[item.claim_id].append(item)
+    for attachment in attachments:
+        attachments_by_claim[attachment.claim_id].append(attachment)
+    return [
+        _claim_to_out(
+            claim,
+            orders_by_id.get(claim.order_id),
+            items_by_claim[claim.id],
+            attachments_by_claim[claim.id],
+        )
+        for claim in claims
+    ]
+
+
+async def _claim_out(db: AsyncSession, claim: OrderClaim) -> ClaimOut:
+    order = await db.get(Order, claim.order_id)
+    items = (
+        (
+            await db.execute(
+                select(OrderClaimItem)
+                .where(OrderClaimItem.claim_id == claim.id)
+                .order_by(OrderClaimItem.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    attachments = (
+        (
+            await db.execute(
+                select(OrderClaimAttachment)
+                .where(OrderClaimAttachment.claim_id == claim.id)
+                .order_by(OrderClaimAttachment.id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return _claim_to_out(claim, order, items, attachments)
 
 
 async def _owned_claim(
@@ -336,7 +395,7 @@ async def list_claims(
         .scalars()
         .all()
     )
-    return [await _claim_out(db, claim) for claim in claims]
+    return await _claims_out(db, claims)
 
 
 @router.get("/claims/{claim_id}", response_model=ClaimOut)
@@ -508,7 +567,7 @@ async def list_admin_claims(
         .scalars()
         .all()
     )
-    return [await _claim_out(db, claim) for claim in claims]
+    return await _claims_out(db, claims)
 
 
 @router.patch("/admin/claims/{claim_id}", response_model=ClaimOut)

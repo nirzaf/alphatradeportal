@@ -65,6 +65,42 @@ async def test_stock_worker_enqueues_enabled_channels_transactionally_and_comple
 
 
 @pytest.mark.asyncio
+async def test_stock_worker_skips_subscription_when_preferences_remove_every_channel(monkeypatch):
+    alert = subscription()
+    user = {
+        "email": "buyer@example.com",
+        "phone": "+94771234567",
+        "contact_name": "Buyer",
+        "language_preference": "en",
+    }
+    preferences = {
+        "stock_alert_in_app": False,
+        "stock_alert_email": False,
+        "stock_alert_sms": False,
+    }
+    db = AsyncMock()
+    db.execute.side_effect = [
+        result(rows=[(alert, "Tea", 10, 2)]),
+        result(user),
+        result(preferences),
+    ]
+    context = AsyncMock()
+    context.__aenter__.return_value = db
+    monkeypatch.setattr(alerts, "async_session", lambda: context)
+    monkeypatch.setattr(alerts, "_inventory_enabled", AsyncMock(return_value=True))
+    for method in ["queue_email", "queue_sms", "create_notification"]:
+        monkeypatch.setattr(alerts, method, AsyncMock())
+
+    assert await alerts.process_stock_alert_batch() == 0
+    assert not alert.active
+    assert alert.notified_cycle is None
+    alerts.create_notification.assert_not_awaited()
+    alerts.queue_email.assert_not_awaited()
+    alerts.queue_sms.assert_not_awaited()
+    db.commit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
 async def test_subscribe_lists_channels_and_rearm_respects_preferences(monkeypatch):
     monkeypatch.setattr(alerts, "_inventory_enabled", AsyncMock(return_value=True))
     alert = subscription()

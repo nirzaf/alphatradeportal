@@ -2,7 +2,7 @@
 
 > **Authority:** current executable lifecycle reference.
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `046_buyer_portal_features`
+> **Backend migration head:** `047_stock_reserved_invariant`
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
@@ -149,6 +149,18 @@ The runtime `enable_inventory` value is resolved once per operation and passed
 explicitly. Static configuration only supplies the runtime setting's default;
 inventory helpers do not re-read it.
 
+Order validation aggregates repeated product lines before applying maximum and
+available-stock checks. Reservation and release boundaries validate the full
+aggregate before mutating any product, and product PATCH, PUT, and bulk writers
+lock rows and reject `stock < reserved_stock` with `409 STOCK_BELOW_RESERVED`.
+Migration 047 adds the matching database check only after a fail-closed scan of
+existing rows; it never repairs an inconsistent count automatically.
+
+When inventory enforcement is disabled, Buyer catalog payloads carry
+`inventoryEnabled: false`; physical stock does not cap a valid order, while
+other product rules and authorization remain active. The API and Buyer UI do
+not offer stock alerts in that mode.
+
 New orders persist a non-null ownership marker. That marker ensures a later
 cancellation, rejection, dispatch, or quantity reduction closes the reservation
 created for that order even if the runtime flag changes after submission.
@@ -169,8 +181,8 @@ rows.
 | Super Admin `approved → rejected`        | unchanged     | release full current quantities |
 
 Products are locked in ascending ID order. Inconsistencies fail instead of
-clamping values; database constraints also prohibit negative stock and reserved
-stock.
+clamping values; database constraints prohibit negative stock and reserved
+stock, and migration 047 also prohibits stock below reserved stock.
 
 ## 10. Reservation expiry
 
@@ -246,8 +258,12 @@ succeeds.
 ## 14. Notification and outbox lifecycle
 
 Business transactions enqueue in-app notifications and email/SMS rows; they do
-not call providers. Workers claim pending or stale processing rows, preserve
-correlation/request IDs, use bounded retries/backoff, and persist terminal
+not call providers. Workers claim pending rows in short committed sessions,
+perform provider I/O outside those claim transactions, and finalize with the
+claim token. Stale claims atomically consume one retry with a sanitized reason,
+bounded recovery time, and the existing terminal-attempt limit. Logs report
+`retry_count + 1` as the actual delivery attempt and keep batch position
+separate. Cancellation releases ownership without classifying it as a provider
 failure. Delivery keys suppress provider-accepted replay. If outbox insertion
 fails, the enclosing business transaction rolls back rather than committing a
 half-transition.

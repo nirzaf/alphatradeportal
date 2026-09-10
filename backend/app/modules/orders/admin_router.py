@@ -16,7 +16,7 @@ from sqlalchemy import func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.buyers.public import User
-from app.modules.inventory.public import release_reservations_for_items
+from app.modules.inventory.public import InventoryError, release_reservations_for_items
 from app.modules.notifications.public import create_notification, queue_email
 from app.modules.orders.detail import build_order_detail
 from app.modules.orders.lifecycle import OrderLifecycleError, transition_order_lifecycle
@@ -273,16 +273,6 @@ async def approve_order(
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
-    log_event(
-        action="order.approved",
-        status=200,
-        level="INFO",
-        status_code=200,
-        message="Order approved by admin",
-        order_id=order.order_number,
-        actor_id=admin.id,
-        request_id=request.headers.get("x-request-id"),
-    )
     return await _apply_status_update(db, order, "approved", admin, request)
 
 
@@ -307,17 +297,6 @@ async def reject_order(
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
-    log_event(
-        action="order.rejected",
-        status=200,
-        level="INFO",
-        status_code=200,
-        message="Order rejected by admin",
-        order_id=order.order_number,
-        actor_id=admin.id,
-        reason=formatted_reason,
-        request_id=request.headers.get("x-request-id"),
-    )
     return await _apply_status_update(
         db, order, "rejected", admin, request, reason=formatted_reason
     )
@@ -485,11 +464,21 @@ async def alter_order(
         )
 
     if released_items:
-        await release_reservations_for_items(
-            db,
-            released_items,
-            enable_inventory=bool(order.inventory_reservation_active),
-        )
+        try:
+            await release_reservations_for_items(
+                db,
+                released_items,
+                enable_inventory=bool(order.inventory_reservation_active),
+            )
+        except InventoryError as error:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": error.code,
+                    "detail": error.code,
+                    "message": "The order reservation changed; refresh and try again",
+                },
+            ) from error
 
     # Recalculate remaining items
     remaining_items = list(items_by_id.values())
@@ -725,8 +714,6 @@ async def record_shipment(
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
 
-    order.carrier = body.carrier.strip() if body.carrier else None
-    order.tracking_reference = body.tracking_reference.strip() if body.tracking_reference else None
     target_status = getattr(body, "status", None)
     if target_status:
         try:
@@ -751,6 +738,13 @@ async def record_shipment(
                     "message": error.message or error.code,
                 },
             ) from error
+
+    order.carrier = body.carrier.strip() if body.carrier and body.carrier.strip() else None
+    order.tracking_reference = (
+        body.tracking_reference.strip()
+        if body.tracking_reference and body.tracking_reference.strip()
+        else None
+    )
 
     log_event(
         action="order.shipment.recorded",

@@ -77,11 +77,7 @@ async def _build_portal_data(
     for product in product_records:
         images = product.preferred_image_urls
         show_stock = bool(getattr(product, "show_stock_to_buyers", False))
-        is_in_stock = (
-            (product.available_stock > 0)
-            if enable_inventory
-            else (product.stock > 0 if product.stock is not None else True)
-        )
+        is_in_stock = (product.available_stock > 0) if enable_inventory else True
         values = {
             "id": product.id,
             "sku": product.sku,
@@ -99,6 +95,7 @@ async def _build_portal_data(
             "inStock": is_in_stock,
             "availability": "in_stock" if is_in_stock else "out_of_stock",
             "showStockToBuyers": show_stock,
+            "inventoryEnabled": enable_inventory,
             "image": images[0] if images else product.image_url,
             "badge": product.badge,
             "min": product.minimum_order or 1,

@@ -195,6 +195,21 @@ def test_new_migration_without_declaration_fails(tmp_path: Path):
     assert "missing_safety_declaration" in issue_codes(policy.check_tree(tmp_path))
 
 
+def test_migration_revision_fits_alembic_version_column(tmp_path: Path):
+    initialize_root(tmp_path)
+    write_migration(
+        tmp_path,
+        "001_revision_too_long.py",
+        revision="001_" + "x" * 32,
+        down_revision=None,
+        upgrade='op.add_column("items", sa.Column("note", sa.Text(), nullable=True))',
+        downgrade='op.drop_column("items", "note")',
+        safety=declaration("001_" + "x" * 32),
+    )
+
+    assert "revision_too_long" in issue_codes(policy.check_tree(tmp_path))
+
+
 def test_modified_frozen_migration_fails(tmp_path: Path):
     initialize_root(tmp_path)
     migration = write_migration(

@@ -717,6 +717,38 @@ describe("admin application workflows", () => {
     expect(screen.getAllByText("(Optional)").length).toBeGreaterThanOrEqual(1);
   });
 
+  it("prevents duplicate product creation while the first save is pending", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    let resolveSave!: (value: { ok: true; product: { id: number; imageAssets: never[] } }) => void;
+    vi.mocked(upsertProduct).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveSave = resolve;
+      }),
+    );
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
+    fireEvent.change(screen.getByLabelText(/SKU/), { target: { value: "TEA-2" } });
+    fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
+    fireEvent.change(screen.getByLabelText(/Category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
+
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await waitFor(() => expect(upsertProduct).toHaveBeenCalledOnce());
+    expect((screen.getByRole("button", { name: "Saving…" }) as HTMLButtonElement).disabled).toBe(
+      true,
+    );
+
+    resolveSave({ ok: true, product: { id: 2, imageAssets: [] } });
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull());
+  });
+
   it.each([
     ["தமிழ்", "ta", "தேநீர்"],
     ["සිංහල", "si", "තේ"],

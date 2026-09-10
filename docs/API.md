@@ -212,9 +212,13 @@ legacy set and assigns existing products without a supplied mapping to
 `GENERAL HOUSEHOLDS`.
 
 Buyer catalog rows expose `inStock`, `availability`, and
-`showStockToBuyers`. Exact `stock` is nullable and is returned only when that
+`showStockToBuyers`, plus `inventoryEnabled`. When `inventoryEnabled` is false,
+the Buyer quantity rules do not cap or block a valid order from physical stock;
+minimums, increments, maximum quantities, pricing, authorization, and product
+activity still apply. Exact `stock` is nullable and is returned only when that
 product explicitly opts in through `show_stock_to_buyers`; Admin product
-responses retain exact stock regardless of buyer visibility.
+responses retain exact stock regardless of buyer visibility. Stock-alert
+subscriptions are unavailable while inventory enforcement is disabled.
 
 ### Orders (buyer)
 
@@ -240,6 +244,11 @@ history unfiltered. Both the rows and `totalCount` use the same ownership and
 search predicates. Results are newest first by creation time, then ID, and
 return `orders`, `page`, `limit`, `totalCount`, and nullable `nextPage`.
 The Buyer history UI requests 10 rows and restores page/search from the URL.
+
+Shipment metadata accepts optional `status` values `processing`, `dispatched`,
+`delivered`, or `cancelled`; blank status is treated as null metadata-only
+input. Unknown values return `422`; an illegal lifecycle transition returns
+`409` without changing carrier or tracking fields.
 
 Approval inserts pending cache metadata, increments `invoice_version`, and
 clears `invoice_revoked_at`; the worker renders/uploads the optional cache after
@@ -272,7 +281,7 @@ legacy company metadata is supplied to the generator.
 | POST   | `/api/v1/admin/orders/{order_id}/alter`                         | Reduce/remove `submitted` order items only. A meaningful overall reason is required; `custom_reason` is required when `reason_code` is `other`, and optional per-item reasons override it. Full removal changes `submitted → rejected`; any non-submitted alteration returns `409 ORDER_ITEMS_FROZEN_AFTER_APPROVAL` without changing commercial or invoice state |
 | PATCH  | `/api/v1/admin/orders/{order_id}/status`                        | Advance fulfilment state                                                                                                                                                                                                                                                                                                                                          |
 | PUT    | `/api/v1/admin/orders/{order_id}/items`                         | Update fulfilment quantities on approved/processing orders; locks the Order and ordered OrderItem rows so edits serialize with dispatch                                                                                                                                                                                                                           |
-| POST   | `/api/v1/admin/orders/{order_id}/shipment`                      | Record shipment                                                                                                                                                                                                                                                                                                                                                   |
+| POST   | `/api/v1/admin/orders/{order_id}/shipment`                      | Record shipment; optional status is lifecycle-validated (`422` for unknown values, `409` for illegal transitions) before carrier/tracking mutation                                                                                                                                                                                                                |
 | POST   | `/api/v1/admin/products`                                        | Create product; pack size and stock are optional (stock defaults to 0)                                                                                                                                                                                                                                                                                            |
 | GET    | `/api/v1/admin/products`                                        | Paginated products with search, category, stock, and active/archive filters (fixed maximum 10 rows)                                                                                                                                                                                                                                                               |
 | GET    | `/api/v1/admin/products/sku-availability`                       | Debounced SKU uniqueness check; the database constraint remains authoritative                                                                                                                                                                                                                                                                                     |
@@ -533,7 +542,7 @@ image URLs, and records access in the Super Admin audit trail.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `046_buyer_portal_features`. Migration 013 adds
+- The backend schema head is `047_stock_reserved_invariant`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;

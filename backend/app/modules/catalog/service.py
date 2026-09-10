@@ -318,11 +318,7 @@ def catalog_product_row(
         else None
     )
     show_stock = getattr(product, "show_stock_to_buyers", False)
-    is_in_stock = (
-        (product.available_stock > 0)
-        if include_inventory
-        else (product.stock > 0 if product.stock is not None else True)
-    )
+    is_in_stock = (product.available_stock > 0) if include_inventory else True
     card_localized = None
     if product.localized:
         card_localized = {
@@ -359,6 +355,7 @@ def catalog_product_row(
         "increment": product.order_increment,
         "maxQuantity": product.max_quantity,
         "showStockToBuyers": show_stock,
+        "inventoryEnabled": include_inventory,
         "inStock": is_in_stock,
         "availability": "in_stock" if is_in_stock else "out_of_stock",
     }

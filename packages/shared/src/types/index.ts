@@ -43,6 +43,7 @@ export type Product = {
   availability?: "in_stock" | "out_of_stock";
   show_stock_to_buyers?: boolean;
   showStockToBuyers?: boolean;
+  inventoryEnabled?: boolean;
   reservedStock?: number;
   lowStockThreshold?: number | null;
   increment?: number;

@@ -34,6 +34,7 @@ type CartContextType = {
 };
 
 const CartContext = createContext<CartContextType | null>(null);
+const DRAFT_LOAD_RETRY_DELAYS_MS = [150, 400] as const;
 
 export function CartProvider({
   products,
@@ -55,6 +56,7 @@ export function CartProvider({
   const saveQueue = useRef<Promise<void>>(Promise.resolve());
   const saveBlocked = useRef(false);
   const identityGeneration = useRef(0);
+  const localCartEdited = useRef(false);
   const saveSequence = useRef(0);
   const skipNextDraftSave = useRef(false);
   const productsById = useMemo(
@@ -66,6 +68,7 @@ export function CartProvider({
     const generation = ++identityGeneration.current;
     version.current = 0;
     saveBlocked.current = true;
+    localCartEdited.current = false;
     setDraftError(null);
     setDraftAdjusted(false);
     skipNextDraftSave.current = false;
@@ -74,26 +77,54 @@ export function CartProvider({
     setDraftLoaded(!buyerId);
     if (!buyerId) return;
     const controller = new AbortController();
-    void getDraftCart(controller.signal)
-      .then((snapshot) => {
+    let retryTimer: number | undefined;
+    let attempts = 0;
+    const loadDraft = async () => {
+      try {
+        const snapshot = await getDraftCart(controller.signal);
         if (generation !== identityGeneration.current) return;
         version.current = snapshot.version;
         saveBlocked.current = false;
-        skipNextDraftSave.current = true;
+        setDraftError(null);
         setDraftAdjusted(Boolean(snapshot.notices?.length));
-        setCart(
-          Object.fromEntries(
-            snapshot.items.map(({ productId, quantity }) => [productId, quantity]),
-          ),
-        );
+        if (localCartEdited.current) {
+          // A delayed restore must establish the server version without
+          // discarding quantities the buyer changed while it was loading.
+          skipNextDraftSave.current = false;
+        } else {
+          skipNextDraftSave.current = true;
+          setCart(
+            Object.fromEntries(
+              snapshot.items.map(({ productId, quantity }) => [productId, quantity]),
+            ),
+          );
+        }
         setDraftLoaded(true);
-      })
-      .catch(() => {
-        if (generation === identityGeneration.current && !controller.signal.aborted)
+      } catch (error) {
+        if (generation !== identityGeneration.current || controller.signal.aborted) return;
+        const retryable =
+          !(error instanceof RequestError) || error.status < 400 || error.status >= 500;
+        if (retryable && attempts < DRAFT_LOAD_RETRY_DELAYS_MS.length) {
           setDraftError("failed");
-      });
-    return () => controller.abort();
+          const delay = DRAFT_LOAD_RETRY_DELAYS_MS[attempts];
+          attempts += 1;
+          retryTimer = window.setTimeout(() => void loadDraft(), delay);
+          return;
+        }
+        saveBlocked.current = true;
+        setDraftError("failed");
+      }
+    };
+    void loadDraft();
+    return () => {
+      controller.abort();
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+    };
   }, [buyerId, reload]);
+
+  const markLocalCartEdited = useCallback(() => {
+    localCartEdited.current = true;
+  }, []);
 
   useEffect(() => {
     if (!buyerId || !draftLoaded || !cart) return;
@@ -146,6 +177,7 @@ export function CartProvider({
           version.current = snapshot.version;
           setDraftAdjusted(Boolean(snapshot.notices?.length));
           if (sequence === saveSequence.current) {
+            localCartEdited.current = false;
             skipNextDraftSave.current = true;
             setCart(
               Object.fromEntries(
@@ -167,6 +199,7 @@ export function CartProvider({
 
   const add = useCallback(
     (id: number, amount?: number) => {
+      markLocalCartEdited();
       setCart((c) => {
         const product = productsById.get(id);
         if (!product) return c;
@@ -180,23 +213,29 @@ export function CartProvider({
         return nextQty > 0 ? { ...c, [id]: nextQty } : c;
       });
     },
-    [productsById],
+    [markLocalCartEdited, productsById],
   );
 
-  const addProduct = useCallback((product: Product, amount?: number) => {
-    setDraftProducts((current) => [...current.filter((item) => item.id !== product.id), product]);
-    setCart((current) => {
-      const existing = current[product.id] || 0;
-      const requested = existing
-        ? existing + (amount == null ? getOrderIncrement(product) : Math.max(Math.trunc(amount), 1))
-        : (amount ?? getMinimumQuantity(product));
-      const nextQty = normalizeManualPurchaseQuantity(product, requested);
-      return nextQty > 0 ? { ...current, [product.id]: nextQty } : current;
-    });
-  }, []);
+  const addProduct = useCallback(
+    (product: Product, amount?: number) => {
+      markLocalCartEdited();
+      setDraftProducts((current) => [...current.filter((item) => item.id !== product.id), product]);
+      setCart((current) => {
+        const existing = current[product.id] || 0;
+        const requested = existing
+          ? existing +
+            (amount == null ? getOrderIncrement(product) : Math.max(Math.trunc(amount), 1))
+          : (amount ?? getMinimumQuantity(product));
+        const nextQty = normalizeManualPurchaseQuantity(product, requested);
+        return nextQty > 0 ? { ...current, [product.id]: nextQty } : current;
+      });
+    },
+    [markLocalCartEdited],
+  );
 
   const decrease = useCallback(
     (id: number, amount?: number) => {
+      markLocalCartEdited();
       setCart((c) => {
         const next = { ...c };
         const current = next[id] || 0;
@@ -216,11 +255,12 @@ export function CartProvider({
         return next;
       });
     },
-    [productsById],
+    [markLocalCartEdited, productsById],
   );
 
   const setProductQty = useCallback(
     (id: number, qty: number) => {
+      markLocalCartEdited();
       setCart((c) => {
         const product = productsById.get(id);
         if (!product) return c;
@@ -238,7 +278,7 @@ export function CartProvider({
         return { ...c, [id]: normalized };
       });
     },
-    [productsById],
+    [markLocalCartEdited, productsById],
   );
 
   useEffect(() => {
@@ -293,28 +333,36 @@ export function CartProvider({
     }
   }
 
-  const remove = useCallback((id: number) => {
-    setCart((current) => {
-      if (!(id in current)) return current;
-      const next = { ...current };
-      delete next[id];
-      return next;
-    });
-  }, []);
+  const remove = useCallback(
+    (id: number) => {
+      markLocalCartEdited();
+      setCart((current) => {
+        if (!(id in current)) return current;
+        const next = { ...current };
+        delete next[id];
+        return next;
+      });
+    },
+    [markLocalCartEdited],
+  );
 
-  const replaceItems = useCallback((items: Array<{ product: Product; quantity: number }>) => {
-    setDraftProducts(items.map(({ product }) => product));
-    setCart(
-      Object.fromEntries(
-        items
-          .map(({ product, quantity }) => [
-            product.id,
-            normalizeManualPurchaseQuantity(product, quantity),
-          ])
-          .filter(([, quantity]) => quantity > 0),
-      ),
-    );
-  }, []);
+  const replaceItems = useCallback(
+    (items: Array<{ product: Product; quantity: number }>) => {
+      markLocalCartEdited();
+      setDraftProducts(items.map(({ product }) => product));
+      setCart(
+        Object.fromEntries(
+          items
+            .map(({ product, quantity }) => [
+              product.id,
+              normalizeManualPurchaseQuantity(product, quantity),
+            ])
+            .filter(([, quantity]) => quantity > 0),
+        ),
+      );
+    },
+    [markLocalCartEdited],
+  );
 
   const getProductQty = useCallback((id: number) => cart[id] || 0, [cart]);
   const getProduct = useCallback((id: number) => productsById.get(id), [productsById]);
@@ -367,11 +415,9 @@ export function CartProvider({
           <button className="min-h-11 px-3" onClick={() => setReload((value) => value + 1)}>
             {t("reloadSavedCart")}
           </button>
-          {draftLoaded && (
-            <button className="min-h-11 px-3" onClick={() => void keepLocalCart()}>
-              {t("keepMyCart")}
-            </button>
-          )}
+          <button className="min-h-11 px-3" onClick={() => void keepLocalCart()}>
+            {t("keepMyCart")}
+          </button>
         </div>
       )}
       {buyerId && draftAdjusted && (

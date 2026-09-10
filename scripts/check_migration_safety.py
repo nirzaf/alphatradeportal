@@ -26,6 +26,7 @@ REQUIRED_DECLARATION_FIELDS = {
     "requires_recovery_point",
     "recovery_strategy",
 }
+MAX_REVISION_LENGTH = 32  # alembic_version.version_num is VARCHAR(32)
 RISKY_MIGRATION_METHODS = {
     "alter_column": "alter_column",
     "delete": "delete_rows",
@@ -255,6 +256,15 @@ def _load_records(root: Path) -> tuple[dict[str, MigrationRecord], list[PolicyIs
             record = _parse_migration(path)
         except (OSError, SyntaxError, ValueError) as exc:
             issues.append(PolicyIssue("invalid_migration", relative_path, str(exc)))
+            continue
+        if len(record.revision) > MAX_REVISION_LENGTH:
+            issues.append(
+                PolicyIssue(
+                    "revision_too_long",
+                    relative_path,
+                    f"revision must be at most {MAX_REVISION_LENGTH} characters",
+                )
+            )
             continue
         if record.revision in records:
             issues.append(

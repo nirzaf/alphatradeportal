@@ -80,7 +80,12 @@ services:
     depends_on:
       test-db:
         condition: service_healthy
-    command: ["alembic", "-c", "/code/alembic.ini", "upgrade", "head"]
+    command:
+      [
+        "sh",
+        "-c",
+        "alembic -c /code/alembic.ini upgrade head && python -m app.platform.database.index_checks",
+      ]
     restart: "no"
 
   test-auth-migrate:

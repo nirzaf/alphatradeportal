@@ -869,8 +869,7 @@ async def test_concurrent_outbox_workers_skip_locked_rows(monkeypatch):
         )
 
     async def flush():
-        async with async_session() as session, session.begin():
-            return await outbox_service.flush_pending(session, max_items=2)
+        return await outbox_service.flush_pending(max_items=2)
 
     counts = await asyncio.gather(flush(), flush())
     assert sum(counts) == 2
@@ -916,8 +915,7 @@ async def test_routes_enqueue_outbox_without_inline_send(api_client, monkeypatch
         )
         assert status == "pending"
 
-    async with async_session() as session, session.begin():
-        delivered_count = await outbox_service.flush_pending(session, max_items=5)
+    delivered_count = await outbox_service.flush_pending(max_items=5)
     assert delivered_count == 3
     assert delivered == [
         "buyer@example.com",
@@ -968,25 +966,25 @@ async def test_stale_processing_rows_are_recovered_before_flush(monkeypatch):
             == 1
         )
 
-    async with async_session() as session, session.begin():
-        sent = await outbox_service.flush_pending(session, max_items=2)
+    sent = await outbox_service.flush_pending(max_items=2)
     assert sent == 2
     assert set(delivered) == {"stale@example.test", "pending@example.test"}
 
     async with async_session() as session, session.begin():
-        statuses = (
+        rows = (
             await session.execute(
                 text(
-                    "SELECT recipient, status FROM email_outbox WHERE recipient IN "
+                    "SELECT recipient, status, retry_count, last_error FROM email_outbox WHERE recipient IN "
                     "('stale@example.test', 'active@example.test', 'pending@example.test')"
                     " ORDER BY recipient"
                 )
             )
         ).all()
+    statuses = {row[0]: tuple(row[1:]) for row in rows}
     assert dict(statuses) == {
-        "active@example.test": "processing",
-        "pending@example.test": "sent",
-        "stale@example.test": "sent",
+        "active@example.test": ("processing", 0, None),
+        "pending@example.test": ("sent", 0, None),
+        "stale@example.test": ("sent", 1, None),
     }
 
 
@@ -1011,21 +1009,21 @@ async def test_stale_sms_processing_rows_are_recovered_before_flush(monkeypatch)
             {"stale": stale_time, "active": active_time},
         )
 
-    async with async_session() as session, session.begin():
-        sent = await outbox_service.flush_pending(session, max_items=2)
+    sent = await outbox_service.flush_pending(max_items=2)
     assert sent == 1
     assert delivered == ["+94770000001"]
     async with async_session() as session:
-        statuses = dict(
-            (
-                await session.execute(
-                    text("SELECT recipient,status FROM sms_outbox ORDER BY recipient")
+        rows = (
+            await session.execute(
+                text(
+                    "SELECT recipient,status,retry_count,last_error FROM sms_outbox ORDER BY recipient"
                 )
-            ).all()
-        )
+            )
+        ).all()
+    statuses = {row[0]: tuple(row[1:]) for row in rows}
     assert statuses == {
-        "+94770000001": "sent",
-        "+94770000002": "processing",
+        "+94770000001": ("sent", 1, None),
+        "+94770000002": ("processing", 0, None),
     }
 
 

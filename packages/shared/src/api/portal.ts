@@ -66,6 +66,7 @@ function mapProduct(product: ProductRowWire): Product {
     inStock: product.inStock ?? (stock === null || stock > 0),
     availability: product.availability === "out_of_stock" ? "out_of_stock" : "in_stock",
     showStockToBuyers: product.showStockToBuyers ?? false,
+    inventoryEnabled: product.inventoryEnabled ?? true,
     image: product.image ?? null,
     images: product.images ?? [],
     badge: product.badge ?? undefined,

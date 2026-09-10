@@ -62,6 +62,24 @@ describe("versioned draft persistence", () => {
     await waitFor(() => expect(screen.getByTestId("quantity").textContent).toBe("0"));
   });
 
+  it("keeps a local edit when the initial draft response is delayed", async () => {
+    let resolveDraft!: (snapshot: DraftCartSnapshot) => void;
+    vi.mocked(getDraftCart).mockImplementationOnce(
+      () => new Promise((resolve) => (resolveDraft = resolve)),
+    );
+    render(<View buyerId={1} />);
+
+    fireEvent.click(screen.getByText("Add"));
+    expect(screen.getByTestId("quantity").textContent).toBe("1");
+
+    await act(async () => {
+      resolveDraft({ items: [{ productId: 1, quantity: 7 }], version: 9 });
+    });
+    await waitFor(() =>
+      expect(saveDraftCart).toHaveBeenCalledWith([{ productId: 1, quantity: 1 }], 9),
+    );
+  });
+
   it("serializes saves and uses the returned version for a coalesced edit", async () => {
     let finish!: (snapshot: DraftCartSnapshot) => void;
     vi.mocked(saveDraftCart).mockImplementationOnce(

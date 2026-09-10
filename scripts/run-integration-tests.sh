@@ -41,6 +41,7 @@ trap finish EXIT
 if [ -n "${TEST_DATABASE_URL:-}" ]; then
   auth_database_url="${TEST_DATABASE_URL/postgresql+asyncpg:\/\//postgresql:\/\/}"
   (cd "$repo_dir/backend" && DATABASE_URL="$TEST_DATABASE_URL" python3 -m alembic -c alembic.ini upgrade head)
+  DATABASE_URL="$TEST_DATABASE_URL" PYTHONPATH="$repo_dir/backend" python3 -m app.platform.database.index_checks
   env \
     ENVIRONMENT=test \
     AUTH_DATABASE_URL="$auth_database_url" \

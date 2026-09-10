@@ -8,6 +8,7 @@ quantity rules, and price change warnings.
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from types import SimpleNamespace
 
 import pytest
 from app.modules.catalog.models import Product
@@ -15,7 +16,7 @@ from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import Notification
 from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.orders.models import IdempotencyKey, Order, OrderItem, OrderStatusHistory
-from app.modules.orders.router import _payload_hash
+from app.modules.orders.router import _idempotency_lock_id, _lock_idempotency_key, _payload_hash
 from app.modules.orders.schemas import OrderCreate
 from app.platform.observability.audit import AuditEvent
 from app.platform.settings.config import settings
@@ -389,6 +390,26 @@ def test_idempotency_race_replays_winning_transaction(client, buyer_identity):
 
     assert response.status_code == 200
     assert response.json() == winning_response
+
+
+def test_idempotency_lock_id_is_stable_namespaced_and_signed():
+    first = _idempotency_lock_id("same-key")
+    assert first == _idempotency_lock_id("same-key")
+    assert first != _idempotency_lock_id("another-key")
+    assert -(2**63) <= first < 2**63
+
+
+@pytest.mark.asyncio
+async def test_postgres_idempotency_submission_uses_transaction_advisory_lock():
+    class PostgresSession(FakeSession):
+        def get_bind(self):
+            return SimpleNamespace(dialect=SimpleNamespace(name="postgresql"))
+
+    session = PostgresSession([FakeResult()])
+    await _lock_idempotency_key(session, "full-key-value")
+
+    assert len(session.statements) == 1
+    assert "pg_advisory_xact_lock" in str(session.statements[0])
 
 
 # ------------------------------------------------------- detail & isolation
@@ -954,3 +975,41 @@ def test_record_shipment_with_dispatched_status_uses_canonical_lifecycle(
         if isinstance(item, AuditEvent) and item.event_type == "order_status_changed"
     ]
     assert len(transition_audits) == 1
+
+
+def test_record_shipment_rejects_unknown_status_without_loading_or_mutating_order(
+    client, admin_identity
+):
+    admin = make_user(user_id=9, role="admin")
+    queue(client, FakeSession([FakeResult(admin)]))
+
+    response = client.post(
+        "/api/v1/admin/orders/42/shipment",
+        headers={"Authorization": "Bearer admin-token"},
+        json={"status": "in_transit", "carrier": "DHL"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_record_shipment_invalid_transition_does_not_change_shipment_fields(client, admin_identity):
+    admin = make_user(user_id=9, role="admin")
+    order = make_order(order_id=44, buyer_id=1, status="delivered")
+    order.carrier = "Existing"
+    order.tracking_reference = "OLD-44"
+    order_session = FakeSession([FakeResult(order)])
+    queue(client, FakeSession([FakeResult(admin)]), order_session)
+
+    response = client.post(
+        f"/api/v1/admin/orders/{order.id}/shipment",
+        headers={"Authorization": "Bearer admin-token"},
+        json={
+            "carrier": "DHL",
+            "tracking_reference": "NEW-44",
+            "status": "dispatched",
+        },
+    )
+
+    assert response.status_code == 409
+    assert order.carrier == "Existing"
+    assert order.tracking_reference == "OLD-44"

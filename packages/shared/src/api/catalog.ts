@@ -77,6 +77,7 @@ function mapCatalogProduct(product: GeneratedCatalogProduct): Product {
     inStock: product.inStock ?? (stock === null || stock > 0),
     availability: product.availability === "out_of_stock" ? "out_of_stock" : "in_stock",
     showStockToBuyers: product.showStockToBuyers ?? false,
+    inventoryEnabled: product.inventoryEnabled ?? true,
     increment: product.increment ?? 1,
     maxQuantity: product.maxQuantity ?? undefined,
     image: product.image ?? null,

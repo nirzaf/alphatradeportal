@@ -17,7 +17,7 @@ from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -133,6 +133,26 @@ def _payload_hash(body: OrderCreate) -> str:
         sort_keys=True,
     )
     return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _idempotency_lock_id(key: str) -> int:
+    """Return a stable signed PostgreSQL advisory-lock ID for the full key."""
+    digest = hashlib.sha256(f"alphatrade:idempotency:{key}".encode()).digest()
+    return int.from_bytes(digest[:8], byteorder="big", signed=True)
+
+
+async def _lock_idempotency_key(db: AsyncSession, key: str) -> None:
+    """Serialize same-key submissions when the database supports advisory locks."""
+    get_bind = getattr(db, "get_bind", None)
+    if get_bind is None:
+        return
+    bind = get_bind()
+    if getattr(getattr(bind, "dialect", None), "name", None) != "postgresql":
+        return
+    await db.execute(
+        text("SELECT pg_advisory_xact_lock(:lock_id)"),
+        {"lock_id": _idempotency_lock_id(key)},
+    )
 
 
 async def _notify_admins_new_order(db: AsyncSession, order: Order, total_items: int) -> None:
@@ -260,13 +280,15 @@ async def create_order(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE"
         )
-    runtime_values = await get_values(db)
     request_hash = _payload_hash(body)
 
     if idempotency_key:
+        await _lock_idempotency_key(db, idempotency_key)
         replay = await _lookup_idempotency(db, idempotency_key, buyer_id, request_hash)
         if replay is not None:
             return OrderCreateResponse(**replay)
+
+    runtime_values = await get_values(db)
 
     if (
         body.requested_delivery_date is not None
@@ -337,6 +359,7 @@ async def create_order(
         # Handle concurrent duplicate idempotency-key requests.
         if idempotency_key:
             await db.rollback()
+            await _lock_idempotency_key(db, idempotency_key)
             replay = await _lookup_idempotency(db, idempotency_key, buyer_id, request_hash)
             if replay is not None:
                 return OrderCreateResponse(**replay)
@@ -399,6 +422,7 @@ async def create_order(
             # Lost a race with a concurrent submission using the same key;
             # roll back this transaction's claim and replay the winner's result.
             await db.rollback()
+            await _lock_idempotency_key(db, idempotency_key)
             replay = await _lookup_idempotency(db, idempotency_key, buyer_id, request_hash)
             if replay is not None:
                 return OrderCreateResponse(**replay)

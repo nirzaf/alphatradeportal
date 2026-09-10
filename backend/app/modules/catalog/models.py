@@ -28,6 +28,7 @@ class Product(Base):
         CheckConstraint("price >= 0", name="price_nonnegative"),
         CheckConstraint("stock >= 0", name="stock_nonnegative"),
         CheckConstraint("reserved_stock >= 0", name="reserved_stock_nonnegative"),
+        CheckConstraint("stock >= reserved_stock", name="stock_not_below_reserved"),
         CheckConstraint("order_increment > 0", name="order_increment_positive"),
         CheckConstraint("minimum_order > 0", name="minimum_order_positive"),
         CheckConstraint("max_quantity IS NULL OR max_quantity > 0", name="max_quantity_positive"),
