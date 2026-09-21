@@ -210,6 +210,52 @@ export const translations = {
     invalidCredentials: "Email or password is incorrect. Check your credentials and try again.",
     issuedCredentials: "Use the credentials issued by your ALPHA TRADE CENTRE administrator.",
     wholesaleMarketplace: "WHOLESALE MARKETPLACE",
+    landingNavPurpose: "Purpose",
+    landingNavObjectives: "Objectives",
+    landingNavFeatures: "Features",
+    landingEyebrow: "SECURE WHOLESALE BUYING",
+    landingHeroTitle: "A clearer way to manage wholesale purchasing.",
+    landingHeroBody:
+      "Alpha Trade Centre brings catalog browsing, order submission, fulfilment updates, and buyer support into one secure workspace for verified trade buyers.",
+    landingCtaHint:
+      "Create an account to request buyer access, or sign in if your account is already approved.",
+    landingPurposeTitle: "Purpose",
+    landingPurposeBody:
+      "This portal helps Sri Lankan trade buyers discover products, place accurate wholesale orders, and keep track of what happens next.",
+    landingObjectivesTitle: "Objectives",
+    landingObjectiveCatalogTitle: "Make product discovery easier",
+    landingObjectiveCatalogDesc:
+      "Search the trade catalog, compare product details, and build an order with clear quantities and pricing.",
+    landingObjectiveOrdersTitle: "Make ordering more reliable",
+    landingObjectiveOrdersDesc:
+      "Submit orders with a clear reference, follow each status, and access delivery and invoice information when available.",
+    landingObjectiveAccountTitle: "Keep buyers informed",
+    landingObjectiveAccountDesc:
+      "Manage your buyer profile, saved products, notifications, and support requests from one account.",
+    landingFeaturesTitle: "Features & functionality",
+    landingFeatureCatalogTitle: "Trade catalog",
+    landingFeatureCatalogDesc:
+      "Browse products, search by name or SKU, view details, and save products for later.",
+    landingFeatureOrdersTitle: "Order workspace",
+    landingFeatureOrdersDesc:
+      "Create orders, review totals, view order history, and follow delivery progress.",
+    landingFeatureAccountTitle: "Buyer account tools",
+    landingFeatureAccountDesc:
+      "Maintain your profile, language preference, saved products, and notification settings.",
+    landingFeatureSupportTitle: "Support & notifications",
+    landingFeatureSupportDesc: "Receive order updates and contact support when you need help.",
+    landingHowItWorksTitle: "How it works",
+    landingStepAccessTitle: "Request buyer access",
+    landingStepAccessDesc: "Create an account with your business details and mobile number.",
+    landingStepVerifyTitle: "Complete verification",
+    landingStepVerifyDesc: "Verify your mobile number and complete the buyer profile for review.",
+    landingStepOrderTitle: "Browse & order",
+    landingStepOrderDesc:
+      "Once approved, browse the catalog, submit orders, and follow fulfilment.",
+    landingSecurityTitle: "Built for responsible trade",
+    landingSecurityDesc:
+      "Buyer access follows account verification and approval controls, so the workspace stays focused on genuine trade purchasing.",
+    backToPortalOverview: "Back to portal overview",
     stockBusiness: "Stock your business.",
     growConfidence: "Grow with confidence.",
     marketplaceDesc:
@@ -1780,6 +1826,54 @@ export const translations = {
       "மின்னஞ்சல் அல்லது கடவுச்சொல் தவறானது. சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
     issuedCredentials: "ALPHA TRADE CENTRE நிர்வாகி வழங்கிய சான்றுகளைப் பயன்படுத்தவும்.",
     wholesaleMarketplace: "மொத்த வர்த்தக தளம்",
+    landingNavPurpose: "நோக்கம்",
+    landingNavObjectives: "முக்கிய நோக்கங்கள்",
+    landingNavFeatures: "அம்சங்கள்",
+    landingEyebrow: "பாதுகாப்பான மொத்தக் கொள்முதல்",
+    landingHeroTitle: "மொத்தக் கொள்முதலை எளிதாக நிர்வகிக்க ஒரு தெளிவான வழி.",
+    landingHeroBody:
+      "சரிபார்க்கப்பட்ட வர்த்தக வாங்குநர்களுக்காக, தயாரிப்பு பட்டியல், ஆர்டர் சமர்ப்பிப்பு, நிறைவேற்ற நிலைத் தகவல்கள் மற்றும் வாங்குநர் ஆதரவை Alpha Trade Centre ஒரே பாதுகாப்பான தளத்தில் வழங்குகிறது.",
+    landingCtaHint:
+      "வாங்குநர் அணுகலைக் கோர கணக்கை உருவாக்கவும்; கணக்கு ஏற்கனவே அங்கீகரிக்கப்பட்டிருந்தால் உள்நுழையவும்.",
+    landingPurposeTitle: "நோக்கம்",
+    landingPurposeBody:
+      "இலங்கையிலுள்ள வர்த்தக வாங்குநர்கள் தயாரிப்புகளை எளிதாகக் கண்டறிந்து, சரியான மொத்த ஆர்டர்களைச் செய்து, அடுத்தடுத்த நிலைகளைப் பின்தொடர இந்தத் தளம் உதவுகிறது.",
+    landingObjectivesTitle: "முக்கிய நோக்கங்கள்",
+    landingObjectiveCatalogTitle: "தயாரிப்புகளை எளிதாகக் கண்டறிய",
+    landingObjectiveCatalogDesc:
+      "வர்த்தக பட்டியலில் தேடுங்கள், தயாரிப்பு விவரங்களை ஒப்பிடுங்கள், தெளிவான அளவு மற்றும் விலையுடன் ஆர்டரைத் தயாரியுங்கள்.",
+    landingObjectiveOrdersTitle: "ஆர்டர்களை நம்பகமாகச் செய்ய",
+    landingObjectiveOrdersDesc:
+      "ஆர்டர் குறிப்புடன் சமர்ப்பித்து, ஒவ்வொரு நிலையையும் பின்தொடர்ந்து, கிடைக்கும் போது விநியோகம் மற்றும் இன்வாய்ஸ் தகவலைப் பாருங்கள்.",
+    landingObjectiveAccountTitle: "வாங்குநர்களைத் தகவலறிந்தவர்களாக வைத்திருக்க",
+    landingObjectiveAccountDesc:
+      "வாங்குநர் சுயவிவரம், சேமித்த தயாரிப்புகள், அறிவிப்புகள் மற்றும் ஆதரவு கோரிக்கைகளை ஒரே கணக்கில் நிர்வகிக்கவும்.",
+    landingFeaturesTitle: "அம்சங்கள் மற்றும் செயல்பாடுகள்",
+    landingFeatureCatalogTitle: "வர்த்தக பட்டியல்",
+    landingFeatureCatalogDesc:
+      "பெயர் அல்லது SKU மூலம் தேடுங்கள், தயாரிப்பு விவரங்களைப் பாருங்கள், பின்னர் பயன்படுத்த தயாரிப்புகளைச் சேமியுங்கள்.",
+    landingFeatureOrdersTitle: "ஆர்டர் பகுதி",
+    landingFeatureOrdersDesc:
+      "ஆர்டர்களை உருவாக்கி, மொத்தத்தைப் பார்த்து, முந்தைய ஆர்டர்களையும் விநியோக முன்னேற்றத்தையும் பின்தொடருங்கள்.",
+    landingFeatureAccountTitle: "வாங்குநர் கணக்கு கருவிகள்",
+    landingFeatureAccountDesc:
+      "சுயவிவரம், மொழித் தேர்வு, சேமித்த தயாரிப்புகள் மற்றும் அறிவிப்பு அமைப்புகளை நிர்வகிக்கவும்.",
+    landingFeatureSupportTitle: "ஆதரவு மற்றும் அறிவிப்புகள்",
+    landingFeatureSupportDesc:
+      "ஆர்டர் நிலைத் தகவல்களைப் பெறுங்கள்; உதவி தேவைப்பட்டால் ஆதரவைத் தொடர்புகொள்ளுங்கள்.",
+    landingHowItWorksTitle: "இது எப்படி செயல்படுகிறது",
+    landingStepAccessTitle: "வாங்குநர் அணுகலைக் கோருங்கள்",
+    landingStepAccessDesc: "வணிக விவரங்கள் மற்றும் மொபைல் எண்ணுடன் கணக்கை உருவாக்குங்கள்.",
+    landingStepVerifyTitle: "சரிபார்ப்பை முடிக்கவும்",
+    landingStepVerifyDesc:
+      "மொபைல் எண்ணைச் சரிபார்த்து, வாங்குநர் சுயவிவரத்தை மதிப்பாய்வுக்காக நிறைவு செய்யுங்கள்.",
+    landingStepOrderTitle: "உலாவி ஆர்டர் செய்யுங்கள்",
+    landingStepOrderDesc:
+      "அங்கீகாரம் கிடைத்ததும் பட்டியலைப் பார்த்து, ஆர்டர்களைச் சமர்ப்பித்து, நிறைவேற்ற நிலையைப் பின்தொடருங்கள்.",
+    landingSecurityTitle: "பொறுப்பான வர்த்தகத்திற்காக உருவாக்கப்பட்டது",
+    landingSecurityDesc:
+      "கணக்கு சரிபார்ப்பு மற்றும் அங்கீகாரக் கட்டுப்பாடுகளுக்குப் பிறகே வாங்குநர் அணுகல் வழங்கப்படுகிறது; இதனால் தளம் உண்மையான வர்த்தகக் கொள்முதலுக்காகத் தயாராக இருக்கும்.",
+    backToPortalOverview: "தளத்தின் மேலோட்டத்திற்குத் திரும்பு",
     stockBusiness: "உங்கள் வணிகத் தேவைகளை நிரப்புங்கள்.",
     growConfidence: "நம்பிக்கையுடன் வளருங்கள்.",
     marketplaceDesc:
@@ -3389,6 +3483,52 @@ export const translations = {
     invalidCredentials: "ඊමේල් ලිපිනය හෝ මුරපදය වැරදියි. නැවත උත්සාහ කරන්න.",
     issuedCredentials: "ALPHA TRADE CENTRE පරිපාලකයා ලබාදුන් තොරතුරු භාවිත කරන්න.",
     wholesaleMarketplace: "තොග වෙළෙඳපොළ",
+    landingNavPurpose: "අරමුණ",
+    landingNavObjectives: "ප්‍රධාන අරමුණු",
+    landingNavFeatures: "විශේෂාංග",
+    landingEyebrow: "ආරක්ෂිත තොග මිලදී ගැනීම",
+    landingHeroTitle: "තොග මිලදී ගැනීම් කළමනාකරණයට පැහැදිලි මඟක්.",
+    landingHeroBody:
+      "සත්‍යාපනය කළ ව්‍යාපාරික ගැනුම්කරුවන් සඳහා භාණ්ඩ නාමාවලිය, ඇණවුම් ඉදිරිපත් කිරීම, ඉටුකිරීමේ තත්ත්ව යාවත්කාලීන සහ ගැනුම්කරු සහාය එකම ආරක්ෂිත වැඩබිමකට Alpha Trade Centre ගෙන එයි.",
+    landingCtaHint:
+      "ගැනුම්කරු ප්‍රවේශය ඉල්ලීමට ගිණුමක් සාදන්න, නැතිනම් දැනටමත් අනුමත ගිණුමක් තිබේ නම් පිවිසෙන්න.",
+    landingPurposeTitle: "අරමුණ",
+    landingPurposeBody:
+      "ශ්‍රී ලංකාවේ ව්‍යාපාරික ගැනුම්කරුවන්ට නිෂ්පාදන සොයාගැනීමට, නිවැරදි තොග ඇණවුම් ඉදිරිපත් කිරීමට සහ ඊළඟ පියවර අනුගමනය කිරීමට මෙම ද්වාරය උපකාරී වේ.",
+    landingObjectivesTitle: "ප්‍රධාන අරමුණු",
+    landingObjectiveCatalogTitle: "නිෂ්පාදන සොයාගැනීම පහසු කිරීම",
+    landingObjectiveCatalogDesc:
+      "වෙළෙඳ නාමාවලිය සොයන්න, නිෂ්පාදන විස්තර සසඳන්න, පැහැදිලි ප්‍රමාණ හා මිල සමඟ ඇණවුමක් සකස් කරන්න.",
+    landingObjectiveOrdersTitle: "ඇණවුම් වඩාත් විශ්වාසදායක කිරීම",
+    landingObjectiveOrdersDesc:
+      "පැහැදිලි යොමු අංකයක් සමඟ ඇණවුම් ඉදිරිපත් කර, එක් එක් තත්ත්වය අනුගමනය කරන්න. ලබා ගත හැකි විට බෙදාහැරීමේ සහ ඉන්වොයිස් තොරතුරු බලන්න.",
+    landingObjectiveAccountTitle: "ගැනුම්කරුවන් දැනුවත්ව තබාගැනීම",
+    landingObjectiveAccountDesc:
+      "ගැනුම්කරු පැතිකඩ, සුරැකි නිෂ්පාදන, දැනුම්දීම් සහ සහාය ඉල්ලීම් එකම ගිණුමකින් කළමනාකරණය කරන්න.",
+    landingFeaturesTitle: "විශේෂාංග සහ ක්‍රියාකාරකම්",
+    landingFeatureCatalogTitle: "වෙළෙඳ නාමාවලිය",
+    landingFeatureCatalogDesc:
+      "නම හෝ SKU අනුව සොයන්න, විස්තර බලන්න, පසුව භාවිතයට නිෂ්පාදන සුරකින්න.",
+    landingFeatureOrdersTitle: "ඇණවුම් වැඩබිම",
+    landingFeatureOrdersDesc:
+      "ඇණවුම් සාදා, එකතුව බලලා, ඉතිහාසය හා බෙදාහැරීමේ ප්‍රගතිය අනුගමනය කරන්න.",
+    landingFeatureAccountTitle: "ගැනුම්කරු ගිණුම් මෙවලම්",
+    landingFeatureAccountDesc:
+      "පැතිකඩ, භාෂා මනාපය, සුරැකි නිෂ්පාදන සහ දැනුම්දීම් සැකසුම් කළමනාකරණය කරන්න.",
+    landingFeatureSupportTitle: "සහාය සහ දැනුම්දීම්",
+    landingFeatureSupportDesc: "ඇණවුම් යාවත්කාලීන ලබාගෙන, උදව් අවශ්‍ය විට සහාය අමතන්න.",
+    landingHowItWorksTitle: "මෙය ක්‍රියා කරන ආකාරය",
+    landingStepAccessTitle: "ගැනුම්කරු ප්‍රවේශය ඉල්ලන්න",
+    landingStepAccessDesc: "ව්‍යාපාර විස්තර සහ ජංගම දුරකථන අංකයක් සමඟ ගිණුමක් සාදන්න.",
+    landingStepVerifyTitle: "සත්‍යාපනය සම්පූර්ණ කරන්න",
+    landingStepVerifyDesc: "ජංගම අංකය සත්‍යාපනය කර, ගැනුම්කරු පැතිකඩ සමාලෝචනයට සම්පූර්ණ කරන්න.",
+    landingStepOrderTitle: "නාමාවලිය බලලා ඇණවුම් කරන්න",
+    landingStepOrderDesc:
+      "අනුමැතිය ලැබුණු පසු නාමාවලිය බලන්න, ඇණවුම් ඉදිරිපත් කරන්න, ඉටුකිරීමේ තත්ත්වය අනුගමනය කරන්න.",
+    landingSecurityTitle: "වගකීම් සහිත වෙළඳාම සඳහා නිර්මාණය කර ඇත",
+    landingSecurityDesc:
+      "ගිණුම් සත්‍යාපනය සහ අනුමැතියේ පාලන පියවරෙන් පසු පමණක් ගැනුම්කරු ප්‍රවේශය ලබා දේ. එමඟින් වැඩබිම සැබෑ වෙළඳ මිලදී ගැනීම් සඳහා යොමු වේ.",
+    backToPortalOverview: "ද්වාරයේ දළ විස්තරයට ආපසු යන්න",
     stockBusiness: "ඔබේ ව්‍යාපාරයට අවශ්‍ය තොග සපයාගන්න.",
     growConfidence: "විශ්වාසයෙන් යුතුව ව්‍යාපාරය දියුණු කරන්න.",
     marketplaceDesc:
