@@ -86,7 +86,7 @@ test("@regression buyer verifies a mandatory SMS OTP before mobile-number login"
   const email = `mobile-buyer-${projectSlug}-${testInfo.retry}@e2e.example.com`;
 
   await page.goto(BUYER_URL);
-  await page.getByRole("button", { name: "Create buyer account" }).click();
+  await page.getByRole("link", { name: "Create buyer account" }).click();
   await page.getByLabel("Contact name").fill("E2E Mobile Buyer");
   await page.getByLabel("Mobile number").fill(phoneNumber);
   await page.getByLabel("Email (optional)").fill(email);
@@ -120,6 +120,7 @@ test("@regression buyer verifies a mandatory SMS OTP before mobile-number login"
   await expect(page.getByRole("heading", { name: "Approval is pending" })).toBeVisible();
 
   await page.getByRole("button", { name: "Logout" }).click();
+  await page.getByRole("link", { name: "Sign in to portal" }).click();
   await page.getByLabel("Email or mobile number").fill(normalizedPhoneNumber);
   await page.getByLabel("Password", { exact: true }).fill("TestingPassword12!");
   await page.getByRole("button", { name: "Sign in to portal" }).click();
@@ -130,6 +131,7 @@ test("@smoke @agent-critical buyer completes a keyboard-operable order journey",
   page,
 }) => {
   await page.goto(BUYER_URL);
+  await page.getByRole("link", { name: "Sign in to portal" }).click();
   const identifier = page.getByLabel(/Email or mobile number/i);
   await identifier.focus();
   await page.keyboard.type("buyer@e2e.example.com");

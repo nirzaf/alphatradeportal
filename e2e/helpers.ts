@@ -37,6 +37,10 @@ const normalizedSource: OtpSource =
 
 export async function browserSignIn(page: Page, portalUrl: string, email: string): Promise<void> {
   await page.goto(portalUrl);
+  if (portalUrl.replace(/\/+$/, "") === BUYER_URL.replace(/\/+$/, "")) {
+    const signInLink = page.getByRole("link", { name: "Sign in to portal" });
+    if (await signInLink.isVisible()) await signInLink.click();
+  }
   const identifier = page.getByLabel(/Email or mobile number|Business email/i);
   await identifier.fill(email);
   await page.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
