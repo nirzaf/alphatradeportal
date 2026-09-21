@@ -24,6 +24,7 @@ import {
 import SegmentedOtpInput from "./SegmentedOtpInput";
 
 type Mode = "login" | "register" | "verify-phone" | "forgot" | "reset-phone";
+type LoginScreenProps = { initialMode?: "login" | "register" };
 
 function maskMobileNumber(value: string): string {
   const normalized = normalizeSriLankanMobile(value);
@@ -31,10 +32,10 @@ function maskMobileNumber(value: string): string {
   return `${normalized.slice(0, 5)}****${normalized.slice(-2)}`;
 }
 
-export default function LoginScreen() {
+export default function LoginScreen({ initialMode = "login" }: LoginScreenProps) {
   const { t, language } = useLanguage();
   const { login, loading, refreshUser } = useAuth();
-  const [mode, setMode] = useState<Mode>("login");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [identifier, setIdentifier] = useState("");
   const [email, setEmail] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
@@ -246,13 +247,21 @@ export default function LoginScreen() {
       <section className="grid place-items-center p-5 lg:p-10 min-h-dvh bg-[linear-gradient(145deg,#fff,#f7f9fc)] lg:bg-[radial-gradient(circle_at_90%_10%,rgba(237,28,36,.06),transparent_29%),#fff]">
         <div className="w-[min(480px,100%)]">
           <div className="flex items-center justify-between gap-5 mb-[25px]">
-            <a
-              className="flex items-center gap-2.5 no-underline text-ink min-w-0"
-              href="/"
-              aria-label="ALPHA TRADE CENTRE"
-            >
-              <BrandLogo />
-            </a>
+            <div className="flex min-w-0 items-center gap-3">
+              <a
+                className="flex items-center gap-2.5 no-underline text-ink min-w-0 rounded-md focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
+                href="/"
+                aria-label={t("brandName")}
+              >
+                <BrandLogo />
+              </a>
+              <a
+                href="/"
+                className="hidden rounded-md text-xs font-bold text-ink-muted transition-colors hover:text-brand-dark focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft min-[520px]:inline"
+              >
+                {t("backToPortalOverview")}
+              </a>
+            </div>
             <LanguageSwitcher />
           </div>
           <ol

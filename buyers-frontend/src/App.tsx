@@ -30,6 +30,7 @@ import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
 import { applyBuyerSeo } from "@/seo";
 
 const LoginScreen = lazy(() => import("@/components/auth/LoginScreen"));
+const PublicLandingPage = lazy(() => import("@/components/landing/PublicLandingPage"));
 const ProfileSetupScreen = lazy(() => import("@/components/auth/ProfileSetupScreen"));
 const AccountStatusScreen = lazy(() => import("@/components/auth/AccountStatusScreen"));
 const AdminRedirectScreen = lazy(() => import("@/components/auth/AdminRedirectScreen"));
@@ -418,7 +419,13 @@ function AppContent() {
           </main>
         }
       >
-        <LoginScreen />
+        {searchParams.get("auth") === "register" ? (
+          <LoginScreen initialMode="register" />
+        ) : searchParams.get("auth") === "login" ? (
+          <LoginScreen initialMode="login" />
+        ) : (
+          <PublicLandingPage />
+        )}
       </Suspense>
     );
   if (user.status === "phone_verification_required")
