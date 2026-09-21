@@ -120,7 +120,7 @@ test("@regression buyer verifies a mandatory SMS OTP before mobile-number login"
   await expect(page.getByRole("heading", { name: "Approval is pending" })).toBeVisible();
 
   await page.getByRole("button", { name: "Logout" }).click();
-  await page.locator('a[href="/?auth=login"]:visible').first().click();
+  await page.getByRole("button", { name: "Back to sign in" }).click();
   await page.getByLabel("Email or mobile number").fill(normalizedPhoneNumber);
   await page.getByLabel("Password", { exact: true }).fill("TestingPassword12!");
   await page.getByRole("button", { name: "Sign in to portal" }).click();
