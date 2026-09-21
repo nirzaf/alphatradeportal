@@ -27,6 +27,7 @@ import CatalogView from "@/components/catalog/CatalogView";
 import MobileTabBar from "@/components/layout/MobileTabBar";
 import type { TrackingOrder } from "@/components/common/TrackingDrawer";
 import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
+import { applyBuyerSeo } from "@/seo";
 
 const LoginScreen = lazy(() => import("@/components/auth/LoginScreen"));
 const ProfileSetupScreen = lazy(() => import("@/components/auth/ProfileSetupScreen"));
@@ -103,6 +104,12 @@ function AppContent() {
   const [showDeliveryPolicy, setShowDeliveryPolicy] = useState(false);
   const [showSupplierAssurance, setShowSupplierAssurance] = useState(false);
   const [selectedTrackingOrder, setSelectedTrackingOrder] = useState<TrackingOrder | null>(null);
+
+  useEffect(() => {
+    void applyBuyerSeo({
+      privatePage: Boolean(user) || location.pathname === "/reset-password",
+    });
+  }, [location.pathname, user]);
   const [searchQuery, setSearchQueryState] = useState(() => searchParams.get("q") ?? "");
   const rawProductId = searchParams.get("product");
   const parsedProductId = Number(rawProductId);
