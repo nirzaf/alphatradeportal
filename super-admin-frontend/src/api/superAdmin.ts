@@ -533,7 +533,7 @@ export async function exportAudit(
 }
 
 export async function exportLogs(filters: LogFilters): Promise<void> {
-  const { cursor: _cursor, limit: _limit, ...exportFilters } = filters;
+  const { cursor: _cursor, limit: _limit, level: _level, ...exportFilters } = filters;
   const { blob, filename } = await requestFile(
     `/super-admin/logs/export?${queryString(exportFilters)}`,
     undefined,

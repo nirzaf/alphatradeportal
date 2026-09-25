@@ -472,6 +472,12 @@ async def test_live_logs_use_incremental_cursor_deduplicate_window_and_audit(
     assert payload["cursor"] == "1710000001000000000"
     assert captured["service"] == "app"
     assert captured["date_from"].tzinfo is not None
+    exported = await api_client.get(
+        "/api/super-admin/logs/export?service=app&level=ERROR", headers=AUTH
+    )
+    assert exported.status_code == 200
+    assert len(exported.json()["rows"]) == 2
+    assert captured["level"] == "INFO"
     async with engine.connect() as connection:
         assert (
             await connection.scalar(
