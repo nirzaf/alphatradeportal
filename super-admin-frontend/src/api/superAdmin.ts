@@ -504,10 +504,9 @@ export const updateFeedback = (id: number, body: components["schemas"]["Feedback
     method: "PATCH",
     body: JSON.stringify(body),
   });
-export const deleteFeedback = (id: number, confirmation: Confirmation) =>
+export const deleteFeedback = (id: number) =>
   request<void>(`/super-admin/feedback/${id}`, {
     method: "DELETE",
-    body: confirmedBody(confirmation),
   });
 export const feedbackAttachment = (
   feedbackId: number,

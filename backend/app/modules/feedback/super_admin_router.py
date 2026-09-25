@@ -11,7 +11,6 @@ from app.modules.feedback.models import FeedbackAttachment, FeedbackEntry
 from app.modules.feedback.schemas import (
     FeedbackAttachmentOut,
     FeedbackCategory,
-    FeedbackDeleteIn,
     FeedbackDetail,
     FeedbackListItem,
     FeedbackListOut,
@@ -232,14 +231,10 @@ async def update_feedback(
 @router.delete("/{feedback_id}", status_code=204)
 async def delete_feedback(
     feedback_id: int,
-    body: FeedbackDeleteIn,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
     super_admin: RecentSuperAdmin,
 ) -> Response:
-    expected_confirmation = f"DELETE FEEDBACK #{feedback_id}"
-    if body.confirmation.casefold() != expected_confirmation.casefold():
-        raise HTTPException(status_code=422, detail="INVALID_CONFIRMATION")
     entry = (
         await db.execute(
             select(FeedbackEntry).where(FeedbackEntry.id == feedback_id).with_for_update()
@@ -272,7 +267,7 @@ async def delete_feedback(
         target_type="feedback",
         target_id=str(feedback_id),
         previous={"status": entry.status, "attachment_count": len(attachments)},
-        reason=body.reason,
+        reason="Super Admin deleted feedback",
         request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id"),
         user_agent=None,
     )

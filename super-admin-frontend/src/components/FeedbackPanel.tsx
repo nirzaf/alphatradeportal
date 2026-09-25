@@ -23,7 +23,6 @@ import {
 } from "@alphatrade/shared";
 import { RequestError, isAbortError } from "@alphatrade/shared/api";
 import * as api from "@/api/superAdmin";
-import { ConfirmationDialog } from "@/components/PrivilegedActionDialogs";
 import { useSuperAdminFeedback, useSuperAdminFeedbackDetail } from "@/hooks/useSuperAdminData";
 import { queryPage, useOperationalQuery } from "@/hooks/useOperationalQuery";
 
@@ -267,12 +266,12 @@ export default function FeedbackPanel({
     }
   }
 
-  async function deleteSelectedFeedback(input: api.Confirmation): Promise<void> {
+  async function deleteSelectedFeedback(): Promise<void> {
     if (!detail || deletePending) return;
     setDeletePending(true);
     setDeleteError("");
     try {
-      await api.deleteFeedback(detail.id, input);
+      await api.deleteFeedback(detail.id);
       closePreview();
       queryClient.removeQueries({ queryKey: queryKeys.superAdminFeedbackDetail(detail.id) });
       await queryClient.invalidateQueries({ queryKey: ["super-admin", "feedback"] });
@@ -706,22 +705,46 @@ export default function FeedbackPanel({
         </Dialog>
       )}
       {deleteOpen && detail && (
-        <ConfirmationDialog
-          action={{
-            title: t("feedbackDeleteTitle"),
-            confirmation: `DELETE FEEDBACK #${detail.id}`,
-            run: () => Promise.resolve(),
-          }}
-          pending={deletePending}
-          error={deleteError}
+        <Dialog
+          kicker={t("superAdminPortal")}
+          title={t("feedbackDeleteTitle")}
+          closeLabel={t("close")}
           onClose={() => {
             if (!deletePending) {
               setDeleteOpen(false);
               setDeleteError("");
             }
           }}
-          onConfirm={deleteSelectedFeedback}
-        />
+        >
+          <p className="mb-4">{t("confirmAction")}</p>
+          {deleteError && (
+            <p
+              className="mb-4 rounded-lg border border-error/20 bg-error-soft px-3 py-2 text-xs font-semibold text-error-text"
+              role="alert"
+              aria-live="assertive"
+            >
+              {deleteError}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 border-t border-border pt-[15px]">
+            <button
+              type="button"
+              disabled={deletePending}
+              onClick={() => setDeleteOpen(false)}
+              className="min-h-11 rounded-md border border-border bg-white px-3.5 py-2.5 text-xs text-ink-muted hover:bg-surface-muted disabled:opacity-60"
+            >
+              {t("cancel")}
+            </button>
+            <button
+              type="button"
+              disabled={deletePending}
+              onClick={() => void deleteSelectedFeedback()}
+              className="min-h-11 rounded-md border border-error/20 bg-error-soft px-3.5 py-2.5 text-xs font-bold text-error-text hover:bg-error-soft/80 disabled:opacity-60"
+            >
+              {t("confirm")}
+            </button>
+          </div>
+        </Dialog>
       )}
       {previewAttachment && (
         <Dialog

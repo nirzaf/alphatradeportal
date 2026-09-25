@@ -300,7 +300,7 @@ describe("FeedbackPanel", () => {
     await waitFor(() => expect(onStepUpRequired).toHaveBeenCalledOnce());
   });
 
-  it("deletes the selected feedback after typed confirmation", async () => {
+  it("deletes the selected feedback after simple confirmation", async () => {
     const onSelectFeedback = vi.fn();
     render(
       <LanguageProvider fixedLanguage="en">
@@ -313,19 +313,8 @@ describe("FeedbackPanel", () => {
     );
     await screen.findByRole("heading", { name: "Catalog search issue" });
     fireEvent.click(screen.getByRole("button", { name: "Delete feedback" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Reason for this privileged action" }), {
-      target: { value: "Remove this test submission" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: /DELETE FEEDBACK #7/ }), {
-      target: { value: "DELETE FEEDBACK #7" },
-    });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
-    await waitFor(() =>
-      expect(deleteFeedback).toHaveBeenCalledWith(7, {
-        reason: "Remove this test submission",
-        confirmation: "DELETE FEEDBACK #7",
-      }),
-    );
+    await waitFor(() => expect(deleteFeedback).toHaveBeenCalledWith(7));
     expect(onSelectFeedback).toHaveBeenCalledWith(null);
   });
 
@@ -345,24 +334,12 @@ describe("FeedbackPanel", () => {
     );
     await screen.findByRole("heading", { name: "Catalog search issue" });
     fireEvent.click(screen.getByRole("button", { name: "Delete feedback" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Reason for this privileged action" }), {
-      target: { value: "Remove this test submission" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: /DELETE FEEDBACK #7/ }), {
-      target: { value: "DELETE FEEDBACK #7" },
-    });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     await waitFor(() => expect(onStepUpRequired).toHaveBeenCalledOnce());
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     deleteFeedback.mockRejectedValueOnce(new Error("Offline"));
     fireEvent.click(screen.getByRole("button", { name: "Delete feedback" }));
-    fireEvent.change(screen.getByRole("textbox", { name: "Reason for this privileged action" }), {
-      target: { value: "Remove this test submission" },
-    });
-    fireEvent.change(screen.getByRole("textbox", { name: /DELETE FEEDBACK #7/ }), {
-      target: { value: "DELETE FEEDBACK #7" },
-    });
     fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Feedback deletion failed.");
   });
