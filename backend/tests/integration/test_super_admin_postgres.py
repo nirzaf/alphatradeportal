@@ -206,7 +206,7 @@ async def test_mail_transactions_are_filterable_and_super_admin_only(api_client)
         )
 
     response = await api_client.get(
-        "/api/super-admin/communications/transactions?search=buyer@example.test",
+        "/api/super-admin/communications/transactions?search=buyer@example.test&date_from=2026-08-22&date_to=2026-08-22",
         headers=AUTH,
     )
     assert response.status_code == 200
@@ -217,7 +217,7 @@ async def test_mail_transactions_are_filterable_and_super_admin_only(api_client)
     assert payload["eventCounts"]["email.delivered"] >= 1
 
     bounced = await api_client.get(
-        "/api/super-admin/communications/transactions?event_type=email.bounced",
+        "/api/super-admin/communications/transactions?event_type=email.bounced&date_from=2026-08-22&date_to=2026-08-22",
         headers=AUTH,
     )
     assert bounced.status_code == 200

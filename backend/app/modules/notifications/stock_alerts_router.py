@@ -213,7 +213,9 @@ async def process_stock_alert_batch() -> int:
         ).all()
         notified = 0
         now = datetime.now(timezone.utc)
-        for alert, product_name, stock, reserved_stock in rows:
+        for alert, product_name, stock, reserved_stock in cast(
+            list[tuple[StockAlert, str | None, int | None, int | None]], rows
+        ):
             available = int(stock or 0) - int(reserved_stock or 0) > 0
             if not available:
                 alert.last_available = False

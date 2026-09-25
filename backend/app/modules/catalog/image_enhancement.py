@@ -1756,6 +1756,8 @@ async def review_product_images(
     images_by_id = {image.id: image for _enhancement, image in rows}
     for enhancement in enhancements:
         candidate_url = enhancement.candidate_url
+        if not isinstance(candidate_url, str):
+            raise ImageEnhancementError("IMAGE_ENHANCEMENT_REVIEW_CONFLICT")
         if decision == "approve":
             if enhancement.optimized_url and enhancement.optimized_url != candidate_url:
                 discarded_urls.append(enhancement.optimized_url)
