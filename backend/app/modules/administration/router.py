@@ -1254,7 +1254,6 @@ async def export_logs(
     query: str | None = Query(default=None, alias="q", max_length=300),
     date_from: datetime | None = Query(default=None, alias="from"),
     date_to: datetime | None = Query(default=None, alias="to"),
-    format: Literal["json", "csv"] | None = Query(default="json"),
 ) -> StreamingResponse:
     rows = await _query_loki(
         service=service,
@@ -1264,46 +1263,6 @@ async def export_logs(
         date_to=date_to,
         limit=min(settings.loki_max_limit, 1_000),
     )
-    if format == "csv":
-
-        async def stream_csv() -> AsyncIterator[str]:
-            buffer = StringIO()
-            writer = csv.writer(buffer)
-            writer.writerow(["timestamp", "service", "level", "message"])
-            yield buffer.getvalue()
-            for row in rows:
-                buffer.seek(0)
-                buffer.truncate(0)
-                writer.writerow(
-                    [
-                        _safe_csv_cell(row.ts),
-                        _safe_csv_cell(row.service),
-                        _safe_csv_cell(row.level),
-                        _safe_csv_cell(row.message),
-                    ]
-                )
-                yield buffer.getvalue()
-
-        await _audit_endpoint_query(
-            db,
-            _super_admin.id,
-            event="super_admin_logs_export",
-            request=request,
-            outcome="success",
-            metadata={
-                "service": service,
-                "level": level,
-                "format": "csv",
-                "count": len(rows),
-                "query": _redact_value(query),
-            },
-        )
-        return StreamingResponse(
-            stream_csv(),
-            media_type="text/csv",
-            headers={"Content-Disposition": "attachment; filename=super-admin-logs.csv"},
-        )
-
     response = {"rows": [row.model_dump() for row in rows]}
     await _audit_endpoint_query(
         db,

@@ -6702,27 +6702,6 @@
               ],
               "title": "To"
             }
-          },
-          {
-            "name": "format",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "enum": [
-                    "json",
-                    "csv"
-                  ],
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "default": "json",
-              "title": "Format"
-            }
           }
         ],
         "responses": {

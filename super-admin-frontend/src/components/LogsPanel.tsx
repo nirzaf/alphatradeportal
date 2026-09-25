@@ -152,10 +152,10 @@ export default function LogsPanel() {
   }, [loadRequest, refetchLogs, t]);
   const loading = requesting || logsQuery.isFetching;
   const queryError = sourcesQuery.error ?? traceQuery.error ?? logsQuery.error;
-  const exportLogs = async (format: "csv" | "json") => {
+  const exportLogs = async () => {
     setError("");
     try {
-      await api.exportLogs(requestFilters, format);
+      await api.exportLogs(requestFilters);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : t("logsExportFailed"));
     }
@@ -298,18 +298,11 @@ export default function LogsPanel() {
         <button
           className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-xl border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           type="button"
-          onClick={() => void exportLogs("csv")}
+          onClick={() => void exportLogs()}
+          aria-label={t("exportJson")}
         >
           <Download size={15} aria-hidden="true" />
-          CSV
-        </button>
-        <button
-          className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-xl border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-          type="button"
-          onClick={() => void exportLogs("json")}
-        >
-          <Download size={15} aria-hidden="true" />
-          JSON
+          {t("exportJson")}
         </button>
       </form>
       <div
