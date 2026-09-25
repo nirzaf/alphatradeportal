@@ -1652,7 +1652,8 @@ export interface paths {
         get: operations["get_feedback_api_v1_super_admin_feedback__feedback_id__get"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Feedback */
+        delete: operations["delete_feedback_api_v1_super_admin_feedback__feedback_id__delete"];
         options?: never;
         head?: never;
         /** Update Feedback */
@@ -2968,6 +2969,13 @@ export interface components {
              * Format: date-time
              */
             createdAt: string;
+        };
+        /** FeedbackDeleteIn */
+        FeedbackDeleteIn: {
+            /** Reason */
+            reason: string;
+            /** Confirmation */
+            confirmation: string;
         };
         /** FeedbackDetail */
         FeedbackDetail: {
@@ -7928,6 +7936,39 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["FeedbackDetail"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_feedback_api_v1_super_admin_feedback__feedback_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                feedback_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackDeleteIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

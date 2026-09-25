@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, Eye, Image as ImageIcon, LoaderCircle, RefreshCw, Save } from "lucide-react";
+import {
+  Download,
+  Eye,
+  Image as ImageIcon,
+  LoaderCircle,
+  RefreshCw,
+  Save,
+  Trash2,
+} from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   Dialog,
@@ -15,6 +23,7 @@ import {
 } from "@alphatrade/shared";
 import { RequestError, isAbortError } from "@alphatrade/shared/api";
 import * as api from "@/api/superAdmin";
+import { ConfirmationDialog } from "@/components/PrivilegedActionDialogs";
 import { useSuperAdminFeedback, useSuperAdminFeedbackDetail } from "@/hooks/useSuperAdminData";
 import { queryPage, useOperationalQuery } from "@/hooks/useOperationalQuery";
 
@@ -73,6 +82,9 @@ export default function FeedbackPanel({
   const [draftStatus, setDraftStatus] = useState<api.FeedbackStatus>("new");
   const [draftInternalNotes, setDraftInternalNotes] = useState("");
   const [saving, setSaving] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePending, setDeletePending] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [previewAttachment, setPreviewAttachment] = useState<api.FeedbackAttachment | null>(null);
@@ -252,6 +264,33 @@ export default function FeedbackPanel({
       else setError(safeError(cause, t("unableSave")));
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function deleteSelectedFeedback(input: api.Confirmation): Promise<void> {
+    if (!detail || deletePending) return;
+    setDeletePending(true);
+    setDeleteError("");
+    try {
+      await api.deleteFeedback(detail.id, input);
+      closePreview();
+      queryClient.removeQueries({ queryKey: queryKeys.superAdminFeedbackDetail(detail.id) });
+      await queryClient.invalidateQueries({ queryKey: ["super-admin", "feedback"] });
+      setDeleteOpen(false);
+      onSelectFeedback(null);
+    } catch (cause) {
+      if (
+        cause instanceof RequestError &&
+        [
+          "SUPER_ADMIN_STEP_UP_REQUIRED",
+          "SUPER_ADMIN_ELEVATION_EXPIRED",
+          "SUPER_ADMIN_ELEVATION_REQUIRED",
+        ].includes(cause.code || "")
+      )
+        onStepUpRequired();
+      else setDeleteError(safeError(cause, t("feedbackDeleteFailed")));
+    } finally {
+      setDeletePending(false);
     }
   }
 
@@ -639,7 +678,19 @@ export default function FeedbackPanel({
                   ? `${formatDate(detail.resolvedAt)} · ${detail.resolvedByUserId ?? t("notAvailable")}`
                   : t("feedbackNoResolution")}
               </div>
-              <div className="flex justify-end">
+              <div className="flex flex-wrap justify-between gap-2">
+                <button
+                  type="button"
+                  className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-error/20 bg-error-soft px-4 text-xs font-bold text-error-text disabled:opacity-50"
+                  onClick={() => {
+                    setDeleteError("");
+                    setDeleteOpen(true);
+                  }}
+                  disabled={saving || deletePending}
+                >
+                  <Trash2 size={15} aria-hidden="true" />
+                  {t("deleteFeedback")}
+                </button>
                 <button
                   type="button"
                   className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-4 text-xs font-bold text-white disabled:opacity-50"
@@ -653,6 +704,24 @@ export default function FeedbackPanel({
             </div>
           </div>
         </Dialog>
+      )}
+      {deleteOpen && detail && (
+        <ConfirmationDialog
+          action={{
+            title: t("feedbackDeleteTitle"),
+            confirmation: `DELETE FEEDBACK #${detail.id}`,
+            run: () => Promise.resolve(),
+          }}
+          pending={deletePending}
+          error={deleteError}
+          onClose={() => {
+            if (!deletePending) {
+              setDeleteOpen(false);
+              setDeleteError("");
+            }
+          }}
+          onConfirm={deleteSelectedFeedback}
+        />
       )}
       {previewAttachment && (
         <Dialog

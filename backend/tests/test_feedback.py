@@ -7,9 +7,14 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from app.modules.buyers.models import User
 from app.modules.feedback.diagnostics import canonicalize_diagnostics
-from app.modules.feedback.schemas import FeedbackSubmissionIn, FeedbackUpdateIn
+from app.modules.feedback.schemas import FeedbackDeleteIn, FeedbackSubmissionIn, FeedbackUpdateIn
 from app.modules.feedback.service import create_feedback, to_submission_out
-from app.modules.feedback.super_admin_router import get_feedback, list_feedback, update_feedback
+from app.modules.feedback.super_admin_router import (
+    delete_feedback,
+    get_feedback,
+    list_feedback,
+    update_feedback,
+)
 from app.platform.settings.config import Settings
 from fastapi import HTTPException
 from PIL import Image
@@ -263,6 +268,40 @@ async def test_super_admin_feedback_not_found_errors_are_stable():
             404, FeedbackUpdateIn(status="resolved"), request, db, SimpleNamespace(id=99)
         )
     assert update_error.value.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_super_admin_feedback_delete_removes_attachments_and_audits(monkeypatch):
+    entry = feedback_entry(id=7)
+    attachment = SimpleNamespace(
+        object_key="feedback/7/screenshot.webp", bucket_name="feedback-private"
+    )
+    entry_result = Mock()
+    entry_result.scalar_one_or_none.return_value = entry
+    attachment_result = Mock()
+    attachment_result.scalars.return_value.all.return_value = [attachment]
+    db = AsyncMock()
+    db.execute = AsyncMock(side_effect=[entry_result, attachment_result])
+    storage_delete = AsyncMock(return_value=True)
+    audit = AsyncMock()
+    monkeypatch.setattr(
+        "app.modules.feedback.super_admin_router.delete_storage_object", storage_delete
+    )
+    monkeypatch.setattr("app.modules.feedback.super_admin_router.audit_service.record_event", audit)
+    request = Request({"type": "http", "headers": [], "client": None})
+
+    response = await delete_feedback(
+        7,
+        FeedbackDeleteIn(reason="Remove test feedback", confirmation="DELETE FEEDBACK #7"),
+        request,
+        db,
+        SimpleNamespace(id=99),
+    )
+
+    assert response.status_code == 204
+    storage_delete.assert_awaited_once_with(attachment.object_key, attachment.bucket_name)
+    db.delete.assert_awaited_once_with(entry)
+    audit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
