@@ -137,6 +137,11 @@ class DetailSession(FakeSession):
         ("GET", "/api/v1/super-admin/feedback", {}),
         ("GET", "/api/v1/super-admin/feedback/1", {}),
         ("PATCH", "/api/v1/super-admin/feedback/1", {"json": {"status": "resolved"}}),
+        (
+            "DELETE",
+            "/api/v1/super-admin/feedback/1",
+            {"json": {"reason": "Remove test feedback", "confirmation": "DELETE FEEDBACK #1"}},
+        ),
         ("GET", "/api/v1/super-admin/feedback/1/attachments/1", {}),
     ],
 )
@@ -244,6 +249,12 @@ def test_admin_without_email_otp_cannot_submit_feedback(client, auth_overrides, 
         ("admin", "/api/v1/super-admin/feedback", "GET", {}),
         ("admin", "/api/v1/super-admin/feedback/1", "GET", {}),
         ("admin", "/api/v1/super-admin/feedback/1", "PATCH", {"json": {"status": "resolved"}}),
+        (
+            "admin",
+            "/api/v1/super-admin/feedback/1",
+            "DELETE",
+            {"json": {"reason": "Remove test feedback", "confirmation": "DELETE FEEDBACK #1"}},
+        ),
         ("admin", "/api/v1/super-admin/feedback/1/attachments/1", "GET", {}),
     ],
 )

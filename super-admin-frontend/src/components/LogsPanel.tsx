@@ -152,6 +152,14 @@ export default function LogsPanel() {
   }, [loadRequest, refetchLogs, t]);
   const loading = requesting || logsQuery.isFetching;
   const queryError = sourcesQuery.error ?? traceQuery.error ?? logsQuery.error;
+  const exportLogs = async (format: "csv" | "json") => {
+    setError("");
+    try {
+      await api.exportLogs(requestFilters, format);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : t("logsExportFailed"));
+    }
+  };
   useEffect(() => {
     setCursor(undefined);
     loadInFlight.current = false;
@@ -290,7 +298,7 @@ export default function LogsPanel() {
         <button
           className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-xl border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           type="button"
-          onClick={() => void api.exportLogs(requestFilters, "csv")}
+          onClick={() => void exportLogs("csv")}
         >
           <Download size={15} aria-hidden="true" />
           CSV
@@ -298,7 +306,7 @@ export default function LogsPanel() {
         <button
           className="inline-flex items-center justify-center gap-[7px] min-h-11 px-4 rounded-xl border border-border bg-white text-ink text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
           type="button"
-          onClick={() => void api.exportLogs(requestFilters, "json")}
+          onClick={() => void exportLogs("json")}
         >
           <Download size={15} aria-hidden="true" />
           JSON

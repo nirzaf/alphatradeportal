@@ -11,6 +11,7 @@ from app.modules.feedback.models import FeedbackAttachment, FeedbackEntry
 from app.modules.feedback.schemas import (
     FeedbackAttachmentOut,
     FeedbackCategory,
+    FeedbackDeleteIn,
     FeedbackDetail,
     FeedbackListItem,
     FeedbackListOut,
@@ -22,7 +23,7 @@ from app.platform.auth.access import RecentSuperAdmin, SuperAdmin
 from app.platform.database.database import get_db
 from app.platform.observability import audit as audit_service
 from app.platform.settings.config import settings
-from app.platform.storage.object_storage import read_storage_object
+from app.platform.storage.object_storage import delete_storage_object, read_storage_object
 
 router = APIRouter(prefix="/api/v1/super-admin/feedback", tags=["super-admin-feedback"])
 
@@ -226,6 +227,57 @@ async def update_feedback(
         .all()
     )
     return _detail(entry, list(attachments))
+
+
+@router.delete("/{feedback_id}", status_code=204)
+async def delete_feedback(
+    feedback_id: int,
+    body: FeedbackDeleteIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    super_admin: RecentSuperAdmin,
+) -> Response:
+    expected_confirmation = f"DELETE FEEDBACK #{feedback_id}"
+    if body.confirmation.casefold() != expected_confirmation.casefold():
+        raise HTTPException(status_code=422, detail="INVALID_CONFIRMATION")
+    entry = (
+        await db.execute(
+            select(FeedbackEntry).where(FeedbackEntry.id == feedback_id).with_for_update()
+        )
+    ).scalar_one_or_none()
+    if not entry:
+        raise HTTPException(status_code=404, detail="FEEDBACK_NOT_FOUND")
+    attachments = (
+        (
+            await db.execute(
+                select(FeedbackAttachment).where(FeedbackAttachment.feedback_id == feedback_id)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for attachment in attachments:
+        if not await delete_storage_object(attachment.object_key, attachment.bucket_name):
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "code": "FEEDBACK_ARTIFACT_DELETE_FAILED",
+                    "message": "Feedback artifacts could not be deleted.",
+                },
+            )
+    await audit_service.record_event(
+        db,
+        event_type="super_admin_feedback_deleted",
+        actor_id=super_admin.id,
+        target_type="feedback",
+        target_id=str(feedback_id),
+        previous={"status": entry.status, "attachment_count": len(attachments)},
+        reason=body.reason,
+        request_id=request.headers.get("x-request-id") or request.headers.get("x-correlation-id"),
+        user_agent=None,
+    )
+    await db.delete(entry)
+    return Response(status_code=204)
 
 
 @router.get("/{feedback_id}/attachments/{attachment_id}")

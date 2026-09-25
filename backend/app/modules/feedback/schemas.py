@@ -169,6 +169,16 @@ class FeedbackUpdateIn(BaseModel):
         return self
 
 
+class FeedbackDeleteIn(BaseModel):
+    reason: str = Field(min_length=10, max_length=500)
+    confirmation: str = Field(min_length=1, max_length=255)
+
+    @field_validator("reason", "confirmation", mode="before")
+    @classmethod
+    def normalize_confirmation_text(cls, value: object) -> str:
+        return _trim_required(value, field_name="confirmation")
+
+
 class FeedbackQuery(BaseModel):
     status: FeedbackStatus | None = None
     source_portal: FeedbackSource | None = None
