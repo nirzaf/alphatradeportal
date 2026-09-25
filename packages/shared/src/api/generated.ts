@@ -2970,13 +2970,6 @@ export interface components {
              */
             createdAt: string;
         };
-        /** FeedbackDeleteIn */
-        FeedbackDeleteIn: {
-            /** Reason */
-            reason: string;
-            /** Confirmation */
-            confirmation: string;
-        };
         /** FeedbackDetail */
         FeedbackDetail: {
             /** Id */
@@ -7957,11 +7950,7 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["FeedbackDeleteIn"];
-            };
-        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             204: {

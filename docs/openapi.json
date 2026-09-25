@@ -6090,16 +6090,6 @@
             }
           }
         ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/FeedbackDeleteIn"
-              }
-            }
-          }
-        },
         "responses": {
           "204": {
             "description": "Successful Response"
@@ -10490,28 +10480,6 @@
           "createdAt"
         ],
         "title": "FeedbackAttachmentOut"
-      },
-      "FeedbackDeleteIn": {
-        "properties": {
-          "reason": {
-            "type": "string",
-            "maxLength": 500,
-            "minLength": 10,
-            "title": "Reason"
-          },
-          "confirmation": {
-            "type": "string",
-            "maxLength": 255,
-            "minLength": 1,
-            "title": "Confirmation"
-          }
-        },
-        "type": "object",
-        "required": [
-          "reason",
-          "confirmation"
-        ],
-        "title": "FeedbackDeleteIn"
       },
       "FeedbackDetail": {
         "properties": {

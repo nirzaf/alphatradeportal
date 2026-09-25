@@ -7,7 +7,7 @@ from unittest.mock import AsyncMock, Mock
 import pytest
 from app.modules.buyers.models import User
 from app.modules.feedback.diagnostics import canonicalize_diagnostics
-from app.modules.feedback.schemas import FeedbackDeleteIn, FeedbackSubmissionIn, FeedbackUpdateIn
+from app.modules.feedback.schemas import FeedbackSubmissionIn, FeedbackUpdateIn
 from app.modules.feedback.service import create_feedback, to_submission_out
 from app.modules.feedback.super_admin_router import (
     delete_feedback,
@@ -292,7 +292,6 @@ async def test_super_admin_feedback_delete_removes_attachments_and_audits(monkey
 
     response = await delete_feedback(
         7,
-        FeedbackDeleteIn(reason="Remove test feedback", confirmation="DELETE FEEDBACK #7"),
         request,
         db,
         SimpleNamespace(id=99),
@@ -305,21 +304,11 @@ async def test_super_admin_feedback_delete_removes_attachments_and_audits(monkey
 
 
 @pytest.mark.asyncio
-async def test_super_admin_feedback_delete_rejects_invalid_confirmation_missing_entry_and_storage_failure(
+async def test_super_admin_feedback_delete_handles_missing_entry_and_storage_failure(
     monkeypatch,
 ):
     request = Request({"type": "http", "headers": [], "client": None})
     db = AsyncMock()
-
-    with pytest.raises(HTTPException) as invalid:
-        await delete_feedback(
-            7,
-            FeedbackDeleteIn(reason="Remove test feedback", confirmation="wrong"),
-            request,
-            db,
-            SimpleNamespace(id=99),
-        )
-    assert invalid.value.status_code == 422
 
     missing = Mock()
     missing.scalar_one_or_none.return_value = None
@@ -327,7 +316,6 @@ async def test_super_admin_feedback_delete_rejects_invalid_confirmation_missing_
     with pytest.raises(HTTPException) as not_found:
         await delete_feedback(
             7,
-            FeedbackDeleteIn(reason="Remove test feedback", confirmation="DELETE FEEDBACK #7"),
             request,
             db,
             SimpleNamespace(id=99),
@@ -349,7 +337,6 @@ async def test_super_admin_feedback_delete_rejects_invalid_confirmation_missing_
     with pytest.raises(HTTPException) as storage_failure:
         await delete_feedback(
             7,
-            FeedbackDeleteIn(reason="Remove test feedback", confirmation="DELETE FEEDBACK #7"),
             request,
             db,
             SimpleNamespace(id=99),
