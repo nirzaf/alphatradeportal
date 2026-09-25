@@ -343,7 +343,8 @@ async def test_super_admin_feedback_delete_rejects_invalid_confirmation_missing_
     ]
     db.execute = AsyncMock(side_effect=[entry_result, attachment_result])
     monkeypatch.setattr(
-        "app.modules.feedback.super_admin_router.delete_storage_object", AsyncMock(return_value=False)
+        "app.modules.feedback.super_admin_router.delete_storage_object",
+        AsyncMock(return_value=False),
     )
     with pytest.raises(HTTPException) as storage_failure:
         await delete_feedback(
