@@ -8145,7 +8145,6 @@ export interface operations {
         parameters: {
             query?: {
                 service?: string | null;
-                level?: string | null;
                 q?: string | null;
                 from?: string | null;
                 to?: string | null;

@@ -1250,14 +1250,13 @@ async def export_logs(
     _super_admin: SuperAdmin,
     request: Request,
     service: str | None = Query(default=None, max_length=120),
-    level: str | None = Query(default=None, max_length=30),
     query: str | None = Query(default=None, alias="q", max_length=300),
     date_from: datetime | None = Query(default=None, alias="from"),
     date_to: datetime | None = Query(default=None, alias="to"),
 ) -> StreamingResponse:
     rows = await _query_loki(
         service=service,
-        level=level,
+        level="INFO",
         query=query,
         date_from=date_from,
         date_to=date_to,
@@ -1272,7 +1271,7 @@ async def export_logs(
         outcome="success",
         metadata={
             "service": service,
-            "level": level,
+            "level": "INFO",
             "format": "json",
             "count": len(rows),
             "query": _redact_value(query),
