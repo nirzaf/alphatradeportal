@@ -32,12 +32,14 @@ vi.mock("@/api/superAdmin", () => ({
   feedback: vi.fn(),
   feedbackDetail: vi.fn(),
   updateFeedback: vi.fn(),
+  deleteFeedback: vi.fn(),
   feedbackAttachment: vi.fn(),
 }));
 
 const feedback = vi.mocked(api.feedback);
 const feedbackDetail = vi.mocked(api.feedbackDetail);
 const updateFeedback = vi.mocked(api.updateFeedback);
+const deleteFeedback = vi.mocked(api.deleteFeedback);
 const feedbackAttachment = vi.mocked(api.feedbackAttachment);
 
 const item = {
@@ -116,6 +118,7 @@ describe("FeedbackPanel", () => {
     });
     feedbackDetail.mockResolvedValue(detail);
     updateFeedback.mockResolvedValue({ ...detail, status: "resolved", internalNotes: "Reviewed" });
+    deleteFeedback.mockResolvedValue(undefined);
   });
 
   afterEach(() => {
@@ -295,6 +298,73 @@ describe("FeedbackPanel", () => {
     fireEvent.change(screen.getByLabelText("Internal notes"), { target: { value: "Reviewed" } });
     fireEvent.click(screen.getByRole("button", { name: "Save feedback" }));
     await waitFor(() => expect(onStepUpRequired).toHaveBeenCalledOnce());
+  });
+
+  it("deletes the selected feedback after typed confirmation", async () => {
+    const onSelectFeedback = vi.fn();
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <FeedbackPanel
+          selectedFeedbackId={7}
+          onSelectFeedback={onSelectFeedback}
+          onStepUpRequired={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    await screen.findByRole("heading", { name: "Catalog search issue" });
+    fireEvent.click(screen.getByRole("button", { name: "Delete feedback" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Reason for this privileged action" }), {
+      target: { value: "Remove this test submission" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /DELETE FEEDBACK #7/ }), {
+      target: { value: "DELETE FEEDBACK #7" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(deleteFeedback).toHaveBeenCalledWith(7, {
+        reason: "Remove this test submission",
+        confirmation: "DELETE FEEDBACK #7",
+      }),
+    );
+    expect(onSelectFeedback).toHaveBeenCalledWith(null);
+  });
+
+  it("requests elevation or reports a deletion error", async () => {
+    const onStepUpRequired = vi.fn();
+    deleteFeedback.mockRejectedValueOnce(
+      new RequestError("Elevation expired", 403, "SUPER_ADMIN_ELEVATION_EXPIRED"),
+    );
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <FeedbackPanel
+          selectedFeedbackId={7}
+          onSelectFeedback={vi.fn()}
+          onStepUpRequired={onStepUpRequired}
+        />
+      </LanguageProvider>,
+    );
+    await screen.findByRole("heading", { name: "Catalog search issue" });
+    fireEvent.click(screen.getByRole("button", { name: "Delete feedback" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Reason for this privileged action" }), {
+      target: { value: "Remove this test submission" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /DELETE FEEDBACK #7/ }), {
+      target: { value: "DELETE FEEDBACK #7" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(onStepUpRequired).toHaveBeenCalledOnce());
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    deleteFeedback.mockRejectedValueOnce(new Error("Offline"));
+    fireEvent.click(screen.getByRole("button", { name: "Delete feedback" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Reason for this privileged action" }), {
+      target: { value: "Remove this test submission" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /DELETE FEEDBACK #7/ }), {
+      target: { value: "DELETE FEEDBACK #7" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Feedback deletion failed.");
   });
 
   it("refreshes the current filtered list even when the query is still fresh", async () => {

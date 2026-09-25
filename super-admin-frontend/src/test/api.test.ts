@@ -68,7 +68,8 @@ describe("Super Admin API client", () => {
     await api.saveSettings({ enable_inventory: true }, confirmation);
     await api.outboxRetry(confirmation);
     await api.reprocessImageEnhancements([4, 5], confirmation);
-    expect(request).toHaveBeenCalledTimes(24);
+    await api.deleteFeedback(7, confirmation);
+    expect(request).toHaveBeenCalledTimes(25);
     expect(request).toHaveBeenCalledWith(expect.stringContaining("role=buyer"), undefined);
     expect(request).toHaveBeenCalledWith("/system/logs/trace-123", undefined);
     expect(request).toHaveBeenCalledWith(

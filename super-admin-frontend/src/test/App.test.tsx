@@ -842,6 +842,9 @@ describe("super-admin portal", () => {
     ).toBe("false");
     fireEvent.click(screen.getByRole("button", { name: "CSV" }));
     expect(api.exportLogs).toHaveBeenCalled();
+    api.exportLogs.mockRejectedValueOnce(new Error("Export failed"));
+    fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+    expect((await screen.findByRole("alert")).textContent).toContain("Export failed");
     fireEvent.click(screen.getByRole("button", { name: "trace-123" }));
     await waitFor(() =>
       expect(api.logTrace).toHaveBeenCalledWith(

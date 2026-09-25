@@ -305,6 +305,58 @@ async def test_super_admin_feedback_delete_removes_attachments_and_audits(monkey
 
 
 @pytest.mark.asyncio
+async def test_super_admin_feedback_delete_rejects_invalid_confirmation_missing_entry_and_storage_failure(
+    monkeypatch,
+):
+    request = Request({"type": "http", "headers": [], "client": None})
+    db = AsyncMock()
+
+    with pytest.raises(HTTPException) as invalid:
+        await delete_feedback(
+            7,
+            FeedbackDeleteIn(reason="Remove test feedback", confirmation="wrong"),
+            request,
+            db,
+            SimpleNamespace(id=99),
+        )
+    assert invalid.value.status_code == 422
+
+    missing = Mock()
+    missing.scalar_one_or_none.return_value = None
+    db.execute = AsyncMock(return_value=missing)
+    with pytest.raises(HTTPException) as not_found:
+        await delete_feedback(
+            7,
+            FeedbackDeleteIn(reason="Remove test feedback", confirmation="DELETE FEEDBACK #7"),
+            request,
+            db,
+            SimpleNamespace(id=99),
+        )
+    assert not_found.value.status_code == 404
+
+    entry = feedback_entry(id=7)
+    entry_result = Mock()
+    entry_result.scalar_one_or_none.return_value = entry
+    attachment_result = Mock()
+    attachment_result.scalars.return_value.all.return_value = [
+        SimpleNamespace(object_key="feedback/7/screenshot.webp", bucket_name="feedback-private")
+    ]
+    db.execute = AsyncMock(side_effect=[entry_result, attachment_result])
+    monkeypatch.setattr(
+        "app.modules.feedback.super_admin_router.delete_storage_object", AsyncMock(return_value=False)
+    )
+    with pytest.raises(HTTPException) as storage_failure:
+        await delete_feedback(
+            7,
+            FeedbackDeleteIn(reason="Remove test feedback", confirmation="DELETE FEEDBACK #7"),
+            request,
+            db,
+            SimpleNamespace(id=99),
+        )
+    assert storage_failure.value.status_code == 503
+
+
+@pytest.mark.asyncio
 async def test_feedback_snapshot_and_notification_are_created_together(monkeypatch):
     queued = AsyncMock()
     monkeypatch.setattr("app.modules.feedback.service.queue_email", queued)
