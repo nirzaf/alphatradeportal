@@ -1,4 +1,5 @@
 .git
+.teamai
 .runner-cache
 node_modules
 **/.pytest_cache
