@@ -840,10 +840,10 @@ describe("super-admin portal", () => {
     expect(
       screen.getByRole("button", { name: "Resume live logs" }).getAttribute("aria-pressed"),
     ).toBe("false");
-    fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
     expect(api.exportLogs).toHaveBeenCalled();
     vi.mocked(api.exportLogs).mockRejectedValueOnce(new Error("Export failed"));
-    fireEvent.click(screen.getByRole("button", { name: "JSON" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Export failed");
     fireEvent.click(screen.getByRole("button", { name: "trace-123" }));
     await waitFor(() =>

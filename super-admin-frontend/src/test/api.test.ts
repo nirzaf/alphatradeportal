@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { request, getAccessToken } = vi.hoisted(() => ({
+const { request, requestFile, getAccessToken } = vi.hoisted(() => ({
   request: vi.fn().mockResolvedValue({ ok: true }),
+  requestFile: vi.fn().mockResolvedValue({ blob: new Blob(["{}"]), filename: null }),
   getAccessToken: vi.fn().mockResolvedValue("jwt"),
 }));
 vi.mock("@alphatrade/shared/api", () => ({
   API_BASE_URL: "/api",
   request,
+  requestFile,
 }));
 vi.mock("@alphatrade/shared/auth", () => ({ getAccessToken }));
 
@@ -17,6 +19,8 @@ const confirmation = { reason: "Approved security operation", confirmation: "CON
 describe("Super Admin API client", () => {
   beforeEach(() => {
     request.mockReset();
+    requestFile.mockReset();
+    requestFile.mockResolvedValue({ blob: new Blob(["{}"]), filename: null });
     request.mockImplementation(async (path: string) => {
       if (path.startsWith("/super-admin/database/entities/products/records"))
         return {
@@ -179,12 +183,10 @@ describe("Super Admin API client", () => {
     expect(anchor.download).toBe("super-admin-audit.csv");
     await api.exportAudit({ source: "business" }, "json");
     expect(anchor.download).toBe("super-admin-audit.json");
-    await api.exportLogs({ service: "app", cursor: "123", limit: 10 }, "csv");
+    await api.exportLogs({ service: "app", cursor: "123", limit: 10 });
     expect(click).toHaveBeenCalled();
-    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("format=csv"), expect.anything());
-    expect(fetch).toHaveBeenCalledWith(expect.stringContaining("format=json"), expect.anything());
-    expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining("cursor="), expect.anything());
-    expect(anchor.download).toBe("super-admin-logs.csv");
+    expect(requestFile).toHaveBeenCalledWith("/super-admin/logs/export?service=app", undefined);
+    expect(anchor.download).toBe("super-admin-logs.json");
 
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("failed", { status: 500 })));
     await expect(api.exportAudit({})).rejects.toThrow("AUDIT_EXPORT_FAILED");

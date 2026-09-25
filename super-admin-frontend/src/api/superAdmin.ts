@@ -533,18 +533,16 @@ export async function exportAudit(
   URL.revokeObjectURL(url);
 }
 
-export async function exportLogs(filters: LogFilters, format: "csv" | "json"): Promise<void> {
-  const token = await getAccessToken();
+export async function exportLogs(filters: LogFilters): Promise<void> {
   const { cursor: _cursor, limit: _limit, ...exportFilters } = filters;
-  const response = await fetch(
-    `${API_BASE_URL}/super-admin/logs/export?${queryString({ ...exportFilters, format })}`,
-    { headers: token ? { Authorization: `Bearer ${token}` } : {}, credentials: "include" },
+  const { blob, filename } = await requestFile(
+    `/super-admin/logs/export?${queryString(exportFilters)}`,
+    undefined,
   );
-  if (!response.ok) throw new Error("LOG_EXPORT_FAILED");
-  const url = URL.createObjectURL(await response.blob());
+  const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
-  anchor.download = `super-admin-logs.${format}`;
+  anchor.download = filename || "super-admin-logs.json";
   anchor.click();
   URL.revokeObjectURL(url);
 }

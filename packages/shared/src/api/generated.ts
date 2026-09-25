@@ -8198,7 +8198,6 @@ export interface operations {
                 q?: string | null;
                 from?: string | null;
                 to?: string | null;
-                format?: ("json" | "csv") | null;
             };
             header?: never;
             path?: never;
