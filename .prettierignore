@@ -19,3 +19,8 @@ skills-lock.json
 *.webp
 *.pdf
 *.dot
+
+# Preserve embedded Markdown/code templates in the imported agent skill.
+.claude/skills/team-wiki-codebase/**/*.md
+.codex/skills/team-wiki-codebase/**/*.md
+.cursor/skills/team-wiki-codebase/**/*.md
