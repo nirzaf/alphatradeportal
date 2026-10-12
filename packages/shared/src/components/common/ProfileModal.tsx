@@ -310,7 +310,11 @@ export default function ProfileModal({ user, onClose }: Props) {
             {t("accountStatus")}
           </span>
           <h3 className="font-display text-xl font-bold mt-1 mb-0.5">
-            {user.role === "admin" ? t("systemAdministrator") : t("verifiedBuyer")}
+            {user.role === "catalog_staff"
+              ? t("catalogStaff")
+              : user.role === "admin"
+                ? t("systemAdministrator")
+                : t("verifiedBuyer")}
           </h3>
           <p className="m-0 text-ink-muted text-[13px] break-words">{user.email ?? user.phone}</p>
         </div>

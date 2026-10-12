@@ -20,7 +20,7 @@ from app.modules.catalog.service import (
     require_active_category,
     sync_product_images,
 )
-from app.platform.auth.access import require_role
+from app.platform.auth.access import require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
 
@@ -31,7 +31,7 @@ router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 async def upsert_product(
     body: ProductCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MutationResponse:
     existing = (
         await db.execute(select(Product.id).where(Product.sku == body.sku))
@@ -71,7 +71,7 @@ async def bulk_upsert_products(
     body: ProductBulkImport,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> BulkMutationResponse:
     canonical_body = BulkProductsRequest(
         products=[

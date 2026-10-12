@@ -68,7 +68,8 @@ export default function NotificationMenu({
   const { t, formatDate, formatCurrency } = useLanguage();
   const menuRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
-  const isStaff = user.role === "admin" || user.role === "super_admin";
+  const isStaff =
+    user.role === "admin" || user.role === "super_admin" || user.role === "catalog_staff";
   const queryClient = useQueryClient();
   const notificationQuery = useNotifications(user.id, 20);
   const notificationQueryKey = queryKeys.notifications(user.id, 20);

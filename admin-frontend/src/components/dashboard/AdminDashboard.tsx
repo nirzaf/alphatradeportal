@@ -81,6 +81,9 @@ const MediaSection = lazy(loadMediaSection);
 const MediaPickerModal = lazy(() => import("./MediaPickerModal"));
 const AdminUserManual = lazy(loadAdminUserManual);
 const BusinessContentSection = lazy(loadBusinessContentSection);
+const loadStaffSection = () => import("./StaffSection");
+const StaffSection = lazy(loadStaffSection);
+const BannerSection = lazy(() => import("./BannerSection"));
 
 type Props = {
   portalData: PortalData;
@@ -102,6 +105,7 @@ const adminSectionPreload: Record<AdminSection, () => Promise<unknown>> = {
   media: loadMediaSection,
   manual: loadAdminUserManual,
   "business-content": loadBusinessContentSection,
+  staff: loadStaffSection,
 };
 type EditingProduct = Omit<AdminProductDetail, "price" | "stock"> & {
   price: string;
@@ -137,7 +141,7 @@ function AdminDashboardContent({
   );
   const queryClient = useQueryClient();
   const {
-    section,
+    section: requestedSection,
     buyerSearch,
     buyerStatus,
     buyerPage,
@@ -154,6 +158,17 @@ function AdminDashboardContent({
     reviewImageId,
     reviewIntent,
   } = queryState;
+  const isCatalogStaff = user?.role === "catalog_staff";
+  const section =
+    isCatalogStaff && !["catalog", "media", "business-content"].includes(requestedSection)
+      ? "catalog"
+      : requestedSection;
+  useEffect(() => {
+    if (isCatalogStaff && requestedSection !== section) {
+      const query = updateAdminQuery(location.search, { section });
+      navigate(`${location.pathname}?${query}`, { replace: true });
+    }
+  }, [isCatalogStaff, requestedSection, section, location.pathname, location.search, navigate]);
   const reopenProductIdAfterEdit = useRef<number | null>(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState<EditingProduct | null>(null);
@@ -1407,59 +1422,71 @@ function AdminDashboardContent({
             />
           </div>
 
-          <button
-            onMouseEnter={() => void adminSectionPreload.overview()}
-            onFocus={() => void adminSectionPreload.overview()}
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
-            } ${section === "overview" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-            aria-current={section === "overview" ? "page" : undefined}
-            aria-label={navCollapsed ? t("overview") : undefined}
-            onClick={() => {
-              setSection("overview");
-              onCloseNav();
-            }}
-            title={navCollapsed ? t("overview") : undefined}
-          >
-            <BarChart3 size={17} aria-hidden="true" className="shrink-0" />
-            {!navCollapsed && <span>{t("overview")}</span>}
-          </button>
+          {!isCatalogStaff && (
+            <button
+              onMouseEnter={() => void adminSectionPreload.overview()}
+              onFocus={() => void adminSectionPreload.overview()}
+              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                navCollapsed
+                  ? "size-11 mx-auto justify-center"
+                  : "w-full min-h-11 gap-3 px-3 py-2.5"
+              } ${section === "overview" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+              aria-current={section === "overview" ? "page" : undefined}
+              aria-label={navCollapsed ? t("overview") : undefined}
+              onClick={() => {
+                setSection("overview");
+                onCloseNav();
+              }}
+              title={navCollapsed ? t("overview") : undefined}
+            >
+              <BarChart3 size={17} aria-hidden="true" className="shrink-0" />
+              {!navCollapsed && <span>{t("overview")}</span>}
+            </button>
+          )}
 
-          <button
-            onMouseEnter={() => void adminSectionPreload.orders()}
-            onFocus={() => void adminSectionPreload.orders()}
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
-            } ${section === "orders" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-            aria-current={section === "orders" ? "page" : undefined}
-            aria-label={navCollapsed ? t("orderManagement") : undefined}
-            onClick={() => {
-              setSection("orders");
-              onCloseNav();
-            }}
-            title={navCollapsed ? t("orderManagement") : undefined}
-          >
-            <ClipboardList size={17} aria-hidden="true" className="shrink-0" />
-            {!navCollapsed && <span>{t("orderManagement")}</span>}
-          </button>
+          {!isCatalogStaff && (
+            <button
+              onMouseEnter={() => void adminSectionPreload.orders()}
+              onFocus={() => void adminSectionPreload.orders()}
+              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                navCollapsed
+                  ? "size-11 mx-auto justify-center"
+                  : "w-full min-h-11 gap-3 px-3 py-2.5"
+              } ${section === "orders" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+              aria-current={section === "orders" ? "page" : undefined}
+              aria-label={navCollapsed ? t("orderManagement") : undefined}
+              onClick={() => {
+                setSection("orders");
+                onCloseNav();
+              }}
+              title={navCollapsed ? t("orderManagement") : undefined}
+            >
+              <ClipboardList size={17} aria-hidden="true" className="shrink-0" />
+              {!navCollapsed && <span>{t("orderManagement")}</span>}
+            </button>
+          )}
 
-          <button
-            onMouseEnter={() => void adminSectionPreload.buyers()}
-            onFocus={() => void adminSectionPreload.buyers()}
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
-            } ${section === "buyers" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-            aria-current={section === "buyers" ? "page" : undefined}
-            aria-label={navCollapsed ? t("buyerManagement") : undefined}
-            onClick={() => {
-              setSection("buyers");
-              onCloseNav();
-            }}
-            title={navCollapsed ? t("buyerManagement") : undefined}
-          >
-            <Users size={17} aria-hidden="true" className="shrink-0" />
-            {!navCollapsed && <span>{t("buyerManagement")}</span>}
-          </button>
+          {!isCatalogStaff && (
+            <button
+              onMouseEnter={() => void adminSectionPreload.buyers()}
+              onFocus={() => void adminSectionPreload.buyers()}
+              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                navCollapsed
+                  ? "size-11 mx-auto justify-center"
+                  : "w-full min-h-11 gap-3 px-3 py-2.5"
+              } ${section === "buyers" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+              aria-current={section === "buyers" ? "page" : undefined}
+              aria-label={navCollapsed ? t("buyerManagement") : undefined}
+              onClick={() => {
+                setSection("buyers");
+                onCloseNav();
+              }}
+              title={navCollapsed ? t("buyerManagement") : undefined}
+            >
+              <Users size={17} aria-hidden="true" className="shrink-0" />
+              {!navCollapsed && <span>{t("buyerManagement")}</span>}
+            </button>
+          )}
 
           <button
             onMouseEnter={() => void adminSectionPreload.catalog()}
@@ -1504,35 +1531,59 @@ function AdminDashboardContent({
               navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
             } ${section === "business-content" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
             aria-current={section === "business-content" ? "page" : undefined}
-            aria-label={navCollapsed ? t("businessContent") : undefined}
+            aria-label={
+              navCollapsed ? t(isCatalogStaff ? "promoBanner" : "businessContent") : undefined
+            }
             onClick={() => {
               setSection("business-content");
               onCloseNav();
             }}
-            title={navCollapsed ? t("businessContent") : undefined}
+            title={navCollapsed ? t(isCatalogStaff ? "promoBanner" : "businessContent") : undefined}
           >
             <Truck size={17} aria-hidden="true" className="shrink-0" />
-            {!navCollapsed && <span>{t("businessContent")}</span>}
+            {!navCollapsed && <span>{t(isCatalogStaff ? "promoBanner" : "businessContent")}</span>}
           </button>
 
-          <button
-            data-testid="admin-manual-nav"
-            onMouseEnter={() => void adminSectionPreload.manual()}
-            onFocus={() => void adminSectionPreload.manual()}
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
-            } ${section === "manual" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-            aria-current={section === "manual" ? "page" : undefined}
-            aria-label={navCollapsed ? t("adminUserManual") : undefined}
-            onClick={() => {
-              setSection("manual");
-              onCloseNav();
-            }}
-            title={navCollapsed ? t("adminUserManual") : undefined}
-          >
-            <BookOpen size={17} aria-hidden="true" className="shrink-0" />
-            {!navCollapsed && <span>{t("adminUserManual")}</span>}
-          </button>
+          {!isCatalogStaff && (
+            <button
+              data-testid="admin-manual-nav"
+              onMouseEnter={() => void adminSectionPreload.manual()}
+              onFocus={() => void adminSectionPreload.manual()}
+              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                navCollapsed
+                  ? "size-11 mx-auto justify-center"
+                  : "w-full min-h-11 gap-3 px-3 py-2.5"
+              } ${section === "manual" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+              aria-current={section === "manual" ? "page" : undefined}
+              aria-label={navCollapsed ? t("adminUserManual") : undefined}
+              onClick={() => {
+                setSection("manual");
+                onCloseNav();
+              }}
+              title={navCollapsed ? t("adminUserManual") : undefined}
+            >
+              <BookOpen size={17} aria-hidden="true" className="shrink-0" />
+              {!navCollapsed && <span>{t("adminUserManual")}</span>}
+            </button>
+          )}
+
+          {!isCatalogStaff && (
+            <button
+              className={`flex items-center rounded-xl text-xs font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"} ${section === "staff" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+              aria-label={navCollapsed ? t("catalogStaff") : undefined}
+              title={navCollapsed ? t("catalogStaff") : undefined}
+              aria-current={section === "staff" ? "page" : undefined}
+              onMouseEnter={() => void adminSectionPreload.staff()}
+              onFocus={() => void adminSectionPreload.staff()}
+              onClick={() => {
+                setSection("staff");
+                onCloseNav();
+              }}
+            >
+              <Users size={17} aria-hidden="true" className="shrink-0" />
+              {!navCollapsed && <span>{t("catalogStaff")}</span>}
+            </button>
+          )}
 
           {user?.role === "super_admin" && (
             <div className="mt-3 border-t border-slate-100 pt-3 space-y-1.5">
@@ -1564,13 +1615,15 @@ function AdminDashboardContent({
           className={`border-t border-slate-100 flex items-center bg-slate-50/50 ${navCollapsed ? "p-2 justify-center" : "p-3 gap-2.5"}`}
         >
           <span className="size-8 rounded-full bg-brand-soft text-brand font-bold text-xs grid place-items-center shrink-0">
-            SA
+            {isCatalogStaff ? "CS" : "SA"}
           </span>
           {!navCollapsed && (
             <div className="flex-1 min-w-0">
-              <b className="block text-xs font-bold text-ink truncate">{t("systemAdmin")}</b>
+              <b className="block text-xs font-bold text-ink truncate">
+                {t(isCatalogStaff ? "catalogStaff" : "systemAdmin")}
+              </b>
               <small className="block text-[10px] text-slate-500 truncate">
-                {t("administrator")}
+                {t(isCatalogStaff ? "catalogStaff" : "administrator")}
               </small>
             </div>
           )}
@@ -1650,7 +1703,11 @@ function AdminDashboardContent({
 
           {section === "manual" && <AdminUserManual onNavigate={setSection} />}
 
-          {section === "business-content" && (
+          {section === "staff" && !isCatalogStaff && <StaffSection />}
+          {section === "business-content" && isCatalogStaff && (
+            <BannerSection onDirtyChange={onBusinessContentDirtyChange} />
+          )}
+          {section === "business-content" && !isCatalogStaff && (
             <BusinessContentSection
               onSaved={onPortalRefresh}
               onDirtyChange={onBusinessContentDirtyChange}

@@ -105,3 +105,18 @@ picker, and backend tests cover handoff rejection, tab isolation, permissions,
 audit attribution, and revocation. Real SQL tests accept an isolated
 `SUPPORT_TEST_DATABASE_URL` and use temporary tables only. These native checks
 supplement, not replace, the full production release gate.
+
+## Catalog Staff access
+
+Admins create Catalog Staff accounts from the Admin console's **Catalog Staff**
+section. Staff sign in through the Admin origin with their issued password and
+email OTP. Their navigation exposes catalog, media and promotional banner editing.
+The Buyer portal directs this role to the Admin Console using the shared portal
+URL resolver, including local development ports. Super Admin user lists label
+and filter Catalog Staff separately from Buyers and Admins.
+The backend checks the current profile role/status on each request; hidden
+navigation is not the authorization boundary. Admins may edit names, disable or
+reactivate accounts, and send password-reset mail, but cannot promote staff to
+Admin through this workflow. Initial staff identities are administratively
+provisioned like other staff accounts; the session's email OTP gate proves mailbox
+access before any catalog or banner action.

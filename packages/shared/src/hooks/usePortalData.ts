@@ -27,14 +27,15 @@ function normalizePortalData(data: Partial<PortalData> | undefined): PortalData 
   };
 }
 
-export function usePortalData(authenticated: boolean, staff = false) {
+export function usePortalData(authenticated: boolean, staff = false, catalogStaff = false) {
   const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: queryKeys.portalData(staff ? "staff" : "buyer"),
+    queryKey: queryKeys.portalData(catalogStaff ? "catalog-staff" : staff ? "staff" : "buyer"),
     enabled: authenticated,
     staleTime: 5_000,
     retry: 0,
     queryFn: async ({ signal }) => {
+      if (catalogStaff) return getPortalData(signal);
       if (!staff) return getBuyerDashboard(signal);
       const [portal, reporting] = await Promise.all([
         getPortalData(signal),
@@ -56,9 +57,11 @@ export function usePortalData(authenticated: boolean, staff = false) {
 
   useEffect(() => {
     if (!authenticated) {
-      queryClient.removeQueries({ queryKey: queryKeys.portalData(staff ? "staff" : "buyer") });
+      queryClient.removeQueries({
+        queryKey: queryKeys.portalData(catalogStaff ? "catalog-staff" : staff ? "staff" : "buyer"),
+      });
     }
-  }, [authenticated, queryClient, staff]);
+  }, [authenticated, queryClient, staff, catalogStaff]);
 
   const portalData = authenticated ? normalizePortalData(query.data) : EMPTY_PORTAL_DATA;
   const error: TranslationKey | "" = query.error ? "unableLoad" : "";

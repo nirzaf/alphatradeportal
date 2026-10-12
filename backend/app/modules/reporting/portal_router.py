@@ -214,6 +214,10 @@ async def get_portal_data(
     current_user: ActiveUser,
 ) -> PortalResponse:
     """Compatibility bootstrap retained for one release."""
+    if current_user.role == "catalog_staff":
+        return PortalResponse(
+            products=[], categories=[], retention=[], userRetention=[], orders=[], stats=None
+        )
     return await _build_portal_data(db, current_user, include_products=True)
 
 

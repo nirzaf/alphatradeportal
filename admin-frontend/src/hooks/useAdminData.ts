@@ -97,10 +97,11 @@ export function useAdminCategories(enabled: boolean) {
   });
 }
 
-export function useAdminBusinessContent(enabled = true) {
+export function useAdminBusinessContent(enabled = true, refetchOnWindowFocus = true) {
   return useQuery<{ values: BusinessContentValues; defaults: BusinessContentValues }, Error>({
     queryKey: queryKeys.adminBusinessContent(),
     enabled,
+    refetchOnWindowFocus,
     staleTime: 10_000,
     retry: 0,
     queryFn: ({ signal }) => getBusinessContent(signal),

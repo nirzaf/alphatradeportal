@@ -1,5 +1,5 @@
 export type AdminSection =
-  "overview" | "orders" | "buyers" | "catalog" | "media" | "manual" | "business-content";
+  "overview" | "orders" | "buyers" | "catalog" | "media" | "manual" | "business-content" | "staff";
 
 const ADMIN_SECTIONS: readonly AdminSection[] = [
   "overview",
@@ -9,6 +9,7 @@ const ADMIN_SECTIONS: readonly AdminSection[] = [
   "media",
   "manual",
   "business-content",
+  "staff",
 ];
 
 function parsePositiveInteger(value: string | null): number | null {

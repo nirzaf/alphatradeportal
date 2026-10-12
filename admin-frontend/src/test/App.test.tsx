@@ -44,6 +44,7 @@ const adminTransitionSequences: ReadonlyArray<{
   },
 ];
 
+const authState = vi.hoisted(() => ({ role: "admin", mfaEnabled: true }));
 const logout = vi.fn();
 const refetch = vi.fn();
 const mediaMocks = vi.hoisted(() => ({
@@ -70,12 +71,12 @@ vi.mock("@alphatrade/shared/auth", () => ({
       phone_verified: true,
       district: null,
       business_type: null,
-      role: "admin",
+      role: authState.role,
       status: "active",
       language_preference: "en",
     },
     loading: false,
-    mfaEnabled: true,
+    mfaEnabled: authState.mfaEnabled,
     logout,
   }),
 }));
@@ -306,6 +307,8 @@ describe("admin application workflows", () => {
   });
 
   beforeEach(() => {
+    authState.role = "admin";
+    authState.mfaEnabled = true;
     cleanup();
     vi.clearAllMocks();
     // Node's Request and its signal must come from the same realm under jsdom.
@@ -405,6 +408,23 @@ describe("admin application workflows", () => {
       },
     });
     window.history.replaceState(null, "", "/");
+  });
+
+  it("restricts Catalog Staff deep links to catalog without loading Admin data", async () => {
+    authState.role = "catalog_staff";
+    window.history.replaceState({}, "", "/?section=buyers");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    await screen.findByRole("button", { name: "Add product" });
+    await waitFor(() => expect(window.location.search).toContain("section=catalog"));
+    expect(screen.queryByRole("button", { name: "Buyer management" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Order management" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Catalog Staff" })).toBeNull();
+    expect(getBuyers).not.toHaveBeenCalled();
+    expect(listAdminOrders).not.toHaveBeenCalled();
   });
 
   it("opens and closes the mobile navigation drawer", async () => {

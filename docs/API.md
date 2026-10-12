@@ -614,3 +614,19 @@ interval, and registered model identifiers; it never returns API keys or token
 material. `PATCH /api/v1/super-admin/settings` accepts the registered
 `image_enhancement_model` as the default for newly queued jobs. Jobs already in
 the queue retain the model persisted when they were created.
+
+## Catalog Staff account management
+
+Active Admins with email OTP and elevated Super Admins own `/api/v1/admin/staff`:
+`GET` lists Catalog Staff; `POST` creates an active fixed-role account from
+`name`, `email`, and an initial 8–20-character password; `PATCH /{staff_id}`
+changes `name` and/or `status` (`active` or `disabled`);
+`POST /{staff_id}/password-reset` requests existing auth-service reset mail.
+Role changes and other fields are rejected. Duplicate email returns 409.
+
+Catalog Staff use the Admin email OTP gate and can call catalog/product/category,
+product-upload and media APIs. `/admin/business-content` returns and accepts only
+`promo_banner_url`, `promo_banner_link_url`, `promo_banner_active`, `campaign_type`
+for this role, with the existing audited reason requirement. Broadcast endpoints,
+orders, buyer administration, reports, settings and staff management remain closed.
+The `/portal` staff bootstrap contains no orders, customer metrics or retention data.

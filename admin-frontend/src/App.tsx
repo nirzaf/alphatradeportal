@@ -70,7 +70,11 @@ function AppContent() {
     claims.super_admin_elevated === true &&
     Number(claims.super_admin_elevated_until || 0) > Date.now() / 1000;
   const canLoadAdminPortal = Boolean(user) && (user?.role !== "super_admin" || superAdminElevated);
-  const { portalData, isFetching, error, refetch } = usePortalData(canLoadAdminPortal, true);
+  const { portalData, isFetching, error, refetch } = usePortalData(
+    canLoadAdminPortal,
+    true,
+    user?.role === "catalog_staff",
+  );
   const { toast, showToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
@@ -173,14 +177,15 @@ function AppContent() {
       </main>
     );
   if (!user) return <LoginScreen />;
-  if (user.role !== "admin" && user.role !== "super_admin")
+  if (user.role !== "admin" && user.role !== "super_admin" && user.role !== "catalog_staff")
     return <AccessDeniedScreen onLogout={() => void logout()} />;
   if (!user.email) return <AccessDeniedScreen onLogout={() => void logout()} />;
   if (user.role === "super_admin" && !superAdminElevated)
     return (
       <PortalSupportAccessGate portalLabel={t("adminConsole")} onLogout={() => void logout()} />
     );
-  if (user.role === "admin" && !mfaEnabled) return <AdminEmailOtpScreen email={user.email} />;
+  if ((user.role === "admin" || user.role === "catalog_staff") && !mfaEnabled)
+    return <AdminEmailOtpScreen email={user.email} />;
   return (
     <>
       <a

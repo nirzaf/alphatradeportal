@@ -1262,6 +1262,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       <option value="">{t("role")}</option>
                       <option value="buyer">{t("buyer")}</option>
                       <option value="admin">{t("administrator")}</option>
+                      <option value="catalog_staff">{t("catalogStaff")}</option>
                       <option value="super_admin">{t("superAdminPortal")}</option>
                     </select>
                     <select
@@ -1377,7 +1378,9 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                             ? t("superAdminPortal")
                             : row.role === "admin"
                               ? t("administrator")
-                              : t("buyer"),
+                              : row.role === "catalog_staff"
+                                ? t("catalogStaff")
+                                : t("buyer"),
                       },
                       {
                         key: "status",

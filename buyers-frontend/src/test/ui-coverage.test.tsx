@@ -356,8 +356,8 @@ describe("buyer UI release coverage", () => {
         <AdminRedirectScreen />
       </LanguageProvider>,
     );
-    expect(screen.getByRole("link", { name: "ADMIN CONSOLE" }).getAttribute("href")).toContain(
-      "admin.",
+    expect(screen.getByRole("link", { name: "ADMIN CONSOLE" }).getAttribute("href")).toBe(
+      "http://localhost:5174",
     );
     fireEvent.click(screen.getByRole("button", { name: "Logout" }));
     expect(authMocks.logout).toHaveBeenCalledOnce();

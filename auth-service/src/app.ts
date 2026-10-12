@@ -1,5 +1,7 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { randomUUID } from "node:crypto";
+import { hashPassword } from "better-auth/crypto";
+import { credentialAccountIdentity } from "./account-identity.js";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import type { config as productionConfig } from "./config.js";
@@ -830,7 +832,10 @@ export function createAuthApp({
       status: string;
       contact_name: string | null;
     }>("SELECT role, status, contact_name FROM portal_users WHERE auth_user_id = $1", [user.id]);
-    if (profile.rows[0]?.role !== "admin" || profile.rows[0]?.status !== "active") {
+    if (
+      !["admin", "catalog_staff"].includes(profile.rows[0]?.role ?? "") ||
+      profile.rows[0]?.status !== "active"
+    ) {
       await auditAuthEvent(user.id, "admin_email_otp_requested", "failure");
       return c.json({ error: "Administrator verification is unavailable" }, 403);
     }
@@ -997,6 +1002,71 @@ export function createAuthApp({
       ok: true,
       elevatedUntil: Math.floor(Date.now() / 1000) + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
     });
+  });
+
+  app.post("/internal/auth/catalog-staff", async (c) => {
+    if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
+      return c.json({ error: "UNAUTHORIZED" }, 401);
+    const body = await c.req.json<{
+      name: string;
+      email: string;
+      password: string;
+      actorId: number;
+    }>();
+    if (
+      typeof body.name !== "string" ||
+      !body.name.trim() ||
+      body.name.length > 120 ||
+      typeof body.email !== "string" ||
+      body.email.length > 190 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email) ||
+      typeof body.password !== "string" ||
+      body.password.length < PASSWORD_MIN_LENGTH ||
+      body.password.length > PASSWORD_MAX_LENGTH ||
+      !Number.isSafeInteger(body.actorId)
+    )
+      return c.json({ error: "INVALID_STAFF" }, 422);
+    const id = randomUUID();
+    const account = credentialAccountIdentity(id);
+    const password = await hashPassword(body.password);
+    try {
+      // A single statement keeps authentication, credential and portal profile creation atomic.
+      // Only a currently active Admin can sponsor this fixed, restricted role.
+      const result = await database.query<{ id: number }>(
+        `
+        WITH sponsor AS (
+          SELECT id FROM portal_users WHERE id=$1 AND role IN ('admin','super_admin') AND status='active' FOR SHARE
+        ), identity AS (
+          INSERT INTO auth_users (id,name,email,email_verified,created_at,updated_at)
+          SELECT $2,$3,$4,true,NOW(),NOW() FROM sponsor RETURNING id
+        ), credential AS (
+          INSERT INTO auth_accounts (id,user_id,account_id,provider_id,issuer,password,created_at,updated_at)
+          SELECT $5,id,$2,$6,$7,$8,NOW(),NOW() FROM identity RETURNING user_id
+        ), profile AS (
+          INSERT INTO portal_users (auth_user_id,business_name,contact_name,email,role,status,language_preference)
+          SELECT user_id,'Catalog Staff',$3,$4,'catalog_staff','active','en' FROM credential RETURNING id
+        ), audit AS (
+          INSERT INTO auth_audit_logs (auth_user_id,portal_user_id,actor_user_id,event_type,outcome)
+          SELECT $2,id,$1,'catalog_staff_created','success' FROM profile
+        ) SELECT id FROM profile`,
+        [
+          body.actorId,
+          id,
+          body.name.trim(),
+          body.email.trim().toLowerCase(),
+          randomUUID(),
+          account.providerId,
+          account.issuer,
+          password,
+        ],
+      );
+      if (!result.rows[0]) return c.json({ error: "FORBIDDEN" }, 403);
+      return c.json({ id: Number(result.rows[0].id) }, 201);
+    } catch (error) {
+      if ((error as { code?: string }).code === "23505")
+        return c.json({ error: "EMAIL_ALREADY_EXISTS" }, 409);
+      throw error;
+    }
   });
 
   app.post("/internal/auth/users/:authUserId/revoke-sessions", async (c) => {
@@ -1173,7 +1243,7 @@ export function createAuthApp({
     const portalBaseUrl =
       role === "super_admin"
         ? config.superAdminBaseUrl
-        : role === "admin"
+        : role === "admin" || role === "catalog_staff"
           ? config.adminBaseUrl
           : config.buyerBaseUrl;
     if (isSyntheticPhoneEmail(identity.rows[0].email)) {

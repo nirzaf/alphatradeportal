@@ -83,7 +83,10 @@ function AppContent() {
     claims.super_admin_elevated === true &&
     Number(claims.super_admin_elevated_until || 0) > Date.now() / 1000;
   const canLoadBuyerPortal =
-    !!user && user.role !== "admin" && (user.role !== "super_admin" || superAdminElevated);
+    !!user &&
+    user.role !== "admin" &&
+    user.role !== "catalog_staff" &&
+    (user.role !== "super_admin" || superAdminElevated);
   const { portalData, isFetching, error } = usePortalData(canLoadBuyerPortal);
   const { content: businessContent } = useBusinessContent(!!user);
   const [catalogProductCache, setCatalogProductCache] = useState<Product[]>([]);
@@ -450,7 +453,7 @@ function AppContent() {
         />
       </Suspense>
     );
-  if (user.role === "admin")
+  if (user.role === "admin" || user.role === "catalog_staff")
     return (
       <Suspense fallback={null}>
         <AdminRedirectScreen />
