@@ -4,7 +4,6 @@ import {
   BUYER_URL,
   API_URL,
   E2E_PASSWORD,
-  accessToken,
   browserAdminSignIn,
   browserSignIn,
   latestOtp,

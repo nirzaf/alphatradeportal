@@ -130,7 +130,7 @@ SERVICE_MAP_RELEVANT_ENTRIES
    Java:       *Application.java / *Bootstrap.java / src/main/java/**/Main*.java
    TypeScript: app.ts / index.ts / main.ts / server.ts
    Rust:       main.rs / src/main.rs
-   
+
 2. Grep：定位核心 Handler/Router（按语言+框架选择模式）
    Go:         grep -rn 'func.*Handler\|\.GET\|\.POST\|router\.\|@handler' <dir>
    Python:     grep -rn '@app\.\|@router\.\|def.*view\|APIRouter\|include_router' <dir>
@@ -139,7 +139,7 @@ SERVICE_MAP_RELEVANT_ENTRIES
    Rust:       grep -rn '\.route\|\.get\|\.post\|#\[get\|#\[post\|async fn' <dir>
 
    ⚠️ 排除测试文件：--exclude='*_test.*' --exclude='test_*' --exclude='*_mock.*'
-   
+
 3. Read：读取核心文件（按 architecture_map 中的目录价值分级）
    - ⭐⭐⭐ 必读：业务逻辑层、核心配置文件、DDL
    - ⭐⭐ 参考：服务上下文初始化、配置文件
@@ -187,7 +187,7 @@ SERVICE_MAP_RELEVANT_ENTRIES
 # {组件名} 内部设计说明
 <!-- search-anchor: {中文名}, {英文名}, {缩写}, {同义词}, {常见搜索词} -->
 > 项目: {project_name} | 代码仓库: {仓库URL} | 架构层级: {层级}
-> 在整体架构中的位置: [📘 {project_name} 技术架构 - 4.X {组件名}](./{project_name} 技术架构.md#4x-组件名)
+> 在整体架构中的位置: 📘 {project_name} 技术架构 - 4.X {组件名} (`./{project_name} 技术架构.md#4x-组件名`)
 
 ## 🤖 AI 快速理解要点
 | 维度 | 关键信息 |
