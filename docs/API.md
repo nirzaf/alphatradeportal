@@ -537,12 +537,12 @@ image URLs, and records access in the Super Admin audit trail.
 
 - Authentication and business emails are rendered and sent by the auth
   service. Production uses the UseSend HTTPS API; Resend is the supported
-  fallback selected with `MAIL_FALLBACK_PROVIDER`. The same 25 branded
+  fallback selected with `MAIL_FALLBACK_PROVIDER`. The same 26 branded
   templates, each defined for English, Sinhala, and Tamil, provide
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `047_stock_reserved_invariant`. Migration 013 adds
+- The backend schema head is `048_catalog_staff_onboarding`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -630,3 +630,5 @@ product-upload and media APIs. `/admin/business-content` returns and accepts onl
 for this role, with the existing audited reason requirement. Broadcast endpoints,
 orders, buyer administration, reports, settings and staff management remain closed.
 The `/portal` staff bootstrap contains no orders, customer metrics or retention data.
+
+Catalog Staff onboarding sends `catalog-staff-welcome` to the account email with a temporary password and Admin portal link. Staff must verify email OTP and replace the temporary password through `/api/auth/catalog-staff/complete-password` before catalog access. Admins can resend through `POST /api/v1/admin/staff/{staff_id}/invitation`; this rotates credentials and revokes sessions. Creation reports `invitation_sent`; a failed email is never presented as a successful invitation. Migration 048 adds `portal_users.password_change_required` without changing existing accounts.

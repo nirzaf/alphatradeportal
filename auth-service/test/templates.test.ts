@@ -16,6 +16,12 @@ const brandContext = {
 };
 
 const sampleData: Record<MailTemplate, Record<string, string>> = {
+  "catalog-staff-welcome": {
+    name: "Staff",
+    email: "staff@example.com",
+    temporaryPassword: "TestingPassword12!",
+    url: "https://admin.alphatradecentre.com",
+  },
   "verify-email": { name: "Buyer", url: "https://alphatradecentre.com/verify?token=abc" },
   "buyer-verification-otp": { name: "Buyer", code: "123456" },
   "reset-password": { name: "Buyer", url: "https://alphatradecentre.com/reset-password?token=abc" },
@@ -137,7 +143,7 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
 };
 
 test("mail templates retain official branding and use the appropriate shell", () => {
-  assert.equal(MAIL_TEMPLATE_NAMES.length, 25);
+  assert.equal(MAIL_TEMPLATE_NAMES.length, 26);
   for (const template of MAIL_TEMPLATE_NAMES) {
     const rendered = renderTemplate(
       template,
@@ -697,4 +703,17 @@ test("localized mail preserves dynamic values while translating static labels", 
     assert.match(enhancement.text, /reviewIntent=reject/);
     assert.doesNotMatch(enhancement.text, /Original image:|Enhanced image:/);
   }
+});
+
+test("staff invitation escapes credentials, preserves spaces and links to the configured dashboard", () => {
+  const rendered = renderTemplate("catalog-staff-welcome", "staff@example.com", {
+    name: "Staff",
+    email: "staff@example.com",
+    temporaryPassword: " <Secret&12> ",
+    url: "https://admin.example.com",
+  });
+  assert.ok(rendered.text.includes("Temporary password:  <Secret&12> "));
+  assert.ok(rendered.html.includes("&lt;Secret&amp;12&gt;"));
+  assert.ok(rendered.html.includes('href="https://admin.example.com/"'));
+  assert.ok(rendered.text.includes("choose your own password"));
 });

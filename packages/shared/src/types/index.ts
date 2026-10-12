@@ -165,6 +165,7 @@ export type User = {
   business_type?: string | null;
   role: "buyer" | "admin" | "super_admin" | "catalog_staff";
   status: string;
+  password_change_required?: boolean;
   status_reason?: string | null;
   status_changed_at?: string | null;
   language_preference: Language;

@@ -2,7 +2,7 @@
 
 > **Authority:** current executable lifecycle reference.
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `047_stock_reserved_invariant`
+> **Backend migration head:** `048_catalog_staff_onboarding`
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases

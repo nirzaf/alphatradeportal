@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import {
   ADMIN_URL,
+  MAILPIT_URL,
   BUYER_URL,
   API_URL,
   E2E_PASSWORD,
@@ -34,17 +35,86 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
   ).toBe(true);
   await expect(page.getByLabel("Staff name", { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
-  const staffId = (await created.json()).id as number;
+  const createdBody = await created.json();
+  expect(createdBody.invitation_sent).toBe(true);
+  const staffId = createdBody.id as number;
+  const mailbox = await page.request.get(`${MAILPIT_URL}/api/v1/messages`);
+  const welcome = (await mailbox.json()).messages.find(
+    (message: { ID: string; Subject: string; To: Array<{ Address: string }> }) =>
+      message.Subject.includes("Catalog Staff invitation") &&
+      message.To.some((to) => to.Address === email),
+  );
+  expect(welcome).toBeTruthy();
+  const welcomeDetail = await page.request.get(`${MAILPIT_URL}/api/v1/message/${welcome.ID}`);
+  const welcomeText = (await welcomeDetail.json()).Text as string;
+  expect(welcomeText).toContain(E2E_PASSWORD);
+  expect(welcomeText).toContain(email);
+  expect(welcomeText).toContain("Sign in to your dashboard: http://localhost:5174/");
+
   const staffContext = await browser.newContext();
   const staffPage = await staffContext.newPage();
   try {
     const requestedAfter = Date.now() - 1000;
     await browserSignIn(staffPage, ADMIN_URL, email);
     await expect(staffPage.getByLabel("Verification code", { exact: true })).toBeVisible();
+    const noOtp = await staffContext.request.post(
+      `${ADMIN_URL}/api/auth/catalog-staff/complete-password`,
+      {
+        headers: { Origin: new URL(ADMIN_URL).origin },
+        data: { currentPassword: E2E_PASSWORD, newPassword: "StaffOwnPassword12!" },
+      },
+    );
+    expect(noOtp.status()).toBe(403);
+
     await staffPage
       .getByLabel("Verification code", { exact: true })
       .fill(await latestOtp(email, requestedAfter, "admin-email-verification"));
     await staffPage.getByRole("button", { name: "Verify and continue", exact: true }).click();
+    await expect(staffPage.getByLabel("New password", { exact: true })).toBeVisible();
+    const preSetupToken = await staffPage.evaluate(
+      async () => (await (await fetch("/api/auth/token")).json()).token as string,
+    );
+    const preSetupDenied = await staffContext.request.get(`${API_URL}/api/v1/admin/products`, {
+      headers: { Authorization: `Bearer ${preSetupToken}` },
+    });
+    expect(preSetupDenied.status()).toBe(403);
+    expect((await preSetupDenied.json()).detail).toBe("PASSWORD_CHANGE_REQUIRED");
+    const unchanged = await staffContext.request.post(
+      `${ADMIN_URL}/api/auth/catalog-staff/complete-password`,
+      {
+        headers: { Origin: new URL(ADMIN_URL).origin },
+        data: { currentPassword: E2E_PASSWORD, newPassword: E2E_PASSWORD },
+      },
+    );
+    expect(unchanged.status()).toBe(422);
+    await staffPage.getByLabel("Initial password", { exact: true }).fill(E2E_PASSWORD);
+    await staffPage.getByLabel("New password", { exact: true }).fill("StaffOwnPassword12!");
+    await staffPage.getByLabel("Confirm password", { exact: true }).fill("StaffOwnPassword12!");
+    await staffPage
+      .getByRole("button", { name: "Set password and open dashboard", exact: true })
+      .click();
+    await expect(
+      staffPage.getByRole("heading", { name: "Catalog management", exact: true }),
+    ).toBeVisible();
+    const oldCredential = await staffContext.request.post(`${ADMIN_URL}/api/auth/sign-in/email`, {
+      headers: { Origin: new URL(ADMIN_URL).origin },
+      data: { email, password: E2E_PASSWORD },
+    });
+    expect(oldCredential.status()).toBe(401);
+    const passwordContext = await browser.newContext();
+    try {
+      const newCredential = await passwordContext.request.post(
+        `${ADMIN_URL}/api/auth/sign-in/email`,
+        {
+          headers: { Origin: new URL(ADMIN_URL).origin },
+          data: { email, password: "StaffOwnPassword12!" },
+        },
+      );
+      expect(newCredential.status()).toBe(200);
+    } finally {
+      await passwordContext.close();
+    }
+
     await expect(
       staffPage.getByRole("heading", { name: "Catalog management", exact: true }),
     ).toBeVisible();
@@ -123,6 +193,21 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
       { headers, data: { role: "admin" } },
     );
     expect(escalation.status()).toBe(403);
+    const resent = page.waitForResponse((response) =>
+      response.url().endsWith(`/admin/staff/${staffId}/invitation`),
+    );
+    await staffCard.getByRole("button", { name: "Resend invitation", exact: true }).click();
+    expect((await resent).status()).toBe(200);
+    await expect(
+      page.getByText(
+        "Welcome email sent with a new temporary password. Previous passwords and sessions are revoked.",
+        { exact: true },
+      ),
+    ).toBeVisible();
+    const resetGate = await staffContext.request.get(`${API_URL}/api/v1/admin/products`, {
+      headers,
+    });
+    expect(resetGate.status()).toBe(403);
   } finally {
     await staffContext.close();
   }

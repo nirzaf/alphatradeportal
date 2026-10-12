@@ -32,6 +32,7 @@ async def resolve_current_portal_user(identity: CurrentIdentity, db: AsyncSessio
             column("auth_user_id", String),
             column("role", String),
             column("status", String),
+            column("password_change_required"),
             column("business_name", String),
             column("email", String),
             column("contact_name", String),

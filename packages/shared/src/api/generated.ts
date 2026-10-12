@@ -807,6 +807,26 @@ export interface paths {
         patch: operations["update_staff_api_v1_admin_staff__staff_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/staff/{staff_id}/invitation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend Staff Invitation
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["resend_staff_invitation_api_v1_admin_staff__staff_id__invitation_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/staff/{staff_id}/password-reset": {
         parameters: {
             query?: never;
@@ -4506,6 +4526,13 @@ export interface components {
             role: "catalog_staff";
             /** Status */
             status: string;
+            /** Invitation Sent */
+            invitation_sent?: boolean | null;
+            /**
+             * Password Change Required
+             * @default false
+             */
+            password_change_required: boolean;
         };
         /** StaffPatch */
         StaffPatch: {
@@ -4680,6 +4707,11 @@ export interface components {
             role: string;
             /** Status */
             status: string;
+            /**
+             * Password Change Required
+             * @default false
+             */
+            password_change_required: boolean;
             /** Status Reason */
             status_reason?: string | null;
             /** Status Changed At */
@@ -6422,6 +6454,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StaffOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_staff_invitation_api_v1_admin_staff__staff_id__invitation_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                staff_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
                 };
             };
             /** @description Validation Error */

@@ -55,10 +55,18 @@ class StaffOut(BaseModel):
     email: str | None
     role: Literal["catalog_staff"] = "catalog_staff"
     status: str
+    invitation_sent: bool | None = None
+    password_change_required: bool = False
 
 
 def staff_out(user: User) -> StaffOut:
-    return StaffOut(id=user.id, name=user.contact_name, email=user.email, status=user.status)
+    return StaffOut(
+        id=user.id,
+        name=user.contact_name,
+        email=user.email,
+        status=user.status,
+        password_change_required=bool(user.password_change_required),
+    )
 
 
 @router.get("", response_model=list[StaffOut])
@@ -100,7 +108,9 @@ async def create_staff(
     user = await db.get(User, response.json()["id"])
     if user is None or user.role != "catalog_staff":
         raise HTTPException(status_code=503, detail="AUTH_SERVICE_UNAVAILABLE")
-    return staff_out(user)
+    result = staff_out(user)
+    result.invitation_sent = response.json().get("invitationSent", False)
+    return result
 
 
 @router.patch("/{staff_id}", response_model=StaffOut)
@@ -165,6 +175,40 @@ async def reset_staff_password(
     await record_event(
         db,
         event_type="catalog_staff_password_reset_requested",
+        actor_id=admin.id,
+        target_type="portal_user",
+        target_id=user.id,
+    )
+    return {"ok": True}
+
+
+@router.post("/{staff_id}/invitation")
+async def resend_staff_invitation(
+    staff_id: int, admin: StaffAdministrator, db: Annotated[AsyncSession, Depends(get_db)]
+) -> dict[str, bool]:
+    user = (
+        await db.execute(
+            select(User).where(
+                User.id == staff_id, User.role == "catalog_staff", User.status == "active"
+            )
+        )
+    ).scalar_one_or_none()
+    if user is None or not user.auth_user_id:
+        raise HTTPException(status_code=404, detail="STAFF_NOT_FOUND")
+    await db.commit()
+    client = await get_http_client("auth-admin", timeout=10.0)
+    response = await client.post(
+        f"{settings.auth_service_url}/internal/auth/users/{user.auth_user_id}/staff-invitation",
+        headers={
+            "x-internal-auth-admin-token": settings.internal_auth_admin_token,
+            **request_headers(),
+        },
+    )
+    if response.status_code >= 400:
+        raise HTTPException(status_code=503, detail="STAFF_INVITATION_UNAVAILABLE")
+    await record_event(
+        db,
+        event_type="catalog_staff_invitation_resent",
         actor_id=admin.id,
         target_type="portal_user",
         target_id=user.id,

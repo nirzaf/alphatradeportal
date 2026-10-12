@@ -1,6 +1,7 @@
 export const MAIL_LOGO_CID = "alpha-trade-centre-logo";
 
 export const MAIL_TEMPLATE_NAMES = [
+  "catalog-staff-welcome",
   "verify-email",
   "buyer-verification-otp",
   "reset-password",
@@ -67,6 +68,16 @@ const DEFAULT_WEBSITE_URL = "https://alphatradecentre.com";
 const DEFAULT_SUPPORT_EMAIL = "mail@alphatradecentre.com";
 
 const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
+  "catalog-staff-welcome": {
+    subject: "Your ALPHA TRADE CENTRE Catalog Staff invitation",
+    title: "Welcome to your Catalog Staff dashboard",
+    preheader: "Sign in and choose your own password before accessing your dashboard.",
+    message:
+      "Your administrator has created your Catalog Staff account. Sign in using your email address and the temporary password below, verify the email OTP, then choose your own password. You can manage products, media and promotional banners.",
+    actionLabel: "Sign in to your dashboard",
+    securityNote:
+      "Keep this temporary password private. You must replace it at your first sign-in.",
+  },
   "verify-email": {
     subject: "Verify your ALPHA TRADE CENTRE email",
     title: "Verify your email address",
@@ -279,6 +290,15 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
   LocalizedTemplateDefinition
 > = {
   si: {
+    "catalog-staff-welcome": {
+      subject: "ඔබගේ ALPHA TRADE CENTRE කාර්ය මණ්ඩල ආරාධනය",
+      title: "ඔබගේ නාමාවලි පුවරුවට සාදරයෙන් පිළිගනිමු",
+      preheader: "පළමු පිවිසීමේදී ඔබගේම මුරපදයක් තෝරන්න.",
+      message:
+        "ඔබගේ පරිපාලක ගිණුම සාදා ඇත. පහත තාවකාලික මුරපදය සමඟ පිවිසී ඊමේල් OTP තහවුරු කර ඔබගේම මුරපදයක් තෝරන්න.",
+      actionLabel: "ඔබගේ පුවරුවට පිවිසෙන්න",
+      securityNote: "තාවකාලික මුරපදය රහසිගතව තබා පළමු පිවිසීමේදී වෙනස් කරන්න.",
+    },
     "verify-email": {
       subject: "ඔබගේ ALPHA TRADE CENTRE ඊමේල් ලිපිනය සත්‍යාපනය කරන්න",
       title: "ඔබගේ ඊමේල් ලිපිනය සත්‍යාපනය කරන්න",
@@ -479,6 +499,15 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
     },
   },
   ta: {
+    "catalog-staff-welcome": {
+      subject: "உங்கள் ALPHA TRADE CENTRE பணியாளர் அழைப்பு",
+      title: "உங்கள் பட்டியல் பணியாளர் முகப்பிற்கு வரவேற்கிறோம்",
+      preheader: "முதல் உள்நுழைவில் உங்கள் சொந்த கடவுச்சொல்லைத் தேர்ந்தெடுக்கவும்.",
+      message:
+        "உங்கள் நிர்வாகி கணக்கை உருவாக்கியுள்ளார். கீழே உள்ள தற்காலிக கடவுச்சொல்லுடன் உள்நுழைந்து மின்னஞ்சல் OTP ஐ உறுதிப்படுத்தி உங்கள் சொந்த கடவுச்சொல்லைத் தேர்ந்தெடுக்கவும்.",
+      actionLabel: "உங்கள் முகப்பில் உள்நுழையவும்",
+      securityNote: "தற்காலிக கடவுச்சொல்லை ரகசியமாக வைத்திருந்து முதல் உள்நுழைவில் மாற்றவும்.",
+    },
     "verify-email": {
       subject: "உங்கள் ALPHA TRADE CENTRE மின்னஞ்சலைச் சரிபார்க்கவும்",
       title: "மின்னஞ்சல் முகவரியைச் சரிபார்க்கவும்",
@@ -1089,6 +1118,14 @@ function templateDetails(
   data: TemplateData,
   language: SupportedMailLocale,
 ): Array<[string, string]> {
+  if (template === "catalog-staff-welcome")
+    return [
+      ["Email address", stringValue(data.email)],
+      [
+        "Temporary password",
+        typeof data.temporaryPassword === "string" ? data.temporaryPassword : "",
+      ],
+    ];
   const labels = MAIL_UI_LABELS[language];
   const fallback = MAIL_FALLBACK_COPY[language];
   const businessName = stringValue(data.businessName);
@@ -1362,7 +1399,7 @@ function detailsHtml(details: Array<[string, string]>): string {
       ([label, value]) => `
     <tr>
       <td style="padding:7px 12px 7px 0;color:#697488;font-size:12px;line-height:18px;vertical-align:top;white-space:nowrap;">${escapeHtml(label)}</td>
-      <td style="padding:7px 0;color:#171717;font-size:13px;font-weight:700;line-height:19px;vertical-align:top;overflow-wrap:anywhere;">${escapeHtmlWithLineBreaks(value)}</td>
+      <td style="padding:7px 0;color:#171717;font-size:13px;font-weight:700;line-height:19px;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap;">${escapeHtmlWithLineBreaks(value)}</td>
     </tr>`,
     )
     .join("");

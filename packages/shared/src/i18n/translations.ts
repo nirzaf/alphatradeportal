@@ -1,5 +1,16 @@
 export const translations = {
   en: {
+    staffFirstLoginDescription:
+      "Replace the temporary password from your welcome email before accessing your dashboard.",
+    staffPasswordMustDiffer: "Choose a password different from your temporary password.",
+    staffPasswordSetupFailed:
+      "Unable to change your password. Check your current password and try again.",
+    staffSetPassword: "Set password and open dashboard",
+    staffInvitationFailed:
+      "Account created, but the welcome email could not be sent. Use Resend invitation on the account below.",
+    staffResendInvitation: "Resend invitation",
+    staffInvitationSent:
+      "Welcome email sent with a new temporary password. Previous passwords and sessions are revoked.",
     staffUseAdminConsole:
       "Use the Admin Console to manage products, media and promotional banners.",
     staffUseBannerImage: "Use as banner",
@@ -11,9 +22,9 @@ export const translations = {
     staffName: "Staff name",
     staffInitialPassword: "Initial password",
     staffPasswordHint:
-      "Use 8–20 characters. Share the password securely; email OTP is required at sign-in.",
+      "Use 8–20 characters. The welcome email includes this temporary password and dashboard link. Staff must choose their own password after email OTP verification.",
     createStaff: "Create staff account",
-    staffCreated: "Staff account created.",
+    staffCreated: "Staff account created and welcome email sent.",
     staffUpdated: "Staff account updated.",
     staffActionFailed: "Unable to save. Check the details and try again.",
     noCatalogStaff: "No Catalog Staff accounts yet.",
@@ -1632,6 +1643,18 @@ export const translations = {
     actorRoleSystem: "System",
   },
   ta: {
+    staffFirstLoginDescription:
+      "உங்கள் முகப்பை அணுகும் முன் வரவேற்பு மின்னஞ்சலில் உள்ள தற்காலிக கடவுச்சொல்லை மாற்றவும்.",
+    staffPasswordMustDiffer:
+      "தற்காலிக கடவுச்சொல்லிலிருந்து வேறுபட்ட கடவுச்சொல்லைத் தேர்ந்தெடுக்கவும்.",
+    staffPasswordSetupFailed:
+      "கடவுச்சொல்லை மாற்ற முடியவில்லை. தற்போதைய கடவுச்சொல்லைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    staffSetPassword: "கடவுச்சொல்லை அமைத்து முகப்பைத் திறக்கவும்",
+    staffInvitationFailed:
+      "கணக்கு உருவாக்கப்பட்டது, ஆனால் வரவேற்பு மின்னஞ்சலை அனுப்ப முடியவில்லை. கீழே அழைப்பை மீண்டும் அனுப்பவும்.",
+    staffResendInvitation: "அழைப்பை மீண்டும் அனுப்பவும்",
+    staffInvitationSent:
+      "புதிய தற்காலிக கடவுச்சொல்லுடன் வரவேற்பு மின்னஞ்சல் அனுப்பப்பட்டது. முந்தைய கடவுச்சொற்களும் அமர்வுகளும் ரத்து செய்யப்பட்டன.",
     staffUseAdminConsole:
       "தயாரிப்புகள், ஊடகங்கள் மற்றும் விளம்பரப் பதாகைகளை நிர்வகிக்க Admin கன்சோலைப் பயன்படுத்தவும்.",
     staffUseBannerImage: "பதாகையாகப் பயன்படுத்து",
@@ -1643,9 +1666,9 @@ export const translations = {
     staffName: "பணியாளர் பெயர்",
     staffInitialPassword: "ஆரம்பக் கடவுச்சொல்",
     staffPasswordHint:
-      "8–20 எழுத்துகளைப் பயன்படுத்தவும். கடவுச்சொல்லைப் பாதுகாப்பாகப் பகிரவும்; உள்நுழைய மின்னஞ்சல் OTP தேவை.",
+      "8–20 எழுத்துகளைப் பயன்படுத்தவும். வரவேற்பு மின்னஞ்சலில் தற்காலிக கடவுச்சொல்லும் முகப்பு இணைப்பும் அனுப்பப்படும். மின்னஞ்சல் OTP உறுதிப்படுத்திய பின் சொந்த கடவுச்சொல்லை அமைக்க வேண்டும்.",
     createStaff: "பணியாளர் கணக்கை உருவாக்கு",
-    staffCreated: "பணியாளர் கணக்கு உருவாக்கப்பட்டது.",
+    staffCreated: "பணியாளர் கணக்கு உருவாக்கப்பட்டு வரவேற்பு மின்னஞ்சல் அனுப்பப்பட்டது.",
     staffUpdated: "பணியாளர் கணக்கு புதுப்பிக்கப்பட்டது.",
     staffActionFailed: "சேமிக்க முடியவில்லை. விவரங்களைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
     noCatalogStaff: "பட்டியல் பணியாளர் கணக்குகள் இன்னும் இல்லை.",
@@ -3333,6 +3356,16 @@ export const translations = {
     actorRoleSystem: "அமைப்பு",
   },
   si: {
+    staffFirstLoginDescription:
+      "ඔබගේ පුවරුවට පිවිසීමට පෙර පිළිගැනීමේ ඊමේල් එකේ තාවකාලික මුරපදය වෙනස් කරන්න.",
+    staffPasswordMustDiffer: "තාවකාලික මුරපදයට වෙනස් මුරපදයක් තෝරන්න.",
+    staffPasswordSetupFailed: "මුරපදය වෙනස් කළ නොහැක. වත්මන් මුරපදය පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+    staffSetPassword: "මුරපදය සකසා පුවරුව විවෘත කරන්න",
+    staffInvitationFailed:
+      "ගිණුම සාදන ලදී, නමුත් පිළිගැනීමේ ඊමේල් යැවිය නොහැකි විය. පහත ගිණුමේ ආරාධනය නැවත යවන්න.",
+    staffResendInvitation: "ආරාධනය නැවත යවන්න",
+    staffInvitationSent:
+      "නව තාවකාලික මුරපදයක් සමඟ පිළිගැනීමේ ඊමේල් යවන ලදී. පෙර මුරපද සහ සැසි අවලංගු කර ඇත.",
     staffUseAdminConsole:
       "නිෂ්පාදන, මාධ්‍ය සහ ප්‍රවර්ධන බැනර් කළමනාකරණය සඳහා Admin කොන්සෝලය භාවිත කරන්න.",
     staffUseBannerImage: "බැනරය ලෙස භාවිත කරන්න",
@@ -3344,9 +3377,9 @@ export const translations = {
     staffName: "කාර්ය මණ්ඩල නම",
     staffInitialPassword: "ආරම්භක මුරපදය",
     staffPasswordHint:
-      "අක්ෂර 8–20 භාවිත කරන්න. මුරපදය ආරක්ෂිතව බෙදාගන්න; පිවිසීමේදී ඊමේල් OTP අවශ්‍යයි.",
+      "අක්ෂර 8–20 භාවිත කරන්න. පිළිගැනීමේ ඊමේල් එකේ තාවකාලික මුරපදය සහ පුවරු සබැඳිය ඇතුළත් වේ. ඊමේල් OTP තහවුරු කළ පසු ඔබගේම මුරපදයක් තෝරන්න.",
     createStaff: "කාර්ය මණ්ඩල ගිණුම සාදන්න",
-    staffCreated: "කාර්ය මණ්ඩල ගිණුම සාදන ලදී.",
+    staffCreated: "කාර්ය මණ්ඩල ගිණුම සාදා පිළිගැනීමේ ඊමේල් යවන ලදී.",
     staffUpdated: "කාර්ය මණ්ඩල ගිණුම යාවත්කාලීන කරන ලදී.",
     staffActionFailed: "සුරැකීමට නොහැකි විය. විස්තර පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
     noCatalogStaff: "තවම නාමාවලි කාර්ය මණ්ඩල ගිණුම් නැත.",

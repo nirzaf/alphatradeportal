@@ -16,6 +16,7 @@ class AuthenticatedUser:
     auth_user_id: str | None = None
     role: str = "buyer"
     status: str = "pending"
+    password_change_required: bool = False
     language_preference: str = "en"
     district: str | None = None
     province: str | None = None

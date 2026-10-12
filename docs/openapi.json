@@ -2777,6 +2777,58 @@
         "description": "**Requires admin role and MFA.**"
       }
     },
+    "/api/v1/admin/staff/{staff_id}/invitation": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Resend Staff Invitation",
+        "operationId": "resend_staff_invitation_api_v1_admin_staff__staff_id__invitation_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "staff_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Staff Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Resend Staff Invitation Api V1 Admin Staff  Staff Id  Invitation Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/v1/admin/staff/{staff_id}/password-reset": {
       "post": {
         "tags": [
@@ -15359,6 +15411,22 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "invitation_sent": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invitation Sent"
+          },
+          "password_change_required": {
+            "type": "boolean",
+            "title": "Password Change Required",
+            "default": false
           }
         },
         "type": "object",
@@ -15939,6 +16007,11 @@
           "status": {
             "type": "string",
             "title": "Status"
+          },
+          "password_change_required": {
+            "type": "boolean",
+            "title": "Password Change Required",
+            "default": false
           },
           "status_reason": {
             "anyOf": [

@@ -27,6 +27,8 @@ function requireJsonObject(value: unknown): JsonObject {
 }
 
 type HarnessOptions = {
+  catalogStaffSetup?: boolean;
+  failStaffInvitation?: boolean;
   failSms?: boolean;
   failEmailOtp?: boolean;
   failVerificationMail?: boolean;
@@ -51,6 +53,7 @@ async function createHarness(options: HarnessOptions = {}) {
   const mailCalls: Array<{ template: string; to: string; data: unknown; context: unknown }> = [];
   const auditEvents: string[] = [];
   const auditPayloads: unknown[] = [];
+  let staffPasswordPending = true;
   let failSms = options.failSms ?? false;
   let failEmailOtp = options.failEmailOtp ?? false;
 
@@ -129,6 +132,23 @@ async function createHarness(options: HarnessOptions = {}) {
         database.prepare("DELETE FROM auth_verifications WHERE identifier = ?").run(values[0]);
         return { rows: [] as T[], rowCount: 1 };
       }
+      if (sql.includes("SELECT a.password FROM auth_accounts")) {
+        const row =
+          options.catalogStaffSetup && staffPasswordPending
+            ? database.prepare("SELECT password FROM auth_accounts WHERE user_id=?").get(values[0])
+            : undefined;
+        return { rows: (row ? [row] : []) as T[], rowCount: row ? 1 : 0 };
+      }
+      if (sql.includes("SELECT id FROM completed")) {
+        database
+          .prepare("UPDATE auth_accounts SET password=? WHERE user_id=? AND password=?")
+          .run(values[2], values[0], values[3]);
+        staffPasswordPending = false;
+        return { rows: [{ id: 42 }] as T[], rowCount: 1 };
+      }
+      if (sql.includes("SELECT contact_name AS name,email FROM profile"))
+        return { rows: [{ name: "Staff", email: "staff@example.test" }] as T[], rowCount: 1 };
+      if (sql.includes("catalog_staff_created")) return { rows: [{ id: 42 }] as T[], rowCount: 1 };
       if (sql.startsWith("INSERT INTO auth_audit_logs")) {
         auditEvents.push(String(values[1]));
         auditPayloads.push(values[3]);
@@ -163,7 +183,13 @@ async function createHarness(options: HarnessOptions = {}) {
     async sendPasswordChangedMail(email) {
       passwordChangedRecipients.push(email);
     },
-    rateLimit: { enabled: true, window: 60, max: options.rateLimitMax ?? 100, storage: "memory" },
+    // Credential-setup tests isolate password behavior from the separately tested HTTP limiter.
+    rateLimit: {
+      enabled: !options.catalogStaffSetup,
+      window: 60,
+      max: options.rateLimitMax ?? 100,
+      storage: "memory",
+    },
   });
   await (await auth.$context).runMigrations();
   await assertAuthJwtCapability(auth);
@@ -203,6 +229,8 @@ async function createHarness(options: HarnessOptions = {}) {
     },
     sendTemplateMail: async (template, to, data, context) => {
       mailCalls.push({ template, to, data, context });
+      if (template === "catalog-staff-welcome" && options.failStaffInvitation)
+        throw new Error("MAIL_PROVIDER_FAILED");
     },
     smsGateway,
     readinessTimeoutMs: options.readinessTimeoutMs,
@@ -1106,4 +1134,110 @@ test("support bearers cannot call auth account-security endpoints", async (t) =>
   );
   assert.equal(response.response.status, 403);
   assert.equal(response.payload?.error, "SUPPORT_AUTH_ACTION_UNAVAILABLE");
+});
+
+test("staff creation reports welcome delivery failure without leaking the temporary password in audit", async (t) => {
+  const h = await createHarness({ failStaffInvitation: true });
+  t.after(() => h.database.close());
+  const result = await h.postWithHeaders(
+    "/internal/auth/catalog-staff",
+    { name: "Staff", email: "staff@example.test", password: "TemporaryPass12!", actorId: 1 },
+    undefined,
+    new Headers({ "x-internal-auth-admin-token": "admin-token" }),
+  );
+  assert.equal(result.response.status, 201);
+  assert.equal(result.payload?.invitationSent, false);
+  assert.equal(h.mailCalls[0]?.template, "catalog-staff-welcome");
+  assert.equal(h.mailCalls[0]?.to, "staff@example.test");
+  assert.ok(!JSON.stringify(h.auditPayloads).includes("TemporaryPass12!"));
+});
+
+test("staff welcome delivery succeeds and resend reports provider failures", async (t) => {
+  for (const fail of [false, true]) {
+    const h = await createHarness({ failStaffInvitation: fail });
+    t.after(() => h.database.close());
+    const headers = new Headers({ "x-internal-auth-admin-token": "admin-token" });
+    const created = await h.postWithHeaders(
+      "/internal/auth/catalog-staff",
+      { name: "Staff", email: "staff@example.test", password: "TemporaryPass12!", actorId: 1 },
+      undefined,
+      headers,
+    );
+    assert.equal(created.payload?.invitationSent, !fail);
+    const resend = await h.postWithHeaders(
+      "/internal/auth/users/staff-id/staff-invitation",
+      {},
+      undefined,
+      headers,
+    );
+    assert.equal(resend.response.status, fail ? 503 : 200);
+    assert.equal(resend.payload?.ok, !fail);
+    assert.equal(
+      (await h.post("/internal/auth/users/staff-id/staff-invitation", {})).response.status,
+      401,
+    );
+  }
+});
+
+test("staff password setup verifies current credentials, rejects reuse and persists the new password", async (t) => {
+  const h = await createHarness({ catalogStaffSetup: true });
+  t.after(() => h.database.close());
+  const email = "setup@example.test",
+    password = "StrongPassword12!",
+    newPassword = "OwnPassword12!";
+  await h.post(
+    "/api/auth/sign-up/email",
+    { name: "Staff", email, password },
+    undefined,
+    "127.0.0.91",
+  );
+  h.database.prepare("UPDATE auth_users SET email_verified=1 WHERE email=?").run(email);
+  const login = await h.post(
+    "/api/auth/sign-in/email",
+    { email, password },
+    undefined,
+    "127.0.0.92",
+  );
+  assert.equal(login.response.status, 200);
+  const endpoint = "/api/auth/catalog-staff/complete-password";
+  assert.equal(
+    (await h.post(endpoint, { currentPassword: password, newPassword })).response.status,
+    401,
+  );
+  assert.equal(
+    (await h.post(endpoint, { currentPassword: password, newPassword: password }, login.cookie))
+      .response.status,
+    422,
+  );
+  assert.equal(
+    (await h.post(endpoint, { currentPassword: "WrongPassword12!", newPassword }, login.cookie))
+      .response.status,
+    422,
+  );
+  assert.equal(
+    (await h.post(endpoint, { currentPassword: password, newPassword }, login.cookie)).response
+      .status,
+    200,
+  );
+  assert.equal(
+    (await h.post(endpoint, { currentPassword: newPassword, newPassword: password }, login.cookie))
+      .response.status,
+    403,
+  );
+  assert.equal(
+    (await h.post("/api/auth/sign-in/email", { email, password }, undefined, "127.0.0.98")).response
+      .status,
+    401,
+  );
+  assert.equal(
+    (
+      await h.post(
+        "/api/auth/sign-in/email",
+        { email, password: newPassword },
+        undefined,
+        "127.0.0.99",
+      )
+    ).response.status,
+    200,
+  );
 });

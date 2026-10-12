@@ -3,7 +3,7 @@
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `047_stock_reserved_invariant`
+> **Backend migration head:** `048_catalog_staff_onboarding`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
 ## Documentation
@@ -152,7 +152,7 @@ intentional.
 ## Database Schema
 
 Alembic owns the portal schema in `backend/app/migrations/versions/` through
-head `047_stock_reserved_invariant`; Better Auth owns `auth_users`,
+head `048_catalog_staff_onboarding`; Better Auth owns `auth_users`,
 `auth_sessions`, `auth_accounts`, `auth_verifications`, `auth_jwks`,
 `auth_two_factor` (legacy compatibility TOTP data, not the current staff login
 gate), and `auth_super_admin_challenges`.
@@ -448,7 +448,7 @@ Email verification, password reset, Admin OTP, Super Admin OTP, account notices,
 and business outbox mail all use the centralized auth-service mail endpoint.
 Production selects the UseSend HTTPS gateway with `MAIL_PROVIDER=usesend` and
 retries through Resend when `MAIL_FALLBACK_PROVIDER=resend`; SMTP remains a
-configurable development/rollback transport. Transactional mail uses 25 branded
+configurable development/rollback transport. Transactional mail uses 26 branded
 templates, each defined for English, Sinhala, and Tamil, catalogued in
 [`docs/EMAIL_TEMPLATES.md`](docs/EMAIL_TEMPLATES.md). Business SMS (invoice
 download links, promo broadcasts) is delivered through Text.lk via the durable
