@@ -391,7 +391,7 @@ test("@regression admin uploads a staged product image that is visible in the bu
   await page.getByRole("button", { name: /Verify and continue/i }).click();
 
   const adminNavigation = page.getByLabel("ADMIN CONSOLE");
-  await adminNavigation.getByRole("button", { name: "Catalog" }).click();
+  await adminNavigation.getByRole("button", { name: "Catalog", exact: true }).click();
   await page.getByRole("button", { name: "Add product" }).first().click();
   // The dialog title changes to "Review enhanced images" after the product
   // is created. Keep one locator across that intentional state transition so
@@ -418,7 +418,7 @@ test("@regression admin uploads a staged product image that is visible in the bu
   // directly so that transient close timing cannot race the server-backed
   // catalog refresh.
   await page.reload();
-  await page.getByRole("button", { name: "Catalog" }).click();
+  await page.getByRole("button", { name: "Catalog", exact: true }).click();
   await page.getByPlaceholder(/Search catalog/i).fill(productName);
   await expect(page.getByText(productName, { exact: true }).first()).toBeVisible();
 

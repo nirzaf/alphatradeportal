@@ -304,7 +304,7 @@ test("@navigation @regression [NAV-ADMIN-001] Admin section navigation covers Bu
   await expect(page.getByRole("table", { name: "Order management" })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("section")).toBe("orders");
 
-  await navigation.getByRole("button", { name: "Catalog" }).click();
+  await navigation.getByRole("button", { name: "Catalog", exact: true }).click();
   await expect(page.getByRole("table", { name: "Catalog management" })).toBeVisible();
   expect(new URL(page.url()).searchParams.get("section")).toBe("catalog");
 
