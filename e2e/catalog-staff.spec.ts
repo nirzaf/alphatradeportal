@@ -68,7 +68,12 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
     await expect(
       staffPage.getByRole("heading", { name: "Catalog management", exact: true }),
     ).toBeVisible();
-    const token = await accessToken(staffContext.request);
+    const token = await staffPage.evaluate(async () => {
+      const response = await fetch("/api/auth/token");
+      const payload = (await response.json()) as { token?: string };
+      return payload.token;
+    });
+    expect(typeof token).toBe("string");
     const headers = { Authorization: `Bearer ${token}` };
     for (const path of [
       "/admin/staff",

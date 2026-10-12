@@ -10,7 +10,10 @@ test("@regression media picker opens the file chooser with Enter and Space", asy
   await page.getByLabel("Verification code", { exact: true }).fill(code);
   await page.getByRole("button", { name: /Verify and continue/i }).click();
   await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
-  await page.getByLabel("ADMIN CONSOLE").getByRole("button", { name: "Catalog" }).click();
+  await page
+    .getByLabel("ADMIN CONSOLE")
+    .getByRole("button", { name: "Catalog", exact: true })
+    .click();
   await page.getByRole("button", { name: "Add product" }).first().click();
   await page
     .getByRole("dialog", { name: "Add to catalog" })
