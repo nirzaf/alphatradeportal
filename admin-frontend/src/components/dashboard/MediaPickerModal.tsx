@@ -13,6 +13,7 @@ type Props = {
   onClose: () => void;
   onSelect: (urls: string[]) => void;
   multiple?: boolean;
+  confirmLabel?: string;
   selectedUrls?: string[];
 };
 
@@ -22,6 +23,7 @@ export default function MediaPickerModal({
   onClose,
   onSelect,
   multiple = true,
+  confirmLabel,
   selectedUrls = EMPTY_SELECTED_URLS,
 }: Props) {
   const { t } = useLanguage();
@@ -367,7 +369,7 @@ export default function MediaPickerModal({
                     disabled={selected.length === 0}
                     onClick={handleInsert}
                   >
-                    {t("insertSelectedMedia", { count: selected.length || 1 })}
+                    {confirmLabel ?? t("insertSelectedMedia", { count: selected.length || 1 })}
                   </button>
                 </div>
               </div>

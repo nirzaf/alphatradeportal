@@ -1,5 +1,5 @@
 import time
-from typing import Annotated, Callable
+from typing import Annotated, Awaitable, Callable
 
 from fastapi import Depends, HTTPException, status
 
@@ -70,7 +70,7 @@ ActiveUser = Annotated[AuthenticatedUser, Depends(require_active_user)]
 ActiveStreamUser = Annotated[AuthenticatedUser, Depends(require_active_stream_user)]
 
 
-def require_role(role: str) -> Callable[..., object]:
+def require_role(role: str) -> Callable[..., Awaitable[AuthenticatedUser]]:
     async def _check(current_user: ActiveUser, identity: CurrentIdentity) -> AuthenticatedUser:
         accepted_roles = {role}
         if role == "admin":
@@ -92,6 +92,20 @@ def require_role(role: str) -> Callable[..., object]:
         return current_user
 
     return _check
+
+
+async def require_catalog_manager(
+    current_user: ActiveUser, identity: CurrentIdentity
+) -> AuthenticatedUser:
+    """Catalog Staff has an explicit capability, never general Admin access."""
+    if current_user.role == "catalog_staff":
+        if identity.get("mfa") is not True:
+            raise HTTPException(status_code=403, detail="ADMIN_MFA_REQUIRED")
+        return current_user
+    return await require_role("admin")(current_user, identity)
+
+
+CatalogManager = Annotated[AuthenticatedUser, Depends(require_catalog_manager)]
 
 
 Admin = Annotated[AuthenticatedUser, Depends(require_role("admin"))]
@@ -156,12 +170,14 @@ __all__ = [
     "ActiveUser",
     "ActiveStreamUser",
     "Admin",
+    "CatalogManager",
     "RecentSuperAdmin",
     "SuperAdmin",
     "require_active_user",
     "require_active_stream_user",
     "require_buyer_portal_access",
     "require_buyer_owner",
+    "require_catalog_manager",
     "require_recent_super_admin",
     "require_role",
     "require_super_admin",

@@ -1,6 +1,6 @@
 export const queryKeys = {
   businessContent: () => ["business-content"] as const,
-  portalData: (scope: "buyer" | "staff") => ["portal-data", scope] as const,
+  portalData: (scope: "buyer" | "staff" | "catalog-staff") => ["portal-data", scope] as const,
   catalog: (filters: {
     category?: string;
     sort: string;

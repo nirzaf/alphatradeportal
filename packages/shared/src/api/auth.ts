@@ -10,6 +10,7 @@ function mapRole(role: string): User["role"] {
   switch (role) {
     case "buyer":
     case "admin":
+    case "catalog_staff":
     case "super_admin":
       return role;
     default:

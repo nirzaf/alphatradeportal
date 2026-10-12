@@ -299,6 +299,11 @@ pnpm run dev:admin-frontend    # → http://localhost:5174 (/api/auth -> :3000, 
 pnpm run dev:super-admin-frontend  # → http://localhost:5175 (/api/auth -> :3000, /api -> :8000)
 ```
 
+Catalog Staff accounts are created and managed by Admins from the Admin console.
+This restricted role can manage products and media and publish promotional banners,
+using email OTP at sign-in. It cannot access buyer/order administration, reporting,
+settings or staff-account management. See [portal access](docs/PORTAL_ACCESS.md).
+
 ## Testing
 
 Install the versioned JavaScript and Python test dependencies from a clean checkout:

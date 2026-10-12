@@ -3,7 +3,7 @@
   "info": {
     "title": "ALPHA TRADE CENTRE API",
     "version": "1.0.0",
-    "description": "Backend API for the ALPHA TRADE CENTRE wholesale buyers portal. Authentication uses EdDSA JWTs issued by the auth-service (Better Auth), verified against its JWKS endpoint. Protected routes require a valid bearer token; admin routes additionally require the admin role and MFA (`mfa: true` claim)."
+    "description": "Backend API for the ALPHA TRADE CENTRE wholesale buyers portal. Authentication uses EdDSA JWTs issued by the auth-service (Better Auth), verified against its JWKS endpoint. Protected routes require a valid bearer token; admin routes additionally require the Admin role and email OTP (`mfa: true` claim), or elevated Super Admin. Catalog Staff has explicit product/media/banner permissions only."
   },
   "paths": {
     "/api/v1/admin/business-content": {
@@ -32,14 +32,14 @@
             "bearerAuth": []
           }
         ],
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.** Catalog Staff may read/write banner fields only; business policies and broadcasts remain Admin-only."
       },
       "patch": {
         "tags": [
           "business-content"
         ],
         "summary": "Patch Admin Business Content",
-        "description": "Update only allowlisted business facts and append an audit event.\n\n**Requires admin role and MFA.**",
+        "description": "Update only allowlisted business facts and append an audit event.\n\n**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.** Catalog Staff may read/write banner fields only; business policies and broadcasts remain Admin-only.",
         "operationId": "patch_admin_business_content_api_v1_admin_business_content_patch",
         "requestBody": {
           "content": {
@@ -462,7 +462,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       },
       "post": {
         "tags": [
@@ -507,7 +507,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/categories": {
@@ -539,7 +539,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       },
       "post": {
         "tags": [
@@ -586,7 +586,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/categories/{category_id}": {
@@ -646,7 +646,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/claims": {
@@ -1022,7 +1022,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/media/sync": {
@@ -1031,7 +1031,7 @@
           "media"
         ],
         "summary": "Sync Catalog Media",
-        "description": "Sync catalog product images into the media library.\n\n**Requires admin role and MFA.**",
+        "description": "Sync catalog product images into the media library.\n\n**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**",
         "operationId": "sync_catalog_media_api_v1_admin_media_sync_post",
         "responses": {
           "200": {
@@ -1096,7 +1096,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/media/{asset_id}": {
@@ -1144,7 +1144,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       },
       "patch": {
         "tags": [
@@ -1200,7 +1200,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       },
       "delete": {
         "tags": [
@@ -1248,7 +1248,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/media/{asset_id}/enhance": {
@@ -1296,7 +1296,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/media/{asset_id}/enhance/apply": {
@@ -1354,7 +1354,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/orders": {
@@ -2034,7 +2034,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       },
       "post": {
         "tags": [
@@ -2081,7 +2081,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/products/bulk-upsert": {
@@ -2090,7 +2090,7 @@
           "admin-products"
         ],
         "summary": "Bulk Upsert",
-        "description": "Validate-before-execute bulk import (\u00a713.5): any invalid row aborts with\nper-row errors and no writes are performed.\n\n**Requires admin role and MFA.**",
+        "description": "Validate-before-execute bulk import (\u00a713.5): any invalid row aborts with\nper-row errors and no writes are performed.\n\n**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**",
         "operationId": "bulk_upsert_api_v1_admin_products_bulk_upsert_post",
         "requestBody": {
           "content": {
@@ -2184,7 +2184,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/products/{product_id}": {
@@ -2234,7 +2234,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       },
       "patch": {
         "tags": [
@@ -2292,7 +2292,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       },
       "put": {
         "tags": [
@@ -2350,7 +2350,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/products/{product_id}/image-enhancements": {
@@ -2410,7 +2410,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       },
       "get": {
         "tags": [
@@ -2458,7 +2458,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/products/{product_id}/image-enhancements/review": {
@@ -2518,7 +2518,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/products/{product_id}/status": {
@@ -2578,7 +2578,7 @@
             }
           }
         },
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/reporting/retention": {
@@ -2643,6 +2643,192 @@
         }
       }
     },
+    "/api/v1/admin/staff": {
+      "get": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "List Staff",
+        "operationId": "list_staff_api_v1_admin_staff_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/StaffOut"
+                  },
+                  "type": "array",
+                  "title": "Response List Staff Api V1 Admin Staff Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      },
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Create Staff",
+        "operationId": "create_staff_api_v1_admin_staff_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/staff/{staff_id}": {
+      "patch": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Update Staff",
+        "operationId": "update_staff_api_v1_admin_staff__staff_id__patch",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "staff_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Staff Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/staff/{staff_id}/password-reset": {
+      "post": {
+        "tags": [
+          "staff"
+        ],
+        "summary": "Reset Staff Password",
+        "operationId": "reset_staff_password_api_v1_admin_staff__staff_id__password_reset_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "staff_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Staff Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "boolean"
+                  },
+                  "title": "Response Reset Staff Password Api V1 Admin Staff  Staff Id  Password Reset Post"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/v1/admin/upload/product-image": {
       "post": {
         "tags": [
@@ -2687,7 +2873,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/upload/product-images": {
@@ -2734,7 +2920,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/upload/product-images/release": {
@@ -2792,7 +2978,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/analytics/events": {
@@ -6463,6 +6649,23 @@
             }
           },
           {
+            "name": "level",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 30
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Level"
+            }
+          },
+          {
             "name": "q",
             "in": "query",
             "required": false,
@@ -6606,23 +6809,6 @@
                 }
               ],
               "title": "Service"
-            }
-          },
-          {
-            "name": "level",
-            "in": "query",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "type": "string",
-                  "maxLength": 30
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Level"
             }
           },
           {
@@ -15112,6 +15298,112 @@
           "total"
         ],
         "title": "SpendingSummary"
+      },
+      "StaffCreate": {
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "email": {
+            "type": "string",
+            "maxLength": 190,
+            "format": "email",
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "maxLength": 20,
+            "minLength": 8,
+            "title": "Password"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "name",
+          "email",
+          "password"
+        ],
+        "title": "StaffCreate"
+      },
+      "StaffOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Email"
+          },
+          "role": {
+            "type": "string",
+            "const": "catalog_staff",
+            "title": "Role",
+            "default": "catalog_staff"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "email",
+          "status"
+        ],
+        "title": "StaffOut"
+      },
+      "StaffPatch": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "disabled"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Status"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "StaffPatch"
       },
       "StageRestoreRequest": {
         "properties": {

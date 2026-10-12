@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from app.modules.catalog.models import StagedProductUpload
 from app.modules.catalog.uploads import delete_object, release_pending_uploads
-from app.platform.auth.access import require_role
+from app.platform.auth.access import require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
 from app.platform.observability.audit import record_event as record_audit_event
@@ -172,7 +172,7 @@ async def upload_product_image(
     file: Annotated[UploadFile, File()],
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> UploadResponse:
     request_id = request.headers.get("x-request-id")
     log_event(
@@ -250,7 +250,7 @@ async def upload_product_images(
     files: Annotated[list[UploadFile], File(min_length=1, max_length=MAX_PRODUCT_IMAGES)],
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> UploadResponse:
     request_id = request.headers.get("x-request-id")
     log_event(
@@ -342,7 +342,7 @@ async def release_product_images(
     body: ReleaseUploadsRequest,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, int | bool]:
     request_id = request.headers.get("x-request-id")
     log_event(

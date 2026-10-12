@@ -1,5 +1,31 @@
 export const translations = {
   en: {
+    staffUseAdminConsole:
+      "Use the Admin Console to manage products, media and promotional banners.",
+    staffUseBannerImage: "Use as banner",
+    staffNewProducts: "New products",
+    staffPromotionalOffers: "Promotional offers",
+    catalogStaff: "Catalog Staff",
+    catalogStaffPrivileges:
+      "Manage products, media and promotional banners. Orders, buyers, reports, settings and user management are unavailable.",
+    staffName: "Staff name",
+    staffInitialPassword: "Initial password",
+    staffPasswordHint:
+      "Use 8–20 characters. Share the password securely; email OTP is required at sign-in.",
+    createStaff: "Create staff account",
+    staffCreated: "Staff account created.",
+    staffUpdated: "Staff account updated.",
+    staffActionFailed: "Unable to save. Check the details and try again.",
+    noCatalogStaff: "No Catalog Staff accounts yet.",
+    staffDisabled: "Disabled",
+    disableStaff: "Disable account",
+    reactivateStaff: "Reactivate account",
+    editStaff: "Edit staff account",
+    staffResetSent: "Password reset email requested.",
+    staffCampaignType: "Campaign type",
+    staffChangeReason: "Reason for change (at least 10 characters)",
+    staffBannerSaved: "Banner changes published.",
+
     supportSession: "Support session",
     supportOpenAs: "Open as: {name}",
     supportSessionNotice:
@@ -1606,6 +1632,32 @@ export const translations = {
     actorRoleSystem: "System",
   },
   ta: {
+    staffUseAdminConsole:
+      "தயாரிப்புகள், ஊடகங்கள் மற்றும் விளம்பரப் பதாகைகளை நிர்வகிக்க Admin கன்சோலைப் பயன்படுத்தவும்.",
+    staffUseBannerImage: "பதாகையாகப் பயன்படுத்து",
+    staffNewProducts: "புதிய தயாரிப்புகள்",
+    staffPromotionalOffers: "விளம்பரச் சலுகைகள்",
+    catalogStaff: "பட்டியல் பணியாளர்கள்",
+    catalogStaffPrivileges:
+      "தயாரிப்புகள், ஊடகங்கள் மற்றும் விளம்பரப் பதாகைகளை நிர்வகிக்கலாம். ஆர்டர்கள், வாங்குபவர்கள், அறிக்கைகள், அமைப்புகள் மற்றும் பயனர் நிர்வாகத்திற்கு அணுகல் இல்லை.",
+    staffName: "பணியாளர் பெயர்",
+    staffInitialPassword: "ஆரம்பக் கடவுச்சொல்",
+    staffPasswordHint:
+      "8–20 எழுத்துகளைப் பயன்படுத்தவும். கடவுச்சொல்லைப் பாதுகாப்பாகப் பகிரவும்; உள்நுழைய மின்னஞ்சல் OTP தேவை.",
+    createStaff: "பணியாளர் கணக்கை உருவாக்கு",
+    staffCreated: "பணியாளர் கணக்கு உருவாக்கப்பட்டது.",
+    staffUpdated: "பணியாளர் கணக்கு புதுப்பிக்கப்பட்டது.",
+    staffActionFailed: "சேமிக்க முடியவில்லை. விவரங்களைச் சரிபார்த்து மீண்டும் முயற்சிக்கவும்.",
+    noCatalogStaff: "பட்டியல் பணியாளர் கணக்குகள் இன்னும் இல்லை.",
+    staffDisabled: "முடக்கப்பட்டது",
+    disableStaff: "கணக்கை முடக்கு",
+    reactivateStaff: "கணக்கை மீண்டும் இயக்கு",
+    editStaff: "பணியாளர் கணக்கைத் திருத்து",
+    staffResetSent: "கடவுச்சொல் மீட்டமைப்பு மின்னஞ்சல் கோரப்பட்டது.",
+    staffCampaignType: "பிரசார வகை",
+    staffChangeReason: "மாற்றத்திற்கான காரணம் (குறைந்தது 10 எழுத்துகள்)",
+    staffBannerSaved: "பதாகை மாற்றங்கள் வெளியிடப்பட்டன.",
+
     supportSession: "உதவி அமர்வு",
     supportOpenAs: "இந்தப் பயனராகத் திறந்துள்ளீர்கள்: {name}",
     supportSessionNotice:
@@ -3281,6 +3333,32 @@ export const translations = {
     actorRoleSystem: "அமைப்பு",
   },
   si: {
+    staffUseAdminConsole:
+      "නිෂ්පාදන, මාධ්‍ය සහ ප්‍රවර්ධන බැනර් කළමනාකරණය සඳහා Admin කොන්සෝලය භාවිත කරන්න.",
+    staffUseBannerImage: "බැනරය ලෙස භාවිත කරන්න",
+    staffNewProducts: "නව නිෂ්පාදන",
+    staffPromotionalOffers: "ප්‍රවර්ධන දීමනා",
+    catalogStaff: "නාමාවලි කාර්ය මණ්ඩලය",
+    catalogStaffPrivileges:
+      "නිෂ්පාදන, මාධ්‍ය සහ ප්‍රවර්ධන බැනර් කළමනාකරණය කළ හැක. ඇණවුම්, ගැනුම්කරුවන්, වාර්තා, සැකසුම් සහ පරිශීලක කළමනාකරණයට ප්‍රවේශය නැත.",
+    staffName: "කාර්ය මණ්ඩල නම",
+    staffInitialPassword: "ආරම්භක මුරපදය",
+    staffPasswordHint:
+      "අක්ෂර 8–20 භාවිත කරන්න. මුරපදය ආරක්ෂිතව බෙදාගන්න; පිවිසීමේදී ඊමේල් OTP අවශ්‍යයි.",
+    createStaff: "කාර්ය මණ්ඩල ගිණුම සාදන්න",
+    staffCreated: "කාර්ය මණ්ඩල ගිණුම සාදන ලදී.",
+    staffUpdated: "කාර්ය මණ්ඩල ගිණුම යාවත්කාලීන කරන ලදී.",
+    staffActionFailed: "සුරැකීමට නොහැකි විය. විස්තර පරීක්ෂා කර නැවත උත්සාහ කරන්න.",
+    noCatalogStaff: "තවම නාමාවලි කාර්ය මණ්ඩල ගිණුම් නැත.",
+    staffDisabled: "අක්‍රියයි",
+    disableStaff: "ගිණුම අක්‍රිය කරන්න",
+    reactivateStaff: "ගිණුම නැවත සක්‍රිය කරන්න",
+    editStaff: "කාර්ය මණ්ඩල ගිණුම සංස්කරණය කරන්න",
+    staffResetSent: "මුරපදය යළි සැකසීමේ ඊමේල් ඉල්ලා ඇත.",
+    staffCampaignType: "ප්‍රචාරණ වර්ගය",
+    staffChangeReason: "වෙනස සඳහා හේතුව (අවම අක්ෂර 10)",
+    staffBannerSaved: "බැනර් වෙනස්කම් ප්‍රකාශයට පත් කරන ලදී.",
+
     supportSession: "සහාය සැසිය",
     supportOpenAs: "මෙම පරිශීලකයා ලෙස විවෘත කර ඇත: {name}",
     supportSessionNotice:

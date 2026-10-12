@@ -26,11 +26,13 @@ from app.modules.administration.runtime_settings import (
     get_values,
     invalidate_settings_cache,
 )
-from app.platform.auth.access import Admin
+from app.platform.auth.access import Admin, CatalogManager
 from app.platform.database.database import get_db
 from app.platform.observability.audit import record_event as record_audit_event
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
+
+BANNER_KEYS = ("promo_banner_url", "promo_banner_link_url", "promo_banner_active", "campaign_type")
 
 PUBLIC_CONTENT_KEYS = (
     "delivery_enabled",
@@ -86,10 +88,14 @@ async def get_public_business_content(
 @router.get("/admin/business-content")
 async def get_admin_business_content(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Admin,
+    _admin: CatalogManager,
 ) -> dict[str, Any]:
     values = await get_values(db)
-    return {"values": _content(values), "defaults": _content(SETTING_DEFAULTS)}
+    keys = BANNER_KEYS if _admin.role == "catalog_staff" else PUBLIC_CONTENT_KEYS
+    return {
+        "values": {key: values[key] for key in keys},
+        "defaults": {key: SETTING_DEFAULTS[key] for key in keys},
+    }
 
 
 @router.patch("/admin/business-content")
@@ -97,11 +103,12 @@ async def patch_admin_business_content(
     body: BusinessContentPatch,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Admin,
+    admin: CatalogManager,
 ) -> dict[str, Any]:
     """Update only allowlisted business facts and append an audit event."""
 
-    invalid_keys = sorted(set(body.values) - set(PUBLIC_CONTENT_KEYS))
+    allowed_keys = BANNER_KEYS if admin.role == "catalog_staff" else PUBLIC_CONTENT_KEYS
+    invalid_keys = sorted(set(body.values) - set(allowed_keys))
     if invalid_keys:
         raise HTTPException(
             status_code=422, detail=f"Unsupported content setting '{invalid_keys[0]}'"
@@ -143,7 +150,8 @@ async def patch_admin_business_content(
             request_id=request.headers.get("x-request-id"),
         )
         invalidate_settings_cache()
-    return {"values": _content(await get_values(db))}
+    values = await get_values(db)
+    return {"values": {key: values[key] for key in allowed_keys}}
 
 
 _PORTAL_URL = "https://alphatradecentre.com"

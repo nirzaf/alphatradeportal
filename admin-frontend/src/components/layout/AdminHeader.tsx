@@ -175,14 +175,16 @@ export default function AdminHeader({
               )}
             </button>
           </Tooltip>
-          <Tooltip label={t("sendFeedback")}>
-            <IconButton
-              className="size-11"
-              label={t("sendFeedback")}
-              icon={<MessageSquare size={18} />}
-              onClick={onFeedback}
-            />
-          </Tooltip>
+          {user.role !== "catalog_staff" && (
+            <Tooltip label={t("sendFeedback")}>
+              <IconButton
+                className="size-11"
+                label={t("sendFeedback")}
+                icon={<MessageSquare size={18} />}
+                onClick={onFeedback}
+              />
+            </Tooltip>
+          )}
           <button
             className="flex size-10 shrink-0 items-center justify-center gap-2.5 rounded-xl border border-slate-200 bg-slate-50/50 p-1.5 transition-colors cursor-pointer text-left hover:bg-slate-100/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 sm:h-auto sm:w-auto sm:justify-start sm:pr-3"
             type="button"
@@ -194,7 +196,7 @@ export default function AdminHeader({
             </span>
             <span className="hidden md:flex flex-col text-left">
               <small className="text-[10px] uppercase font-bold text-slate-500 leading-tight">
-                {t("administrator")}
+                {t(user.role === "catalog_staff" ? "catalogStaff" : "administrator")}
               </small>
               <b className="text-xs font-bold text-ink leading-tight">{user.name}</b>
             </span>

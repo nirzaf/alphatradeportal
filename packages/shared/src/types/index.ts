@@ -163,7 +163,7 @@ export type User = {
   city?: string | null;
   street_address?: string | null;
   business_type?: string | null;
-  role: "buyer" | "admin" | "super_admin";
+  role: "buyer" | "admin" | "super_admin" | "catalog_staff";
   status: string;
   status_reason?: string | null;
   status_changed_at?: string | null;

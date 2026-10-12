@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Get Admin Business Content
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.** Catalog Staff may read/write banner fields only; business policies and broadcasts remain Admin-only.
          */
         get: operations["get_admin_business_content_api_v1_admin_business_content_get"];
         put?: never;
@@ -25,7 +25,7 @@ export interface paths {
          * Patch Admin Business Content
          * @description Update only allowlisted business facts and append an audit event.
          *
-         *     **Requires admin role and MFA.**
+         *     **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.** Catalog Staff may read/write banner fields only; business policies and broadcasts remain Admin-only.
          */
         patch: operations["patch_admin_business_content_api_v1_admin_business_content_patch"];
         trace?: never;
@@ -144,12 +144,12 @@ export interface paths {
         get?: never;
         /**
          * Bulk Upsert Products
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         put: operations["bulk_upsert_products_api_v1_admin_catalog_put"];
         /**
          * Upsert Product
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["upsert_product_api_v1_admin_catalog_post"];
         delete?: never;
@@ -167,13 +167,13 @@ export interface paths {
         };
         /**
          * List Admin Categories
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         get: operations["list_admin_categories_api_v1_admin_categories_get"];
         put?: never;
         /**
          * Create Category
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["create_category_api_v1_admin_categories_post"];
         delete?: never;
@@ -197,7 +197,7 @@ export interface paths {
         head?: never;
         /**
          * Patch Category
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         patch: operations["patch_category_api_v1_admin_categories__category_id__patch"];
         trace?: never;
@@ -291,7 +291,7 @@ export interface paths {
         };
         /**
          * List Media Assets
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         get: operations["list_media_assets_api_v1_admin_media_get"];
         put?: never;
@@ -315,7 +315,7 @@ export interface paths {
          * Sync Catalog Media
          * @description Sync catalog product images into the media library.
          *
-         *     **Requires admin role and MFA.**
+         *     **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["sync_catalog_media_api_v1_admin_media_sync_post"];
         delete?: never;
@@ -335,7 +335,7 @@ export interface paths {
         put?: never;
         /**
          * Upload Media Assets
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["upload_media_assets_api_v1_admin_media_upload_post"];
         delete?: never;
@@ -353,21 +353,21 @@ export interface paths {
         };
         /**
          * Get Media Asset
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         get: operations["get_media_asset_api_v1_admin_media__asset_id__get"];
         put?: never;
         post?: never;
         /**
          * Delete Media Asset
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         delete: operations["delete_media_asset_api_v1_admin_media__asset_id__delete"];
         options?: never;
         head?: never;
         /**
          * Update Media Asset
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         patch: operations["update_media_asset_api_v1_admin_media__asset_id__patch"];
         trace?: never;
@@ -383,7 +383,7 @@ export interface paths {
         put?: never;
         /**
          * Enhance Media Asset
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["enhance_media_asset_api_v1_admin_media__asset_id__enhance_post"];
         delete?: never;
@@ -403,7 +403,7 @@ export interface paths {
         put?: never;
         /**
          * Review Media Enhancement
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["review_media_enhancement_api_v1_admin_media__asset_id__enhance_apply_post"];
         delete?: never;
@@ -591,13 +591,13 @@ export interface paths {
         };
         /**
          * List Admin Products
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         get: operations["list_admin_products_api_v1_admin_products_get"];
         put?: never;
         /**
          * Create Product
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["create_product_api_v1_admin_products_post"];
         delete?: never;
@@ -620,7 +620,7 @@ export interface paths {
          * @description Validate-before-execute bulk import (§13.5): any invalid row aborts with
          *     per-row errors and no writes are performed.
          *
-         *     **Requires admin role and MFA.**
+         *     **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["bulk_upsert_api_v1_admin_products_bulk_upsert_post"];
         delete?: never;
@@ -638,7 +638,7 @@ export interface paths {
         };
         /**
          * Sku Availability
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         get: operations["sku_availability_api_v1_admin_products_sku_availability_get"];
         put?: never;
@@ -658,12 +658,12 @@ export interface paths {
         };
         /**
          * Get Admin Product
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         get: operations["get_admin_product_api_v1_admin_products__product_id__get"];
         /**
          * Replace Product
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         put: operations["replace_product_api_v1_admin_products__product_id__put"];
         post?: never;
@@ -672,7 +672,7 @@ export interface paths {
         head?: never;
         /**
          * Patch Product
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         patch: operations["patch_product_api_v1_admin_products__product_id__patch"];
         trace?: never;
@@ -686,13 +686,13 @@ export interface paths {
         };
         /**
          * Get Image Enhancements
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         get: operations["get_image_enhancements_api_v1_admin_products__product_id__image_enhancements_get"];
         put?: never;
         /**
          * Queue Image Enhancements
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["queue_image_enhancements_api_v1_admin_products__product_id__image_enhancements_post"];
         delete?: never;
@@ -712,7 +712,7 @@ export interface paths {
         put?: never;
         /**
          * Review Image Enhancements
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["review_image_enhancements_api_v1_admin_products__product_id__image_enhancements_review_post"];
         delete?: never;
@@ -736,7 +736,7 @@ export interface paths {
         head?: never;
         /**
          * Update Product Status
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         patch: operations["update_product_status_api_v1_admin_products__product_id__status_patch"];
         trace?: never;
@@ -763,6 +763,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/staff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Staff
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["list_staff_api_v1_admin_staff_get"];
+        put?: never;
+        /**
+         * Create Staff
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["create_staff_api_v1_admin_staff_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{staff_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Staff
+         * @description **Requires admin role and MFA.**
+         */
+        patch: operations["update_staff_api_v1_admin_staff__staff_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/staff/{staff_id}/password-reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reset Staff Password
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["reset_staff_password_api_v1_admin_staff__staff_id__password_reset_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/upload/product-image": {
         parameters: {
             query?: never;
@@ -774,7 +838,7 @@ export interface paths {
         put?: never;
         /**
          * Upload Product Image
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["upload_product_image_api_v1_admin_upload_product_image_post"];
         delete?: never;
@@ -794,7 +858,7 @@ export interface paths {
         put?: never;
         /**
          * Upload Product Images
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["upload_product_images_api_v1_admin_upload_product_images_post"];
         delete?: never;
@@ -814,7 +878,7 @@ export interface paths {
         put?: never;
         /**
          * Release Product Images
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["release_product_images_api_v1_admin_upload_product_images_release_post"];
         delete?: never;
@@ -4414,6 +4478,42 @@ export interface components {
             /** Total */
             total: string;
         };
+        /** StaffCreate */
+        StaffCreate: {
+            /** Name */
+            name: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Password */
+            password: string;
+        };
+        /** StaffOut */
+        StaffOut: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Email */
+            email: string | null;
+            /**
+             * Role
+             * @default catalog_staff
+             * @constant
+             */
+            role: "catalog_staff";
+            /** Status */
+            status: string;
+        };
+        /** StaffPatch */
+        StaffPatch: {
+            /** Name */
+            name?: string | null;
+            /** Status */
+            status?: ("active" | "disabled") | null;
+        };
         /** StageRestoreRequest */
         StageRestoreRequest: {
             /** Reason */
@@ -6234,6 +6334,127 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminRetentionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_staff_api_v1_admin_staff_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffOut"][];
+                };
+            };
+        };
+    };
+    create_staff_api_v1_admin_staff_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_staff_api_v1_admin_staff__staff_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                staff_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StaffPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_staff_password_api_v1_admin_staff__staff_id__password_reset_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                staff_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: boolean;
+                    };
                 };
             };
             /** @description Validation Error */
@@ -8145,6 +8366,7 @@ export interface operations {
         parameters: {
             query?: {
                 service?: string | null;
+                level?: string | null;
                 q?: string | null;
                 from?: string | null;
                 to?: string | null;
@@ -8182,7 +8404,6 @@ export interface operations {
         parameters: {
             query?: {
                 service?: string | null;
-                level?: string | null;
                 q?: string | null;
                 from?: string | null;
                 to?: string | null;

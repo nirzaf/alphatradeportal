@@ -31,7 +31,7 @@ from starlette.concurrency import run_in_threadpool
 from app.modules.catalog.public import Product, ProductImage, ProductImageEnhancement
 from app.modules.media.media_enhancement import enqueue_media_asset
 from app.modules.media.models import MediaAsset, MediaAssetJob
-from app.platform.auth.access import require_role
+from app.platform.auth.access import require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
 from app.platform.observability.audit import record_event as record_audit_event
@@ -264,7 +264,7 @@ def _media_usage_count(asset: MediaAsset, usage_map: dict[str, int]) -> int:
 @router.get("", response_model=MediaListResponse)
 async def list_media_assets(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=24, ge=1, le=100),
     search: str | None = Query(default=None),
@@ -335,7 +335,7 @@ async def upload_media_assets(
     files: Annotated[list[UploadFile], File(min_length=1, max_length=MAX_BATCH_UPLOAD_COUNT)],
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MediaUploadResponse:
     request_id = request.headers.get("x-request-id")
     actor_user_id = admin.id
@@ -451,7 +451,7 @@ async def upload_media_assets(
 async def get_media_asset(
     asset_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MediaAssetOut:
     asset = (
         await db.execute(
@@ -478,7 +478,7 @@ async def update_media_asset(
     body: MediaUpdateRequest,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MediaAssetOut:
     asset = (
         await db.execute(
@@ -519,7 +519,7 @@ async def delete_media_asset(
     request: Request,
     background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     asset = (
         await db.execute(select(MediaAsset).where(MediaAsset.id == asset_id).with_for_update())
@@ -614,7 +614,7 @@ async def enhance_media_asset(
     asset_id: int,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MediaAssetOut:
     asset = (
         await db.execute(
@@ -683,7 +683,7 @@ async def review_media_enhancement(
     request: Request,
     background_tasks: BackgroundTasks,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MediaAssetOut:
     asset = (
         await db.execute(
@@ -773,7 +773,7 @@ class MediaSyncResponse(BaseModel):
 async def sync_catalog_media(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MediaSyncResponse:
     """Sync catalog product images into the media library."""
     stmt = (

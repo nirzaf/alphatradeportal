@@ -51,6 +51,8 @@ PUBLIC_PATHS = {"/api/v1/health", "/api/v1/health/live", "/api/v1/health/ready"}
 def _find_required_role(dep) -> str | None:
     call = getattr(dep, "call", None)
     if call is not None:
+        if getattr(call, "__name__", None) == "require_catalog_manager":
+            return "catalog_manager"
         if getattr(call, "__name__", None) == "_check":
             for cell in getattr(call, "__closure__", None) or ():
                 try:
@@ -89,7 +91,8 @@ def main() -> None:
             "Authentication uses EdDSA JWTs issued by the auth-service "
             "(Better Auth), verified against its JWKS endpoint. Protected routes "
             "require a valid bearer token; admin routes additionally require the "
-            "admin role and MFA (`mfa: true` claim)."
+            "Admin role and email OTP (`mfa: true` claim), or elevated Super Admin. "
+            "Catalog Staff has explicit product/media/banner permissions only."
         ),
     }
     spec["tags"] = TAGS
@@ -123,6 +126,16 @@ def main() -> None:
             else:
                 op["security"] = [{"bearerAuth": []}]
                 role = _required_role(route)
+                if role == "catalog_manager":
+                    op["description"] = (
+                        (op.get("description") or "")
+                        + "\n\n**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
+                        + (
+                            " Catalog Staff may read/write banner fields only; business policies and broadcasts remain Admin-only."
+                            if route.path == "/api/v1/admin/business-content"
+                            else ""
+                        )
+                    ).strip()
                 if role == "admin":
                     if "**Requires admin role and MFA.**" not in (
                         op.get("description") or ""

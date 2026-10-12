@@ -816,6 +816,17 @@ The release is production-ready when:
 
 ## 22. Implementation-Status Matrix
 
+Catalog Staff (`catalog_staff`) is a restricted Admin-console role. Active Admins
+and elevated Super Admins can create fixed-role staff accounts, edit staff names,
+disable/reactivate accounts and request password-reset mail. Catalog Staff can
+manage products, categories, product uploads and media, and publish promotional
+banners. Banner writes allow only image/link URLs, campaign type and active state;
+staff cannot change business policies or broadcast messages. Staff use the Admin
+email OTP gate. Orders, buyers, reporting, settings and staff-account management
+remain Admin-only. Disabling a staff account blocks API access immediately and
+attempts session revocation after commit. Auth identity, credential, portal profile
+and creation audit are inserted atomically; names/status changes are audited.
+
 Buyer-feature hardening adds server-enforced draft concurrency, stock-private valid reorder
 quantities, a delivered-order Reorders view with Merge/Replace, and one-time account-scoped
 saved-product import decisions. Campaign confirmation requires a current count and every new
@@ -1146,6 +1157,14 @@ provider outages do not break ordering.
 ---
 
 ## 24. Codebase Navigation Guide
+
+Catalog Staff ownership: `backend/app/modules/administration/staff_router.py`
+(account lifecycle), `backend/app/platform/auth/access.py` (catalog capability),
+`auth-service/src/app.ts` (atomic account creation and email OTP),
+`admin-frontend/src/components/dashboard/StaffSection.tsx` (Admin account controls),
+`BannerSection.tsx` (restricted publishing), and `AdminDashboard.tsx` (role-scoped,
+URL-owned navigation). The existing catalog/media routers share CatalogManager;
+all other Admin dependencies retain their original scope.
 
 Buyer hardening: current quantity rules are owned by `backend/app/modules/catalog/quantity.py`;
 draft versioning and saved imports by `backend/app/modules/buyers/features_router.py`;

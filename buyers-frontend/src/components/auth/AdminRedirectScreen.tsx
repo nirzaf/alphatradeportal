@@ -1,12 +1,17 @@
 import { useAuth } from "@alphatrade/shared/auth";
-import { AsyncButton, BrandLogo, LanguageSwitcher, useLanguage } from "@alphatrade/shared";
+import {
+  AsyncButton,
+  BrandLogo,
+  LanguageSwitcher,
+  resolvePortalUrl,
+  useLanguage,
+} from "@alphatrade/shared";
 import { useState } from "react";
 
 export default function AdminRedirectScreen() {
   const { t } = useLanguage();
-  const baseDomain =
-    import.meta.env.VITE_BASE_DOMAIN || window.location.hostname.replace(/^www\./, "");
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
+  const catalogStaff = user?.role === "catalog_staff";
   const [loggingOut, setLoggingOut] = useState(false);
   return (
     <main className="min-h-dvh flex items-center justify-center p-4 sm:p-6 bg-surface-subtle">
@@ -26,12 +31,14 @@ export default function AdminRedirectScreen() {
             {t("adminConsole")}
           </span>
           <h1 className="font-display font-extrabold text-2xl text-ink tracking-tight my-1">
-            {t("adminPortalTitle")}
+            {t(catalogStaff ? "catalogStaff" : "adminPortalTitle")}
           </h1>
-          <p className="text-sm text-slate-600 mb-6 leading-relaxed">{t("adminPortalMessage")}</p>
+          <p className="text-sm text-slate-600 mb-6 leading-relaxed">
+            {t(catalogStaff ? "staffUseAdminConsole" : "adminPortalMessage")}
+          </p>
           <a
             className="w-full min-h-[48px] rounded-xl bg-brand text-white font-bold text-sm flex items-center justify-center no-underline hover:bg-brand-dark transition-colors mb-3 cursor-pointer"
-            href={`https://admin.${baseDomain}`}
+            href={resolvePortalUrl("admin")}
           >
             {t("adminConsole")}
           </a>

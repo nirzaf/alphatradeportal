@@ -195,7 +195,7 @@ describe("admin UI release coverage", () => {
         alt_text: "New promotion",
       }),
     );
-    expect(screen.queryByLabelText("Media Details")).toBeNull();
+    await waitFor(() => expect(screen.queryByLabelText("Media Details")).toBeNull());
     expect(screen.getByRole("status").textContent).toContain("Media details saved successfully.");
     fireEvent.click(screen.getByRole("button", { name: /List view/i }));
     expect(screen.getByRole("row", { name: /Promotion banner/i })).toBeTruthy();

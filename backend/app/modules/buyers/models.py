@@ -22,6 +22,7 @@ from app.platform.database.database import Base
 class UserRole(str, enum.Enum):
     buyer = "buyer"
     admin = "admin"
+    catalog_staff = "catalog_staff"
     super_admin = "super_admin"
 
 

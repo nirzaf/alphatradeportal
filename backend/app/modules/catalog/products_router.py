@@ -44,7 +44,7 @@ from app.modules.catalog.service import (
     sync_product_images,
 )
 from app.modules.catalog.uploads import claim_uploads
-from app.platform.auth.access import require_active_user, require_role
+from app.platform.auth.access import require_active_user, require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
 from app.platform.database.pagination import page_params
@@ -370,7 +370,7 @@ class CategoryPatch(BaseModel):
 @admin_categories_router.get("")
 async def list_admin_categories(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> list[dict[str, Any]]:
     categories = (
         (
@@ -397,7 +397,7 @@ async def list_admin_categories(
 async def create_category(
     body: CategoryCreate,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     name = body.name.strip()
     existing = (
@@ -430,7 +430,7 @@ async def patch_category(
     category_id: int,
     body: CategoryPatch,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     category = (
         await db.execute(
@@ -684,7 +684,7 @@ def _product_out(product: Product) -> dict[str, Any]:
 @admin_products_router.get("")
 async def list_admin_products(
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
     page: Annotated[int, Query(ge=1)] = 1,
     limit: Annotated[int, Query(ge=10, le=10)] = 10,
     search: str | None = None,
@@ -737,7 +737,7 @@ async def list_admin_products(
 async def sku_availability(
     sku: Annotated[str, Query(min_length=1, max_length=60)],
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, bool]:
     normalized_sku = sku.strip()
     if not normalized_sku:
@@ -752,7 +752,7 @@ async def sku_availability(
 async def get_admin_product(
     product_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     return _product_out(await _get_product_or_404(db, product_id))
 
@@ -762,7 +762,7 @@ async def create_product(
     body: ProductCreate,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     request_id = request.headers.get("x-request-id")
     log_event(
@@ -895,7 +895,7 @@ async def patch_product(
     body: ProductPatch,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     request_id = request.headers.get("x-request-id")
     log_event(
@@ -1034,7 +1034,7 @@ async def update_product_status(
     body: ProductStatusUpdate,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     request_id = request.headers.get("x-request-id")
     log_event(
@@ -1106,7 +1106,7 @@ async def replace_product(
     body: ProductCreate,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     request_id = request.headers.get("x-request-id")
     log_event(
@@ -1196,7 +1196,7 @@ async def queue_image_enhancements(
     body: ImageEnhancementRequest,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     product = await _get_product_or_404(db, product_id)
     valid_image_ids = {image.id for image in product.images}
@@ -1259,7 +1259,7 @@ async def review_image_enhancements(
     body: ImageEnhancementReviewRequest,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     await _get_product_or_404(db, product_id)
     image_ids = list(dict.fromkeys(body.image_ids))
@@ -1295,7 +1295,7 @@ async def review_image_enhancements(
 async def get_image_enhancements(
     product_id: int,
     db: Annotated[AsyncSession, Depends(get_db)],
-    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     await _get_product_or_404(db, product_id)
     return {"items": await enhancement_status(db, product_id)}
@@ -1310,7 +1310,7 @@ async def bulk_upsert(
     body: BulkProductsRequest,
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     """Validate-before-execute bulk import (§13.5): any invalid row aborts with
     per-row errors and no writes are performed."""

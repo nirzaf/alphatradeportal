@@ -58,6 +58,18 @@ describe("usePortalData", () => {
     await waitFor(() => expect(result.current.error).toBe(""));
   });
 
+  it("loads Catalog Staff without issuing a forbidden retention request", async () => {
+    getPortalData.mockResolvedValue({ categories: [], orders: [], stats: null });
+    const { result } = renderHook(() => usePortalData(true, true, true), {
+      wrapper: createQueryWrapper(),
+    });
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    expect(getPortalData).toHaveBeenCalledOnce();
+    expect(getAdminRetention).not.toHaveBeenCalled();
+    expect(getBuyerDashboard).not.toHaveBeenCalled();
+    expect(result.current.error).toBe("");
+  });
+
   it("keeps the staff bootstrap fan-out and reporting merge intact", async () => {
     getPortalData.mockResolvedValue({ categories: ["Glasswares"], stats: { orders: 4 } });
     getAdminRetention.mockResolvedValue({

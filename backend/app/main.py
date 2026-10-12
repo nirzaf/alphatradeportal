@@ -7,7 +7,7 @@ from fastapi import FastAPI
 
 from app.modules.administration import business_content_router as business_content
 from app.modules.administration import communications_router as communications
-from app.modules.administration import recovery_router
+from app.modules.administration import recovery_router, staff_router
 from app.modules.administration import router as super_admin
 from app.modules.administration import system_logs_router as system_logs
 from app.modules.administration.public import get_values as admin_get_values
@@ -124,6 +124,7 @@ app.include_router(health_router)
 app.include_router(system_logs.router)
 app.include_router(business_content.router)
 app.include_router(users.router)
+app.include_router(staff_router.router)
 app.include_router(buyer_features.router)
 app.include_router(onboarding.router)
 app.include_router(portal.router)
