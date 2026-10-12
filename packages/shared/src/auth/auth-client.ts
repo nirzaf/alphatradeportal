@@ -143,6 +143,13 @@ export async function verifySuperAdminOtp(code: string): Promise<{ elevatedUntil
   return body;
 }
 
+export async function completeStaffPassword(
+  currentPassword: string,
+  newPassword: string,
+): Promise<void> {
+  await authRequest("/catalog-staff/complete-password", { currentPassword, newPassword });
+}
+
 export async function requestAdminOtp(): Promise<{ expiresIn: number }> {
   assertNormalAuthSession();
   const response = await fetch(`${resolveAuthBaseURL(API_BASE_URL)}/admin/request-otp`, {

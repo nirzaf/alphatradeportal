@@ -48,7 +48,7 @@ addresses, user-agent strings, or click URL query parameters/fragments.
 
 ## 1. Global Email Design System & Branding Shell
 
-All 25 email templates use official branding and responsive, table-based HTML. The three OTP templates use a compact layout; other messages use the full notification shell. Every template is defined for the three supported mail locales — English (`en`), Sinhala (`si`), and Tamil (`ta`) — through `MAIL_TEMPLATE_NAMES`, `LOCALIZED_TEMPLATE_DEFINITIONS`, `MAIL_UI_LABELS`, and `MAIL_FALLBACK_COPY` in `auth-service/src/templates.ts`; `SupportedMailLocale` is the authoritative locale union.
+All 26 email templates use official branding and responsive, table-based HTML. The three OTP templates use a compact layout; other messages use the full notification shell. Every template is defined for the three supported mail locales — English (`en`), Sinhala (`si`), and Tamil (`ta`) — through `MAIL_TEMPLATE_NAMES`, `LOCALIZED_TEMPLATE_DEFINITIONS`, `MAIL_UI_LABELS`, and `MAIL_FALLBACK_COPY` in `auth-service/src/templates.ts`; `SupportedMailLocale` is the authoritative locale union.
 
 ### Brand Tokens & Colors
 
@@ -88,7 +88,7 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 
 ---
 
-## 2. Full Catalog of Email Templates (25 Templates)
+## 2. Full Catalog of Email Templates (26 Templates)
 
 ### Category A: Authentication, Verification & Security
 
@@ -317,10 +317,20 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 
 ---
 
+### Catalog Staff welcome email (`catalog-staff-welcome`)
+
+Sent to the Admin-provided staff email when an account is created or an invitation
+is resent. Contains the staff name, email address, temporary password and configured
+Admin dashboard sign-in link. Email OTP and replacement of the temporary password
+are mandatory before catalog access. Temporary passwords are never written to audit
+logs or stored in plaintext. If delivery fails, the account remains gated and Admins
+can resend; resending rotates the password and revokes existing sessions.
+
 ## 3. Data Fields Summary Matrix
 
 | Template Name              | `name` | `code` | `url` | `businessName` | `orderNumber` | `status` | `reason` |
 | :------------------------- | :----: | :----: | :---: | :------------: | :-----------: | :------: | :------: |
+| `catalog-staff-welcome`    |   ✓    |   —    |   ✓   |       —        |       —       |    —     |    —     |
 | `verify-email`             |   ✓    |   —    |   ✓   |       —        |       —       |    —     |    —     |
 | `buyer-verification-otp`   |   ✓    |   ✓    |   —   |       —        |       —       |    —     |    —     |
 | `reset-password`           |   ✓    |   —    |   ✓   |       —        |       —       |    —     |    —     |

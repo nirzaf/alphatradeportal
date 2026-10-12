@@ -20,6 +20,7 @@ class UserOut(BaseModel):
     business_type: str | None = None
     role: str
     status: str
+    password_change_required: bool = False
     status_reason: str | None = None
     status_changed_at: datetime | None = None
     language_preference: Literal["en", "ta", "si"] = "en"

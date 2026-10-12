@@ -56,6 +56,7 @@ export function buildJwtPayload(raw: unknown, now = Date.now()) {
   const elevatedUntil = elevatedAt ? elevatedAt + SUPER_ADMIN_ELEVATION_TTL_SECONDS * 1000 : 0;
   return {
     email,
+    ...(asString(session?.id) ? { session_id: asString(session?.id) } : {}),
     contact_email: isSyntheticPhoneEmail(email) ? null : email,
     email_verified: user.emailVerified === true,
     phone_number: asNullableString(user.phoneNumber),

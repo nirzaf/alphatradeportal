@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `047_stock_reserved_invariant`
+> **Backend migration head:** `048_catalog_staff_onboarding`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -188,7 +188,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 pnpm run check:migrations
 ```
 
-The head must be `047_stock_reserved_invariant`, and the migration-safety command
+The head must be `048_catalog_staff_onboarding`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -332,7 +332,7 @@ done
 "${COMPOSE[@]}" logs --no-color --tail=100 worker worker-media worker-maintenance
 ```
 
-The migration query must return `047_stock_reserved_invariant`.
+The migration query must return `048_catalog_staff_onboarding`.
 
 The backend image build runs `pip check` and `python -m app.runtime_smoke` after
 installing production dependencies. The smoke imports the worker composition

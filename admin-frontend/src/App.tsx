@@ -1,3 +1,4 @@
+import StaffPasswordScreen from "./components/auth/StaffPasswordScreen";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   createBrowserRouter,
@@ -186,6 +187,8 @@ function AppContent() {
     );
   if ((user.role === "admin" || user.role === "catalog_staff") && !mfaEnabled)
     return <AdminEmailOtpScreen email={user.email} />;
+  if (user.role === "catalog_staff" && user.password_change_required)
+    return <StaffPasswordScreen />;
   return (
     <>
       <a

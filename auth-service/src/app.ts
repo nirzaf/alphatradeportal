@@ -1,6 +1,6 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { randomUUID } from "node:crypto";
-import { hashPassword } from "better-auth/crypto";
+import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { credentialAccountIdentity } from "./account-identity.js";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
@@ -1004,6 +1004,78 @@ export function createAuthApp({
     });
   });
 
+  async function sendStaffInvitation(
+    userId: string,
+    name: string,
+    email: string,
+    temporaryPassword: string,
+  ): Promise<boolean> {
+    try {
+      await sendTemplateMail("catalog-staff-welcome", email, {
+        name,
+        email,
+        temporaryPassword,
+        url: config.adminBaseUrl,
+      });
+      await auditAuthEvent(userId, "catalog_staff_invitation", "success");
+      return true;
+    } catch {
+      await auditAuthEvent(userId, "catalog_staff_invitation", "failure", {
+        reason: "delivery_unavailable",
+      });
+      return false;
+    }
+  }
+
+  app.post("/api/auth/catalog-staff/complete-password", async (c) => {
+    const current = await currentSession(c, database);
+    if (!current) return c.json({ error: "UNAUTHORIZED" }, 401);
+    const body = await c.req
+      .json<{ currentPassword: string; newPassword: string }>()
+      .catch(() => null);
+    if (
+      !body ||
+      typeof body.currentPassword !== "string" ||
+      body.currentPassword.length < PASSWORD_MIN_LENGTH ||
+      body.currentPassword.length > PASSWORD_MAX_LENGTH ||
+      typeof body.newPassword !== "string" ||
+      body.newPassword.length < PASSWORD_MIN_LENGTH ||
+      body.newPassword.length > PASSWORD_MAX_LENGTH ||
+      body.newPassword === body.currentPassword
+    )
+      return c.json({ error: "INVALID_PASSWORD" }, 422);
+    const record = await database.query<{ password: string }>(
+      `
+      SELECT a.password FROM auth_accounts a JOIN portal_users p ON p.auth_user_id=a.user_id
+      JOIN auth_sessions s ON s.user_id=a.user_id
+      WHERE a.user_id=$1 AND a.provider_id='credential' AND a.issuer='local:credential'
+        AND p.role='catalog_staff' AND p.status='active' AND p.password_change_required=true
+        AND s.id=$2 AND s."mfaVerifiedAt" IS NOT NULL AND s.expires_at>NOW()`,
+      [current.user.id, current.session.id],
+    );
+    const credential = record.rows[0];
+    if (!credential) return c.json({ error: "STAFF_PASSWORD_SETUP_UNAVAILABLE" }, 403);
+    if (!(await verifyPassword({ hash: credential.password, password: body.currentPassword })))
+      return c.json({ error: "INVALID_CURRENT_PASSWORD" }, 422);
+    const password = await hashPassword(body.newPassword);
+    const changed = await database.query<{ id: number }>(
+      `
+      WITH profile AS (
+        SELECT id FROM portal_users WHERE auth_user_id=$1 AND role='catalog_staff' AND status='active' AND password_change_required=true AND EXISTS(SELECT 1 FROM auth_sessions WHERE user_id=$1 AND id=$2 AND "mfaVerifiedAt" IS NOT NULL AND expires_at>NOW()) FOR UPDATE
+      ), changed AS (
+        UPDATE auth_accounts SET password=$3,updated_at=NOW() WHERE user_id=$1 AND provider_id='credential' AND issuer='local:credential' AND password=$4 AND EXISTS(SELECT 1 FROM profile) RETURNING user_id
+      ), completed AS (
+        UPDATE portal_users SET password_change_required=false WHERE id IN (SELECT id FROM profile) AND EXISTS(SELECT 1 FROM changed) RETURNING id
+      ), revoked AS (
+        DELETE FROM auth_sessions WHERE user_id IN (SELECT user_id FROM changed) AND id<>$2
+      ) SELECT id FROM completed`,
+      [current.user.id, current.session.id, password, credential.password],
+    );
+    if (!changed.rows[0]) return c.json({ error: "STAFF_PASSWORD_SETUP_UNAVAILABLE" }, 409);
+    await auditAuthEvent(current.user.id, "catalog_staff_password_completed", "success");
+    return c.json({ ok: true });
+  });
+
   app.post("/internal/auth/catalog-staff", async (c) => {
     if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
       return c.json({ error: "UNAUTHORIZED" }, 401);
@@ -1043,8 +1115,8 @@ export function createAuthApp({
           INSERT INTO auth_accounts (id,user_id,account_id,provider_id,issuer,password,created_at,updated_at)
           SELECT $5,id,$2,$6,$7,$8,NOW(),NOW() FROM identity RETURNING user_id
         ), profile AS (
-          INSERT INTO portal_users (auth_user_id,business_name,contact_name,email,role,status,language_preference)
-          SELECT user_id,'Catalog Staff',$3,$4,'catalog_staff','active','en' FROM credential RETURNING id
+          INSERT INTO portal_users (auth_user_id,business_name,contact_name,email,role,status,language_preference,password_change_required)
+          SELECT user_id,'Catalog Staff',$3,$4,'catalog_staff','active','en',true FROM credential RETURNING id
         ), audit AS (
           INSERT INTO auth_audit_logs (auth_user_id,portal_user_id,actor_user_id,event_type,outcome)
           SELECT $2,id,$1,'catalog_staff_created','success' FROM profile
@@ -1061,12 +1133,45 @@ export function createAuthApp({
         ],
       );
       if (!result.rows[0]) return c.json({ error: "FORBIDDEN" }, 403);
-      return c.json({ id: Number(result.rows[0].id) }, 201);
+      const invitationSent = await sendStaffInvitation(
+        id,
+        body.name.trim(),
+        body.email.trim().toLowerCase(),
+        body.password,
+      );
+      return c.json({ id: Number(result.rows[0].id), invitationSent }, 201);
     } catch (error) {
       if ((error as { code?: string }).code === "23505")
         return c.json({ error: "EMAIL_ALREADY_EXISTS" }, 409);
       throw error;
     }
+  });
+
+  app.post("/internal/auth/users/:authUserId/staff-invitation", async (c) => {
+    if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
+      return c.json({ error: "UNAUTHORIZED" }, 401);
+    const userId = c.req.param("authUserId");
+    const temporaryPassword = randomBytes(12).toString("base64url");
+    const password = await hashPassword(temporaryPassword);
+    const result = await database.query<{ name: string; email: string }>(
+      `
+      WITH profile AS (
+        UPDATE portal_users SET password_change_required=true WHERE auth_user_id=$1 AND role='catalog_staff' AND status='active' RETURNING auth_user_id,contact_name,email
+      ), credential AS (
+        UPDATE auth_accounts SET password=$2,updated_at=NOW() WHERE user_id IN (SELECT auth_user_id FROM profile) AND provider_id='credential' AND issuer='local:credential' RETURNING user_id
+      ), revoked AS (
+        DELETE FROM auth_sessions WHERE user_id IN (SELECT user_id FROM credential)
+      ) SELECT contact_name AS name,email FROM profile WHERE EXISTS(SELECT 1 FROM credential)`,
+      [userId, password],
+    );
+    if (!result.rows[0]) return c.json({ error: "STAFF_NOT_FOUND" }, 404);
+    const sent = await sendStaffInvitation(
+      userId,
+      result.rows[0].name,
+      result.rows[0].email,
+      temporaryPassword,
+    );
+    return c.json({ ok: sent }, sent ? 200 : 503);
   });
 
   app.post("/internal/auth/users/:authUserId/revoke-sessions", async (c) => {

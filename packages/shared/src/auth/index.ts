@@ -6,6 +6,7 @@ export {
 } from "../contexts/AuthContext";
 export {
   authClient,
+  completeStaffPassword,
   registerBuyer,
   requestBuyerEmailVerification,
   requestPhonePasswordReset,

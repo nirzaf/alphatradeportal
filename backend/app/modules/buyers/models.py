@@ -49,6 +49,9 @@ class User(Base):
     )
     role: Mapped[str] = mapped_column(String(20), nullable=False, default="buyer")
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    password_change_required: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     status_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     status_changed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()

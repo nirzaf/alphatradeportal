@@ -4,6 +4,7 @@ import { AsyncButton, Dialog, useLanguage } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import {
   createStaff,
+  resendStaffInvitation,
   listStaff,
   resetStaffPassword,
   updateStaff,
@@ -38,7 +39,10 @@ export default function StaffSection() {
         t(
           error instanceof RequestError && error.code === "EMAIL_ALREADY_EXISTS"
             ? "emailAlreadyInUse"
-            : "staffActionFailed",
+            : (error instanceof Error && error.message === "STAFF_INVITATION_UNAVAILABLE") ||
+                (error instanceof RequestError && error.code === "STAFF_INVITATION_UNAVAILABLE")
+              ? "staffInvitationFailed"
+              : "staffActionFailed",
         ),
       );
     } finally {
@@ -56,7 +60,12 @@ export default function StaffSection() {
         onSubmit={(event) => {
           event.preventDefault();
           void run(async () => {
-            await createStaff({ name, email, password });
+            const created = await createStaff({ name, email, password });
+            if (created.invitation_sent === false) {
+              setPassword("");
+              await query.refetch();
+              throw new Error("STAFF_INVITATION_UNAVAILABLE");
+            }
             setName("");
             setEmail("");
             setPassword("");
@@ -150,6 +159,15 @@ export default function StaffSection() {
                 }
               >
                 {staff.status === "active" ? t("disableStaff") : t("reactivateStaff")}
+              </button>
+              <button
+                className="min-h-11 px-3 rounded-xl border"
+                disabled={pending || staff.status !== "active"}
+                onClick={() =>
+                  void run(() => resendStaffInvitation(staff.id), t("staffInvitationSent"))
+                }
+              >
+                {t("staffResendInvitation")}
               </button>
               <button
                 className="min-h-11 px-3 rounded-xl border"

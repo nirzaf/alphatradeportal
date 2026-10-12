@@ -35,6 +35,7 @@ function mapUser(user: UserWire): User {
     business_type: user.business_type ?? null,
     role: mapRole(user.role),
     status: user.status,
+    password_change_required: user.password_change_required,
     status_reason: user.status_reason ?? null,
     status_changed_at: user.status_changed_at ?? null,
     language_preference: user.language_preference ?? "en",

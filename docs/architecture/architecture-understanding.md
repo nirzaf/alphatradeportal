@@ -4,7 +4,7 @@
 >
 > **Last code audit:** 2026-09-03 on current `main`
 >
-> **Backend migration head:** `047_stock_reserved_invariant`
+> **Backend migration head:** `048_catalog_staff_onboarding`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -233,7 +233,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`047_stock_reserved_invariant`**. Migration 025 adds
+The current Alembic head is **`048_catalog_staff_onboarding`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;

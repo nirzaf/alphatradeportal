@@ -2,10 +2,13 @@ import time
 from typing import Annotated, Awaitable, Callable
 
 from fastapi import Depends, HTTPException, status
+from sqlalchemy import DateTime, String, column, func, select, table
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.auth.dependencies import get_current_portal_user, get_current_stream_user
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
+from app.platform.database.database import get_db
 
 SUPER_ADMIN_ELEVATION_TTL_SECONDS = 60 * 60 * 24 * 7
 SUPER_ADMIN_STEP_UP_TTL_SECONDS = 15 * 60
@@ -95,12 +98,38 @@ def require_role(role: str) -> Callable[..., Awaitable[AuthenticatedUser]]:
 
 
 async def require_catalog_manager(
-    current_user: ActiveUser, identity: CurrentIdentity
+    current_user: ActiveUser,
+    identity: CurrentIdentity,
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AuthenticatedUser:
     """Catalog Staff has an explicit capability, never general Admin access."""
     if current_user.role == "catalog_staff":
+        if current_user.password_change_required:
+            raise HTTPException(status_code=403, detail="PASSWORD_CHANGE_REQUIRED")
         if identity.get("mfa") is not True:
             raise HTTPException(status_code=403, detail="ADMIN_MFA_REQUIRED")
+        session_id = identity.get("session_id")
+        if not isinstance(session_id, str) or not session_id:
+            raise HTTPException(status_code=401, detail="STAFF_SESSION_REQUIRED")
+        sessions = table(
+            "auth_sessions",
+            column("id", String),
+            column("user_id", String),
+            column("expires_at", DateTime(timezone=True)),
+            column("mfaVerifiedAt", DateTime(timezone=True)),
+        )
+        active_session = (
+            await db.execute(
+                select(sessions.c.id).where(
+                    sessions.c.id == session_id,
+                    sessions.c.user_id == current_user.auth_user_id,
+                    sessions.c.expires_at > func.now(),
+                    sessions.c.mfaVerifiedAt.is_not(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if active_session is None:
+            raise HTTPException(status_code=401, detail="STAFF_SESSION_REVOKED")
         return current_user
     return await require_role("admin")(current_user, identity)
 

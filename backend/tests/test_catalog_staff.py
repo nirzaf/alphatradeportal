@@ -20,9 +20,16 @@ from .conftest import FakeResult, FakeSession, make_user, queue_session
 @pytest.mark.asyncio
 async def test_catalog_staff_requires_email_otp_and_never_becomes_admin():
     staff = make_user(role="catalog_staff")
-    assert await require_catalog_manager(staff, {"mfa": True}) is staff
+    assert (
+        await require_catalog_manager(
+            staff,
+            {"mfa": True, "session_id": "staff-session"},
+            FakeSession([FakeResult("staff-session")]),
+        )
+        is staff
+    )
     with pytest.raises(HTTPException) as no_otp:
-        await require_catalog_manager(staff, {"mfa": False})
+        await require_catalog_manager(staff, {"mfa": False}, FakeSession([]))
     assert no_otp.value.detail == "ADMIN_MFA_REQUIRED"
     with pytest.raises(HTTPException) as no_admin:
         await require_role("admin")(staff, {"mfa": True})
@@ -155,3 +162,42 @@ def test_initial_password_preserves_whitespace_and_name_is_trimmed():
     )
     assert body.name == "Staff"
     assert body.password == "  Password12! "
+
+
+@pytest.mark.asyncio
+async def test_temporary_password_blocks_catalog_even_after_email_otp():
+    staff = make_user(role="catalog_staff")
+    staff.password_change_required = True
+    with pytest.raises(HTTPException) as error:
+        await require_catalog_manager(staff, {"mfa": True}, FakeSession([]))
+    assert error.value.detail == "PASSWORD_CHANGE_REQUIRED"
+
+
+@pytest.mark.asyncio
+async def test_staff_token_is_denied_after_its_session_is_revoked():
+    with pytest.raises(HTTPException) as error:
+        await require_catalog_manager(
+            make_user(role="catalog_staff"),
+            {"mfa": True, "session_id": "revoked"},
+            FakeSession([FakeResult(None)]),
+        )
+    assert error.value.detail == "STAFF_SESSION_REVOKED"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", [200, 503])
+async def test_admin_resends_invitation_and_provider_failure_is_reported(monkeypatch, status):
+    staff = make_user(role="catalog_staff")
+    client = Mock(post=AsyncMock(return_value=Mock(status_code=status)))
+    monkeypatch.setattr(staff_router, "get_http_client", AsyncMock(return_value=client))
+    monkeypatch.setattr(staff_router, "record_event", AsyncMock())
+    if status == 200:
+        assert await staff_router.resend_staff_invitation(
+            staff.id, make_user(role="admin"), FakeSession([FakeResult(staff)])
+        ) == {"ok": True}
+    else:
+        with pytest.raises(HTTPException) as error:
+            await staff_router.resend_staff_invitation(
+                staff.id, make_user(role="admin"), FakeSession([FakeResult(staff)])
+            )
+        assert error.value.detail == "STAFF_INVITATION_UNAVAILABLE"

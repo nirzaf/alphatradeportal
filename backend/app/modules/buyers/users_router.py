@@ -31,6 +31,7 @@ def to_user_out(
         phone=user.phone,
         phone_verified=phone_verified,
         email_verified=email_verified,
+        password_change_required=bool(user.password_change_required),
         province=user.province,
         district=user.district,
         city=user.city,
