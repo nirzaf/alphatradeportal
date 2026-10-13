@@ -27,9 +27,43 @@ class LocalizedProductInput(BaseModel):
 _localized = TypeAdapter(dict[Literal["en", "ta", "si"], LocalizedProductInput])
 
 
+def normalize_optional_sku_input(value: Any) -> Any:
+    """Before-validator body for every model that accepts an optional SKU.
+
+    An omitted key never reaches this function (pydantic does not validate the
+    ``None`` default), so it still generates server-side. Explicit ``null`` is
+    rejected. Blank or whitespace-only strings normalize to ``None``: generate
+    on create, keep the stored SKU on replace. Other strings are trimmed, and
+    non-strings fall through to the field's own ``str`` type check.
+    """
+    if value is None:
+        raise ValueError("This field cannot be null")
+    if isinstance(value, str):
+        return value.strip() or None
+    return value
+
+
+def omittable_non_null_schema(schema: dict[str, Any]) -> None:
+    """Publish an optional-but-never-null input field as its non-null branch.
+
+    The Python type stays ``str | None`` because blank input normalizes to
+    ``None`` internally, but the wire contract is "omit it or send a string",
+    so the published schema drops the ``null`` branch and the ``null`` default.
+    """
+    branches = schema.pop("anyOf", None)
+    if isinstance(branches, list):
+        for branch in branches:
+            if isinstance(branch, dict) and branch.get("type") != "null":
+                schema.update(branch)
+    schema.pop("default", None)
+
+
 class CatalogInput(BaseModel):
-    #: ``sku`` is intentionally absent: explicit ``null`` on create models is
-    #: normalized to "generate server-side" by ``normalize_optional_sku``.
+    # ``sku`` is intentionally absent from this list. This after-validator would
+    # also reject the ``None`` that blank input normalizes to, and blank must
+    # still mean "generate". Explicit ``null`` for ``sku`` is rejected instead by
+    # the before-mode sku validator (``normalize_optional_sku``, which calls
+    # ``normalize_optional_sku_input``) on every create, replace and bulk model.
     @field_validator(
         "name",
         "description",

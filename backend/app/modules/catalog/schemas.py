@@ -2,7 +2,13 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from app.modules.catalog.validation import PG_INTEGER_MAX, CatalogInput
+from app.modules.catalog.sku import SKU_MAX_LENGTH
+from app.modules.catalog.validation import (
+    PG_INTEGER_MAX,
+    CatalogInput,
+    normalize_optional_sku_input,
+    omittable_non_null_schema,
+)
 
 
 class ProductOut(BaseModel):
@@ -25,7 +31,11 @@ class ProductOut(BaseModel):
 
 
 class ProductCreate(CatalogInput):
-    sku: str | None = Field(default=None, max_length=60)
+    # Optional and never null on input: omitted or blank generates server-side;
+    # explicit null is a 422 (also for every legacy bulk row).
+    sku: str | None = Field(
+        default=None, max_length=SKU_MAX_LENGTH, json_schema_extra=omittable_non_null_schema
+    )
     name: str = Field(min_length=1, max_length=180)
     description: str = Field(default="", max_length=10000)
     category: str = Field(min_length=1, max_length=100)
@@ -45,12 +55,7 @@ class ProductCreate(CatalogInput):
     @field_validator("sku", mode="before")
     @classmethod
     def normalize_optional_sku(cls, value):
-        if value is None:
-            return None
-        if isinstance(value, str):
-            trimmed = value.strip()
-            return trimmed or None
-        return value
+        return normalize_optional_sku_input(value)
 
     @field_validator("name", "description", "category", "pack", mode="before")
     @classmethod

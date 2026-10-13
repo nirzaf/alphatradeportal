@@ -14614,15 +14614,8 @@
       "ProductReplace": {
         "properties": {
           "sku": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "maxLength": 60,
             "title": "Sku"
           },
           "name": {
@@ -16854,15 +16847,8 @@
       "app__modules__catalog__products_router__ProductCreate": {
         "properties": {
           "sku": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "maxLength": 60,
             "title": "Sku"
           },
           "name": {
@@ -17037,15 +17023,8 @@
       "app__modules__catalog__schemas__ProductCreate": {
         "properties": {
           "sku": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 60
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "string",
+            "maxLength": 60,
             "title": "Sku"
           },
           "name": {

@@ -33,8 +33,9 @@ type CreateDefaults =
   | "order_increment"
   | "featured_rank"
   | "show_stock_to_buyers";
-export type ProductCreateDto = Omit<CreateWire, CreateDefaults> &
-  Partial<Pick<CreateWire, CreateDefaults>>;
+// Omitted or blank SKUs are generated server-side; explicit values are strings.
+export type ProductCreateDto = Omit<CreateWire, CreateDefaults | "sku"> &
+  Partial<Pick<CreateWire, CreateDefaults>> & { sku?: string };
 export type ProductPatchDto = Omit<components["schemas"]["ProductPatch"], "expected_updated_at"> & {
   expected_updated_at: string;
 };
@@ -52,10 +53,21 @@ export type AdminProductListResponse = Omit<
   "items"
 > & { items: AdminProductDetail[] };
 
+// A blank SKU means "generate one", so it is left out of the payload entirely
+// instead of being sent as "". An explicit SKU is sent trimmed. Key order is
+// preserved so the wire body stays stable for an explicit SKU.
+function normalizeSkuForWire<T extends { sku?: string | null }>(row: T): T {
+  const sku = row.sku?.trim() ?? "";
+  if (sku) return { ...row, sku };
+  const withoutSku = { ...row };
+  delete withoutSku.sku;
+  return withoutSku;
+}
+
 export function upsertProduct(product: ProductCreateDto) {
   return request<{ ok: boolean; product: AdminProductDetail }>("/admin/products", {
     method: "POST",
-    body: JSON.stringify(product),
+    body: JSON.stringify(normalizeSkuForWire(product)),
   });
 }
 
@@ -71,7 +83,7 @@ export function bulkImportProducts(
 ) {
   return request<BulkMutationResponse>("/admin/catalog", {
     method: "PUT",
-    body: JSON.stringify({ products }),
+    body: JSON.stringify({ products: products.map((row) => normalizeSkuForWire(row)) }),
   });
 }
 

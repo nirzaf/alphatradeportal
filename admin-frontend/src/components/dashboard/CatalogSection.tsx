@@ -25,6 +25,7 @@ type Props = {
   categories: string[];
   loading: boolean;
   error: string;
+  notice: string;
   page: number;
   totalCount: number;
   search: string;
@@ -49,6 +50,7 @@ export default function CatalogSection({
   categories,
   loading,
   error,
+  notice,
   page,
   totalCount,
   search,
@@ -147,6 +149,14 @@ export default function CatalogSection({
             role="alert"
           >
             {error}
+          </div>
+        )}
+        {notice && (
+          <div
+            className="p-3 m-4 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold"
+            role="status"
+          >
+            {notice}
           </div>
         )}
         <div className="flex flex-wrap items-center gap-3 p-4 sm:p-5 border-b border-slate-100">

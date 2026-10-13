@@ -9,6 +9,7 @@ import App from "@/App";
 import { getBuyers, updateBuyerStatus } from "@/api/buyers";
 import { listAdminOrders } from "@/api/adminOrders";
 import {
+  checkSkuAvailability,
   getImageEnhancements,
   getProductDetail,
   listAdminProducts,
@@ -745,10 +746,181 @@ describe("admin application workflows", () => {
     fireEvent.submit(
       screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!,
     );
-    expect(await screen.findByText("SKU is required.")).toBeTruthy();
+    // SKU is optional and auto-generates when blank, so it is never required.
+    expect(screen.queryByText("SKU is required.")).toBeNull();
     expect(screen.getByText("Product name is required.")).toBeTruthy();
     expect(screen.queryByText("Pack size is required.")).toBeNull();
     expect(screen.getAllByText("(Optional)").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("skips SKU availability for a blank SKU and keeps Add product enabled", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const skuInput = screen.getByLabelText(/SKU/) as HTMLInputElement;
+    // Positive control: a typed SKU reaches the debounced availability check.
+    fireEvent.change(skuInput, { target: { value: "TEA-2" } });
+    await waitFor(() =>
+      expect(checkSkuAvailability).toHaveBeenCalledWith("TEA-2", expect.any(AbortSignal)),
+    );
+    vi.mocked(checkSkuAvailability).mockClear();
+
+    fireEvent.change(skuInput, { target: { value: "   " } });
+    await new Promise((resolve) => window.setTimeout(resolve, 400));
+    expect(checkSkuAvailability).not.toHaveBeenCalled();
+    expect(screen.queryByText("SKU is required.")).toBeNull();
+    const saveButton = screen.getAllByRole("button", { name: "Add product" }).at(-1);
+    expect((saveButton as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("reports a blank-SKU save as a success status with the generated SKU, not an error alert", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    vi.mocked(upsertProduct).mockResolvedValueOnce({
+      ok: true,
+      product: {
+        id: 2,
+        sku: "ATC-GH-261013-A7K9Q2",
+        name: "Fresh Tea",
+        category: "Beverages",
+        pack: "",
+        price: 125,
+        stock: 0,
+        images: [],
+        active: true,
+        imageAssets: [],
+      },
+    });
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
+    fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
+    fireEvent.change(screen.getByLabelText(/Category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(upsertProduct).toHaveBeenCalledOnce());
+    expect(vi.mocked(upsertProduct).mock.calls[0][0].sku).toBeUndefined();
+    const notices = await screen.findAllByText("SKU auto-generated: ATC-GH-261013-A7K9Q2");
+    expect(notices.length).toBeGreaterThan(0);
+    for (const notice of notices) {
+      expect(notice.closest('[role="status"]')).not.toBeNull();
+      expect(notice.closest('[role="alert"]')).toBeNull();
+    }
+    expect(
+      screen
+        .queryAllByRole("alert")
+        .some((alert) => alert.textContent?.includes("SKU auto-generated")),
+    ).toBe(false);
+    const skuInput = screen.getByLabelText(/SKU/) as HTMLInputElement;
+    expect(skuInput.value).toBe("ATC-GH-261013-A7K9Q2");
+    expect(skuInput.readOnly).toBe(true);
+  });
+
+  it("clears the generated-SKU notice when the Add dialog closes", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    vi.mocked(upsertProduct).mockResolvedValueOnce({
+      ok: true,
+      product: {
+        id: 2,
+        sku: "ATC-GH-261013-A7K9Q2",
+        name: "Fresh Tea",
+        category: "Beverages",
+        pack: "",
+        price: 125,
+        stock: 0,
+        images: [],
+        active: true,
+        imageAssets: [],
+      },
+    });
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
+    fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
+    fireEvent.change(screen.getByLabelText(/Category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
+    fireEvent.submit(form);
+
+    await screen.findAllByText("SKU auto-generated: ATC-GH-261013-A7K9Q2");
+    // The dialog's footer Close button is the last "Close" in the DOM order.
+    fireEvent.click(screen.getAllByRole("button", { name: "Close" }).at(-1)!);
+    await waitFor(() =>
+      expect(screen.queryByText("SKU auto-generated: ATC-GH-261013-A7K9Q2")).toBeNull(),
+    );
+  });
+
+  it("accepts a 60-character explicit SKU at the length limit", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    const sixtyCharacterSku = "A".repeat(60);
+    vi.mocked(upsertProduct).mockResolvedValueOnce({
+      ok: true,
+      product: {
+        id: 2,
+        sku: sixtyCharacterSku,
+        name: "Fresh Tea",
+        category: "Beverages",
+        pack: "",
+        price: 125,
+        stock: 0,
+        images: [],
+        active: true,
+        imageAssets: [],
+      },
+    });
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
+    fireEvent.change(screen.getByLabelText(/SKU/), { target: { value: sixtyCharacterSku } });
+    fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
+    fireEvent.change(screen.getByLabelText(/Category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
+    fireEvent.submit(form);
+
+    await waitFor(() => expect(upsertProduct).toHaveBeenCalledOnce());
+    expect(vi.mocked(upsertProduct).mock.calls[0][0].sku).toBe(sixtyCharacterSku);
+    expect(screen.queryByText("Check this value and try again.")).toBeNull();
+  });
+
+  it("rejects a 61-character SKU with the field message and does not save", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
+    const skuInput = screen.getByLabelText(/SKU/) as HTMLInputElement;
+    fireEvent.change(skuInput, { target: { value: "A".repeat(61) } });
+    fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
+    fireEvent.change(screen.getByLabelText(/Category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
+    fireEvent.submit(form);
+
+    expect(await screen.findByText("Check this value and try again.")).toBeTruthy();
+    expect(skuInput.getAttribute("aria-invalid")).toBe("true");
+    expect(upsertProduct).not.toHaveBeenCalled();
   });
 
   it("prevents duplicate product creation while the first save is pending", async () => {

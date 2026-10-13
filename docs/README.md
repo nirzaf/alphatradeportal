@@ -95,7 +95,7 @@ state as proof of the current checkout.
 | [Translation UAT checklist](./localization/TRANSLATION_UAT_CHECKLIST.md)    | Manual localization acceptance journey                                                 | Buyer/Admin localization or locale propagation changes                                                                                     |
 | [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md)                  | Cross-domain resilience behavior                                                       | Ordering, inventory, uploads, messaging, or concurrency semantics change                                                                   |
 | [Test automation status](./TEST_AUTOMATION_STATUS.md)                       | Current blocking gates, coverage policy, and quarantine handling                       | Test workflows, thresholds, E2E suites, or release-gate behavior changes                                                                   |
-| [SKU auto-generation user story](./SKU_AUTO_GENERATION_USER_STORY.md)       | Proposed SKU auto-generation specification and acceptance criteria                     | Work item scope or acceptance criteria change                                                                                              |
+| [SKU auto-generation user story](./SKU_AUTO_GENERATION_USER_STORY.md)       | SKU auto-generation specification and acceptance criteria (implemented)                | Work item scope or acceptance criteria change                                                                                              |
 
 ## Architecture documents
 

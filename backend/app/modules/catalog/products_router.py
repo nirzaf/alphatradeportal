@@ -4,12 +4,14 @@
 - Admin CRUD with explicit method semantics: POST create, PATCH partial, PUT replace
 - Bulk upsert with validate-before-execute semantics and per-row errors (§13.5)
 
-Legacy `/api/admin/catalog` endpoints remain in routers/catalog.py for
-frontend compatibility until the UI migrates.
+Legacy `/api/v1/admin/catalog` endpoints remain in
+backend/app/modules/catalog/router.py for frontend compatibility until the UI
+migrates.
 """
 
 from __future__ import annotations
 
+from collections.abc import Set as AbstractSet
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated, Any, Literal
@@ -54,7 +56,7 @@ from app.modules.catalog.service import (
     require_active_category,
     sync_product_images,
 )
-from app.modules.catalog.sku import generate_unique_sku
+from app.modules.catalog.sku import SKU_GENERATION_ATTEMPTS, SKU_MAX_LENGTH, generate_unique_sku
 from app.modules.catalog.transactions import get_catalog_db, record_catalog_completion
 from app.modules.catalog.uploads import claim_uploads, inspect_uploads
 from app.modules.catalog.validation import (
@@ -62,6 +64,8 @@ from app.modules.catalog.validation import (
     CatalogInput,
     field_error,
     is_sku_collision,
+    normalize_optional_sku_input,
+    omittable_non_null_schema,
     require_edit_precondition,
     validate_projected_product,
 )
@@ -374,22 +378,163 @@ def _normalize_supplied_sku(value: Any) -> str | None:
     return value
 
 
-async def _resolve_product_sku(
-    db: AsyncSession, raw_sku: Any, category: str, row: int | None = None
-) -> str:
-    """Return the explicit SKU or a guaranteed-unique generated one."""
+def _explicit_sku(raw_sku: Any, row: int | None = None) -> str | None:
+    """Return the trimmed explicit SKU, or ``None`` when one must be generated."""
     supplied = _normalize_supplied_sku(raw_sku)
+    if supplied is not None and len(supplied) > SKU_MAX_LENGTH:
+        raise field_error("sku", "SKU_TOO_LONG", "SKU must not exceed 60 characters", row=row)
+    return supplied
+
+
+def _sku_allocation_conflict(row: int | None) -> HTTPException:
+    return field_error(
+        "sku", "SKU_ALREADY_EXISTS", "Unable to allocate a SKU; retry", status=409, row=row
+    )
+
+
+async def _resolve_product_sku(
+    db: AsyncSession,
+    raw_sku: Any,
+    category: str,
+    row: int | None = None,
+    *,
+    exclude: AbstractSet[str] = frozenset(),
+) -> str:
+    """Return the explicit SKU, or a generated one that is unique and not excluded.
+
+    ``category`` must be the resolved ``ProductCategory.name``, never raw input.
+    Exhausting the generator is a 409 ``SKU_ALREADY_EXISTS``, like an exhausted
+    insert retry.
+    """
+    supplied = _explicit_sku(raw_sku, row=row)
     if supplied is not None:
-        if len(supplied) > 60:
-            raise field_error("sku", "SKU_TOO_LONG", "SKU must not exceed 60 characters", row=row)
         return supplied
     resolved_category = category.strip() if isinstance(category, str) else ""
     try:
-        return await generate_unique_sku(db, resolved_category or None)
+        return await generate_unique_sku(db, resolved_category or None, exclude=exclude)
     except RuntimeError as error:
+        raise _sku_allocation_conflict(row) from error
+
+
+async def _insert_generated_product(
+    db: AsyncSession,
+    product: Product,
+    *,
+    request_id: str | None,
+    row: int | None = None,
+    reserved_skus: AbstractSet[str] = frozenset(),
+    actor_user_id: int | None = None,
+) -> str:
+    """Insert a new product whose SKU was generated; return the SKU that was stored.
+
+    Each attempt is its own SAVEPOINT, so a SKU collision rolls back only that
+    INSERT. Category, upload and gallery row locks taken earlier in the request
+    stay held, and no previously loaded ORM state is expired. ``product`` must
+    not be in the session yet: it is added inside the savepoint, because
+    ``begin_nested`` flushes pending objects before the SAVEPOINT exists. A
+    collision regenerates the SKU (never one in ``reserved_skus`` or already
+    rejected) up to ``SKU_GENERATION_ATTEMPTS`` total attempts, then raises a
+    409 ``SKU_ALREADY_EXISTS`` keyed by ``row``.
+    """
+    # Read before the first attempt and never from ORM state after a rollback.
+    sku = product.sku
+    category_name = product.category
+    rejected: set[str] = set()
+    attempt = 1
+    while True:
+        try:
+            async with db.begin_nested():
+                db.add(product)
+                await db.flush()
+        except IntegrityError as error:
+            if not is_sku_collision(error):
+                raise
+            rejected.add(sku)
+            if attempt >= SKU_GENERATION_ATTEMPTS:
+                log_event(
+                    action="product.create.failed",
+                    status=409,
+                    level="WARN",
+                    status_code=409,
+                    message="Generated SKU attempts exhausted",
+                    component="products",
+                    actor_user_id=actor_user_id,
+                    sku=sku,
+                    category=category_name,
+                    row=row,
+                    attempts=attempt,
+                    request_id=request_id,
+                    error_type=type(error.orig).__name__,
+                    outcome="failure",
+                )
+                raise _sku_allocation_conflict(row) from error
+            log_event(
+                action="product.create.sku_collision",
+                status=409,
+                level="WARN",
+                status_code=409,
+                message="Generated SKU collided; retrying with a fresh SKU",
+                component="products",
+                actor_user_id=actor_user_id,
+                sku=sku,
+                category=category_name,
+                row=row,
+                attempt=attempt,
+                request_id=request_id,
+                error_type=type(error.orig).__name__,
+                outcome="retry",
+            )
+            attempt += 1
+            sku = await _resolve_product_sku(
+                db, None, category_name, row=row, exclude=frozenset({*reserved_skus, *rejected})
+            )
+            product.sku = sku
+            continue
+        return sku
+
+
+async def _insert_new_product(
+    db: AsyncSession,
+    product: Product,
+    *,
+    sku_generated: bool,
+    request_id: str | None,
+    actor_user_id: int | None,
+) -> str:
+    """Single-product insert shared by the canonical and legacy create routes.
+
+    A generated SKU retries through ``_insert_generated_product``. An explicit
+    SKU gets exactly one attempt and a collision is 409 ``SKU_ALREADY_EXISTS``.
+    """
+    if sku_generated:
+        return await _insert_generated_product(
+            db, product, request_id=request_id, actor_user_id=actor_user_id
+        )
+    sku = product.sku
+    db.add(product)
+    try:
+        await db.flush()
+    except IntegrityError as error:
+        await db.rollback()
+        if not is_sku_collision(error):
+            raise
+        log_event(
+            action="product.create.failed",
+            status=409,
+            level="WARN",
+            status_code=409,
+            message="Product creation failed due to race condition",
+            component="products",
+            actor_user_id=actor_user_id,
+            sku=sku,
+            request_id=request_id,
+            error_type=type(error.orig).__name__,
+            outcome="failure",
+        )
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(error)
+            status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS"
         ) from error
+    return sku
 
 
 class CategoryCreate(BaseModel):
@@ -609,7 +754,11 @@ async def catalog_detail(
 
 
 class ProductCreate(CatalogInput):
-    sku: str | None = Field(default=None, max_length=60)
+    # Optional and never null on input: omitted or blank generates on create and
+    # keeps the stored SKU on replace; explicit null is a 422.
+    sku: str | None = Field(
+        default=None, max_length=SKU_MAX_LENGTH, json_schema_extra=omittable_non_null_schema
+    )
     name: str = Field(min_length=1, max_length=180)
     description: str = Field(default="", max_length=10000)
     category: str = Field(min_length=1, max_length=100)
@@ -639,12 +788,7 @@ class ProductCreate(CatalogInput):
     @field_validator("sku", mode="before")
     @classmethod
     def normalize_optional_sku(cls, value: Any) -> Any:
-        if value is None:
-            return None
-        if isinstance(value, str):
-            trimmed = value.strip()
-            return trimmed or None
-        return value
+        return normalize_optional_sku_input(value)
 
     @field_validator("name", "description", "category", "pack", mode="before")
     @classmethod
@@ -885,25 +1029,35 @@ async def create_product(
         request_id=request_id,
     )
     validate_projected_product(body.model_dump())
-    category_name = body.category.strip()
     supplied_sku = _normalize_supplied_sku(body.sku)
-    category = await require_active_category(db, category_name)
-    sku = supplied_sku or await _resolve_product_sku(db, None, category.name)
-    existing = (await db.execute(select(Product).where(Product.sku == sku))).scalar_one_or_none()
-    if existing is not None:
-        log_event(
-            action="product.create.failed",
-            status=409,
-            level="WARN",
-            status_code=409,
-            message="Product creation blocked by existing SKU",
-            component="products",
-            actor_user_id=admin.id,
-            sku=sku,
-            request_id=request_id,
-            outcome="failure",
-        )
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS")
+    sku_generated = supplied_sku is None
+    category = await require_active_category(db, body.category.strip())
+    # Captured once, before any insert attempt: generation uses the resolved
+    # name, and retries never read ORM attributes after a savepoint rollback.
+    category_name = category.name
+    if supplied_sku is None:
+        sku = await _resolve_product_sku(db, None, category_name)
+    else:
+        sku = supplied_sku
+        existing = (
+            await db.execute(select(Product.id).where(Product.sku == sku))
+        ).scalar_one_or_none()
+        if existing is not None:
+            log_event(
+                action="product.create.failed",
+                status=409,
+                level="WARN",
+                status_code=409,
+                message="Product creation blocked by existing SKU",
+                component="products",
+                actor_user_id=admin.id,
+                sku=sku,
+                request_id=request_id,
+                outcome="failure",
+            )
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS")
+    # Upload, gallery and category locks are taken in the outer transaction, so
+    # a generated-SKU retry (a savepoint rollback) keeps every one of them.
     staged_records = await inspect_uploads(
         db, actor_user_id=admin.id, upload_ids=body.staged_upload_ids
     )
@@ -915,7 +1069,7 @@ async def create_product(
         sku=sku,
         name=body.name,
         description=body.description,
-        category=category.name,
+        category=category_name,
         pack=body.pack,
         price=body.price,
         old_price=body.old_price,
@@ -930,58 +1084,27 @@ async def create_product(
         active=body.active,
         localized=body.localized,
     )
-    db.add(product)
-    sku_generated = supplied_sku is None
-    try:
-        await db.flush()
-    except IntegrityError as error:
-        await db.rollback()
-        if not is_sku_collision(error):
-            raise
-        if sku_generated:
-            log_event(
-                action="product.create.sku_collision",
-                status=409,
-                level="WARN",
-                status_code=409,
-                message="Generated SKU collided; retrying with a fresh SKU",
-                component="products",
-                actor_user_id=admin.id,
-                sku=sku,
-                request_id=request_id,
-                error_type=type(error.orig).__name__,
-                outcome="retry",
-            )
-            sku = await _resolve_product_sku(db, None, category.name)
-            product.sku = sku
-            db.add(product)
-            try:
-                await db.flush()
-            except IntegrityError as retry_error:
-                await db.rollback()
-                if not is_sku_collision(retry_error):
-                    raise
-                error = retry_error
-            else:
-                error = None  # type: ignore[assignment]
-        if error is not None:
-            log_event(
-                action="product.create.failed",
-                status=409,
-                level="WARN",
-                status_code=409,
-                message="Product creation failed due to race condition",
-                component="products",
-                actor_user_id=admin.id,
-                sku=sku,
-                request_id=request_id,
-                error_type=type(error.orig).__name__,
-                outcome="failure",
-            )
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail="SKU_ALREADY_EXISTS",
-            ) from error
+    sku = await _insert_new_product(
+        db,
+        product,
+        sku_generated=sku_generated,
+        request_id=request_id,
+        actor_user_id=admin.id,
+    )
+    if sku_generated:
+        # One event per stored generated SKU, emitted once its insert succeeded.
+        log_event(
+            action="product.sku_generated",
+            status=200,
+            level="INFO",
+            status_code=200,
+            message="Generated a unique product SKU",
+            component="products",
+            actor_user_id=admin.id,
+            sku=sku,
+            category=category_name,
+            request_id=request_id,
+        )
     await claim_uploads(
         db,
         actor_user_id=admin.id,
@@ -995,8 +1118,8 @@ async def create_product(
         event_type="product_created",
         actor_id=admin.id,
         target_type="product",
-        target_id=product.sku,
-        new={"name": body.name, "price": str(body.price)},
+        target_id=_product_audit_target_id(product),
+        new={"sku": sku, "name": body.name, "price": str(body.price)},
         request_id=request.headers.get("x-request-id"),
     )
     log_event(
@@ -1009,7 +1132,7 @@ async def create_product(
         component="products",
         actor_user_id=admin.id,
         product_id=product.id,
-        sku=product.sku,
+        sku=sku,
         sku_generated=sku_generated,
         request_id=request_id,
     )
@@ -1032,6 +1155,13 @@ async def _get_product_or_404(
     if product is None:
         raise HTTPException(status_code=404, detail="Product not found")
     return product
+
+
+def _product_audit_target_id(product: Product) -> str | int:
+    # audit_events.target_id predates 60-character SKUs and is limited to 40.
+    # Keep short/generated SKU targets; long SKU events use the immutable ID,
+    # with the complete business reference retained in new_values instead.
+    return product.sku if len(product.sku) <= 40 else product.id
 
 
 def _audit_product_state(product: Product) -> dict[str, Any]:
@@ -1144,7 +1274,7 @@ async def patch_product(
         event_type="price_changed" if price_changed else "product_updated",
         actor_id=admin.id,
         target_type="product",
-        target_id=product.sku,
+        target_id=_product_audit_target_id(product),
         previous=previous,
         new=_audit_product_state(product),
         request_id=request.headers.get("x-request-id"),
@@ -1222,9 +1352,9 @@ async def update_product_status(
         event_type="product_restored" if body.active else "product_archived",
         actor_id=admin.id,
         target_type="product",
-        target_id=product.sku,
+        target_id=_product_audit_target_id(product),
         previous={"active": previous_active},
-        new={"active": body.active},
+        new={"sku": product.sku, "active": body.active},
         reason=body.reason.strip() if body.reason else None,
         request_id=request.headers.get("x-request-id"),
     )
@@ -1335,7 +1465,7 @@ async def replace_product(
         event_type="product_replaced",
         actor_id=admin.id,
         target_type="product",
-        target_id=product.sku,
+        target_id=_product_audit_target_id(product),
         previous=previous,
         new=_audit_product_state(product),
         request_id=request.headers.get("x-request-id"),
@@ -1522,17 +1652,19 @@ async def execute_bulk_upsert(
         request_id=request_id,
         count=len(body.products),
     )
-    seen_skus: set[str] = set()
+    # None marks a row whose SKU is generated; explicit SKUs upsert by SKU.
+    supplied_skus: list[str | None] = []
+    explicit_skus: set[str] = set()
     seen_uploads: set[str] = set()
-    resolved_skus: list[str] = []
     for index, row in enumerate(body.products):
-        resolved_sku = await _resolve_product_sku(db, row.sku, row.category, row=index)
-        if resolved_sku in seen_skus:
-            raise field_error(
-                "sku", "DUPLICATE_SKU_IN_BATCH", "Duplicate SKU within payload", row=index
-            )
-        seen_skus.add(resolved_sku)
-        resolved_skus.append(resolved_sku)
+        supplied = _explicit_sku(row.sku, row=index)
+        if supplied is not None:
+            if supplied in explicit_skus:
+                raise field_error(
+                    "sku", "DUPLICATE_SKU_IN_BATCH", "Duplicate SKU within payload", row=index
+                )
+            explicit_skus.add(supplied)
+        supplied_skus.append(supplied)
         if seen_uploads.intersection(row.staged_upload_ids):
             raise field_error(
                 "staged_upload_ids",
@@ -1542,16 +1674,45 @@ async def execute_bulk_upsert(
             )
         seen_uploads.update(row.staged_upload_ids)
     snapshots = (
-        (await db.execute(select(Product).where(Product.sku.in_(seen_skus)))).scalars().all()
+        (await db.execute(select(Product).where(Product.sku.in_(explicit_skus)))).scalars().all()
     )
     original_categories = {product.sku: product.category for product in snapshots}
     names = [row.category for row in body.products] + list(original_categories.values())
     categories = await lock_product_categories(db, names)
+    # Resolve every row's category before generating any SKU: an unknown category
+    # fails first, and generated SKUs use the resolved name, never raw input. A
+    # generated row is always a new product, so its category must be active.
+    generated_categories: dict[int, str] = {}
+    for index, row in enumerate(body.products):
+        if supplied_skus[index] is None:
+            generated_categories[index] = category_for_write(
+                categories, row.category, row=index
+            ).name
+        else:
+            category_for_write(categories, row.category, allow_inactive=True, row=index)
+    # A generated SKU never equals an explicit SKU or another generated SKU of
+    # this payload; the same set guards insert-time regeneration below.
+    reserved_skus = set(explicit_skus)
+    resolved_skus: list[str] = []
+    for index, supplied in enumerate(supplied_skus):
+        if supplied is None:
+            supplied = await _resolve_product_sku(
+                db,
+                None,
+                generated_categories[index],
+                row=index,
+                exclude=frozenset(reserved_skus),
+            )
+            reserved_skus.add(supplied)
+        resolved_skus.append(supplied)
+    # Only explicit SKUs can match stored products: a generated row always
+    # inserts, and a concurrent writer taking its SKU surfaces as an insert
+    # collision that regenerates instead of updating someone else's product.
     current = (
         (
             await db.execute(
                 select(Product)
-                .where(Product.sku.in_(seen_skus))
+                .where(Product.sku.in_(explicit_skus))
                 .order_by(Product.id)
                 .with_for_update()
                 .execution_options(populate_existing=True)
@@ -1567,7 +1728,7 @@ async def execute_bulk_upsert(
     legacy_scalar_fields = {"name", "category", "pack", "price", "stock", "show_stock_to_buyers"}
     for index, row in enumerate(body.products):
         resolved_sku = resolved_skus[index]
-        product = by_sku.get(resolved_sku)
+        product = by_sku.get(resolved_sku) if supplied_skus[index] is not None else None
         if product is not None and (
             resolved_sku not in original_categories
             or product.category != original_categories[resolved_sku]
@@ -1626,6 +1787,7 @@ async def execute_bulk_upsert(
     await lock_gallery_objects(db, list(image_rows), row_by_url=image_rows)
     created = updated = 0
     current_index = 0
+    stored_generated: list[tuple[int, str]] = []
     try:
         for current_index, (resolved_sku, row, product, values, records, image_urls) in enumerate(
             projections
@@ -1637,8 +1799,22 @@ async def execute_bulk_upsert(
                     image_url=image_urls[0] if image_urls else None,
                     **values,
                 )
-                db.add(product)
-                await db.flush()
+                if supplied_skus[current_index] is None:
+                    # Savepoint-per-attempt retry: a collision regenerates only
+                    # this row's SKU while the batch and its locks stay intact.
+                    stored_sku = await _insert_generated_product(
+                        db,
+                        product,
+                        request_id=request_id,
+                        row=current_index,
+                        reserved_skus=reserved_skus,
+                        actor_user_id=admin.id,
+                    )
+                    reserved_skus.add(stored_sku)
+                    stored_generated.append((current_index, stored_sku))
+                else:
+                    db.add(product)
+                    await db.flush()
                 created += 1
             else:
                 for field, value in values.items():
@@ -1664,12 +1840,28 @@ async def execute_bulk_upsert(
         )
         await db.flush()
     except IntegrityError as error:
+        # Generated rows resolve their own collisions above, so a SKU collision
+        # here is an explicit SKU racing a concurrent writer: no retry.
         await db.rollback()
         if is_sku_collision(error):
             raise field_error(
                 "sku", "SKU_ALREADY_EXISTS", "SKU already exists", status=409, row=current_index
             ) from error
         raise
+    for row_index, stored_sku in stored_generated:
+        log_event(
+            action="product.sku_generated",
+            status=200,
+            level="INFO",
+            status_code=200,
+            message="Generated a unique product SKU",
+            component="products",
+            actor_user_id=admin.id,
+            sku=stored_sku,
+            category=generated_categories[row_index],
+            row=row_index,
+            request_id=request_id,
+        )
     record_catalog_completion(
         db, "product.bulk.completed", request_id, created=created, updated=updated
     )

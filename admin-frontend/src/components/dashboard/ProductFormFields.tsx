@@ -135,7 +135,6 @@ export default function ProductFormFields({
           value={value.sku}
           onChange={(event) => onFieldChange("sku", event.target.value)}
           aria-invalid={Boolean(errors.sku) || skuAvailable === false}
-          placeholder={skuEditable ? t("skuOptionalHint") : undefined}
           readOnly={!skuEditable}
           className={`w-full rounded-xl border ${errors.sku || skuAvailable === false ? "border-red-300" : "border-slate-300"} ${!skuEditable ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "bg-white text-ink"} px-3.5 py-2.5 text-xs placeholder:text-slate-400 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/20 focus-visible:outline-none transition-colors`}
         />
