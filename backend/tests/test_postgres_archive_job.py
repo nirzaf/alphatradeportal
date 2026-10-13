@@ -35,6 +35,12 @@ elif name=='rclone':
     elif args[0]=='cat':
         data=(root/'remote'/pathlib.Path(args[-1]).name).read_bytes()
         sys.stdout.buffer.write(b'corrupt' if os.environ.get('CORRUPT_REMOTE') else data)
+    elif args[0]=='copy' or args[0]=='check':
+        pass
+    elif args[0]=='size':
+        print(json.dumps({'count':1,'bytes':10}))
+    elif args[0]=='lsjson':
+        print(json.dumps([{'Path':'fixture.webp','Size':10}]))
     else: sys.exit(18)
 elif name=='flock':
     pass
@@ -65,9 +71,7 @@ def backup_job(tmp_path):
         "BACKUP_ARCHIVE_DIR": str(tmp_path / "archives"),
         "BACKUP_LOCK_FILE": str(tmp_path / "backup.lock"),
     }
-    config.write_text(
-        "\n".join(f"export {key}={shlex.quote(value)}" for key, value in settings.items())
-    )
+    config.write_text("\n".join(f"{key}={shlex.quote(value)}" for key, value in settings.items()))
     environment = {
         **os.environ,
         "PATH": str(tools) + os.pathsep + os.environ["PATH"],
@@ -75,9 +79,12 @@ def backup_job(tmp_path):
         "BACKUP_ENV_FILE": str(config),
     }
 
-    def run(**overrides):
+    for key in settings:
+        environment.pop(key, None)
+
+    def run(*, script="backup-postgres-archive.sh", script_args=(), **overrides):
         result = subprocess.run(
-            ["bash", str(REPOSITORY / "scripts/backup-postgres-archive.sh")],
+            ["bash", str(REPOSITORY / "scripts" / script), *script_args],
             env={**environment, **overrides},
             capture_output=True,
             text=True,
@@ -120,3 +127,38 @@ def test_corrupt_off_host_archive_cannot_publish_success(backup_job):
     assert result.returncode != 0
     assert "checksum mismatch" in result.stderr
     assert report.read_text() == previous
+
+
+def test_full_media_manifest_receives_plain_shell_configuration(backup_job):
+    run, root, _, _ = backup_job
+    config = root / "backup.env"
+    with config.open("a") as handle:
+        handle.write(
+            "\n"
+            + "\n".join(
+                [
+                    "RCLONE_SOURCE=rustfs:products",
+                    "RCLONE_DEST=test:products",
+                    "RCLONE_FEEDBACK_SOURCE=rustfs:feedback-private",
+                    "RCLONE_FEEDBACK_DEST=test:feedback-private",
+                    "RCLONE_CLAIMS_SOURCE=rustfs:claims-private",
+                    "RCLONE_CLAIMS_DEST=test:claims-private",
+                    f"BACKUP_LOG_DIR={shlex.quote(str(root / 'logs'))}",
+                ]
+            )
+            + "\n"
+        )
+    result = run(script="backup-rustfs-to-sharepoint.sh", script_args=("full",))
+    assert result.returncode == 0, result.stderr
+    manifest = root / "status/rustfs-manifest.json"
+    report = json.loads((root / "status/rustfs-last-success.json").read_text())
+    assert report["manifestSha256"] == hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert report["manifestObjectCount"] == 1
+    calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
+    assert sum(call[0] == "copy" for call in calls) == 3
+    verified = run(script="verify-rustfs-backup.sh", script_args=("download",))
+    assert verified.returncode == 0, verified.stderr
+    calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
+    checks = [call for call in calls if call[0] == "check"]
+    assert len(checks) == 3
+    assert all("--download" in call and "--size-only" not in call for call in checks)
