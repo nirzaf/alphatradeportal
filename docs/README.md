@@ -288,7 +288,12 @@ They do not define application behavior or release evidence.
 
 ## Agent rules
 
-Repository governance and collaboration instructions for the supported agent tools:
+Repository governance and collaboration instructions for the supported agent tools.
+TeamAI regenerates these four files with host-local repository paths and Setext
+headings. They remain indexed and link-checked; the documentation gate accepts
+Setext headings and permits host paths only in these exact rule files. Prettier
+leaves their generated formatting intact. Application documentation and AGENTS.md
+retain the portable-path and formatting requirements:
 
 - [.claude/rules/agent-collaboration.md](../.claude/rules/agent-collaboration.md)
 - [.claude/rules/repository-governance.md](../.claude/rules/repository-governance.md)

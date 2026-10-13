@@ -8,6 +8,8 @@ import { describe, it } from "node:test";
 import {
   COMMAND_VOCABULARY_EXEMPTIONS,
   WORKER_LOOP_DOCUMENTATION_TERMS,
+  countMarkdownH1,
+  isGeneratedAgentRule,
   deriveMailTemplateNames,
   deriveWorkerLoops,
   deriveWorkerServices,
@@ -241,5 +243,29 @@ describe("documentation gate", () => {
       encoding: "utf8",
     });
     assert.match(output, /Documentation checks passed: \d+ tracked Markdown files/);
+  });
+});
+
+describe("generated rule documentation", () => {
+  it("recognizes ATX and Setext level-one headings outside code fences", () => {
+    assert.equal(countMarkdownH1("# Heading\n\n## Subheading"), 1);
+    assert.equal(countMarkdownH1("Generated heading\n=================\n\nScope\n-----"), 1);
+    assert.equal(countMarkdownH1("# Heading\n```markdown\n# Example\nExample\n=======\n```"), 1);
+    assert.equal(countMarkdownH1("~~~\nExample\n=======\n~~~\n# Actual heading"), 1);
+    assert.equal(countMarkdownH1("\n======\n"), 0);
+  });
+  it("limits host-path treatment to the four externally generated rules", () => {
+    for (const directory of [".claude", ".codex"]) {
+      for (const name of ["agent-collaboration", "repository-governance"])
+        assert.equal(isGeneratedAgentRule(`${directory}/rules/${name}.md`), true);
+    }
+    for (const path of [
+      "AGENTS.md",
+      "docs/API.md",
+      ".codex/skills/example/SKILL.md",
+      ".codex/rules/other.md",
+      ".cursor/rules/repository-governance.md",
+    ])
+      assert.equal(isGeneratedAgentRule(path), false);
   });
 });
