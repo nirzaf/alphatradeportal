@@ -2,6 +2,7 @@
 .runner-cache
 node_modules
 **/.pytest_cache
+**/.venv
 **/dist
 **/coverage
 **/.vite

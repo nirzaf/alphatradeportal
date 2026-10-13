@@ -285,12 +285,14 @@ on the VPS and no custom CloudWatch metrics are emitted.
 
 A release is accepted only when all four checks pass:
 
-1. Public `https://api.<base-domain>/api/health/ready` returns success.
+1. Public `https://api.<base-domain>/api/v1/health/ready` returns success.
 2. `alphatrade-app` reports Docker health `healthy`.
 3. `alphatrade-auth` reports Docker health `healthy`.
 4. Public buyer portal `/` returns HTTP 200.
 
-The first route is a compatibility alias. Canonical operator routes are:
+The gate uses the canonical route. `/api/health/ready` remains a compatibility
+alias that the request-path middleware resolves to the same handler. Canonical
+operator routes are:
 
 - `/api/v1/health` — backend process metadata only.
 - `/api/v1/health/live` — backend liveness only.

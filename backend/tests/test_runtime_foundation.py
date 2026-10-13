@@ -550,7 +550,7 @@ def test_operational_probes_use_readiness_and_observability_is_loopback_only():
         REPOSITORY_ROOT / "observability/grafana/provisioning/datasources/postgres.yml"
     ).read_text(encoding="utf-8")
 
-    assert "http://localhost:8000/api/health/ready" in compose
+    assert "http://localhost:8000/api/v1/health/ready" in compose
     assert '"127.0.0.1:3100:3100"' in compose
     assert '"127.0.0.1:3001:3000"' in compose
     assert "health-monitor:" in compose

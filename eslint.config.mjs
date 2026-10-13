@@ -17,6 +17,8 @@ export default tseslint.config(
       "**/test-results/**",
       "**/test-artifacts/**",
       "**/.runner-cache/**",
+      "**/.venv/**",
+      "**/venv/**",
       "docs/openapi.json",
       "packages/shared/src/api/generated.ts",
     ],
