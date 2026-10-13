@@ -16,10 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
 from app.modules.catalog.models import StagedProductUpload
-from app.modules.catalog.uploads import delete_object, release_pending_uploads
+from app.modules.catalog.transactions import get_catalog_db
+from app.modules.catalog.uploads import release_pending_uploads
 from app.platform.auth.access import require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
-from app.platform.database.database import get_db
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
@@ -87,7 +87,23 @@ def _detect_image(content: bytes, declared_mime_type: str | None) -> tuple[str, 
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(io.BytesIO(content)) as image:
                 detected_format = (image.format or "").upper()
+                if detected_format not in ALLOWED_FORMATS:
+                    raise HTTPException(status_code=400, detail="UPLOAD_TYPE_REJECTED")
+                normalized_declared = (declared_mime_type or "").split(";", 1)[0].strip().lower()
+                if (
+                    normalized_declared.startswith("image/")
+                    and normalized_declared != ALLOWED_FORMATS[detected_format][1]
+                ):
+                    raise HTTPException(status_code=400, detail="UPLOAD_TYPE_REJECTED")
                 width, height = image.size
+                if (
+                    width < settings.min_image_dimension_px
+                    or height < settings.min_image_dimension_px
+                    or width > settings.max_image_dimension_px
+                    or height > settings.max_image_dimension_px
+                    or getattr(image, "n_frames", 1) > 16
+                ):
+                    raise ValueError("UPLOAD_IMAGE_INVALID")
                 image.verify()
             # verify() checks structure without decoding pixels. Reopen and
             # decode to reject truncated or malformed payloads completely.
@@ -130,17 +146,6 @@ async def _stage_image(
     extension, mime_type = await run_in_threadpool(_detect_image, content, file.content_type)
     upload_id = str(uuid.uuid4())
     object_key = f"products/staged/{admin.id}/{upload_id}.{extension}"
-    try:
-        await run_in_threadpool(
-            _get_s3_client().put_object,
-            Bucket=settings.rustfs_bucket,
-            Key=object_key,
-            Body=content,
-            ContentType=mime_type,
-            CacheControl="public, max-age=31536000, immutable",
-        )
-    except (BotoCoreError, ClientError) as error:
-        raise HTTPException(status_code=502, detail="UPLOAD_STORAGE_FAILED") from error
 
     public_url = f"{settings.rustfs_public_url.rstrip('/')}/{object_key}"
     upload = StagedProductUpload(
@@ -155,15 +160,25 @@ async def _stage_image(
         expires_at=datetime.now(timezone.utc) + timedelta(hours=settings.product_upload_ttl_hours),
     )
     db.add(upload)
-    # Persist each staged record before the next object upload starts so a
-    # later partial failure can compensate both RustFS and PostgreSQL safely.
+    # Register the object intent durably before touching storage. If upload or
+    # response handling fails (including cancellation/process death), the TTL
+    # sweep can discover this key. A failed DB commit must create no S3 object.
+    await db.flush()
+    await db.commit()
     try:
-        await db.flush()
-    except Exception:
-        # The object already exists at this point. Compensate immediately when
-        # PostgreSQL cannot register it so no unreachable RustFS object remains.
-        await delete_object(object_key)
-        raise
+        await run_in_threadpool(
+            _get_s3_client().put_object,
+            Bucket=settings.rustfs_bucket,
+            Key=object_key,
+            Body=content,
+            ContentType=mime_type,
+            CacheControl="public, max-age=31536000, immutable",
+        )
+    except (BotoCoreError, ClientError) as error:
+        await release_pending_uploads(db, admin.id, [upload_id])
+        await db.commit()
+        raise HTTPException(status_code=502, detail="UPLOAD_STORAGE_FAILED") from error
+
     return upload
 
 
@@ -171,7 +186,7 @@ async def _stage_image(
 async def upload_product_image(
     file: Annotated[UploadFile, File()],
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> UploadResponse:
     request_id = request.headers.get("x-request-id")
@@ -210,7 +225,7 @@ async def upload_product_image(
             declared_content_type=file.content_type,
             staged_upload_id=upload.id,
             public_url=uploaded_url,
-            error=str(error),
+            error_type=type(error).__name__,
             request_id=request_id,
         )
         raise
@@ -249,7 +264,7 @@ async def upload_product_image(
 async def upload_product_images(
     files: Annotated[list[UploadFile], File(min_length=1, max_length=MAX_PRODUCT_IMAGES)],
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> UploadResponse:
     request_id = request.headers.get("x-request-id")
@@ -278,9 +293,8 @@ async def upload_product_images(
             aggregate_size += upload.size_bytes
         await db.commit()
     except HTTPException:
-        for upload in uploads:
-            if await delete_object(upload.object_key):
-                await db.delete(upload)
+        await db.rollback()
+        await release_pending_uploads(db, admin.id, [upload.id for upload in uploads])
         try:
             await db.commit()
         except Exception:
@@ -296,12 +310,11 @@ async def upload_product_images(
             component="uploads",
             actor_user_id=admin.id,
             file_count=len(files),
-            error=str(error),
+            error_type=type(error).__name__,
             request_id=request_id,
         )
-        for upload in uploads:
-            if await delete_object(upload.object_key):
-                await db.delete(upload)
+        await db.rollback()
+        await release_pending_uploads(db, admin.id, [upload.id for upload in uploads])
         # Keep records for objects whose compensating delete failed so the
         # PostgreSQL-backed expiry worker can retry them later.
         try:
@@ -341,7 +354,7 @@ async def upload_product_images(
 async def release_product_images(
     body: ReleaseUploadsRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, int | bool]:
     request_id = request.headers.get("x-request-id")

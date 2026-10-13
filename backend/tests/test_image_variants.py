@@ -48,6 +48,9 @@ class Session:
     async def commit(self):
         self.commits += 1
 
+    async def rollback(self):
+        pass
+
     async def get(self, model, object_id):
         return self.objects.get((model, object_id))
 
@@ -324,7 +327,7 @@ async def test_cleanup_variant_batch_does_not_count_a_lost_claim_as_deleted(monk
 
     assert await image_variants.cleanup_variant_batch() == 0
     assert job.status == "processing"
-    assert delete_row.commits == 1
+    assert delete_row.commits == 0
 
 
 @pytest.mark.asyncio
@@ -352,7 +355,7 @@ async def test_cleanup_variant_batch_deletes_and_retries_failed_objects(monkeypa
     assert await image_variants.cleanup_variant_batch() == 1
     assert success.status == "deleted"
     assert claim.commits == 1
-    assert delete_row.commits == 1
+    assert delete_row.commits == 2
 
     failed = DerivedAssetCleanupJob(
         id=2,
@@ -375,7 +378,7 @@ async def test_cleanup_variant_batch_deletes_and_retries_failed_objects(monkeypa
     assert failed.claimed_at is None
     assert failed.attempts == 1
     assert failed.last_error == "OSError"
-    assert failed_update.commits == 1
+    assert failed_update.commits == 2
 
 
 @pytest.mark.asyncio
@@ -403,7 +406,7 @@ async def test_cleanup_variant_batch_releases_claim_when_cancelled(monkeypatch):
         await image_variants.cleanup_variant_batch()
     assert job.status == "pending"
     assert job.claimed_at is None
-    assert release.commits == 1
+    assert release.commits == 2
 
 
 @pytest.mark.asyncio

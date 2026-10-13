@@ -28,8 +28,16 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     """Shape Pydantic validation failures into the spec error envelope (§13)
     instead of FastAPI's default `{"detail": [...]}` list."""
     messages = []
+    field_errors = []
     for err in exc.errors():
         location = ".".join(str(part) for part in err.get("loc", ()) if part != "body")
+        field_errors.append(
+            {
+                "field": location,
+                "message": str(err.get("msg", "invalid")),
+                "code": err.get("type", "invalid"),
+            }
+        )
         messages.append(
             f"{location}: {err.get('msg', 'invalid')}"
             if location
@@ -61,6 +69,7 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
         content={
             "detail": "VALIDATION_ERROR",
             "code": "VALIDATION_ERROR",
+            "errors": field_errors,
             "message": "; ".join(messages),
             "request_id": request_id,
         },
@@ -135,6 +144,10 @@ async def http_error_handler(request: Request, exc: HTTPException):
     content = {"detail": detail, "message": message, "request_id": request_id}
     if isinstance(raw_detail, dict) and (raw_detail.get("code") or raw_detail.get("detail")):
         content["code"] = raw_detail.get("code") or raw_detail.get("detail")
+    if isinstance(raw_detail, str) and raw_detail.isupper() and " " not in raw_detail:
+        content["code"] = raw_detail
+    if isinstance(raw_detail, str) and raw_detail.isupper() and " " not in raw_detail:
+        content["code"] = raw_detail
     if error_data is not None:
         content["data"] = error_data
     return JSONResponse(

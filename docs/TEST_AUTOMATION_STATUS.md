@@ -200,3 +200,11 @@ successful release-gate baseline is recorded.
 against an explicitly isolated target. It is not part of production CD and
 must never be pointed at the live database or media store without separate
 authorization.
+
+### Direct RustFS URLs in disposable tests
+
+The test bucket is `products`. `TEST_RUSTFS_PUBLIC_URL` includes its path:
+`http://test-rustfs:9000/products` inside Compose, and
+`http://127.0.0.1:59000/products` for the native test workflow.
+`TEST_RUSTFS_URL` remains the endpoint origin. Product image regression checks
+assert successful browser decoding as well as the stored source URL.

@@ -163,7 +163,7 @@ notification, media, and maintenance workers persist bounded service-group heart
 `worker_heartbeats`; the Super Admin cockpit exposes queue and heartbeat status,
 missing heartbeat evidence is degraded and a stale heartbeat is critical, while
 provider I/O remains outside claim transactions. Migration
-`048_catalog_staff_onboarding` owns this operational state.
+`049_category_name_case_unique` owns this operational state.
 
 ## Database configuration
 

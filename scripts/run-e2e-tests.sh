@@ -8,7 +8,7 @@ export TEST_AUTH_URL="${TEST_AUTH_URL:-http://test-auth:3000}"
 export TEST_APP_URL="${TEST_APP_URL:-http://test-app:8000}"
 export TEST_MAILPIT_URL="${TEST_MAILPIT_URL:-http://test-mailpit:8025}"
 export TEST_RUSTFS_URL="${TEST_RUSTFS_URL:-http://test-rustfs:9000}"
-export TEST_RUSTFS_PUBLIC_URL="${TEST_RUSTFS_PUBLIC_URL:-http://test-rustfs:9000}"
+export TEST_RUSTFS_PUBLIC_URL="${TEST_RUSTFS_PUBLIC_URL:-http://test-rustfs:9000/products}"
 # E2E traffic stays on the Compose network. Use ephemeral published ports so
 # local development services cannot prevent the disposable stack from starting.
 export TEST_DB_PORT="${TEST_DB_PORT:-0}"

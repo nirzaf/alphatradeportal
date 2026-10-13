@@ -87,10 +87,23 @@ vi.mock("@alphatrade/shared/api", () => ({
   RequestError: class RequestError extends Error {
     status: number;
     code: string | null;
-    constructor(message: string, status = 0, code: string | null = null) {
+    details: Record<string, unknown> | null;
+    requestId: string | null;
+    get fieldErrors() {
+      return (this.details?.errors ?? []) as Array<{ field: string; code?: string }>;
+    }
+    constructor(
+      message: string,
+      status = 0,
+      code: string | null = null,
+      details: Record<string, unknown> | null = null,
+      requestId: string | null = null,
+    ) {
       super(message);
       this.status = status;
       this.code = code;
+      this.details = details;
+      this.requestId = requestId;
     }
   },
   usePortalData: () => ({
@@ -740,7 +753,7 @@ describe("admin application workflows", () => {
 
   it("prevents duplicate product creation while the first save is pending", async () => {
     window.history.replaceState(null, "", "/?section=catalog");
-    let resolveSave!: (value: { ok: true; product: { id: number; imageAssets: never[] } }) => void;
+    let resolveSave!: (value: Awaited<ReturnType<typeof upsertProduct>>) => void;
     vi.mocked(upsertProduct).mockReturnValueOnce(
       new Promise((resolve) => {
         resolveSave = resolve;
@@ -766,7 +779,21 @@ describe("admin application workflows", () => {
       true,
     );
 
-    resolveSave({ ok: true, product: { id: 2, imageAssets: [] } });
+    resolveSave({
+      ok: true,
+      product: {
+        id: 2,
+        sku: "TEA-2",
+        name: "Fresh Tea",
+        category: "Beverages",
+        pack: "",
+        price: 125,
+        stock: 0,
+        images: [],
+        active: true,
+        imageAssets: [],
+      },
+    });
     await waitFor(() => expect(screen.queryByRole("button", { name: "Saving…" })).toBeNull());
   });
 
@@ -779,7 +806,18 @@ describe("admin application workflows", () => {
       window.history.replaceState(null, "", "/?section=catalog");
       vi.mocked(upsertProduct).mockResolvedValueOnce({
         ok: true,
-        product: { id: 2, imageAssets: [] },
+        product: {
+          id: 2,
+          sku: "TEA-2",
+          name: "Fresh Tea",
+          category: "Beverages",
+          pack: "",
+          price: 125,
+          stock: 0,
+          images: [],
+          active: true,
+          imageAssets: [],
+        },
       });
       render(
         <LanguageProvider>
@@ -800,7 +838,7 @@ describe("admin application workflows", () => {
       const englishButton = screen.getByRole("button", { name: "English" });
       const canonicalName = screen.getByLabelText(/Product name/);
       expect(englishButton.getAttribute("aria-pressed")).toBe("true");
-      expect(document.activeElement).toBe(canonicalName);
+      await waitFor(() => expect(document.activeElement).toBe(canonicalName));
       expect(canonicalName.getAttribute("aria-invalid")).toBe("true");
       expect(canonicalName.getAttribute("aria-describedby")).toBe("product-name-error");
 
@@ -849,6 +887,9 @@ describe("admin application workflows", () => {
 
       fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
       await screen.findByRole("heading", { name: "Tea" });
+      await waitFor(() =>
+        expect((screen.getByLabelText("Product name") as HTMLInputElement).disabled).toBe(false),
+      );
       const saveButton = screen.getByRole("button", { name: "Save changes" });
       const form = saveButton.closest("form")!;
       fireEvent.change(screen.getByLabelText("Product name"), { target: { value: "   " } });
@@ -863,7 +904,7 @@ describe("admin application workflows", () => {
       expect(screen.getByRole("button", { name: "English" }).getAttribute("aria-pressed")).toBe(
         "true",
       );
-      expect(document.activeElement).toBe(canonicalName);
+      await waitFor(() => expect(document.activeElement).toBe(canonicalName));
       expect(canonicalName.getAttribute("aria-describedby")).toBe("product-name-error");
 
       const translatedTab = screen.getByRole("button", { name: tab });
@@ -954,7 +995,12 @@ describe("admin application workflows", () => {
     });
     fireEvent.click(confirm);
     await waitFor(() =>
-      expect(updateProductStatus).toHaveBeenCalledWith(1, false, "Discontinued by supplier"),
+      expect(updateProductStatus).toHaveBeenCalledWith(
+        1,
+        false,
+        "Discontinued by supplier",
+        undefined,
+      ),
     );
   });
 
@@ -967,6 +1013,11 @@ describe("admin application workflows", () => {
     );
     fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
     await screen.findByRole("heading", { name: "Tea" });
+    await waitFor(() =>
+      expect(
+        (screen.getByLabelText("Product name") as HTMLInputElement).closest("fieldset")?.disabled,
+      ).toBe(false),
+    );
     fireEvent.change(screen.getByLabelText("Product name"), { target: { value: "Updated Tea" } });
     fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
     await waitFor(() =>
@@ -997,8 +1048,11 @@ describe("admin application workflows", () => {
     );
     fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
     const nameInput = await screen.findByLabelText("Product name");
+    await waitFor(() => expect(nameInput.closest("fieldset")?.disabled).toBe(false));
     fireEvent.change(nameInput, { target: { value: "Pending Tea" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    const editForm = screen.getByRole("button", { name: "Save changes" }).closest("form")!;
+    fireEvent.submit(editForm);
+    fireEvent.submit(editForm);
 
     await waitFor(() => expect(patchProduct).toHaveBeenCalledOnce());
     expect(nameInput.closest("fieldset")?.disabled).toBe(true);
@@ -1029,6 +1083,115 @@ describe("admin application workflows", () => {
       },
     });
     await waitFor(() => expect(screen.queryByLabelText("Product name")).toBeNull());
+  });
+
+  it.each(["reload", "reapply"])(
+    "preserves a conflicting draft until explicit %s",
+    async (action) => {
+      window.history.replaceState(null, "", "/?section=catalog");
+      render(
+        <LanguageProvider>
+          <App />
+        </LanguageProvider>,
+      );
+      fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+      const name = await screen.findByLabelText("Product name");
+      await waitFor(() => expect(name.closest("fieldset")?.disabled).toBe(false));
+      fireEvent.change(name, { target: { value: "My preserved draft" } });
+      vi.mocked(patchProduct).mockRejectedValueOnce(
+        new RequestError("Conflict", 409, "PRODUCT_EDIT_CONFLICT", null, "conflict-id"),
+      );
+      vi.mocked(getProductDetail).mockResolvedValue({
+        id: 1,
+        sku: "TEA",
+        name: "Other editor",
+        description: "Latest description",
+        category: "Beverages",
+        pack: "case",
+        price: 100,
+        stock: 10,
+        active: true,
+        images: [],
+        updatedAt: "2026-08-14T07:01:00.123456Z",
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      await screen.findByRole("button", { name: "Reload latest" });
+      expect((name as HTMLInputElement).value).toBe("My preserved draft");
+      if (action === "reload") {
+        fireEvent.click(screen.getByRole("button", { name: "Reload latest" }));
+        await waitFor(() =>
+          expect((screen.getByLabelText("Product name") as HTMLInputElement).value).toBe(
+            "Other editor",
+          ),
+        );
+      } else {
+        fireEvent.click(
+          screen.getByRole("button", {
+            name: "Reapply my draft to the latest product",
+          }),
+        );
+        await screen.findAllByText("Review your draft against the latest product before saving.");
+        expect((screen.getByLabelText("Product name") as HTMLInputElement).value).toBe(
+          "My preserved draft",
+        );
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+        await waitFor(() => expect(patchProduct).toHaveBeenCalledTimes(2));
+        expect(patchProduct).toHaveBeenLastCalledWith(
+          1,
+          expect.objectContaining({
+            name: "My preserved draft",
+            expected_updated_at: "2026-08-14T07:01:00.123456Z",
+          }),
+        );
+      }
+    },
+  );
+
+  it("maps localized server field errors and keeps exact decimal drafts", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+    const name = await screen.findByLabelText("Product name");
+    await waitFor(() => expect(name.closest("fieldset")?.disabled).toBe(false));
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Price (Rs.)" }), {
+      target: { value: "19.99" },
+    });
+    fireEvent.change(screen.getByRole("spinbutton", { name: "Previous price (Rs.)" }), {
+      target: { value: "20.00" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "தமிழ்" }));
+    fireEvent.change(screen.getByLabelText("Product name"), { target: { value: "தேநீர்" } });
+    fireEvent.click(screen.getByRole("button", { name: "English" }));
+    vi.mocked(patchProduct).mockRejectedValueOnce(
+      new RequestError(
+        "Invalid",
+        422,
+        "VALIDATION_ERROR",
+        { errors: [{ field: "localized.ta.name", code: "string_too_long" }] },
+        "field-id",
+      ),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "தமிழ்" }).getAttribute("aria-pressed")).toBe(
+        "true",
+      ),
+    );
+    const translated = screen.getByRole("textbox", { name: /^Product name/ });
+    expect((translated as HTMLInputElement).value).toBe("தேநீர்");
+    expect(translated.getAttribute("aria-invalid")).toBe("true");
+    await waitFor(() => expect(document.activeElement).toBe(translated));
+    expect(patchProduct).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ price: "19.99", old_price: "20.00" }),
+    );
+    const unload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(unload);
+    expect(unload.defaultPrevented).toBe(true);
   });
 
   it("queues selected image enhancement only once during rapid repeated clicks", async () => {

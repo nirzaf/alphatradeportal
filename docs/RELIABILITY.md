@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `048_catalog_staff_onboarding`
+> **Backend migration head:** `049_category_name_case_unique`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -76,7 +76,7 @@ branch protection remains external configuration.
 | Session or role change                    | Query cache is cancelled and cleared before local auth state is replaced; token refresh generations are fenced against stale resurrection                                                                                                                                                                                                              | A browser reload/refetch is still required to prove fresh public state after an unusual client crash                                                                                                                                     |
 | Invoice revocation                        | Current order state, revocation timestamp, and version are checked on every download; archived object deletion retries in a worker                                                                                                                                                                                                                     | Cache cleanup failure cannot restore invoice validity                                                                                                                                                                                    |
 | Feedback artifacts                        | Authenticated submissions persist database metadata and private diagnostics/screenshot objects transactionally; diagnostic JSON is attached to the notification email; bucket lifecycle and worker metadata cleanup enforce a maximum 14-day artifact window; orphan cleanup scans paginated storage completely and fails closed on incomplete listing | Object-storage listing or deletion failures require worker retry/observation; feedback content remains private and is not included in application logs                                                                                   |
-| Database constraints                      | `025_reliability_invariants` adds state and non-negative/positive value checks; localized catalog, notification, and SMS fields follow in 026-028; `048_catalog_staff_onboarding` adds the fail-closed `stock >= reserved_stock` check after application guards                                                                                        | Constraints do not replace service authorization or state-machine rules; migration 047 requires clean existing data and an approved recovery point                                                                                       |
+| Database constraints                      | `025_reliability_invariants` adds state and non-negative/positive value checks; localized catalog, notification, and SMS fields follow in 026-028; migration 047 adds the fail-closed `stock >= reserved_stock` check after application guards; `049_category_name_case_unique` adds unique category names under `lower(name)`                         | Constraints do not replace service authorization or state-machine rules; migration 047 requires clean existing data and an approved recovery point                                                                                       |
 | Durable background work                   | PostgreSQL claims/leases, attempt counts, due times, terminal states, atomic stale-claim retry recovery, and read-only queue-index verification                                                                                                                                                                                                        | Worker has no Docker healthcheck; index verification reports drift but never repairs it                                                                                                                                                  |
 | Provider failure                          | Bounded calls, safe error classification, persisted retry state                                                                                                                                                                                                                                                                                        | Ambiguous provider acceptance remains at-least-once unless provider idempotency resolves it                                                                                                                                              |
 | Provider mail events                      | Canonical and legacy useSend webhooks stream and cap the raw body at 256 KB, require HMAC-SHA256 over exact bytes, matching call/event headers, a five-minute timestamp window, and idempotency by provider call ID                                                                                                                                    | Message bodies, OTPs, attachments, provider secrets, tracking IPs, and user agents are not retained; the worker removes at most the configured number of 30–730-day retention batches per cycle, committing each SQL batch independently |
@@ -95,7 +95,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `048_catalog_staff_onboarding`.
+The expected result is `049_category_name_case_unique`.
 
 Database writes follow this order:
 
@@ -427,3 +427,21 @@ Run `test:operational` when database or recovery behavior changes. Production
 success additionally requires exact `.deployed-commit`, live migration,
 canonical readiness, worker progress, affected business smoke tests, and L4L
 identity-only comparison.
+
+## Catalog write integrity
+
+Catalog write dependencies commit before sending success responses. Product,
+gallery, staged claims and audit mutations share the request transaction.
+Completion telemetry is emitted after commit; prepared events do not prove
+commit. Category locks are acquired by category ID before product locks by
+product ID; locked rows are refreshed before projected-state validation.
+Migration 049 adds unique `lower(name)` and fails closed on duplicate/whitespace
+names or invalid category references. It performs no data repair and requires
+an approved recovery-controlled release.
+
+Staged release/expiry records `cleanup_pending` and queues the existing object
+cleanup worker. Pending and expired unreferenced claimed originals are eligible;
+live product, legacy primary-image and media references protect bytes. The
+worker commits a deletion fence before storage I/O and finalizes only its own
+claim. Failed deletion retries; stale claims are recoverable. External URL
+policy and rate limits remain decisions in [Catalog robustness](./CATALOG_ROBUSTNESS.md).

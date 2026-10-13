@@ -28,7 +28,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import joinedload, selectinload
 from starlette.concurrency import run_in_threadpool
 
-from app.modules.catalog.models import ProductImage, ProductImageEnhancement, ProductImageJob
+from app.modules.catalog.models import (
+    Product,
+    ProductImage,
+    ProductImageEnhancement,
+    ProductImageJob,
+)
 from app.platform.concurrency import run_cpu_bound
 from app.platform.database.database import async_session
 from app.platform.http.client import get_http_client
@@ -783,6 +788,16 @@ async def enqueue_product_images(
     requested_by: int | None = None,
 ) -> int:
     """Create idempotent queue entries for the product's original images."""
+    product = (
+        await db.execute(
+            select(Product)
+            .where(Product.id == product_id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
+    if product is None or not product.active:
+        return 0
     values = await get_values(db)
     model = str(values["image_enhancement_model"])
     if not values["image_enhancement_enabled"]:

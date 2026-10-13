@@ -739,6 +739,9 @@ async def storage_object_is_referenced(
             FROM product_images
             WHERE deleted_at IS NULL
               AND (url = :object_url OR url = :object_key)
+            UNION ALL
+            SELECT 1 FROM products
+            WHERE image_url = :object_url OR image_url = :object_key
             LIMIT 1
             """
         )

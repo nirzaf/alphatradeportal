@@ -30,6 +30,7 @@ describe("ProductDetailModal", () => {
     pack: "100 bags x 12 boxes",
     price: 12850,
     oldPrice: 14200,
+    discountPercent: 10,
     stock: 124,
     reservedStock: 14,
     lowStockThreshold: 20,

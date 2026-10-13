@@ -1,0 +1,131 @@
+{
+  "epic": "CATALOG-ROBUST-01",
+  "completedAt": "2026-10-13T20:24:07.073316+00:00",
+  "branch": "main",
+  "baseCommit": "8e4e341c2fccc2d884b9f135e3eeeeee079a1dab",
+  "uncommitted": true,
+  "productionDeployed": false,
+  "migrationHead": "049_category_name_case_unique",
+  "modifiedExecutableFilesSha256": "3847c906957e9653f36581192eff54bd3909c4744d2c45e220136d7e85924454",
+  "modifiedExecutableFiles": [
+    "admin-frontend/src/api/catalog.ts",
+    "admin-frontend/src/components/dashboard/AdminDashboard.tsx",
+    "admin-frontend/src/components/dashboard/ProductDetailModal.tsx",
+    "admin-frontend/src/components/dashboard/ProductFormFields.tsx",
+    "admin-frontend/src/test/App.test.tsx",
+    "admin-frontend/src/test/ProductDetailModal.test.tsx",
+    "backend/app/migrations/versions/049_category_name_case_unique.py",
+    "backend/app/modules/catalog/admin_schemas.py",
+    "backend/app/modules/catalog/image_enhancement.py",
+    "backend/app/modules/catalog/image_variants.py",
+    "backend/app/modules/catalog/models.py",
+    "backend/app/modules/catalog/products_router.py",
+    "backend/app/modules/catalog/router.py",
+    "backend/app/modules/catalog/schemas.py",
+    "backend/app/modules/catalog/service.py",
+    "backend/app/modules/catalog/transactions.py",
+    "backend/app/modules/catalog/uploads.py",
+    "backend/app/modules/catalog/uploads_router.py",
+    "backend/app/modules/catalog/validation.py",
+    "backend/app/platform/database/database.py",
+    "backend/app/platform/http/exceptions.py",
+    "backend/app/platform/storage/image_processing.py",
+    "backend/tests/integration/test_catalog_robustness.py",
+    "backend/tests/test_catalog_write_contract.py",
+    "backend/tests/test_image_enhancement.py",
+    "backend/tests/test_image_variants.py",
+    "backend/tests/test_product_catalog.py",
+    "backend/tests/test_product_routes.py",
+    "backend/tests/test_product_uploads.py",
+    "backend/tests/test_runtime_foundation.py",
+    "docker-compose.test.yml",
+    "docs/openapi.json",
+    "e2e/catalog-robustness.spec.ts",
+    "e2e/catalog-staff.spec.ts",
+    "e2e/critical-journeys.spec.ts",
+    "e2e/product-description.spec.ts",
+    "packages/shared/src/api/client.ts",
+    "packages/shared/src/api/generated.ts",
+    "packages/shared/src/i18n/translations.ts",
+    "packages/shared/test/client-failure.test.ts",
+    "scripts/run-e2e-tests-native.sh",
+    "scripts/run-e2e-tests.sh",
+    "scripts/verify-media-references.py"
+  ],
+  "checks": {
+    "testCi": "passed",
+    "checkPhase": "passed",
+    "backendUnitTests": 849,
+    "postgresIntegrationTests": 111,
+    "playwrightTests": 194,
+    "adminTests": 144,
+    "sharedTests": 198,
+    "changedLineCoveragePercent": 85,
+    "eslintWarnings": 0,
+    "pyrightWarnings": 0
+  },
+  "bulkMeasurements": [
+    {
+      "rows": 1,
+      "durationMs": 7.57,
+      "sqlStatements": 8,
+      "lockStatementMs": 0.52,
+      "peakPoolCheckedOut": 1
+    },
+    {
+      "rows": 100,
+      "durationMs": 79.15,
+      "sqlStatements": 206,
+      "lockStatementMs": 0.72,
+      "peakPoolCheckedOut": 1
+    },
+    {
+      "rows": 1000,
+      "durationMs": 631.8,
+      "sqlStatements": 2006,
+      "lockStatementMs": 1.83,
+      "peakPoolCheckedOut": 1
+    },
+    {
+      "rows": 5000,
+      "durationMs": 3236.54,
+      "sqlStatements": 10006,
+      "lockStatementMs": 7.72,
+      "peakPoolCheckedOut": 1
+    }
+  ],
+  "measurementScope": "Single local disposable PostgreSQL request; new products in one category, no images or competing load. Lock-statement time includes transport/execution and is an upper bound on lock waiting; these measurements are not an SLA.",
+  "browser": {
+    "builtInBrowserFlows": [
+      "complete commercial/localized creation",
+      "edit and immediate reopen",
+      "quantity-error focus with preserved draft",
+      "upload and attach image",
+      "media-library attachment and unsaved-close guard",
+      "primary image replacement",
+      "actual description and canonical discount readout"
+    ],
+    "decodedImageDimensions": [
+      [256, 256],
+      [1400, 1355]
+    ],
+    "consoleErrors": 0
+  },
+  "mediaReferenceVerifier": {
+    "status": "success",
+    "completedAt": "2026-10-13T20:21:42.443885Z",
+    "databaseReferences": 6,
+    "rustfsReferencedObjects": 2,
+    "missing": [],
+    "unresolved": []
+  },
+  "securityCompanion": {
+    "id": "CATALOG-SEC-01",
+    "state": "open",
+    "items": [
+      "external URL policy and DNS-rebinding SSRF",
+      "per-actor staged upload quotas/rate limits",
+      "legacy create audit parity"
+    ]
+  }
+}

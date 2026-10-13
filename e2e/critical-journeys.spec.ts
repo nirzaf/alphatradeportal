@@ -13,9 +13,11 @@ import {
 
 const SUPER_ADMIN_URL =
   process.env.SUPER_ADMIN_URL ?? process.env.E2E_SUPER_ADMIN_URL ?? "http://127.0.0.1:5175";
-const TEST_RUSTFS_URL = process.env.TEST_RUSTFS_URL ?? "http://127.0.0.1:59000";
+const TEST_RUSTFS_PUBLIC_URL =
+  process.env.TEST_RUSTFS_PUBLIC_URL ??
+  `${process.env.TEST_RUSTFS_URL ?? "http://127.0.0.1:59000"}/products`;
 const STAGED_IMAGE_PATTERN = new RegExp(
-  `${TEST_RUSTFS_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(?:products/staged|media)/`,
+  `${TEST_RUSTFS_PUBLIC_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(?:products/staged|media)/`,
 );
 let criticalJourneyOrderNumber: string | undefined;
 
@@ -408,7 +410,7 @@ test("@regression admin uploads a staged product image that is visible in the bu
   await productDialog
     .getByRole("textbox", { name: "Pack size (Optional)", exact: true })
     .fill("1 unit");
-  await productDialog.getByLabel("Price (Rs.)").fill("1250");
+  await productDialog.getByLabel("Price (Rs.)", { exact: true }).fill("1250");
   await productDialog.getByRole("spinbutton", { name: "Stock (Optional)", exact: true }).fill("10");
   await productDialog.locator('input[name="product-images"]').setInputFiles(imageFixture);
   await expect(productDialog.getByText("Attached images: 1")).toBeVisible();
@@ -429,7 +431,15 @@ test("@regression admin uploads a staged product image that is visible in the bu
     await buyerPage.getByPlaceholder(/Search products/i).fill(productName);
     const productCard = buyerPage.locator("article.productCard").filter({ hasText: productName });
     await expect(productCard).toBeVisible();
-    await expect(productCard.locator("img").first()).toHaveAttribute("src", STAGED_IMAGE_PATTERN);
+    const productImage = productCard.locator("img").first();
+    await expect(productImage).toHaveAttribute("src", STAGED_IMAGE_PATTERN);
+    await expect
+      .poll(() =>
+        productImage.evaluate(
+          (image: HTMLImageElement) => image.complete && image.naturalWidth > 0,
+        ),
+      )
+      .toBe(true);
   } finally {
     await buyerContext.close();
   }

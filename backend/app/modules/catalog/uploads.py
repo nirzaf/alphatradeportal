@@ -10,10 +10,15 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.models import Product, StagedProductUpload
+from app.modules.catalog.validation import CATALOG_LOCK_BATCH_SIZE
 from app.platform.database.database import async_session
 from app.platform.observability.observability import context as observability_context
 from app.platform.observability.observability import get_context, log_event, new_correlation_id
 from app.platform.settings.config import settings
+from app.platform.storage.image_processing import (
+    enqueue_storage_object_cleanup,
+    storage_object_is_referenced,
+)
 from app.platform.storage.object_storage import delete_storage_object
 
 
@@ -58,37 +63,54 @@ async def delete_object(
         return False
 
 
-async def claim_uploads(
+async def inspect_uploads(
     db: AsyncSession,
     *,
     actor_user_id: int,
-    product: Product,
     upload_ids: list[str],
-) -> list[str]:
+) -> list[StagedProductUpload]:
     unique_ids = list(dict.fromkeys(upload_ids))
     if not unique_ids:
         return []
-    now = datetime.now(timezone.utc)
-    records = (
-        (
-            await db.execute(
-                select(StagedProductUpload)
-                .where(
-                    StagedProductUpload.id.in_(unique_ids),
-                    StagedProductUpload.actor_user_id == actor_user_id,
-                    StagedProductUpload.status == "pending",
+    dialect = getattr(getattr(getattr(db, "bind", None), "dialect", None), "name", "")
+    id_order = StagedProductUpload.id.collate("C" if dialect == "postgresql" else "BINARY")
+    ordered_ids = sorted(unique_ids)
+    records: list[StagedProductUpload] = []
+    for offset in range(0, len(ordered_ids), CATALOG_LOCK_BATCH_SIZE):
+        batch = (
+            (
+                await db.execute(
+                    select(StagedProductUpload)
+                    .where(
+                        StagedProductUpload.id.in_(
+                            ordered_ids[offset : offset + CATALOG_LOCK_BATCH_SIZE]
+                        ),
+                        StagedProductUpload.actor_user_id == actor_user_id,
+                        StagedProductUpload.status == "pending",
+                    )
+                    .order_by(id_order)
+                    .with_for_update()
                 )
-                .with_for_update()
             )
+            .scalars()
+            .all()
         )
-        .scalars()
-        .all()
-    )
-    by_id = {record.id: record for record in records}
-    if len(by_id) != len(unique_ids):
-        from fastapi import HTTPException
+        records.extend(batch)
+    _validate_pending_uploads(records, actor_user_id, unique_ids)
+    return list(records)
 
+
+def _validate_pending_uploads(
+    records: list[StagedProductUpload], actor_user_id: int, unique_ids: list[str]
+) -> None:
+    from fastapi import HTTPException
+
+    if {record.id for record in records} != set(unique_ids) or any(
+        record.actor_user_id != actor_user_id or record.status != "pending" for record in records
+    ):
         raise HTTPException(status_code=422, detail="INVALID_PRODUCT_UPLOAD")
+    # Evaluate expiry after lock acquisition, and again at the actual claim.
+    now = datetime.now(timezone.utc)
     if any(
         (
             record.expires_at
@@ -98,9 +120,24 @@ async def claim_uploads(
         <= now
         for record in records
     ):
-        from fastapi import HTTPException
-
         raise HTTPException(status_code=422, detail="EXPIRED_UPLOAD")
+
+
+async def claim_uploads(
+    db: AsyncSession,
+    *,
+    actor_user_id: int,
+    product: Product,
+    upload_ids: list[str],
+    records: list[StagedProductUpload] | None = None,
+) -> list[str]:
+    unique_ids = list(dict.fromkeys(upload_ids))
+    if not unique_ids:
+        return []
+    if records is None:
+        records = await inspect_uploads(db, actor_user_id=actor_user_id, upload_ids=unique_ids)
+    _validate_pending_uploads(records, actor_user_id, unique_ids)
+    by_id = {record.id: record for record in records}
     log_event(
         action="product.upload.claim_started",
         status=200,
@@ -141,11 +178,14 @@ async def release_pending_uploads(
     records = (
         (
             await db.execute(
-                select(StagedProductUpload).where(
+                select(StagedProductUpload)
+                .where(
                     StagedProductUpload.id.in_(unique_ids),
                     StagedProductUpload.actor_user_id == actor_user_id,
                     StagedProductUpload.status == "pending",
                 )
+                .order_by(StagedProductUpload.id)
+                .with_for_update()
             )
         )
         .scalars()
@@ -163,15 +203,20 @@ async def release_pending_uploads(
         component="product_uploads",
     )
     for record in records:
-        if await delete_object(record.object_key):
-            await db.delete(record)
+        if await storage_object_is_referenced(
+            db, record.object_key, record.public_url, object_kind="original"
+        ):
+            continue
+        if await enqueue_storage_object_cleanup(db, record.object_key, object_kind="original"):
+            record.status = "cleanup_pending"
             released += 1
     log_event(
         action="product.upload.release_completed",
         status=200,
         level="INFO",
         status_code=200,
-        message="Product uploads released",
+        message="Product upload release prepared",
+        outcome="pending_commit",
         actor_user_id=actor_user_id,
         released=released,
         component="product_uploads",
@@ -193,7 +238,7 @@ async def cleanup_expired_uploads(
             await db.execute(
                 select(StagedProductUpload)
                 .where(
-                    StagedProductUpload.status == "pending",
+                    StagedProductUpload.status.in_(("pending", "claimed")),
                     StagedProductUpload.expires_at <= datetime.now(timezone.utc),
                 )
                 .order_by(StagedProductUpload.expires_at)
@@ -204,7 +249,7 @@ async def cleanup_expired_uploads(
         .scalars()
         .all()
     )
-    deleted = 0
+    queued = 0
     log_event(
         action="product.upload.cleanup_started",
         status=200,
@@ -218,23 +263,26 @@ async def cleanup_expired_uploads(
         limit=limit,
     )
     for record in records:
-        if await delete_object(
-            record.object_key, job_id=job_id, job_type=job_type, attempt=attempt
+        if await storage_object_is_referenced(
+            db, record.object_key, record.public_url, object_kind="original"
         ):
-            await db.delete(record)
-            deleted += 1
-    if deleted:
+            continue
+        if await enqueue_storage_object_cleanup(db, record.object_key, object_kind="original"):
+            record.status = "cleanup_pending"
+            queued += 1
+    if queued:
         log_event(
             action="product.upload.cleanup_completed",
             status=200,
             level="INFO",
             status_code=200,
-            message="Expired staged uploads deleted",
+            message="Expired staged upload cleanup prepared",
+            outcome="pending_commit",
             component="product_uploads",
             job_id=cleanup_id,
             job_type=job_type,
             attempt=attempt,
-            deleted=deleted,
+            queued=queued,
         )
     else:
         log_event(
@@ -249,7 +297,7 @@ async def cleanup_expired_uploads(
             attempt=attempt,
             limit=limit,
         )
-    return deleted
+    return queued
 
 
 async def worker_loop() -> None:
@@ -275,14 +323,14 @@ async def worker_loop() -> None:
                     attempt=attempt,
                 )
                 async with async_session() as session:
-                    deleted = await cleanup_expired_uploads(
+                    queued = await cleanup_expired_uploads(
                         session, job_id=job_id, job_type="product_upload_cleanup", attempt=attempt
                     )
                     await session.commit()
                 log_event(
                     action="product.upload.cleanup_cycle_completed",
                     status=200,
-                    level="INFO" if deleted else "DEBUG",
+                    level="INFO" if queued else "DEBUG",
                     status_code=200,
                     message="Product upload cleanup cycle completed",
                     component="product_uploads",
@@ -290,7 +338,7 @@ async def worker_loop() -> None:
                     job_type="product_upload_cleanup",
                     attempt=attempt,
                     cycle_ms=round((time.perf_counter() - started) * 1000, 2),
-                    deleted=deleted,
+                    queued=queued,
                 )
         except asyncio.CancelledError:
             raise

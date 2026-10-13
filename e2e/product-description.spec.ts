@@ -19,7 +19,7 @@ test("@regression product descriptions saved by Admin appear in Buyer details an
     "Stainless steel wholesale tea container.\nPack of 12; dishwasher safe & reusable.";
   const saved = await page.request.patch(`${API_URL}/api/v1/admin/products/1`, {
     headers,
-    data: { description, localized: {} },
+    data: { description, localized: {}, expected_updated_at: original.updatedAt },
   });
   expect(saved.status()).toBe(200);
   const context = await browser.newContext();
@@ -40,9 +40,16 @@ test("@regression product descriptions saved by Admin appear in Buyer details an
     await expect(drawer.getByText(description, { exact: true })).toBeVisible();
   } finally {
     await context.close();
+    const latest = await (
+      await page.request.get(`${API_URL}/api/v1/admin/products/1`, { headers })
+    ).json();
     const restored = await page.request.patch(`${API_URL}/api/v1/admin/products/1`, {
       headers,
-      data: { description: original.description, localized: original.localized ?? {} },
+      data: {
+        description: original.description,
+        localized: original.localized ?? {},
+        expected_updated_at: latest.updatedAt,
+      },
     });
     expect(restored.status()).toBe(200);
   }

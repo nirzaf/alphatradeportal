@@ -46,6 +46,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
   const [selectedImage, setSelectedImage] = useState(0);
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [copiedSku, setCopiedSku] = useState(false);
+  const [copyError, setCopyError] = useState("");
   const loading = productQuery.isPending;
   const error = productQuery.error instanceof Error ? productQuery.error.message : "";
   const reviewOpened = useRef<string | null>(null);
@@ -107,21 +108,23 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
     return () => window.removeEventListener("keydown", handleKey);
   }, [lightboxOpen, showImage]);
 
-  function handleCopySku() {
+  async function handleCopySku() {
     if (!product?.sku) return;
-    void navigator.clipboard?.writeText(product.sku).catch(() => {});
-    setCopiedSku(true);
-    setTimeout(() => setCopiedSku(false), 2000);
+    try {
+      setCopyError("");
+      await navigator.clipboard.writeText(product.sku);
+      setCopiedSku(true);
+      setTimeout(() => setCopiedSku(false), 2000);
+    } catch {
+      setCopyError(t("catalogCopyFailed"));
+    }
   }
 
   function detailValue(value: string | number | null | undefined) {
     return value === null || value === undefined || value === "" ? t("notProvided") : String(value);
   }
 
-  const discountPercent = useMemo(() => {
-    if (!product || product.oldPrice == null || product.oldPrice <= product.price) return null;
-    return Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100);
-  }, [product]);
+  const discountPercent = product?.discountPercent ?? null;
 
   const stockStatus = useMemo(() => {
     if (!product) return null;
@@ -157,6 +160,7 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
           ) : undefined
         }
       >
+        {copyError && <p role="alert">{copyError}</p>}
         {loading && (
           <div className="py-16 text-center space-y-3" role="status" aria-live="polite">
             <div className="size-12 rounded-2xl bg-brand-soft text-brand grid place-items-center mx-auto animate-pulse">

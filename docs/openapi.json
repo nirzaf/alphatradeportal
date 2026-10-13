@@ -524,8 +524,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/AdminCategoryResponse"
                   },
                   "type": "array",
                   "title": "Response List Admin Categories Api V1 Admin Categories Get"
@@ -563,9 +562,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Create Category Api V1 Admin Categories Post"
+                  "$ref": "#/components/schemas/AdminCategoryCreatedResponse"
                 }
               }
             }
@@ -628,9 +625,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Patch Category Api V1 Admin Categories  Category Id  Patch"
+                  "$ref": "#/components/schemas/CatalogMutationOk"
                 }
               }
             }
@@ -1939,9 +1934,8 @@
             "in": "query",
             "required": false,
             "schema": {
+              "const": 10,
               "type": "integer",
-              "maximum": 10,
-              "minimum": 10,
               "default": 10,
               "title": "Limit"
             }
@@ -2016,9 +2010,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response List Admin Products Api V1 Admin Products Get"
+                  "$ref": "#/components/schemas/AdminProductListResponse"
                 }
               }
             }
@@ -2063,9 +2055,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Create Product Api V1 Admin Products Post"
+                  "$ref": "#/components/schemas/AdminProductMutationResponse"
                 }
               }
             }
@@ -2090,7 +2080,6 @@
           "admin-products"
         ],
         "summary": "Bulk Upsert",
-        "description": "Validate-before-execute bulk import (\u00a713.5): any invalid row aborts with\nper-row errors and no writes are performed.\n\n**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**",
         "operationId": "bulk_upsert_api_v1_admin_products_bulk_upsert_post",
         "requestBody": {
           "content": {
@@ -2108,9 +2097,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "type": "object",
-                  "title": "Response Bulk Upsert Api V1 Admin Products Bulk Upsert Post"
+                  "$ref": "#/components/schemas/AdminBulkResponse"
                 }
               }
             }
@@ -2130,7 +2117,8 @@
           {
             "bearerAuth": []
           }
-        ]
+        ],
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/products/sku-availability": {
@@ -2216,9 +2204,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Get Admin Product Api V1 Admin Products  Product Id  Get"
+                  "$ref": "#/components/schemas/AdminProductDetailResponse"
                 }
               }
             }
@@ -2274,9 +2260,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Patch Product Api V1 Admin Products  Product Id  Patch"
+                  "$ref": "#/components/schemas/AdminProductMutationResponse"
                 }
               }
             }
@@ -2321,7 +2305,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/app__modules__catalog__products_router__ProductCreate"
+                "$ref": "#/components/schemas/ProductReplace"
               }
             }
           }
@@ -2332,9 +2316,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Replace Product Api V1 Admin Products  Product Id  Put"
+                  "$ref": "#/components/schemas/AdminProductMutationResponse"
                 }
               }
             }
@@ -2560,9 +2542,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "additionalProperties": true,
-                  "title": "Response Update Product Status Api V1 Admin Products  Product Id  Status Patch"
+                  "$ref": "#/components/schemas/AdminProductMutationResponse"
                 }
               }
             }
@@ -8237,6 +8217,88 @@
         ],
         "title": "ActivityEvent"
       },
+      "AdminBulkResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "created": {
+            "type": "integer",
+            "title": "Created"
+          },
+          "updated": {
+            "type": "integer",
+            "title": "Updated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "created",
+          "updated"
+        ],
+        "title": "AdminBulkResponse"
+      },
+      "AdminCategoryCreatedResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "category": {
+            "$ref": "#/components/schemas/AdminCategoryResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "category"
+        ],
+        "title": "AdminCategoryCreatedResponse"
+      },
+      "AdminCategoryResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "localized": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Localized"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "title": "Sortorder"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "sortOrder",
+          "active"
+        ],
+        "title": "AdminCategoryResponse"
+      },
       "AdminOrderStatusUpdate": {
         "properties": {
           "status": {
@@ -8267,6 +8329,395 @@
           "status"
         ],
         "title": "AdminOrderStatusUpdate"
+      },
+      "AdminProductDetailResponse": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "sku": {
+            "type": "string",
+            "title": "Sku"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "title": "Description",
+            "default": ""
+          },
+          "localized": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Localized"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "pack": {
+            "type": "string",
+            "title": "Pack"
+          },
+          "price": {
+            "type": "number",
+            "title": "Price"
+          },
+          "oldPrice": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Oldprice"
+          },
+          "discountPercent": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Discountpercent"
+          },
+          "stock": {
+            "type": "integer",
+            "title": "Stock"
+          },
+          "reservedStock": {
+            "type": "integer",
+            "title": "Reservedstock",
+            "default": 0
+          },
+          "lowStockThreshold": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lowstockthreshold"
+          },
+          "show_stock_to_buyers": {
+            "type": "boolean",
+            "title": "Show Stock To Buyers",
+            "default": false
+          },
+          "showStockToBuyers": {
+            "type": "boolean",
+            "title": "Showstocktobuyers",
+            "default": false
+          },
+          "badge": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Badge"
+          },
+          "min": {
+            "type": "integer",
+            "title": "Min",
+            "default": 1
+          },
+          "increment": {
+            "type": "integer",
+            "title": "Increment",
+            "default": 1
+          },
+          "maxQuantity": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Maxquantity"
+          },
+          "featuredRank": {
+            "type": "integer",
+            "title": "Featuredrank",
+            "default": 100
+          },
+          "image": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image"
+          },
+          "images": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Images"
+          },
+          "imageAssets": {
+            "items": {
+              "$ref": "#/components/schemas/AdminProductImageResponse"
+            },
+            "type": "array",
+            "title": "Imageassets",
+            "default": []
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "createdAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Createdat"
+          },
+          "updatedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updatedat"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "sku",
+          "name",
+          "category",
+          "pack",
+          "price",
+          "stock",
+          "images",
+          "active"
+        ],
+        "title": "AdminProductDetailResponse"
+      },
+      "AdminProductImageResponse": {
+        "properties": {
+          "imageId": {
+            "type": "integer",
+            "title": "Imageid"
+          },
+          "position": {
+            "type": "integer",
+            "title": "Position"
+          },
+          "originalUrl": {
+            "type": "string",
+            "title": "Originalurl"
+          },
+          "optimizedUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Optimizedurl"
+          },
+          "candidateUrl": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidateurl"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "not_started",
+              "queued",
+              "processing",
+              "pending_approval",
+              "approved",
+              "rejected",
+              "failed",
+              "paused"
+            ],
+            "title": "Status"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "attempts": {
+            "type": "integer",
+            "title": "Attempts",
+            "default": 0
+          },
+          "lastError": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lasterror"
+          },
+          "processedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Processedat"
+          },
+          "reviewedAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewedat"
+          },
+          "reviewedBy": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewedby"
+          }
+        },
+        "type": "object",
+        "required": [
+          "imageId",
+          "position",
+          "originalUrl",
+          "status"
+        ],
+        "title": "AdminProductImageResponse"
+      },
+      "AdminProductListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminProductDetailResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "const": 10,
+            "title": "Limit",
+            "default": 10
+          },
+          "totalCount": {
+            "type": "integer",
+            "title": "Totalcount"
+          },
+          "nextPage": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextpage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "totalCount",
+          "nextPage"
+        ],
+        "title": "AdminProductListResponse"
+      },
+      "AdminProductMutationResponse": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          },
+          "product": {
+            "$ref": "#/components/schemas/AdminProductDetailResponse"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok",
+          "product"
+        ],
+        "title": "AdminProductMutationResponse"
       },
       "AdminRetentionResponse": {
         "properties": {
@@ -9388,6 +9839,19 @@
           "eventType"
         ],
         "title": "CatalogAnalyticsEventIn"
+      },
+      "CatalogMutationOk": {
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "title": "Ok"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ok"
+        ],
+        "title": "CatalogMutationOk"
       },
       "CatalogPageResponse": {
         "properties": {
@@ -14054,6 +14518,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 1.0
               },
               {
@@ -14066,6 +14531,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 1.0
               },
               {
@@ -14078,6 +14544,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 1.0
               },
               {
@@ -14090,6 +14557,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 0.0
               },
               {
@@ -14102,6 +14570,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 0.0
               },
               {
@@ -14141,6 +14610,201 @@
         },
         "type": "object",
         "title": "ProductPatch"
+      },
+      "ProductReplace": {
+        "properties": {
+          "sku": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sku"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Description",
+            "default": ""
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Category"
+          },
+          "pack": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Pack",
+            "default": ""
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+              }
+            ],
+            "title": "Price"
+          },
+          "old_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Price"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "image_urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Image Urls"
+          },
+          "staged_upload_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Staged Upload Ids"
+          },
+          "badge": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Badge"
+          },
+          "minimum_order": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Minimum Order",
+            "default": 1
+          },
+          "order_increment": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Order Increment",
+            "default": 1
+          },
+          "max_quantity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Quantity"
+          },
+          "stock": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Stock",
+            "default": 0
+          },
+          "featured_rank": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Featured Rank",
+            "default": 100
+          },
+          "show_stock_to_buyers": {
+            "type": "boolean",
+            "title": "Show Stock To Buyers",
+            "default": false
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": true
+          },
+          "localized": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Localized"
+          },
+          "expected_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "category",
+          "price"
+        ],
+        "title": "ProductReplace"
       },
       "ProductRow": {
         "properties": {
@@ -14296,6 +14960,18 @@
       },
       "ProductStatusUpdate": {
         "properties": {
+          "expected_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Updated At"
+          },
           "active": {
             "type": "boolean",
             "title": "Active"
@@ -16178,9 +16854,15 @@
       "app__modules__catalog__products_router__ProductCreate": {
         "properties": {
           "sku": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Sku"
           },
           "name": {
@@ -16277,12 +16959,14 @@
           },
           "minimum_order": {
             "type": "integer",
+            "maximum": 2147483647.0,
             "minimum": 1.0,
             "title": "Minimum Order",
             "default": 1
           },
           "order_increment": {
             "type": "integer",
+            "maximum": 2147483647.0,
             "minimum": 1.0,
             "title": "Order Increment",
             "default": 1
@@ -16291,6 +16975,7 @@
             "anyOf": [
               {
                 "type": "integer",
+                "maximum": 2147483647.0,
                 "minimum": 1.0
               },
               {
@@ -16301,12 +16986,14 @@
           },
           "stock": {
             "type": "integer",
+            "maximum": 2147483647.0,
             "minimum": 0.0,
             "title": "Stock",
             "default": 0
           },
           "featured_rank": {
             "type": "integer",
+            "maximum": 2147483647.0,
             "minimum": 0.0,
             "title": "Featured Rank",
             "default": 100
@@ -16341,7 +17028,6 @@
         },
         "type": "object",
         "required": [
-          "sku",
           "name",
           "category",
           "price"
@@ -16351,9 +17037,15 @@
       "app__modules__catalog__schemas__ProductCreate": {
         "properties": {
           "sku": {
-            "type": "string",
-            "maxLength": 60,
-            "minLength": 1,
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 60
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Sku"
           },
           "name": {
@@ -16395,6 +17087,7 @@
           },
           "stock": {
             "type": "integer",
+            "maximum": 2147483647.0,
             "minimum": 0.0,
             "title": "Stock",
             "default": 0
@@ -16443,7 +17136,6 @@
         },
         "type": "object",
         "required": [
-          "sku",
           "name",
           "category",
           "price"

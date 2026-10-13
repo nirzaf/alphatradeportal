@@ -1,0 +1,808 @@
+"""Catalog contracts and races on disposable PostgreSQL; no timing sleeps."""
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from app.modules.catalog import products_router as products
+from app.modules.catalog.models import Product, StagedProductUpload
+from app.modules.catalog.uploads import claim_uploads, release_pending_uploads
+from app.platform.database.database import async_session
+from sqlalchemy import select, text
+
+pytestmark = pytest.mark.integration
+ADMIN = {"Authorization": "Bearer admin-token"}
+BUYER = {"Authorization": "Bearer buyer-token"}
+BASE = "/api/v1/admin/products"
+
+
+async def detail(client):
+    response = await client.get(f"{BASE}/1", headers=ADMIN)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def test_edit_contract_precision_nulls_and_image_only_version(api_client):
+    original = await detail(api_client)
+    missing = await api_client.patch(f"{BASE}/1", headers=ADMIN, json={"name": "Missing token"})
+    assert missing.status_code == 428
+    for token in ["not-a-date", "2026-10-13T00:00:00", 1791859200]:
+        response = await api_client.patch(
+            f"{BASE}/1", headers=ADMIN, json={"name": "Invalid token", "expected_updated_at": token}
+        )
+        assert response.status_code == 422
+        assert response.json()["errors"][0]["field"] == "expected_updated_at"
+    null = await api_client.patch(
+        f"{BASE}/1",
+        headers=ADMIN,
+        json={"name": None, "expected_updated_at": original["updatedAt"]},
+    )
+    assert null.status_code == 422 and null.json()["errors"][0]["field"] == "name"
+    gallery = [*original["images"], "https://cdn.example.test/new-secondary.jpg"]
+    saved = await api_client.patch(
+        f"{BASE}/1",
+        headers=ADMIN,
+        json={"image_urls": gallery, "expected_updated_at": original["updatedAt"]},
+    )
+    assert saved.status_code == 200, saved.text
+    latest = saved.json()["product"]
+    assert latest["updatedAt"] != original["updatedAt"]
+    assert latest["images"] == gallery
+    stale = await api_client.patch(
+        f"{BASE}/1",
+        headers=ADMIN,
+        json={"name": "Overwrite", "expected_updated_at": original["updatedAt"]},
+    )
+    assert stale.status_code == 409
+    assert (await detail(api_client))["name"] == original["name"]
+    token_only = await api_client.patch(
+        f"{BASE}/1", headers=ADMIN, json={"expected_updated_at": latest["updatedAt"]}
+    )
+    assert token_only.status_code == 422
+
+
+async def test_two_editors_with_same_token_have_one_committed_winner(api_client, monkeypatch):
+    original = await detail(api_client)
+    both_snapshots = asyncio.Event()
+    snapshots = 0
+    read = products._get_product_or_404
+
+    async def barrier(db, product_id, *, for_update=False):
+        nonlocal snapshots
+        result = await read(db, product_id, for_update=for_update)
+        if not for_update:
+            snapshots += 1
+            if snapshots == 2:
+                both_snapshots.set()
+            await asyncio.wait_for(both_snapshots.wait(), 10)
+        return result
+
+    monkeypatch.setattr(products, "_get_product_or_404", barrier)
+    responses = await asyncio.wait_for(
+        asyncio.gather(
+            *[
+                api_client.patch(
+                    f"{BASE}/1",
+                    headers=ADMIN,
+                    json={"name": name, "expected_updated_at": original["updatedAt"]},
+                )
+                for name in ["Editor A", "Editor B"]
+            ]
+        ),
+        20,
+    )
+    assert sorted(r.status_code for r in responses) == [200, 409], [r.text for r in responses]
+    winner = next(r.json()["product"] for r in responses if r.status_code == 200)
+    assert (await detail(api_client))["name"] == winner["name"]
+    async with async_session() as session:
+        assert (
+            await session.execute(
+                text("SELECT count(*) FROM audit_events WHERE event_type='product_updated'")
+            )
+        ).scalar_one() == 1
+
+
+async def test_put_rechecks_reservations_after_snapshot(api_client, monkeypatch):
+    original = await detail(api_client)
+    read = products._get_product_or_404
+    changed = False
+
+    async def reserve_after_read(db, product_id, *, for_update=False):
+        nonlocal changed
+        result = await read(db, product_id, for_update=for_update)
+        if not for_update and not changed:
+            changed = True
+            async with async_session.begin() as other:
+                await other.execute(text("UPDATE products SET reserved_stock=8 WHERE id=1"))
+        return result
+
+    monkeypatch.setattr(products, "_get_product_or_404", reserve_after_read)
+    response = await api_client.put(
+        f"{BASE}/1",
+        headers=ADMIN,
+        json={
+            "sku": original["sku"],
+            "name": original["name"],
+            "category": original["category"],
+            "price": "100.00",
+            "stock": 5,
+            "expected_updated_at": original["updatedAt"],
+        },
+    )
+    assert response.status_code == 409, response.text
+    assert response.json()["code"] == "STOCK_BELOW_RESERVED"
+    assert (await detail(api_client))["stock"] == 10
+
+
+async def test_legacy_feed_preserves_commercial_content_and_canonical_bulk_rolls_back(api_client):
+    original = await detail(api_client)
+    patch = await api_client.patch(
+        f"{BASE}/1",
+        headers=ADMIN,
+        json={
+            "old_price": "140.00",
+            "badge": "Wholesale",
+            "minimum_order": 2,
+            "order_increment": 2,
+            "max_quantity": 8,
+            "featured_rank": 7,
+            "localized": {"ta": {"name": "தேநீர்"}},
+            "expected_updated_at": original["updatedAt"],
+        },
+    )
+    assert patch.status_code == 200, patch.text
+    response = await api_client.put(
+        "/api/v1/admin/catalog",
+        headers=ADMIN,
+        json={
+            "products": [
+                {
+                    "sku": original["sku"],
+                    "name": "Feed name",
+                    "category": original["category"],
+                    "price": "90.00",
+                    "description": "",
+                    "image_urls": [],
+                    "localized": {},
+                }
+            ]
+        },
+    )
+    assert response.status_code == 200, response.text
+    after = await detail(api_client)
+    for field in [
+        "oldPrice",
+        "badge",
+        "min",
+        "increment",
+        "maxQuantity",
+        "featuredRank",
+        "localized",
+        "description",
+        "images",
+    ]:
+        assert after[field] == patch.json()["product"][field], field
+    invalid = await api_client.post(
+        f"{BASE}/bulk-upsert",
+        headers=ADMIN,
+        json={
+            "products": [
+                {
+                    "sku": original["sku"],
+                    "name": "Must roll back",
+                    "category": original["category"],
+                    "price": "80.00",
+                },
+                {"sku": "BAD-CATEGORY", "name": "Invalid", "category": "Missing", "price": "80.00"},
+            ]
+        },
+    )
+    assert invalid.status_code == 422, invalid.text
+    assert invalid.json()["data"]["errors"][0]["field"] == "products.1.category"
+    assert (await detail(api_client))["name"] == "Feed name"
+
+
+async def test_case_insensitive_category_constraint_maps_concurrent_creates(api_client):
+    responses = await asyncio.gather(
+        *[
+            api_client.post("/api/v1/admin/categories", headers=ADMIN, json={"name": name})
+            for name in ["CaseRace", "caserace"]
+        ]
+    )
+    assert sorted(r.status_code for r in responses) == [201, 409], [r.text for r in responses]
+
+
+async def test_stage_claim_serializes_release_and_retains_original():
+    async with async_session.begin() as session:
+        session.add(
+            StagedProductUpload(
+                id="race-upload",
+                actor_user_id=2,
+                object_key="products/staged/2/race.png",
+                public_url="https://cdn.example.test/products/staged/2/race.png",
+                mime_type="image/png",
+                detected_format="png",
+                size_bytes=1,
+                status="pending",
+                expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+            )
+        )
+    release_started = asyncio.Event()
+    async with async_session() as claimant:
+        product = (await claimant.execute(select(Product).where(Product.id == 1))).scalar_one()
+        assert await claim_uploads(
+            claimant, actor_user_id=2, product=product, upload_ids=["race-upload"]
+        )
+
+        async def release():
+            async with async_session.begin() as releaser:
+                release_started.set()
+                return await release_pending_uploads(releaser, 2, ["race-upload"])
+
+        task = asyncio.create_task(release())
+        await release_started.wait()
+        await claimant.commit()
+        assert await asyncio.wait_for(task, 10) == 0
+    async with async_session() as session:
+        record = await session.get(StagedProductUpload, "race-upload")
+        assert record.status == "claimed" and record.product_id == 1
+
+
+async def test_admin_stock_filter_uses_effective_inventory_and_reservations(api_client):
+    async with async_session.begin() as session:
+        await session.execute(text("UPDATE products SET reserved_stock=stock WHERE id=1"))
+    response = await api_client.get(BASE, headers=ADMIN, params={"in_stock": "true", "limit": "10"})
+    assert response.status_code == 200 and response.json()["items"] == []
+    async with async_session.begin() as session:
+        await session.execute(
+            text("UPDATE system_settings SET value='false'::jsonb WHERE key='enable_inventory'")
+        )
+    response = await api_client.get(BASE, headers=ADMIN, params={"in_stock": "true", "limit": "10"})
+    assert response.status_code == 200 and len(response.json()["items"]) == 1
+    assert (await api_client.get(BASE, headers=ADMIN, params={"limit": 11})).status_code == 422
+    assert (
+        await api_client.patch(f"{BASE}/1", headers=BUYER, json={"name": "Denied"})
+    ).status_code == 403
+
+
+@pytest.mark.parametrize("count", [1, 100, 1000, 5000])
+async def test_bulk_size_measurement_and_committed_count(
+    api_client, count, record_testsuite_property
+):
+    import json
+    import time
+
+    rows = [
+        {
+            "sku": f"PERF-{index}",
+            "name": f"Measured {index}",
+            "category": "GENERAL HOUSEHOLDS",
+            "price": "12.34",
+            "stock": 10,
+        }
+        for index in range(count)
+    ]
+    from app.platform.database.database import engine
+    from sqlalchemy import event
+
+    metrics = {"statement_count": 0, "lock_statement_ms": 0.0, "peak_pool_checked_out": 0}
+
+    def before_cursor(conn, cursor, statement, parameters, context, executemany):
+        context.catalog_started = time.perf_counter()
+
+    def after_cursor(conn, cursor, statement, parameters, context, executemany):
+        metrics["statement_count"] += 1
+        metrics["peak_pool_checked_out"] = max(
+            metrics["peak_pool_checked_out"], engine.pool.checkedout()
+        )
+        if "FOR UPDATE" in statement.upper():
+            metrics["lock_statement_ms"] += (time.perf_counter() - context.catalog_started) * 1000
+
+    event.listen(engine.sync_engine, "before_cursor_execute", before_cursor)
+    event.listen(engine.sync_engine, "after_cursor_execute", after_cursor)
+    started = time.perf_counter()
+    try:
+        response = await api_client.post(
+            f"{BASE}/bulk-upsert", headers=ADMIN, json={"products": rows}
+        )
+    finally:
+        duration_ms = round((time.perf_counter() - started) * 1000, 2)
+        event.remove(engine.sync_engine, "before_cursor_execute", before_cursor)
+        event.remove(engine.sync_engine, "after_cursor_execute", after_cursor)
+    assert response.status_code == 200, response.text
+    assert response.json()["created"] == count
+    async with async_session() as session:
+        assert (
+            await session.execute(text("SELECT count(*) FROM products WHERE sku LIKE 'PERF-%'"))
+        ).scalar_one() == count
+    # Measured evidence, no arbitrary performance threshold. Visible with pytest -rP.
+    record_testsuite_property(f"bulk_{count}_rows", count)
+    record_testsuite_property(f"bulk_{count}_duration_ms", duration_ms)
+    for metric, value in metrics.items():
+        record_testsuite_property(f"bulk_{count}_{metric}", round(value, 2))
+    print(
+        json.dumps({"catalog_bulk_rows": count, "duration_ms": duration_ms, "outcome": "committed"})
+    )
+
+
+async def test_original_cleanup_is_durable_fenced_and_reference_aware(monkeypatch):
+    from app.modules.catalog import image_variants
+    from app.modules.catalog.service import sync_product_images
+    from app.modules.catalog.uploads import cleanup_expired_uploads
+    from app.platform.settings.config import settings
+    from fastapi import HTTPException
+
+    key = "products/staged/2/cleanup-proof.png"
+    url = f"{settings.rustfs_public_url.rstrip('/')}/{key}"
+    async with async_session.begin() as session:
+        session.add(
+            StagedProductUpload(
+                id="cleanup-proof",
+                actor_user_id=2,
+                object_key=key,
+                public_url=url,
+                mime_type="image/png",
+                detected_format="png",
+                size_bytes=1,
+                status="claimed",
+                product_id=1,
+                expires_at=datetime.now(timezone.utc) - timedelta(hours=1),
+            )
+        )
+        await session.execute(text("UPDATE products SET image_url=:url WHERE id=1"), {"url": url})
+    async with async_session.begin() as session:
+        assert await cleanup_expired_uploads(session) == 0  # legacy primary URL is a live reference
+    async with async_session.begin() as session:
+        await session.execute(text("UPDATE products SET image_url=NULL WHERE id=1"))
+    async with async_session.begin() as session:
+        assert await cleanup_expired_uploads(session) == 1
+    deletes = []
+
+    async def storage_delete(_function, **kwargs):
+        async with async_session() as observer:
+            assert (
+                await observer.execute(
+                    text("SELECT status FROM derived_asset_cleanup_jobs WHERE object_key=:key"),
+                    {"key": key},
+                )
+            ).scalar_one() == "deleting"
+            product = (await observer.execute(select(Product).where(Product.id == 1))).scalar_one()
+            with pytest.raises(HTTPException, match="INVALID_PRODUCT_UPLOAD"):
+                await sync_product_images(observer, product, [url])
+        deletes.append(kwargs["Key"])
+
+    monkeypatch.setattr(image_variants, "run_in_threadpool", storage_delete)
+    monkeypatch.setattr(
+        image_variants, "get_s3_client", lambda: type("Storage", (), {"delete_object": None})()
+    )
+    assert await image_variants.cleanup_variant_batch() == 1
+    assert deletes == [key]
+    async with async_session() as session:
+        assert (await session.get(StagedProductUpload, "cleanup-proof")).status == "deleted"
+
+
+@pytest.mark.parametrize("invalid", ["duplicate", "whitespace", "orphan"])
+async def test_category_migration_downgrade_and_fail_closed_preflight(monkeypatch, invalid):
+    import importlib
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from app.platform.database.database import engine
+
+    migration = importlib.import_module("app.migrations.versions.049_category_name_case_unique")
+    monkeypatch.setattr(migration.context, "is_offline_mode", lambda: False)
+    async with engine.connect() as connection:
+        transaction = await connection.begin()
+
+        def downgrade(sync):
+            monkeypatch.setattr(migration, "op", Operations(MigrationContext.configure(sync)))
+            migration.downgrade()
+
+        await connection.run_sync(downgrade)
+        if invalid == "duplicate":
+            await connection.execute(
+                text(
+                    "INSERT INTO product_categories (name,sort_order,active) VALUES ('general households',8,true)"
+                )
+            )
+        elif invalid == "whitespace":
+            await connection.execute(
+                text(
+                    "INSERT INTO product_categories (name,sort_order,active) VALUES (' Untidy ',8,true)"
+                )
+            )
+        else:
+            await connection.execute(text("UPDATE products SET category='Orphan' WHERE id=1"))
+
+        def upgrade(sync):
+            monkeypatch.setattr(migration, "op", Operations(MigrationContext.configure(sync)))
+            migration.upgrade()
+
+        with pytest.raises(RuntimeError, match="Resolve"):
+            await connection.run_sync(upgrade)
+        assert (
+            await connection.execute(
+                text(
+                    "SELECT count(*) FROM pg_indexes WHERE indexname='uq_product_categories_name_lower'"
+                )
+            )
+        ).scalar_one() == 0
+        await (
+            transaction.rollback()
+        )  # PostgreSQL restores original index and fixture data atomically
+    async with engine.connect() as connection:
+        assert (
+            await connection.execute(
+                text(
+                    "SELECT count(*) FROM pg_indexes WHERE indexname='uq_product_categories_name_lower'"
+                )
+            )
+        ).scalar_one() == 1
+
+
+@pytest.mark.parametrize("operation", ["rename", "deactivate"])
+async def test_bulk_rechecks_category_changed_after_snapshot(api_client, monkeypatch, operation):
+    # Prime the normal last-active write before pausing either catalog request.
+    # Otherwise the fixture's same actor row serializes authentication itself.
+    await detail(api_client)
+    if operation == "deactivate":
+        archived = await api_client.patch(
+            f"{BASE}/1/status",
+            headers=ADMIN,
+            json={"active": False, "reason": "Category race fixture"},
+        )
+        assert archived.status_code == 200
+    snapshot_read = asyncio.Event()
+    resume = asyncio.Event()
+    lock = products.lock_product_categories
+
+    async def barrier(db, names):
+        snapshot_read.set()
+        await asyncio.wait_for(resume.wait(), 10)
+        return await lock(db, names)
+
+    monkeypatch.setattr(products, "lock_product_categories", barrier)
+    importing = asyncio.create_task(
+        api_client.post(
+            f"{BASE}/bulk-upsert",
+            headers=ADMIN,
+            json={
+                "products": [
+                    {
+                        "sku": "CATEGORY-RACE",
+                        "name": "Race",
+                        "category": "GENERAL HOUSEHOLDS",
+                        "price": "1.00",
+                    }
+                ]
+            },
+        )
+    )
+    await asyncio.wait_for(snapshot_read.wait(), 10)
+    changed = await api_client.patch(
+        "/api/v1/admin/categories/1",
+        headers=ADMIN,
+        json={"name": "Renamed"} if operation == "rename" else {"active": False},
+    )
+    assert changed.status_code == 200, changed.text
+    resume.set()
+    response = await asyncio.wait_for(importing, 10)
+    assert response.status_code == 422, response.text
+    async with async_session() as session:
+        assert (
+            await session.execute(text("SELECT count(*) FROM products WHERE sku='CATEGORY-RACE'"))
+        ).scalar_one() == 0
+
+
+async def test_restore_and_category_rename_follow_same_lock_order(api_client, monkeypatch):
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    archived = await api_client.patch(
+        f"{BASE}/1/status", headers=ADMIN, json={"active": False, "reason": "Restore race fixture"}
+    )
+    assert archived.status_code == 200
+    category_held = asyncio.Event()
+    rename_attempted = asyncio.Event()
+    lock = products.lock_product_categories
+    execute = AsyncSession.execute
+
+    async def held_category(db, names):
+        result = await lock(db, names)
+        category_held.set()
+        await asyncio.wait_for(rename_attempted.wait(), 10)
+        return result
+
+    async def observe_rename(self, statement, *args, **kwargs):
+        sql = str(statement)
+        if (
+            "FROM product_categories" in sql
+            and "product_categories.id =" in sql
+            and "FOR UPDATE" in sql
+        ):
+            rename_attempted.set()
+        return await execute(self, statement, *args, **kwargs)
+
+    monkeypatch.setattr(products, "lock_product_categories", held_category)
+    monkeypatch.setattr(AsyncSession, "execute", observe_rename)
+    restoring = asyncio.create_task(
+        api_client.patch(
+            f"{BASE}/1/status",
+            headers=ADMIN,
+            json={"active": True, "expected_updated_at": archived.json()["product"]["updatedAt"]},
+        )
+    )
+    await asyncio.wait_for(category_held.wait(), 10)
+    renaming = asyncio.create_task(
+        api_client.patch(
+            "/api/v1/admin/categories/1", headers=ADMIN, json={"name": "Renamed safely"}
+        )
+    )
+    restored, renamed = await asyncio.wait_for(asyncio.gather(restoring, renaming), 20)
+    assert restored.status_code == renamed.status_code == 200, [restored.text, renamed.text]
+    result = await detail(api_client)
+    assert result["active"] is True and result["category"] == "Renamed safely"
+
+
+async def test_bulk_new_sku_unique_race_returns_row_conflict_and_rolls_back(
+    api_client, monkeypatch
+):
+    await api_client.post(
+        "/api/v1/admin/categories", headers=ADMIN, json={"name": "Other race category"}
+    )
+    both_locked = asyncio.Event()
+    count = 0
+    inspect = products.inspect_uploads
+
+    async def barrier(db, **kwargs):
+        nonlocal count
+        result = await inspect(db, **kwargs)
+        count += 1
+        if count == 2:
+            both_locked.set()
+        await asyncio.wait_for(both_locked.wait(), 10)
+        return result
+
+    monkeypatch.setattr(products, "inspect_uploads", barrier)
+    responses = await asyncio.wait_for(
+        asyncio.gather(
+            *[
+                api_client.post(
+                    f"{BASE}/bulk-upsert",
+                    headers=ADMIN,
+                    json={
+                        "products": [
+                            {
+                                "sku": f"BEFORE-{index}",
+                                "name": "Earlier row",
+                                "category": category,
+                                "price": "1.00",
+                            },
+                            {
+                                "sku": "UNIQUE-RACE",
+                                "name": "Same SKU",
+                                "category": category,
+                                "price": "1.00",
+                            },
+                        ]
+                    },
+                )
+                for index, category in enumerate(["GENERAL HOUSEHOLDS", "Other race category"])
+            ]
+        ),
+        20,
+    )
+    assert sorted(r.status_code for r in responses) == [200, 409], [r.text for r in responses]
+    failed = next(r for r in responses if r.status_code == 409)
+    assert failed.json()["code"] == "SKU_ALREADY_EXISTS"
+    assert failed.json()["data"]["errors"][0]["row"] == 1
+    async with async_session() as session:
+        assert (
+            await session.execute(text("SELECT count(*) FROM products WHERE sku LIKE 'BEFORE-%'"))
+        ).scalar_one() == 1
+        assert (
+            await session.execute(
+                text("SELECT count(*) FROM audit_events WHERE event_type='product_bulk_import'")
+            )
+        ).scalar_one() == 1
+
+
+async def test_failed_commit_rolls_back_product_gallery_claim_and_audit(api_client, monkeypatch):
+    from app.modules.catalog import transactions
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    original = await detail(api_client)
+    async with async_session.begin() as session:
+        session.add(
+            StagedProductUpload(
+                id="commit-failure",
+                actor_user_id=2,
+                object_key="products/staged/2/commit.png",
+                public_url="https://cdn.example.test/products/staged/2/commit.png",
+                mime_type="image/png",
+                detected_format="png",
+                size_bytes=1,
+                status="pending",
+                expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+            )
+        )
+    commit = AsyncSession.commit
+    events = []
+
+    async def fail_write_commit(self):
+        if self.info.get("catalog_completion_events"):
+            raise RuntimeError("Forced commit failure")
+        return await commit(self)
+
+    monkeypatch.setattr(AsyncSession, "commit", fail_write_commit)
+    monkeypatch.setattr(transactions, "log_event", lambda **event: events.append(event))
+    response = await api_client.patch(
+        f"{BASE}/1",
+        headers=ADMIN,
+        json={
+            "name": "Must not commit",
+            "staged_upload_ids": ["commit-failure"],
+            "expected_updated_at": original["updatedAt"],
+        },
+    )
+    assert response.status_code == 500
+    after = await detail(api_client)
+    assert after["name"] == original["name"] and after["images"] == original["images"]
+    async with async_session() as session:
+        assert (await session.get(StagedProductUpload, "commit-failure")).status == "pending"
+        assert (
+            await session.execute(
+                text("SELECT count(*) FROM audit_events WHERE event_type='product_updated'")
+            )
+        ).scalar_one() == 0
+    assert events == []
+
+
+async def test_equivalent_offset_full_precision_and_rapid_writes(api_client):
+    async with async_session.begin() as session:
+        await session.execute(
+            text(
+                "UPDATE products SET updated_at='2026-10-13T12:00:00.123456Z'::timestamptz WHERE id=1"
+            )
+        )
+    original = await detail(api_client)
+    assert ".123456" in original["updatedAt"]
+    first = await api_client.patch(
+        f"{BASE}/1",
+        headers=ADMIN,
+        json={
+            "name": "Offset equivalent",
+            "expected_updated_at": "2026-10-13T15:00:00.123456+03:00",
+        },
+    )
+    assert first.status_code == 200, first.text
+    token = first.json()["product"]["updatedAt"]
+    second = await api_client.patch(
+        f"{BASE}/1", headers=ADMIN, json={"name": "Rapid next write", "expected_updated_at": token}
+    )
+    assert second.status_code == 200 and second.json()["product"]["updatedAt"] != token
+    for rejected in ["2026-10-13T12:00:00.123Z", "2099-10-13T12:00:00Z", token]:
+        conflict = await api_client.patch(
+            f"{BASE}/1",
+            headers=ADMIN,
+            json={"name": "Must not overwrite", "expected_updated_at": rejected},
+        )
+        assert conflict.status_code == 409
+    assert (await detail(api_client))["name"] == "Rapid next write"
+
+
+@pytest.mark.parametrize("invalid", ["thirteenth", "owner", "expired", "claimed"])
+async def test_stage_preflight_failure_does_not_mutate_product_or_claim(api_client, invalid):
+    original = await detail(api_client)
+    async with async_session.begin() as session:
+        session.add(
+            StagedProductUpload(
+                id="preflight-stage",
+                actor_user_id=1 if invalid == "owner" else 2,
+                object_key="products/staged/2/preflight.png",
+                public_url="https://cdn.example.test/products/staged/2/preflight.png",
+                mime_type="image/png",
+                detected_format="png",
+                size_bytes=1,
+                status="claimed" if invalid == "claimed" else "pending",
+                expires_at=datetime.now(timezone.utc)
+                + timedelta(hours=-1 if invalid == "expired" else 1),
+            )
+        )
+    response = await api_client.patch(
+        f"{BASE}/1",
+        headers=ADMIN,
+        json={
+            "name": "Must not apply",
+            "image_urls": [f"https://cdn.example.test/{index}.png" for index in range(12)]
+            if invalid == "thirteenth"
+            else original["images"],
+            "staged_upload_ids": ["preflight-stage"],
+            "expected_updated_at": original["updatedAt"],
+        },
+    )
+    assert response.status_code == 422, response.text
+    after = await detail(api_client)
+    assert after["name"] == original["name"] and after["images"] == original["images"]
+    async with async_session() as session:
+        staged = await session.get(StagedProductUpload, "preflight-stage")
+        assert staged.status == ("claimed" if invalid == "claimed" else "pending")
+        assert (
+            await session.execute(
+                text("SELECT count(*) FROM audit_events WHERE event_type='product_updated'")
+            )
+        ).scalar_one() == 0
+
+
+async def test_tombstoned_responsive_metadata_does_not_protect_unreferenced_bytes(monkeypatch):
+    import json
+
+    from app.modules.catalog import image_variants
+
+    key = "products/variants/999/history/320.webp"
+    async with async_session.begin() as session:
+        await session.execute(
+            text(
+                "INSERT INTO product_images (product_id,url,position,deleted_at,responsive_sources) VALUES (1,'https://cdn.example.test/history.png',2,now(),CAST(:sources AS jsonb))"
+            ),
+            {"sources": json.dumps([{"objectKey": key}])},
+        )
+        await session.execute(
+            text(
+                "INSERT INTO derived_asset_cleanup_jobs (object_key,object_kind,status,attempts,available_at) VALUES (:key,'derived','pending',0,now())"
+            ),
+            {"key": key},
+        )
+    deleted = []
+
+    async def delete(_function, **kwargs):
+        deleted.append(kwargs["Key"])
+
+    monkeypatch.setattr(image_variants, "run_in_threadpool", delete)
+    monkeypatch.setattr(
+        image_variants, "get_s3_client", lambda: type("Storage", (), {"delete_object": None})()
+    )
+    assert await image_variants.cleanup_variant_batch() == 1
+    assert deleted == [key]
+    async with async_session() as session:
+        assert (
+            await session.execute(
+                text("SELECT count(*) FROM product_images WHERE deleted_at IS NOT NULL")
+            )
+        ).scalar_one() == 1
+
+
+async def test_enqueue_rechecks_archival_after_an_unlocked_route_snapshot(api_client, monkeypatch):
+    from app.modules.catalog import image_enhancement
+
+    await detail(api_client)
+    snapshot_read = asyncio.Event()
+    resume = asyncio.Event()
+    enqueue = products.enqueue_product_images
+
+    async def paused_enqueue(*args, **kwargs):
+        snapshot_read.set()
+        await asyncio.wait_for(resume.wait(), 10)
+        return await enqueue(*args, **kwargs)
+
+    async def forbidden_provider(*args, **kwargs):
+        raise AssertionError("archived product must not resolve a paid provider")
+
+    monkeypatch.setattr(products, "enqueue_product_images", paused_enqueue)
+    monkeypatch.setattr(image_enhancement, "get_values", forbidden_provider)
+    request = asyncio.create_task(
+        api_client.post(f"{BASE}/1/image-enhancements", headers=ADMIN, json={})
+    )
+    await asyncio.wait_for(snapshot_read.wait(), 10)
+    archived = await api_client.patch(
+        f"{BASE}/1/status",
+        headers=ADMIN,
+        json={"active": False, "reason": "Archive wins the queue race"},
+    )
+    assert archived.status_code == 200
+    resume.set()
+    response = await asyncio.wait_for(request, 10)
+    assert response.status_code == 200 and response.json()["queued"] == 0, response.text
+    async with async_session() as session:
+        assert (
+            await session.execute(text("SELECT count(*) FROM product_image_jobs"))
+        ).scalar_one() == 0

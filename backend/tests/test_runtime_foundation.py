@@ -943,8 +943,13 @@ def test_alembic_revision_ids_fit_the_version_table():
         )
 
 
-def test_image_url_normalization_removes_empty_duplicates_and_caps_gallery():
-    urls = ["", " first ", "first", *[f"image-{index}" for index in range(20)]]
-    normalized = normalized_image_urls(urls, " legacy ")
-    assert normalized[:3] == ["legacy", "first", "image-0"]
-    assert len(normalized) == 12
+def test_image_url_normalization_deduplicates_and_rejects_oversized_gallery():
+    from fastapi import HTTPException
+
+    assert normalized_image_urls(["", " first ", "first", "second"], " legacy ") == [
+        "legacy",
+        "first",
+        "second",
+    ]
+    with pytest.raises(HTTPException, match="TOO_MANY_PRODUCT_IMAGES"):
+        normalized_image_urls([f"image-{index}" for index in range(13)])

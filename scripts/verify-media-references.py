@@ -41,11 +41,11 @@ def key_from_url(value: str, bucket: str) -> str | None:
 async def collect_references(session: AsyncSession) -> list[dict[str, str]]:
     queries = {
         "media_asset": "SELECT object_key AS value FROM media_assets WHERE status <> 'deleted'",
-        "staged_upload": "SELECT object_key AS value FROM staged_product_uploads WHERE status <> 'deleted'",
-        "product_image": "SELECT url AS value FROM product_images WHERE url IS NOT NULL",
+        "staged_upload": "SELECT object_key AS value FROM staged_product_uploads WHERE status IN ('pending', 'claimed')",
+        "product_image": "SELECT url AS value FROM product_images WHERE url IS NOT NULL AND deleted_at IS NULL",
         "product_image_url": "SELECT image_url AS value FROM products WHERE image_url IS NOT NULL",
-        "optimized_url": "SELECT optimized_url AS value FROM product_image_enhancements WHERE optimized_url IS NOT NULL",
-        "candidate_url": "SELECT candidate_url AS value FROM product_image_enhancements WHERE candidate_url IS NOT NULL",
+        "optimized_url": "SELECT e.optimized_url AS value FROM product_image_enhancements e JOIN product_images i ON i.id=e.product_image_id WHERE e.optimized_url IS NOT NULL AND i.deleted_at IS NULL",
+        "candidate_url": "SELECT e.candidate_url AS value FROM product_image_enhancements e JOIN product_images i ON i.id=e.product_image_id WHERE e.candidate_url IS NOT NULL AND i.deleted_at IS NULL",
         "media_enhanced_url": "SELECT enhanced_url AS value FROM media_assets WHERE enhanced_url IS NOT NULL AND status <> 'deleted'",
     }
     references: list[dict[str, str]] = []

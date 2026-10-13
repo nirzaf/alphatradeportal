@@ -617,10 +617,7 @@ export interface paths {
         put?: never;
         /**
          * Bulk Upsert
-         * @description Validate-before-execute bulk import (§13.5): any invalid row aborts with
-         *     per-row errors and no writes are performed.
-         *
-         *     **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["bulk_upsert_api_v1_admin_products_bulk_upsert_post"];
         delete?: never;
@@ -2234,6 +2231,36 @@ export interface components {
             /** Section */
             section: string;
         };
+        /** AdminBulkResponse */
+        AdminBulkResponse: {
+            /** Ok */
+            ok: boolean;
+            /** Created */
+            created: number;
+            /** Updated */
+            updated: number;
+        };
+        /** AdminCategoryCreatedResponse */
+        AdminCategoryCreatedResponse: {
+            /** Ok */
+            ok: boolean;
+            category: components["schemas"]["AdminCategoryResponse"];
+        };
+        /** AdminCategoryResponse */
+        AdminCategoryResponse: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Localized */
+            localized?: {
+                [key: string]: string;
+            } | null;
+            /** Sortorder */
+            sortOrder: number;
+            /** Active */
+            active: boolean;
+        };
         /** AdminOrderStatusUpdate */
         AdminOrderStatusUpdate: {
             /**
@@ -2243,6 +2270,145 @@ export interface components {
             status: "processing" | "dispatched" | "delivered" | "cancelled";
             /** Reason */
             reason?: string | null;
+        };
+        /** AdminProductDetailResponse */
+        AdminProductDetailResponse: {
+            /** Id */
+            id: number;
+            /** Sku */
+            sku: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Localized */
+            localized?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            } | null;
+            /** Category */
+            category: string;
+            /** Pack */
+            pack: string;
+            /** Price */
+            price: number;
+            /** Oldprice */
+            oldPrice?: number | null;
+            /** Discountpercent */
+            discountPercent?: number | null;
+            /** Stock */
+            stock: number;
+            /**
+             * Reservedstock
+             * @default 0
+             */
+            reservedStock: number;
+            /** Lowstockthreshold */
+            lowStockThreshold?: number | null;
+            /**
+             * Show Stock To Buyers
+             * @default false
+             */
+            show_stock_to_buyers: boolean;
+            /**
+             * Showstocktobuyers
+             * @default false
+             */
+            showStockToBuyers: boolean;
+            /** Badge */
+            badge?: string | null;
+            /**
+             * Min
+             * @default 1
+             */
+            min: number;
+            /**
+             * Increment
+             * @default 1
+             */
+            increment: number;
+            /** Maxquantity */
+            maxQuantity?: number | null;
+            /**
+             * Featuredrank
+             * @default 100
+             */
+            featuredRank: number;
+            /** Image */
+            image?: string | null;
+            /** Images */
+            images: string[];
+            /**
+             * Imageassets
+             * @default []
+             */
+            imageAssets: components["schemas"]["AdminProductImageResponse"][];
+            /** Active */
+            active: boolean;
+            /** Createdat */
+            createdAt?: string | null;
+            /** Updatedat */
+            updatedAt?: string | null;
+        };
+        /** AdminProductImageResponse */
+        AdminProductImageResponse: {
+            /** Imageid */
+            imageId: number;
+            /** Position */
+            position: number;
+            /** Originalurl */
+            originalUrl: string;
+            /** Optimizedurl */
+            optimizedUrl?: string | null;
+            /** Candidateurl */
+            candidateUrl?: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "not_started" | "queued" | "processing" | "pending_approval" | "approved" | "rejected" | "failed" | "paused";
+            /** Model */
+            model?: string | null;
+            /**
+             * Attempts
+             * @default 0
+             */
+            attempts: number;
+            /** Lasterror */
+            lastError?: string | null;
+            /** Processedat */
+            processedAt?: string | null;
+            /** Reviewedat */
+            reviewedAt?: string | null;
+            /** Reviewedby */
+            reviewedBy?: number | null;
+        };
+        /** AdminProductListResponse */
+        AdminProductListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminProductDetailResponse"][];
+            /** Page */
+            page: number;
+            /**
+             * Limit
+             * @default 10
+             * @constant
+             */
+            limit: 10;
+            /** Totalcount */
+            totalCount: number;
+            /** Nextpage */
+            nextPage: number | null;
+        };
+        /** AdminProductMutationResponse */
+        AdminProductMutationResponse: {
+            /** Ok */
+            ok: boolean;
+            product: components["schemas"]["AdminProductDetailResponse"];
         };
         /** AdminRetentionResponse */
         AdminRetentionResponse: {
@@ -2591,6 +2757,11 @@ export interface components {
             metadata?: {
                 [key: string]: string | number | boolean | null;
             };
+        };
+        /** CatalogMutationOk */
+        CatalogMutationOk: {
+            /** Ok */
+            ok: boolean;
         };
         /** CatalogPageResponse */
         CatalogPageResponse: {
@@ -4092,6 +4263,77 @@ export interface components {
                 };
             } | null;
         };
+        /** ProductReplace */
+        ProductReplace: {
+            /** Sku */
+            sku?: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Category */
+            category: string;
+            /**
+             * Pack
+             * @default
+             */
+            pack: string;
+            /** Price */
+            price: number | string;
+            /** Old Price */
+            old_price?: number | string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Image Urls */
+            image_urls?: string[];
+            /** Staged Upload Ids */
+            staged_upload_ids?: string[];
+            /** Badge */
+            badge?: string | null;
+            /**
+             * Minimum Order
+             * @default 1
+             */
+            minimum_order: number;
+            /**
+             * Order Increment
+             * @default 1
+             */
+            order_increment: number;
+            /** Max Quantity */
+            max_quantity?: number | null;
+            /**
+             * Stock
+             * @default 0
+             */
+            stock: number;
+            /**
+             * Featured Rank
+             * @default 100
+             */
+            featured_rank: number;
+            /**
+             * Show Stock To Buyers
+             * @default false
+             */
+            show_stock_to_buyers: boolean;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /** Localized */
+            localized?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            } | null;
+            /** Expected Updated At */
+            expected_updated_at?: string | null;
+        };
         /** ProductRow */
         ProductRow: {
             /** Id */
@@ -4156,6 +4398,8 @@ export interface components {
         };
         /** ProductStatusUpdate */
         ProductStatusUpdate: {
+            /** Expected Updated At */
+            expected_updated_at?: string | null;
             /** Active */
             active: boolean;
             /** Reason */
@@ -4770,7 +5014,7 @@ export interface components {
         /** ProductCreate */
         app__modules__catalog__products_router__ProductCreate: {
             /** Sku */
-            sku: string;
+            sku?: string | null;
             /** Name */
             name: string;
             /**
@@ -4839,7 +5083,7 @@ export interface components {
         /** ProductCreate */
         app__modules__catalog__schemas__ProductCreate: {
             /** Sku */
-            sku: string;
+            sku?: string | null;
             /** Name */
             name: string;
             /**
@@ -5200,9 +5444,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["AdminCategoryResponse"][];
                 };
             };
         };
@@ -5226,9 +5468,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminCategoryCreatedResponse"];
                 };
             };
             /** @description Validation Error */
@@ -5263,9 +5503,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["CatalogMutationOk"];
                 };
             };
             /** @description Validation Error */
@@ -5959,7 +6197,7 @@ export interface operations {
         parameters: {
             query?: {
                 page?: number;
-                limit?: number;
+                limit?: 10;
                 search?: string | null;
                 category?: string | null;
                 in_stock?: boolean | null;
@@ -5977,9 +6215,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminProductListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6012,9 +6248,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminProductMutationResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6047,9 +6281,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminBulkResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6113,9 +6345,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminProductDetailResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6140,7 +6370,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["app__modules__catalog__products_router__ProductCreate"];
+                "application/json": components["schemas"]["ProductReplace"];
             };
         };
         responses: {
@@ -6150,9 +6380,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminProductMutationResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6187,9 +6415,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminProductMutationResponse"];
                 };
             };
             /** @description Validation Error */
@@ -6331,9 +6557,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    };
+                    "application/json": components["schemas"]["AdminProductMutationResponse"];
                 };
             };
             /** @description Validation Error */
