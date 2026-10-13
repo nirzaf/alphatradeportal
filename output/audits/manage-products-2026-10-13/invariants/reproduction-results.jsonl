@@ -1,0 +1,16 @@
+{"scenario": "patch_version_omitted", "status": "accepted", "name": "Stale omitted"}
+{"scenario": "patch_version_null", "status": "accepted", "name": "Stale null"}
+{"scenario": "patch_explicit_stale", "status": 409, "detail": "PRODUCT_EDIT_CONFLICT"}
+{"scenario": "patch_null_required", "error": "IntegrityError", "constraint": null}
+{"scenario": "image_only_patch_version", "same_version": true, "images": ["https://cdn.test/a.jpg", "https://cdn.test/c.jpg"]}
+{"scenario": "stale_image_only_patch", "status": "accepted", "images": ["https://cdn.test/a.jpg", "https://cdn.test/d.jpg"]}
+{"scenario": "bulk_descriptions", "descriptions": {"BULK-EXIST": "Original description", "BULK-NEW": ""}}
+{"scenario": "legacy_description", "description": ""}
+{"scenario": "sku_case_variants", "status": "both accepted", "interpretation": "case policy unspecified; informational only"}
+{"scenario": "bulk_identical_new_sku_race", "outcome": [{"ok": true, "created": 1, "updated": 0}, {"error": "IntegrityError", "sqlstate": "23505"}]}
+{"scenario": "bulk_category_deactivate_race", "product_active": true, "category_active": false}
+{"scenario": "bulk_category_rename_race", "category": "RaceRename", "has_category": false}
+{"scenario": "category_case_uniqueness_race", "created": ["CaseRace", "caserace"], "lookup_error": "MultipleResultsFound"}
+{"scenario": "restore_category_rename_lock_inversion", "outcome": ["restore succeeded", "rename 40P01"]}
+{"scenario": "put_reservation_race", "error": "IntegrityError", "db_invariant": "check blocks invalid write; route returns unhandled failure"}
+{"scenario": "scratch_cleanup", "schema_dropped": true}

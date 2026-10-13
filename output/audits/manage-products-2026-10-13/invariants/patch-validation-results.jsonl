@@ -1,0 +1,8 @@
+{"scenario": "fixed_image_gallery_version", "result": "PASS"}
+{"scenario": "fixed_required_nulls", "result": "PASS", "product_fields": 10, "category_fields": 3}
+{"scenario": "fixed_description_parity", "result": "PASS"}
+{"scenario": "fixed_category_uniqueness", "result": "PASS", "statuses": [201, 409]}
+{"scenario": "fixed_bulk_category_races", "result": "PASS", "scenarios": 2}
+{"scenario": "fixed_restore_rename_concurrency", "result": "PASS"}
+{"scenario": "fixed_put_stock_refresh", "result": "PASS"}
+{"scenario": "scratch_cleanup", "schema_dropped": true}

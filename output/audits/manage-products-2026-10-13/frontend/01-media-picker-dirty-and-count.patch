@@ -1,0 +1,36 @@
+--- a/admin-frontend/src/components/dashboard/AdminDashboard.tsx
++++ b/admin-frontend/src/components/dashboard/AdminDashboard.tsx
+@@ -365,20 +365,19 @@
+
+   function handleMediaPickerSelect(urls: string[]) {
+     if (!pickerTarget || !urls.length) return;
++    const currentUrls = pickerTarget === "new" ? newProduct.image_urls : (editingProduct?.images ?? []);
++    const nextUrls = Array.from(new Set([...currentUrls, ...urls]));
++    if (nextUrls.length > 12) {
++      setProductFormErrors((errors) => ({ ...errors, images: t("tooManyProductImages") }));
++      setPickerTarget(null);
++      return;
++    }
++    if (nextUrls.length !== currentUrls.length) updateProductFormDirty(true);
++    setProductFormErrors((errors) => ({ ...errors, images: undefined }));
+     if (pickerTarget === "new") {
+-      setNewProduct((current) => ({
+-        ...current,
+-        image_urls: Array.from(new Set([...current.image_urls, ...urls])),
+-      }));
+-    } else if (pickerTarget === "edit") {
+-      setEditingProduct((current) =>
+-        current
+-          ? {
+-              ...current,
+-              images: Array.from(new Set([...current.images, ...urls])),
+-            }
+-          : null,
+-      );
++      setNewProduct((current) => ({ ...current, image_urls: nextUrls }));
++    } else {
++      setEditingProduct((current) => current ? { ...current, images: nextUrls } : null);
+     }
+     setPickerTarget(null);
+   }
+End of unapplied audit patch.

@@ -1,0 +1,29 @@
+--- a/backend/app/modules/catalog/products_router.py
++++ b/backend/app/modules/catalog/products_router.py
+@@ -1383,6 +1383,7 @@
+             product = Product(
+                 sku=row.sku,
+                 name=row.name,
++                description=row.description,
+                 category=category.name,
+                 pack=row.pack,
+                 price=row.price,
+@@ -1414,6 +1415,7 @@
+             created += 1
+         else:
+             product.name = row.name
++            product.description = row.description
+             product.category = category.name
+             product.pack = row.pack
+             product.localized = row.localized
+--- a/backend/app/modules/catalog/router.py
++++ b/backend/app/modules/catalog/router.py
+@@ -43,6 +43,7 @@
+     product = Product(
+         sku=body.sku,
+         name=body.name,
++        description=body.description,
+         category=category.name,
+         pack=body.pack,
+         price=body.price,
+End of unapplied audit patch.

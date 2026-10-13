@@ -1,0 +1,12 @@
+--- a/backend/app/modules/catalog/products_router.py
++++ b/backend/app/modules/catalog/products_router.py
+@@ -997,6 +997,8 @@
+                 outcome="failure",
+             )
+             raise HTTPException(status_code=422, detail="TOO_MANY_PRODUCT_IMAGES")
++        # Gallery rows are part of the editor version, even when the lead URL is unchanged.
++        product.updated_at = func.clock_timestamp()
+         await sync_product_images(
+             db,
+             product,
+End of unapplied audit patch.

@@ -1,0 +1,21 @@
+--- a/admin-frontend/src/components/dashboard/AdminDashboard.tsx
++++ b/admin-frontend/src/components/dashboard/AdminDashboard.tsx
+@@ -231,6 +231,17 @@
+   const [categoryToggleRequest, setCategoryToggleRequest] = useState<ProductCategory | null>(null);
+   const [productFormDirty, setProductFormDirty] = useState(false);
+   const productFormDirtyRef = useRef(false);
++  const hasUnsavedProductDraft = productFormDirty &&
++    (editingProduct !== null || (showAddProduct && newProductId === null));
++  useEffect(() => {
++    if (!hasUnsavedProductDraft) return;
++    function preventProductDraftUnload(event: BeforeUnloadEvent) {
++      event.preventDefault();
++      event.returnValue = "";
++    }
++    window.addEventListener("beforeunload", preventProductDraftUnload);
++    return () => window.removeEventListener("beforeunload", preventProductDraftUnload);
++  }, [hasUnsavedProductDraft]);
+   const [productCloseRequest, setProductCloseRequest] = useState<"add" | "edit" | null>(null);
+   const [pickerTarget, setPickerTarget] = useState<"new" | "edit" | null>(null);
+   const navigationRef = useRef<HTMLElement>(null);
+End of unapplied audit patch.

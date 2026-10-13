@@ -1,0 +1,107 @@
+--- a/backend/app/modules/catalog/products_router.py
++++ b/backend/app/modules/catalog/products_router.py
+@@ -393,6 +393,15 @@
+     ]
+
+
++def _is_category_name_conflict(error: IntegrityError) -> bool:
++    cause = getattr(error.orig, "__cause__", None) or error.orig
++    return getattr(cause, "constraint_name", None) in {
++        "uq_product_categories_name_lower",
++        "uq_product_categories_name",
++        "product_categories_name_key",
++    }
++
++
+ @admin_categories_router.post("", status_code=status.HTTP_201_CREATED)
+ async def create_category(
+     body: CategoryCreate,
+@@ -411,7 +420,13 @@
+         name=name, localized=body.localized, sort_order=body.sort_order, active=True
+     )
+     db.add(category)
+-    await db.flush()
++    try:
++        await db.flush()
++    except IntegrityError as error:
++        await db.rollback()
++        if _is_category_name_conflict(error):
++            raise HTTPException(status_code=409, detail="CATEGORY_ALREADY_EXISTS") from error
++        raise
+     invalidate_catalog_caches()
+     return {
+         "ok": True,
+@@ -454,6 +469,13 @@
+         if conflict is not None:
+             raise HTTPException(status_code=409, detail="CATEGORY_ALREADY_EXISTS")
+         category.name = new_name
++        try:
++            await db.flush()
++        except IntegrityError as error:
++            await db.rollback()
++            if _is_category_name_conflict(error):
++                raise HTTPException(status_code=409, detail="CATEGORY_ALREADY_EXISTS") from error
++            raise
+         await db.execute(
+             update(Product).where(Product.category == old_name).values(category=new_name)
+         )
+--- a/backend/app/modules/catalog/models.py
++++ b/backend/app/modules/catalog/models.py
+@@ -9,6 +9,7 @@
+     DateTime,
+     ForeignKey,
++    Index,
+     Integer,
+     Numeric,
+     String,
+     Text,
+@@ -281,6 +282,7 @@
+
+     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+     name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
++    __table_args__ = (Index("uq_product_categories_name_lower", func.lower(name), unique=True),)
+     localized: Mapped[dict[str, str] | None] = mapped_column(JSON, nullable=True)
+     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
+     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+--- /dev/null
++++ b/backend/app/migrations/versions/049_category_name_case_unique.py
+@@ -0,0 +1,38 @@
++"""Make category uniqueness match the case-insensitive category lookup."""
++
++from collections.abc import Sequence
++
++import sqlalchemy as sa
++from alembic import context, op
++
++revision: str = "049_category_name_case_unique"
++down_revision: str | None = "048_catalog_staff_onboarding"
++branch_labels: str | Sequence[str] | None = None
++depends_on: str | Sequence[str] | None = None
++migration_safety = {
++    "revision": "049_category_name_case_unique",
++    "classification": "high_risk",
++    "previous_release_compatible": False,
++    "destructive_operations": ["constraint_addition_requires_clean_data"],
++    "downgrade_strategy": "reversible",
++    "requires_recovery_point": True,
++    "recovery_strategy": "recovery_controlled_release",
++}
++
++
++def upgrade() -> None:
++    if context.is_offline_mode():
++        raise RuntimeError("Cannot verify category uniqueness in offline migration mode")
++    duplicate = op.get_bind().execute(
++        sa.text("SELECT 1 FROM product_categories GROUP BY lower(name) HAVING count(*) > 1 LIMIT 1")
++    ).first()
++    if duplicate is not None:
++        raise RuntimeError("Resolve case-insensitive duplicate category names before migrating")
++    op.create_index(
++        "uq_product_categories_name_lower", "product_categories", [sa.text("lower(name)")],
++        unique=True,
++    )
++
++
++def downgrade() -> None:
++    op.drop_index("uq_product_categories_name_lower", table_name="product_categories")
+End of unapplied audit patch.

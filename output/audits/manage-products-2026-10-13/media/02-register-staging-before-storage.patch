@@ -1,0 +1,58 @@
+--- a/backend/app/modules/catalog/uploads_router.py
++++ b/backend/app/modules/catalog/uploads_router.py
+@@ -130,6 +130,25 @@
+     extension, mime_type = await run_in_threadpool(_detect_image, content, file.content_type)
+     upload_id = str(uuid.uuid4())
+     object_key = f"products/staged/{admin.id}/{upload_id}.{extension}"
++
++    public_url = f"{settings.rustfs_public_url.rstrip('/')}/{object_key}"
++    upload = StagedProductUpload(
++        id=upload_id,
++        actor_user_id=admin.id,
++        object_key=object_key,
++        public_url=public_url,
++        mime_type=mime_type,
++        detected_format=extension,
++        size_bytes=len(content),
++        status="pending",
++        expires_at=datetime.now(timezone.utc) + timedelta(hours=settings.product_upload_ttl_hours),
++    )
++    db.add(upload)
++    # Register the object intent durably before touching storage. If upload or
++    # response handling fails (including cancellation/process death), the TTL
++    # sweep can discover this key. A failed DB commit must create no S3 object.
++    await db.flush()
++    await db.commit()
+     try:
+         await run_in_threadpool(
+             _get_s3_client().put_object,
+@@ -142,28 +161,6 @@
+     except (BotoCoreError, ClientError) as error:
+         raise HTTPException(status_code=502, detail="UPLOAD_STORAGE_FAILED") from error
+
+-    public_url = f"{settings.rustfs_public_url.rstrip('/')}/{object_key}"
+-    upload = StagedProductUpload(
+-        id=upload_id,
+-        actor_user_id=admin.id,
+-        object_key=object_key,
+-        public_url=public_url,
+-        mime_type=mime_type,
+-        detected_format=extension,
+-        size_bytes=len(content),
+-        status="pending",
+-        expires_at=datetime.now(timezone.utc) + timedelta(hours=settings.product_upload_ttl_hours),
+-    )
+-    db.add(upload)
+-    # Persist each staged record before the next object upload starts so a
+-    # later partial failure can compensate both RustFS and PostgreSQL safely.
+-    try:
+-        await db.flush()
+-    except Exception:
+-        # The object already exists at this point. Compensate immediately when
+-        # PostgreSQL cannot register it so no unreachable RustFS object remains.
+-        await delete_object(object_key)
+-        raise
+     return upload
+
+
+End of unapplied audit patch.

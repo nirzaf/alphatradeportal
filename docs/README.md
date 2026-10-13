@@ -125,6 +125,10 @@ for release decisions.
 | [Test automation gap plan](./testing/TEST_AUTOMATION_GAP_PLAN.md)         | Historical                       | Original gap-closure plan; superseded by [Test automation status](./TEST_AUTOMATION_STATUS.md)                |
 | [VPS infrastructure audit report](../VPS Infrastructure Audit Report.md)  | Point-in-time audit              | Point-in-time host posture and remediation evidence; re-verify live state before acting                       |
 
+- [Manage Products security audit, 2026-10-13](../output/audits/manage-products-2026-10-13/AUDIT.md) — point-in-time findings and unapplied remediation candidates; not current release evidence.
+
+- [Manage Products audit notes: media/FINDINGS.md](../output/audits/manage-products-2026-10-13/media/FINDINGS.md) — point-in-time audit evidence.
+
 ## Provider submission artifacts
 
 The [Text.lk sender-ID package README](../output/textlk-sender-id-package/README.md)
@@ -254,37 +258,6 @@ gate with stale test counts recorded in an audit document.
 
 These files describe reusable agent tooling and example documentation templates.
 They do not define application behavior or release evidence.
-
-- [.claude/skills/team-wiki-codebase/README.md](../.claude/skills/team-wiki-codebase/README.md)
-- [.claude/skills/team-wiki-codebase/SKILL.md](../.claude/skills/team-wiki-codebase/SKILL.md)
-- [.claude/skills/team-wiki-codebase/references/agents/graph-rag-agent.md](../.claude/skills/team-wiki-codebase/references/agents/graph-rag-agent.md)
-- [.claude/skills/team-wiki-codebase/references/agents/kb-doc-generator.md](../.claude/skills/team-wiki-codebase/references/agents/kb-doc-generator.md)
-- [.claude/skills/team-wiki-codebase/references/methodology/phase0-collection.md](../.claude/skills/team-wiki-codebase/references/methodology/phase0-collection.md)
-- [.claude/skills/team-wiki-codebase/references/methodology/phase1-reverse-engineering.md](../.claude/skills/team-wiki-codebase/references/methodology/phase1-reverse-engineering.md)
-- [.claude/skills/team-wiki-codebase/references/methodology/phase2-document-types.md](../.claude/skills/team-wiki-codebase/references/methodology/phase2-document-types.md)
-- [.claude/skills/team-wiki-codebase/references/methodology/phase3-ai-enhancement.md](../.claude/skills/team-wiki-codebase/references/methodology/phase3-ai-enhancement.md)
-- [.claude/skills/team-wiki-codebase/references/methodology/phase4-quality.md](../.claude/skills/team-wiki-codebase/references/methodology/phase4-quality.md)
-- [.claude/skills/team-wiki-codebase/references/templates/project-overview.md](../.claude/skills/team-wiki-codebase/references/templates/project-overview.md)
-- [.codex/skills/team-wiki-codebase/README.md](../.codex/skills/team-wiki-codebase/README.md)
-- [.codex/skills/team-wiki-codebase/SKILL.md](../.codex/skills/team-wiki-codebase/SKILL.md)
-- [.codex/skills/team-wiki-codebase/references/agents/graph-rag-agent.md](../.codex/skills/team-wiki-codebase/references/agents/graph-rag-agent.md)
-- [.codex/skills/team-wiki-codebase/references/agents/kb-doc-generator.md](../.codex/skills/team-wiki-codebase/references/agents/kb-doc-generator.md)
-- [.codex/skills/team-wiki-codebase/references/methodology/phase0-collection.md](../.codex/skills/team-wiki-codebase/references/methodology/phase0-collection.md)
-- [.codex/skills/team-wiki-codebase/references/methodology/phase1-reverse-engineering.md](../.codex/skills/team-wiki-codebase/references/methodology/phase1-reverse-engineering.md)
-- [.codex/skills/team-wiki-codebase/references/methodology/phase2-document-types.md](../.codex/skills/team-wiki-codebase/references/methodology/phase2-document-types.md)
-- [.codex/skills/team-wiki-codebase/references/methodology/phase3-ai-enhancement.md](../.codex/skills/team-wiki-codebase/references/methodology/phase3-ai-enhancement.md)
-- [.codex/skills/team-wiki-codebase/references/methodology/phase4-quality.md](../.codex/skills/team-wiki-codebase/references/methodology/phase4-quality.md)
-- [.codex/skills/team-wiki-codebase/references/templates/project-overview.md](../.codex/skills/team-wiki-codebase/references/templates/project-overview.md)
-- [.cursor/skills/team-wiki-codebase/README.md](../.cursor/skills/team-wiki-codebase/README.md)
-- [.cursor/skills/team-wiki-codebase/SKILL.md](../.cursor/skills/team-wiki-codebase/SKILL.md)
-- [.cursor/skills/team-wiki-codebase/references/agents/graph-rag-agent.md](../.cursor/skills/team-wiki-codebase/references/agents/graph-rag-agent.md)
-- [.cursor/skills/team-wiki-codebase/references/agents/kb-doc-generator.md](../.cursor/skills/team-wiki-codebase/references/agents/kb-doc-generator.md)
-- [.cursor/skills/team-wiki-codebase/references/methodology/phase0-collection.md](../.cursor/skills/team-wiki-codebase/references/methodology/phase0-collection.md)
-- [.cursor/skills/team-wiki-codebase/references/methodology/phase1-reverse-engineering.md](../.cursor/skills/team-wiki-codebase/references/methodology/phase1-reverse-engineering.md)
-- [.cursor/skills/team-wiki-codebase/references/methodology/phase2-document-types.md](../.cursor/skills/team-wiki-codebase/references/methodology/phase2-document-types.md)
-- [.cursor/skills/team-wiki-codebase/references/methodology/phase3-ai-enhancement.md](../.cursor/skills/team-wiki-codebase/references/methodology/phase3-ai-enhancement.md)
-- [.cursor/skills/team-wiki-codebase/references/methodology/phase4-quality.md](../.cursor/skills/team-wiki-codebase/references/methodology/phase4-quality.md)
-- [.cursor/skills/team-wiki-codebase/references/templates/project-overview.md](../.cursor/skills/team-wiki-codebase/references/templates/project-overview.md)
 
 ## Agent rules
 

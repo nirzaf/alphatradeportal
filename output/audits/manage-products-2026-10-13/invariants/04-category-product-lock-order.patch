@@ -1,0 +1,82 @@
+--- a/backend/app/modules/catalog/products_router.py
++++ b/backend/app/modules/catalog/products_router.py
+@@ -1048,10 +1048,15 @@
+         product_id=product_id,
+         request_id=request_id,
+     )
++    product_snapshot = await _get_product_or_404(db, product_id)
++    original_category_name = product_snapshot.category
++    if body.active:
++        await require_active_category(db, original_category_name)
+     product = await _get_product_or_404(db, product_id, for_update=True)
++    if body.active and product.category != original_category_name:
++        raise HTTPException(status_code=409, detail="PRODUCT_EDIT_CONFLICT")
+     has_required_identity = True
+     if body.active:
+-        await require_active_category(db, product.category)
+         has_required_identity = all(
+             value and value.strip() for value in (product.sku, product.name)
+         )
+@@ -1120,12 +1125,16 @@
+         product_id=product_id,
+         request_id=request_id,
+     )
+-    product = await _get_product_or_404(db, product_id)
++    product_snapshot = await _get_product_or_404(db, product_id)
++    original_category_name = product_snapshot.category
+     category = await require_active_category(
+         db,
+         body.category,
+-        allow_existing_name=product.category if not product.active else None,
+-    )
++        allow_existing_name=original_category_name if not product_snapshot.active else None,
++    )
++    product = await _get_product_or_404(db, product_id, for_update=True)
++    if product.category != original_category_name:
++        raise HTTPException(status_code=409, detail="PRODUCT_EDIT_CONFLICT")
+     if body.sku != product.sku:
+         conflict = (
+             await db.execute(select(Product).where(Product.sku == body.sku))
+@@ -1332,26 +1341,29 @@
+             status_code=422, detail={"message": "Validation failed", "errors": errors}
+         )
+
++    # Match single-product writes and category rename: categories before products.
++    category_names = {row.category.lower(): row.category for row in body.products}
++    category_records = (
++        (
++            await db.execute(
++                select(ProductCategory)
++                .where(func.lower(ProductCategory.name).in_(list(category_names)))
++                .order_by(ProductCategory.id)
++                .with_for_update()
++            )
++        )
++        .scalars()
++        .all()
++    )
+     existing_result = await db.execute(
+         select(Product)
+         .where(Product.sku.in_([row.sku for row in body.products]))
+         .order_by(Product.id)
+         .with_for_update()
++        .execution_options(populate_existing=True)
+     )
+     by_sku = {product.sku: product for product in existing_result.scalars().all()}
+
+-    category_names = {row.category.lower(): row.category for row in body.products}
+-    category_records = (
+-        (
+-            await db.execute(
+-                select(ProductCategory).where(
+-                    func.lower(ProductCategory.name).in_(list(category_names))
+-                )
+-            )
+-        )
+-        .scalars()
+-        .all()
+-    )
+     category_by_name = {category.name.lower(): category for category in category_records}
+     for index, row in enumerate(body.products):
+         category = category_by_name.get(row.category.lower())
+End of unapplied audit patch.

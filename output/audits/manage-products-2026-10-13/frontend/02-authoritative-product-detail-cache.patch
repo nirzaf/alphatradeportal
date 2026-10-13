@@ -1,0 +1,32 @@
+--- a/admin-frontend/src/components/dashboard/AdminDashboard.tsx
++++ b/admin-frontend/src/components/dashboard/AdminDashboard.tsx
+@@ -1216,7 +1216,7 @@
+     try {
+       setCatalogError("");
+       const stagedUrls = new Set(stagedUploads.map((upload) => upload.url));
+-      await patchProduct(editingProduct.id, {
++      const response = await patchProduct(editingProduct.id, {
+         name: editingProduct.name,
+         description: editingProduct.description ?? "",
+         category: editingProduct.category,
+@@ -1229,6 +1229,7 @@
+         expected_updated_at: editingProduct.updatedAt,
+         localized: editingProduct.localized ?? undefined,
+       });
++      queryClient.setQueryData(queryKeys.adminProduct(editingProduct.id), response.product);
+       setStagedUploads([]);
+       setEditingProduct(null);
+       await refreshCatalog();
+@@ -1239,6 +1240,11 @@
+         updateQuery({ productId: productIdToReopen });
+       }
+     } catch (error) {
++      if (error instanceof RequestError && error.code === "PRODUCT_EDIT_CONFLICT") {
++        // Refresh the cache for reopening. Keep the draft's original version;
++        // automatically rebasing its timestamp would permit stale overwrites.
++        void queryClient.invalidateQueries({ queryKey: queryKeys.adminProduct(editingProduct.id) });
++      }
+       setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
+     } finally {
+       setProductSaving(false);
+End of unapplied audit patch.

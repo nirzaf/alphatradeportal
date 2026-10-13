@@ -1,0 +1,62 @@
+--- a/admin-frontend/src/test/App.test.tsx
++++ b/admin-frontend/src/test/App.test.tsx
+@@ -1301,4 +1301,58 @@
+       }
+     },
+   );
++  it("audit: media-only product edits bypass unsaved confirmation", async () => {
++    window.history.replaceState(null, "", "/?section=catalog");
++    mediaMocks.listMediaAssets.mockResolvedValue({
++      items: [{ id:42, filename:"cup.webp", publicUrl:"/cup.webp", mimeType:"image/webp", title:"Cup", enhancementStatus:"not_started", status:"ready" }],
++      page:1,limit:30,totalCount:1,nextPage:null,
++    });
++    render(<LanguageProvider><App /></LanguageProvider>);
++    fireEvent.click((await screen.findAllByRole("button", {name:"Edit"}))[0]);
++    await screen.findByLabelText("Product name");
++    await waitFor(()=>expect(screen.getByLabelText("Product name").closest("fieldset")?.disabled).toBe(false));
++    fireEvent.click(screen.getByRole("button", {name:"Pick from library"}));
++    fireEvent.click(await screen.findByRole("button", {name:"Select media asset: Cup"}));
++    fireEvent.click(screen.getByRole("button", {name:/Insert into product/}));
++    expect(await screen.findByRole("img", {name:"Product image 1"})).toBeTruthy();
++    fireEvent.keyDown(document, {key:"Escape"});
++    expect(screen.queryByRole("dialog")).toBeNull();
++    expect(patchProduct).not.toHaveBeenCalled();
++  });
++
++  it("audit: typed product edits have no page unload guard", async () => {
++    window.history.replaceState(null, "", "/?section=catalog");
++    render(<LanguageProvider><App /></LanguageProvider>);
++    fireEvent.click((await screen.findAllByRole("button", {name:"Edit"}))[0]);
++    const input = await screen.findByLabelText("Product name");
++    await waitFor(()=>expect(input.closest("fieldset")?.disabled).toBe(false));
++    fireEvent.change(input, {target:{value:"Unsaved Tea"}});
++    const unload = new Event("beforeunload", {cancelable:true});
++    window.dispatchEvent(unload);
++    expect(unload.defaultPrevented).toBe(false);
++    fireEvent.keyDown(document, {key:"Escape"});
++    expect(await screen.findByRole("dialog", {name:"You have unsaved product changes."})).toBeTruthy();
++  });
++
++  it("audit: successful edit immediately reopens stale detail and timestamp", async () => {
++    window.history.replaceState(null, "", "/?section=catalog");
++    render(<LanguageProvider><App /></LanguageProvider>);
++    fireEvent.click((await screen.findAllByRole("button", {name:"Edit"}))[0]);
++    let input = await screen.findByLabelText("Product name");
++    await waitFor(()=>expect(input.closest("fieldset")?.disabled).toBe(false));
++    vi.mocked(listAdminProducts).mockResolvedValue({items:[{id:1,sku:"TEA",name:"Updated Tea",description:"Updated description",category:"Beverages",pack:"case",price:100,stock:10,images:[],active:true,updatedAt:"2026-08-14T07:01:00Z"}],page:1,limit:10,totalCount:1,nextPage:null});
++    fireEvent.change(input, {target:{value:"Updated Tea"}});
++    fireEvent.click(screen.getByRole("button", {name:"Save changes"}));
++    await waitFor(()=>expect(screen.queryByLabelText("Product name")).toBeNull());
++    fireEvent.click((await screen.findAllByRole("button", {name:"Edit"}))[0]);
++    input = await screen.findByLabelText("Product name");
++    await waitFor(()=>expect(input.closest("fieldset")?.disabled).toBe(false));
++    expect(getProductDetail).toHaveBeenCalledTimes(1);
++    expect((input as HTMLInputElement).value).toBe("Tea");
++    fireEvent.change(input, {target:{value:"Updated Again"}});
++    fireEvent.click(screen.getByRole("button", {name:"Save changes"}));
++    await waitFor(()=>expect(patchProduct).toHaveBeenCalledTimes(2));
++    expect(patchProduct).toHaveBeenLastCalledWith(1, expect.objectContaining({expected_updated_at:"2026-08-14T07:00:00Z"}));
++  });
++
+ });
+End of unapplied audit patch.

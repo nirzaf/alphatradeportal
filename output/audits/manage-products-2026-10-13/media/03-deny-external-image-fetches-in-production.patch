@@ -1,0 +1,23 @@
+--- a/backend/app/platform/storage/image_processing.py
++++ b/backend/app/platform/storage/image_processing.py
+@@ -64,6 +64,7 @@
+     "MAI_REQUEST_REJECTED",
+     "SOURCE_IMAGE_INVALID",
+     "SOURCE_IMAGE_UNSUPPORTED_FORMAT",
++    "SOURCE_IMAGE_EXTERNAL_URL_REJECTED",
+     "MODEL_RETURNED_INVALID_IMAGE",
+     "IMAGE_MODEL_PROVENANCE_MISMATCH",
+     "IMAGE_SOURCE_CHANGED",
+@@ -336,6 +337,11 @@
+         except Exception as exc:  # noqa: BLE001 - normalize storage details
+             raise ImageEnhancementError("SOURCE_IMAGE_UNAVAILABLE") from exc
+     else:
++        # The validator and HTTP client resolve DNS independently. Production
++        # therefore accepts only configured RustFS URLs, read through S3 above,
++        # until outbound transport can pin a validated IP for the full request.
++        if settings.environment.lower() == "production":
++            raise ImageEnhancementError("SOURCE_IMAGE_EXTERNAL_URL_REJECTED")
+         if not is_safe_image_source_url(url):
+             raise ImageEnhancementError("SOURCE_IMAGE_UNAVAILABLE")
+         if not await _validate_resolved_source_host(url):
+End of unapplied audit patch.

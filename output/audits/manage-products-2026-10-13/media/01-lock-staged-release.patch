@@ -1,0 +1,19 @@
+--- a/backend/app/modules/catalog/uploads.py
++++ b/backend/app/modules/catalog/uploads.py
+@@ -141,11 +141,14 @@
+     records = (
+         (
+             await db.execute(
+-                select(StagedProductUpload).where(
++                select(StagedProductUpload)
++                .where(
+                     StagedProductUpload.id.in_(unique_ids),
+                     StagedProductUpload.actor_user_id == actor_user_id,
+                     StagedProductUpload.status == "pending",
+                 )
++                .order_by(StagedProductUpload.id)
++                .with_for_update()
+             )
+         )
+         .scalars()
+End of unapplied audit patch.
