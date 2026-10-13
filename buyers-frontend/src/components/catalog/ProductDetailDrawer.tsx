@@ -37,7 +37,12 @@ export default function ProductDetailDrawer({ product: p, onClose, buyerId }: Pr
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const displayName = resolveLocalizedProductField(p.localized, language, "name", p.name);
   const displayPack = resolveLocalizedProductField(p.localized, language, "pack", p.pack);
-  const displayDescription = resolveLocalizedProductField(p.localized, language, "description", "");
+  const displayDescription = resolveLocalizedProductField(
+    p.localized,
+    language,
+    "description",
+    p.description ?? "",
+  );
   const images = useMemo(() => {
     const candidates = [...(p.images ?? []), ...(p.image ? [p.image] : [])];
     return Array.from(new Set(candidates.filter(Boolean)));
@@ -299,8 +304,8 @@ export default function ProductDetailDrawer({ product: p, onClose, buyerId }: Pr
           </div>
           <div className="space-y-2">
             <h4 className="font-display font-bold text-sm text-ink">{t("productDescription")}</h4>
-            <p className="text-xs text-slate-600 leading-relaxed">
-              {displayDescription || t("productDescriptionText")}
+            <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-wrap wrap-break-word">
+              {displayDescription.trim() || t("productDescriptionUnavailable")}
             </p>
           </div>
         </div>

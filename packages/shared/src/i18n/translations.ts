@@ -1,5 +1,6 @@
 export const translations = {
   en: {
+    productDescriptionUnavailable: "No description has been provided for this product.",
     staffFirstLoginDescription:
       "Replace the temporary password from your welcome email before accessing your dashboard.",
     staffPasswordMustDiffer: "Choose a password different from your temporary password.",
@@ -1643,6 +1644,7 @@ export const translations = {
     actorRoleSystem: "System",
   },
   ta: {
+    productDescriptionUnavailable: "இந்த தயாரிப்பிற்கான விளக்கம் வழங்கப்படவில்லை.",
     staffFirstLoginDescription:
       "உங்கள் முகப்பை அணுகும் முன் வரவேற்பு மின்னஞ்சலில் உள்ள தற்காலிக கடவுச்சொல்லை மாற்றவும்.",
     staffPasswordMustDiffer:
@@ -3356,6 +3358,7 @@ export const translations = {
     actorRoleSystem: "அமைப்பு",
   },
   si: {
+    productDescriptionUnavailable: "මෙම නිෂ්පාදනය සඳහා විස්තරයක් සපයා නැත.",
     staffFirstLoginDescription:
       "ඔබගේ පුවරුවට පිවිසීමට පෙර පිළිගැනීමේ ඊමේල් එකේ තාවකාලික මුරපදය වෙනස් කරන්න.",
     staffPasswordMustDiffer: "තාවකාලික මුරපදයට වෙනස් මුරපදයක් තෝරන්න.",

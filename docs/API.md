@@ -632,3 +632,8 @@ orders, buyer administration, reports, settings and staff management remain clos
 The `/portal` staff bootstrap contains no orders, customer metrics or retention data.
 
 Catalog Staff onboarding sends `catalog-staff-welcome` to the account email with a temporary password and Admin portal link. Staff must verify email OTP and replace the temporary password through `/api/auth/catalog-staff/complete-password` before catalog access. Admins can resend through `POST /api/v1/admin/staff/{staff_id}/invitation`; this rotates credentials and revokes sessions. Creation reports `invitation_sent`; a failed email is never presented as a successful invitation. Migration 048 adds `portal_users.password_change_required` without changing existing accounts.
+
+`POST /api/v1/admin/feedback` accepts Catalog Staff with completed password setup,
+email OTP and a live verified session. Their submission source is `admin` and
+their actual role is retained in the server-derived submitter snapshot. This
+permission does not allow access to Super Admin feedback review routes.

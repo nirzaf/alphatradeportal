@@ -12,8 +12,10 @@ capture succeeds, and a strict diagnostic JSON report.
 ## Submission contract
 
 Buyer submissions use `POST /api/v1/feedback` and require an active Buyer role.
-Admin submissions use `POST /api/v1/admin/feedback` and require the existing
-Admin role and email-OTP session gate. Anonymous users, non-active accounts,
+Admin Console submissions use `POST /api/v1/admin/feedback`. Admins and Catalog
+Staff use the email-OTP gate; Catalog Staff must also complete initial password
+setup and retain a live verified session. Elevated Super Admin access is unchanged.
+Catalog Staff may submit feedback but cannot read, review or manage feedback. Anonymous users, non-active accounts,
 and cross-role callers are rejected. Source portal and submitter identity are
 always assigned server-side.
 

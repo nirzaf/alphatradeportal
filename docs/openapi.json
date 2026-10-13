@@ -918,7 +918,7 @@
             "bearerAuth": []
           }
         ],
-        "description": "**Requires admin role and MFA.**"
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
     "/api/v1/admin/media": {

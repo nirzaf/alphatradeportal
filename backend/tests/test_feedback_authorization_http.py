@@ -429,3 +429,64 @@ def test_valid_elevated_super_admin_can_list_detail_update_and_download(
         "feedback/1/diagnostics.json", bucket="feedback-private", max_bytes=262144
     )
     assert audit.await_count == 2
+
+
+@pytest.mark.parametrize("session_valid", [True, False])
+def test_catalog_staff_feedback_requires_live_verified_session(
+    client, auth_overrides, monkeypatch, session_valid
+):
+    staff = make_user(user_id=12, role="catalog_staff", status="active")
+    auth_overrides(staff, {"sub": staff.auth_user_id, "mfa": True, "session_id": "staff-session"})
+    create = AsyncMock(return_value=SimpleNamespace())
+    monkeypatch.setattr(feedback_router, "create_feedback", create)
+    monkeypatch.setattr(
+        feedback_router,
+        "to_submission_out",
+        lambda _entry: FeedbackSubmissionOut(
+            id=12,
+            sourcePortal="admin",
+            category="general",
+            subject="Authorization test",
+            status="new",
+            createdAt=datetime.now(timezone.utc),
+        ),
+    )
+    queue_session(client, FakeSession([FakeResult("staff-session" if session_valid else None)]))
+    response = client.post("/api/v1/admin/feedback", **_submission_request())
+    assert response.status_code == (201 if session_valid else 401)
+    if session_valid:
+        assert create.await_args.args[1].role == "catalog_staff"
+        assert create.await_args.args[2] == "admin"
+    else:
+        create.assert_not_awaited()
+
+
+@pytest.mark.parametrize("reason", ["otp", "password", "disabled"])
+def test_catalog_staff_feedback_rejects_unready_accounts(
+    client, auth_overrides, monkeypatch, reason
+):
+    staff = make_user(role="catalog_staff", status="disabled" if reason == "disabled" else "active")
+    staff.password_change_required = reason == "password"
+    auth_overrides(
+        staff, {"sub": staff.auth_user_id, "mfa": reason != "otp", "session_id": "staff-session"}
+    )
+    create = AsyncMock()
+    monkeypatch.setattr(feedback_router, "create_feedback", create)
+    queue_session(client, FakeSession([]))
+    assert client.post("/api/v1/admin/feedback", **_submission_request()).status_code == 403
+    create.assert_not_awaited()
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/api/v1/super-admin/feedback",
+        "/api/v1/super-admin/feedback/1",
+        "/api/v1/super-admin/feedback/1/attachments/1",
+    ],
+)
+def test_catalog_staff_cannot_review_feedback(client, auth_overrides, path):
+    staff = make_user(role="catalog_staff")
+    auth_overrides(staff, {"sub": staff.auth_user_id, "mfa": True, "session_id": "staff-session"})
+    queue_session(client, FakeSession([]))
+    assert client.get(path).status_code == 403

@@ -273,7 +273,7 @@ export interface paths {
         put?: never;
         /**
          * Submit Admin Feedback
-         * @description **Requires admin role and MFA.**
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         post: operations["submit_admin_feedback_api_v1_admin_feedback_post"];
         delete?: never;
