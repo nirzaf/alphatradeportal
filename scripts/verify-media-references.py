@@ -21,9 +21,18 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 
-def key_from_url(value: str, bucket: str) -> str | None:
+def key_from_url(value: str, bucket: str, public_url: str | None = None) -> str | None:
     parsed = urlparse(value)
     path = parsed.path.lstrip("/")
+    if public_url:
+        base = urlparse(public_url)
+        if parsed.scheme == base.scheme and parsed.netloc == base.netloc:
+            prefix = base.path.rstrip("/")
+            if not prefix:
+                return path or None
+            if parsed.path.startswith(prefix + "/"):
+                return parsed.path[len(prefix) + 1 :] or None
+            return None
     if not path:
         return None
     if path == bucket:
@@ -100,7 +109,11 @@ async def main() -> int:
     for reference in references:
         value = reference["value"]
         reference_bucket = reference.get("bucket", bucket)
-        key = value if "://" not in value else key_from_url(value, reference_bucket)
+        key = (
+            value
+            if "://" not in value
+            else key_from_url(value, reference_bucket, os.getenv("RUSTFS_PUBLIC_URL"))
+        )
         if not key:
             unresolved.append(reference)
             continue

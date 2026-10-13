@@ -25,8 +25,8 @@ status_dir="${BACKUP_STATUS_DIR:-/var/lib/ckc-backup}"
 log_dir="${BACKUP_LOG_DIR:-/var/log/ckc-backup}"
 mkdir -p "$status_dir" "$log_dir"
 log_file="$log_dir/rustfs-verify.log"
-args=(--config "$RCLONE_CONFIG" --one-way --size-only --log-level INFO --log-file "$log_file")
-if [[ "$mode" == download ]]; then args+=(--download); fi
+args=(--config "$RCLONE_CONFIG" --one-way --log-level INFO --log-file "$log_file")
+if [[ "$mode" == download ]]; then args+=(--download); else args+=(--size-only); fi
 rclone check "${args[@]}" "$RCLONE_SOURCE" "$RCLONE_DEST"
 rclone check "${args[@]}" "$RCLONE_FEEDBACK_SOURCE" "$RCLONE_FEEDBACK_DEST"
 rclone check "${args[@]}" "$RCLONE_CLAIMS_SOURCE" "$RCLONE_CLAIMS_DEST"
@@ -36,5 +36,5 @@ import json, pathlib, sys
 path, completed, mode = sys.argv[1:]
 pathlib.Path(path).write_text(json.dumps({"status":"success","mode":mode,"completedAt":completed,"missing":0}, indent=2) + "\n", encoding="utf-8")
 PY
-python3 "$(dirname "$0")/record-recovery-point.py" || true
+BACKUP_STATUS_DIR="$status_dir" python3 "$(dirname "$0")/record-recovery-point.py" || true
 echo "[$now] RustFS SharePoint $mode verification succeeded" >> "$log_file"

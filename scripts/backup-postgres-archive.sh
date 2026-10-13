@@ -49,7 +49,7 @@ upload_archive "$RCLONE_DB_DEST"
 status_file="$(mktemp "$status_dir/.postgres-success.XXXXXX")"
 printf '{"status":"success","completedAt":"%s","sha256":"%s","archiveAvailable":true,"migrationHead":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$checksum" "$migration_head" > "$status_file"
 mv "$status_file" "$status_dir/postgres-last-success.json"
-python3 "$(dirname "$0")/record-recovery-point.py" || true
+BACKUP_STATUS_DIR="$status_dir" python3 "$(dirname "$0")/record-recovery-point.py" || true
 
 # Promote the same immutable encrypted artifact into retention tiers. Each
 # tier is optional and only runs when its destination is configured.

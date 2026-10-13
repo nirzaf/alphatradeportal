@@ -684,6 +684,10 @@ reconciliation. It backs up both the public `products` bucket and the private
 `RCLONE_FEEDBACK_DEST` settings, plus `RCLONE_CLAIMS_SOURCE`/`RCLONE_CLAIMS_DEST`
 for the private `claims-private` bucket. Configure these before activating the updated backup
 scripts; missing claims configuration fails closed.
+Shell configuration values are passed explicitly to the manifest helper, so
+`RCLONE_CONFIG` and `RCLONE_DEST` do not need `export` declarations in the file.
+Media-reference checks use `RUSTFS_PUBLIC_URL` to distinguish CDN roots (whose
+proxy adds the bucket) from direct bucket-prefixed storage URLs.
 Set `RUSTFS_CONTAINER=alphatrade-rustfs` in that environment to resolve the current
 `ckc_default` address for the `rustfs` rclone remote on every backup and verification
 run. The scripts are executable for direct systemd invocation and fail closed
