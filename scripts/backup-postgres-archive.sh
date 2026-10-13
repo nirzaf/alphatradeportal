@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+umask 077
 
 # Historical encrypted PostgreSQL archive. This complements, rather than
 # replaces, the Neon warm recovery copy.
@@ -24,15 +25,30 @@ flock -n 9 || { echo "another database backup is already running" >&2; exit 75; 
 stamp="$(date -u +%Y%m%d-%H%M%S)"
 dump="$hourly_dir/alphatrade-${stamp}.dump"
 encrypted="$dump.age"
+# Never retain a plaintext database dump after any failure.
+trap 'rm -f "$dump"' EXIT
+
+upload_archive() {
+  local destination="${1%/}"
+  rclone copyto --config "$RCLONE_CONFIG" "$encrypted" "$destination/$(basename "$encrypted")"
+  rclone copyto --config "$RCLONE_CONFIG" "$encrypted.sha256" "$destination/$(basename "$encrypted.sha256")"
+  local remote_checksum
+  remote_checksum="$(rclone cat --config "$RCLONE_CONFIG" "$destination/$(basename "$encrypted")" | sha256sum | awk '{print $1}')"
+  test "$remote_checksum" = "$checksum" || { echo "Remote database archive checksum mismatch" >&2; return 1; }
+}
+
 docker exec alphatrade-db pg_dump -U alphatrade -d alphatrade -Fc --no-owner --no-privileges > "$dump"
 test -s "$dump"
 age -r "$AGE_RECIPIENT" -o "$encrypted" "$dump"
 rm -f "$dump"
 checksum="$(sha256sum "$encrypted" | awk '{print $1}')"
 migration_head="$(python3 "$(dirname "$0")/migration_head.py" "$(dirname "$0")/../backend/app/migrations/versions" 2>/dev/null || printf 'unknown')"
-printf '{"status":"success","completedAt":"%s","sha256":"%s","archiveAvailable":true,"migrationHead":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$checksum" "$migration_head" > "$status_dir/postgres-last-success.json"
 printf '%s  %s\n' "$checksum" "$encrypted" > "$encrypted.sha256"
-rclone copy --config "$RCLONE_CONFIG" "$encrypted" "$encrypted.sha256" "$RCLONE_DB_DEST"
+upload_archive "$RCLONE_DB_DEST"
+# Publish success only after both files exist off-host and ciphertext matches.
+status_file="$(mktemp "$status_dir/.postgres-success.XXXXXX")"
+printf '{"status":"success","completedAt":"%s","sha256":"%s","archiveAvailable":true,"migrationHead":"%s"}\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$checksum" "$migration_head" > "$status_file"
+mv "$status_file" "$status_dir/postgres-last-success.json"
 python3 "$(dirname "$0")/record-recovery-point.py" || true
 
 # Promote the same immutable encrypted artifact into retention tiers. Each
@@ -40,15 +56,15 @@ python3 "$(dirname "$0")/record-recovery-point.py" || true
 hour="$(date -u +%H)"; day="$(date -u +%d)"; weekday="$(date -u +%u)"
 if [[ "$hour" == 00 ]]; then
   cp "$encrypted" "$encrypted.sha256" "$daily_dir/"
-  [[ -n "${RCLONE_DB_DAILY_DEST:-}" ]] && rclone copy --config "$RCLONE_CONFIG" "$encrypted" "$encrypted.sha256" "$RCLONE_DB_DAILY_DEST"
+  [[ -n "${RCLONE_DB_DAILY_DEST:-}" ]] && upload_archive "$RCLONE_DB_DAILY_DEST"
 fi
 if [[ "$hour" == 00 && "$weekday" == 1 ]]; then
   cp "$encrypted" "$encrypted.sha256" "$weekly_dir/"
-  [[ -n "${RCLONE_DB_WEEKLY_DEST:-}" ]] && rclone copy --config "$RCLONE_CONFIG" "$encrypted" "$encrypted.sha256" "$RCLONE_DB_WEEKLY_DEST"
+  [[ -n "${RCLONE_DB_WEEKLY_DEST:-}" ]] && upload_archive "$RCLONE_DB_WEEKLY_DEST"
 fi
 if [[ "$hour" == 00 && "$day" == 01 ]]; then
   cp "$encrypted" "$encrypted.sha256" "$monthly_dir/"
-  [[ -n "${RCLONE_DB_MONTHLY_DEST:-}" ]] && rclone copy --config "$RCLONE_CONFIG" "$encrypted" "$encrypted.sha256" "$RCLONE_DB_MONTHLY_DEST"
+  [[ -n "${RCLONE_DB_MONTHLY_DEST:-}" ]] && upload_archive "$RCLONE_DB_MONTHLY_DEST"
 fi
 find "$hourly_dir" -type f -name '*.age*' -mtime +"${HOURLY_RETENTION_DAYS:-2}" -delete
 find "$daily_dir" -type f -name '*.age*' -mtime +"${DAILY_RETENTION_DAYS:-30}" -delete

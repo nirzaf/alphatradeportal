@@ -1,0 +1,122 @@
+"""Exercise backup upload/verification failures without production credentials."""
+
+import hashlib
+import json
+import os
+import shlex
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPOSITORY = Path(__file__).resolve().parents[2]
+
+FAKE_TOOL = r"""
+import hashlib,json,os,pathlib,sys
+name=pathlib.Path(sys.argv[0]).name
+args=sys.argv[1:]
+root=pathlib.Path(os.environ['FAKE_BACKUP_ROOT'])
+if name=='docker':
+    sys.stdout.buffer.write(b'custom-format-database-fixture')
+elif name=='age':
+    pathlib.Path(args[args.index('-o')+1]).write_bytes(b'ciphertext:'+pathlib.Path(args[-1]).read_bytes())
+elif name=='sha256sum':
+    data=pathlib.Path(args[0]).read_bytes() if args else sys.stdin.buffer.read()
+    print(hashlib.sha256(data).hexdigest()+'  '+(args[0] if args else '-'))
+elif name=='rclone':
+    log=root/'calls.jsonl'
+    previous=log.read_text().splitlines() if log.exists() else []
+    with log.open('a') as handle: handle.write(json.dumps(args)+'\n')
+    if args[0]=='copyto':
+        upload=sum(json.loads(line)[0]=='copyto' for line in previous)+1
+        if str(upload)==os.environ.get('FAIL_UPLOAD'): sys.exit(17)
+        (root/'remote'/pathlib.Path(args[-1]).name).write_bytes(pathlib.Path(args[-2]).read_bytes())
+    elif args[0]=='cat':
+        data=(root/'remote'/pathlib.Path(args[-1]).name).read_bytes()
+        sys.stdout.buffer.write(b'corrupt' if os.environ.get('CORRUPT_REMOTE') else data)
+    else: sys.exit(18)
+elif name=='flock':
+    pass
+else: sys.exit(19)
+"""
+
+
+@pytest.fixture
+def backup_job(tmp_path):
+    tools = tmp_path / "bin"
+    tools.mkdir()
+    (tmp_path / "remote").mkdir()
+    for name in ["docker", "age", "sha256sum", "rclone", "flock"]:
+        executable = tools / name
+        executable.write_text(f"#!{sys.executable}\n" + FAKE_TOOL)
+        executable.chmod(0o755)
+    status = tmp_path / "status"
+    status.mkdir()
+    report = status / "postgres-last-success.json"
+    previous = json.dumps({"status": "success", "sha256": "previous-verified-archive"})
+    report.write_text(previous)
+    config = tmp_path / "backup.env"
+    settings = {
+        "AGE_RECIPIENT": "age1-test-public-recipient",
+        "RCLONE_CONFIG": str(tmp_path / "rclone.conf"),
+        "RCLONE_DB_DEST": "test:Database-Backups/hourly",
+        "BACKUP_STATUS_DIR": str(status),
+        "BACKUP_ARCHIVE_DIR": str(tmp_path / "archives"),
+        "BACKUP_LOCK_FILE": str(tmp_path / "backup.lock"),
+    }
+    config.write_text(
+        "\n".join(f"export {key}={shlex.quote(value)}" for key, value in settings.items())
+    )
+    environment = {
+        **os.environ,
+        "PATH": str(tools) + os.pathsep + os.environ["PATH"],
+        "FAKE_BACKUP_ROOT": str(tmp_path),
+        "BACKUP_ENV_FILE": str(config),
+    }
+
+    def run(**overrides):
+        result = subprocess.run(
+            ["bash", str(REPOSITORY / "scripts/backup-postgres-archive.sh")],
+            env={**environment, **overrides},
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert not list((tmp_path / "archives").rglob("*.dump"))
+        return result
+
+    return run, tmp_path, report, previous
+
+
+def test_archive_uploads_both_files_and_publishes_verified_success(backup_job):
+    run, root, report, _ = backup_job
+    result = run()
+    assert result.returncode == 0, result.stderr
+    remote = list((root / "remote").glob("*.age"))
+    assert len(remote) == 1
+    checksum = hashlib.sha256(remote[0].read_bytes()).hexdigest()
+    assert (remote[0].with_name(remote[0].name + ".sha256")).is_file()
+    metadata = json.loads(report.read_text())
+    assert metadata["sha256"] == checksum
+    assert metadata["archiveAvailable"] is True
+    assert report.stat().st_mode & 0o777 == 0o600
+    calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
+    assert [call[0] for call in calls[:3]] == ["copyto", "copyto", "cat"]
+
+
+@pytest.mark.parametrize("failed_upload", ["1", "2"])
+def test_upload_failure_preserves_previous_success_and_removes_plaintext(backup_job, failed_upload):
+    run, root, report, previous = backup_job
+    result = run(FAIL_UPLOAD=failed_upload)
+    assert result.returncode != 0
+    assert report.read_text() == previous
+    assert len(list((root / "archives").rglob("*.age"))) == 1
+
+
+def test_corrupt_off_host_archive_cannot_publish_success(backup_job):
+    run, _, report, previous = backup_job
+    result = run(CORRUPT_REMOTE="1")
+    assert result.returncode != 0
+    assert "checksum mismatch" in result.stderr
+    assert report.read_text() == previous
