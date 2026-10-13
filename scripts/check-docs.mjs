@@ -8,6 +8,8 @@ import { fileURLToPath } from "node:url";
 import {
   COMMAND_VOCABULARY_EXEMPTIONS,
   WORKER_LOOP_DOCUMENTATION_TERMS,
+  countMarkdownH1,
+  isGeneratedAgentRule,
   deriveMailTemplateNames,
   deriveWorkerLoops,
   deriveWorkerServices,
@@ -64,15 +66,7 @@ const documentationIndex = existsSync(documentationIndexPath)
 for (const relativePath of presentMarkdownFiles) {
   const absolutePath = resolve(repositoryRoot, relativePath);
   const markdown = readFileSync(absolutePath, "utf8");
-  let insideFence = false;
-  const h1Count = markdown.split("\n").reduce((count, line) => {
-    const normalizedLine = line.replace(/\r$/, "");
-    if (/^\s*(```|~~~)/.test(normalizedLine)) {
-      insideFence = !insideFence;
-      return count;
-    }
-    return count + (!insideFence && /^#\s+\S.+$/.test(normalizedLine) ? 1 : 0);
-  }, 0);
+  const h1Count = countMarkdownH1(markdown);
 
   if (h1Count !== 1) {
     failures.push(`${relativePath}: expected exactly one level-one heading, found ${h1Count}`);
@@ -89,7 +83,7 @@ for (const relativePath of presentMarkdownFiles) {
   if (/file:\/\//i.test(markdown)) {
     failures.push(`${relativePath}: file:// links are not portable`);
   }
-  if (/\/Users\/[A-Za-z0-9._-]+\//.test(markdown)) {
+  if (!isGeneratedAgentRule(relativePath) && /\/Users\/[A-Za-z0-9._-]+\//.test(markdown)) {
     failures.push(`${relativePath}: contains a machine-specific /Users path`);
   }
 

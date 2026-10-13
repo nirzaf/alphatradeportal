@@ -24,3 +24,9 @@ skills-lock.json
 .claude/skills/team-wiki-codebase/**/*.md
 .codex/skills/team-wiki-codebase/**/*.md
 .cursor/skills/team-wiki-codebase/**/*.md
+
+# TeamAI regenerates these host-context rule files; retain its formatting.
+.claude/rules/agent-collaboration.md
+.claude/rules/repository-governance.md
+.codex/rules/agent-collaboration.md
+.codex/rules/repository-governance.md
