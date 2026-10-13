@@ -1,5 +1,4 @@
 .git
-.teamai
 .runner-cache
 node_modules
 **/.pytest_cache
@@ -20,12 +19,7 @@ skills-lock.json
 *.pdf
 *.dot
 
-# Preserve embedded Markdown/code templates in the imported agent skill.
-.claude/skills/team-wiki-codebase/**/*.md
-.codex/skills/team-wiki-codebase/**/*.md
-.cursor/skills/team-wiki-codebase/**/*.md
-
-# TeamAI regenerates these host-context rule files; retain its formatting.
+# Preserve the existing formatting of repository-owned agent rule files.
 .claude/rules/agent-collaboration.md
 .claude/rules/repository-governance.md
 .codex/rules/agent-collaboration.md
