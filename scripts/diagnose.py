@@ -174,9 +174,9 @@ def compose_command(production: bool) -> list[str]:
 
 def print_health() -> bool:
     for url in (
-        "http://127.0.0.1:8081/api/health/ready",
-        "http://127.0.0.1:8080/api/health/ready",
-        "http://127.0.0.1:8000/api/health/ready",
+        "http://127.0.0.1:8081/api/v1/health/ready",
+        "http://127.0.0.1:8080/api/v1/health/ready",
+        "http://127.0.0.1:8000/api/v1/health/ready",
     ):
         try:
             with urlopen(
