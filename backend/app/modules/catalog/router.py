@@ -1,14 +1,15 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.image_enhancement import enhancement_status
 from app.modules.catalog.models import Product
 from app.modules.catalog.products_router import (
     BulkProductsRequest,
+    _explicit_sku,
+    _insert_new_product,
     _resolve_product_sku,
     execute_bulk_upsert,
 )
@@ -26,9 +27,9 @@ from app.modules.catalog.service import (
     sync_product_images,
 )
 from app.modules.catalog.transactions import get_catalog_db
-from app.modules.catalog.validation import is_sku_collision
 from app.platform.auth.access import require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
+from app.platform.observability.observability import get_request_id, log_event
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
@@ -37,20 +38,33 @@ router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 async def upsert_product(
     body: ProductCreate,
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
-    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
+    admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MutationResponse:
+    # The request middleware binds the correlated request id to the log context.
+    request_id = get_request_id()
+    supplied_sku = _explicit_sku(body.sku)
+    sku_generated = supplied_sku is None
     category = await require_active_category(db, body.category.strip())
-    sku = await _resolve_product_sku(db, body.sku, category.name)
-    existing = (await db.execute(select(Product.id).where(Product.sku == sku))).scalar_one_or_none()
-    if existing is not None:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS")
+    # Captured once, before any insert attempt: generation uses the resolved
+    # name, and retries never read ORM attributes after a savepoint rollback.
+    category_name = category.name
+    if supplied_sku is None:
+        sku = await _resolve_product_sku(db, None, category_name)
+    else:
+        sku = supplied_sku
+        existing = (
+            await db.execute(select(Product.id).where(Product.sku == sku))
+        ).scalar_one_or_none()
+        if existing is not None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS")
     image_urls = normalized_image_urls(body.image_urls, body.image_url)
+    # Gallery locks belong to the outer transaction and survive insert retries.
     await lock_gallery_objects(db, image_urls)
     product = Product(
         sku=sku,
         name=body.name,
         description=body.description,
-        category=category.name,
+        category=category_name,
         pack=body.pack,
         price=body.price,
         stock=body.stock,
@@ -59,16 +73,27 @@ async def upsert_product(
         image_url=image_urls[0] if image_urls else None,
         active=True,
     )
-    db.add(product)
-    try:
-        await db.flush()
-    except IntegrityError as error:
-        await db.rollback()
-        if not is_sku_collision(error):
-            raise
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS"
-        ) from error
+    # Same bounded generated-SKU retry and explicit-SKU 409 as the canonical route.
+    sku = await _insert_new_product(
+        db,
+        product,
+        sku_generated=sku_generated,
+        request_id=request_id,
+        actor_user_id=admin.id,
+    )
+    if sku_generated:
+        log_event(
+            action="product.sku_generated",
+            status=200,
+            level="INFO",
+            status_code=200,
+            message="Generated a unique product SKU",
+            component="products",
+            actor_user_id=admin.id,
+            sku=sku,
+            category=category_name,
+            request_id=request_id,
+        )
     await sync_product_images(db, product, image_urls, lifecycle_locked=True)
     return MutationResponse(
         ok=True, product={"id": product.id, "imageAssets": await enhancement_status(db, product.id)}
@@ -85,7 +110,10 @@ async def bulk_upsert_products(
     canonical_body = BulkProductsRequest(
         products=[
             CanonicalProductCreate(
-                sku=product.sku,
+                # Forward only a supplied, non-blank SKU. An omitted or blank legacy
+                # SKU validates to None, and passing None explicitly would hit the
+                # canonical explicit-null rejection instead of generating.
+                **_supplied_sku_field(product),
                 name=product.name,
                 description=product.description,
                 category=product.category,
@@ -111,3 +139,9 @@ async def bulk_upsert_products(
         ok=True,
         count=int(result["created"]) + int(result["updated"]),
     )
+
+
+def _supplied_sku_field(product: ProductCreate) -> dict[str, Any]:
+    if "sku" in product.model_fields_set and product.sku is not None:
+        return {"sku": product.sku}
+    return {}

@@ -69,6 +69,44 @@ describe("admin catalog API client", () => {
     });
   });
 
+  it("omits blank SKUs from create and bulk payloads and sends explicit SKUs trimmed", async () => {
+    const product = { name: "Tea", category: "Beverages", pack: "12 boxes", price: 1250, stock: 8 };
+    await upsertProduct({ ...product, sku: "" });
+    await upsertProduct({ ...product, sku: "   " });
+    await upsertProduct({ ...product, sku: "TEA-1" });
+    await upsertProduct({ ...product, sku: "  TEA-1  " });
+    await bulkImportProducts([
+      { ...product, sku: "" },
+      { ...product, sku: "   " },
+      { ...product, sku: "TEA-1" },
+      { ...product, sku: "  TEA-1  " },
+    ]);
+
+    // A blank SKU is generated server-side, so the key is absent rather than "".
+    expect(request).toHaveBeenNthCalledWith(1, "/admin/products", {
+      method: "POST",
+      body: JSON.stringify(product),
+    });
+    expect(request).toHaveBeenNthCalledWith(2, "/admin/products", {
+      method: "POST",
+      body: JSON.stringify(product),
+    });
+    expect(request).toHaveBeenNthCalledWith(3, "/admin/products", {
+      method: "POST",
+      body: JSON.stringify({ ...product, sku: "TEA-1" }),
+    });
+    expect(request).toHaveBeenNthCalledWith(4, "/admin/products", {
+      method: "POST",
+      body: JSON.stringify({ ...product, sku: "TEA-1" }),
+    });
+    expect(request).toHaveBeenNthCalledWith(5, "/admin/catalog", {
+      method: "PUT",
+      body: JSON.stringify({
+        products: [product, product, { ...product, sku: "TEA-1" }, { ...product, sku: "TEA-1" }],
+      }),
+    });
+  });
+
   it("uploads one or many images with abort support and releases staged uploads", async () => {
     const signal = new AbortController().signal;
     const first = new File(["one"], "one.png", { type: "image/png" });

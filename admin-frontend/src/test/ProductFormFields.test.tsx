@@ -147,3 +147,51 @@ describe("ProductFormFields localization tabs", () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/Product name/)));
   });
 });
+
+describe("ProductFormFields optional SKU", () => {
+  afterEach(() => cleanup());
+
+  function renderEditable(value: ProductFormState, skuAvailable: boolean | null = null) {
+    return render(
+      <LanguageProvider fixedLanguage="en">
+        <ProductFormFields
+          value={value}
+          categories={categories}
+          errors={{}}
+          skuEditable
+          skuAvailable={skuAvailable}
+          imageUploading={false}
+          pendingPreviews={[]}
+          onFieldChange={vi.fn()}
+          onImageUpload={vi.fn()}
+          onRemoveImage={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+  }
+
+  it("marks SKU optional, shows the auto-generate hint once, and never requires a value", () => {
+    renderEditable({ ...baseValue, sku: "" });
+    const sku = screen.getByLabelText(/SKU/) as HTMLInputElement;
+    expect(sku.required).toBe(false);
+    // The visible hint is the only auto-generate copy; a placeholder would repeat it.
+    expect(sku.getAttribute("placeholder")).toBeNull();
+    expect(screen.getByText("Optional")).toBeTruthy();
+    expect(screen.getAllByText("Leave blank to auto-generate.")).toHaveLength(1);
+  });
+
+  it("renders a non-editable SKU read-only without the Optional badge or hint", () => {
+    renderFields({ ...baseValue, sku: "ATC-GH-261013-A7K9Q2" });
+    const sku = screen.getByLabelText(/SKU/) as HTMLInputElement;
+    expect(sku.readOnly).toBe(true);
+    expect(sku.value).toBe("ATC-GH-261013-A7K9Q2");
+    expect(screen.queryByText("Optional")).toBeNull();
+    expect(screen.queryByText("Leave blank to auto-generate.")).toBeNull();
+  });
+
+  it("keeps availability messaging only for a supplied SKU", () => {
+    renderEditable({ ...baseValue, sku: "TEA-100" }, true);
+    expect(screen.getByText("SKU is available.")).toBeTruthy();
+    expect(screen.queryByText("Leave blank to auto-generate.")).toBeNull();
+  });
+});

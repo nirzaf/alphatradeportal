@@ -806,3 +806,115 @@ async def test_enqueue_rechecks_archival_after_an_unlocked_route_snapshot(api_cl
         assert (
             await session.execute(text("SELECT count(*) FROM product_image_jobs"))
         ).scalar_one() == 0
+
+
+async def test_generated_skus_persist_and_bulk_preserves_explicit_values(api_client):
+    payload = {"name": "Generated", "category": "GENERAL HOUSEHOLDS", "price": "15.00"}
+    responses = await asyncio.gather(
+        *[
+            api_client.post(BASE, headers=ADMIN, json={**payload, **variant})
+            for variant in [{}, {"sku": ""}, {"sku": "   "}]
+        ]
+    )
+    skus = []
+    for response in responses:
+        assert response.status_code == 201, response.text
+        product = response.json()["product"]
+        skus.append(product["sku"])
+        persisted = await api_client.get(f"{BASE}/{product['id']}", headers=ADMIN)
+        assert persisted.json()["sku"] == product["sku"]
+        availability = await api_client.get(
+            f"{BASE}/sku-availability", headers=ADMIN, params={"sku": product["sku"]}
+        )
+        assert availability.json()["available"] is False
+    assert len(set(skus)) == 3
+    async with async_session() as session:
+        targets = (
+            (
+                await session.execute(
+                    text("SELECT target_id FROM audit_events WHERE event_type='product_created'")
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert set(skus).issubset(set(targets))
+    null = await api_client.post(BASE, headers=ADMIN, json={**payload, "sku": None})
+    assert null.status_code == 422
+    for endpoint in [f"{BASE}/bulk-upsert", "/api/v1/admin/catalog"]:
+        response = await api_client.request(
+            "PUT" if endpoint.endswith("catalog") else "POST",
+            endpoint,
+            headers=ADMIN,
+            json={"products": [payload, {**payload, "sku": "  AUTO-EXPLICIT  "}]},
+        )
+        assert response.status_code == 200, response.text
+
+
+async def test_generated_insert_collision_retains_transaction_and_retries(api_client, monkeypatch):
+    from app.modules.catalog import sku as sku_module
+
+    candidates = iter(["FORCED-COLLISION", "FORCED-COLLISION", "ATC-GH-261014-ABCDEF"])
+    monkeypatch.setattr(sku_module, "build_sku_candidate", lambda category: next(candidates))
+    payload = {"name": "Collision", "category": "GENERAL HOUSEHOLDS", "price": "15.00"}
+    initial = await api_client.post(
+        BASE, headers=ADMIN, json={**payload, "sku": "FORCED-COLLISION"}
+    )
+    assert initial.status_code == 201
+    # Insert a known colliding candidate; use the real allocator and savepoint.
+    async with async_session() as session:
+        original = (
+            await session.execute(select(Product).where(Product.sku == "FORCED-COLLISION"))
+        ).scalar_one()
+        product = Product(sku=original.sku, name="Retry", category=original.category, price=15)
+        await products._insert_generated_product(session, product, request_id="collision-test")
+        await session.commit()
+        assert product.sku == "ATC-GH-261014-ABCDEF"
+
+
+async def test_sixty_character_sku_survives_audited_product_writes(api_client):
+    from app.platform.observability.audit import AuditEvent
+
+    sku = "LONG-" + "X" * 55
+    payload = {"sku": sku, "name": "Long SKU", "category": "GENERAL HOUSEHOLDS", "price": "15.00"}
+    created = await api_client.post(BASE, headers=ADMIN, json=payload)
+    assert created.status_code == 201, created.text
+    product = created.json()["product"]
+    assert product["sku"] == sku
+    path = f"{BASE}/{product['id']}"
+    updated = await api_client.patch(
+        path,
+        headers=ADMIN,
+        json={"name": "Long SKU updated", "expected_updated_at": product["updatedAt"]},
+    )
+    assert updated.status_code == 200, updated.text
+    replaced = await api_client.put(
+        path,
+        headers=ADMIN,
+        json={**payload, "sku": "", "expected_updated_at": updated.json()["product"]["updatedAt"]},
+    )
+    assert replaced.status_code == 200, replaced.text
+    assert replaced.json()["product"]["sku"] == sku
+    archived = await api_client.patch(
+        f"{path}/status",
+        headers=ADMIN,
+        json={"active": False, "reason": "Long SKU audit verification"},
+    )
+    assert archived.status_code == 200, archived.text
+    async with async_session() as session:
+        events = (
+            (
+                await session.execute(
+                    select(AuditEvent).where(
+                        AuditEvent.target_type == "product",
+                        AuditEvent.target_id == str(product["id"]),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(events) == 4
+        assert all(event.new_values["sku"] == sku for event in events)
+    too_long = await api_client.post(BASE, headers=ADMIN, json={**payload, "sku": sku + "X"})
+    assert too_long.status_code == 422

@@ -4266,7 +4266,7 @@ export interface components {
         /** ProductReplace */
         ProductReplace: {
             /** Sku */
-            sku?: string | null;
+            sku?: string;
             /** Name */
             name: string;
             /**
@@ -5014,7 +5014,7 @@ export interface components {
         /** ProductCreate */
         app__modules__catalog__products_router__ProductCreate: {
             /** Sku */
-            sku?: string | null;
+            sku?: string;
             /** Name */
             name: string;
             /**
@@ -5083,7 +5083,7 @@ export interface components {
         /** ProductCreate */
         app__modules__catalog__schemas__ProductCreate: {
             /** Sku */
-            sku?: string | null;
+            sku?: string;
             /** Name */
             name: string;
             /**

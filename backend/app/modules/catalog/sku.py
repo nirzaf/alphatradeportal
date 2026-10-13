@@ -1,7 +1,7 @@
 """Server-owned SKU generation for products created without an explicit SKU.
 
 Generation is backend-only: the admin frontend never invents SKUs. Candidates
-use the unambiguous Crockford subset (no I/O/0/1), stay within the
+use an unambiguous uppercase alphabet (no I, L, O, 0 or 1), stay within the
 ``products.sku`` 60-char limit, and match ``^[A-Z0-9-]+$``.
 """
 
@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import secrets
+from collections.abc import Set as AbstractSet
 from datetime import datetime, timezone
 
 from sqlalchemy import select
@@ -20,7 +21,8 @@ SKU_PATTERN = re.compile(r"^[A-Z0-9-]+$")
 SKU_MAX_LENGTH = 60
 SKU_GENERATION_ATTEMPTS = 5
 SKU_RANDOM_LENGTH = 6
-# Crockford base32 without I/L/O/U and 0/1: readable on invoices, no vowels runs.
+# 31 symbols: A-Z without the look-alikes I, L and O (U is kept), plus digits 2-9
+# without 0 and 1, so printed SKUs cannot be misread on invoices or labels.
 SKU_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
 
@@ -42,7 +44,9 @@ def build_sku_candidate(category: str | None, *, now: datetime | None = None) ->
     stamp = (now or datetime.now(timezone.utc)).strftime("%y%m%d")
     random_part = "".join(secrets.choice(SKU_ALPHABET) for _ in range(SKU_RANDOM_LENGTH))
     candidate = f"ATC-{category_code(category)}-{stamp}-{random_part}"
-    assert len(candidate) <= SKU_MAX_LENGTH and SKU_PATTERN.match(candidate)
+    # An explicit check, not an assert: asserts are stripped under ``python -O``.
+    if len(candidate) > SKU_MAX_LENGTH or not SKU_PATTERN.match(candidate):
+        raise RuntimeError(f"Generated SKU candidate {candidate!r} violates the SKU format")
     return candidate
 
 
@@ -53,12 +57,25 @@ async def sku_exists(db: AsyncSession, sku: str) -> bool:
 
 
 async def generate_unique_sku(
-    db: AsyncSession, category: str | None, *, attempts: int = SKU_GENERATION_ATTEMPTS
+    db: AsyncSession,
+    category: str | None,
+    *,
+    exclude: AbstractSet[str] = frozenset(),
+    attempts: int = SKU_GENERATION_ATTEMPTS,
 ) -> str:
-    """Return a SKU that is not already taken, retrying on collision."""
-    last_candidate = ""
-    for _ in range(max(1, attempts)):
-        last_candidate = build_sku_candidate(category)
-        if not await sku_exists(db, last_candidate):
-            return last_candidate
-    raise RuntimeError(f"Unable to generate a unique SKU after {max(1, attempts)} attempts")
+    """Return a SKU that is neither in ``exclude`` nor already stored.
+
+    ``exclude`` carries SKUs reserved by the caller but not yet inserted, such
+    as other rows of the same bulk payload. Each draw counts toward
+    ``attempts``; an excluded candidate is redrawn without a database read.
+    The unique index stays authoritative: callers still retry on an insert
+    collision because a concurrent writer can take a candidate after this check.
+    """
+    total = max(1, attempts)
+    for _ in range(total):
+        candidate = build_sku_candidate(category)
+        if candidate in exclude:
+            continue
+        if not await sku_exists(db, candidate):
+            return candidate
+    raise RuntimeError(f"Unable to generate a unique SKU after {total} attempts")

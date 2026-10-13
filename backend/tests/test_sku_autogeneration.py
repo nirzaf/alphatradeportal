@@ -1,6 +1,7 @@
 """SKU auto-generation regressions: omitted/blank SKUs generate unique values."""
 
 import re
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from decimal import Decimal
 
@@ -19,6 +20,10 @@ from .test_product_routes import make_product
 
 
 class FakeSession(BaseFakeSession):
+    @asynccontextmanager
+    async def begin_nested(self):
+        yield
+
     async def refresh(self, instance, attribute_names=None):
         if isinstance(instance, Product) and not isinstance(instance.updated_at, datetime):
             instance.updated_at = datetime.now(timezone.utc)
@@ -43,6 +48,8 @@ def test_optional_sku_normalizes_blank_to_none():
         ProductCreate(**create_payload(sku="x" * 61))
     with pytest.raises(ValidationError):
         ProductCreate(**create_payload(sku=123))
+    with pytest.raises(ValidationError):
+        ProductCreate(**create_payload(sku=None))
 
 
 def test_category_code_and_candidate_format():
@@ -108,7 +115,7 @@ async def test_create_product_generates_sku_when_omitted(monkeypatch):
     async def no_op(*_args, **_kwargs):
         return None
 
-    async def fake_generate(_db, _category):
+    async def fake_generate(_db, _category, **_kwargs):
         return "ATC-GH-261013-GEN001"
 
     monkeypatch.setattr(products, "record_audit_event", no_op)
@@ -158,7 +165,7 @@ async def test_create_product_preserves_explicit_sku_and_conflicts(monkeypatch):
 async def test_bulk_upsert_generates_missing_skus(monkeypatch):
     generated = iter(["ATC-GH-261013-BULK01", "ATC-TOY-261013-BULK02"])
 
-    async def fake_generate(_db, _category):
+    async def fake_generate(_db, _category, **_kwargs):
         return next(generated)
 
     async def no_op(*_args, **_kwargs):
@@ -214,3 +221,185 @@ async def test_replace_product_blank_sku_keeps_existing():
     )
     assert result["product"]["sku"] == "KEEP-1"
     assert product.sku == "KEEP-1"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failures", [2, 5])
+async def test_generated_insert_retries_without_rolling_back_outer_transaction(
+    monkeypatch, failures
+):
+    from sqlalchemy.exc import IntegrityError
+
+    class CollisionSession(FakeSession):
+        calls = 0
+
+        async def flush(self):
+            self.calls += 1
+            if self.calls <= failures:
+                raise IntegrityError("insert", {}, Exception("unique SKU"))
+
+        async def rollback(self):
+            raise AssertionError("Outer category/upload locks must survive")
+
+    monkeypatch.setattr(products, "is_sku_collision", lambda error: True)
+
+    async def generate(*args, **kwargs):
+        return "ATC-GH-261014-ABCDEF"
+
+    monkeypatch.setattr(products, "_resolve_product_sku", generate)
+    session = CollisionSession([])
+    product = make_product(sku="COLLISION")
+    if failures == 5:
+        with pytest.raises(HTTPException) as caught:
+            await products._insert_generated_product(session, product, request_id="test", row=2)
+        assert caught.value.status_code == 409
+        assert caught.value.detail["errors"][0]["field"] == "products.2.sku"
+        assert session.calls == 5
+    else:
+        await products._insert_generated_product(session, product, request_id="test")
+        assert session.calls == failures + 1
+        assert product.sku == "ATC-GH-261014-ABCDEF"
+
+
+def test_legacy_explicit_null_is_rejected_but_omission_generates():
+    from app.modules.catalog.schemas import ProductCreate as LegacyCreate
+
+    assert LegacyCreate(**create_payload()).sku is None
+    with pytest.raises(ValidationError):
+        LegacyCreate(**create_payload(sku=None))
+
+
+@pytest.mark.asyncio
+async def test_generator_skips_reserved_and_stored_candidates_and_exhausts(monkeypatch):
+    from app.modules.catalog import sku as generator
+
+    draws = iter(["RESERVED", "STORED", "AVAILABLE"])
+    monkeypatch.setattr(generator, "build_sku_candidate", lambda category: next(draws))
+    queried = []
+
+    async def exists(db, candidate):
+        queried.append(candidate)
+        return candidate == "STORED"
+
+    monkeypatch.setattr(generator, "sku_exists", exists)
+    assert await generator.generate_unique_sku(None, "Toys", exclude={"RESERVED"}) == "AVAILABLE"
+    assert queried == ["STORED", "AVAILABLE"]
+    monkeypatch.setattr(generator, "build_sku_candidate", lambda category: "RESERVED")
+    with pytest.raises(RuntimeError):
+        await generator.generate_unique_sku(None, "Toys", exclude={"RESERVED"})
+    monkeypatch.setattr(generator, "build_sku_candidate", lambda category: "STORED")
+    with pytest.raises(HTTPException) as caught:
+        await products._resolve_product_sku(None, None, "Toys", row=4)
+    assert caught.value.status_code == 409
+    assert caught.value.detail["errors"][0]["field"] == "products.4.sku"
+
+
+@pytest.mark.asyncio
+async def test_bulk_generation_excludes_explicit_and_earlier_generated_skus(monkeypatch):
+    from app.modules.catalog import sku as generator
+
+    candidates = iter(["EXPLICIT", "GENERATED-A", "GENERATED-A", "GENERATED-B"])
+    monkeypatch.setattr(generator, "build_sku_candidate", lambda category: next(candidates))
+
+    async def not_stored(*args):
+        return False
+
+    async def no_op(*args, **kwargs):
+        return None
+
+    monkeypatch.setattr(generator, "sku_exists", not_stored)
+    monkeypatch.setattr(products, "record_audit_event", no_op)
+    monkeypatch.setattr(products, "sync_product_images", no_op)
+    session = _bulk_session(
+        categories=[ProductCategory(id=1, name="GENERAL HOUSEHOLDS", active=True)]
+    )
+    body = products.BulkProductsRequest(
+        products=[
+            ProductCreate(**create_payload()),
+            ProductCreate(**create_payload(sku="EXPLICIT")),
+            ProductCreate(**create_payload(sku=" ")),
+        ]
+    )
+    result = await execute_bulk_upsert(body, request(), session, make_user(role="admin"))
+    assert result["created"] == 3
+    assert {p.sku for p in session.added if isinstance(p, Product)} == {
+        "GENERATED-A",
+        "GENERATED-B",
+        "EXPLICIT",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("sku_collision", [True, False])
+async def test_explicit_insert_never_retries_and_preserves_error_type(monkeypatch, sku_collision):
+    from sqlalchemy.exc import IntegrityError
+
+    failure = IntegrityError("insert", {}, Exception("constraint failure"))
+
+    class FailedInsert(FakeSession):
+        calls = 0
+        rolled_back = False
+
+        async def flush(self):
+            self.calls += 1
+            raise failure
+
+        async def rollback(self):
+            self.rolled_back = True
+
+    monkeypatch.setattr(products, "is_sku_collision", lambda error: sku_collision)
+    session = FailedInsert([])
+    expected = HTTPException if sku_collision else IntegrityError
+    with pytest.raises(expected) as caught:
+        await products._insert_new_product(
+            session,
+            make_product(sku="EXPLICIT"),
+            sku_generated=False,
+            request_id="explicit-race",
+            actor_user_id=1,
+        )
+    assert session.calls == 1
+    assert session.rolled_back
+    if sku_collision:
+        assert caught.value.status_code == 409
+    else:
+        assert caught.value is failure
+
+
+@pytest.mark.asyncio
+async def test_legacy_create_uses_shared_generator_and_emits_correlated_log(monkeypatch):
+    from app.modules.catalog import router as legacy
+    from app.modules.catalog.schemas import ProductCreate as LegacyCreate
+
+    events = []
+
+    async def generate(*args, **kwargs):
+        return "ATC-GH-261014-ABCDEF"
+
+    async def no_op(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr(products, "generate_unique_sku", generate)
+    monkeypatch.setattr(legacy, "sync_product_images", no_op)
+    monkeypatch.setattr(legacy, "enhancement_status", no_op)
+    monkeypatch.setattr(legacy, "log_event", lambda **event: events.append(event))
+    session, _ = _create_session()
+    result = await legacy.upsert_product(
+        LegacyCreate(**create_payload()), session, make_user(role="admin")
+    )
+    assert result.ok
+    assert session.added[0].sku == "ATC-GH-261014-ABCDEF"
+    generated = [event for event in events if event["action"] == "product.sku_generated"]
+    assert len(generated) == 1
+    assert generated[0]["category"] == "GENERAL HOUSEHOLDS"
+    assert generated[0]["actor_user_id"] == make_user(role="admin").id
+
+
+def test_generated_sku_input_schema_is_optional_but_not_nullable():
+    from app.modules.catalog.schemas import ProductCreate as LegacyCreate
+
+    for model in [ProductCreate, products.ProductReplace, LegacyCreate]:
+        schema = model.model_json_schema()
+        assert "sku" not in schema.get("required", [])
+        assert schema["properties"]["sku"]["type"] == "string"
+        assert "anyOf" not in schema["properties"]["sku"]
