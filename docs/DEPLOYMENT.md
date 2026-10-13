@@ -671,7 +671,10 @@ WebKit remain unchanged; no-retry stability and flaky-test rejection still apply
 target. It is not a retained point-in-time backup. The pipeline is now
 fail-closed with Bash strict mode, `pipefail`, and target `ON_ERROR_STOP=1`.
 Use `scripts/backup-postgres-archive.sh` for encrypted historical custom-format
-archives and independently verify every restore.
+archives and independently verify every restore. The archive job uploads the
+ciphertext and checksum separately, compares the off-host ciphertext SHA-256,
+and publishes its success report only after both uploads and verification
+succeed. Plaintext dumps are removed on success or failure.
 
 Production media uses `scripts/backup-rustfs-to-sharepoint.sh`: a 15-minute
 recent `rclone copy` with `--max-age 48h --no-traverse` and a nightly full
