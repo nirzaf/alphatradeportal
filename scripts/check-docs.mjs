@@ -46,8 +46,7 @@ function normalizeMarkdownTarget(rawTarget) {
   return withoutTitle.split("#", 1)[0];
 }
 
-// .teamai/ holds externally synced TeamAI state (also excluded from Prettier), not project docs.
-const markdownFiles = gitLines("ls-files", "--cached", "--", "*.md", ":(exclude).teamai/**").sort();
+const markdownFiles = gitLines("ls-files", "--cached", "--", "*.md").sort();
 const presentMarkdownFiles = markdownFiles.filter((relativePath) =>
   existsSync(resolve(repositoryRoot, relativePath)),
 );
