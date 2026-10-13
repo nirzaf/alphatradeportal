@@ -25,7 +25,9 @@ from app.platform.settings.config import settings
 from app.platform.storage.image_processing import (
     enqueue_derived_asset_cleanup,
     enqueue_storage_object_cleanup,
+    storage_object_key_from_url,
 )
+from app.platform.storage.models import DerivedAssetCleanupJob
 
 _best_seller_cache = AsyncTTLCache[int, set[int]](ttl_seconds=60.0, max_entries=8)
 _category_localization_cache = AsyncTTLCache[int, dict[str, dict[str, str]]](
@@ -52,14 +54,73 @@ def normalized_image_urls(image_urls: list[str], legacy_image_url: str | None = 
         value = candidate.strip() if candidate else ""
         if value and value not in normalized:
             normalized.append(value)
-    # Request schemas reject oversized modern payloads. Keep this defensive
-    # cap for legacy rows and internal callers so older data stays compatible.
-    return normalized[:12]
+    # Reject oversized projections; callers must never silently lose images.
+    if len(normalized) > 12:
+        raise HTTPException(status_code=422, detail="TOO_MANY_PRODUCT_IMAGES")
+    return normalized
 
 
-async def sync_product_images(db: AsyncSession, product: Product, image_urls: list[str]) -> None:
+async def lock_gallery_objects(
+    db: AsyncSession, image_urls: list[str], *, row_by_url: dict[str, int] | None = None
+) -> None:
+    """Fence originals in global key order using bounded, non-committing reads."""
+    from app.modules.catalog.validation import CATALOG_LOCK_BATCH_SIZE, field_error
+
+    dialect = getattr(getattr(getattr(db, "bind", None), "dialect", None), "name", "")
+    # Match Python's batch ordering across database locale/collation settings.
+    key_order = DerivedAssetCleanupJob.object_key.collate(
+        "C" if dialect == "postgresql" else "BINARY"
+    )
+    keys = sorted(
+        {
+            key
+            for url in image_urls
+            if (key := storage_object_key_from_url(url, object_kind="original")) is not None
+        }
+    )
+    for offset in range(0, len(keys), CATALOG_LOCK_BATCH_SIZE):
+        lifecycle_rows = (
+            (
+                await db.execute(
+                    select(DerivedAssetCleanupJob)
+                    .where(
+                        DerivedAssetCleanupJob.object_key.in_(
+                            keys[offset : offset + CATALOG_LOCK_BATCH_SIZE]
+                        )
+                    )
+                    .order_by(key_order)
+                    .with_for_update()
+                )
+            )
+            .scalars()
+            .all()
+        )
+        blocked = {
+            record.object_key
+            for record in lifecycle_rows
+            if record.status in {"processing", "deleting", "deleted"}
+        }
+        if blocked:
+            first_url = next(
+                url
+                for url in image_urls
+                if storage_object_key_from_url(url, object_kind="original") in blocked
+            )
+            raise field_error(
+                "image_urls",
+                "INVALID_PRODUCT_UPLOAD",
+                "An image is no longer available",
+                row=(row_by_url or {}).get(first_url),
+            )
+
+
+async def sync_product_images(
+    db: AsyncSession, product: Product, image_urls: list[str], *, lifecycle_locked: bool = False
+) -> None:
     if len(image_urls) > 12:
         raise HTTPException(status_code=422, detail="TOO_MANY_PRODUCT_IMAGES")
+    if not lifecycle_locked:
+        await lock_gallery_objects(db, image_urls)
     existing_images = (
         (
             await db.execute(
@@ -125,6 +186,7 @@ async def sync_product_images(db: AsyncSession, product: Product, image_urls: li
                 )
             else:
                 await db.delete(image)
+                await enqueue_storage_object_cleanup(db, image.url, object_kind="original")
 
     images: list[ProductImage] = []
     for position, url in enumerate(image_urls):
@@ -140,6 +202,43 @@ async def sync_product_images(db: AsyncSession, product: Product, image_urls: li
     db.add_all(images)
     set_committed_value(product, "images", images)
     product.image_url = image_urls[0] if image_urls else None
+
+
+async def lock_product_categories(db: AsyncSession, names: list[str]) -> dict[str, ProductCategory]:
+    """Serialize old and target categories before any existing product row lock."""
+    records = (
+        (
+            await db.execute(
+                select(ProductCategory)
+                .where(
+                    func.lower(ProductCategory.name).in_({name.strip().lower() for name in names})
+                )
+                .order_by(ProductCategory.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {category.name.lower(): category for category in records}
+
+
+def category_for_write(
+    categories: dict[str, ProductCategory],
+    name: str,
+    *,
+    allow_inactive: bool = False,
+    row: int | None = None,
+) -> ProductCategory:
+    from app.modules.catalog.validation import field_error
+
+    category = categories.get(name.strip().lower())
+    if category is None:
+        raise field_error("category", "CATEGORY_NOT_FOUND", "Category does not exist", row=row)
+    if not category.active and not allow_inactive:
+        raise field_error("category", "CATEGORY_INACTIVE", "Category is inactive", row=row)
+    return category
 
 
 async def require_active_category(

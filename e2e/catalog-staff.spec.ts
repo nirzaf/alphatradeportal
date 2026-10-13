@@ -144,6 +144,52 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
     });
     expect(typeof token).toBe("string");
     const headers = { Authorization: `Bearer ${token}` };
+    await staffPage.getByRole("button", { name: "Add product", exact: true }).click();
+    const staffProductForm = staffPage.getByRole("dialog", { name: "Add to catalog", exact: true });
+    await staffProductForm
+      .getByRole("textbox", { name: /^SKU/ })
+      .fill(`STAFF-PRODUCT-${Date.now()}`);
+    await staffProductForm
+      .getByRole("textbox", { name: "Product name", exact: true })
+      .fill("Catalog Staff commercial fixture");
+    await staffProductForm
+      .getByRole("textbox", { name: /^Product description/ })
+      .fill("Staff-authored product description");
+    await staffProductForm
+      .getByRole("spinbutton", { name: "Price (Rs.)", exact: true })
+      .fill("12.34");
+    await staffProductForm
+      .getByRole("spinbutton", { name: "Previous price (Rs.)", exact: true })
+      .fill("15.00");
+    await staffProductForm
+      .getByRole("textbox", { name: "Badge", exact: true })
+      .fill("Staff promotion");
+    await staffProductForm
+      .getByRole("spinbutton", { name: "Minimum order", exact: true })
+      .fill("2");
+    await staffProductForm
+      .getByRole("spinbutton", { name: "Maximum quantity", exact: true })
+      .fill("8");
+    const staffProductSaved = staffPage.waitForResponse(
+      (response) =>
+        response.url().endsWith("/admin/products") && response.request().method() === "POST",
+    );
+    await staffProductForm.getByRole("button", { name: "Add product", exact: true }).click();
+    const staffProductResponse = await staffProductSaved;
+    expect(staffProductResponse.status()).toBe(201);
+    expect((await staffProductResponse.json()).product).toMatchObject({
+      description: "Staff-authored product description",
+      price: 12.34,
+      oldPrice: 15,
+      badge: "Staff promotion",
+      min: 2,
+      maxQuantity: 8,
+    });
+    await staffPage
+      .getByRole("dialog")
+      .getByRole("button", { name: "Close", exact: true })
+      .last()
+      .click();
     await staffPage.getByRole("button", { name: "Send feedback", exact: true }).click();
     const feedbackDialog = staffPage.getByRole("dialog", { name: "Send feedback", exact: true });
     await expect(feedbackDialog).toBeVisible();

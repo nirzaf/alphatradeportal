@@ -39,6 +39,32 @@ describe("shared API failure diagnostics", () => {
     vi.unstubAllGlobals();
   });
 
+  it.each(["top", "data", "detail"])(
+    "normalizes %s field errors and retains request identity",
+    async (shape) => {
+      const errors = [{ field: "localized.ta.name", message: "Too long", code: "string_too_long" }];
+      const payload = {
+        code: "VALIDATION_ERROR",
+        message: "Invalid",
+        request_id: "catalog-request",
+        ...(shape === "top" ? { errors } : { [shape]: { errors, row: 2 } }),
+      };
+      vi.spyOn(globalThis, "fetch").mockResolvedValue(
+        new Response(JSON.stringify(payload), { status: 422 }),
+      );
+      try {
+        await request("/admin/products/1");
+        throw new Error("request must fail");
+      } catch (error) {
+        expect(error).toBeInstanceOf(RequestError);
+        const failure = error as RequestError;
+        expect(failure.fieldErrors).toEqual(errors);
+        expect(failure.requestId).toBe("catalog-request");
+        expect(failure.code).toBe("VALIDATION_ERROR");
+      }
+    },
+  );
+
   it("keeps JSON defaults overridable and credentials forced", async () => {
     const fetchMock = vi
       .spyOn(globalThis, "fetch")

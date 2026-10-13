@@ -94,31 +94,23 @@ async def test_read_limited_enforces_remaining_aggregate_budget():
 
 
 @pytest.mark.asyncio
-async def test_stage_image_deletes_object_when_database_staging_fails(monkeypatch):
-    deleted_keys = []
+async def test_stage_image_does_not_write_storage_when_database_intent_fails(monkeypatch):
+    puts = []
 
     class S3:
-        def put_object(self, **_kwargs):
-            return None
+        def put_object(self, **kwargs):
+            puts.append(kwargs)
 
-    class FailingFlushSession(FakeSession):
-        async def flush(self):
+    class FailingSession(FakeSession):
+        async def commit(self):
             raise RuntimeError("database unavailable")
 
-    async def delete(key):
-        deleted_keys.append(key)
-        return True
-
     monkeypatch.setattr(uploads, "_get_s3_client", lambda: S3())
-    monkeypatch.setattr(uploads, "delete_object", delete)
     with pytest.raises(RuntimeError, match="database unavailable"):
         await uploads._stage_image(
-            upload_file(image_bytes()),
-            make_user(role="admin"),
-            FailingFlushSession([]),
+            upload_file(image_bytes()), make_user(role="admin"), FailingSession([])
         )
-    assert len(deleted_keys) == 1
-    assert "/staged/" in deleted_keys[0]
+    assert puts == []
 
 
 @pytest.mark.asyncio
@@ -218,6 +210,7 @@ async def test_claim_uploads_enforces_owner_and_claims_in_order():
         )
 
     expired = records[0]
+    expired.status = "pending"
     expired.expires_at = now - timedelta(minutes=1)
     with pytest.raises(HTTPException, match="EXPIRED_UPLOAD"):
         await product_uploads.claim_uploads(
@@ -236,12 +229,12 @@ async def test_claim_uploads_enforces_owner_and_claims_in_order():
 
 
 @pytest.mark.asyncio
-async def test_release_and_expiry_cleanup_only_delete_after_storage_success(monkeypatch):
+async def test_release_and_expiry_queue_cleanup_without_deleting_storage(monkeypatch):
     now = datetime.now(timezone.utc)
     record = StagedProductUpload(
         id="a",
         actor_user_id=1,
-        object_key="a",
+        object_key="products/staged/1/a.png",
         public_url="u",
         mime_type="image/png",
         detected_format="png",
@@ -249,27 +242,37 @@ async def test_release_and_expiry_cleanup_only_delete_after_storage_success(monk
         status="pending",
         expires_at=now - timedelta(hours=1),
     )
-    monkeypatch.setattr(
-        product_uploads, "delete_object", lambda _key, **_kwargs: _async_value(True)
+    queued = []
+
+    async def enqueue(_db, key, **kwargs):
+        queued.append(key)
+        return True
+
+    async def referenced(*args, **kwargs):
+        return False
+
+    async def forbidden(*args, **kwargs):
+        raise AssertionError("bytes must only be deleted by cleanup worker")
+
+    monkeypatch.setattr(product_uploads, "enqueue_storage_object_cleanup", enqueue)
+    monkeypatch.setattr(product_uploads, "storage_object_is_referenced", referenced)
+    monkeypatch.setattr(product_uploads, "delete_object", forbidden)
+    session = FakeSession([FakeResult(rows=[record])])
+    assert await product_uploads.release_pending_uploads(session, 1, ["a"]) == 1
+    assert record.status == "cleanup_pending" and session.deleted == []
+    record.status = "claimed"
+    assert (
+        await product_uploads.cleanup_expired_uploads(FakeSession([FakeResult(rows=[record])])) == 1
     )
-    release_session = FakeSession([FakeResult(rows=[record])])
-    assert await product_uploads.release_pending_uploads(release_session, 1, ["a"]) == 1
-    assert release_session.deleted == [record]
-
-    cleanup_session = FakeSession([FakeResult(rows=[record])])
-    assert await product_uploads.cleanup_expired_uploads(cleanup_session) == 1
-
-    assert await product_uploads.release_pending_uploads(FakeSession([]), 1, []) == 0
-
+    assert len(queued) == 2
     monkeypatch.setattr(
-        product_uploads, "delete_object", lambda _key, **_kwargs: _async_value(False)
+        product_uploads, "storage_object_is_referenced", lambda *a, **kw: _async_value(True)
     )
-    failed_release_session = FakeSession([FakeResult(rows=[record])])
-    assert await product_uploads.release_pending_uploads(failed_release_session, 1, ["a"]) == 0
-    assert failed_release_session.deleted == []
-    failed_cleanup_session = FakeSession([FakeResult(rows=[record])])
-    assert await product_uploads.cleanup_expired_uploads(failed_cleanup_session) == 0
-    assert failed_cleanup_session.deleted == []
+    record.status = "claimed"
+    assert (
+        await product_uploads.cleanup_expired_uploads(FakeSession([FakeResult(rows=[record])])) == 0
+    )
+    assert record.status == "claimed"
 
 
 @pytest.mark.asyncio
@@ -313,7 +316,11 @@ async def test_bulk_upload_compensates_a_partial_storage_failure(monkeypatch):
         return True
 
     monkeypatch.setattr(uploads, "_get_s3_client", lambda: S3())
-    monkeypatch.setattr(uploads, "delete_object", delete)
+    monkeypatch.setattr(
+        uploads,
+        "release_pending_uploads",
+        lambda _db, _actor, ids: _record_releases(deleted_keys, ids),
+    )
     session = FakeSession([])
     with pytest.raises(HTTPException, match="UPLOAD_STORAGE_FAILED"):
         await uploads.upload_product_images(
@@ -322,8 +329,8 @@ async def test_bulk_upload_compensates_a_partial_storage_failure(monkeypatch):
             session,
             make_user(role="admin"),
         )
-    assert len(deleted_keys) == 1
-    assert len(session.deleted) == 1
+    assert len(deleted_keys) == 2
+    assert session.deleted == []
 
 
 @pytest.mark.asyncio
@@ -343,7 +350,7 @@ async def test_partial_upload_keeps_failed_compensation_for_expiry_cleanup(monke
         return False
 
     monkeypatch.setattr(uploads, "_get_s3_client", lambda: S3())
-    monkeypatch.setattr(uploads, "delete_object", cannot_delete)
+    monkeypatch.setattr(uploads, "release_pending_uploads", lambda *a: _async_value(0))
     session = FakeSession([])
     with pytest.raises(HTTPException, match="UPLOAD_STORAGE_FAILED"):
         await uploads.upload_product_images(
@@ -352,9 +359,85 @@ async def test_partial_upload_keeps_failed_compensation_for_expiry_cleanup(monke
             session,
             make_user(role="admin"),
         )
-    assert len(session.added) == 1
+    assert len(session.added) == 2
     assert session.deleted == []
 
 
 async def _async_value(value):
     return value
+
+
+async def _record_releases(target, ids):
+    target.extend(ids)
+    return len(ids)
+
+
+@pytest.mark.asyncio
+async def test_stage_inspection_uses_bounded_locks_without_mutation(monkeypatch):
+    monkeypatch.setattr(product_uploads, "CATALOG_LOCK_BATCH_SIZE", 2)
+    records = [
+        StagedProductUpload(
+            id=key,
+            actor_user_id=1,
+            status="pending",
+            expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        )
+        for key in ["a", "b", "c"]
+    ]
+    db = FakeSession([FakeResult(rows=records[:2]), FakeResult(rows=records[2:])])
+    result = await product_uploads.inspect_uploads(
+        db, actor_user_id=1, upload_ids=["c", "a", "b", "a"]
+    )
+    assert result == records and all(record.status == "pending" for record in result)
+    batches = [
+        next(value for value in statement.compile().params.values() if isinstance(value, list))
+        for statement in db.statements
+    ]
+    assert batches == [["a", "b"], ["c"]]
+
+
+@pytest.mark.asyncio
+async def test_stage_expiry_is_evaluated_after_waiting_for_its_lock(monkeypatch):
+    instant = datetime(2026, 10, 13, tzinfo=timezone.utc)
+
+    class Clock:
+        current = instant
+
+        @classmethod
+        def now(cls, _timezone):
+            return cls.current
+
+    record = StagedProductUpload(
+        id="waited", actor_user_id=1, status="pending", expires_at=instant + timedelta(seconds=1)
+    )
+
+    class LockedSession(FakeSession):
+        async def execute(self, *args, **kwargs):
+            Clock.current = instant + timedelta(seconds=2)
+            return await super().execute(*args, **kwargs)
+
+    monkeypatch.setattr(product_uploads, "datetime", Clock)
+    with pytest.raises(HTTPException, match="EXPIRED_UPLOAD"):
+        await product_uploads.inspect_uploads(
+            LockedSession([FakeResult(rows=[record])]), actor_user_id=1, upload_ids=["waited"]
+        )
+    assert record.status == "pending"
+
+
+@pytest.mark.asyncio
+async def test_preinspected_upload_is_rechecked_at_claim_time():
+    record = StagedProductUpload(
+        id="expired-after-preflight",
+        actor_user_id=1,
+        status="pending",
+        expires_at=datetime.now(timezone.utc) - timedelta(seconds=1),
+    )
+    with pytest.raises(HTTPException, match="EXPIRED_UPLOAD"):
+        await product_uploads.claim_uploads(
+            FakeSession([]),
+            actor_user_id=1,
+            product=Product(id=1),
+            upload_ids=[record.id],
+            records=[record],
+        )
+    assert record.status == "pending"

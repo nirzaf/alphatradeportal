@@ -3,7 +3,7 @@
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `048_catalog_staff_onboarding`
+> **Backend migration head:** `049_category_name_case_unique`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is
 not a second source of business logic: executable code, migrations, generated
@@ -13,21 +13,22 @@ checkout, and correct the documentation in the same change.
 
 ## Start here
 
-| Need                                     | Primary document                                                           | Authority |
-| ---------------------------------------- | -------------------------------------------------------------------------- | --------- |
-| Product and repository overview          | [Root README](../README.md)                                                | Current   |
-| Coding-agent rules and command reference | [AGENTS.md](../AGENTS.md)                                                  | Current   |
-| Feature status and code navigation       | [Project features](./PROJECT_FEATURES.md)                                  | Canonical |
-| Buyer catalog UX and analytics           | [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md)                    | Current   |
-| Buyer/order/inventory/invoice lifecycle  | [Business lifecycles](./BUSINESS_LIFECYCLES.md)                            | Canonical |
-| Business API                             | [API guide](./API.md) and [`openapi.json`](./openapi.json)                 | Generated |
-| Production release                       | [Deployment runbook](./DEPLOYMENT.md)                                      | Canonical |
-| CI/CD triggers and gate ownership        | [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)                    | Current   |
-| Reliability guarantees                   | [Reliability contract](./RELIABILITY.md)                                   | Current   |
-| Incident diagnosis                       | [Debugging guide](./DEBUGGING.md)                                          | Current   |
-| Cross-portal support access              | [Portal access](./PORTAL_ACCESS.md)                                        | Current   |
-| Test gates and coverage policy           | [Test automation status](./TEST_AUTOMATION_STATUS.md)                      | Current   |
-| Architecture                             | [Architecture understanding](./architecture/architecture-understanding.md) | Current   |
+| Need                                           | Primary document                                                           | Authority |
+| ---------------------------------------------- | -------------------------------------------------------------------------- | --------- |
+| Product and repository overview                | [Root README](../README.md)                                                | Current   |
+| Coding-agent rules and command reference       | [AGENTS.md](../AGENTS.md)                                                  | Current   |
+| Feature status and code navigation             | [Project features](./PROJECT_FEATURES.md)                                  | Canonical |
+| Buyer catalog UX and analytics                 | [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md)                    | Current   |
+| Buyer/order/inventory/invoice lifecycle        | [Business lifecycles](./BUSINESS_LIFECYCLES.md)                            | Canonical |
+| Business API                                   | [API guide](./API.md) and [`openapi.json`](./openapi.json)                 | Generated |
+| Production release                             | [Deployment runbook](./DEPLOYMENT.md)                                      | Canonical |
+| CI/CD triggers and gate ownership              | [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)                    | Current   |
+| Catalog write integrity and security decisions | [Catalog robustness](./CATALOG_ROBUSTNESS.md)                              | Current   |
+| Reliability guarantees                         | [Reliability contract](./RELIABILITY.md)                                   | Current   |
+| Incident diagnosis                             | [Debugging guide](./DEBUGGING.md)                                          | Current   |
+| Cross-portal support access                    | [Portal access](./PORTAL_ACCESS.md)                                        | Current   |
+| Test gates and coverage policy                 | [Test automation status](./TEST_AUTOMATION_STATUS.md)                      | Current   |
+| Architecture                                   | [Architecture understanding](./architecture/architecture-understanding.md) | Current   |
 
 ### Authority vocabulary
 
@@ -94,6 +95,7 @@ state as proof of the current checkout.
 | [Translation UAT checklist](./localization/TRANSLATION_UAT_CHECKLIST.md)    | Manual localization acceptance journey                                                 | Buyer/Admin localization or locale propagation changes                                                                                     |
 | [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md)                  | Cross-domain resilience behavior                                                       | Ordering, inventory, uploads, messaging, or concurrency semantics change                                                                   |
 | [Test automation status](./TEST_AUTOMATION_STATUS.md)                       | Current blocking gates, coverage policy, and quarantine handling                       | Test workflows, thresholds, E2E suites, or release-gate behavior changes                                                                   |
+| [SKU auto-generation user story](./SKU_AUTO_GENERATION_USER_STORY.md)       | Proposed SKU auto-generation specification and acceptance criteria                     | Work item scope or acceptance criteria change                                                                                              |
 
 ## Architecture documents
 

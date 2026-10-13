@@ -6,73 +6,62 @@ import type {
 } from "@alphatrade/shared";
 import type { components } from "@alphatrade/shared/api/generated";
 
-export type AdminProductDetail = {
-  id: number;
-  sku: string;
-  name: string;
-  localized?: LocalizedProductValues | null;
-  description?: string;
-  category: string;
-  pack: string;
-  price: number;
-  oldPrice?: number | null;
-  stock: number;
-  reservedStock?: number;
-  lowStockThreshold?: number | null;
-  show_stock_to_buyers?: boolean;
-  showStockToBuyers?: boolean;
-  badge?: string | null;
-  min?: number;
-  increment?: number;
-  maxQuantity?: number | null;
-  featuredRank?: number;
-  image?: string | null;
-  images: string[];
-  imageAssets?: ProductImageAsset[];
-  active: boolean;
-  createdAt?: string;
-  updatedAt?: string;
+type AdminProductWire = components["schemas"]["AdminProductDetailResponse"];
+type DefaultProductFields =
+  | "description"
+  | "reservedStock"
+  | "show_stock_to_buyers"
+  | "showStockToBuyers"
+  | "min"
+  | "increment"
+  | "featuredRank";
+export type AdminProductDetail = Omit<
+  AdminProductWire,
+  "localized" | "imageAssets" | DefaultProductFields
+> &
+  Partial<Pick<AdminProductWire, DefaultProductFields>> & {
+    localized?: LocalizedProductValues | null;
+    imageAssets?: ProductImageAsset[];
+  };
+type CreateWire = components["schemas"]["app__modules__catalog__products_router__ProductCreate"];
+type CreateDefaults =
+  | "description"
+  | "pack"
+  | "stock"
+  | "active"
+  | "minimum_order"
+  | "order_increment"
+  | "featured_rank"
+  | "show_stock_to_buyers";
+export type ProductCreateDto = Omit<CreateWire, CreateDefaults> &
+  Partial<Pick<CreateWire, CreateDefaults>>;
+export type ProductPatchDto = Omit<components["schemas"]["ProductPatch"], "expected_updated_at"> & {
+  expected_updated_at: string;
 };
+export type ProductReplaceDto = Omit<
+  components["schemas"]["ProductReplace"],
+  "expected_updated_at"
+> & { expected_updated_at: string };
 
 export type StagedProductUpload = components["schemas"]["StagedUploadOut"];
 type ProductUploadWire = components["schemas"]["UploadResponse"];
 export type ProductUploadResponse = Omit<ProductUploadWire, "ok"> & { ok: boolean };
 type BulkMutationResponse = components["schemas"]["BulkMutationResponse"];
-export type AdminProductListResponse = {
-  items: AdminProductDetail[];
-  page: number;
-  limit: number;
-  totalCount: number;
-  nextPage: number | null;
-};
+export type AdminProductListResponse = Omit<
+  components["schemas"]["AdminProductListResponse"],
+  "items"
+> & { items: AdminProductDetail[] };
 
-export function upsertProduct(product: {
-  sku: string;
-  name: string;
-  description?: string;
-  category: string;
-  pack: string;
-  price: number;
-  stock: number;
-  show_stock_to_buyers?: boolean;
-  image_url?: string;
-  image_urls?: string[];
-  staged_upload_ids?: string[];
-  expected_updated_at?: string;
-  localized?: LocalizedProductValues;
-}) {
-  return request<{ ok: boolean; product: { id: number; imageAssets: ProductImageAsset[] } }>(
-    "/admin/products",
-    {
-      method: "POST",
-      body: JSON.stringify(product),
-    },
-  );
+export function upsertProduct(product: ProductCreateDto) {
+  return request<{ ok: boolean; product: AdminProductDetail }>("/admin/products", {
+    method: "POST",
+    body: JSON.stringify(product),
+  });
 }
 
 export function bulkImportProducts(
   products: Array<{
-    sku: string;
+    sku?: string;
     name: string;
     category: string;
     pack: string;
@@ -147,23 +136,7 @@ export function checkSkuAvailability(sku: string, signal?: AbortSignal) {
   );
 }
 
-export function patchProduct(
-  productId: number,
-  updates: {
-    name?: string;
-    description?: string;
-    category?: string;
-    pack?: string;
-    price?: number;
-    stock?: number;
-    show_stock_to_buyers?: boolean;
-    image_url?: string;
-    image_urls?: string[];
-    staged_upload_ids?: string[];
-    expected_updated_at?: string;
-    localized?: LocalizedProductValues;
-  },
-) {
+export function patchProduct(productId: number, updates: ProductPatchDto) {
   return request<{ ok: boolean; product: AdminProductDetail }>(`/admin/products/${productId}`, {
     method: "PATCH",
     body: JSON.stringify(updates),
@@ -190,12 +163,21 @@ export function getImageEnhancements(productId: number, signal?: AbortSignal) {
   );
 }
 
-export function updateProductStatus(productId: number, active: boolean, reason?: string) {
+export function updateProductStatus(
+  productId: number,
+  active: boolean,
+  reason?: string,
+  expected_updated_at?: string | null,
+) {
   return request<{ ok: boolean; product: AdminProductDetail }>(
     `/admin/products/${productId}/status`,
     {
       method: "PATCH",
-      body: JSON.stringify({ active, ...(reason ? { reason } : {}) }),
+      body: JSON.stringify({
+        active,
+        ...(reason ? { reason } : {}),
+        ...(expected_updated_at ? { expected_updated_at } : {}),
+      }),
     },
   );
 }
@@ -218,12 +200,8 @@ export function reviewImageEnhancements(
   );
 }
 
-export type ProductCategory = {
-  id: number;
-  name: string;
+export type ProductCategory = Omit<components["schemas"]["AdminCategoryResponse"], "localized"> & {
   localized?: LocalizedCategoryValues | null;
-  sortOrder: number;
-  active: boolean;
 };
 
 export const listCategories = (signal?: AbortSignal) =>

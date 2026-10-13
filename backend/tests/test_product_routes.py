@@ -15,6 +15,7 @@ from app.modules.catalog.products_router import (
     CategoryPatch,
     ProductCreate,
     ProductPatch,
+    ProductReplace,
     ProductStatusUpdate,
     _product_out,
     _product_row,
@@ -34,7 +35,14 @@ from app.platform.settings.config import settings
 from fastapi import HTTPException
 from starlette.requests import Request
 
-from .conftest import FakeResult, FakeSession, make_user
+from .conftest import FakeResult, make_user
+from .conftest import FakeSession as BaseFakeSession
+
+
+class FakeSession(BaseFakeSession):
+    async def refresh(self, instance, attribute_names=None):
+        if isinstance(instance, Product) and not isinstance(instance.updated_at, datetime):
+            instance.updated_at = datetime.now(timezone.utc)
 
 
 def make_product(sku="SKU-1"):
@@ -53,6 +61,7 @@ def make_product(sku="SKU-1"):
         active=True,
     )
     product.images = []
+    product.updated_at = datetime(2026, 8, 14, tzinfo=timezone.utc)
     return product
 
 
@@ -268,12 +277,18 @@ async def test_inactive_category_rejects_product_create_move_or_restore():
     with pytest.raises(HTTPException) as move_error:
         await patch_product(
             active_product.id,
-            ProductPatch(category="Archived"),
+            ProductPatch(category="Archived", expected_updated_at=active_product.updated_at),
             request(),
-            FakeSession([FakeResult(active_product), FakeResult(inactive)]),
+            FakeSession(
+                [
+                    FakeResult(active_product),
+                    FakeResult(rows=[inactive]),
+                    FakeResult(active_product),
+                ]
+            ),
             admin,
         )
-    assert move_error.value.detail == "CATEGORY_INACTIVE"
+    assert move_error.value.detail["code"] == "CATEGORY_INACTIVE"
 
     archived_product = make_product("RESTORE-INACTIVE")
     archived_product.active = False
@@ -283,10 +298,16 @@ async def test_inactive_category_rejects_product_create_move_or_restore():
             archived_product.id,
             ProductStatusUpdate(active=True, reason="Catalog review complete"),
             request(),
-            FakeSession([FakeResult(archived_product), FakeResult(inactive)]),
+            FakeSession(
+                [
+                    FakeResult(archived_product),
+                    FakeResult(rows=[inactive]),
+                    FakeResult(archived_product),
+                ]
+            ),
             admin,
         )
-    assert restore_error.value.detail == "CATEGORY_INACTIVE"
+    assert restore_error.value.detail["code"] == "CATEGORY_INACTIVE"
 
 
 @pytest.mark.asyncio
@@ -304,7 +325,13 @@ async def test_bulk_upsert_rejects_duplicates_then_creates_and_updates_atomicall
     monkeypatch.setattr(products, "record_audit_event", no_op)
     existing = make_product("EXISTING")
     active_category = ProductCategory(id=1, name="Beverages", sort_order=1, active=True)
-    session = FakeSession([FakeResult(rows=[existing]), FakeResult(rows=[active_category])])
+    session = FakeSession(
+        [
+            FakeResult(rows=[existing]),
+            FakeResult(rows=[active_category]),
+            FakeResult(rows=[existing]),
+        ]
+    )
     result = await bulk_upsert(
         BulkProductsRequest(products=[product_body("EXISTING"), product_body("NEW")]),
         request(),
@@ -356,15 +383,21 @@ def test_product_validation_trims_required_values_and_rejects_zero_price():
         == ""
     )
     assert ProductPatch(pack="").pack == ""
-    with pytest.raises(Exception):
-        ProductCreate(sku=" ", name="Tea", category="Beverages", pack="case", price=1, stock=0)
+    assert (
+        ProductCreate(sku=" ", name="Tea", category="Beverages", pack="case", price=1, stock=0).sku
+        is None
+    )
     with pytest.raises(Exception):
         ProductCreate(sku="SKU", name="Tea", category="Beverages", pack="case", price=0, stock=0)
-    with pytest.raises(Exception):
-        ProductPatch(
-            image_urls=[f"https://cdn.test/{index}.png" for index in range(12)],
-            staged_upload_ids=["new"],
+    assert (
+        len(
+            ProductPatch(
+                image_urls=[f"https://cdn.test/{index}.png" for index in range(12)],
+                staged_upload_ids=["new"],
+            ).image_urls
         )
+        == 12
+    )
     with pytest.raises(Exception):
         CategoryCreate(name="   ")
     with pytest.raises(Exception, match="no more than 12"):
@@ -393,9 +426,11 @@ async def test_product_patch_persists_description(monkeypatch):
     category = ProductCategory(id=1, name="Beverages", active=True)
     result = await patch_product(
         product.id,
-        ProductPatch(description="  Updated product description  "),
+        ProductPatch(
+            description="  Updated product description  ", expected_updated_at=product.updated_at
+        ),
         request(),
-        FakeSession([FakeResult(product), FakeResult(category), FakeResult(product)]),
+        FakeSession([FakeResult(product), FakeResult(rows=[category]), FakeResult(product)]),
         make_user(role="admin"),
     )
     assert product.description == "Updated product description"
@@ -414,7 +449,7 @@ async def test_product_patch_rejects_a_stale_editor_before_applying_changes():
             product.id,
             ProductPatch(name="Changed elsewhere", expected_updated_at=stale_timestamp),
             request(),
-            FakeSession([FakeResult(product), FakeResult(category), FakeResult(product)]),
+            FakeSession([FakeResult(product), FakeResult(rows=[category]), FakeResult(product)]),
             make_user(role="admin"),
         )
 
@@ -432,9 +467,9 @@ async def test_product_patch_rejects_stock_below_reserved_units_before_mutation(
     with pytest.raises(HTTPException) as error:
         await patch_product(
             product.id,
-            ProductPatch(stock=1),
+            ProductPatch(stock=1, expected_updated_at=product.updated_at),
             request(),
-            FakeSession([FakeResult(product), FakeResult(category), FakeResult(product)]),
+            FakeSession([FakeResult(product), FakeResult(rows=[category]), FakeResult(product)]),
             make_user(role="admin"),
         )
 
@@ -451,7 +486,8 @@ async def test_product_replace_locks_and_rejects_stock_below_reserved_units():
     with pytest.raises(HTTPException) as error:
         await replace_product(
             product.id,
-            ProductCreate(
+            ProductReplace(
+                expected_updated_at=product.updated_at,
                 sku=product.sku,
                 name=product.name,
                 category=product.category,
@@ -459,7 +495,7 @@ async def test_product_replace_locks_and_rejects_stock_below_reserved_units():
                 stock=1,
             ),
             request(),
-            FakeSession([FakeResult(product), FakeResult(category)]),
+            FakeSession([FakeResult(product), FakeResult(rows=[category]), FakeResult(product)]),
             make_user(role="admin"),
         )
 
@@ -478,7 +514,13 @@ async def test_bulk_upsert_rejects_stock_below_reserved_before_any_row_changes()
         await bulk_upsert(
             BulkProductsRequest(products=[row]),
             request(),
-            FakeSession([FakeResult(rows=[existing]), FakeResult(rows=[active_category])]),
+            FakeSession(
+                [
+                    FakeResult(rows=[existing]),
+                    FakeResult(rows=[active_category]),
+                    FakeResult(rows=[existing]),
+                ]
+            ),
             make_user(role="admin"),
         )
 
@@ -505,7 +547,7 @@ async def test_product_patch_rejects_an_empty_mutation():
     with pytest.raises(HTTPException, match="No fields provided"):
         await patch_product(
             1,
-            ProductPatch(),
+            ProductPatch(expected_updated_at=datetime(2026, 8, 14, tzinfo=timezone.utc)),
             request(),
             FakeSession([FakeResult(make_product())]),
             make_user(role="admin"),
@@ -524,7 +566,13 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
         1,
         products.ProductStatusUpdate(active=False, reason="Discontinued"),
         request(),
-        FakeSession([FakeResult(product)]),
+        FakeSession(
+            [
+                FakeResult(product),
+                FakeResult(rows=[ProductCategory(id=1, name="Beverages", active=True)]),
+                FakeResult(product),
+            ]
+        ),
         admin,
     )
     assert archived["product"]["active"] is False
@@ -537,7 +585,13 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
         1,
         products.ProductStatusUpdate(active=True),
         request(),
-        FakeSession([FakeResult(optional_pack_product), FakeResult(active_category)]),
+        FakeSession(
+            [
+                FakeResult(optional_pack_product),
+                FakeResult(rows=[active_category]),
+                FakeResult(optional_pack_product),
+            ]
+        ),
         admin,
     )
     assert restored["product"]["active"] is True
@@ -548,6 +602,66 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
             1,
             products.ProductStatusUpdate(active=True),
             request(),
-            FakeSession([FakeResult(product), FakeResult(active_category)]),
+            FakeSession(
+                [FakeResult(product), FakeResult(rows=[active_category]), FakeResult(product)]
+            ),
             admin,
         )
+
+
+@pytest.mark.asyncio
+async def test_full_replace_persists_localized_and_commercial_fields_without_restoring(monkeypatch):
+    product = make_product()
+    product.active = False
+    product.low_stock_threshold = 4
+    created_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    product.created_at = created_at
+    category = ProductCategory(id=1, name="Beverages", active=False)
+    events = []
+
+    async def audit(_db, **event):
+        events.append(event)
+
+    async def sync(_db, current, urls, **_kwargs):
+        assert urls == []
+        current.images = []
+
+    monkeypatch.setattr(products, "record_audit_event", audit)
+    monkeypatch.setattr(products, "sync_product_images", sync)
+    result = await replace_product(
+        product.id,
+        ProductReplace(
+            sku=product.sku,
+            name="Replacement",
+            description="Real content",
+            category="Beverages",
+            pack="case",
+            price="19.99",
+            old_price="20.00",
+            stock=12,
+            minimum_order=2,
+            order_increment=2,
+            max_quantity=8,
+            featured_rank=7,
+            badge="Wholesale",
+            localized={"ta": {"name": "தேநீர்"}},
+            expected_updated_at=product.updated_at,
+        ),
+        request(),
+        FakeSession([FakeResult(product), FakeResult(rows=[category]), FakeResult(product)]),
+        make_user(role="admin"),
+    )
+    assert result["product"]["localized"] == {"ta": {"name": "தேநீர்"}}
+    assert (
+        product.price,
+        product.old_price,
+        product.minimum_order,
+        product.order_increment,
+        product.max_quantity,
+        product.featured_rank,
+    ) == (Decimal("19.99"), Decimal("20.00"), 2, 2, 8, 7)
+    assert product.active is False and product.reserved_stock == 2
+    assert product.created_at == created_at and product.low_stock_threshold == 4
+    assert events[0]["previous"]["name"] == "Ceylon Tea"
+    assert events[0]["new"]["name"] == "Replacement"
+    assert result["product"]["discountPercent"] == 1

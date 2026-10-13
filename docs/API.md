@@ -317,6 +317,30 @@ The dedicated worker processes `media_asset_jobs`; the Admin gallery polls
 queued/processing assets and leaves the original active until explicit approval.
 Assets referenced by `product_images` cannot be deleted.
 
+### Catalog write contracts
+
+Canonical product PATCH and PUT require the unmodified `updatedAt` string from
+Admin detail/list as `expected_updated_at`. Missing/null tokens return 428;
+malformed or timezone-naive tokens return 422; stale tokens return 409
+`PRODUCT_EDIT_CONFLICT`. Gallery-only writes advance the same server timestamp.
+Status accepts an optional token for external compatibility; Admin sends it.
+PUT replaces commercial/localized content but preserves archival state,
+reservations, creation time and low-stock threshold. PATCH preserves omissions;
+explicit null clears nullable fields only. Validation responses retain existing
+keys and add `errors` entries with safe `field`, `message` and `code` values.
+Bulk domain errors include zero-based `products.N.field` paths in `data.errors`.
+
+Legacy catalog PUT updates only fields actually supplied by its schema. Empty
+legacy descriptions, translations and image lists preserve stored content.
+Canonical bulk upsert is authoritative, preserves existing archival state and
+accepts at most 5000 rows; the legacy feed retains its 1000-row limit. Duplicate
+input SKUs return 422, named database SKU collisions return 409, and the entire
+batch rolls back on failure. Admin listing has the literal page limit 10 and
+uses effective inventory availability (`stock > reserved_stock`) when enabled.
+
+See [catalog robustness](./CATALOG_ROBUSTNESS.md) for lock order, cleanup,
+rollout requirements and the separate security companion.
+
 ### Notifications
 
 The notification rows in PostgreSQL are the durable source of truth. The SSE
@@ -542,7 +566,7 @@ image URLs, and records access in the Super Admin audit trail.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `048_catalog_staff_onboarding`. Migration 013 adds
+- The backend schema head is `049_category_name_case_unique`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;

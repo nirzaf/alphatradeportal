@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from app.modules.catalog.validation import PG_INTEGER_MAX, CatalogInput
+
 
 class ProductOut(BaseModel):
     id: int
@@ -22,20 +24,35 @@ class ProductOut(BaseModel):
     model_config = {"from_attributes": True}
 
 
-class ProductCreate(BaseModel):
-    sku: str = Field(min_length=1, max_length=60)
+class ProductCreate(CatalogInput):
+    sku: str | None = Field(default=None, max_length=60)
     name: str = Field(min_length=1, max_length=180)
     description: str = Field(default="", max_length=10000)
     category: str = Field(min_length=1, max_length=100)
     pack: str = Field(default="", max_length=120)
     price: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
-    stock: int = Field(default=0, ge=0)
+    stock: int = Field(default=0, ge=0, le=PG_INTEGER_MAX)
     show_stock_to_buyers: bool = False
     image_url: str | None = None
     image_urls: list[str] = Field(default_factory=list, max_length=12)
     localized: dict[str, dict[str, str]] | None = None
 
-    @field_validator("sku", "name", "description", "category", "pack", mode="before")
+    @field_validator("description", "image_urls", mode="before")
+    @classmethod
+    def legacy_blank_content(cls, value, info):
+        return ("" if info.field_name == "description" else []) if value is None else value
+
+    @field_validator("sku", mode="before")
+    @classmethod
+    def normalize_optional_sku(cls, value):
+        if value is None:
+            return None
+        if isinstance(value, str):
+            trimmed = value.strip()
+            return trimmed or None
+        return value
+
+    @field_validator("name", "description", "category", "pack", mode="before")
     @classmethod
     def trim_required_strings(cls, value):
         return value.strip() if isinstance(value, str) else value

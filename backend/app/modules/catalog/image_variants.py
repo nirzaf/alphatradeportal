@@ -215,7 +215,7 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
                         (
                             (DerivedAssetCleanupJob.status == "pending")
                             | (
-                                (DerivedAssetCleanupJob.status == "processing")
+                                (DerivedAssetCleanupJob.status.in_(("processing", "deleting")))
                                 & (
                                     DerivedAssetCleanupJob.claimed_at.is_(None)
                                     | (
@@ -312,7 +312,8 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
                 if object_kind == "derived" and not referenced:
                     result = await session.execute(
                         select(ProductImage.responsive_sources).where(
-                            ProductImage.responsive_sources.is_not(None)
+                            ProductImage.responsive_sources.is_not(None),
+                            ProductImage.deleted_at.is_(None),
                         )
                     )
                     for row in result.all():
@@ -327,7 +328,11 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
 
                 if referenced:
                     current = await session.get(DerivedAssetCleanupJob, snapshot.id)
-                    if current is not None:
+                    if (
+                        current is not None
+                        and current.claim_token == snapshot.claim_token
+                        and current.status in {"processing", "deleting"}
+                    ):
                         current.status = "pending"
                         current.claimed_at = None
                         current.heartbeat_at = None
@@ -341,6 +346,20 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
                 rollback = getattr(session, "rollback", None)
                 if rollback is not None:
                     await rollback()
+                fence = await session.execute(
+                    update(DerivedAssetCleanupJob)
+                    .where(
+                        DerivedAssetCleanupJob.id == snapshot.id,
+                        DerivedAssetCleanupJob.status == "processing",
+                        DerivedAssetCleanupJob.claim_token == snapshot.claim_token,
+                    )
+                    .values(status="deleting", heartbeat_at=_utcnow())
+                )
+                if getattr(fence, "rowcount", 1) != 1:
+                    await session.rollback()
+                    continue
+                # The durable fence blocks new gallery references before byte deletion.
+                await session.commit()
                 await run_in_threadpool(
                     get_s3_client().delete_object,
                     Bucket=settings.rustfs_bucket,
@@ -350,7 +369,7 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
                     update(DerivedAssetCleanupJob)
                     .where(
                         DerivedAssetCleanupJob.id == snapshot.id,
-                        DerivedAssetCleanupJob.status == "processing",
+                        DerivedAssetCleanupJob.status == "deleting",
                         DerivedAssetCleanupJob.claim_token == snapshot.claim_token,
                     )
                     .values(
@@ -362,13 +381,26 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
                         last_error=None,
                     )
                 )
+                if object_kind == "original" and getattr(result, "rowcount", 1) == 1:
+                    await session.execute(
+                        update(StagedProductUpload)
+                        .where(
+                            StagedProductUpload.object_key == snapshot.object_key,
+                            StagedProductUpload.status == "cleanup_pending",
+                        )
+                        .values(status="deleted")
+                    )
                 await session.commit()
                 if getattr(result, "rowcount", 1) == 1:
                     snapshot.status = "deleted"
                     cleaned += 1
             except asyncio.CancelledError:
                 current = await session.get(DerivedAssetCleanupJob, snapshot.id)
-                if current is not None:
+                if (
+                    current is not None
+                    and current.claim_token == snapshot.claim_token
+                    and current.status in {"processing", "deleting"}
+                ):
                     current.status = "pending"
                     current.claimed_at = None
                     current.heartbeat_at = None
@@ -379,7 +411,11 @@ async def cleanup_variant_batch(batch_size: int = 25) -> int:
                 raise
             except Exception as exc:  # noqa: BLE001
                 current = await session.get(DerivedAssetCleanupJob, snapshot.id)
-                if current is not None:
+                if (
+                    current is not None
+                    and current.claim_token == snapshot.claim_token
+                    and current.status in {"processing", "deleting"}
+                ):
                     next_attempt = int(current.attempts or 0) + 1
                     current.status = (
                         "failed"

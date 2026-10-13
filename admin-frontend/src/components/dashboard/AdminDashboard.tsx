@@ -35,7 +35,6 @@ import {
   useAdminOrders,
   useAdminProduct,
 } from "@/hooks/useAdminData";
-import ProductFormFields from "./ProductFormFields";
 import type { ImageReviewContext } from "./ProductDetailModal";
 import type { ProductFormErrors, ProductFormField, ProductFormState } from "./ProductFormFields";
 import {
@@ -63,6 +62,7 @@ import {
   X,
 } from "lucide-react";
 
+const ProductFormFields = lazy(() => import("./ProductFormFields"));
 const AdminOrderDetailModal = lazy(() => import("./AdminOrderDetailModal"));
 const loadBuyersSection = () => import("./BuyersSection");
 const loadCatalogSection = () => import("./CatalogSection");
@@ -107,11 +107,42 @@ const adminSectionPreload: Record<AdminSection, () => Promise<unknown>> = {
   "business-content": loadBusinessContentSection,
   staff: loadStaffSection,
 };
-type EditingProduct = Omit<AdminProductDetail, "price" | "stock"> & {
-  price: string;
-  stock: string;
-  show_stock_to_buyers: boolean;
-};
+type EditingProduct = Omit<AdminProductDetail, "price" | "stock" | "badge"> &
+  Pick<
+    ProductFormState,
+    "old_price" | "badge" | "minimum_order" | "order_increment" | "max_quantity" | "featured_rank"
+  > & {
+    description: string;
+    price: string;
+    stock: string;
+    show_stock_to_buyers: boolean;
+  };
+
+function commercialForm(product: AdminProductDetail) {
+  return {
+    old_price: product.oldPrice == null ? "" : String(product.oldPrice),
+    badge: product.badge ?? "",
+    minimum_order: String(product.min ?? 1),
+    order_increment: String(product.increment ?? 1),
+    max_quantity: product.maxQuantity == null ? "" : String(product.maxQuantity),
+    featured_rank: String(product.featuredRank ?? 100),
+  };
+}
+function commercialPayload(
+  form: Pick<
+    ProductFormState,
+    "old_price" | "badge" | "minimum_order" | "order_increment" | "max_quantity" | "featured_rank"
+  >,
+) {
+  return {
+    old_price: form.old_price?.trim() || null,
+    badge: form.badge?.trim() || null,
+    minimum_order: Number(form.minimum_order?.trim() || 1),
+    order_increment: Number(form.order_increment?.trim() || 1),
+    max_quantity: form.max_quantity?.trim() ? Number(form.max_quantity) : null,
+    featured_rank: Number(form.featured_rank?.trim() || 100),
+  };
+}
 
 function imageSelectionForReview(
   assets: readonly ProductImageAsset[],
@@ -191,6 +222,7 @@ function AdminDashboardContent({
   const [newProductId, setNewProductId] = useState<number | null>(null);
   const [imageUploading, setImageUploading] = useState(false);
   const productCreateInFlight = useRef(false);
+  const productEditInFlight = useRef(false);
   const [pendingPreviews, setPendingPreviews] = useState<string[]>([]);
   const [stagedUploads, setStagedUploads] = useState<StagedProductUpload[]>([]);
   const uploadController = useRef<AbortController | null>(null);
@@ -205,6 +237,7 @@ function AdminDashboardContent({
   const [buyerActionId, setBuyerActionId] = useState<number | null>(null);
   const [actionError, setActionError] = useState("");
   const [catalogError, setCatalogError] = useState("");
+  const [productConflict, setProductConflict] = useState(false);
   const [categorySaving, setCategorySaving] = useState(false);
   const [categoryActionId, setCategoryActionId] = useState<number | null>(null);
   const [imageEnhancements, setImageEnhancements] = useState<ProductImageAsset[]>([]);
@@ -231,6 +264,17 @@ function AdminDashboardContent({
   const [categoryToggleRequest, setCategoryToggleRequest] = useState<ProductCategory | null>(null);
   const [productFormDirty, setProductFormDirty] = useState(false);
   const productFormDirtyRef = useRef(false);
+  const hasUnsavedProductDraft =
+    productFormDirty && (editingProduct !== null || (showAddProduct && newProductId === null));
+  useEffect(() => {
+    if (!hasUnsavedProductDraft) return;
+    function preventProductDraftUnload(event: BeforeUnloadEvent) {
+      event.preventDefault();
+      event.returnValue = "";
+    }
+    window.addEventListener("beforeunload", preventProductDraftUnload);
+    return () => window.removeEventListener("beforeunload", preventProductDraftUnload);
+  }, [hasUnsavedProductDraft]);
   const [productCloseRequest, setProductCloseRequest] = useState<"add" | "edit" | null>(null);
   const [pickerTarget, setPickerTarget] = useState<"new" | "edit" | null>(null);
   const navigationRef = useRef<HTMLElement>(null);
@@ -307,11 +351,6 @@ function AdminDashboardContent({
     const productId = editingProduct?.id;
     if (!detail || productId === undefined || detail.id !== productId) return;
     if (productFormDirtyRef.current) {
-      setEditingProduct((current) =>
-        current?.id === detail.id && current.updatedAt === undefined
-          ? { ...current, updatedAt: detail.updatedAt }
-          : current,
-      );
       if (detail.imageAssets) {
         setImageEnhancements(detail.imageAssets);
         setSelectedEnhancementIds(imageSelectionForReview(detail.imageAssets, imageReviewContext));
@@ -323,6 +362,7 @@ function AdminDashboardContent({
         ? {
             ...current,
             ...detail,
+            ...commercialForm(detail),
             description: detail.description ?? current.description ?? "",
             sku: detail.sku ?? current.sku,
             price: String(detail.price),
@@ -365,20 +405,20 @@ function AdminDashboardContent({
 
   function handleMediaPickerSelect(urls: string[]) {
     if (!pickerTarget || !urls.length) return;
+    const currentUrls =
+      pickerTarget === "new" ? newProduct.image_urls : (editingProduct?.images ?? []);
+    const nextUrls = Array.from(new Set([...currentUrls, ...urls]));
+    if (nextUrls.length > 12) {
+      setProductFormErrors((errors) => ({ ...errors, images: t("tooManyProductImages") }));
+      setPickerTarget(null);
+      return;
+    }
+    if (nextUrls.length !== currentUrls.length) updateProductFormDirty(true);
+    setProductFormErrors((errors) => ({ ...errors, images: undefined }));
     if (pickerTarget === "new") {
-      setNewProduct((current) => ({
-        ...current,
-        image_urls: Array.from(new Set([...current.image_urls, ...urls])),
-      }));
-    } else if (pickerTarget === "edit") {
-      setEditingProduct((current) =>
-        current
-          ? {
-              ...current,
-              images: Array.from(new Set([...current.images, ...urls])),
-            }
-          : null,
-      );
+      setNewProduct((current) => ({ ...current, image_urls: nextUrls }));
+    } else {
+      setEditingProduct((current) => (current ? { ...current, images: nextUrls } : null));
     }
     setPickerTarget(null);
   }
@@ -390,6 +430,8 @@ function AdminDashboardContent({
         CATEGORY_NOT_FOUND: t("categoryRequired"),
         CATEGORY_INACTIVE: t("categoryRequired"),
         PRODUCT_EDIT_CONFLICT: t("productEditConflict"),
+        EXPECTED_UPDATED_AT_REQUIRED: t("catalogRefreshRequired"),
+        STOCK_BELOW_RESERVED: t("catalogStockReserved"),
         UPLOAD_SIZE_EXCEEDED: t("imageTooLarge"),
         UPLOAD_DIMENSIONS_REJECTED: t("imageDimensionsRejected"),
         UPLOAD_TYPE_REJECTED: t("invalidImageType"),
@@ -404,9 +446,13 @@ function AdminDashboardContent({
         IMAGE_EMPTY: t("invalidImageContent"),
         TOO_MANY_PRODUCT_IMAGES: t("tooManyProductImages"),
         INVALID_OR_EXPIRED_PRODUCT_UPLOAD: t("expiredProductUpload"),
+        INVALID_PRODUCT_UPLOAD: t("expiredProductUpload"),
+        EXPIRED_UPLOAD: t("expiredProductUpload"),
         OBJECT_STORAGE_UPLOAD_FAILED: t("objectStorageUploadFailed"),
       };
-      if (error.code && localizedByCode[error.code]) return localizedByCode[error.code];
+      if (error.status === 0) return t("catalogSaveUncertain");
+      if (error.code && localizedByCode[error.code])
+        return `${localizedByCode[error.code]}${error.requestId ? ` (${error.requestId})` : ""}`;
       const localizedStableError = localizeErrorCode(language, error.code, error.requestId);
       if (localizedStableError) return localizedStableError;
       return t("errorGeneric", { requestId: error.requestId || "—" });
@@ -502,7 +548,7 @@ function AdminDashboardContent({
   );
 
   useEffect(() => {
-    if (!showAddProduct || !newProduct.sku.trim()) {
+    if (!showAddProduct || newProductId !== null || !newProduct.sku.trim()) {
       setSkuAvailable(null);
       return;
     }
@@ -519,7 +565,7 @@ function AdminDashboardContent({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [showAddProduct, newProduct.sku]);
+  }, [showAddProduct, newProductId, newProduct.sku]);
 
   async function applyBuyerStatus(
     id: number,
@@ -577,18 +623,29 @@ function AdminDashboardContent({
       setCatalogError("");
       const response = await upsertProduct({
         ...newProduct,
-        price: Number(newProduct.price),
+        sku: newProduct.sku.trim() ? newProduct.sku.trim() : undefined,
+        price: newProduct.price.trim(),
+        ...commercialPayload(newProduct),
         stock: newProduct.stock.trim() ? Number(newProduct.stock) : 0,
         image_urls: newProduct.image_urls,
         staged_upload_ids: stagedUploads.map((upload) => upload.id),
         localized: newProduct.localized ?? undefined,
       });
       setStagedUploads([]);
+      const generatedSku = response.product.sku;
       setNewProductId(response.product.id);
-      setImageEnhancements(response.product.imageAssets);
-      setSelectedEnhancementIds(response.product.imageAssets.map((image) => image.imageId));
-      await onPortalRefresh();
+      updateProductFormDirty(false);
+      setSkuAvailable(null);
+      setProductFormErrors({});
+      if (!newProduct.sku.trim() && generatedSku) {
+        setCatalogError(t("skuAutoGenerated", { sku: generatedSku }));
+      }
+      setImageEnhancements(response.product.imageAssets ?? []);
+      setSelectedEnhancementIds((response.product.imageAssets ?? []).map((image) => image.imageId));
+      queryClient.setQueryData(queryKeys.adminProduct(response.product.id), response.product);
+      await Promise.allSettled([refreshCatalog(), onPortalRefresh()]);
     } catch (error) {
+      reportServerProductErrors(error);
       setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
     } finally {
       productCreateInFlight.current = false;
@@ -596,23 +653,98 @@ function AdminDashboardContent({
     }
   }
 
-  function validateProductForm(
-    form: Pick<ProductFormState, "sku" | "name" | "category" | "pack" | "price" | "stock">,
-  ): ProductFormErrors {
+  function reportServerProductErrors(error: unknown) {
+    if (!(error instanceof RequestError)) return;
     const errors: ProductFormErrors = {};
-    if (!form.sku.trim()) errors.sku = t("skuRequired");
+    for (const entry of error.fieldErrors) {
+      const field =
+        entry.field === "image_urls" || entry.field === "staged_upload_ids"
+          ? "images"
+          : entry.field;
+      if (
+        /^(sku|name|description|category|pack|price|stock|old_price|badge|minimum_order|order_increment|max_quantity|featured_rank|images|localized\.(en|ta|si)\.(name|description|pack))$/.test(
+          field,
+        )
+      )
+        errors[field as keyof ProductFormErrors] =
+          entry.code === "STOCK_BELOW_RESERVED"
+            ? t("catalogStockReserved")
+            : t("catalogInvalidField");
+    }
+    if (!Object.keys(errors).length && error.code) {
+      const field =
+        error.code === "SKU_ALREADY_EXISTS"
+          ? "sku"
+          : error.code === "CATEGORY_NOT_FOUND" || error.code === "CATEGORY_INACTIVE"
+            ? "category"
+            : error.code === "STOCK_BELOW_RESERVED"
+              ? "stock"
+              : null;
+      if (field) errors[field] = catalogErrorMessage(error, t("catalogInvalidField"));
+    }
+    if (Object.keys(errors).length) reportProductValidation(errors);
+  }
+
+  function validateProductForm(form: Omit<ProductFormState, "image_urls">): ProductFormErrors {
+    const errors: ProductFormErrors = {};
+    // SKU is optional: blank values are generated server-side. Only non-blank
+    // values are validated here; availability is checked live when present.
+    if (form.sku.trim() && form.sku.trim().length > 60) errors.sku = t("catalogInvalidField");
     if (!form.name.trim()) errors.name = t("productNameRequired");
     if (!form.category.trim()) errors.category = t("categoryRequired");
-    if (!form.price.trim() || !Number.isFinite(Number(form.price)) || Number(form.price) <= 0)
+    const moneyValid = (value: string) => /^\d{1,12}(?:\.\d{1,2})?$/.test(value.trim());
+    if (!moneyValid(form.price) || Number(form.price) <= 0)
       errors.price = t("positivePriceRequired");
-    if (form.stock.trim() && (!Number.isInteger(Number(form.stock)) || Number(form.stock) < 0))
-      errors.stock = t("validStockRequired");
+    if (form.old_price?.trim() && (!moneyValid(form.old_price) || Number(form.old_price) < 0))
+      errors.old_price = t("positivePriceRequired");
+    for (const [field, fallback, minimum] of [
+      ["stock", "0", 0],
+      ["minimum_order", "1", 1],
+      ["order_increment", "1", 1],
+      ["featured_rank", "100", 0],
+      ["max_quantity", "", 1],
+    ] as const) {
+      const value = form[field]?.trim() || fallback;
+      if (
+        form[field] !== undefined &&
+        !form[field]?.trim() &&
+        field !== "stock" &&
+        field !== "max_quantity"
+      ) {
+        errors[field] = t("catalogInvalidField");
+        continue;
+      }
+      if (!value && field === "max_quantity") continue;
+      if (!/^\d+$/.test(value) || Number(value) < minimum || Number(value) > 2147483647)
+        errors[field] = t("catalogInvalidField");
+    }
+    if (form.max_quantity?.trim() && Number(form.max_quantity) < Number(form.minimum_order || 1))
+      errors.max_quantity = t("catalogOrderingInvalid");
+    for (const [field, maximum] of [
+      ["sku", 60],
+      ["name", 180],
+      ["description", 10000],
+      ["pack", 120],
+      ["badge", 40],
+    ] as const) {
+      if ((form[field]?.length ?? 0) > maximum) errors[field] = t("catalogInvalidField");
+    }
+    for (const locale of ["en", "ta", "si"] as const) {
+      for (const [field, maximum] of [
+        ["name", 180],
+        ["description", 10000],
+        ["pack", 120],
+      ] as const) {
+        if ((form.localized?.[locale]?.[field]?.length ?? 0) > maximum)
+          errors[`localized.${locale}.${field}`] = t("catalogInvalidField");
+      }
+    }
     return errors;
   }
 
   function reportProductValidation(errors: ProductFormErrors) {
     setProductFormErrors(errors);
-    if (errors.name) setProductValidationAttempt((attempt) => attempt + 1);
+    if (Object.keys(errors).length) setProductValidationAttempt((attempt) => attempt + 1);
   }
 
   function clearPendingPreviews() {
@@ -650,6 +782,7 @@ function AdminDashboardContent({
     setEnhancementAction(false);
     setProductFormErrors({});
     setProductValidationAttempt(0);
+    setProductConflict(false);
     updateProductFormDirty(false);
   }
 
@@ -873,12 +1006,14 @@ function AdminDashboardContent({
     ++dialogGeneration.current;
     setCatalogError("");
     setProductValidationAttempt(0);
+    setProductConflict(false);
     updateProductFormDirty(false);
     const imageAssets = product.imageAssets ?? [];
     const reviewTarget =
       review && imageAssets.some((image) => image.imageId === review.imageId) ? review : null;
     setEditingProduct({
       ...product,
+      ...commercialForm(product),
       description: product.description ?? "",
       price: String(product.price),
       stock: String(product.stock),
@@ -1009,9 +1144,13 @@ function AdminDashboardContent({
             <small className="block text-[11px] text-purple-700 leading-tight">
               {t("manualImageEnhancementDesc")}
             </small>
-            <small className="mt-1 block text-[11px] font-semibold text-purple-800">
-              {t("enhancementQueueNotificationMessage")}
-            </small>
+            {imageEnhancements.some(
+              (item) => item.status === "queued" || item.status === "processing",
+            ) && (
+              <small className="mt-1 block text-[11px] font-semibold text-purple-800">
+                {t("enhancementQueueNotificationMessage")}
+              </small>
+            )}
           </div>
           <IconButton
             className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
@@ -1208,20 +1347,33 @@ function AdminDashboardContent({
 
   async function handleSaveEditProduct(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!editingProduct || imageUploading || productDetailLoading) return;
+    if (
+      !editingProduct ||
+      imageUploading ||
+      productDetailLoading ||
+      productSaving ||
+      productEditInFlight.current
+    )
+      return;
+    if (!editingProduct.updatedAt) {
+      setCatalogError(t("catalogRefreshRequired"));
+      return;
+    }
     const errors = validateProductForm(editingProduct);
     reportProductValidation(errors);
     if (Object.keys(errors).length) return;
+    productEditInFlight.current = true;
     setProductSaving(true);
     try {
       setCatalogError("");
       const stagedUrls = new Set(stagedUploads.map((upload) => upload.url));
-      await patchProduct(editingProduct.id, {
+      const response = await patchProduct(editingProduct.id, {
         name: editingProduct.name,
         description: editingProduct.description ?? "",
         category: editingProduct.category,
         pack: editingProduct.pack,
-        price: Number(editingProduct.price),
+        price: editingProduct.price.trim(),
+        ...commercialPayload(editingProduct),
         stock: editingProduct.stock.trim() ? Number(editingProduct.stock) : 0,
         show_stock_to_buyers: editingProduct.show_stock_to_buyers,
         image_urls: editingProduct.images.filter((url) => !stagedUrls.has(url)),
@@ -1229,18 +1381,26 @@ function AdminDashboardContent({
         expected_updated_at: editingProduct.updatedAt,
         localized: editingProduct.localized ?? undefined,
       });
+      queryClient.setQueryData(queryKeys.adminProduct(editingProduct.id), response.product);
       setStagedUploads([]);
       setEditingProduct(null);
-      await refreshCatalog();
-      await onPortalRefresh();
+      await Promise.allSettled([refreshCatalog(), onPortalRefresh()]);
       const productIdToReopen = reopenProductIdAfterEdit.current;
       reopenProductIdAfterEdit.current = null;
       if (productIdToReopen !== null) {
         updateQuery({ productId: productIdToReopen });
       }
     } catch (error) {
+      if (error instanceof RequestError && error.code === "PRODUCT_EDIT_CONFLICT") {
+        setProductConflict(true);
+        // Refresh the cache for reopening. Keep the draft's original version;
+        // automatically rebasing its timestamp would permit stale overwrites.
+        void queryClient.invalidateQueries({ queryKey: queryKeys.adminProduct(editingProduct.id) });
+      }
+      reportServerProductErrors(error);
       setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
     } finally {
+      productEditInFlight.current = false;
       setProductSaving(false);
     }
   }
@@ -1321,12 +1481,14 @@ function AdminDashboardContent({
         productStatusRequest.product.id,
         productStatusRequest.active,
         productStatusReason.trim() || undefined,
+        productStatusRequest.product.updatedAt,
       );
       setProductStatusRequest(null);
       setProductStatusReason("");
       await refreshCatalog();
       await onPortalRefresh();
     } catch (error) {
+      reportServerProductErrors(error);
       setCatalogError(catalogErrorMessage(error, t("unableSaveProduct")));
     } finally {
       setProductStatusSaving(false);
@@ -1791,8 +1953,8 @@ function AdminDashboardContent({
                       categories={categories}
                       errors={productFormErrors}
                       validationAttempt={productValidationAttempt}
-                      skuEditable
-                      skuAvailable={skuAvailable}
+                      skuEditable={newProductId === null}
+                      skuAvailable={newProductId === null ? skuAvailable : null}
                       disabled={newProductId !== null || productSaving}
                       imageUploading={imageUploading}
                       pendingPreviews={pendingPreviews}
@@ -1877,6 +2039,43 @@ function AdminDashboardContent({
                         role="alert"
                       >
                         {catalogListError || productDetailError}
+                      </div>
+                    )}
+                    {productConflict && (
+                      <div
+                        role="group"
+                        aria-label={t("productEditConflict")}
+                        className="flex flex-wrap gap-3"
+                      >
+                        <button
+                          type="button"
+                          disabled={productDetailLoading || productSaving}
+                          onClick={async () => {
+                            const result = await editProductQuery.refetch();
+                            if (!result.data) return;
+                            await releaseStaged();
+                            openEditProduct(result.data);
+                          }}
+                        >
+                          {t("catalogReloadLatest")}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={productDetailLoading || productSaving}
+                          onClick={async () => {
+                            const result = await editProductQuery.refetch();
+                            if (!result.data?.updatedAt) return;
+                            setEditingProduct((current) =>
+                              current?.id === result.data?.id
+                                ? { ...current, updatedAt: result.data.updatedAt }
+                                : current,
+                            );
+                            setProductConflict(false);
+                            setCatalogError(t("catalogDraftReview"));
+                          }}
+                        >
+                          {t("catalogReapplyDraft")}
+                        </button>
                       </div>
                     )}
                     <ProductFormFields

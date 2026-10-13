@@ -5,7 +5,18 @@ import { resetSessionQueryCache } from "../query/session-cache";
 import { API_BASE_URL } from "./base-url";
 import { recordApiFailure } from "../diagnostics/clientDiagnostics";
 
+export type RequestFieldError = { field: string; message?: string; code?: string; row?: number };
+
 export class RequestError extends Error {
+  get fieldErrors(): RequestFieldError[] {
+    const values = this.details?.errors;
+    if (!Array.isArray(values)) return [];
+    return values.filter(
+      (value): value is RequestFieldError =>
+        typeof value === "object" && value !== null && typeof value.field === "string",
+    );
+  }
+
   readonly status: number;
   readonly code: string | null;
   readonly details: Record<string, unknown> | null;
@@ -56,7 +67,15 @@ async function parseError(response: Response, fallback: string) {
     typeof body.request_id === "string"
       ? body.request_id
       : (response.headers.get("x-request-id") ?? response.headers.get("x-correlation-id"));
-  return new RequestError(displayMessage, response.status, code, nestedDetail ?? data, requestId);
+  const errors = Array.isArray(body.errors)
+    ? body.errors
+    : Array.isArray(data?.errors)
+      ? data.errors
+      : Array.isArray(nestedDetail?.errors)
+        ? nestedDetail.errors
+        : null;
+  const details = errors ? { ...(nestedDetail ?? data ?? {}), errors } : (nestedDetail ?? data);
+  return new RequestError(displayMessage, response.status, code, details, requestId);
 }
 
 export function isAbortError(cause: unknown, signal?: AbortSignal | null): boolean {

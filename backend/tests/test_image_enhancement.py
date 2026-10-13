@@ -272,7 +272,7 @@ async def test_enqueue_skips_when_feature_or_credentials_are_unavailable(
         lambda _db: async_value(enhancement_values(image_enhancement_enabled=enabled)),
     )
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value(api_key))
-    assert await enqueue_product_images(FakeSession([]), 1) == 0
+    assert await enqueue_product_images(enqueue_session([]), 1) == 0
 
 
 @pytest.mark.asyncio
@@ -287,7 +287,7 @@ async def test_enqueue_allows_mai_entra_authentication_without_api_key(monkeypat
     )
     monkeypatch.setattr(image_enhancement.settings, "azure_mai_use_entra_id", True)
     image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
-    session = FakeSession([FakeResult(rows=[image]), FakeResult(None)])
+    session = enqueue_session([FakeResult(rows=[image]), FakeResult(None)])
 
     assert await enqueue_product_images(session, 7, image_ids=[1]) == 1
 
@@ -299,7 +299,7 @@ async def test_enqueue_creates_new_enhancement_and_idempotent_job(monkeypatch):
     )
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
     image = ProductImage(id=1, product_id=7, url="https://cdn.test/source.jpg", position=0)
-    session = FakeSession([FakeResult(rows=[image]), FakeResult(None)])
+    session = enqueue_session([FakeResult(rows=[image]), FakeResult(None)])
 
     queued = await enqueue_product_images(session, 7, image_ids=[1])
 
@@ -325,7 +325,7 @@ async def test_enqueue_skips_active_work_and_replays_failed_work(monkeypatch):
         attempts=2,
     )
     image.enhancement = enhancement
-    assert await enqueue_product_images(FakeSession([FakeResult(rows=[image])]), 7) == 0
+    assert await enqueue_product_images(enqueue_session([FakeResult(rows=[image])]), 7) == 0
 
     enhancement.status = STATUS_FAILED
     existing_job = ProductImageJob(
@@ -335,7 +335,7 @@ async def test_enqueue_skips_active_work_and_replays_failed_work(monkeypatch):
         status=JOB_FAILED,
         attempts=3,
     )
-    session = FakeSession([FakeResult(rows=[image]), FakeResult(existing_job)])
+    session = enqueue_session([FakeResult(rows=[image]), FakeResult(existing_job)])
     assert await enqueue_product_images(session, 7, force=True) == 1
     assert enhancement.status == STATUS_QUEUED
     assert enhancement.attempts == 0
@@ -375,7 +375,7 @@ async def test_force_replay_does_not_supersede_an_active_provider_attempt(monkey
     image.enhancement = enhancement
 
     queued = await enqueue_product_images(
-        FakeSession([FakeResult(rows=[image])]),
+        enqueue_session([FakeResult(rows=[image])]),
         image.product_id,
         force=True,
     )
@@ -938,3 +938,33 @@ async def test_worker_claims_enhancement_and_dispatches_processing(monkeypatch):
         seconds=120
     )
     assert dispatched == [job.id]
+
+
+def enqueue_session(results, *, active=True):
+    from app.modules.catalog.models import Product
+
+    return FakeSession(
+        [
+            FakeResult(
+                Product(
+                    id=7,
+                    sku="QUEUE",
+                    name="Queue",
+                    category="Beverages",
+                    price=1,
+                    stock=0,
+                    active=active,
+                )
+            ),
+            *results,
+        ]
+    )
+
+
+@pytest.mark.asyncio
+async def test_archived_product_cannot_enqueue_paid_work(monkeypatch):
+    async def forbidden(*args):
+        raise AssertionError("archived products cannot resolve a paid provider")
+
+    monkeypatch.setattr(image_enhancement, "get_values", forbidden)
+    assert await enqueue_product_images(enqueue_session([], active=False), 7, force=True) == 0

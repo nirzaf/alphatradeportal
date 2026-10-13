@@ -233,8 +233,11 @@ async def test_legacy_catalog_create_is_strict_and_delegates_bulk_requests(monke
         image_url=" https://cdn.example/front.jpg ",
         image_urls=["https://cdn.example/front.jpg", "https://cdn.example/back.jpg"],
     )
+    active_category = ProductCategory(id=1, name="Beverages", sort_order=1, active=True)
     with pytest.raises(Exception) as duplicate_error:
-        await catalog.upsert_product(body, FakeSession([FakeResult(91)]), admin)
+        await catalog.upsert_product(
+            body, FakeSession([FakeResult(active_category), FakeResult(91)]), admin
+        )
     assert duplicate_error.value.status_code == 409
 
     active_category = ProductCategory(id=1, name="Beverages", sort_order=1, active=True)
@@ -245,18 +248,18 @@ async def test_legacy_catalog_create_is_strict_and_delegates_bulk_requests(monke
     monkeypatch.setattr(catalog, "enhancement_status", enhancement_stub)
     created = await catalog.upsert_product(
         body,
-        FakeSession([FakeResult(None), FakeResult(active_category), FakeResult(rows=[])]),
+        FakeSession([FakeResult(active_category), FakeResult(None), FakeResult(rows=[])]),
         admin,
     )
     assert created.ok is True
     assert created.product["imageAssets"] == []
 
-    async def bulk_stub(canonical_body, request, db, actor):
+    async def bulk_stub(canonical_body, request, db, actor, **kwargs):
         assert canonical_body.products[0].sku == "LEGACY-1"
         assert actor is admin
         return {"ok": True, "created": 1, "updated": 2}
 
-    monkeypatch.setattr(catalog, "bulk_upsert", bulk_stub)
+    monkeypatch.setattr(catalog, "execute_bulk_upsert", bulk_stub)
     result = await catalog.bulk_upsert_products(
         ProductBulkImport(products=[body]),
         object(),

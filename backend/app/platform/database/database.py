@@ -164,7 +164,7 @@ def _on_db_error(context):  # noqa: ARG001
         else "unknown",
         duration_ms=duration_ms,
         table=_query_table(context.statement) if hasattr(context, "statement") else None,
-        error=str(getattr(context, "original_exception", "error")),
+        error_type=type(getattr(context, "original_exception", None)).__name__,
     )
 
 

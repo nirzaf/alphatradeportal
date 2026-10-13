@@ -10,6 +10,12 @@ export type ProductFormState = {
   description: string;
   category: string;
   pack: string;
+  old_price?: string;
+  badge?: string;
+  minimum_order?: string;
+  order_increment?: string;
+  max_quantity?: string;
+  featured_rank?: string;
   price: string;
   stock: string;
   show_stock_to_buyers: boolean;
@@ -17,7 +23,10 @@ export type ProductFormState = {
   localized?: LocalizedProductValues | null;
 };
 export type ProductFormErrors = Partial<
-  Record<"sku" | "name" | "category" | "pack" | "price" | "stock" | "images", string>
+  Record<
+    ProductFormField | "images" | `localized.${Language}.${"name" | "description" | "pack"}`,
+    string
+  >
 >;
 export type ProductFormField = Exclude<
   keyof ProductFormState,
@@ -69,24 +78,28 @@ export default function ProductFormFields({
 }: Props) {
   const { t } = useLanguage();
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
+  const fieldsetRef = useRef<HTMLFieldSetElement>(null);
   const productNameRef = useRef<HTMLInputElement>(null);
-  const focusEnglishNameRef = useRef(false);
   const previousValidationAttemptRef = useRef(validationAttempt);
   useEffect(() => {
     if (validationAttempt <= previousValidationAttemptRef.current) return;
     previousValidationAttemptRef.current = validationAttempt;
-    if (!errors.name) return;
-    focusEnglishNameRef.current = true;
-    setEditorLanguage("en");
-  }, [errors.name, validationAttempt]);
-  useEffect(() => {
-    if (editorLanguage !== "en" || !focusEnglishNameRef.current) return;
-    focusEnglishNameRef.current = false;
-    productNameRef.current?.focus();
-  }, [editorLanguage, validationAttempt]);
+    const localePath = Object.keys(errors).find((key) => key.startsWith("localized."));
+    if (localePath) setEditorLanguage(localePath.split(".")[1] as Language);
+    else if (errors.name || errors.description || errors.pack) setEditorLanguage("en");
+    const frame = requestAnimationFrame(() => {
+      if (errors.name) productNameRef.current?.focus();
+      else fieldsetRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [validationAttempt, errors]);
+
   const currentCategoryIsInactive = categories.some(
     (category) => category.name === value.category && !category.active,
   );
+  function localizedError(field: "name" | "description" | "pack") {
+    return editorLanguage === "en" ? errors[field] : errors[`localized.${editorLanguage}.${field}`];
+  }
   const localizedValues = value.localized?.[editorLanguage];
   const localizedMissing = (["name", "description", "pack"] as const).filter(
     (field) => !value.localized?.[editorLanguage]?.[field],
@@ -103,11 +116,18 @@ export default function ProductFormFields({
   }
 
   return (
-    <fieldset className="space-y-4" disabled={disabled}>
+    <fieldset ref={fieldsetRef} className="space-y-4" disabled={disabled}>
       <legend className="sr-only">{t("productDetails")}</legend>
 
       <label className="block text-xs font-bold text-slate-700 space-y-1.5">
-        <span>{t("sku")}</span>
+        <span className="flex items-center gap-2">
+          <span>{t("sku")}</span>
+          {skuEditable && (
+            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-500">
+              {t("optional")}
+            </span>
+          )}
+        </span>
         <input
           name="sku"
           autoComplete="off"
@@ -115,21 +135,28 @@ export default function ProductFormFields({
           value={value.sku}
           onChange={(event) => onFieldChange("sku", event.target.value)}
           aria-invalid={Boolean(errors.sku) || skuAvailable === false}
-          required
+          placeholder={skuEditable ? t("skuOptionalHint") : undefined}
           readOnly={!skuEditable}
           className={`w-full rounded-xl border ${errors.sku || skuAvailable === false ? "border-red-300" : "border-slate-300"} ${!skuEditable ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "bg-white text-ink"} px-3.5 py-2.5 text-xs placeholder:text-slate-400 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/20 focus-visible:outline-none transition-colors`}
         />
         {errors.sku && (
-          <small className="block text-xs font-semibold text-red-600 mt-1">{errors.sku}</small>
+          <small id="product-sku-error" className="block text-xs font-semibold text-red-600 mt-1">
+            {errors.sku}
+          </small>
         )}
         {skuEditable && skuAvailable === false && (
           <small className="block text-xs font-semibold text-red-600 mt-1">
             {t("skuAlreadyExists")}
           </small>
         )}
-        {skuEditable && skuAvailable === true && (
+        {skuEditable && skuAvailable === true && value.sku.trim() && (
           <small className="block text-xs font-semibold text-emerald-600 mt-1">
             {t("skuAvailable")}
+          </small>
+        )}
+        {skuEditable && !value.sku.trim() && !errors.sku && (
+          <small className="block text-xs font-semibold text-slate-500 mt-1">
+            {t("skuOptionalHint")}
           </small>
         )}
       </label>
@@ -166,20 +193,18 @@ export default function ProductFormFields({
             ref={productNameRef}
             value={localizedField("name")}
             onChange={(event) => updateLocalized("name", event.target.value)}
-            aria-invalid={editorLanguage === "en" && Boolean(errors.name)}
-            aria-describedby={
-              editorLanguage === "en" && errors.name ? "product-name-error" : undefined
-            }
+            aria-invalid={Boolean(localizedError("name"))}
+            aria-describedby={localizedError("name") ? "product-name-error" : undefined}
             required={editorLanguage === "en"}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           />
-          {editorLanguage === "en" && errors.name && (
+          {localizedError("name") && (
             <small
               id="product-name-error"
               className="block text-xs font-semibold text-red-600 mt-1"
               role="alert"
             >
-              {errors.name}
+              {localizedError("name")}
             </small>
           )}
         </label>
@@ -192,9 +217,23 @@ export default function ProductFormFields({
             value={localizedField("description")}
             onChange={(event) => updateLocalized("description", event.target.value)}
             rows={3}
-            aria-describedby="product-description-hint"
+            aria-invalid={Boolean(localizedError("description"))}
+            aria-describedby={
+              localizedError("description")
+                ? "product-description-error product-description-hint"
+                : "product-description-hint"
+            }
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors resize-y"
           />
+          {localizedError("description") && (
+            <small
+              id="product-description-error"
+              role="alert"
+              className="block text-xs font-semibold text-red-600"
+            >
+              {localizedError("description")}
+            </small>
+          )}
           <small
             id="product-description-hint"
             className="block text-[11px] font-medium text-slate-500 mt-1"
@@ -206,11 +245,18 @@ export default function ProductFormFields({
           <span>{t("packSize")}</span>
           <input
             name="localized-pack"
+            aria-invalid={Boolean(localizedError("pack"))}
+            aria-describedby={localizedError("pack") ? "product-localized-pack-error" : undefined}
             autoComplete="off"
             value={localizedField("pack")}
             onChange={(event) => updateLocalized("pack", event.target.value)}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink"
           />
+          {localizedError("pack") && (
+            <small id="product-localized-pack-error" role="alert">
+              {localizedError("pack")}
+            </small>
+          )}
         </label>
       </div>
 
@@ -222,6 +268,7 @@ export default function ProductFormFields({
             autoComplete="off"
             value={value.category}
             aria-invalid={Boolean(errors.category)}
+            aria-describedby={errors.category ? "product-category-error" : undefined}
             onChange={(event) => onFieldChange("category", event.target.value)}
             required
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
@@ -243,7 +290,10 @@ export default function ProductFormFields({
             )}
           </select>
           {errors.category && (
-            <small className="block text-xs font-semibold text-red-600 mt-1">
+            <small
+              id="product-category-error"
+              className="block text-xs font-semibold text-red-600 mt-1"
+            >
               {errors.category}
             </small>
           )}
@@ -259,10 +309,16 @@ export default function ProductFormFields({
             value={value.pack}
             onChange={(event) => onFieldChange("pack", event.target.value)}
             aria-invalid={Boolean(errors.pack)}
+            aria-describedby={errors.pack ? "product-pack-error" : undefined}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           />
           {errors.pack && (
-            <small className="block text-xs font-semibold text-red-600 mt-1">{errors.pack}</small>
+            <small
+              id="product-pack-error"
+              className="block text-xs font-semibold text-red-600 mt-1"
+            >
+              {errors.pack}
+            </small>
           )}
         </label>
       </div>
@@ -280,11 +336,17 @@ export default function ProductFormFields({
             value={value.price}
             onChange={(event) => onFieldChange("price", event.target.value)}
             aria-invalid={Boolean(errors.price)}
+            aria-describedby={errors.price ? "product-price-error" : undefined}
             required
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           />
           {errors.price && (
-            <small className="block text-xs font-semibold text-red-600 mt-1">{errors.price}</small>
+            <small
+              id="product-price-error"
+              className="block text-xs font-semibold text-red-600 mt-1"
+            >
+              {errors.price}
+            </small>
           )}
         </label>
 
@@ -303,12 +365,65 @@ export default function ProductFormFields({
             placeholder="0"
             onChange={(event) => onFieldChange("stock", event.target.value)}
             aria-invalid={Boolean(errors.stock)}
+            aria-describedby={errors.stock ? "product-stock-error" : undefined}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           />
           {errors.stock && (
-            <small className="block text-xs font-semibold text-red-600 mt-1">{errors.stock}</small>
+            <small
+              id="product-stock-error"
+              className="block text-xs font-semibold text-red-600 mt-1"
+            >
+              {errors.stock}
+            </small>
           )}
         </label>
+      </div>
+
+      <div className="space-y-3">
+        <h3 className="text-xs font-bold text-slate-800">{t("productCommercialDetails")}</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {(
+            [
+              ["old_price", "oldPriceLabel", "", "0", "0.01"],
+              ["badge", "badge", "", undefined, undefined],
+              ["minimum_order", "minimumOrder", "1", "1", "1"],
+              ["order_increment", "orderIncrement", "1", "1", "1"],
+              ["max_quantity", "maxQuantity", "", "1", "1"],
+              ["featured_rank", "featuredRank", "100", "0", "1"],
+            ] as const
+          ).map(([field, label, fallback, minimum, step]) => (
+            <label key={field} className="block text-xs font-bold text-slate-700 space-y-1.5">
+              <span>{t(label)}</span>
+              <input
+                autoComplete="off"
+                name={field}
+                aria-label={t(label)}
+                value={value[field] ?? fallback}
+                type={field === "badge" ? "text" : "number"}
+                inputMode={
+                  field === "badge" ? "text" : field === "old_price" ? "decimal" : "numeric"
+                }
+                min={minimum}
+                step={step}
+                max={field === "old_price" || field === "badge" ? undefined : 2147483647}
+                maxLength={field === "badge" ? 40 : undefined}
+                onChange={(event) => onFieldChange(field, event.target.value)}
+                aria-invalid={Boolean(errors[field])}
+                aria-describedby={errors[field] ? `product-${field}-error` : undefined}
+                className="w-full min-h-11 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink focus-visible:ring-2 focus-visible:ring-brand"
+              />
+              {errors[field] && (
+                <small
+                  id={`product-${field}-error`}
+                  role="alert"
+                  className="block text-xs font-semibold text-red-600"
+                >
+                  {errors[field]}
+                </small>
+              )}
+            </label>
+          ))}
+        </div>
       </div>
 
       <div className="p-3 rounded-xl border border-slate-200 bg-slate-50/50">
