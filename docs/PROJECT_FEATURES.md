@@ -816,8 +816,13 @@ The release is production-ready when:
 
 ## 22. Implementation-Status Matrix
 
-Catalog Staff (`catalog_staff`) is a restricted Admin-console role. Active Admins
-and elevated Super Admins can create fixed-role staff accounts, edit staff names,
+Catalog Staff (`catalog_staff`) is a restricted Admin-console role. Staff can submit
+feedback through the Admin header and `/api/v1/admin/feedback` after password setup
+and email OTP, with a live session; feedback review remains Super Admin-only.
+Buyer product details use the saved base description when no localized description
+is available, preserve line breaks, and show a missing-description message when empty.
+
+Active Admins and elevated Super Admins can create fixed-role staff accounts, edit staff names,
 disable/reactivate accounts, resend welcome invitations and request password-reset mail.
 Creation emails the temporary password and dashboard link to the supplied address;
 new staff must verify email OTP and choose their own password before catalog access.
@@ -1160,6 +1165,10 @@ provider outages do not break ordering.
 ---
 
 ## 24. Codebase Navigation Guide
+
+Product description rendering: `buyers-frontend/src/components/catalog/ProductDetailDrawer.tsx`;
+staff feedback entry: `admin-frontend/src/components/layout/AdminHeader.tsx` and
+`backend/app/modules/feedback/router.py`.
 
 Catalog Staff ownership: `backend/app/modules/administration/staff_router.py`
 (account lifecycle), `backend/app/platform/auth/access.py` (catalog capability),

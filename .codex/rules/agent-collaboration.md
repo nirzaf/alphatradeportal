@@ -1,5 +1,4 @@
-Agent Collaboration Guide
-========================
+# Agent Collaboration Guide
 
 - Use concise updates while working when the user is waiting for progress.
 - Keep edits non-destructive by default; only destructive operations should happen with clear scope.

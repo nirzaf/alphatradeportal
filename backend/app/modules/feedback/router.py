@@ -13,7 +13,7 @@ from app.modules.feedback.schemas import (
     ScreenshotCaptureFailureCode,
 )
 from app.modules.feedback.service import create_feedback, to_submission_out
-from app.platform.auth.access import Admin, require_role
+from app.platform.auth.access import CatalogManager, require_role
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
 from app.platform.settings.config import settings
@@ -138,7 +138,7 @@ async def submit_buyer_feedback(
 async def submit_admin_feedback(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_db)],
-    admin: Admin,
+    admin: CatalogManager,
     category: FeedbackCategory = Form(...),
     subject: str = Form(...),
     message: str = Form(...),

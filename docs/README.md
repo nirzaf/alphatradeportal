@@ -285,3 +285,12 @@ They do not define application behavior or release evidence.
 - [.cursor/skills/team-wiki-codebase/references/methodology/phase3-ai-enhancement.md](../.cursor/skills/team-wiki-codebase/references/methodology/phase3-ai-enhancement.md)
 - [.cursor/skills/team-wiki-codebase/references/methodology/phase4-quality.md](../.cursor/skills/team-wiki-codebase/references/methodology/phase4-quality.md)
 - [.cursor/skills/team-wiki-codebase/references/templates/project-overview.md](../.cursor/skills/team-wiki-codebase/references/templates/project-overview.md)
+
+## Agent rules
+
+Repository governance and collaboration instructions for the supported agent tools:
+
+- [.claude/rules/agent-collaboration.md](../.claude/rules/agent-collaboration.md)
+- [.claude/rules/repository-governance.md](../.claude/rules/repository-governance.md)
+- [.codex/rules/agent-collaboration.md](../.codex/rules/agent-collaboration.md)
+- [.codex/rules/repository-governance.md](../.codex/rules/repository-governance.md)

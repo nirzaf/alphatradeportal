@@ -185,3 +185,38 @@ it("rejects cart writes for missing products and stock below MOQ", () => {
   fireEvent.click(screen.getByRole("button", { name: "set-edge" }));
   expect(screen.getByTestId("edge-quantity").textContent).toBe("0");
 });
+
+describe("saved product descriptions", () => {
+  function detail(overrides: Partial<Product>, language: "en" | "ta" | "si" = "en") {
+    return render(
+      <LanguageProvider fixedLanguage={language}>
+        <CartProvider products={[product]}>
+          <ProductDetailDrawer product={{ ...product, ...overrides }} onClose={vi.fn()} />
+        </CartProvider>
+      </LanguageProvider>,
+    );
+  }
+  it("shows the saved base description with line breaks when no translations exist", () => {
+    const description = "Made from stainless steel.\nPack of 12; dishwasher safe.";
+    detail({ description, localized: null });
+    const text = screen.getByText("Made from stainless steel. Pack of 12; dishwasher safe.");
+    expect(text.textContent).toBe(description);
+    expect(text.className).toContain("whitespace-pre-wrap");
+    expect(screen.queryByText(/This wholesale product is sourced/)).toBeNull();
+  });
+  it("uses the selected translation and falls back to the saved base description", () => {
+    detail({ localized: { ta: { description: "தமிழ் தயாரிப்பு விளக்கம்" } } }, "ta");
+    expect(screen.getByText("தமிழ் தயாரிப்பு விளக்கம்")).toBeTruthy();
+    cleanup();
+    detail({ localized: { ta: { name: "தேநீர்" } } }, "ta");
+    expect(screen.getByText("Wholesale tea")).toBeTruthy();
+  });
+  it("renders description markup as text and reports a missing description honestly", () => {
+    const { container } = detail({ description: '<script>alert("unsafe")</script>' });
+    expect(screen.getByText('<script>alert("unsafe")</script>')).toBeTruthy();
+    expect(container.querySelector("script")).toBeNull();
+    cleanup();
+    detail({ description: "  " });
+    expect(screen.getByText("No description has been provided for this product.")).toBeTruthy();
+  });
+});

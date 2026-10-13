@@ -423,6 +423,7 @@ describe("admin application workflows", () => {
     expect(screen.queryByRole("button", { name: "Buyer management" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Order management" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Catalog Staff" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Send feedback" })).toBeTruthy();
     expect(getBuyers).not.toHaveBeenCalled();
     expect(listAdminOrders).not.toHaveBeenCalled();
   });

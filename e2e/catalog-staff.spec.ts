@@ -144,6 +144,24 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
     });
     expect(typeof token).toBe("string");
     const headers = { Authorization: `Bearer ${token}` };
+    await staffPage.getByRole("button", { name: "Send feedback", exact: true }).click();
+    const feedbackDialog = staffPage.getByRole("dialog", { name: "Send feedback", exact: true });
+    await expect(feedbackDialog).toBeVisible();
+    await feedbackDialog
+      .getByLabel("Subject", { exact: true })
+      .fill("Catalog Staff feedback regression");
+    await feedbackDialog
+      .getByRole("textbox", { name: /^Message/ })
+      .fill("Catalog Staff can report product-management issues through their feedback dialog.");
+    await feedbackDialog.getByRole("checkbox").check();
+    const submitted = staffPage.waitForResponse(
+      (response) =>
+        response.url().endsWith("/admin/feedback") && response.request().method() === "POST",
+    );
+    await feedbackDialog.getByRole("button", { name: "Submit feedback", exact: true }).click();
+    expect((await submitted).status()).toBe(201);
+    await expect(feedbackDialog).not.toBeVisible();
+
     for (const path of [
       "/admin/staff",
       "/admin/buyers",
