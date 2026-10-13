@@ -1,9 +1,10 @@
-# Repository Governance
+Repository Governance
+=====================
 
 Scope
 -----
 
-- This repository is the AlphaTrade Portal project root.
+- This repository is `/Users/qts/Repos/alphatradeportal`.
 - TeamAI is configured for `codex`, `claude`, and `cursor`.
 
 Working rules
