@@ -285,6 +285,12 @@ class ProductCategory(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     name: Mapped[str] = mapped_column(String(100), nullable=False, unique=True)
     __table_args__ = (Index("uq_product_categories_name_lower", func.lower(name), unique=True),)
+    parent_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("product_categories.id", ondelete="RESTRICT"),
+        nullable=True,
+        index=True,
+    )
     localized: Mapped[dict[str, str] | None] = mapped_column(JSON, nullable=True)
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

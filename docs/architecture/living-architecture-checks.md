@@ -4,7 +4,7 @@
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `049_category_name_case_unique`
+> **Backend migration head:** `050_category_hierarchy`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)

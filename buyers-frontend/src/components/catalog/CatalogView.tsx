@@ -6,7 +6,7 @@ import {
   useNavigationType,
   useSearchParams,
 } from "react-router-dom";
-import type { BusinessContent, Product } from "@alphatrade/shared";
+import type { BusinessContent, Product, CategoryHierarchyNode } from "@alphatrade/shared";
 import {
   FilterChip,
   EmptyState,
@@ -14,6 +14,7 @@ import {
   useCatalogData,
   useLanguage,
   localizeCategory,
+  categoryPathLabel,
   resolveLocalizedProductField,
 } from "@alphatrade/shared";
 import { DEFAULT_BUSINESS_CONTENT } from "@alphatrade/shared/api";
@@ -29,6 +30,7 @@ import { canPurchaseProduct, hasProductDiscount } from "./productRules";
 
 type Props = {
   categories: string[];
+  categoryHierarchy?: CategoryHierarchyNode[];
   onProductClick: (p: Product) => void;
   onDeliveryPolicy: () => void;
   onSupplierAssurance: () => void;
@@ -86,6 +88,7 @@ function parseCatalogState(params = new URLSearchParams(window.location.search))
 
 function CatalogViewContent({
   categories,
+  categoryHierarchy,
   onProductClick,
   onDeliveryPolicy,
   onSupplierAssurance,
@@ -447,7 +450,7 @@ function CatalogViewContent({
     } else if (filters.category !== DEFAULT_CATEGORY) {
       chips.push({
         key: "cat",
-        label: localizeCategory(filters.category, language),
+        label: categoryPathLabel(filters.category, language, categoryHierarchy),
         remove: () => setCategory(DEFAULT_CATEGORY),
       });
     }
@@ -482,6 +485,7 @@ function CatalogViewContent({
     setInStockOnly,
     setSpecialOffersOnly,
     setSearchQuery,
+    categoryHierarchy,
   ]);
 
   const toggleFavorite = onToggleFavorite;
@@ -562,6 +566,7 @@ function CatalogViewContent({
         {/* Sidebar */}
         <CatalogSidebar
           categories={categories}
+          categoryHierarchy={categoryHierarchy}
           categoryCounts={categoryCounts}
           selectedCategory={filters.category}
           totalCount={totalCount}
@@ -591,6 +596,7 @@ function CatalogViewContent({
         <div className="flex flex-col min-w-0 w-full">
           {/* Toolbar */}
           <CatalogToolbar
+            categoryHierarchy={categoryHierarchy}
             category={filters.category}
             totalCount={totalCount}
             itemsCount={displayedItems.length}
@@ -690,6 +696,7 @@ function CatalogViewContent({
                 >
                   <ProductCard
                     product={product}
+                    categoryHierarchy={categoryHierarchy}
                     isFavorite={favoriteIdSet.has(product.id)}
                     onToggleFavorite={toggleFavorite}
                     onProductClick={onProductClick}

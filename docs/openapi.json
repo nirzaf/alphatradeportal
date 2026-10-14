@@ -3612,8 +3612,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "additionalProperties": true,
-                    "type": "object"
+                    "$ref": "#/components/schemas/AdminCategoryResponse"
                   },
                   "type": "array",
                   "title": "Response List Catalog Categories Api V1 Catalog Categories Get"
@@ -8259,6 +8258,41 @@
       },
       "AdminCategoryResponse": {
         "properties": {
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentid"
+          },
+          "depth": {
+            "type": "integer",
+            "title": "Depth",
+            "default": 1
+          },
+          "path": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Path"
+          },
+          "ancestorIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Ancestorids"
+          },
+          "effectiveActive": {
+            "type": "boolean",
+            "title": "Effectiveactive",
+            "default": true
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -9183,6 +9217,13 @@
             },
             "type": "array",
             "title": "Categories"
+          },
+          "categoryHierarchy": {
+            "items": {
+              "$ref": "#/components/schemas/AdminCategoryResponse"
+            },
+            "type": "array",
+            "title": "Categoryhierarchy"
           },
           "categoryLocalized": {
             "additionalProperties": {
@@ -10162,6 +10203,18 @@
       },
       "CategoryCreate": {
         "properties": {
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentid"
+          },
           "name": {
             "type": "string",
             "maxLength": 100,
@@ -10198,6 +10251,18 @@
       },
       "CategoryPatch": {
         "properties": {
+          "parentId": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parentid"
+          },
           "name": {
             "anyOf": [
               {
@@ -14227,6 +14292,13 @@
             },
             "type": "array",
             "title": "Categories"
+          },
+          "categoryHierarchy": {
+            "items": {
+              "$ref": "#/components/schemas/AdminCategoryResponse"
+            },
+            "type": "array",
+            "title": "Categoryhierarchy"
           },
           "categoryLocalized": {
             "additionalProperties": {

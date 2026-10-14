@@ -1,5 +1,6 @@
 import React from "react";
-import { IconButton, useLanguage, localizeCategory } from "@alphatrade/shared";
+import type { CategoryHierarchyNode } from "@alphatrade/shared";
+import { IconButton, useLanguage, categoryPathLabel } from "@alphatrade/shared";
 import { SlidersHorizontal, ChevronDown, Search, X } from "lucide-react";
 
 export interface CatalogToolbarProps {
@@ -13,6 +14,7 @@ export interface CatalogToolbarProps {
   onOpenMobileFilters: () => void;
   activeFilterCount?: number;
   categories?: string[];
+  categoryHierarchy?: CategoryHierarchyNode[];
   categoryCounts?: Record<string, number>;
   favouritesCount?: number;
   onSelectCategory?: (category: string) => void;
@@ -30,6 +32,7 @@ export function CatalogToolbar({
   onOpenMobileFilters,
   activeFilterCount = 0,
   categories = [],
+  categoryHierarchy,
   categoryCounts = {},
   favouritesCount = 0,
   onSelectCategory,
@@ -44,7 +47,7 @@ export function CatalogToolbar({
           {t("tradeCatalog")}
         </span>
         <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 tracking-tight mt-0.5">
-          {localizeCategory(category, language)}
+          {categoryPathLabel(category, language, categoryHierarchy)}
         </h2>
         <p className="text-xs text-slate-500 font-medium mt-0.5">
           {totalCount === itemsCount
@@ -82,7 +85,7 @@ export function CatalogToolbar({
                   ? t("allProducts")
                   : value === "Favourites"
                     ? t("favourites")
-                    : localizeCategory(value, language)}
+                    : categoryPathLabel(value, language, categoryHierarchy)}
                 <span className="ml-1.5 tabular-nums opacity-75">{formatNumber(count)}</span>
               </button>
             );

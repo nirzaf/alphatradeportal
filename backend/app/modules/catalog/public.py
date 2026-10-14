@@ -1,5 +1,7 @@
 """Public façade for the catalog module."""
 
+from app.modules.catalog.admin_schemas import AdminCategoryResponse
+from app.modules.catalog.hierarchy import effective_category_condition, project_categories
 from app.modules.catalog.image_enhancement import (
     ImageEnhancementError,
     delete_derived_asset,
@@ -23,6 +25,9 @@ from app.modules.catalog.uploads import (
 )
 
 __all__ = [
+    "AdminCategoryResponse",
+    "effective_category_condition",
+    "project_categories",
     "ImageEnhancementError",
     "Product",
     "ProductCategory",

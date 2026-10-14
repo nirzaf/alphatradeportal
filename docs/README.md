@@ -3,7 +3,7 @@
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `049_category_name_case_unique`
+> **Backend migration head:** `050_category_hierarchy`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is
 not a second source of business logic: executable code, migrations, generated
@@ -18,6 +18,7 @@ checkout, and correct the documentation in the same change.
 | Product and repository overview                | [Root README](../README.md)                                                | Current   |
 | Coding-agent rules and command reference       | [AGENTS.md](../AGENTS.md)                                                  | Current   |
 | Feature status and code navigation             | [Project features](./PROJECT_FEATURES.md)                                  | Canonical |
+| Three-level category hierarchy                 | [Category hierarchy](./CATEGORY_HIERARCHY.md)                              | Current   |
 | Buyer catalog UX and analytics                 | [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md)                    | Current   |
 | Buyer/order/inventory/invoice lifecycle        | [Business lifecycles](./BUSINESS_LIFECYCLES.md)                            | Canonical |
 | Business API                                   | [API guide](./API.md) and [`openapi.json`](./openapi.json)                 | Generated |

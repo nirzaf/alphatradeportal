@@ -509,6 +509,7 @@ function AppContent() {
             {view === "catalog" && (
               <CatalogView
                 categories={portalData?.categories ?? []}
+                categoryHierarchy={portalData?.categoryHierarchy}
                 searchQuery={searchQuery}
                 setSearchQuery={setSearchQuery}
                 onCatalogProductsLoaded={appendCatalogProducts}
@@ -565,6 +566,7 @@ function AppContent() {
             {activeProduct && (
               <ProductDetailDrawer
                 product={activeProduct}
+                categoryHierarchy={portalData?.categoryHierarchy}
                 onClose={closeProduct}
                 buyerId={canLoadFavoriteProducts ? user?.id : undefined}
               />

@@ -5,7 +5,13 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.modules.catalog.public import Product, ProductCategory, ProductImage
+from app.modules.catalog.public import (
+    Product,
+    ProductCategory,
+    ProductImage,
+    effective_category_condition,
+    project_categories,
+)
 from app.modules.notifications.public import Notification
 from app.modules.reporting.buyer_spending import get_buyer_spending_summary
 from app.modules.reporting.models import RetentionSnapshot
@@ -52,7 +58,7 @@ async def _build_portal_data(
                     select(ProductCategory.id)
                     .where(
                         ProductCategory.name == Product.category,
-                        ProductCategory.active.is_(True),
+                        effective_category_condition(),
                     )
                     .exists(),
                 )
@@ -63,11 +69,20 @@ async def _build_portal_data(
         .scalars()
         .all()
     )
-    category_records = list(
-        (await db.execute(select(ProductCategory).where(ProductCategory.active.is_(True))))
-        .scalars()
-        .all()
-    )
+    category_records = list((await db.execute(select(ProductCategory))).scalars().all())
+    category_hierarchy = [
+        row
+        for row in project_categories(
+            [item for item in category_records if isinstance(item, ProductCategory)]
+        )
+        if row["effectiveActive"]
+    ]
+    allowed_category_ids = {row["id"] for row in category_hierarchy}
+    category_records = [
+        item
+        for item in category_records
+        if not isinstance(item, ProductCategory) or item.id in allowed_category_ids
+    ]
     category_localized: dict[str, dict[str, str]] = {}
     for category in category_records:
         if isinstance(category, ProductCategory):
@@ -199,6 +214,7 @@ async def _build_portal_data(
     return PortalResponse(
         products=products,
         categories=categories,
+        categoryHierarchy=category_hierarchy,
         categoryLocalized=category_localized,
         retention=retention,
         userRetention=user_retention,

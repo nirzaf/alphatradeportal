@@ -8,6 +8,7 @@ export default defineConfig({
     coverage: {
       include: [
         "src/index.ts",
+        "src/utils/categoryHierarchy.ts",
         "src/api/client.ts",
         "src/api/auth.ts",
         "src/api/catalog.ts",

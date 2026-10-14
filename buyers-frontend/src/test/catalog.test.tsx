@@ -103,6 +103,7 @@ describe("buyer catalog and cart", () => {
       return (
         <CatalogView
           categories={["Beverages", "Rice"]}
+          categoryHierarchy={overrides.categoryHierarchy}
           onProductClick={vi.fn()}
           onDeliveryPolicy={vi.fn()}
           onSupplierAssurance={vi.fn()}
@@ -406,6 +407,48 @@ describe("buyer catalog and cart", () => {
     fireEvent.click(screen.getByRole("button", { name: "Previous" }));
     await screen.findByText("Favourite 1");
     expect(document.querySelectorAll(".productCard")).toHaveLength(24);
+  });
+
+  it("expands ancestors for a nested deep link and separates expansion from selection", async () => {
+    const nodes = [
+      {
+        id: 10,
+        name: "Electronics",
+        parentId: null,
+        depth: 1,
+        ancestorIds: [],
+        path: ["Electronics"],
+      },
+      {
+        id: 11,
+        name: "Phones",
+        parentId: 10,
+        depth: 2,
+        ancestorIds: [10],
+        path: ["Electronics", "Phones"],
+      },
+      {
+        id: 12,
+        name: "Smartphones",
+        parentId: 11,
+        depth: 3,
+        ancestorIds: [10, 11],
+        path: ["Electronics", "Phones", "Smartphones"],
+      },
+    ];
+    window.history.replaceState(null, "", "/?category=Smartphones");
+    mockedGetCatalogPage.mockResolvedValue(catalogResponse(products));
+    renderCatalog({ categoryHierarchy: nodes });
+    const rootToggle = await screen.findByRole("button", {
+      name: "Expand or collapse Electronics",
+    });
+    await waitFor(() => expect(rootToggle.getAttribute("aria-expanded")).toBe("true"));
+    expect(screen.getByRole("button", { name: /^Smartphones/ })).toBeTruthy();
+    fireEvent.click(rootToggle);
+    expect(screen.queryByRole("button", { name: /^Smartphones/ })).toBeNull();
+    expect(new URLSearchParams(window.location.search).get("category")).toBe("Smartphones");
+    fireEvent.click(rootToggle);
+    expect(await screen.findByRole("button", { name: /^Smartphones/ })).toBeTruthy();
   });
 
   it("renders the catalog grid and supports favorite toggling and add-to-cart", async () => {

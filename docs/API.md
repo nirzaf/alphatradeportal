@@ -570,7 +570,7 @@ image URLs, and records access in the Super Admin audit trail.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `049_category_name_case_unique`. Migration 013 adds
+- The backend schema head is `050_category_hierarchy`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -665,3 +665,11 @@ Catalog Staff onboarding sends `catalog-staff-welcome` to the account email with
 email OTP and a live verified session. Their submission source is `admin` and
 their actual role is retained in the server-derived submitter snapshot. This
 permission does not allow access to Super Admin feedback review routes.
+
+### Three-level categories
+
+See [Category hierarchy](./CATEGORY_HIERARCHY.md). Category create and patch
+accept additive `parentId` (null means root); responses add depth, path, ancestor
+IDs and effective activity. Buyer dashboard retains `categories: string[]` and
+adds `categoryHierarchy`. Existing name-based product/category links remain
+valid. Parent catalog filters and counts include eligible descendants.

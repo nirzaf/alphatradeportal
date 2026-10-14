@@ -1,3 +1,4 @@
+import { categoryPathLabel } from "@alphatrade/shared";
 import { useEffect, useRef, useState } from "react";
 import { IconButton, useLanguage } from "@alphatrade/shared";
 import type { Language, LocalizedProductValues, ProductImageAsset } from "@alphatrade/shared";
@@ -76,7 +77,7 @@ export default function ProductFormFields({
   onRemoveImage,
   onOpenMediaPicker,
 }: Props) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
   const fieldsetRef = useRef<HTMLFieldSetElement>(null);
   const productNameRef = useRef<HTMLInputElement>(null);
@@ -95,7 +96,8 @@ export default function ProductFormFields({
   }, [validationAttempt, errors]);
 
   const currentCategoryIsInactive = categories.some(
-    (category) => category.name === value.category && !category.active,
+    (category) =>
+      category.name === value.category && !(category.effectiveActive ?? category.active),
   );
   function localizedError(field: "name" | "description" | "pack") {
     return editorLanguage === "en" ? errors[field] : errors[`localized.${editorLanguage}.${field}`];
@@ -264,10 +266,15 @@ export default function ProductFormFields({
           <span>{t("category")}</span>
           <select
             name="category"
+            aria-label={t("category")}
             autoComplete="off"
             value={value.category}
             aria-invalid={Boolean(errors.category)}
-            aria-describedby={errors.category ? "product-category-error" : undefined}
+            aria-describedby={
+              errors.category
+                ? "product-category-error product-category-hint"
+                : "product-category-hint"
+            }
             onChange={(event) => onFieldChange("category", event.target.value)}
             required
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
@@ -276,18 +283,21 @@ export default function ProductFormFields({
               {t("selectCategory")}
             </option>
             {categories
-              .filter((category) => category.active)
+              .filter((category) => category.effectiveActive ?? category.active)
               .map((category) => (
                 <option key={category.id} value={category.name}>
-                  {category.name}
+                  {categoryPathLabel(category.name, language, categories, category.localized)}
                 </option>
               ))}
             {currentCategoryIsInactive && (
               <option value={value.category} disabled>
-                {value.category} ({t("disabled")})
+                {categoryPathLabel(value.category, language, categories)} ({t("disabled")})
               </option>
             )}
           </select>
+          <p id="product-category-hint" className="text-xs text-slate-500">
+            {t("categoryMostSpecific")}
+          </p>
           {errors.category && (
             <small
               id="product-category-error"

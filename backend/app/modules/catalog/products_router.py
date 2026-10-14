@@ -77,6 +77,14 @@ from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 from app.platform.settings.runtime_values import get_runtime_value, get_runtime_values
 
+from .hierarchy import (
+    effective_category_condition,
+    fence_categories,
+    project_categories,
+    subtree_names,
+    validate_parent,
+)
+
 catalog_router = APIRouter(prefix="/api/v1/catalog", tags=["catalog"])
 admin_products_router = APIRouter(prefix="/api/v1/admin/products", tags=["admin-products"])
 admin_product_bulk_router = APIRouter(prefix="/api/v1/admin/products", tags=["admin-products"])
@@ -213,7 +221,7 @@ async def list_catalog(
         select(ProductCategory.id)
         .where(
             ProductCategory.name == Product.category,
-            ProductCategory.active.is_(True),
+            effective_category_condition(),
         )
         .exists()
     )
@@ -245,7 +253,7 @@ async def list_catalog(
             )
         )
     if category:
-        conditions.append(Product.category == category)
+        conditions.append(Product.category.in_(subtree_names(category)))
     if on_offer is True:
         conditions.append(Product.old_price.is_not(None))
     if in_stock is True and enable_inventory:
@@ -269,7 +277,7 @@ async def list_catalog(
         category_records = (
             await db.execute(
                 select(ProductCategory.name, ProductCategory.localized).where(
-                    ProductCategory.active.is_(True)
+                    effective_category_condition()
                 )
             )
         ).all()
@@ -341,31 +349,13 @@ async def list_catalog_v2(
     )
 
 
-@catalog_router.get("/categories")
+@catalog_router.get("/categories", response_model=list[AdminCategoryResponse])
 async def list_catalog_categories(
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
 ) -> list[dict[str, Any]]:
-    categories = (
-        (
-            await db.execute(
-                select(ProductCategory)
-                .where(ProductCategory.active.is_(True))
-                .order_by(ProductCategory.sort_order, ProductCategory.name)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    return [
-        {
-            "id": category.id,
-            "name": category.name,
-            "localized": category.localized,
-            "sortOrder": category.sort_order,
-        }
-        for category in categories
-    ]
+    categories = (await db.execute(select(ProductCategory))).scalars().all()
+    return [row for row in project_categories(categories) if row["effectiveActive"]]
 
 
 def _normalize_supplied_sku(value: Any) -> str | None:
@@ -538,6 +528,7 @@ async def _insert_new_product(
 
 
 class CategoryCreate(BaseModel):
+    parent_id: int | None = Field(default=None, alias="parentId", ge=1)
     name: str = Field(min_length=1, max_length=100)
     sort_order: int = Field(default=100, ge=0, le=10000)
     localized: dict[str, str] | None = None
@@ -549,6 +540,8 @@ class CategoryCreate(BaseModel):
 
 
 class CategoryPatch(BaseModel):
+    parent_id: int | None = Field(default=None, alias="parentId", ge=1)
+
     @field_validator("name", "sort_order", "active", mode="before", check_fields=False)
     @classmethod
     def reject_required_null(cls, value):
@@ -572,25 +565,8 @@ async def list_admin_categories(
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> list[dict[str, Any]]:
-    categories = (
-        (
-            await db.execute(
-                select(ProductCategory).order_by(ProductCategory.sort_order, ProductCategory.name)
-            )
-        )
-        .scalars()
-        .all()
-    )
-    return [
-        {
-            "id": category.id,
-            "name": category.name,
-            "localized": category.localized,
-            "sortOrder": category.sort_order,
-            "active": category.active,
-        }
-        for category in categories
-    ]
+    categories = (await db.execute(select(ProductCategory))).scalars().all()
+    return project_categories(categories)
 
 
 def _is_category_name_conflict(error: IntegrityError) -> bool:
@@ -610,6 +586,13 @@ async def create_category(
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
+    await fence_categories(db, mutation=True)
+    hierarchy = (
+        (await db.execute(select(ProductCategory).order_by(ProductCategory.id))).scalars().all()
+        if body.parent_id is not None
+        else []
+    )
+    validate_parent(hierarchy, None, body.parent_id)
     name = body.name.strip()
     existing = (
         await db.execute(
@@ -619,7 +602,11 @@ async def create_category(
     if existing is not None:
         raise HTTPException(status_code=409, detail="CATEGORY_ALREADY_EXISTS")
     category = ProductCategory(
-        name=name, localized=body.localized, sort_order=body.sort_order, active=True
+        name=name,
+        localized=body.localized,
+        sort_order=body.sort_order,
+        active=True,
+        parent_id=body.parent_id,
     )
     db.add(category)
     try:
@@ -632,13 +619,9 @@ async def create_category(
     db.info["catalog_invalidate_caches"] = True
     return {
         "ok": True,
-        "category": {
-            "id": category.id,
-            "name": category.name,
-            "localized": category.localized,
-            "sortOrder": category.sort_order,
-            "active": True,
-        },
+        "category": next(
+            row for row in project_categories([*hierarchy, category]) if row["id"] == category.id
+        ),
     }
 
 
@@ -649,14 +632,21 @@ async def patch_category(
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
-    category = (
-        await db.execute(
-            select(ProductCategory).where(ProductCategory.id == category_id).with_for_update()
-        )
-    ).scalar_one_or_none()
+    await fence_categories(db, mutation=True)
+    hierarchy = (
+        (await db.execute(select(ProductCategory).order_by(ProductCategory.id).with_for_update()))
+        .scalars()
+        .all()
+    )
+    category = next((item for item in hierarchy if item.id == category_id), None)
     if category is None:
         raise HTTPException(status_code=404, detail="Category not found")
     updates = body.model_dump(exclude_unset=True)
+    if "parent_id" in updates and updates["parent_id"] != category.parent_id:
+        validate_parent(hierarchy, category.id, updates["parent_id"])
+        category.parent_id = updates["parent_id"]
+    if updates.get("active") is True and category.parent_id is not None:
+        validate_parent(hierarchy, None, category.parent_id)
     if "name" in updates:
         old_name = category.name
         new_name = updates["name"].strip()
@@ -689,7 +679,7 @@ async def patch_category(
                 await db.execute(
                     select(Product.id)
                     .where(
-                        Product.category == category.name,
+                        Product.category.in_(subtree_names(category.name)),
                         Product.active.is_(True),
                     )
                     .limit(1)
@@ -717,7 +707,7 @@ async def catalog_detail(
         select(ProductCategory.id)
         .where(
             ProductCategory.name == Product.category,
-            ProductCategory.active.is_(True),
+            effective_category_condition(),
         )
         .exists()
     )
@@ -733,7 +723,7 @@ async def catalog_detail(
     category_records = (
         await db.execute(
             select(ProductCategory.name, ProductCategory.localized).where(
-                ProductCategory.active.is_(True)
+                effective_category_condition()
             )
         )
     ).all()
@@ -955,7 +945,7 @@ async def list_admin_products(
             )
         )
     if category:
-        conditions.append(Product.category == category)
+        conditions.append(Product.category.in_(subtree_names(category)))
     if in_stock and (await get_runtime_values(db)).get("enable_inventory", False):
         conditions.append(Product.stock > Product.reserved_stock)
     if activity == "active":
