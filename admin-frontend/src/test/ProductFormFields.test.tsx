@@ -88,6 +88,16 @@ describe("ProductFormFields localization tabs", () => {
     expect(onAdditionalCategoriesChange).toHaveBeenLastCalledWith([]);
   });
 
+  it("renders additional-category validation once and associates it with search", () => {
+    const error = "Choose an active category.";
+    renderFields(baseValue, { additional_category_ids: error });
+
+    const search = screen.getByRole("searchbox", { name: "Search categories" });
+    expect(search.getAttribute("aria-describedby")).toBe("additional-categories-error");
+    expect(screen.getAllByText(error)).toHaveLength(1);
+    expect(screen.getByRole("alert").id).toBe("additional-categories-error");
+  });
+
   it("disables autocomplete on product metadata in every locale", () => {
     const { container } = renderFields();
     for (const tab of ["English", "தமிழ்", "සිංහල"]) {

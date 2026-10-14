@@ -434,11 +434,6 @@ export default function ProductFormFields({
               <p className="px-2 py-3 text-xs text-slate-500">{t("selectCategory")}</p>
             )}
           </div>
-          {errors.additional_category_ids && (
-            <small className="block text-xs font-semibold text-red-600" role="alert">
-              {errors.additional_category_ids}
-            </small>
-          )}
         </div>
 
         <label className="block text-xs font-bold text-slate-700 space-y-1.5">

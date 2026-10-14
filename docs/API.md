@@ -351,10 +351,12 @@ Product writes accept optional `additional_category_ids` (category IDs). Create
 omission means no additional categories. PATCH omission preserves existing
 links and `[]` clears them. Full PUT and canonical/legacy bulk updates also
 preserve links when the field is omitted; a supplied list replaces the set.
-Explicit `null`, duplicate IDs, unknown IDs, inactive selections, and the
-primary category repeated in the additional set are rejected with 422 field
-errors (`CATEGORY_NOT_FOUND`, `CATEGORY_INACTIVE`,
-`DUPLICATE_ADDITIONAL_CATEGORY`, or `PRIMARY_CATEGORY_DUPLICATED`). Admin
+Explicit `null`, duplicate IDs, unknown IDs, newly selected inactive
+categories, and the primary category repeated in the additional set are
+rejected with 422 field errors (`CATEGORY_NOT_FOUND`, `CATEGORY_INACTIVE`,
+`DUPLICATE_ADDITIONAL_CATEGORY`, or `PRIMARY_CATEGORY_DUPLICATED`). An inactive
+product may retain an existing assignment after its category becomes inactive;
+that category must be active again before the product can be restored. Admin
 detail/list and mutation responses return `additionalCategoryIds` for editing.
 
 See [catalog robustness](./CATALOG_ROBUSTNESS.md) for lock order, cleanup,
