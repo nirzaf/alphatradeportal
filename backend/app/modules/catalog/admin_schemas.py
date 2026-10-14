@@ -37,6 +37,7 @@ class AdminProductDetailResponse(BaseModel):
     description: str = ""
     localized: dict[str, dict[str, str]] | None = None
     category: str
+    additionalCategoryIds: list[int] = Field(default_factory=list)
     pack: str
     price: float
     oldPrice: float | None = None

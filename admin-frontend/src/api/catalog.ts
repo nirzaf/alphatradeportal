@@ -12,6 +12,7 @@ type DefaultProductFields =
   | "reservedStock"
   | "show_stock_to_buyers"
   | "showStockToBuyers"
+  | "additionalCategoryIds"
   | "min"
   | "increment"
   | "featuredRank";
@@ -26,6 +27,7 @@ export type AdminProductDetail = Omit<
 type CreateWire = components["schemas"]["app__modules__catalog__products_router__ProductCreate"];
 type CreateDefaults =
   | "description"
+  | "additional_category_ids"
   | "pack"
   | "stock"
   | "active"
@@ -79,6 +81,7 @@ export function bulkImportProducts(
     pack: string;
     price: number;
     stock: number;
+    additional_category_ids?: number[];
   }>,
 ) {
   return request<BulkMutationResponse>("/admin/catalog", {

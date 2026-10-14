@@ -17,16 +17,16 @@ async def fence_categories(db: AsyncSession, *, mutation: bool = False) -> None:
         await db.execute(text(f"LOCK TABLE product_categories IN {mode} MODE"))
 
 
-def effective_category_condition():
+def effective_category_condition(category=ProductCategory):
     parent = aliased(ProductCategory)
     grandparent = aliased(ProductCategory)
     return and_(
-        ProductCategory.active.is_(True),
+        category.active.is_(True),
         or_(
-            ProductCategory.parent_id.is_(None),
+            category.parent_id.is_(None),
             select(parent.id)
             .where(
-                parent.id == ProductCategory.parent_id,
+                parent.id == category.parent_id,
                 parent.active.is_(True),
                 or_(
                     parent.parent_id.is_(None),

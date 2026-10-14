@@ -61,6 +61,11 @@ class Product(Base):
             ProductImage.deleted_at.is_(None),
         ),
     )
+    additional_category_links: Mapped[list["ProductAdditionalCategory"]] = relationship(
+        back_populates="product",
+        cascade="all, delete-orphan",
+        order_by="ProductAdditionalCategory.category_id",
+    )
     badge: Mapped[str | None] = mapped_column(String(40), nullable=True)
     minimum_order: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     featured_rank: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
@@ -295,3 +300,21 @@ class ProductCategory(Base):
     sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=100)
     active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ProductAdditionalCategory(Base):
+    """Optional category assignments; ``products.category`` remains primary."""
+
+    __tablename__ = "product_additional_categories"
+    __table_args__ = (Index("ix_product_additional_categories_category_id", "category_id"),)
+
+    product_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
+    )
+    category_id: Mapped[int] = mapped_column(
+        BigInteger,
+        ForeignKey("product_categories.id", ondelete="RESTRICT"),
+        primary_key=True,
+    )
+    product: Mapped[Product] = relationship(back_populates="additional_category_links")
+    category: Mapped[ProductCategory] = relationship()

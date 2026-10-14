@@ -6,7 +6,11 @@ import ProductFormFields, {
   type ProductFormState,
 } from "@/components/dashboard/ProductFormFields";
 
-const categories = [{ id: 1, name: "Beverages", sortOrder: 1, active: true }];
+const categories = [
+  { id: 1, name: "Beverages", sortOrder: 1, active: true },
+  { id: 2, name: "Offers", sortOrder: 2, active: true },
+  { id: 3, name: "Featured", parentId: 2, sortOrder: 1, active: true },
+];
 
 const completeLocalized: LocalizedProductValues = {
   en: { name: "Ceylon Tea", description: "Black tea", pack: "case" },
@@ -19,6 +23,7 @@ const baseValue: ProductFormState = {
   name: "Ceylon Tea",
   description: "Black tea",
   category: "Beverages",
+  additional_category_ids: [],
   pack: "case",
   price: "100",
   stock: "10",
@@ -31,6 +36,7 @@ function renderFields(
   value: ProductFormState = baseValue,
   errors: ProductFormErrors = {},
   validationAttempt = 0,
+  onAdditionalCategoriesChange = vi.fn(),
 ) {
   return render(
     <LanguageProvider fixedLanguage="en">
@@ -43,6 +49,7 @@ function renderFields(
         imageUploading={false}
         pendingPreviews={[]}
         onFieldChange={vi.fn()}
+        onAdditionalCategoriesChange={onAdditionalCategoriesChange}
         onImageUpload={vi.fn()}
         onRemoveImage={vi.fn()}
       />
@@ -52,6 +59,34 @@ function renderFields(
 
 describe("ProductFormFields localization tabs", () => {
   afterEach(() => cleanup());
+
+  it("searches, selects, restores, and clears additional category assignments", () => {
+    const onAdditionalCategoriesChange = vi.fn();
+    renderFields(baseValue, {}, 0, onAdditionalCategoriesChange);
+
+    expect(screen.getByText("Primary category (required)")).toBeTruthy();
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search categories" }), {
+      target: { value: "Feat" },
+    });
+    const featured = screen.getByRole("checkbox", { name: "Featured" });
+    fireEvent.click(featured);
+    expect(onAdditionalCategoriesChange).toHaveBeenCalledWith([3]);
+
+    cleanup();
+    renderFields(
+      { ...baseValue, additional_category_ids: [3] },
+      {},
+      0,
+      onAdditionalCategoriesChange,
+    );
+    expect((screen.getByRole("checkbox", { name: "Featured" }) as HTMLInputElement).checked).toBe(
+      true,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Remove Featured" }));
+    expect(onAdditionalCategoriesChange).toHaveBeenLastCalledWith([]);
+    fireEvent.click(screen.getByRole("button", { name: "Clear additional categories" }));
+    expect(onAdditionalCategoriesChange).toHaveBeenLastCalledWith([]);
+  });
 
   it("disables autocomplete on product metadata in every locale", () => {
     const { container } = renderFields();
@@ -112,6 +147,7 @@ describe("ProductFormFields localization tabs", () => {
           imageUploading={false}
           pendingPreviews={[]}
           onFieldChange={vi.fn()}
+          onAdditionalCategoriesChange={vi.fn()}
           onImageUpload={vi.fn()}
           onRemoveImage={vi.fn()}
         />
@@ -139,6 +175,7 @@ describe("ProductFormFields localization tabs", () => {
           imageUploading={false}
           pendingPreviews={[]}
           onFieldChange={vi.fn()}
+          onAdditionalCategoriesChange={vi.fn()}
           onImageUpload={vi.fn()}
           onRemoveImage={vi.fn()}
         />
@@ -163,6 +200,7 @@ describe("ProductFormFields optional SKU", () => {
           imageUploading={false}
           pendingPreviews={[]}
           onFieldChange={vi.fn()}
+          onAdditionalCategoriesChange={vi.fn()}
           onImageUpload={vi.fn()}
           onRemoveImage={vi.fn()}
         />
