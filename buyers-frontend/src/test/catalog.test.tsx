@@ -325,7 +325,7 @@ describe("buyer catalog and cart", () => {
     );
   });
 
-  it("prevents duplicate load-more requests and duplicate products", async () => {
+  it("prevents duplicate next requests and restores cached previous pages", async () => {
     let resolveMore!: (value: Awaited<ReturnType<typeof getCatalogPage>>) => void;
     mockedGetCatalogPage
       .mockResolvedValueOnce(catalogResponse([products[0]], "next-page"))
@@ -336,14 +336,76 @@ describe("buyer catalog and cart", () => {
       );
 
     renderCatalog();
-    const loadMore = await screen.findByRole("button", { name: /Load more/i });
+    const loadMore = await screen.findByRole("button", { name: /^Next$/i });
     fireEvent.click(loadMore);
     fireEvent.click(loadMore);
     expect(mockedGetCatalogPage).toHaveBeenCalledTimes(2);
 
-    resolveMore(catalogResponse([products[0], products[1]]));
+    resolveMore(catalogResponse([products[1]]));
     expect(await screen.findByText("Basmati Rice")).toBeTruthy();
-    expect(screen.getAllByText("Ceylon Tea")).toHaveLength(1);
+    expect(screen.queryByText("Ceylon Tea")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByText("Ceylon Tea")).toBeTruthy();
+    expect(screen.queryByText("Basmati Rice")).toBeNull();
+    expect(mockedGetCatalogPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the current page after a failed next request and allows retry", async () => {
+    mockedGetCatalogPage
+      .mockResolvedValueOnce(catalogResponse([products[0]], "next-page"))
+      .mockRejectedValueOnce(new Error("Network unavailable"))
+      .mockResolvedValueOnce(catalogResponse([products[1]]));
+    renderCatalog();
+    await screen.findByText("Ceylon Tea");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText(/Unable to load/i);
+    expect(screen.getByText("Ceylon Tea")).toBeTruthy();
+    expect(new URLSearchParams(window.location.search).get("catalogPage")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Basmati Rice")).toBeTruthy();
+  });
+
+  it("resets the URL page when sorting changes", async () => {
+    mockedGetCatalogPage
+      .mockResolvedValueOnce(catalogResponse([products[0]], "next-page"))
+      .mockResolvedValueOnce(catalogResponse([products[1]]))
+      .mockResolvedValue(catalogResponse(products));
+    renderCatalog();
+    await screen.findByText("Ceylon Tea");
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("Basmati Rice");
+    expect(new URLSearchParams(window.location.search).get("catalogPage")).toBe("2");
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
+      target: { value: "Price: low to high" },
+    });
+    await waitFor(() =>
+      expect(new URLSearchParams(window.location.search).get("catalogPage")).toBeNull(),
+    );
+    expect(mockedGetCatalogPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sort: "price", cursor: undefined }),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("limits favourites to 24 products and restores the first page", async () => {
+    const favorites = Array.from({ length: 25 }, (_, index) => ({
+      ...products[0],
+      id: index + 10,
+      name: `Favourite ${index + 1}`,
+    }));
+    window.history.replaceState(null, "", "/?category=Favourites");
+    renderCatalog({
+      favoriteIds: favorites.map((product) => product.id),
+      favoriteProducts: favorites,
+    });
+    expect(document.querySelectorAll(".productCard")).toHaveLength(24);
+    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    await screen.findByText("Favourite 25");
+    expect(document.querySelectorAll(".productCard")).toHaveLength(1);
+    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    await screen.findByText("Favourite 1");
+    expect(document.querySelectorAll(".productCard")).toHaveLength(24);
   });
 
   it("renders the catalog grid and supports favorite toggling and add-to-cart", async () => {

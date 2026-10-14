@@ -1,5 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BrowserRouter, Link, useInRouterContext, useSearchParams } from "react-router-dom";
+import {
+  BrowserRouter,
+  Link,
+  useInRouterContext,
+  useNavigationType,
+  useSearchParams,
+} from "react-router-dom";
 import type { BusinessContent, Product } from "@alphatrade/shared";
 import {
   FilterChip,
@@ -97,6 +103,8 @@ function CatalogViewContent({
   const { add, decrease, getProductQty, setProductQty } = useCart();
   const [searchParams, setSearchParams] = useSearchParams();
   const { t, language, formatNumber } = useLanguage();
+  const navigationType = useNavigationType();
+  const catalogScrollPositions = useRef(new Map<string, number>());
   const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
   const [mobileFilters, setMobileFilters] = useState(false);
@@ -111,6 +119,8 @@ function CatalogViewContent({
   const loadedCatalogQueryKeyRef = useRef<string | null>(null);
   const loadedCatalogPageCountRef = useRef(0);
   const loadMoreInFlightRef = useRef(false);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const requestedPage = Math.max(1, Math.floor(Number(searchParams.get("catalogPage")) || 1));
   const clearingFiltersRef = useRef(false);
 
   useEffect(() => {
@@ -125,6 +135,14 @@ function CatalogViewContent({
       setSearchParams(
         (current) => {
           const params = new URLSearchParams(current);
+          if (
+            Object.keys(updates).some(
+              (key) =>
+                ["category", "sort", "stock", "offers", "q"].includes(key) &&
+                current.get(key) !== (updates[key] ?? null),
+            )
+          )
+            params.delete("catalogPage");
           Object.entries(updates).forEach(([key, value]) => {
             if (!value) params.delete(key);
             else params.set(key, value);
@@ -218,15 +236,11 @@ function CatalogViewContent({
   const catalogPageData = catalogQuery.data?.pages;
   const catalogPages = useMemo(() => catalogPageData ?? [], [catalogPageData]);
   const firstCatalogPage = catalogPages[0];
+  const pageIndex = Math.min(requestedPage - 1, Math.max(0, catalogPages.length - 1));
   const items = useMemo(() => {
-    const productMap = new Map<number, Product>();
-    for (const page of catalogPages) {
-      const rawProducts = page?.products ?? page?.items ?? [];
-      if (!Array.isArray(rawProducts)) continue;
-      for (const product of rawProducts) productMap.set(product.id, product);
-    }
-    return [...productMap.values()];
-  }, [catalogPages]);
+    const page = catalogPages[pageIndex];
+    return page?.products ?? page?.items ?? [];
+  }, [catalogPages, pageIndex]);
   const facets = firstCatalogPage?.facets;
   const totalCatalogCount = firstCatalogPage?.totalCount ?? facets?.totalCount ?? items.length;
   const inStockCatalogCount = facets?.inStockCount ?? 0;
@@ -244,17 +258,54 @@ function CatalogViewContent({
         ? "unableLoadCatalog"
         : "";
   const { fetchNextPage, hasNextPage } = catalogQuery;
-  const hasMore = filters.category !== "Favourites" && Boolean(hasNextPage);
+  const hasMore =
+    filters.category !== "Favourites" &&
+    (pageIndex + 1 < catalogPages.length || Boolean(hasNextPage));
 
-  const loadMore = useCallback(async () => {
-    if (loadMoreInFlightRef.current || !hasNextPage) return;
-    loadMoreInFlightRef.current = true;
-    try {
-      await fetchNextPage();
-    } finally {
-      loadMoreInFlightRef.current = false;
+  const navigatePage = useCallback(
+    async (next: number) => {
+      if (loadMoreInFlightRef.current) return;
+      const key = JSON.stringify(catalogReadFilters);
+      loadMoreInFlightRef.current = true;
+      try {
+        if (filters.category !== "Favourites" && next > catalogPages.length) {
+          const result = await fetchNextPage();
+          if (result.isError || next > (result.data?.pages.length ?? 0)) return;
+        }
+        if (loadedCatalogQueryKeyRef.current !== key) return;
+        setSearchParams((current) => {
+          const params = new URLSearchParams(current);
+          if (next === 1) params.delete("catalogPage");
+          else params.set("catalogPage", String(next));
+          return params;
+        });
+        gridRef.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
+      } finally {
+        loadMoreInFlightRef.current = false;
+      }
+    },
+    [catalogReadFilters, filters.category, catalogPages.length, fetchNextPage, setSearchParams],
+  );
+
+  useEffect(() => {
+    if (
+      filters.category !== "Favourites" &&
+      requestedPage > catalogPages.length &&
+      hasNextPage &&
+      !catalogQuery.isFetching &&
+      !catalogQuery.error
+    ) {
+      void fetchNextPage();
     }
-  }, [fetchNextPage, hasNextPage]);
+  }, [
+    requestedPage,
+    catalogPages.length,
+    hasNextPage,
+    catalogQuery.isFetching,
+    catalogQuery.error,
+    filters.category,
+    fetchNextPage,
+  ]);
 
   useEffect(() => {
     const queryKey = JSON.stringify(catalogReadFilters);
@@ -350,7 +401,26 @@ function CatalogViewContent({
       .map(({ product }) => product);
   }, [favoriteProducts, filters, language, searchDebounced]);
 
-  const displayedItems = filters.category === "Favourites" ? favoriteItems : items;
+  const scrollKey = JSON.stringify([catalogReadFilters, requestedPage]);
+  useEffect(() => {
+    if (navigationType === "POP") {
+      const position = catalogScrollPositions.current.get(scrollKey);
+      if (position !== undefined) window.scrollTo({ top: position, behavior: "instant" });
+    }
+    const rememberScroll = () => catalogScrollPositions.current.set(scrollKey, window.scrollY);
+    window.addEventListener("scroll", rememberScroll, { passive: true });
+    return () => window.removeEventListener("scroll", rememberScroll);
+  }, [scrollKey, navigationType]);
+
+  const favoritePage = Math.min(
+    requestedPage,
+    Math.max(1, Math.ceil(favoriteItems.length / PAGE_SIZE)),
+  );
+  const visiblePage = filters.category === "Favourites" ? favoritePage : pageIndex + 1;
+  const displayedItems =
+    filters.category === "Favourites"
+      ? favoriteItems.slice((favoritePage - 1) * PAGE_SIZE, favoritePage * PAGE_SIZE)
+      : items;
   const totalCount =
     filters.category === "Favourites"
       ? favoriteProductsLoading
@@ -562,7 +632,7 @@ function CatalogViewContent({
           {/* Skeletons on Initial Load */}
           {loading && displayedItems.length === 0 ? (
             <div
-              className="productGrid grid auto-rows-fr grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 w-full"
+              className="productGrid grid auto-rows-fr grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 w-full"
               aria-busy="true"
               aria-label={t("loadingPortal")}
             >
@@ -609,7 +679,10 @@ function CatalogViewContent({
 
           {/* Product Grid */}
           {!loading && displayedItems.length > 0 ? (
-            <div className="productGrid grid auto-rows-fr grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4 w-full">
+            <div
+              ref={gridRef}
+              className="scroll-mt-6 productGrid grid auto-rows-fr grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 w-full"
+            >
               {displayedItems.map((product) => (
                 <div
                   key={product.id}
@@ -667,28 +740,40 @@ function CatalogViewContent({
             )
           ) : null}
 
-          {/* Load More Button / Showing All Summary */}
           {displayedItems.length > 0 && (
-            <div className="mt-10 flex justify-center">
-              {hasMore && filters.category !== "Favourites" ? (
+            <nav
+              aria-label={t("pagination")}
+              className="mt-8 flex flex-wrap items-center justify-between gap-4"
+            >
+              <p aria-live="polite" className="text-sm text-slate-600">
+                {t("paginationShowing", {
+                  start: formatNumber((visiblePage - 1) * PAGE_SIZE + 1),
+                  end: formatNumber((visiblePage - 1) * PAGE_SIZE + displayedItems.length),
+                  total: formatNumber(totalCount),
+                })}
+              </p>
+              <div className="flex gap-3">
                 <Button
                   variant="secondary"
-                  size="lg"
-                  disabled={loadingMore}
-                  onClick={() => void loadMore()}
+                  disabled={loadingMore || visiblePage === 1}
+                  onClick={() => void navigatePage(visiblePage - 1)}
                 >
-                  {loadingMore
-                    ? t("loadingPortal")
-                    : t("loadMore", {
-                        count: formatNumber(Math.max(totalCount - items.length, 0)),
-                      })}
+                  {t("paginationPrevious")}
                 </Button>
-              ) : (
-                <p className="text-xs text-slate-400 font-medium tracking-wide">
-                  {t("showingAll", { count: formatNumber(displayedItems.length) })}
-                </p>
-              )}
-            </div>
+                <Button
+                  variant="secondary"
+                  disabled={
+                    loadingMore ||
+                    (filters.category === "Favourites"
+                      ? visiblePage * PAGE_SIZE >= favoriteItems.length
+                      : !hasMore)
+                  }
+                  onClick={() => void navigatePage(visiblePage + 1)}
+                >
+                  {loadingMore ? t("loadingPortal") : t("paginationNext")}
+                </Button>
+              </div>
+            </nav>
           )}
         </div>
       </section>

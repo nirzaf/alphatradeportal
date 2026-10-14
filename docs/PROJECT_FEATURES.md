@@ -816,6 +816,11 @@ The release is production-ready when:
 
 ## 22. Implementation-Status Matrix
 
+Buyer catalog uses a fixed 24-product visible page with localized Previous/Next
+controls and a total range. Cursor batches remain cached; `catalogPage` owns
+page history in the URL, and filter changes reset the page. Favourites use the
+same visible page size without changing cart quantities.
+
 Catalog Staff (`catalog_staff`) is a restricted Admin-console role. Staff can submit
 feedback through the Admin header and `/api/v1/admin/feedback` after password setup
 and email OTP, with a live session; feedback review remains Super Admin-only.
@@ -1165,6 +1170,10 @@ provider outages do not break ordering.
 ---
 
 ## 24. Codebase Navigation Guide
+
+Buyer catalog pagination: `buyers-frontend/src/components/catalog/CatalogView.tsx`
+owns URL page selection and cached cursor navigation; `useCatalogData.ts` retains
+the existing cursor API and query cache.
 
 Product description rendering: `buyers-frontend/src/components/catalog/ProductDetailDrawer.tsx`;
 staff feedback entry: `admin-frontend/src/components/layout/AdminHeader.tsx` and
