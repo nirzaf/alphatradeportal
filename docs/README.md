@@ -3,7 +3,7 @@
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `050_category_hierarchy`
+> **Backend migration head:** `051_product_extra_categories`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is
 not a second source of business logic: executable code, migrations, generated

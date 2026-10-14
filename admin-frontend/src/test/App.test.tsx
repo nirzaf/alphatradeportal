@@ -804,7 +804,7 @@ describe("admin application workflows", () => {
     fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
     const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
     fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
-    fireEvent.change(screen.getByLabelText(/Category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByLabelText(/Primary category/), { target: { value: "Beverages" } });
     fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
     fireEvent.submit(form);
 
@@ -852,7 +852,7 @@ describe("admin application workflows", () => {
     fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
     const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
     fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
-    fireEvent.change(screen.getByLabelText(/Category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByLabelText(/Primary category/), { target: { value: "Beverages" } });
     fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
     fireEvent.submit(form);
 
@@ -892,7 +892,7 @@ describe("admin application workflows", () => {
     const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
     fireEvent.change(screen.getByLabelText(/SKU/), { target: { value: sixtyCharacterSku } });
     fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
-    fireEvent.change(screen.getByLabelText(/Category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByLabelText(/Primary category/), { target: { value: "Beverages" } });
     fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
     fireEvent.submit(form);
 
@@ -914,7 +914,7 @@ describe("admin application workflows", () => {
     const skuInput = screen.getByLabelText(/SKU/) as HTMLInputElement;
     fireEvent.change(skuInput, { target: { value: "A".repeat(61) } });
     fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
-    fireEvent.change(screen.getByLabelText(/Category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByLabelText(/Primary category/), { target: { value: "Beverages" } });
     fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
     fireEvent.submit(form);
 
@@ -941,7 +941,7 @@ describe("admin application workflows", () => {
     const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
     fireEvent.change(screen.getByLabelText(/SKU/), { target: { value: "TEA-2" } });
     fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
-    fireEvent.change(screen.getByLabelText(/Category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByLabelText(/Primary category/), { target: { value: "Beverages" } });
     fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
 
     fireEvent.submit(form);
@@ -1028,7 +1028,9 @@ describe("admin application workflows", () => {
         target: { value: "Fresh Tea" },
       });
       fireEvent.change(screen.getByLabelText(/SKU/), { target: { value: "TEA-2" } });
-      fireEvent.change(screen.getByLabelText(/Category/), { target: { value: "Beverages" } });
+      fireEvent.change(screen.getByLabelText(/Primary category/), {
+        target: { value: "Beverages" },
+      });
       fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
       fireEvent.submit(form);
 

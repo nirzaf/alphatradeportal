@@ -9,7 +9,12 @@ Baseline inspected: `aa4dddb38eee19aeeb280bb57d4dfb2bcbf49253`.
 Migration `050_category_hierarchy` adds nullable indexed `parent_id` with a
 self-referencing RESTRICT foreign key. No categories or products are rewritten.
 All existing categories remain roots. Global case-insensitive name uniqueness
-remains required because product assignment still uses category names.
+remains required because the primary `products.category` assignment still uses
+category names. Migration `051_product_extra_categories` adds the normalized
+`product_additional_categories` table, keyed by stable product/category IDs.
+Its composite primary key prevents duplicate links, product deletion cascades
+links, and category deletion is restricted. Existing products start with no
+optional links and are not rewritten.
 
 Three levels means root, child, grandchild. The server derives depth, ancestor
 IDs and paths. Create/reparent reject missing/inactive parents, self-parenting,
@@ -28,9 +33,16 @@ tree; monitor assignment latency if category mutation volume grows.
 A node is effectively active only if it and every ancestor are active. New active
 assignments and restores reject inactive ancestors. Archived compatibility stays
 explicit. Deactivation rejects active products anywhere in the subtree with
-`CATEGORY_HAS_ACTIVE_PRODUCTS`; it never changes children's own active flags.
-Rename retains the ID and children and updates existing name-based product
-references in the same transaction.
+`CATEGORY_HAS_ACTIVE_PRODUCTS` whether the assignment is primary or optional;
+it never changes children's own active flags. Rename retains the ID and
+children, updates existing name-based primary product references in the same
+transaction, and leaves optional links attached to the same category ID.
+
+An active product may retain optional links while archived, including when a
+linked category later becomes inactive. Restore validates every assignment and
+returns `CATEGORY_INACTIVE` until that category and its ancestors are active or
+an Admin removes the optional link while the product is archived. New inactive
+assignments are always rejected.
 
 ## Contracts and navigation
 
@@ -40,15 +52,22 @@ and explicit null moves to root. Admin/public category metadata includes
 `parentId`, `depth`, `path`, `ancestorIds`, `effectiveActive`. Buyer dashboard
 retains category names/localized map and adds `categoryHierarchy`.
 
-Buyer category filtering includes the selected node's direct products and all
-effectively active descendants. Cursor/offset results, total counts and facets
-use identical subtree semantics. Parent facet counts sum direct descendant
-counts once. First-page metadata uses one additional bounded category query;
-continuations retain the existing localization cache.
+Buyer category filtering includes products whose primary or optional assignment
+is the selected node or one of its descendants. Correlated `EXISTS` predicates
+preserve one row per product, so cursor/offset results and totals do not
+duplicate products. Facets count each product once per matching subtree even
+when its primary and optional assignments overlap; the same product can count
+once in each different subtree it matches. Inactive optional categories are
+excluded from public search and facets. First-page metadata uses bounded
+category queries; continuations retain the existing localization cache.
 
 Admin category management exposes root/child creation, expansion, translated
 rename, parent editing and activity controls. Level 3 has no add-child action.
-Product selectors retain name payloads while displaying full localized paths.
+Product editors retain the required primary category and add a searchable,
+optional checklist of additional categories using stable IDs and full localized
+paths. Changing the primary removes that category from the optional set.
+Create, PATCH, full PUT, canonical bulk-upsert, and legacy import accept the
+additive field; omitted update fields preserve saved links and `[]` clears them.
 Buyer desktop/mobile category trees expand selected ancestors and use separate
 44px expansion/selection controls. Existing virtual filters and fixed 24-product
 pagination remain unchanged.
@@ -56,12 +75,13 @@ pagination remain unchanged.
 ## Rollout and rollback
 
 This branch does not authorize production changes. Run migration and release
-gates before any later authorized release. Migration 050 is classified high risk because the previous application does not
-enforce ancestor activity. A later release must use the recovery-controlled
-maintenance procedure with a verified recovery point. The schema change itself
-is additive and reversible;
-rolling back code after users have organized categories loses ancestor-aware
-behavior. Fence writes and review topology before rolling back to old code.
-Dropping `parent_id` loses the newly organized hierarchy, so capture a verified
-backup and explicit operator approval before a production downgrade. Existing
-product names and assignments remain unchanged by that downgrade.
+gates before any later authorized release. Migration 050 is classified high risk
+because the previous application does not enforce ancestor activity; production
+must follow the recovery-controlled maintenance procedure with a verified
+recovery point. Migration 051 is an additive, previous-release-compatible
+expansion. Its downgrade deliberately retains the optional assignment table and
+rows so a code rollback cannot discard user-created links; re-upgrade reuses
+that table. The previous application ignores the retained table. Rolling back
+code after users organize categories loses hierarchy-aware behavior, and
+dropping `parent_id` loses the hierarchy, so any downgrade still requires the
+documented recovery safeguards.

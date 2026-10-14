@@ -2308,6 +2308,8 @@ export interface components {
             } | null;
             /** Category */
             category: string;
+            /** Additionalcategoryids */
+            additionalCategoryIds?: number[];
             /** Pack */
             pack: string;
             /** Price */
@@ -4254,6 +4256,8 @@ export interface components {
             description?: string | null;
             /** Category */
             category?: string | null;
+            /** Additional Category Ids */
+            additional_category_ids?: number[];
             /** Pack */
             pack?: string | null;
             /** Price */
@@ -4300,6 +4304,8 @@ export interface components {
             description: string;
             /** Category */
             category: string;
+            /** Additional Category Ids */
+            additional_category_ids?: number[];
             /**
              * Pack
              * @default
@@ -5048,6 +5054,8 @@ export interface components {
             description: string;
             /** Category */
             category: string;
+            /** Additional Category Ids */
+            additional_category_ids?: number[];
             /**
              * Pack
              * @default
@@ -5117,6 +5125,8 @@ export interface components {
             description: string;
             /** Category */
             category: string;
+            /** Additional Category Ids */
+            additional_category_ids?: number[];
             /**
              * Pack
              * @default

@@ -9,21 +9,87 @@ from app.modules.catalog import router as catalog
 from app.modules.catalog import service as catalog_service
 from app.modules.catalog.models import (
     Product,
+    ProductAdditionalCategory,
     ProductCategory,
     ProductImage,
     ProductImageEnhancement,
     ProductImageJob,
 )
+from app.modules.catalog.products_router import ProductCreate, ProductPatch, ProductReplace
 from app.modules.catalog.schemas import ProductBulkImport
 from app.modules.catalog.schemas import ProductCreate as LegacyProductCreate
 from app.modules.catalog.service import (
     _build_filter_conditions,
     list_catalog_products,
     require_active_category,
+    sync_additional_categories,
     sync_product_images,
+    validate_additional_categories,
 )
 
 from .conftest import FakeResult, FakeRow, FakeSession, make_user
+
+
+def test_additional_category_payloads_distinguish_omission_clear_and_invalid_values():
+    create_values = {
+        "name": "Phone",
+        "category": "Smartphones",
+        "price": "10.00",
+    }
+    created = ProductCreate.model_validate(create_values)
+    assert created.additional_category_ids == []
+    assert "additional_category_ids" not in created.model_fields_set
+    assert ProductCreate.model_validate(
+        {**create_values, "additional_category_ids": [3, 4]}
+    ).additional_category_ids == [3, 4]
+    for invalid in (None, ["3"], [True]):
+        with pytest.raises(ValueError):
+            ProductCreate.model_validate({**create_values, "additional_category_ids": invalid})
+    assert ProductCreate.model_validate(
+        {**create_values, "additional_category_ids": [3, 3]}
+    ).additional_category_ids == [3, 3]
+
+    omitted_patch = ProductPatch.model_validate({"expected_updated_at": "2026-01-01T00:00:00Z"})
+    clearing_patch = ProductPatch.model_validate(
+        {"expected_updated_at": "2026-01-01T00:00:00Z", "additional_category_ids": []}
+    )
+    assert "additional_category_ids" not in omitted_patch.model_fields_set
+    assert clearing_patch.model_fields_set == {"expected_updated_at", "additional_category_ids"}
+    with pytest.raises(ValueError):
+        ProductPatch.model_validate(
+            {"expected_updated_at": "2026-01-01T00:00:00Z", "additional_category_ids": None}
+        )
+    replace = ProductReplace.model_validate(create_values)
+    assert "additional_category_ids" not in replace.model_fields_set
+
+
+def test_additional_category_validation_and_link_reconciliation():
+    root = ProductCategory(id=1, name="Offers", active=True, sort_order=1)
+    child = ProductCategory(id=2, name="Featured", parent_id=1, active=True, sort_order=1)
+    inactive = ProductCategory(id=3, name="Old offers", active=False, sort_order=2)
+    categories = {item.name.lower(): item for item in [root, child, inactive]}
+    selected = validate_additional_categories(categories, [2], "Smartphones")
+    product = Product(sku="MULTI-1", name="Phone", category="Smartphones", price=1)
+    previous, current = sync_additional_categories(product, selected)
+    assert previous == [] and current == [2]
+    assert isinstance(product.additional_category_links[0], ProductAdditionalCategory)
+    assert product.additional_category_links[0].category is child
+    with pytest.raises(Exception, match="PRIMARY_CATEGORY_DUPLICATED"):
+        validate_additional_categories(categories, [2], "Featured")
+    with pytest.raises(Exception, match="CATEGORY_NOT_FOUND"):
+        validate_additional_categories(categories, [999], "Smartphones")
+    with pytest.raises(Exception, match="CATEGORY_INACTIVE"):
+        validate_additional_categories(categories, [3], "Smartphones")
+    with pytest.raises(Exception, match="DUPLICATE_ADDITIONAL_CATEGORY"):
+        validate_additional_categories(categories, [2, 2], "Smartphones")
+    retained = validate_additional_categories(
+        categories,
+        [3],
+        "Smartphones",
+        existing_ids={3},
+        allow_existing_inactive=True,
+    )
+    assert retained == [inactive]
 
 
 def test_catalog_filters_require_an_active_category_and_apply_optional_inventory_filters():
@@ -236,7 +302,11 @@ async def test_legacy_catalog_create_is_strict_and_delegates_bulk_requests(monke
     active_category = ProductCategory(id=1, name="Beverages", sort_order=1, active=True)
     with pytest.raises(Exception) as duplicate_error:
         await catalog.upsert_product(
-            body, FakeSession([FakeResult(active_category), FakeResult(91)]), admin
+            body,
+            FakeSession(
+                [FakeResult(active_category), FakeResult(rows=[active_category]), FakeResult(91)]
+            ),
+            admin,
         )
     assert duplicate_error.value.status_code == 409
 
@@ -248,7 +318,14 @@ async def test_legacy_catalog_create_is_strict_and_delegates_bulk_requests(monke
     monkeypatch.setattr(catalog, "enhancement_status", enhancement_stub)
     created = await catalog.upsert_product(
         body,
-        FakeSession([FakeResult(active_category), FakeResult(None), FakeResult(rows=[])]),
+        FakeSession(
+            [
+                FakeResult(active_category),
+                FakeResult(rows=[active_category]),
+                FakeResult(None),
+                FakeResult(rows=[]),
+            ]
+        ),
         admin,
     )
     assert created.ok is True
@@ -324,7 +401,18 @@ async def test_catalog_facets_are_bounded_and_continuation_reuses_cached_metadat
         [
             FakeResult(rows=products_for_first_page),
             FakeResult(rows=[FakeRow(product_id=1)]),
-            FakeResult(rows=[FakeRow(category="GLASSWARES", count=2, localized={"si": "වීදුරු භාණ්ඩ"})]),
+            FakeResult(
+                rows=[
+                    ProductCategory(
+                        id=1,
+                        name="GLASSWARES",
+                        active=True,
+                        sort_order=1,
+                        localized={"si": "වීදුරු භාණ්ඩ"},
+                    )
+                ]
+            ),
+            FakeResult(rows=[FakeRow(target_category_id=1, count=2)]),
             FakeResult(
                 rows=[
                     FakeRow(
@@ -345,7 +433,6 @@ async def test_catalog_facets_are_bounded_and_continuation_reuses_cached_metadat
                     ),
                 ]
             ),
-            FakeResult(rows=[ProductCategory(id=1, name="GLASSWARES", active=True, sort_order=1)]),
         ],
         bind,
     )

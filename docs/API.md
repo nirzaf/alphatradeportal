@@ -195,6 +195,11 @@ Grafana is available on `http://127.0.0.1:3001` when run with `--profile observa
 | GET    | `/api/v1/catalog/{product_id}` | Single product with ordered `images[]`, legacy `image`, and buyer-safe stock visibility                                                                                                       |
 | POST   | `/api/v1/analytics/events`     | Buyer-only bounded batch of allowlisted catalog analytics events; buyer identity is derived from the authenticated session                                                                    |
 
+Buyer category filters match the primary or an additional product assignment
+at the selected node and its effectively active descendants. A correlated
+existence check keeps each product unique in result pages, totals, and category
+facets. Inactive additional categories are not included in buyer results.
+
 ### Buyer self-service features
 
 | Method          | Path                                                                                    | Purpose                                                                                       |
@@ -341,6 +346,18 @@ Generated SKU audit targets retain the generated value. Explicit SKUs longer
 than the legacy 40-character audit target field use the immutable product ID
 as the target and retain the full SKU in the event values; the 60-character
 product SKU contract remains valid without changing the audit schema.
+
+Product writes accept optional `additional_category_ids` (category IDs). Create
+omission means no additional categories. PATCH omission preserves existing
+links and `[]` clears them. Full PUT and canonical/legacy bulk updates also
+preserve links when the field is omitted; a supplied list replaces the set.
+Explicit `null`, duplicate IDs, unknown IDs, newly selected inactive
+categories, and the primary category repeated in the additional set are
+rejected with 422 field errors (`CATEGORY_NOT_FOUND`, `CATEGORY_INACTIVE`,
+`DUPLICATE_ADDITIONAL_CATEGORY`, or `PRIMARY_CATEGORY_DUPLICATED`). An inactive
+product may retain an existing assignment after its category becomes inactive;
+that category must be active again before the product can be restored. Admin
+detail/list and mutation responses return `additionalCategoryIds` for editing.
 
 See [catalog robustness](./CATALOG_ROBUSTNESS.md) for lock order, cleanup,
 rollout requirements and the separate security companion.
@@ -570,7 +587,7 @@ image URLs, and records access in the Super Admin audit trail.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `050_category_hierarchy`. Migration 013 adds
+- The backend schema head is `051_product_extra_categories`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;

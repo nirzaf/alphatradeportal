@@ -8404,6 +8404,13 @@
             "type": "string",
             "title": "Category"
           },
+          "additionalCategoryIds": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Additionalcategoryids"
+          },
           "pack": {
             "type": "string",
             "title": "Pack"
@@ -14496,6 +14503,14 @@
             ],
             "title": "Category"
           },
+          "additional_category_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Additional Category Ids"
+          },
           "pack": {
             "anyOf": [
               {
@@ -14707,6 +14722,14 @@
             "maxLength": 100,
             "minLength": 1,
             "title": "Category"
+          },
+          "additional_category_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Additional Category Ids"
           },
           "pack": {
             "type": "string",
@@ -16941,6 +16964,14 @@
             "minLength": 1,
             "title": "Category"
           },
+          "additional_category_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Additional Category Ids"
+          },
           "pack": {
             "type": "string",
             "maxLength": 120,
@@ -17116,6 +17147,14 @@
             "maxLength": 100,
             "minLength": 1,
             "title": "Category"
+          },
+          "additional_category_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Additional Category Ids"
           },
           "pack": {
             "type": "string",
