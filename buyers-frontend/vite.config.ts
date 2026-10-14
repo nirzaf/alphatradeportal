@@ -13,6 +13,9 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
+        // Reserve index-* for the HTML entry; shared helper barrels can also be named index.
+        chunkFileNames: (chunk) =>
+          `assets/${chunk.name === "index" ? "shared-index" : "[name]"}-[hash].js`,
         manualChunks(id) {
           if (id.includes("packages/shared/src/i18n")) return "i18n";
           if (id.includes("packages/shared/src/diagnostics")) return "feedback-tools";

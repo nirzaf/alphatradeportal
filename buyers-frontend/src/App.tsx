@@ -23,12 +23,13 @@ import {
   saveProduct,
 } from "@/api/buyerFeatures";
 import Header from "@/components/layout/Header";
-import CatalogView from "@/components/catalog/CatalogView";
+
 import MobileTabBar from "@/components/layout/MobileTabBar";
 import type { TrackingOrder } from "@/components/common/TrackingDrawer";
 import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
 import { applyBuyerSeo } from "@/seo";
 
+const CatalogView = lazy(() => import("@/components/catalog/CatalogView"));
 const LoginScreen = lazy(() => import("@/components/auth/LoginScreen"));
 const PublicLandingPage = lazy(() => import("@/components/landing/PublicLandingPage"));
 const ProfileSetupScreen = lazy(() => import("@/components/auth/ProfileSetupScreen"));
