@@ -22,9 +22,12 @@ from app.modules.catalog.schemas import (
 )
 from app.modules.catalog.service import (
     lock_gallery_objects,
+    lock_product_categories,
     normalized_image_urls,
     require_active_category,
+    sync_additional_categories,
     sync_product_images,
+    validate_additional_categories,
 )
 from app.modules.catalog.transactions import get_catalog_db
 from app.platform.auth.access import require_catalog_manager
@@ -45,6 +48,10 @@ async def upsert_product(
     supplied_sku = _explicit_sku(body.sku)
     sku_generated = supplied_sku is None
     category = await require_active_category(db, body.category.strip())
+    categories = await lock_product_categories(db, [category.name])
+    additional_categories = validate_additional_categories(
+        categories, body.additional_category_ids, category.name
+    )
     # Captured once, before any insert attempt: generation uses the resolved
     # name, and retries never read ORM attributes after a savepoint rollback.
     category_name = category.name
@@ -73,6 +80,7 @@ async def upsert_product(
         image_url=image_urls[0] if image_urls else None,
         active=True,
     )
+    sync_additional_categories(product, additional_categories)
     # Same bounded generated-SKU retry and explicit-SKU 409 as the canonical route.
     sku = await _insert_new_product(
         db,
@@ -107,27 +115,28 @@ async def bulk_upsert_products(
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> BulkMutationResponse:
-    canonical_body = BulkProductsRequest(
-        products=[
-            CanonicalProductCreate(
-                # Forward only a supplied, non-blank SKU. An omitted or blank legacy
-                # SKU validates to None, and passing None explicitly would hit the
-                # canonical explicit-null rejection instead of generating.
-                **_supplied_sku_field(product),
-                name=product.name,
-                description=product.description,
-                category=product.category,
-                pack=product.pack,
-                price=product.price,
-                stock=product.stock,
-                show_stock_to_buyers=product.show_stock_to_buyers,
-                localized=product.localized,
-                image_url=product.image_url,
-                image_urls=product.image_urls,
-            )
-            for product in body.products
-        ]
-    )
+    canonical_rows = []
+    for product in body.products:
+        row = {
+            # Forward only a supplied, non-blank SKU. An omitted or blank legacy
+            # SKU validates to None, and passing None explicitly would hit the
+            # canonical explicit-null rejection instead of generating.
+            **_supplied_sku_field(product),
+            "name": product.name,
+            "description": product.description,
+            "category": product.category,
+            "pack": product.pack,
+            "price": product.price,
+            "stock": product.stock,
+            "show_stock_to_buyers": product.show_stock_to_buyers,
+            "localized": product.localized,
+            "image_url": product.image_url,
+            "image_urls": product.image_urls,
+        }
+        if "additional_category_ids" in product.model_fields_set:
+            row["additional_category_ids"] = product.additional_category_ids
+        canonical_rows.append(CanonicalProductCreate(**row))
+    canonical_body = BulkProductsRequest(products=canonical_rows)
     result = await execute_bulk_upsert(
         canonical_body,
         request,

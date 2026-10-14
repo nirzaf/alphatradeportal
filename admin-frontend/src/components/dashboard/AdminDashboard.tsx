@@ -107,7 +107,10 @@ const adminSectionPreload: Record<AdminSection, () => Promise<unknown>> = {
   "business-content": loadBusinessContentSection,
   staff: loadStaffSection,
 };
-type EditingProduct = Omit<AdminProductDetail, "price" | "stock" | "badge"> &
+type EditingProduct = Omit<
+  AdminProductDetail,
+  "price" | "stock" | "badge" | "additionalCategoryIds"
+> &
   Pick<
     ProductFormState,
     "old_price" | "badge" | "minimum_order" | "order_increment" | "max_quantity" | "featured_rank"
@@ -116,6 +119,7 @@ type EditingProduct = Omit<AdminProductDetail, "price" | "stock" | "badge"> &
     price: string;
     stock: string;
     show_stock_to_buyers: boolean;
+    additional_category_ids: number[];
   };
 
 function commercialForm(product: AdminProductDetail) {
@@ -209,6 +213,7 @@ function AdminDashboardContent({
     name: "",
     description: "",
     category: "",
+    additional_category_ids: [],
     pack: "",
     price: "",
     stock: "",
@@ -636,6 +641,7 @@ function AdminDashboardContent({
         ...commercialPayload(newProduct),
         stock: newProduct.stock.trim() ? Number(newProduct.stock) : 0,
         image_urls: newProduct.image_urls,
+        additional_category_ids: newProduct.additional_category_ids,
         staged_upload_ids: stagedUploads.map((upload) => upload.id),
         localized: newProduct.localized ?? undefined,
       });
@@ -673,7 +679,7 @@ function AdminDashboardContent({
           ? "images"
           : entry.field;
       if (
-        /^(sku|name|description|category|pack|price|stock|old_price|badge|minimum_order|order_increment|max_quantity|featured_rank|images|localized\.(en|ta|si)\.(name|description|pack))$/.test(
+        /^(sku|name|description|category|additional_category_ids|pack|price|stock|old_price|badge|minimum_order|order_increment|max_quantity|featured_rank|images|localized\.(en|ta|si)\.(name|description|pack))$/.test(
           field,
         )
       )
@@ -821,6 +827,7 @@ function AdminDashboardContent({
       name: "",
       description: "",
       category: categories.find((category) => category.active)?.name ?? "",
+      additional_category_ids: [],
       pack: "",
       price: "",
       stock: "",
@@ -1034,6 +1041,7 @@ function AdminDashboardContent({
       ...product,
       ...commercialForm(product),
       description: product.description ?? "",
+      additional_category_ids: product.additionalCategoryIds ?? [],
       price: String(product.price),
       stock: String(product.stock),
       show_stock_to_buyers: product.show_stock_to_buyers ?? product.showStockToBuyers ?? false,
@@ -1390,6 +1398,7 @@ function AdminDashboardContent({
         name: editingProduct.name,
         description: editingProduct.description ?? "",
         category: editingProduct.category,
+        additional_category_ids: editingProduct.additional_category_ids,
         pack: editingProduct.pack,
         price: editingProduct.price.trim(),
         ...commercialPayload(editingProduct),
@@ -1994,10 +2003,27 @@ function AdminDashboardContent({
                         setNewProduct((product) => ({
                           ...product,
                           [field]: value,
+                          ...(field === "category"
+                            ? {
+                                additional_category_ids: product.additional_category_ids.filter(
+                                  (id) =>
+                                    categories.find((category) => category.id === id)?.name !==
+                                    value,
+                                ),
+                              }
+                            : {}),
                         }));
                         setProductFormErrors((errors) => ({
                           ...errors,
                           [field]: undefined,
+                        }));
+                      }}
+                      onAdditionalCategoriesChange={(ids) => {
+                        updateProductFormDirty(true);
+                        setNewProduct((product) => ({ ...product, additional_category_ids: ids }));
+                        setProductFormErrors((errors) => ({
+                          ...errors,
+                          additional_category_ids: undefined,
                         }));
                       }}
                       onLocalizedFieldChange={(language: Language, field, value) => {
@@ -2128,11 +2154,37 @@ function AdminDashboardContent({
                         if (productSaving) return;
                         updateProductFormDirty(true);
                         setEditingProduct((product) =>
-                          product ? { ...product, [field]: value } : null,
+                          product
+                            ? {
+                                ...product,
+                                [field]: value,
+                                ...(field === "category"
+                                  ? {
+                                      additional_category_ids:
+                                        product.additional_category_ids.filter(
+                                          (id) =>
+                                            categories.find((category) => category.id === id)
+                                              ?.name !== value,
+                                        ),
+                                    }
+                                  : {}),
+                              }
+                            : null,
                         );
                         setProductFormErrors((errors) => ({
                           ...errors,
                           [field]: undefined,
+                        }));
+                      }}
+                      onAdditionalCategoriesChange={(ids) => {
+                        if (productSaving) return;
+                        updateProductFormDirty(true);
+                        setEditingProduct((product) =>
+                          product ? { ...product, additional_category_ids: ids } : null,
+                        );
+                        setProductFormErrors((errors) => ({
+                          ...errors,
+                          additional_category_ids: undefined,
                         }));
                       }}
                       onLocalizedFieldChange={(language: Language, field, value) => {

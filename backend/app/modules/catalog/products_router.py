@@ -17,7 +17,7 @@ from decimal import Decimal
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, BeforeValidator, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, Field, StrictInt, field_validator, model_validator
 from sqlalchemy import String, cast, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -40,6 +40,7 @@ from app.modules.catalog.image_enhancement import (
 )
 from app.modules.catalog.models import (
     Product,
+    ProductAdditionalCategory,
     ProductCategory,
     ProductImage,
     ProductImageEnhancement,
@@ -53,8 +54,11 @@ from app.modules.catalog.service import (
     lock_gallery_objects,
     lock_product_categories,
     normalized_image_urls,
+    product_category_condition,
     require_active_category,
+    sync_additional_categories,
     sync_product_images,
+    validate_additional_categories,
 )
 from app.modules.catalog.sku import SKU_GENERATION_ATTEMPTS, SKU_MAX_LENGTH, generate_unique_sku
 from app.modules.catalog.transactions import get_catalog_db, record_catalog_completion
@@ -81,7 +85,6 @@ from .hierarchy import (
     effective_category_condition,
     fence_categories,
     project_categories,
-    subtree_names,
     validate_parent,
 )
 
@@ -240,7 +243,10 @@ async def list_catalog(
             select(ProductCategory.id)
             .where(
                 ProductCategory.name == Product.category,
-                cast(ProductCategory.localized, String).ilike(f"%{search.strip()}%"),
+                or_(
+                    ProductCategory.name.ilike(f"%{search.strip()}%"),
+                    cast(ProductCategory.localized, String).ilike(f"%{search.strip()}%"),
+                ),
             )
             .exists()
         )
@@ -252,8 +258,22 @@ async def list_catalog(
                 category_search,
             )
         )
+        additional_category_search = (
+            select(ProductAdditionalCategory.product_id)
+            .join(ProductCategory, ProductCategory.id == ProductAdditionalCategory.category_id)
+            .where(
+                ProductAdditionalCategory.product_id == Product.id,
+                effective_category_condition(),
+                or_(
+                    ProductCategory.name.ilike(f"%{search.strip()}%"),
+                    cast(ProductCategory.localized, String).ilike(f"%{search.strip()}%"),
+                ),
+            )
+            .exists()
+        )
+        conditions[-1] = or_(conditions[-1], additional_category_search)
     if category:
-        conditions.append(Product.category.in_(subtree_names(category)))
+        conditions.append(product_category_condition(category))
     if on_offer is True:
         conditions.append(Product.old_price.is_not(None))
     if in_stock is True and enable_inventory:
@@ -679,7 +699,7 @@ async def patch_category(
                 await db.execute(
                     select(Product.id)
                     .where(
-                        Product.category.in_(subtree_names(category.name)),
+                        product_category_condition(category.name, include_inactive=True),
                         Product.active.is_(True),
                     )
                     .limit(1)
@@ -752,6 +772,9 @@ class ProductCreate(CatalogInput):
     name: str = Field(min_length=1, max_length=180)
     description: str = Field(default="", max_length=10000)
     category: str = Field(min_length=1, max_length=100)
+    additional_category_ids: list[StrictInt] = Field(
+        default_factory=list, max_length=100, json_schema_extra=omittable_non_null_schema
+    )
     pack: str = Field(default="", max_length=120)
     price: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     old_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
@@ -785,6 +808,13 @@ class ProductCreate(CatalogInput):
     def trim_required_strings(cls, value: Any) -> Any:
         return value.strip() if isinstance(value, str) else value
 
+    @field_validator("additional_category_ids", mode="before")
+    @classmethod
+    def additional_categories_must_not_be_null(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("This field cannot be null")
+        return value
+
     @model_validator(mode="after")
     def validate_image_count(self) -> "ProductCreate":
         explicit_urls = list(
@@ -806,6 +836,9 @@ class ProductPatch(CatalogInput):
     name: str | None = Field(default=None, min_length=1, max_length=180)
     description: str | None = Field(default=None, max_length=10000)
     category: str | None = Field(default=None, min_length=1, max_length=100)
+    additional_category_ids: list[StrictInt] | None = Field(
+        default=None, max_length=100, json_schema_extra=omittable_non_null_schema
+    )
     pack: str | None = Field(default=None, max_length=120)
     price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     old_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
@@ -825,6 +858,13 @@ class ProductPatch(CatalogInput):
     @classmethod
     def trim_optional_strings(cls, value: Any) -> Any:
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("additional_category_ids", mode="before")
+    @classmethod
+    def additional_categories_must_not_be_null(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("This field cannot be null")
+        return value
 
     @model_validator(mode="after")
     def validate_image_count(self) -> "ProductPatch":
@@ -894,6 +934,10 @@ def _product_out(product: Product) -> dict[str, Any]:
         "description": getattr(product, "description", "") or "",
         "localized": product.localized,
         "category": product.category,
+        "additionalCategoryIds": sorted(
+            link.category_id if link.category_id is not None else link.category.id
+            for link in product.__dict__.get("additional_category_links", [])
+        ),
         "pack": product.pack,
         "price": product.price,
         "oldPrice": product.old_price,
@@ -936,16 +980,29 @@ async def list_admin_products(
     cleaned_search = " ".join((search or "").strip().split())
     if cleaned_search:
         pattern = f"%{cleaned_search}%"
+        additional_category_search = (
+            select(ProductAdditionalCategory.product_id)
+            .join(ProductCategory, ProductCategory.id == ProductAdditionalCategory.category_id)
+            .where(
+                ProductAdditionalCategory.product_id == Product.id,
+                or_(
+                    ProductCategory.name.ilike(pattern),
+                    cast(ProductCategory.localized, String).ilike(pattern),
+                ),
+            )
+            .exists()
+        )
         conditions.append(
             or_(
                 Product.sku.ilike(pattern),
                 Product.name.ilike(pattern),
                 Product.category.ilike(pattern),
+                additional_category_search,
                 Product.pack.ilike(pattern),
             )
         )
     if category:
-        conditions.append(Product.category.in_(subtree_names(category)))
+        conditions.append(product_category_condition(category, include_inactive=True))
     if in_stock and (await get_runtime_values(db)).get("enable_inventory", False):
         conditions.append(Product.stock > Product.reserved_stock)
     if activity == "active":
@@ -956,7 +1013,10 @@ async def list_admin_products(
     count_query = select(func.count()).select_from(Product).where(*conditions)
     query = (
         select(Product)
-        .options(selectinload(Product.images).selectinload(ProductImage.enhancement))
+        .options(
+            selectinload(Product.images).selectinload(ProductImage.enhancement),
+            selectinload(Product.additional_category_links),
+        )
         .where(*conditions)
         .order_by(Product.created_at.desc(), Product.id.desc())
         .offset((page - 1) * limit)
@@ -1022,6 +1082,13 @@ async def create_product(
     supplied_sku = _normalize_supplied_sku(body.sku)
     sku_generated = supplied_sku is None
     category = await require_active_category(db, body.category.strip())
+    if body.additional_category_ids:
+        categories = await lock_product_categories(db, [category.name])
+        additional_categories = validate_additional_categories(
+            categories, body.additional_category_ids, category.name
+        )
+    else:
+        additional_categories = []
     # Captured once, before any insert attempt: generation uses the resolved
     # name, and retries never read ORM attributes after a savepoint rollback.
     category_name = category.name
@@ -1074,6 +1141,7 @@ async def create_product(
         active=body.active,
         localized=body.localized,
     )
+    sync_additional_categories(product, additional_categories)
     sku = await _insert_new_product(
         db,
         product,
@@ -1109,7 +1177,14 @@ async def create_product(
         actor_id=admin.id,
         target_type="product",
         target_id=_product_audit_target_id(product),
-        new={"sku": sku, "name": body.name, "price": str(body.price)},
+        new={
+            "sku": sku,
+            "name": body.name,
+            "price": str(body.price),
+            "additional_category_ids": sorted(
+                link.category_id for link in product.additional_category_links
+            ),
+        },
         request_id=request.headers.get("x-request-id"),
     )
     log_event(
@@ -1136,7 +1211,10 @@ async def _get_product_or_404(
 ) -> Product:
     query = (
         select(Product)
-        .options(selectinload(Product.images).selectinload(ProductImage.enhancement))
+        .options(
+            selectinload(Product.images).selectinload(ProductImage.enhancement),
+            selectinload(Product.additional_category_links),
+        )
         .where(Product.id == product_id)
     )
     if for_update:
@@ -1174,6 +1252,10 @@ def _audit_product_state(product: Product) -> dict[str, Any]:
     }
     result["localized_languages"] = sorted((product.localized or {}).keys())
     result["image_count"] = len(product.images)
+    result["additional_category_ids"] = sorted(
+        link.category_id if link.category_id is not None else link.category.id
+        for link in product.__dict__.get("additional_category_links", [])
+    )
     return result
 
 
@@ -1229,6 +1311,29 @@ async def patch_product(
         target_name,
         allow_inactive=not product.active and target_name == product.category,
     )
+    requested_additional_ids = updates.pop("additional_category_ids", None)
+    existing_additional_ids = {link.category_id for link in product.additional_category_links}
+    category_names_by_id = {item.id: item.name for item in categories.values()}
+    primary_changed = category.name.casefold() != product.category.casefold()
+    if requested_additional_ids is not None or primary_changed:
+        retained_ids = (
+            requested_additional_ids
+            if requested_additional_ids is not None
+            else [
+                category_id
+                for category_id in existing_additional_ids
+                if category_names_by_id[category_id].casefold() != category.name.casefold()
+            ]
+        )
+        selected_additional_categories = validate_additional_categories(
+            categories,
+            retained_ids,
+            category.name,
+            existing_ids=existing_additional_ids,
+            allow_existing_inactive=not product.active,
+        )
+    else:
+        selected_additional_categories = None
     validate_projected_product(updates, previous=product)
     requested_images = updates.pop("image_urls", None)
     upload_ids = updates.pop("staged_upload_ids", [])
@@ -1251,6 +1356,8 @@ async def patch_product(
         updates["category"] = category.name
     previous = _audit_product_state(product)
     price_changed = "price" in updates and updates["price"] != product.price
+    if selected_additional_categories is not None:
+        sync_additional_categories(product, selected_additional_categories)
     for field, value in updates.items():
         setattr(product, field, value)
     await claim_uploads(
@@ -1310,6 +1417,13 @@ async def update_product_status(
     product, categories = await _lock_product_for_write(db, product_id)
     require_edit_precondition(product, body.expected_updated_at, required=False)
     category_for_write(categories, product.category, allow_inactive=not body.active)
+    validate_additional_categories(
+        categories,
+        [link.category_id for link in product.additional_category_links],
+        product.category,
+        existing_ids={link.category_id for link in product.additional_category_links},
+        allow_existing_inactive=not body.active,
+    )
     has_required_identity = True
     if body.active:
         has_required_identity = all(
@@ -1397,6 +1511,29 @@ async def replace_product(
         body.category,
         allow_inactive=not product.active and body.category == product.category,
     )
+    existing_additional_ids = {link.category_id for link in product.additional_category_links}
+    category_names_by_id = {item.id: item.name for item in categories.values()}
+    primary_changed = category.name.casefold() != product.category.casefold()
+    additional_was_supplied = "additional_category_ids" in body.model_fields_set
+    if additional_was_supplied or primary_changed:
+        requested_ids = (
+            body.additional_category_ids
+            if additional_was_supplied
+            else [
+                category_id
+                for category_id in existing_additional_ids
+                if category_names_by_id[category_id].casefold() != category.name.casefold()
+            ]
+        )
+        selected_additional_categories = validate_additional_categories(
+            categories,
+            requested_ids,
+            category.name,
+            existing_ids=existing_additional_ids,
+            allow_existing_inactive=not product.active,
+        )
+    else:
+        selected_additional_categories = None
     validate_projected_product(body.model_dump(), previous=product)
     staged_records = await inspect_uploads(
         db, actor_user_id=admin.id, upload_ids=body.staged_upload_ids
@@ -1420,6 +1557,8 @@ async def replace_product(
     product.localized = body.localized
     product.updated_at = func.clock_timestamp()
     product.category = category.name
+    if selected_additional_categories is not None:
+        sync_additional_categories(product, selected_additional_categories)
     product.pack = body.pack
     product.price = body.price
     product.old_price = body.old_price
@@ -1664,7 +1803,15 @@ async def execute_bulk_upsert(
             )
         seen_uploads.update(row.staged_upload_ids)
     snapshots = (
-        (await db.execute(select(Product).where(Product.sku.in_(explicit_skus)))).scalars().all()
+        (
+            await db.execute(
+                select(Product)
+                .options(selectinload(Product.additional_category_links))
+                .where(Product.sku.in_(explicit_skus))
+            )
+        )
+        .scalars()
+        .all()
     )
     original_categories = {product.sku: product.category for product in snapshots}
     names = [row.category for row in body.products] + list(original_categories.values())
@@ -1702,6 +1849,7 @@ async def execute_bulk_upsert(
         (
             await db.execute(
                 select(Product)
+                .options(selectinload(Product.additional_category_links))
                 .where(Product.sku.in_(explicit_skus))
                 .order_by(Product.id)
                 .with_for_update()
@@ -1739,8 +1887,49 @@ async def execute_bulk_upsert(
             row=index,
         )
         values = row.model_dump(
-            exclude={"sku", "image_url", "image_urls", "staged_upload_ids", "active"}
+            exclude={
+                "sku",
+                "image_url",
+                "image_urls",
+                "staged_upload_ids",
+                "active",
+                "additional_category_ids",
+            }
         )
+        additional_ids_supplied = "additional_category_ids" in row.model_fields_set and (
+            legacy_fields is None or "additional_category_ids" in legacy_fields[index]
+        )
+        existing_additional_ids = (
+            {link.category_id for link in product.additional_category_links}
+            if product is not None
+            else set()
+        )
+        category_names_by_id = {item.id: item.name for item in categories.values()}
+        primary_changed = (
+            product is not None and category.name.casefold() != product.category.casefold()
+        )
+        if additional_ids_supplied or primary_changed or product is None:
+            selected_ids = (
+                row.additional_category_ids
+                if additional_ids_supplied
+                else [
+                    category_id
+                    for category_id in existing_additional_ids
+                    if category_names_by_id[category_id].casefold() != category.name.casefold()
+                ]
+                if primary_changed
+                else []
+            )
+            selected_additional_categories = validate_additional_categories(
+                categories,
+                selected_ids,
+                category.name,
+                existing_ids=existing_additional_ids,
+                allow_existing_inactive=product is not None and not product.active,
+                row=index,
+            )
+        else:
+            selected_additional_categories = None
         include_gallery = True
         if legacy_fields is not None and product is not None:
             provided = legacy_fields[index]
@@ -1769,9 +1958,19 @@ async def execute_bulk_upsert(
             if include_gallery
             else None
         )
-        projections.append((resolved_sku, row, product, values, records, image_urls))
+        projections.append(
+            (
+                resolved_sku,
+                row,
+                product,
+                values,
+                records,
+                image_urls,
+                selected_additional_categories,
+            )
+        )
     image_rows: dict[str, int] = {}
-    for row_index, (_, _, _, _, _, gallery) in enumerate(projections):
+    for row_index, (_, _, _, _, _, gallery, _) in enumerate(projections):
         for url in gallery or []:
             image_rows.setdefault(url, row_index)
     await lock_gallery_objects(db, list(image_rows), row_by_url=image_rows)
@@ -1779,9 +1978,15 @@ async def execute_bulk_upsert(
     current_index = 0
     stored_generated: list[tuple[int, str]] = []
     try:
-        for current_index, (resolved_sku, row, product, values, records, image_urls) in enumerate(
-            projections
-        ):
+        for current_index, (
+            resolved_sku,
+            row,
+            product,
+            values,
+            records,
+            image_urls,
+            selected_additional_categories,
+        ) in enumerate(projections):
             if product is None:
                 product = Product(
                     sku=resolved_sku,
@@ -1789,6 +1994,13 @@ async def execute_bulk_upsert(
                     image_url=image_urls[0] if image_urls else None,
                     **values,
                 )
+                previous_category_ids = []
+                if selected_additional_categories is not None:
+                    _, new_category_ids = sync_additional_categories(
+                        product, selected_additional_categories
+                    )
+                else:
+                    new_category_ids = []
                 if supplied_skus[current_index] is None:
                     # Savepoint-per-attempt retry: a collision regenerates only
                     # this row's SKU while the batch and its locks stay intact.
@@ -1807,10 +2019,30 @@ async def execute_bulk_upsert(
                     await db.flush()
                 created += 1
             else:
+                previous_category_ids = sorted(
+                    link.category_id for link in product.additional_category_links
+                )
                 for field, value in values.items():
                     setattr(product, field, value)
+                if selected_additional_categories is not None:
+                    _, new_category_ids = sync_additional_categories(
+                        product, selected_additional_categories
+                    )
+                else:
+                    new_category_ids = previous_category_ids
                 updated += 1
                 product.updated_at = func.clock_timestamp()
+            if previous_category_ids != new_category_ids:
+                await record_audit_event(
+                    db,
+                    event_type="product_additional_categories_updated",
+                    actor_id=admin.id,
+                    target_type="product",
+                    target_id=_product_audit_target_id(product),
+                    previous={"additional_category_ids": previous_category_ids},
+                    new={"additional_category_ids": new_category_ids},
+                    request_id=request_id,
+                )
             await claim_uploads(
                 db,
                 actor_user_id=admin.id,

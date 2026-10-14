@@ -18,7 +18,7 @@ test("@regression complete product fields survive save/reopen and stale editor r
     .getByRole("textbox", { name: /^Product description/ })
     .fill("A real wholesale description.\nSecond line & details.");
   await create
-    .getByRole("combobox", { name: "Category", exact: true })
+    .getByRole("combobox", { name: "Primary category (required)", exact: true })
     .selectOption("GENERAL HOUSEHOLDS");
   await create.getByRole("spinbutton", { name: "Price (Rs.)", exact: true }).fill("19.99");
   await create.getByRole("spinbutton", { name: "Previous price (Rs.)", exact: true }).fill("20.00");
