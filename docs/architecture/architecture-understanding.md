@@ -4,7 +4,7 @@
 >
 > **Last code audit:** 2026-09-03 on current `main`
 >
-> **Backend migration head:** `049_category_name_case_unique`
+> **Backend migration head:** `050_category_hierarchy`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -233,7 +233,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`049_category_name_case_unique`**. Migration 025 adds
+The current Alembic head is **`050_category_hierarchy`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;
@@ -476,3 +476,8 @@ Runtime-only or unresolved:
 Use the [system-model evidence index](system-model.evidence.md) for the
 claim-to-source map and [living architecture checks](living-architecture-checks.md)
 for repeatable validation.
+
+The catalog public facade exposes `AdminCategoryResponse`,
+`effective_category_condition`, and `project_categories` for the reporting
+bootstrap. Reporting retains its name list while sharing catalog-owned ancestry
+and effective-activity rules rather than duplicating tree logic.

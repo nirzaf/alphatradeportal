@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Product } from "@alphatrade/shared";
+import type { Product, CategoryHierarchyNode } from "@alphatrade/shared";
 import {
   Dialog,
   AsyncButton,
   IconButton,
-  localizeCategory,
+  categoryPathLabel,
   resolveLocalizedProductField,
   useLanguage,
 } from "@alphatrade/shared";
@@ -28,11 +28,17 @@ import {
 
 type Props = {
   product: Product;
+  categoryHierarchy?: CategoryHierarchyNode[];
   onClose: () => void;
   buyerId?: number;
 };
 
-export default function ProductDetailDrawer({ product: p, onClose, buyerId }: Props) {
+export default function ProductDetailDrawer({
+  product: p,
+  categoryHierarchy,
+  onClose,
+  buyerId,
+}: Props) {
   const { add, decrease, getProductQty } = useCart();
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const displayName = resolveLocalizedProductField(p.localized, language, "name", p.name);
@@ -246,7 +252,7 @@ export default function ProductDetailDrawer({ product: p, onClose, buyerId }: Pr
         <div className="space-y-4">
           <div>
             <span className="block text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1">
-              {localizeCategory(p.category, language, p.categoryLocalized)}
+              {categoryPathLabel(p.category, language, categoryHierarchy, p.categoryLocalized)}
             </span>
             <dl className="grid grid-cols-2 gap-x-4 gap-y-2 mt-3 text-xs">
               <div>

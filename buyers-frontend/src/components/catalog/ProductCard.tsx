@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from "react";
-import type { Product } from "@alphatrade/shared";
+import type { Product, CategoryHierarchyNode } from "@alphatrade/shared";
 import {
   IconButton,
   StatusBadge,
   useLanguage,
-  localizeCategory,
+  categoryPathLabel,
   resolveLocalizedProductField,
   cn,
 } from "@alphatrade/shared";
@@ -23,6 +23,7 @@ import {
 
 export interface ProductCardProps {
   product: Product;
+  categoryHierarchy?: CategoryHierarchyNode[];
   isFavorite: boolean;
   onToggleFavorite: (id: number) => void;
   onProductClick: (p: Product) => void;
@@ -34,6 +35,7 @@ export interface ProductCardProps {
 
 function ProductCardComponent({
   product,
+  categoryHierarchy,
   isFavorite,
   onToggleFavorite,
   onProductClick,
@@ -276,7 +278,12 @@ function ProductCardComponent({
       {/* Product Info */}
       <div className="flex flex-col flex-1 p-4 min-w-0">
         <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-1 truncate">
-          {localizeCategory(product.category, language, product.categoryLocalized)}
+          {categoryPathLabel(
+            product.category,
+            language,
+            categoryHierarchy,
+            product.categoryLocalized,
+          )}
         </span>
 
         <h3 className="mb-1">

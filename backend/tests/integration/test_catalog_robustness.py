@@ -514,11 +514,7 @@ async def test_restore_and_category_rename_follow_same_lock_order(api_client, mo
 
     async def observe_rename(self, statement, *args, **kwargs):
         sql = str(statement)
-        if (
-            "FROM product_categories" in sql
-            and "product_categories.id =" in sql
-            and "FOR UPDATE" in sql
-        ):
+        if "LOCK TABLE product_categories IN SHARE ROW EXCLUSIVE MODE" in sql:
             rename_attempted.set()
         return await execute(self, statement, *args, **kwargs)
 

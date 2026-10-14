@@ -1,9 +1,11 @@
+import { useEffect, useState } from "react";
 import { Dialog, IconButton, useLanguage, localizeCategory, cn } from "@alphatrade/shared";
-import type { BusinessContent } from "@alphatrade/shared";
+import type { BusinessContent, CategoryHierarchyNode } from "@alphatrade/shared";
 import { ChevronRight, Heart, PanelLeftClose, PanelLeftOpen, Store, Truck } from "lucide-react";
 
 export interface CatalogSidebarProps {
   categories: string[];
+  categoryHierarchy?: CategoryHierarchyNode[];
   categoryCounts: Record<string, number>;
   selectedCategory: string;
   totalCount: number;
@@ -25,6 +27,7 @@ export interface CatalogSidebarProps {
 
 export function CatalogSidebar({
   categories,
+  categoryHierarchy = [],
   categoryCounts,
   selectedCategory,
   totalCount,
@@ -45,12 +48,26 @@ export function CatalogSidebar({
 }: CatalogSidebarProps) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
 
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  useEffect(() => {
+    const ancestors =
+      categoryHierarchy.find((node) => node.name === selectedCategory)?.ancestorIds ?? [];
+    if (ancestors.length)
+      setExpanded((current) =>
+        ancestors.every((id) => current.has(id)) ? current : new Set([...current, ...ancestors]),
+      );
+  }, [selectedCategory, categoryHierarchy]);
+  const hierarchyByName = new Map(categoryHierarchy.map((node) => [node.name, node]));
   const uniqueCategories = Array.from(
     new Set([
       "All products",
       "Favourites",
-      ...categories,
-      ...Object.keys(categoryCounts).filter((c) => c !== "Favourites"),
+      ...(categoryHierarchy.length
+        ? categoryHierarchy
+            .filter((node) => (node.ancestorIds ?? []).every((id) => expanded.has(id)))
+            .map((node) => node.name)
+        : categories),
+      ...Object.keys(categoryCounts).filter((c) => c !== "Favourites" && !hierarchyByName.has(c)),
     ]),
   );
 
@@ -104,51 +121,86 @@ export function CatalogSidebar({
                 const isAll = category === "All products";
                 const isFavourites = category === "Favourites";
                 const count = isAll
-                  ? totalCount
+                  ? categoryHierarchy.length && Object.keys(categoryCounts).length
+                    ? categoryHierarchy
+                        .filter((node) => (node.depth ?? 1) === 1)
+                        .reduce((sum, node) => sum + (categoryCounts[node.name] ?? 0), 0)
+                    : totalCount
                   : isFavourites
                     ? favoritesCount
                     : categoryCounts[category] || 0;
                 const isSelected = selectedCategory === category;
 
+                const node = hierarchyByName.get(category);
+                const hasChildren =
+                  node && categoryHierarchy.some((child) => child.parentId === node.id);
                 return (
-                  <button
+                  <div
                     key={category}
-                    type="button"
-                    onClick={() => {
-                      onSelectCategory(category);
-                      if (isMobile) onCloseMobile();
-                    }}
-                    className={cn(
-                      "flex min-h-11 items-center justify-between w-full px-3 py-2 text-xs font-sans rounded-xl transition-[background-color,color,border-color] text-left cursor-pointer group",
-                      isSelected
-                        ? "bg-brand-soft text-brand-dark font-bold border-l-3 border-brand"
-                        : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                    )}
+                    className="flex items-center"
+                    style={{ marginLeft: ((node?.depth ?? 1) - 1) * 12 }}
                   >
-                    <span className="truncate pr-2 flex items-center gap-2">
-                      {isFavourites && (
-                        <Heart
-                          size={13}
-                          className={cn(
-                            "shrink-0 transition-colors",
-                            isSelected
-                              ? "fill-brand text-brand"
-                              : "text-slate-400 group-hover:text-brand",
-                          )}
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span>{localizeCategory(category, language)}</span>
-                    </span>
-                    <span
+                    {hasChildren && (
+                      <IconButton
+                        label={t("categoryExpand", {
+                          name: localizeCategory(category, language, node.localized),
+                        })}
+                        aria-expanded={expanded.has(node.id)}
+                        icon={
+                          <ChevronRight
+                            size={16}
+                            className={expanded.has(node.id) ? "rotate-90" : ""}
+                          />
+                        }
+                        onClick={() =>
+                          setExpanded((current) => {
+                            const next = new Set(current);
+                            if (next.has(node.id)) next.delete(node.id);
+                            else next.add(node.id);
+                            return next;
+                          })
+                        }
+                      />
+                    )}
+                    <button
+                      key={category}
+                      type="button"
+                      onClick={() => {
+                        onSelectCategory(category);
+                        if (isMobile) onCloseMobile();
+                      }}
                       className={cn(
-                        "text-[11px] tabular-nums font-semibold shrink-0",
-                        isSelected ? "text-brand font-bold" : "text-slate-400",
+                        "flex min-h-11 items-center justify-between w-full px-3 py-2 text-xs font-sans rounded-xl transition-[background-color,color,border-color] text-left cursor-pointer group",
+                        isSelected
+                          ? "bg-brand-soft text-brand-dark font-bold border-l-3 border-brand"
+                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
                       )}
                     >
-                      {formatNumber(count)}
-                    </span>
-                  </button>
+                      <span className="truncate pr-2 flex items-center gap-2">
+                        {isFavourites && (
+                          <Heart
+                            size={13}
+                            className={cn(
+                              "shrink-0 transition-colors",
+                              isSelected
+                                ? "fill-brand text-brand"
+                                : "text-slate-400 group-hover:text-brand",
+                            )}
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span>{localizeCategory(category, language, node?.localized)}</span>
+                      </span>
+                      <span
+                        className={cn(
+                          "text-[11px] tabular-nums font-semibold shrink-0",
+                          isSelected ? "text-brand font-bold" : "text-slate-400",
+                        )}
+                      >
+                        {formatNumber(count)}
+                      </span>
+                    </button>
+                  </div>
                 );
               })}
             </div>

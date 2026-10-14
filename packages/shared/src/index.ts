@@ -74,3 +74,5 @@ export { Skeleton, type SkeletonProps } from "./components/ui/Skeleton";
 export { EmptyState, type EmptyStateProps } from "./components/ui/EmptyState";
 export { default as FeedbackDialog } from "./components/common/FeedbackDialog";
 export * from "./data/srilankaLocations";
+
+export { categoryPathLabel } from "./utils/categoryHierarchy";

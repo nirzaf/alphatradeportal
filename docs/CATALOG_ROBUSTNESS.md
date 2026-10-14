@@ -81,3 +81,11 @@ The built-in browser verified saved descriptions, commercial fields, translation
 These are single-run local measurements for new products in one category with no images or competing load. Lock timings include SQL execution and transport, not just waiting. They are not production capacity or an SLA. Read locks are batched under the PostgreSQL parameter limit without splitting the atomic write transaction.
 
 [Machine-readable verification](./CATALOG_ROBUSTNESS_VERIFICATION.json) records the modified executable-file digest, checks and benchmark scope. Any later source change requires fresh applicable verification. CATALOG-SEC-01 remains open with the owners and decisions above.
+
+### Three-level categories
+
+See [Category hierarchy](./CATEGORY_HIERARCHY.md). Category create and patch
+accept additive `parentId` (null means root); responses add depth, path, ancestor
+IDs and effective activity. Buyer dashboard retains `categories: string[]` and
+adds `categoryHierarchy`. Existing name-based product/category links remain
+valid. Parent catalog filters and counts include eligible descendants.

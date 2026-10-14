@@ -29,6 +29,13 @@ from app.platform.storage.image_processing import (
 )
 from app.platform.storage.models import DerivedAssetCleanupJob
 
+from .hierarchy import (
+    effective_category_condition,
+    fence_categories,
+    project_categories,
+    subtree_names,
+)
+
 _best_seller_cache = AsyncTTLCache[int, set[int]](ttl_seconds=60.0, max_entries=8)
 _category_localization_cache = AsyncTTLCache[int, dict[str, dict[str, str]]](
     ttl_seconds=60.0, max_entries=8
@@ -205,16 +212,13 @@ async def sync_product_images(
 
 
 async def lock_product_categories(db: AsyncSession, names: list[str]) -> dict[str, ProductCategory]:
-    """Serialize old and target categories before any existing product row lock."""
+    """Fence topology before product locks; read ancestry in one bounded query."""
+    await fence_categories(db)
     records = (
         (
             await db.execute(
                 select(ProductCategory)
-                .where(
-                    func.lower(ProductCategory.name).in_({name.strip().lower() for name in names})
-                )
                 .order_by(ProductCategory.id)
-                .with_for_update()
                 .execution_options(populate_existing=True)
             )
         )
@@ -236,7 +240,22 @@ def category_for_write(
     category = categories.get(name.strip().lower())
     if category is None:
         raise field_error("category", "CATEGORY_NOT_FOUND", "Category does not exist", row=row)
-    if not category.active and not allow_inactive:
+    effective_active = category.active
+    current = category
+    seen = {current.id}
+    for _ in range(3):
+        if current.parent_id is None:
+            break
+        parent = next((item for item in categories.values() if item.id == current.parent_id), None)
+        if parent is None or parent.id in seen:
+            effective_active = False
+            break
+        seen.add(parent.id)
+        effective_active = effective_active and parent.active
+        current = parent
+    else:
+        effective_active = False
+    if not effective_active and not allow_inactive:
         raise field_error("category", "CATEGORY_INACTIVE", "Category is inactive", row=row)
     return category
 
@@ -248,6 +267,7 @@ async def require_active_category(
     allow_existing_name: str | None = None,
 ) -> ProductCategory:
     """Require category management, never product writes, to activate categories."""
+    await fence_categories(db)
     normalized_name = name.strip()
     category = (
         await db.execute(
@@ -262,6 +282,13 @@ async def require_active_category(
     )
     if category is None:
         raise HTTPException(status_code=422, detail="CATEGORY_NOT_FOUND")
+    if category.parent_id is not None:
+        ancestors = (await db.execute(select(ProductCategory))).scalars().all()
+        return category_for_write(
+            {item.name.lower(): item for item in ancestors},
+            name,
+            allow_inactive=retaining_existing_category,
+        )
     if not category.active and not retaining_existing_category:
         raise HTTPException(status_code=422, detail="CATEGORY_INACTIVE")
     return category
@@ -352,7 +379,7 @@ def _build_filter_conditions(
         select(ProductCategory.id)
         .where(
             ProductCategory.name == Product.category,
-            ProductCategory.active.is_(True),
+            effective_category_condition(),
         )
         .exists()
     )
@@ -372,7 +399,7 @@ def _build_filter_conditions(
         )
         conditions.append(or_(search_condition, category_search))
     if category:
-        conditions.append(Product.category == category)
+        conditions.append(Product.category.in_(subtree_names(category)))
     if on_offer:
         conditions.append(Product.old_price.is_not(None))
     if in_stock and enable_inventory:
@@ -527,7 +554,7 @@ async def cached_category_localizations(db: AsyncSession) -> dict[str, dict[str,
         records = (
             await db.execute(
                 select(ProductCategory.name, ProductCategory.localized).where(
-                    ProductCategory.active.is_(True)
+                    effective_category_condition()
                 )
             )
         ).all()
@@ -670,13 +697,21 @@ async def list_catalog_products(
             )
         price_buckets.sort(key=lambda item: item["min"])
 
+        hierarchy = project_categories((await db.execute(select(ProductCategory))).scalars().all())
+        direct_counts = {
+            str(row._mapping["category"]): int(row._mapping["count"]) for row in category_rows
+        }
+        names_by_id = {row["id"]: row["name"] for row in hierarchy}
+        subtree_counts = {row["name"]: 0 for row in hierarchy if row["effectiveActive"]}
+        for row in hierarchy:
+            if row["effectiveActive"]:
+                for category_id in [*row["ancestorIds"], row["id"]]:
+                    subtree_counts[names_by_id[category_id]] += direct_counts.get(row["name"], 0)
         metadata = {
             "totalCount": total,
             "inStockCount": int(aggregate_counts.in_stock_count or 0),
             "offerCount": int(aggregate_counts.offer_count or 0),
-            "categoryCounts": {
-                str(row._mapping["category"]): int(row._mapping["count"]) for row in category_rows
-            },
+            "categoryCounts": subtree_counts,
             "priceBuckets": price_buckets,
         }
 

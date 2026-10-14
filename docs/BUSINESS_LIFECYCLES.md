@@ -2,7 +2,7 @@
 
 > **Authority:** current executable lifecycle reference.
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `049_category_name_case_unique`
+> **Backend migration head:** `050_category_hierarchy`
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
@@ -339,3 +339,11 @@ Executable authorities are
 [`orders/state_machine.py`](../backend/app/modules/orders/state_machine.py),
 [`orders/lifecycle.py`](../backend/app/modules/orders/lifecycle.py), and
 [`inventory/services.py`](../backend/app/modules/inventory/services.py).
+
+### Three-level categories
+
+See [Category hierarchy](./CATEGORY_HIERARCHY.md). Category create and patch
+accept additive `parentId` (null means root); responses add depth, path, ancestor
+IDs and effective activity. Buyer dashboard retains `categories: string[]` and
+adds `categoryHierarchy`. Existing name-based product/category links remain
+valid. Parent catalog filters and counts include eligible descendants.

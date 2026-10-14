@@ -218,6 +218,7 @@ export type PortalData = {
   };
   products: Product[];
   categories: string[];
+  categoryHierarchy?: CategoryHierarchyNode[];
   categoryLocalized?: Record<string, LocalizedCategoryValues>;
   retention: RetentionRow[];
   userRetention: UserRetentionRow[];
@@ -342,4 +343,16 @@ export type OrderAlterationRequest = {
   reason_code: string;
   custom_reason?: string;
   reason?: string;
+};
+
+export type CategoryHierarchyNode = {
+  id: number;
+  name: string;
+  localized?: LocalizedCategoryValues | null;
+  parentId?: number | null;
+  depth?: number;
+  path?: string[];
+  ancestorIds?: number[];
+  effectiveActive?: boolean;
+  active?: boolean;
 };

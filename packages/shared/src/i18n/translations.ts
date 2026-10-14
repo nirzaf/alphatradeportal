@@ -61,6 +61,16 @@ export const translations = {
     buyerSpendScope:
       "Approved order value, including orders awaiting delivery. This is not a payment total.",
     buyerSavedUnavailable: "Your saved products are currently unavailable in the catalog.",
+    categoryInvalidMove:
+      "Choose an active parent that keeps the category and its children within three levels. A category cannot be moved into its own subtree.",
+    categoryMostSpecific:
+      "Choose the most specific category available. Products may use any active level.",
+    categoryAddRoot: "Add main category",
+    categoryAddChild: "Add subcategory",
+    categoryParent: "Parent category",
+    categoryRoot: "Main category (no parent)",
+    categoryLevel: "Level {level} of 3",
+    categoryExpand: "Expand or collapse {name}",
     pagination: "Pagination",
     paginationPrevious: "Previous",
     paginationNext: "Next",
@@ -1721,6 +1731,16 @@ export const translations = {
     buyerSpendScope:
       "விநியோகத்திற்காகக் காத்திருக்கும் ஆர்டர்கள் உட்பட, அங்கீகரிக்கப்பட்ட ஆர்டர்களின் மதிப்பு. இது செலுத்திய பணத்தின் மொத்தம் அல்ல.",
     buyerSavedUnavailable: "நீங்கள் சேமித்த பொருட்கள் தற்போது பட்டியலில் கிடைக்கவில்லை.",
+    categoryInvalidMove:
+      "வகையும் அதன் துணை வகைகளும் மூன்று நிலைகளுக்குள் இருக்க செயலில் உள்ள பெற்றோரைத் தேர்வு செய்யவும். அதன் சொந்த துணை வகைக்குள் நகர்த்த முடியாது.",
+    categoryMostSpecific:
+      "கிடைக்கும் மிகக் குறிப்பான வகையைத் தேர்வு செய்யவும். செயலில் உள்ள எந்த நிலையையும் பயன்படுத்தலாம்.",
+    categoryAddRoot: "முதன்மை வகையைச் சேர்",
+    categoryAddChild: "துணை வகையைச் சேர்",
+    categoryParent: "பெற்றோர் வகை",
+    categoryRoot: "முதன்மை வகை (பெற்றோர் இல்லை)",
+    categoryLevel: "3 இல் நிலை {level}",
+    categoryExpand: "{name} விரிவாக்கு அல்லது சுருக்கு",
     pagination: "பக்க வழிசெலுத்தல்",
     paginationPrevious: "முந்தையது",
     paginationNext: "அடுத்தது",
@@ -3448,6 +3468,16 @@ export const translations = {
     buyerSpendScope:
       "බෙදාහැරීමට නියමිත ඇණවුම් ඇතුළුව අනුමත ඇණවුම්වල වටිනාකමයි. මෙය ගෙවූ මුදලේ එකතුව නොවේ.",
     buyerSavedUnavailable: "ඔබ සුරැකි නිෂ්පාදන දැනට නාමාවලියේ නොමැත.",
+    categoryInvalidMove:
+      "කාණ්ඩය සහ එහි උප කාණ්ඩ මට්ටම් තුනක් තුළ තබන සක්‍රිය මව් කාණ්ඩයක් තෝරන්න. තමන්ගේම උප කාණ්ඩයකට ගෙන යා නොහැක.",
+    categoryMostSpecific:
+      "ලබාගත හැකි වඩාත් නිශ්චිත කාණ්ඩය තෝරන්න. ඕනෑම සක්‍රිය මට්ටමක් භාවිත කළ හැක.",
+    categoryAddRoot: "ප්‍රධාන කාණ්ඩයක් එක් කරන්න",
+    categoryAddChild: "උප කාණ්ඩයක් එක් කරන්න",
+    categoryParent: "මව් කාණ්ඩය",
+    categoryRoot: "ප්‍රධාන කාණ්ඩය (මව් කාණ්ඩයක් නැත)",
+    categoryLevel: "3 න් {level} මට්ටම",
+    categoryExpand: "{name} පුළුල් කරන්න හෝ හකුළන්න",
     pagination: "පිටු සංචාලනය",
     paginationPrevious: "පෙර",
     paginationNext: "ඊළඟ",

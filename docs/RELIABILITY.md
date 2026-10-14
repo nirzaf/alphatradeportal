@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `049_category_name_case_unique`
+> **Backend migration head:** `050_category_hierarchy`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -95,7 +95,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `049_category_name_case_unique`.
+The expected result is `050_category_hierarchy`.
 
 Database writes follow this order:
 

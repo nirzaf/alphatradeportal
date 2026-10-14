@@ -345,6 +345,7 @@ async def test_catalog_facets_are_bounded_and_continuation_reuses_cached_metadat
                     ),
                 ]
             ),
+            FakeResult(rows=[ProductCategory(id=1, name="GLASSWARES", active=True, sort_order=1)]),
         ],
         bind,
     )
@@ -356,7 +357,7 @@ async def test_catalog_facets_are_bounded_and_continuation_reuses_cached_metadat
         include_facets=True,
     )
 
-    assert len(first_page.statements) == 4
+    assert len(first_page.statements) == 5
     assert total == 2
     assert cursor is not None
     assert facets == {

@@ -212,24 +212,38 @@ export function reviewImageEnhancements(
   );
 }
 
-export type ProductCategory = Omit<components["schemas"]["AdminCategoryResponse"], "localized"> & {
-  localized?: LocalizedCategoryValues | null;
-};
+export type ProductCategory = Omit<
+  components["schemas"]["AdminCategoryResponse"],
+  "localized" | "parentId" | "depth" | "path" | "ancestorIds" | "effectiveActive"
+> &
+  Partial<
+    Pick<
+      components["schemas"]["AdminCategoryResponse"],
+      "parentId" | "depth" | "path" | "ancestorIds" | "effectiveActive"
+    >
+  > & {
+    localized?: LocalizedCategoryValues | null;
+  };
 
 export const listCategories = (signal?: AbortSignal) =>
   signal
     ? request<ProductCategory[]>("/admin/categories", { signal })
     : request<ProductCategory[]>("/admin/categories");
-export const createCategory = (name: string, localized?: LocalizedCategoryValues) =>
+export const createCategory = (
+  name: string,
+  localized?: LocalizedCategoryValues,
+  parentId?: number | null,
+) =>
   request<{ ok: boolean; category: ProductCategory }>("/admin/categories", {
     method: "POST",
-    body: JSON.stringify({ name, localized }),
+    body: JSON.stringify({ name, localized, parentId }),
   });
 export const updateCategory = (
   id: number,
   updates: {
     name?: string;
     sort_order?: number;
+    parentId?: number | null;
     active?: boolean;
     localized?: LocalizedCategoryValues;
   },

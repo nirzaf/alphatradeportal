@@ -40,6 +40,30 @@ describe("usePortalData", () => {
     });
   });
 
+  it("retains hierarchy and localized category metadata through normalization", async () => {
+    const hierarchy = [
+      {
+        id: 1,
+        name: "Electronics",
+        parentId: null,
+        depth: 1,
+        ancestorIds: [],
+        path: ["Electronics"],
+        effectiveActive: true,
+      },
+    ];
+    const localized = { Electronics: { ta: "மின்னணு" } };
+    getBuyerDashboard.mockResolvedValue({
+      categories: ["Electronics"],
+      categoryHierarchy: hierarchy,
+      categoryLocalized: localized,
+    });
+    const { result } = renderHook(() => usePortalData(true), { wrapper: createQueryWrapper() });
+    await waitFor(() => expect(result.current.isFetching).toBe(false));
+    expect(result.current.portalData.categoryHierarchy).toEqual(hierarchy);
+    expect(result.current.portalData.categoryLocalized).toEqual(localized);
+  });
+
   it("does not fetch anonymously and exposes a bounded retry error", async () => {
     const wrapper = createQueryWrapper();
     const anonymous = renderHook(() => usePortalData(false), { wrapper });

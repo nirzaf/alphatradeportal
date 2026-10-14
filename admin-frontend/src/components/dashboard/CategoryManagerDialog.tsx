@@ -1,24 +1,36 @@
 import { useState } from "react";
-import { Dialog, useLanguage } from "@alphatrade/shared";
+import {
+  Dialog,
+  IconButton,
+  useLanguage,
+  localizeCategory,
+  categoryPathLabel,
+} from "@alphatrade/shared";
 import type { Language, LocalizedCategoryValues } from "@alphatrade/shared";
 import type { ProductCategory } from "@/api/catalog";
-import { Check, Loader2, Lock, LockOpen, Pencil, Plus, X } from "lucide-react";
+import { Check, ChevronRight, Loader2, Lock, LockOpen, Pencil, Plus, X } from "lucide-react";
 
 type Props = {
   categories: ProductCategory[];
   loading: boolean;
+  error?: string;
+  onReset?: () => void;
   saving: boolean;
   actionId: number | null;
   newCategoryName: string;
   onNameChange: (value: string) => void;
   localized?: LocalizedCategoryValues;
   onLocalizedChange?: (language: Language, value: string) => void;
-  onCreate: (event: React.SubmitEvent<HTMLFormElement>) => void;
+  onCreate: (
+    event: React.SubmitEvent<HTMLFormElement>,
+    parentId?: number | null,
+  ) => Promise<boolean | void> | void;
   onToggle: (category: ProductCategory) => void;
   onRename?: (
     category: ProductCategory,
     newName: string,
     localized: LocalizedCategoryValues,
+    parentId?: number | null,
   ) => Promise<void> | void;
   onClose: () => void;
 };
@@ -26,6 +38,8 @@ type Props = {
 export default function CategoryManagerDialog({
   categories,
   loading,
+  error,
+  onReset,
   saving,
   actionId,
   newCategoryName,
@@ -37,21 +51,40 @@ export default function CategoryManagerDialog({
   onRename,
   onClose,
 }: Props) {
-  const { t } = useLanguage();
+  const { t, language } = useLanguage();
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState("");
   const [isRenaming, setIsRenaming] = useState(false);
   const [renameError, setRenameError] = useState<string | null>(null);
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
+  const [parentId, setParentId] = useState<number | null>(null);
+  const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [editingParentId, setEditingParentId] = useState<number | null>(null);
+  const [editingLocalized, setEditingLocalized] = useState<LocalizedCategoryValues>({});
+  const parent = categories.find((category) => category.id === parentId);
+  const visibleCategories = categories.filter((category) =>
+    (category.ancestorIds ?? []).every((id) => expanded.has(id)),
+  );
   const categoryLocalized = localized ?? {};
+
+  function resetCreation() {
+    onReset?.();
+    setParentId(null);
+    onNameChange("");
+    onLocalizedChange?.("ta", "");
+    onLocalizedChange?.("si", "");
+  }
 
   function startEditing(category: ProductCategory) {
     setEditingId(category.id);
     setEditingName(category.name);
+    setEditingLocalized(category.localized ?? {});
+    setEditingParentId(category.parentId ?? null);
     setRenameError(null);
   }
 
   function cancelEditing() {
+    onReset?.();
     setEditingId(null);
     setEditingName("");
     setRenameError(null);
@@ -63,7 +96,11 @@ export default function CategoryManagerDialog({
       setRenameError(t("categoryNamePlaceholder"));
       return;
     }
-    if (trimmed === category.name) {
+    if (
+      trimmed === category.name &&
+      editingParentId === (category.parentId ?? null) &&
+      JSON.stringify(editingLocalized) === JSON.stringify(category.localized ?? {})
+    ) {
       cancelEditing();
       return;
     }
@@ -71,7 +108,7 @@ export default function CategoryManagerDialog({
     setRenameError(null);
     try {
       if (onRename) {
-        await onRename(category, trimmed, category.localized ?? {});
+        await onRename(category, trimmed, editingLocalized, editingParentId);
       }
       setEditingId(null);
       setEditingName("");
@@ -90,8 +127,42 @@ export default function CategoryManagerDialog({
       onClose={onClose}
     >
       <div className="space-y-4">
-        <form className="flex gap-2.5 items-end" onSubmit={onCreate} aria-busy={saving}>
-          <label className="flex-1 space-y-1">
+        <button type="button" className="min-h-11 font-semibold text-brand" onClick={resetCreation}>
+          {t("categoryAddRoot")}
+        </button>
+        <label className="block text-xs font-bold">
+          {t("categoryParent")}
+          <select
+            value={parentId ?? ""}
+            disabled={saving}
+            className="w-full min-h-11 border rounded-xl px-3"
+            onChange={(event) =>
+              setParentId(event.target.value ? Number(event.target.value) : null)
+            }
+          >
+            <option value="">{t("categoryRoot")}</option>
+            {categories
+              .filter((node) => (node.depth ?? 1) < 3 && (node.effectiveActive ?? node.active))
+              .map((node) => (
+                <option key={node.id} value={node.id}>
+                  {categoryPathLabel(node.name, language, categories, node.localized)}
+                </option>
+              ))}
+          </select>
+        </label>
+        <p className="text-xs text-slate-600">
+          {t("categoryLevel", { level: (parent?.depth ?? 0) + 1 })}
+        </p>
+        <form
+          className="flex gap-2.5 items-end"
+          onSubmit={(event) => {
+            void Promise.resolve(onCreate(event, parentId)).then((saved) => {
+              if (saved === true) resetCreation();
+            });
+          }}
+          aria-busy={saving}
+        >
+          <label className="flex-1 min-w-0 space-y-1">
             <span className="block text-xs font-bold text-slate-700">{t("newCategory")}</span>
             <input
               name="category-name"
@@ -153,6 +224,20 @@ export default function CategoryManagerDialog({
           </label>
         </div>
 
+        {error && (
+          <p role="alert" className="text-sm text-red-700">
+            {error}
+          </p>
+        )}
+        <button
+          type="button"
+          onClick={resetCreation}
+          disabled={saving}
+          aria-label={`${t("cancel")} ${t("newCategory")}`}
+          className="min-h-11 px-3 text-xs"
+        >
+          {t("cancel")}
+        </button>
         {loading && (
           <div
             className="py-6 text-center text-xs text-slate-500 animate-pulse"
@@ -164,18 +249,39 @@ export default function CategoryManagerDialog({
         )}
 
         <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
-          {categories.map((category) => {
+          {visibleCategories.map((category) => {
             const isEditing = editingId === category.id;
-            const isBusy = actionId === category.id || (isEditing && isRenaming);
+            const isBusy = actionId !== null || (isEditing && isRenaming);
 
             return (
               <div
                 key={category.id}
-                className={`flex items-center justify-between gap-3 p-3 rounded-xl border ${!category.active ? "border-slate-200 bg-slate-50/70 opacity-75" : "border-slate-200 bg-white"} transition-colors`}
+                style={{ marginLeft: ((category.depth ?? 1) - 1) * 14 }}
+                className={`flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border ${!(category.effectiveActive ?? category.active) ? "border-slate-200 bg-slate-50/70 opacity-75" : "border-slate-200 bg-white"} transition-colors`}
               >
+                {categories.some((child) => child.parentId === category.id) && (
+                  <IconButton
+                    label={t("categoryExpand", { name: category.name })}
+                    aria-expanded={expanded.has(category.id)}
+                    icon={
+                      <ChevronRight
+                        size={16}
+                        className={expanded.has(category.id) ? "rotate-90" : ""}
+                      />
+                    }
+                    onClick={() =>
+                      setExpanded((current) => {
+                        const next = new Set(current);
+                        if (next.has(category.id)) next.delete(category.id);
+                        else next.add(category.id);
+                        return next;
+                      })
+                    }
+                  />
+                )}
                 {isEditing ? (
                   <form
-                    className="flex-1 flex items-center gap-2"
+                    className="flex-1 flex flex-wrap items-center gap-2"
                     onSubmit={(e) => {
                       e.preventDefault();
                       void saveRename(category);
@@ -194,6 +300,57 @@ export default function CategoryManagerDialog({
                         if (e.key === "Escape") cancelEditing();
                       }}
                     />
+                    <label className="text-xs">
+                      {t("categoryParent")}
+                      <select
+                        className="w-full min-h-11 border rounded px-2"
+                        value={editingParentId ?? ""}
+                        onChange={(event) =>
+                          setEditingParentId(event.target.value ? Number(event.target.value) : null)
+                        }
+                      >
+                        <option value="">{t("categoryRoot")}</option>
+                        {categories
+                          .filter(
+                            (node) =>
+                              node.id === editingParentId && !(node.effectiveActive ?? node.active),
+                          )
+                          .map((node) => (
+                            <option key={node.id} value={node.id} disabled>
+                              {categoryPathLabel(node.name, language, categories, node.localized)} (
+                              {t("disabled")})
+                            </option>
+                          ))}
+                        {categories
+                          .filter(
+                            (node) =>
+                              node.id !== category.id &&
+                              !(node.ancestorIds ?? []).includes(category.id) &&
+                              (node.depth ?? 1) < 3 &&
+                              (node.effectiveActive ?? node.active),
+                          )
+                          .map((node) => (
+                            <option value={node.id} key={node.id}>
+                              {categoryPathLabel(node.name, language, categories, node.localized)}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                    {(["ta", "si"] as Language[]).map((locale) => (
+                      <label key={locale} className="text-xs">
+                        {t(locale === "ta" ? "tamil" : "sinhala")}
+                        <input
+                          className="w-full min-h-11 border rounded px-2"
+                          value={editingLocalized[locale] ?? ""}
+                          onChange={(event) =>
+                            setEditingLocalized((current) => ({
+                              ...current,
+                              [locale]: event.target.value,
+                            }))
+                          }
+                        />
+                      </label>
+                    ))}
                     <div className="flex items-center gap-1.5">
                       <button
                         type="submit"
@@ -227,14 +384,19 @@ export default function CategoryManagerDialog({
                   </form>
                 ) : (
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="flex items-center gap-2 truncate">
+                    <span
+                      title={(category.path ?? [category.name]).join(" › ")}
+                      className="flex items-center gap-2 truncate"
+                    >
                       <strong className="text-xs font-bold text-ink truncate">
-                        {category.name}
+                        {localizeCategory(category.name, language, category.localized)}
                       </strong>
                       <small
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${category.active ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${(category.effectiveActive ?? category.active) ? "bg-emerald-50 text-emerald-700 border-emerald-200" : "bg-slate-100 text-slate-600 border-slate-200"}`}
                       >
-                        {category.active ? t("active") : t("disabled")}
+                        {(category.effectiveActive ?? category.active)
+                          ? t("active")
+                          : t("disabled")}
                       </small>
                     </span>
 
@@ -251,7 +413,24 @@ export default function CategoryManagerDialog({
                   </div>
                 )}
 
-                <div className="flex items-center shrink-0">
+                <div className="flex flex-wrap items-center shrink-0">
+                  {(category.depth ?? 1) < 3 && (category.effectiveActive ?? category.active) && (
+                    <button
+                      type="button"
+                      disabled={saving || actionId !== null}
+                      className="min-h-11 text-xs px-2 text-brand"
+                      onClick={() => {
+                        setParentId(category.id);
+                        onNameChange("");
+                        setExpanded(
+                          (current) =>
+                            new Set([...current, ...(category.ancestorIds ?? []), category.id]),
+                        );
+                      }}
+                    >
+                      {t("categoryAddChild")}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className={`size-11 rounded-xl border grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${category.active ? "bg-slate-100 border-slate-200 text-slate-600 hover:bg-slate-200" : "bg-amber-50 border-amber-200 text-amber-700 hover:bg-amber-100"}`}

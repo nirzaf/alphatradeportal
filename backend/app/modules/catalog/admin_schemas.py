@@ -3,7 +3,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class AdminProductImageResponse(BaseModel):
@@ -79,6 +79,11 @@ class AdminBulkResponse(BaseModel):
 
 
 class AdminCategoryResponse(BaseModel):
+    parentId: int | None = None
+    depth: int = 1
+    path: list[str] = Field(default_factory=list)
+    ancestorIds: list[int] = Field(default_factory=list)
+    effectiveActive: bool = True
     id: int
     name: str
     localized: dict[str, str] | None = None

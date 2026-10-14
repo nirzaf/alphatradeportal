@@ -78,3 +78,11 @@ explicit `--apply` mode archives only exact known test names by setting
 `active=false`; it never deletes rows, images, orders, or objects. Production
 also requires `--allow-production`. Future seed runs no longer create the
 retired Pure Coconut Oil fixture.
+
+### Three-level categories
+
+See [Category hierarchy](./CATEGORY_HIERARCHY.md). Category create and patch
+accept additive `parentId` (null means root); responses add depth, path, ancestor
+IDs and effective activity. Buyer dashboard retains `categories: string[]` and
+adds `categoryHierarchy`. Existing name-based product/category links remain
+valid. Parent catalog filters and counts include eligible descendants.

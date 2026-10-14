@@ -432,6 +432,10 @@ function AdminDashboardContent({
         SKU_ALREADY_EXISTS: t("skuAlreadyExists"),
         CATEGORY_NOT_FOUND: t("categoryRequired"),
         CATEGORY_INACTIVE: t("categoryRequired"),
+        CATEGORY_MAX_DEPTH: t("categoryInvalidMove"),
+        CATEGORY_CYCLE: t("categoryInvalidMove"),
+        CATEGORY_INVALID_MOVE: t("categoryInvalidMove"),
+        CATEGORY_PARENT_NOT_FOUND: t("categoryRequired"),
         PRODUCT_EDIT_CONFLICT: t("productEditConflict"),
         EXPECTED_UPDATED_AT_REQUIRED: t("catalogRefreshRequired"),
         STOCK_BELOW_RESERVED: t("catalogStockReserved"),
@@ -899,11 +903,15 @@ function AdminDashboardContent({
     }
   }
 
-  async function handleCreateCategory(event: React.SubmitEvent<HTMLFormElement>) {
+  async function handleCreateCategory(
+    event: React.SubmitEvent<HTMLFormElement>,
+    parentId?: number | null,
+  ) {
     event.preventDefault();
     const name = newCategoryName.trim();
     if (!name) return;
     if (categorySaving) return;
+    setCatalogError("");
     setCategorySaving(true);
     try {
       await createCategory(
@@ -911,12 +919,15 @@ function AdminDashboardContent({
         Object.fromEntries(
           Object.entries(newCategoryLocalized).filter(([, value]) => value.trim()),
         ) as Record<Language, string>,
+        parentId,
       );
       setNewCategoryName("");
       setNewCategoryLocalized({ en: "", si: "", ta: "" });
       await refreshCategories();
+      return true;
     } catch (error) {
-      setCatalogError(error instanceof Error ? error.message : t("unableSaveCategory"));
+      setCatalogError(catalogErrorMessage(error, t("unableSaveCategory")));
+      return false;
     } finally {
       setCategorySaving(false);
     }
@@ -1517,7 +1528,7 @@ function AdminDashboardContent({
       await refreshCategories();
       setCategoryToggleRequest(null);
     } catch (error) {
-      setCatalogError(error instanceof Error ? error.message : t("unableSaveCategory"));
+      setCatalogError(catalogErrorMessage(error, t("unableSaveCategory")));
     } finally {
       setCategoryActionId(null);
     }
@@ -1527,17 +1538,19 @@ function AdminDashboardContent({
     category: ProductCategory,
     newName: string,
     localized: Partial<Record<Language, string>>,
+    parentId?: number | null,
   ) {
     const trimmed = newName.trim();
-    if (!trimmed || trimmed === category.name || categoryActionId !== null) return;
+    if (!trimmed || categoryActionId !== null) return;
+    setCatalogError("");
     setCategoryActionId(category.id);
     try {
-      await updateCategory(category.id, { name: trimmed, localized });
+      await updateCategory(category.id, { name: trimmed, localized, parentId });
       await refreshCategories();
       await refreshCatalog();
     } catch (error) {
-      setCatalogError(error instanceof Error ? error.message : t("unableSaveCategory"));
-      throw error;
+      setCatalogError(catalogErrorMessage(error, t("unableSaveCategory")));
+      throw new Error(catalogErrorMessage(error, t("unableSaveCategory")), { cause: error });
     } finally {
       setCategoryActionId(null);
     }
@@ -1889,6 +1902,7 @@ function AdminDashboardContent({
               <CatalogSection
                 products={catalogProducts}
                 categories={catalogCategories}
+                categoryHierarchy={categories}
                 loading={catalogLoading}
                 error={catalogListError}
                 notice={productNotice}
@@ -2192,6 +2206,8 @@ function AdminDashboardContent({
                 <CategoryManagerDialog
                   categories={categories}
                   loading={categoriesLoading}
+                  error={catalogError}
+                  onReset={() => setCatalogError("")}
                   saving={categorySaving}
                   actionId={categoryActionId}
                   newCategoryName={newCategoryName}

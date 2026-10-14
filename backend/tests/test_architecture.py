@@ -84,6 +84,9 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "transition_buyer_account",
     },
     "catalog": {
+        "AdminCategoryResponse",
+        "effective_category_condition",
+        "project_categories",
         "ImageEnhancementError",
         "Product",
         "ProductCategory",

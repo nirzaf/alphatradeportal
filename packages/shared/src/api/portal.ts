@@ -125,6 +125,7 @@ function mapBuyerDashboard(response: BuyerDashboardWire): BuyerDashboardView {
         }
       : undefined,
     categories: response.categories ?? [],
+    categoryHierarchy: response.categoryHierarchy ?? [],
     categoryLocalized: mapCategoryLocalized(response.categoryLocalized),
     retention: (response.retention ?? []).map(mapRetention),
     userRetention: (response.userRetention ?? []).map(mapUserRetention),
@@ -138,6 +139,7 @@ function mapPortal(response: PortalWire): PortalData {
   return {
     products: (response.products ?? []).map(mapProduct),
     categories: response.categories ?? [],
+    categoryHierarchy: response.categoryHierarchy ?? [],
     categoryLocalized: mapCategoryLocalized(response.categoryLocalized),
     retention: (response.retention ?? []).map(mapRetention),
     userRetention: (response.userRetention ?? []).map(mapUserRetention),

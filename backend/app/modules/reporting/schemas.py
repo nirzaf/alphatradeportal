@@ -2,6 +2,8 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
+from app.modules.catalog.public import AdminCategoryResponse
+
 
 class ProductRow(BaseModel):
     id: int
@@ -74,6 +76,7 @@ class PortalStats(BaseModel):
 class PortalResponse(BaseModel):
     products: list[ProductRow]
     categories: list[str] = Field(default_factory=list)
+    categoryHierarchy: list[AdminCategoryResponse] = Field(default_factory=list)
     categoryLocalized: dict[str, dict[str, str]] = Field(default_factory=dict)
     retention: list[RetentionRow]
     userRetention: list[UserRetentionRow]
@@ -97,6 +100,7 @@ class SpendingSummary(BaseModel):
 class BuyerDashboardResponse(BaseModel):
     spendingSummary: SpendingSummary
     categories: list[str] = Field(default_factory=list)
+    categoryHierarchy: list[AdminCategoryResponse] = Field(default_factory=list)
     categoryLocalized: dict[str, dict[str, str]] = Field(default_factory=dict)
     retention: list[RetentionRow] = Field(default_factory=list)
     userRetention: list[UserRetentionRow] = Field(default_factory=list)

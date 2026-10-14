@@ -2,7 +2,7 @@ import {
   IconButton,
   Pagination,
   ResponsiveTable,
-  localizeCategory,
+  categoryPathLabel,
   useLanguage,
 } from "@alphatrade/shared";
 import type { AdminProductDetail } from "@/api/catalog";
@@ -23,6 +23,7 @@ import CatalogMobileCard from "./CatalogMobileCard";
 type Props = {
   products: AdminProductDetail[];
   categories: string[];
+  categoryHierarchy?: import("@alphatrade/shared").CategoryHierarchyNode[];
   loading: boolean;
   error: string;
   notice: string;
@@ -48,6 +49,7 @@ type Props = {
 export default function CatalogSection({
   products,
   categories,
+  categoryHierarchy,
   loading,
   error,
   notice,
@@ -194,7 +196,7 @@ export default function CatalogSection({
             <option value="">{t("allCategories")}</option>
             {categories.map((item) => (
               <option key={item} value={item}>
-                {localizeCategory(item, language)}
+                {categoryPathLabel(item, language, categoryHierarchy)}
               </option>
             ))}
           </select>
@@ -235,7 +237,8 @@ export default function CatalogSection({
               className="inline-flex min-h-11 items-center gap-1 px-2.5 py-1 rounded-full bg-brand-soft text-brand-dark text-xs font-bold border border-brand/20 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               onClick={() => onCategory("")}
             >
-              {localizeCategory(category, language)} <X size={12} aria-hidden="true" />
+              {categoryPathLabel(category, language, categoryHierarchy)}{" "}
+              <X size={12} aria-hidden="true" />
             </button>
           )}
           {inStock && (
@@ -373,7 +376,7 @@ export default function CatalogSection({
                 label: t("category"),
                 render: (product) => (
                   <span className="text-xs text-slate-600 font-medium">
-                    {localizeCategory(product.category, language)}
+                    {categoryPathLabel(product.category, language, categoryHierarchy)}
                   </span>
                 ),
               },

@@ -188,7 +188,13 @@ async def test_category_create_and_patch_cover_conflicts_and_all_updates():
             CategoryCreate(name=" Existing "), FakeSession([FakeResult(existing)]), admin
         )
 
-    created_session = FakeSession([FakeResult(None)])
+    class CreateSession(FakeSession):
+        async def flush(self):
+            for item in self.added:
+                if isinstance(item, ProductCategory) and item.id is None:
+                    item.id = 3
+
+    created_session = CreateSession([FakeResult(None)])
     result = await create_category(
         CategoryCreate(name=" New ", sort_order=3), created_session, admin
     )
@@ -205,14 +211,14 @@ async def test_category_create_and_patch_cover_conflicts_and_all_updates():
         await patch_category(
             1,
             CategoryPatch(name="New"),
-            CategorySession([FakeResult(category), FakeResult(conflict)], category),
+            CategorySession([FakeResult(rows=[category]), FakeResult(conflict)], category),
             admin,
         )
 
     category = ProductCategory(id=1, name="Old", sort_order=1, active=True)
     session = CategorySession(
         [
-            FakeResult(category),
+            FakeResult(rows=[category]),
             FakeResult(None),
             FakeResult(),
             FakeResult(None),
@@ -230,7 +236,7 @@ async def test_category_create_and_patch_cover_conflicts_and_all_updates():
 @pytest.mark.asyncio
 async def test_category_with_active_product_cannot_be_deactivated():
     category = ProductCategory(id=1, name="Beverages", active=True)
-    session = CategorySession([FakeResult(category), FakeResult(value=99)], category)
+    session = CategorySession([FakeResult(rows=[category]), FakeResult(value=99)], category)
     with pytest.raises(HTTPException) as error:
         await patch_category(1, CategoryPatch(active=False), session, make_user(role="admin"))
     assert error.value.status_code == 409
@@ -243,7 +249,7 @@ async def test_archived_products_do_not_block_category_deactivation():
     category = ProductCategory(id=1, name="Archived products only", active=True)
     # The active-product-only query returns no row when every referenced
     # product is archived (`active = false`).
-    session = CategorySession([FakeResult(category), FakeResult(value=None)], category)
+    session = CategorySession([FakeResult(rows=[category]), FakeResult(value=None)], category)
     result = await patch_category(
         1,
         CategoryPatch(active=False),

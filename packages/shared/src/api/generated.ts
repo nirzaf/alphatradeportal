@@ -2248,6 +2248,22 @@ export interface components {
         };
         /** AdminCategoryResponse */
         AdminCategoryResponse: {
+            /** Parentid */
+            parentId?: number | null;
+            /**
+             * Depth
+             * @default 1
+             */
+            depth: number;
+            /** Path */
+            path?: string[];
+            /** Ancestorids */
+            ancestorIds?: number[];
+            /**
+             * Effectiveactive
+             * @default true
+             */
+            effectiveActive: boolean;
             /** Id */
             id: number;
             /** Name */
@@ -2557,6 +2573,8 @@ export interface components {
             spendingSummary: components["schemas"]["SpendingSummary"];
             /** Categories */
             categories?: string[];
+            /** Categoryhierarchy */
+            categoryHierarchy?: components["schemas"]["AdminCategoryResponse"][];
             /** Categorylocalized */
             categoryLocalized?: {
                 [key: string]: {
@@ -2877,6 +2895,8 @@ export interface components {
         };
         /** CategoryCreate */
         CategoryCreate: {
+            /** Parentid */
+            parentId?: number | null;
             /** Name */
             name: string;
             /**
@@ -2891,6 +2911,8 @@ export interface components {
         };
         /** CategoryPatch */
         CategoryPatch: {
+            /** Parentid */
+            parentId?: number | null;
             /** Name */
             name?: string | null;
             /** Sort Order */
@@ -4170,6 +4192,8 @@ export interface components {
             products: components["schemas"]["ProductRow"][];
             /** Categories */
             categories?: string[];
+            /** Categoryhierarchy */
+            categoryHierarchy?: components["schemas"]["AdminCategoryResponse"][];
             /** Categorylocalized */
             categoryLocalized?: {
                 [key: string]: {
@@ -7237,9 +7261,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        [key: string]: unknown;
-                    }[];
+                    "application/json": components["schemas"]["AdminCategoryResponse"][];
                 };
             };
         };
