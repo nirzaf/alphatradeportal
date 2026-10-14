@@ -1,6 +1,6 @@
 from decimal import Decimal
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictInt, field_validator, model_validator
 
 from app.modules.catalog.sku import SKU_MAX_LENGTH
 from app.modules.catalog.validation import (
@@ -39,6 +39,9 @@ class ProductCreate(CatalogInput):
     name: str = Field(min_length=1, max_length=180)
     description: str = Field(default="", max_length=10000)
     category: str = Field(min_length=1, max_length=100)
+    additional_category_ids: list[StrictInt] = Field(
+        default_factory=list, max_length=100, json_schema_extra=omittable_non_null_schema
+    )
     pack: str = Field(default="", max_length=120)
     price: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     stock: int = Field(default=0, ge=0, le=PG_INTEGER_MAX)
@@ -56,6 +59,13 @@ class ProductCreate(CatalogInput):
     @classmethod
     def normalize_optional_sku(cls, value):
         return normalize_optional_sku_input(value)
+
+    @field_validator("additional_category_ids", mode="before")
+    @classmethod
+    def additional_categories_must_not_be_null(cls, value):
+        if value is None:
+            raise ValueError("This field cannot be null")
+        return value
 
     @field_validator("name", "description", "category", "pack", mode="before")
     @classmethod

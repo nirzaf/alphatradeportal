@@ -10,6 +10,7 @@ export type ProductFormState = {
   name: string;
   description: string;
   category: string;
+  additional_category_ids: number[];
   pack: string;
   old_price?: string;
   badge?: string;
@@ -25,13 +26,16 @@ export type ProductFormState = {
 };
 export type ProductFormErrors = Partial<
   Record<
-    ProductFormField | "images" | `localized.${Language}.${"name" | "description" | "pack"}`,
+    | ProductFormField
+    | "images"
+    | "additional_category_ids"
+    | `localized.${Language}.${"name" | "description" | "pack"}`,
     string
   >
 >;
 export type ProductFormField = Exclude<
   keyof ProductFormState,
-  "image_urls" | "show_stock_to_buyers" | "localized"
+  "image_urls" | "show_stock_to_buyers" | "localized" | "additional_category_ids"
 >;
 
 type Props = {
@@ -47,6 +51,7 @@ type Props = {
   pendingPreviews: string[];
   imageAssets?: ProductImageAsset[];
   onFieldChange: (field: ProductFormField, value: string) => void;
+  onAdditionalCategoriesChange: (ids: number[]) => void;
   onLocalizedFieldChange?: (
     language: Language,
     field: "name" | "description" | "pack",
@@ -71,6 +76,7 @@ export default function ProductFormFields({
   pendingPreviews,
   imageAssets = [],
   onFieldChange,
+  onAdditionalCategoriesChange,
   onLocalizedFieldChange,
   onToggleShowStock,
   onImageUpload,
@@ -79,6 +85,7 @@ export default function ProductFormFields({
 }: Props) {
   const { t, language } = useLanguage();
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
+  const [categorySearch, setCategorySearch] = useState("");
   const fieldsetRef = useRef<HTMLFieldSetElement>(null);
   const productNameRef = useRef<HTMLInputElement>(null);
   const previousValidationAttemptRef = useRef(validationAttempt);
@@ -263,10 +270,10 @@ export default function ProductFormFields({
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <label className="block text-xs font-bold text-slate-700 space-y-1.5">
-          <span>{t("category")}</span>
+          <span>{t("primaryCategoryRequired")}</span>
           <select
             name="category"
-            aria-label={t("category")}
+            aria-label={t("primaryCategoryRequired")}
             autoComplete="off"
             value={value.category}
             aria-invalid={Boolean(errors.category)}
@@ -307,6 +314,132 @@ export default function ProductFormFields({
             </small>
           )}
         </label>
+
+        <div className="block space-y-1.5">
+          <div className="flex min-h-11 items-center justify-between gap-3">
+            <span className="text-xs font-bold text-slate-700">
+              {t("additionalCategoriesOptional")}
+            </span>
+            <button
+              type="button"
+              onClick={() => onAdditionalCategoriesChange([])}
+              disabled={!value.additional_category_ids.length}
+              className="min-h-11 rounded-lg px-3 text-xs font-semibold text-brand underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:text-slate-400"
+            >
+              {t("clearAdditionalCategories")}
+            </button>
+          </div>
+          <p className="text-xs text-slate-500">{t("additionalCategoriesHint")}</p>
+          {value.additional_category_ids.length > 0 && (
+            <ul className="flex flex-wrap gap-2" aria-label={t("additionalCategoriesOptional")}>
+              {value.additional_category_ids
+                .map((categoryId) => categories.find((category) => category.id === categoryId))
+                .filter((category) => category !== undefined)
+                .map((category) => {
+                  const label = categoryPathLabel(
+                    category.name,
+                    language,
+                    categories,
+                    category.localized,
+                  );
+                  return (
+                    <li
+                      key={category.id}
+                      className="flex items-center gap-1 rounded-full border border-brand/20 bg-brand/5 pl-3 pr-1 text-xs font-medium text-slate-700"
+                    >
+                      <span>{label}</span>
+                      <button
+                        type="button"
+                        aria-label={t("removeAdditionalCategory", { category: label })}
+                        onClick={() =>
+                          onAdditionalCategoriesChange(
+                            value.additional_category_ids.filter((id) => id !== category.id),
+                          )
+                        }
+                        className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-slate-600 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      >
+                        <span aria-hidden="true">×</span>
+                      </button>
+                    </li>
+                  );
+                })}
+            </ul>
+          )}
+          <input
+            type="search"
+            autoComplete="off"
+            value={categorySearch}
+            onChange={(event) => setCategorySearch(event.target.value)}
+            aria-label={t("searchCategories")}
+            placeholder={t("searchCategories")}
+            aria-invalid={Boolean(errors.additional_category_ids)}
+            aria-describedby={
+              errors.additional_category_ids ? "additional-categories-error" : undefined
+            }
+            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none"
+          />
+          {errors.additional_category_ids && (
+            <p
+              id="additional-categories-error"
+              role="alert"
+              className="text-xs font-semibold text-red-600"
+            >
+              {errors.additional_category_ids}
+            </p>
+          )}
+          <div
+            role="group"
+            aria-label={t("additionalCategoriesOptional")}
+            className="max-h-56 space-y-1 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2"
+          >
+            {categories
+              .filter((category) => category.name !== value.category)
+              .filter((category) => {
+                const path = categoryPathLabel(
+                  category.name,
+                  language,
+                  categories,
+                  category.localized,
+                );
+                return path.toLocaleLowerCase().includes(categorySearch.trim().toLocaleLowerCase());
+              })
+              .map((category) => {
+                const selected = value.additional_category_ids.includes(category.id);
+                const isActive = category.effectiveActive ?? category.active;
+                return (
+                  <label
+                    key={category.id}
+                    className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-xs text-slate-700 hover:bg-slate-50 has-[:disabled]:cursor-not-allowed has-[:disabled]:opacity-60"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selected}
+                      disabled={!isActive && !selected}
+                      onChange={(event) => {
+                        const next = new Set(value.additional_category_ids);
+                        if (event.target.checked) next.add(category.id);
+                        else next.delete(category.id);
+                        onAdditionalCategoriesChange([...next].sort((a, b) => a - b));
+                      }}
+                      className="size-5 shrink-0 accent-brand"
+                    />
+                    <span>
+                      {categoryPathLabel(category.name, language, categories, category.localized)}
+                      {!isActive ? ` (${t("disabled")})` : ""}
+                    </span>
+                  </label>
+                );
+              })}
+            {categories.filter((category) => category.name !== value.category).length === 0 && (
+              <p className="px-2 py-3 text-xs text-slate-500">{t("selectCategory")}</p>
+            )}
+          </div>
+          {errors.additional_category_ids && (
+            <small className="block text-xs font-semibold text-red-600" role="alert">
+              {errors.additional_category_ids}
+            </small>
+          )}
+        </div>
 
         <label className="block text-xs font-bold text-slate-700 space-y-1.5">
           <span>

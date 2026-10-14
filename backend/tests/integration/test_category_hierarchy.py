@@ -203,6 +203,295 @@ async def test_archived_descendant_restore_bulk_and_deactivation_race(api_client
     assert restored.status_code == 200, restored.text
 
 
+async def test_multi_category_products_preserve_identity_and_filter_once(api_client):
+    import uuid
+
+    suffix = uuid.uuid4().hex[:10].upper()
+    electronics = await create(api_client, f"Electronics {suffix}")
+    phones = await create(api_client, f"Phones {suffix}", electronics["id"])
+    smartphones = await create(api_client, f"Smartphones {suffix}", phones["id"])
+    offers = await create(api_client, f"Offers {suffix}")
+    featured = await create(api_client, f"Featured {suffix}", offers["id"])
+    brands = await create(api_client, f"Brands {suffix}")
+    samsung = await create(api_client, f"Samsung {suffix}", brands["id"])
+    inactive_root = await create(api_client, f"Inactive {suffix}")
+    deactivated = await api_client.patch(
+        f"/api/v1/admin/categories/{inactive_root['id']}",
+        headers=ADMIN_HEADERS,
+        json={"active": False},
+    )
+    assert deactivated.status_code == 200, deactivated.text
+    sku = f"MULTI-{suffix}"
+
+    created = await api_client.post(
+        "/api/v1/admin/products",
+        headers=ADMIN_HEADERS,
+        json={
+            "sku": sku,
+            "name": "Galaxy phone",
+            "category": smartphones["name"],
+            "price": "10.00",
+            "additional_category_ids": [offers["id"], featured["id"], samsung["id"]],
+        },
+    )
+    assert created.status_code == 201, created.text
+    product = created.json()["product"]
+    product_id = product["id"]
+    expected_categories = [offers["id"], featured["id"], samsung["id"]]
+    assert product["additionalCategoryIds"] == sorted(expected_categories)
+
+    invalid_duplicate = await api_client.post(
+        "/api/v1/admin/products",
+        headers=ADMIN_HEADERS,
+        json={
+            "sku": f"DUP-{suffix}",
+            "name": "Duplicate assignment",
+            "category": smartphones["name"],
+            "price": "10.00",
+            "additional_category_ids": [offers["id"], offers["id"]],
+        },
+    )
+    assert invalid_duplicate.status_code == 422
+    assert "DUPLICATE_ADDITIONAL_CATEGORY" in invalid_duplicate.text
+    invalid_primary = await api_client.post(
+        "/api/v1/admin/products",
+        headers=ADMIN_HEADERS,
+        json={
+            "sku": f"PRIMARY-{suffix}",
+            "name": "Duplicate primary",
+            "category": smartphones["name"],
+            "price": "10.00",
+            "additional_category_ids": [smartphones["id"]],
+        },
+    )
+    assert invalid_primary.status_code == 422
+    assert "PRIMARY_CATEGORY_DUPLICATED" in invalid_primary.text
+    invalid_missing = await api_client.post(
+        "/api/v1/admin/products",
+        headers=ADMIN_HEADERS,
+        json={
+            "sku": f"MISSING-{suffix}",
+            "name": "Missing category",
+            "category": smartphones["name"],
+            "price": "10.00",
+            "additional_category_ids": [999_999_999],
+        },
+    )
+    assert invalid_missing.status_code == 422
+    assert "CATEGORY_NOT_FOUND" in invalid_missing.text
+    invalid_inactive = await api_client.post(
+        "/api/v1/admin/products",
+        headers=ADMIN_HEADERS,
+        json={
+            "sku": f"INACTIVE-{suffix}",
+            "name": "Inactive additional category",
+            "category": smartphones["name"],
+            "price": "10.00",
+            "additional_category_ids": [inactive_root["id"]],
+        },
+    )
+    assert invalid_inactive.status_code == 422
+    assert "CATEGORY_INACTIVE" in invalid_inactive.text
+
+    for selected_category in [electronics, phones, smartphones, offers, featured, brands, samsung]:
+        response = await api_client.get(
+            "/api/v1/catalog/v2",
+            headers=BUYER_HEADERS,
+            params={"search": sku, "category": selected_category["name"]},
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["totalCount"] == 1
+        assert [row["id"] for row in response.json()["products"]] == [product_id]
+
+    all_products = await api_client.get(
+        "/api/v1/catalog/v2", headers=BUYER_HEADERS, params={"search": sku}
+    )
+    assert [row["id"] for row in all_products.json()["products"]] == [product_id]
+    assert all_products.json()["facets"]["categoryCounts"][offers["name"]] == 1
+    assert all_products.json()["facets"]["categoryCounts"][featured["name"]] == 1
+    category_search = await api_client.get(
+        "/api/v1/catalog/v2", headers=BUYER_HEADERS, params={"search": offers["name"]}
+    )
+    assert [row["id"] for row in category_search.json()["products"]] == [product_id]
+    offset_result = await api_client.get(
+        "/api/v1/catalog",
+        headers=BUYER_HEADERS,
+        params={"search": sku, "category": offers["name"]},
+    )
+    assert [row["id"] for row in offset_result.json()["products"]] == [product_id]
+    admin_filtered = await api_client.get(
+        "/api/v1/admin/products",
+        headers=ADMIN_HEADERS,
+        params={"search": sku, "category": offers["name"]},
+    )
+    assert admin_filtered.status_code == 200, admin_filtered.text
+    assert admin_filtered.json()["totalCount"] == 1
+    assert [row["id"] for row in admin_filtered.json()["items"]] == [product_id]
+
+    cleared_initially = await api_client.patch(
+        f"/api/v1/admin/products/{product_id}",
+        headers=ADMIN_HEADERS,
+        json={
+            "additional_category_ids": [],
+            "expected_updated_at": product["updatedAt"],
+        },
+    )
+    assert cleared_initially.status_code == 200, cleared_initially.text
+    assert cleared_initially.json()["product"]["additionalCategoryIds"] == []
+    assert (
+        await api_client.get(
+            "/api/v1/catalog/v2",
+            headers=BUYER_HEADERS,
+            params={"search": sku, "category": offers["name"]},
+        )
+    ).json()["totalCount"] == 0
+    assert (
+        await api_client.get(
+            "/api/v1/catalog/v2",
+            headers=BUYER_HEADERS,
+            params={"search": sku, "category": electronics["name"]},
+        )
+    ).json()["totalCount"] == 1
+
+    readded = await api_client.patch(
+        f"/api/v1/admin/products/{product_id}",
+        headers=ADMIN_HEADERS,
+        json={
+            "additional_category_ids": expected_categories,
+            "expected_updated_at": cleared_initially.json()["product"]["updatedAt"],
+        },
+    )
+    assert readded.status_code == 200, readded.text
+    changed_primary = await api_client.patch(
+        f"/api/v1/admin/products/{product_id}",
+        headers=ADMIN_HEADERS,
+        json={
+            "category": offers["name"],
+            "expected_updated_at": readded.json()["product"]["updatedAt"],
+        },
+    )
+    assert changed_primary.status_code == 200, changed_primary.text
+    assert changed_primary.json()["product"]["additionalCategoryIds"] == sorted(
+        [featured["id"], samsung["id"]]
+    )
+    restored_primary = await api_client.patch(
+        f"/api/v1/admin/products/{product_id}",
+        headers=ADMIN_HEADERS,
+        json={
+            "category": smartphones["name"],
+            "additional_category_ids": expected_categories,
+            "expected_updated_at": changed_primary.json()["product"]["updatedAt"],
+        },
+    )
+    assert restored_primary.status_code == 200, restored_primary.text
+    product = restored_primary.json()["product"]
+
+    blocked_deactivation = await api_client.patch(
+        f"/api/v1/admin/categories/{offers['id']}",
+        headers=ADMIN_HEADERS,
+        json={"active": False},
+    )
+    assert blocked_deactivation.status_code == 409
+    assert "CATEGORY_HAS_ACTIVE_PRODUCTS" in blocked_deactivation.text
+
+    # Legacy full-replace and bulk-update callers that omit the additive field
+    # must preserve it; PATCH omission has the same non-destructive meaning.
+    patched = await api_client.patch(
+        f"/api/v1/admin/products/{product_id}",
+        headers=ADMIN_HEADERS,
+        json={"name": "Galaxy phone revised", "expected_updated_at": product["updatedAt"]},
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["product"]["additionalCategoryIds"] == sorted(expected_categories)
+    product = patched.json()["product"]
+
+    replaced = await api_client.put(
+        f"/api/v1/admin/products/{product_id}",
+        headers=ADMIN_HEADERS,
+        json={
+            "sku": sku,
+            "name": "Galaxy phone replaced",
+            "category": smartphones["name"],
+            "price": "10.00",
+            "expected_updated_at": product["updatedAt"],
+        },
+    )
+    assert replaced.status_code == 200, replaced.text
+    assert replaced.json()["product"]["additionalCategoryIds"] == sorted(expected_categories)
+    product = replaced.json()["product"]
+
+    bulk = await api_client.put(
+        "/api/v1/admin/catalog",
+        headers=ADMIN_HEADERS,
+        json={
+            "products": [
+                {
+                    "sku": sku,
+                    "name": "Galaxy phone imported",
+                    "category": smartphones["name"],
+                    "price": "10.00",
+                }
+            ]
+        },
+    )
+    assert bulk.status_code == 200, bulk.text
+    detail = await api_client.get(f"/api/v1/admin/products/{product_id}", headers=ADMIN_HEADERS)
+    assert detail.json()["additionalCategoryIds"] == sorted(expected_categories)
+
+    current = detail.json()
+    first_update = await api_client.patch(
+        f"/api/v1/admin/products/{product_id}",
+        headers=ADMIN_HEADERS,
+        json={"name": "Galaxy phone concurrent edit", "expected_updated_at": current["updatedAt"]},
+    )
+    assert first_update.status_code == 200, first_update.text
+    stale = await api_client.patch(
+        f"/api/v1/admin/products/{product_id}",
+        headers=ADMIN_HEADERS,
+        json={"name": "stale name", "expected_updated_at": current["updatedAt"]},
+    )
+    assert stale.status_code == 409
+    assert "PRODUCT_EDIT_CONFLICT" in stale.text
+
+    archived = await api_client.patch(
+        f"/api/v1/admin/products/{product_id}/status",
+        headers=ADMIN_HEADERS,
+        json={"active": False, "reason": "Optional category restore test"},
+    )
+    assert archived.status_code == 200, archived.text
+    deactivated = await api_client.patch(
+        f"/api/v1/admin/categories/{offers['id']}",
+        headers=ADMIN_HEADERS,
+        json={"active": False},
+    )
+    assert deactivated.status_code == 200, deactivated.text
+    blocked_restore = await api_client.patch(
+        f"/api/v1/admin/products/{product_id}/status",
+        headers=ADMIN_HEADERS,
+        json={"active": True, "expected_updated_at": archived.json()["product"]["updatedAt"]},
+    )
+    assert blocked_restore.status_code == 422
+    assert "CATEGORY_INACTIVE" in blocked_restore.text
+
+    cleared = await api_client.patch(
+        f"/api/v1/admin/products/{product_id}",
+        headers=ADMIN_HEADERS,
+        json={
+            "additional_category_ids": [],
+            "expected_updated_at": archived.json()["product"]["updatedAt"],
+        },
+    )
+    assert cleared.status_code == 200, cleared.text
+    assert cleared.json()["product"]["additionalCategoryIds"] == []
+    restored = await api_client.patch(
+        f"/api/v1/admin/products/{product_id}/status",
+        headers=ADMIN_HEADERS,
+        json={"active": True, "expected_updated_at": cleared.json()["product"]["updatedAt"]},
+    )
+    assert restored.status_code == 200, restored.text
+    assert restored.json()["product"]["category"] == smartphones["name"]
+
+
 async def test_migration_preserves_existing_rows_and_reverses_without_reassignment():
     import importlib.util
     import uuid
@@ -263,6 +552,84 @@ async def test_migration_preserves_existing_rows_and_reverses_without_reassignme
             connection.execute(text("SELECT category FROM products WHERE id=11")).scalar_one()
             == "Existing"
         )
+
+    async with engine.connect() as connection:
+        transaction = await connection.begin()
+        try:
+            await connection.run_sync(exercise)
+        finally:
+            await transaction.rollback()
+
+
+async def test_additional_category_migration_is_additive_and_retains_links_on_downgrade():
+    import importlib.util
+    import uuid
+    from pathlib import Path
+
+    import app
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from app.platform.database.database import engine
+    from sqlalchemy import inspect, text
+    from sqlalchemy.exc import IntegrityError
+
+    schema = "additional_category_migration_" + uuid.uuid4().hex
+    path = Path(app.__file__).parent / "migrations/versions/051_product_extra_categories.py"
+    spec = importlib.util.spec_from_file_location("additional_category_migration_test", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+    assert migration.migration_safety["classification"] == "expand"
+    assert migration.migration_safety["previous_release_compatible"] is True
+    assert migration.migration_safety["destructive_operations"] == []
+
+    def exercise(connection):
+        connection.execute(text(f'CREATE SCHEMA "{schema}"'))
+        connection.execute(text(f'SET LOCAL search_path TO "{schema}"'))
+        connection.execute(text("CREATE TABLE product_categories (id bigint PRIMARY KEY)"))
+        connection.execute(text("CREATE TABLE products (id bigint PRIMARY KEY)"))
+        connection.execute(text("INSERT INTO product_categories VALUES (7)"))
+        connection.execute(text("INSERT INTO products VALUES (11)"))
+        migration.op = Operations(MigrationContext.configure(connection))
+        migration.upgrade()
+        inspector = inspect(connection)
+        assert inspector.get_pk_constraint("product_additional_categories")[
+            "constrained_columns"
+        ] == ["product_id", "category_id"]
+        assert {
+            index["name"] for index in inspector.get_indexes("product_additional_categories")
+        } >= {"ix_product_additional_categories_category_id"}
+        foreign_keys = inspector.get_foreign_keys("product_additional_categories")
+        assert {foreign_key["referred_table"] for foreign_key in foreign_keys} == {
+            "products",
+            "product_categories",
+        }
+        delete_actions = {
+            foreign_key["referred_table"]: foreign_key["options"].get("ondelete")
+            for foreign_key in foreign_keys
+        }
+        assert delete_actions == {"products": "CASCADE", "product_categories": "RESTRICT"}
+        assert (
+            connection.execute(
+                text("SELECT count(*) FROM product_additional_categories")
+            ).scalar_one()
+            == 0
+        )
+        assert connection.execute(text("SELECT id FROM products")).scalar_one() == 11
+        connection.execute(text("INSERT INTO product_additional_categories VALUES (11, 7)"))
+        migration.downgrade()
+        assert connection.execute(
+            text("SELECT product_id, category_id FROM product_additional_categories")
+        ).one() == (11, 7)
+        migration.upgrade()
+        assert connection.execute(
+            text("SELECT product_id, category_id FROM product_additional_categories")
+        ).one() == (11, 7)
+        with pytest.raises(IntegrityError):
+            with connection.begin_nested():
+                connection.execute(text("INSERT INTO product_additional_categories VALUES (11, 7)"))
+        with pytest.raises(IntegrityError):
+            with connection.begin_nested():
+                connection.execute(text("INSERT INTO product_additional_categories VALUES (12, 7)"))
 
     async with engine.connect() as connection:
         transaction = await connection.begin()

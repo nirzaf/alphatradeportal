@@ -7,13 +7,27 @@ from decimal import Decimal
 from typing import Any, Literal, cast
 
 from fastapi import HTTPException
-from sqlalchemy import and_, func, literal, literal_column, or_, select, text, union_all
+from sqlalchemy import (
+    String,
+    and_,
+    func,
+    literal,
+    literal_column,
+    or_,
+    select,
+    text,
+    union_all,
+)
+from sqlalchemy import (
+    cast as sql_cast,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import selectinload
+from sqlalchemy.orm import aliased, selectinload
 from sqlalchemy.orm.attributes import set_committed_value
 
 from app.modules.catalog.models import (
     Product,
+    ProductAdditionalCategory,
     ProductCategory,
     ProductImage,
     ProductImageEnhancement,
@@ -260,6 +274,77 @@ def category_for_write(
     return category
 
 
+def validate_additional_categories(
+    categories: dict[str, ProductCategory],
+    ids: list[int],
+    primary_name: str,
+    *,
+    existing_ids: set[int] | None = None,
+    allow_existing_inactive: bool = False,
+    row: int | None = None,
+) -> list[ProductCategory]:
+    """Resolve optional category IDs under the caller's category-table fence."""
+    from app.modules.catalog.validation import field_error
+
+    by_id = {category.id: category for category in categories.values()}
+    existing = existing_ids or set()
+    if len(ids) != len(set(ids)):
+        raise field_error(
+            "additional_category_ids",
+            "DUPLICATE_ADDITIONAL_CATEGORY",
+            "Additional categories must not contain duplicates",
+            row=row,
+        )
+    selected: list[ProductCategory] = []
+    for category_id in ids:
+        category = by_id.get(category_id)
+        if category is None:
+            raise field_error(
+                "additional_category_ids",
+                "CATEGORY_NOT_FOUND",
+                "An additional category does not exist",
+                row=row,
+            )
+        if category.name.casefold() == primary_name.strip().casefold():
+            raise field_error(
+                "additional_category_ids",
+                "PRIMARY_CATEGORY_DUPLICATED",
+                "The primary category cannot also be an additional category",
+                row=row,
+            )
+        retaining_inactive = allow_existing_inactive and category_id in existing
+        try:
+            category_for_write(
+                categories,
+                category.name,
+                allow_inactive=retaining_inactive,
+                row=row,
+            )
+        except HTTPException as error:
+            raise field_error(
+                "additional_category_ids",
+                "CATEGORY_INACTIVE",
+                "New additional categories must be active with active ancestors",
+                row=row,
+            ) from error
+        selected.append(category)
+    return selected
+
+
+def sync_additional_categories(
+    product: Product, categories: list[ProductCategory]
+) -> tuple[list[int], list[int]]:
+    """Reconcile assignment links without replacing the product row."""
+    existing_links = {link.category_id: link for link in product.additional_category_links}
+    previous_ids = sorted(existing_links)
+    selected_ids = sorted(category.id for category in categories)
+    product.additional_category_links = [
+        existing_links.get(category.id) or ProductAdditionalCategory(category=category)
+        for category in sorted(categories, key=lambda item: item.id)
+    ]
+    return previous_ids, selected_ids
+
+
 async def require_active_category(
     db: AsyncSession,
     name: str,
@@ -367,6 +452,22 @@ def _build_search_condition(search: str | None) -> Any | None:
     return search_condition
 
 
+def product_category_condition(category_name: str, *, include_inactive: bool = False):
+    """Match a subtree through primary or additional assignments without row multiplication."""
+    subtree = subtree_names(category_name)
+    additional = (
+        select(ProductAdditionalCategory.product_id)
+        .join(ProductCategory, ProductCategory.id == ProductAdditionalCategory.category_id)
+        .where(
+            ProductAdditionalCategory.product_id == Product.id,
+            ProductCategory.name.in_(subtree),
+        )
+    )
+    if not include_inactive:
+        additional = additional.where(effective_category_condition())
+    return or_(Product.category.in_(subtree), additional.exists())
+
+
 def _build_filter_conditions(
     *,
     search: str | None = None,
@@ -375,31 +476,52 @@ def _build_filter_conditions(
     in_stock: bool | None = None,
     enable_inventory: bool = False,
 ) -> list[Any]:
+    primary_category = aliased(ProductCategory)
     active_category = (
-        select(ProductCategory.id)
+        select(primary_category.id)
         .where(
-            ProductCategory.name == Product.category,
-            effective_category_condition(),
+            primary_category.name == Product.category,
+            effective_category_condition(primary_category),
         )
         .exists()
     )
     conditions: list[Any] = [Product.active.is_(True), active_category]
     search_condition = _build_search_condition(search)
     if search_condition is not None:
+        primary_search_category = aliased(ProductCategory)
         category_search = (
-            select(ProductCategory.id)
+            select(primary_search_category.id)
             .where(
-                ProductCategory.name == Product.category,
-                text(
-                    "(COALESCE(product_categories.name, '') || ' ' || "
-                    "COALESCE(product_categories.localized::text, '')) ILIKE :category_pattern"
-                ).bindparams(category_pattern=f"%{(search or '').strip()}%"),
+                primary_search_category.name == Product.category,
+                (
+                    sql_cast(primary_search_category.name, String)
+                    + literal(" ")
+                    + sql_cast(primary_search_category.localized, String)
+                ).ilike(f"%{(search or '').strip()}%"),
             )
             .exists()
         )
-        conditions.append(or_(search_condition, category_search))
+        additional_search_category = aliased(ProductCategory)
+        additional_category_search = (
+            select(ProductAdditionalCategory.category_id)
+            .join(
+                additional_search_category,
+                additional_search_category.id == ProductAdditionalCategory.category_id,
+            )
+            .where(
+                ProductAdditionalCategory.product_id == Product.id,
+                effective_category_condition(additional_search_category),
+                (
+                    sql_cast(additional_search_category.name, String)
+                    + literal(" ")
+                    + sql_cast(additional_search_category.localized, String)
+                ).ilike(f"%{(search or '').strip()}%"),
+            )
+            .exists()
+        )
+        conditions.append(or_(search_condition, category_search, additional_category_search))
     if category:
-        conditions.append(Product.category.in_(subtree_names(category)))
+        conditions.append(product_category_condition(category))
     if on_offer:
         conditions.append(Product.old_price.is_not(None))
     if in_stock and enable_inventory:
@@ -595,7 +717,10 @@ async def list_catalog_products(
 
     data_query = (
         select(Product)
-        .options(selectinload(Product.images).selectinload(ProductImage.enhancement))
+        .options(
+            selectinload(Product.images).selectinload(ProductImage.enhancement),
+            selectinload(Product.additional_category_links),
+        )
         .where(*list_conditions)
         .limit(limit + 1)
     )
@@ -623,21 +748,76 @@ async def list_catalog_products(
             in_stock=in_stock,
             enable_inventory=enable_inventory,
         )
-        category_counts = (
-            select(Product.category.label("category"), func.count(Product.id).label("count"))
+        hierarchy = project_categories((await db.execute(select(ProductCategory))).scalars().all())
+        active_nodes = [row for row in hierarchy if row["effectiveActive"]]
+        category_localized = {
+            row["name"]: row["localized"] for row in active_nodes if row["localized"]
+        }
+        # Keep the product-only filter inside its own CTE. Search predicates
+        # include legacy SQL with unqualified product columns; applying them
+        # beside a category join would make fields such as `name` ambiguous.
+        filtered_products = (
+            select(Product.id.label("product_id"))
             .where(*facet_base_conditions)
-            .group_by(Product.category)
-            .subquery()
+            .cte("catalog_filtered_products")
         )
-        category_rows = (
-            await db.execute(
-                select(
-                    category_counts.c.category, category_counts.c.count, ProductCategory.localized
-                )
-                .join(ProductCategory, ProductCategory.name == category_counts.c.category)
-                .order_by(category_counts.c.category.asc())
+        primary_assignments = (
+            select(filtered_products.c.product_id, ProductCategory.id.label("category_id"))
+            .select_from(filtered_products)
+            .join(Product, Product.id == filtered_products.c.product_id)
+            .join(ProductCategory, ProductCategory.name == Product.category)
+        )
+        additional_assignments = (
+            select(
+                filtered_products.c.product_id,
+                ProductAdditionalCategory.category_id.label("category_id"),
             )
-        ).all()
+            .select_from(filtered_products)
+            .join(
+                ProductAdditionalCategory,
+                ProductAdditionalCategory.product_id == filtered_products.c.product_id,
+            )
+            .join(ProductCategory, ProductCategory.id == ProductAdditionalCategory.category_id)
+            .where(effective_category_condition())
+        )
+        assignments = union_all(primary_assignments, additional_assignments).cte(
+            "catalog_category_assignments"
+        )
+        unique_assignments = (
+            select(assignments.c.product_id, assignments.c.category_id)
+            .distinct()
+            .cte("catalog_unique_category_assignments")
+        )
+        target_pairs = [
+            (ancestor_id, row["id"])
+            for row in active_nodes
+            for ancestor_id in [*row["ancestorIds"], row["id"]]
+        ]
+        if target_pairs:
+            category_targets = union_all(
+                *[
+                    select(
+                        literal(target_id).label("target_category_id"),
+                        literal(assigned_id).label("assigned_category_id"),
+                    )
+                    for target_id, assigned_id in target_pairs
+                ]
+            ).cte("catalog_category_targets")
+            category_count_rows = (
+                await db.execute(
+                    select(
+                        category_targets.c.target_category_id,
+                        func.count(func.distinct(unique_assignments.c.product_id)).label("count"),
+                    )
+                    .join(
+                        unique_assignments,
+                        unique_assignments.c.category_id == category_targets.c.assigned_category_id,
+                    )
+                    .group_by(category_targets.c.target_category_id)
+                )
+            ).all()
+        else:
+            category_count_rows = []
 
         stock_conditions = facet_base_conditions
         if enable_inventory:
@@ -697,16 +877,11 @@ async def list_catalog_products(
             )
         price_buckets.sort(key=lambda item: item["min"])
 
-        hierarchy = project_categories((await db.execute(select(ProductCategory))).scalars().all())
-        direct_counts = {
-            str(row._mapping["category"]): int(row._mapping["count"]) for row in category_rows
+        counts_by_id = {
+            int(row._mapping["target_category_id"]): int(row._mapping["count"])
+            for row in category_count_rows
         }
-        names_by_id = {row["id"]: row["name"] for row in hierarchy}
-        subtree_counts = {row["name"]: 0 for row in hierarchy if row["effectiveActive"]}
-        for row in hierarchy:
-            if row["effectiveActive"]:
-                for category_id in [*row["ancestorIds"], row["id"]]:
-                    subtree_counts[names_by_id[category_id]] += direct_counts.get(row["name"], 0)
+        subtree_counts = {row["name"]: counts_by_id.get(row["id"], 0) for row in active_nodes}
         metadata = {
             "totalCount": total,
             "inStockCount": int(aggregate_counts.in_stock_count or 0),
@@ -716,11 +891,6 @@ async def list_catalog_products(
         }
 
     if include_facets:
-        category_localized = {
-            str(row._mapping["category"]): row._mapping["localized"]
-            for row in category_rows
-            if row._mapping["localized"]
-        }
         scope = _cache_scope(db)
         if scope is not None:
             _category_localization_cache.set(scope, category_localized)
