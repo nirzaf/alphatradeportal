@@ -5,6 +5,7 @@ import pytest
 from app.modules.catalog import products_router as products
 from app.modules.catalog.models import (
     Product,
+    ProductAdditionalCategory,
     ProductCategory,
     ProductImage,
     ProductImageEnhancement,
@@ -601,6 +602,33 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
         admin,
     )
     assert restored["product"]["active"] is True
+
+    inactive_additional_category = ProductCategory(
+        id=2, name="Archived offers", sort_order=2, active=False
+    )
+    inactive_product_with_archived_assignment = make_product()
+    inactive_product_with_archived_assignment.active = False
+    inactive_product_with_archived_assignment.additional_category_links = [
+        ProductAdditionalCategory(
+            product_id=inactive_product_with_archived_assignment.id,
+            category_id=inactive_additional_category.id,
+            category=inactive_additional_category,
+        )
+    ]
+    with pytest.raises(HTTPException, match="CATEGORY_INACTIVE"):
+        await update_product_status(
+            1,
+            products.ProductStatusUpdate(active=True),
+            request(),
+            FakeSession(
+                [
+                    FakeResult(inactive_product_with_archived_assignment),
+                    FakeResult(rows=[active_category, inactive_additional_category]),
+                    FakeResult(inactive_product_with_archived_assignment),
+                ]
+            ),
+            admin,
+        )
 
     product.price = Decimal("0")
     with pytest.raises(HTTPException, match="PRODUCT_NOT_READY_FOR_RESTORE"):
