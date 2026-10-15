@@ -8,10 +8,11 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
-from app.modules.catalog.public import Product, normalize_quantity
+from app.modules.catalog.public import Product, normalize_quantity, resolve_product_price
 from app.platform.observability.observability import log_event
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -38,6 +39,7 @@ async def get_current_reorder_items(
         .scalars()
         .all()
     }
+    as_of = datetime.now(timezone.utc)
     enabled = bool(runtime_values.get("enable_inventory", False))
     result: list[dict[str, Any]] = []
     for item in order_items:
@@ -54,12 +56,13 @@ async def get_current_reorder_items(
                 }
             )
             continue
+        pricing = resolve_product_price(product, as_of)
         requested = int(item.quantity)
         minimum = max(int(product.minimum_order or 1), 1)
         increment = max(int(product.order_increment or 1), 1)
         available = product.available_stock if enabled else None
         historical_price = getattr(item, "unit_price", None)
-        if historical_price is not None and historical_price != product.price:
+        if historical_price is not None and historical_price != pricing.effective_price:
             issues.append("PRICE_CHANGED")
         limits = [value for value in (product.max_quantity, available) if value is not None]
         suggested = normalize_quantity(
@@ -94,7 +97,7 @@ async def get_current_reorder_items(
                 "pack": product.pack,
                 "requested_quantity": requested,
                 "suggested_quantity": suggested,
-                "current_price": product.price,
+                "current_price": pricing.effective_price,
                 "historical_price": historical_price,
                 "available_stock": available
                 if getattr(product, "show_stock_to_buyers", False)
@@ -118,6 +121,7 @@ async def lock_and_validate_products_for_order(
     )
     products = {product.id: product for product in result.scalars().all()}
 
+    as_of = datetime.now(timezone.utc)
     requested_quantities: dict[int, int] = defaultdict(int)
     total = Decimal("0")
     total_items = 0
@@ -181,18 +185,19 @@ async def lock_and_validate_products_for_order(
                     },
                 )
 
+        pricing = resolve_product_price(product, as_of)
         expected_price = getattr(item, "expected_unit_price", None)
-        if expected_price is not None and Decimal(str(expected_price)) != product.price:
+        if expected_price is not None and Decimal(str(expected_price)) != pricing.effective_price:
             price_warnings.append(
                 {
                     "product_id": product.id,
                     "name": product.name,
                     "expected": str(expected_price),
-                    "current": str(product.price),
+                    "current": str(pricing.effective_price),
                 }
             )
 
-        line_total = (product.price * item.quantity).quantize(Decimal("0.01"))
+        line_total = (pricing.effective_price * item.quantity).quantize(Decimal("0.01"))
         total += line_total
         total_items += item.quantity
         order_items_data.append(
@@ -202,8 +207,8 @@ async def lock_and_validate_products_for_order(
                 "product_name": product.name,
                 "pack": product.pack,
                 "quantity": item.quantity,
-                "unit_price": product.price,
-                "original_price": product.old_price,
+                "unit_price": pricing.effective_price,
+                "original_price": pricing.comparison_price,
                 "line_total": line_total,
                 "fulfilled_quantity": 0,
             }

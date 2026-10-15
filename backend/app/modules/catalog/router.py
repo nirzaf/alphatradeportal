@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.image_enhancement import enhancement_status
 from app.modules.catalog.models import Product
+from app.modules.catalog.pricing import OFFER_FIELDS
 from app.modules.catalog.products_router import (
     BulkProductsRequest,
     _explicit_sku,
@@ -30,8 +31,10 @@ from app.modules.catalog.service import (
     validate_additional_categories,
 )
 from app.modules.catalog.transactions import get_catalog_db
+from app.modules.catalog.validation import validate_projected_product
 from app.platform.auth.access import require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
+from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import get_request_id, log_event
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -45,6 +48,7 @@ async def upsert_product(
 ) -> MutationResponse:
     # The request middleware binds the correlated request id to the log context.
     request_id = get_request_id()
+    validate_projected_product(body.model_dump(exclude_unset=True))
     supplied_sku = _explicit_sku(body.sku)
     sku_generated = supplied_sku is None
     category = await require_active_category(db, body.category.strip())
@@ -74,6 +78,9 @@ async def upsert_product(
         category=category_name,
         pack=body.pack,
         price=body.price,
+        offer_price=body.offer_price,
+        offer_starts_at=body.offer_starts_at,
+        offer_ends_at=body.offer_ends_at,
         stock=body.stock,
         localized=body.localized,
         show_stock_to_buyers=body.show_stock_to_buyers,
@@ -103,6 +110,19 @@ async def upsert_product(
             request_id=request_id,
         )
     await sync_product_images(db, product, image_urls, lifecycle_locked=True)
+    if OFFER_FIELDS.intersection(body.model_fields_set):
+        await record_audit_event(
+            db,
+            event_type="product_offer_updated",
+            actor_id=admin.id,
+            target_type="product",
+            target_id=product.id,
+            new={
+                key: str(getattr(product, key, None))
+                for key in (*OFFER_FIELDS, "price", "old_price")
+            },
+            request_id=request_id,
+        )
     return MutationResponse(
         ok=True, product={"id": product.id, "imageAssets": await enhancement_status(db, product.id)}
     )
@@ -135,6 +155,7 @@ async def bulk_upsert_products(
         }
         if "additional_category_ids" in product.model_fields_set:
             row["additional_category_ids"] = product.additional_category_ids
+        row.update({key: getattr(product, key) for key in OFFER_FIELDS & product.model_fields_set})
         canonical_rows.append(CanonicalProductCreate(**row))
     canonical_body = BulkProductsRequest(products=canonical_rows)
     result = await execute_bulk_upsert(

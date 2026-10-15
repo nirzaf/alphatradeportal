@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -11,6 +12,7 @@ from app.modules.catalog.public import (
     ProductImage,
     effective_category_condition,
     project_categories,
+    resolve_product_price,
 )
 from app.modules.notifications.public import Notification
 from app.modules.reporting.buyer_spending import get_buyer_spending_summary
@@ -89,7 +91,9 @@ async def _build_portal_data(
             if category.localized:
                 category_localized[category.name] = category.localized
     products = []
+    as_of = datetime.now(timezone.utc)
     for product in product_records:
+        pricing = resolve_product_price(product, as_of)
         images = product.preferred_image_urls
         show_stock = bool(getattr(product, "show_stock_to_buyers", False))
         is_in_stock = (product.available_stock > 0) if enable_inventory else True
@@ -102,8 +106,8 @@ async def _build_portal_data(
             "category": product.category,
             "categoryLocalized": category_localized.get(product.category),
             "pack": product.pack,
-            "price": product.price,
-            "oldPrice": product.old_price,
+            "price": pricing.effective_price,
+            "oldPrice": pricing.comparison_price,
             "stock": (product.available_stock if enable_inventory else product.stock)
             if show_stock
             else None,

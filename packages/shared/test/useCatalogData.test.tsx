@@ -190,3 +190,85 @@ describe("useCatalogData", () => {
     expect(getCatalogProduct.mock.calls.map(([id]) => id)).toEqual([5, 9, 9]);
   });
 });
+
+it("keeps the original server boundary after pagination and discards continuation cursors", async () => {
+  vi.useFakeTimers();
+  const now = new Date("2030-01-01T00:00:00Z");
+  vi.setSystemTime(now);
+  getCatalogPage.mockReset();
+  getCatalogPage
+    .mockResolvedValueOnce({
+      ...page(1, "old-cursor"),
+      receivedAt: now.getTime(),
+      asOfUtc: now.toISOString(),
+      nextOfferBoundaryAt: new Date(now.getTime() + 8000).toISOString(),
+    })
+    .mockResolvedValueOnce(page(2))
+    .mockResolvedValue(page(3));
+  const hook = renderHook(() => useCatalogData({ ...filters, specialOffersOnly: true }), {
+    wrapper: createQueryWrapper(),
+  });
+  try {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    await act(async () => {
+      await hook.result.current.fetchNextPage();
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(hook.result.current.data?.pages).toHaveLength(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5999);
+    });
+    expect(getCatalogPage).toHaveBeenCalledTimes(2);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
+    expect(getCatalogPage).toHaveBeenCalledTimes(3);
+    expect(getCatalogPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ cursor: undefined, include_facets: true }),
+      expect.any(AbortSignal),
+    );
+    expect(hook.result.current.data?.pages).toHaveLength(1);
+  } finally {
+    hook.unmount();
+    vi.useRealTimers();
+  }
+});
+
+it("refreshes favourites from their own server boundary and cancels the timer on unmount", async () => {
+  vi.useFakeTimers();
+  const now = new Date("2030-01-01T00:00:00Z");
+  vi.setSystemTime(now);
+  getCatalogProduct.mockReset();
+  getCatalogProduct
+    .mockResolvedValueOnce({
+      id: 7,
+      price: 75,
+      asOfUtc: now.toISOString(),
+      nextOfferBoundaryAt: new Date(now.getTime() + 8000).toISOString(),
+    })
+    .mockResolvedValue({ id: 7, price: 100 });
+  const hook = renderHook(() => useCatalogProductsByIds([7]), { wrapper: createQueryWrapper() });
+  try {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+    expect(getCatalogProduct).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.products[0].price).toBe(100);
+    hook.unmount();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8000);
+    });
+    expect(getCatalogProduct).toHaveBeenCalledTimes(2);
+  } finally {
+    hook.unmount();
+    vi.useRealTimers();
+  }
+});

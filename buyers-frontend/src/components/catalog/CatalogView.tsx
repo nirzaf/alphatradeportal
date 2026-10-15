@@ -157,6 +157,11 @@ function CatalogViewContent({
     },
     [setSearchParams],
   );
+  useEffect(() => {
+    const reset = () => updateQuery({ catalogPage: undefined });
+    window.addEventListener("catalog-offer-boundary", reset);
+    return () => window.removeEventListener("catalog-offer-boundary", reset);
+  }, [updateQuery]);
 
   const setCategory = useCallback(
     (next: string) => {

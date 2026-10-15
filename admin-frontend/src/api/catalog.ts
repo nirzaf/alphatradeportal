@@ -15,7 +15,8 @@ type DefaultProductFields =
   | "additionalCategoryIds"
   | "min"
   | "increment"
-  | "featuredRank";
+  | "featuredRank"
+  | "offerStatus";
 export type AdminProductDetail = Omit<
   AdminProductWire,
   "localized" | "imageAssets" | DefaultProductFields

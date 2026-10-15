@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@alphatrade/shared";
 import type { Product, User } from "@alphatrade/shared";
@@ -7,7 +7,7 @@ import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { submitOrder } from "@/api/orders";
 import { AsyncButton, Dialog, IconButton, useAsyncAction } from "@alphatrade/shared";
-import { RequestError } from "@alphatrade/shared/api";
+import { getCatalogProduct, RequestError } from "@alphatrade/shared/api";
 
 type Props = {
   products: Product[];
@@ -41,11 +41,26 @@ export default function CartDrawer({
   paymentDisclaimer,
 }: Props) {
   const queryClient = useQueryClient();
-  const { items: cart, cartCount, cartTotal, add, decrease, remove, clear, getProduct } = useCart();
+  const {
+    items: cart,
+    cartCount,
+    cartTotal,
+    add,
+    decrease,
+    remove,
+    clear,
+    getProduct,
+    refreshProductDetails,
+  } = useCart();
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const effectivePaymentDisclaimer = paymentDisclaimer ?? t("paymentSeparately");
   const submitAction = useAsyncAction();
   const [reviewOpen, setReviewOpen] = useState(false);
+  const [quotePending, setQuotePending] = useState(false);
+  const [quote, setQuote] = useState<Product[] | null>(null);
+  const quoteController = useRef<AbortController | null>(null);
+  const quoteInFlight = useRef(false);
+  useEffect(() => () => quoteController.current?.abort(), []);
   const [orderError, setOrderError] = useState("");
   const [removalProduct, setRemovalProduct] = useState<Product | null>(null);
   const [deliveryAddress, setDeliveryAddress] = useState(() => profileAddress(user));
@@ -62,18 +77,28 @@ export default function CartDrawer({
     ? resolveLocalizedProductField(removalProduct.localized, language, "name", removalProduct.name)
     : "";
 
+  function cancelQuote() {
+    quoteController.current?.abort();
+    quoteController.current = null;
+    quoteInFlight.current = false;
+    setQuotePending(false);
+    setQuote(null);
+  }
+
   function requestDrawerClose() {
     if (submitAction.isPending) return;
+    cancelQuote();
     onClose();
   }
 
   function requestReviewClose() {
     if (submitAction.isPending) return;
+    cancelQuote();
     setReviewOpen(false);
   }
 
   function requestRemovalClose() {
-    if (submitAction.isPending) return;
+    if (submitAction.isPending || quoteInFlight.current) return;
     setRemovalProduct(null);
   }
 
@@ -85,10 +110,15 @@ export default function CartDrawer({
   }).format(new Date());
 
   async function handleSubmitOrder() {
-    if (cartCount === 0 || submitAction.isPending) return;
+    if (cartCount === 0 || submitAction.isPending || quoteInFlight.current) return;
+    if (!quote || Object.keys(cart).some((id) => !quote.some((p) => p.id === Number(id)))) {
+      setOrderError(t("checkoutQuoteFailed"));
+      return;
+    }
     const orderItems = Object.entries(cart).map(([id, qty]) => ({
       product_id: Number(id),
       quantity: qty,
+      expected_unit_price: quote.find((p) => p.id === Number(id))!.price.toFixed(2),
     }));
     const payload = {
       items: orderItems,
@@ -129,6 +159,13 @@ export default function CartDrawer({
       onClose();
       showToast(t("orderSubmitted", { id: res.order_number }));
     } catch (cause) {
+      if (cause instanceof RequestError && cause.code === "PRICE_CHANGED") {
+        submissionRef.current = null;
+        setQuote(null);
+        void queryClient.invalidateQueries({ queryKey: ["catalog"] });
+        await refreshQuote(true, cause.requestId);
+        return;
+      }
       const localized =
         cause instanceof RequestError
           ? localizeErrorCode(language, cause.code, cause.requestId)
@@ -142,10 +179,61 @@ export default function CartDrawer({
     }
   }
 
+  async function refreshQuote(forceChanged = false, requestId?: string | null) {
+    const reference = requestId ? ` ${t("errorReference")}: ${requestId}` : "";
+    if (quoteInFlight.current) return;
+    quoteInFlight.current = true;
+    quoteController.current?.abort();
+    const controller = new AbortController();
+    quoteController.current = controller;
+    setQuotePending(true);
+    setQuote(null);
+    const ids = Object.keys(cart).map(Number);
+    const displayed = new Map(ids.map((id) => [id, getProduct(id)?.price]));
+    try {
+      const fresh: Product[] = [];
+      // Bound concurrent requests for large carts; all lines must be known.
+      for (let offset = 0; offset < ids.length; offset += 6) {
+        fresh.push(
+          ...(await Promise.all(
+            ids.slice(offset, offset + 6).map((id) => getCatalogProduct(id, controller.signal)),
+          )),
+        );
+      }
+      if (controller.signal.aborted) return;
+      if (
+        fresh.some(
+          (p) =>
+            !p ||
+            !Number.isFinite(p.price) ||
+            p.price <= 0 ||
+            p.active === false ||
+            p.inStock === false,
+        )
+      )
+        throw new Error("Invalid quote");
+      refreshProductDetails(fresh);
+      setQuote(fresh);
+      setOrderError(
+        forceChanged || fresh.some((p) => displayed.get(p.id) !== p.price)
+          ? t("checkoutPriceChanged") + reference
+          : "",
+      );
+    } catch {
+      if (!controller.signal.aborted) setOrderError(t("checkoutQuoteFailed") + reference);
+    } finally {
+      if (quoteController.current === controller) {
+        if (!controller.signal.aborted) setQuotePending(false);
+        quoteInFlight.current = false;
+      }
+    }
+  }
+
   function openReview() {
-    if (cartCount > 0 && !submitAction.isPending) {
+    if (cartCount > 0 && !submitAction.isPending && !quoteInFlight.current) {
       setOrderError("");
       setReviewOpen(true);
+      void refreshQuote();
     }
   }
 
@@ -283,7 +371,11 @@ export default function CartDrawer({
           <div className="space-y-4">
             <p className="text-xs text-slate-600">
               {t("reviewOrderDescription", {
-                amount: formatCurrency(cartTotal),
+                amount: formatCurrency(
+                  quote
+                    ? quote.reduce((sum, p) => sum + p.price * (cart[p.id] ?? 0), 0)
+                    : cartTotal,
+                ),
               })}
             </p>
             <dl className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs">
@@ -402,9 +494,12 @@ export default function CartDrawer({
               <AsyncButton
                 type="button"
                 className="min-h-11 px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors"
-                pending={submitAction.isPending}
+                pending={submitAction.isPending || quotePending}
                 pendingLabel={t("submitting")}
-                onClick={() => void handleSubmitOrder()}
+                onClick={() => {
+                  if (!quote) void refreshQuote();
+                  else void handleSubmitOrder();
+                }}
               >
                 {t("confirmSubmitOrder")}
               </AsyncButton>
@@ -423,7 +518,7 @@ export default function CartDrawer({
             className="space-y-5"
             onSubmit={(event) => {
               event.preventDefault();
-              if (submitAction.isPending) return;
+              if (submitAction.isPending || quoteInFlight.current) return;
               remove(removalProduct.id);
               setRemovalProduct(null);
             }}

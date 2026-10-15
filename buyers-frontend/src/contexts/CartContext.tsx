@@ -31,6 +31,7 @@ type CartContextType = {
   replaceItems: (items: Array<{ product: Product; quantity: number }>) => void;
   getProductQty: (id: number) => number;
   getProduct: (id: number) => Product | undefined;
+  refreshProductDetails: (products: Product[]) => void;
 };
 
 const CartContext = createContext<CartContextType | null>(null);
@@ -48,6 +49,13 @@ export function CartProvider({
   const [cart, setCart] = useState<Record<number, number>>({});
   const [draftLoaded, setDraftLoaded] = useState(!buyerId);
   const [draftProducts, setDraftProducts] = useState<Product[]>([]);
+  const [quotedProducts, setQuotedProducts] = useState<Product[]>([]);
+  const refreshProductDetails = useCallback((fresh: Product[]) => {
+    setQuotedProducts((current) => [
+      ...current.filter((p) => !fresh.some((next) => next.id === p.id)),
+      ...fresh,
+    ]);
+  }, []);
   const { t } = useLanguage();
   const [draftError, setDraftError] = useState<"failed" | "conflict" | null>(null);
   const [draftAdjusted, setDraftAdjusted] = useState(false);
@@ -59,10 +67,18 @@ export function CartProvider({
   const localCartEdited = useRef(false);
   const saveSequence = useRef(0);
   const skipNextDraftSave = useRef(false);
-  const productsById = useMemo(
-    () => new Map([...products, ...draftProducts].map((product) => [product.id, product])),
-    [draftProducts, products],
-  );
+  const productsById = useMemo(() => {
+    const result = new Map<number, Product>();
+    for (const product of [...draftProducts, ...products, ...quotedProducts]) {
+      const previous = result.get(product.id);
+      if (
+        !previous ||
+        (Date.parse(product.asOfUtc ?? "") || 0) >= (Date.parse(previous.asOfUtc ?? "") || 0)
+      )
+        result.set(product.id, product);
+    }
+    return result;
+  }, [draftProducts, products, quotedProducts]);
 
   useEffect(() => {
     const generation = ++identityGeneration.current;
@@ -74,6 +90,7 @@ export function CartProvider({
     skipNextDraftSave.current = false;
     setCart({});
     setDraftProducts([]);
+    setQuotedProducts([]);
     setDraftLoaded(!buyerId);
     if (!buyerId) return;
     const controller = new AbortController();
@@ -390,6 +407,7 @@ export function CartProvider({
       replaceItems,
       getProductQty,
       getProduct,
+      refreshProductDetails,
     }),
     [
       cart,
@@ -404,6 +422,7 @@ export function CartProvider({
       replaceItems,
       getProductQty,
       getProduct,
+      refreshProductDetails,
     ],
   );
 

@@ -4,7 +4,7 @@
 >
 > **Last code audit:** 2026-09-03 on current `main`
 >
-> **Backend migration head:** `051_product_extra_categories`
+> **Backend migration head:** `052_product_scheduled_offers`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -233,7 +233,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`051_product_extra_categories`**. Migration 025 adds
+The current Alembic head is **`052_product_scheduled_offers`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;

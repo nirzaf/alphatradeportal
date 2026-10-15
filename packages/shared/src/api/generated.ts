@@ -2316,6 +2316,19 @@ export interface components {
             price: number;
             /** Oldprice */
             oldPrice?: number | null;
+            /** Offerprice */
+            offerPrice?: number | null;
+            /** Offerstartsat */
+            offerStartsAt?: string | null;
+            /** Offerendsat */
+            offerEndsAt?: string | null;
+            /**
+             * Offerstatus
+             * @default none
+             */
+            offerStatus: string;
+            /** Effectiveprice */
+            effectivePrice?: number | null;
             /** Discountpercent */
             discountPercent?: number | null;
             /** Stock */
@@ -2785,6 +2798,10 @@ export interface components {
         };
         /** CatalogPageResponse */
         CatalogPageResponse: {
+            /** Asofutc */
+            asOfUtc?: string | null;
+            /** Nextofferboundaryat */
+            nextOfferBoundaryAt?: string | null;
             /** Products */
             products: components["schemas"]["CatalogProduct"][];
             /** Items */
@@ -2833,6 +2850,12 @@ export interface components {
             price: string;
             /** Oldprice */
             oldPrice?: string | null;
+            /** Asofutc */
+            asOfUtc?: string | null;
+            /** Nextofferboundaryat */
+            nextOfferBoundaryAt?: string | null;
+            /** Offerendsat */
+            offerEndsAt?: string | null;
             /** Stock */
             stock?: number | null;
             /**
@@ -4264,6 +4287,12 @@ export interface components {
             price?: number | string | null;
             /** Old Price */
             old_price?: number | string | null;
+            /** Offer Price */
+            offer_price?: number | string | null;
+            /** Offer Starts At */
+            offer_starts_at?: string | null;
+            /** Offer Ends At */
+            offer_ends_at?: string | null;
             /** Image Url */
             image_url?: string | null;
             /** Image Urls */
@@ -4315,6 +4344,12 @@ export interface components {
             price: number | string;
             /** Old Price */
             old_price?: number | string | null;
+            /** Offer Price */
+            offer_price?: number | string | null;
+            /** Offer Starts At */
+            offer_starts_at?: string | null;
+            /** Offer Ends At */
+            offer_ends_at?: string | null;
             /** Image Url */
             image_url?: string | null;
             /** Image Urls */
@@ -5065,6 +5100,12 @@ export interface components {
             price: number | string;
             /** Old Price */
             old_price?: number | string | null;
+            /** Offer Price */
+            offer_price?: number | string | null;
+            /** Offer Starts At */
+            offer_starts_at?: string | null;
+            /** Offer Ends At */
+            offer_ends_at?: string | null;
             /** Image Url */
             image_url?: string | null;
             /** Image Urls */
@@ -5134,6 +5175,12 @@ export interface components {
             pack: string;
             /** Price */
             price: number | string;
+            /** Offer Price */
+            offer_price?: number | string | null;
+            /** Offer Starts At */
+            offer_starts_at?: string | null;
+            /** Offer Ends At */
+            offer_ends_at?: string | null;
             /**
              * Stock
              * @default 0
