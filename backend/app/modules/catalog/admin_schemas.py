@@ -41,6 +41,11 @@ class AdminProductDetailResponse(BaseModel):
     pack: str
     price: float
     oldPrice: float | None = None
+    offerPrice: float | None = None
+    offerStartsAt: datetime | None = None
+    offerEndsAt: datetime | None = None
+    offerStatus: str = "none"
+    effectivePrice: float | None = None
     discountPercent: int | None = None
     stock: int
     reservedStock: int = 0

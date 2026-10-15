@@ -587,7 +587,7 @@ image URLs, and records access in the Super Admin audit trail.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `051_product_extra_categories`. Migration 013 adds
+- The backend schema head is `052_product_scheduled_offers`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -690,3 +690,34 @@ accept additive `parentId` (null means root); responses add depth, path, ancesto
 IDs and effective activity. Buyer dashboard retains `categories: string[]` and
 adds `categoryHierarchy`. Existing name-based product/category links remain
 valid. Parent catalog filters and counts include eligible descendants.
+
+## Scheduled product offers
+
+Canonical product POST/PATCH/PUT and bulk-upsert accept nullable snake-case
+`offer_price`, `offer_starts_at`, `offer_ends_at`. Supply the complete triple to
+replace a window, or three explicit nulls to remove it. Omission preserves a
+stored schedule in PUT, PATCH and both bulk adapters. Legacy catalog POST/PUT
+accept the same explicit fields. RFC3339 timestamps must include an offset;
+the server normalizes to UTC. Regular `price` stays unchanged. A scheduled
+offer requires `old_price` to be explicitly cleared and `0 < offer_price < price`.
+An unchanged expired window permits unrelated edits; a new/replaced window
+must end in the future. Edit preconditions and Catalog Staff access are unchanged.
+
+Admin detail retains regular `price` and legacy `oldPrice`; additional fields are
+`offerPrice`, `offerStartsAt`, `offerEndsAt`, `offerStatus`, `effectivePrice`.
+Buyer v1/v2/detail and portal expose effective `price` and comparison `oldPrice`.
+Future offer amounts are private. V2 pages and products add `asOfUtc`,
+`nextOfferBoundaryAt`; active products also expose `offerEndsAt`. The global
+page boundary includes eligible products outside the current filters.
+Price sort/cursors, offer counts and price buckets use the same UTC snapshot.
+New cursors expire at that boundary with `409 CATALOG_CURSOR_EXPIRED`; restart
+page one retaining filters. Older cursors without expiry remain accepted.
+
+Validation returns 422 with field errors: `OFFER_FIELDS_INCOMPLETE`,
+`OFFER_INVALID_PRICE`, `OFFER_INVALID_WINDOW`, `OFFER_TZ_REQUIRED`,
+`OFFER_LEGACY_CONFLICT`, `OFFER_END_IN_PAST`. Bulk projected errors include row
+indices and roll back the entire batch. Existing stale-edit 409/428 remain.
+Buyer checkout sends each confirmed `expected_unit_price`; the server resolves
+prices after ascending product locks and returns existing `409 PRICE_CHANGED`
+on mismatch. Refresh quotes and require another explicit confirmation.
+See [scheduled offers](./SCHEDULED_PRODUCT_OFFERS.md) for rollback boundaries.

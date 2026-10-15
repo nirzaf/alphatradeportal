@@ -2,7 +2,7 @@
 
 > **Authority:** current executable lifecycle reference.
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `051_product_extra_categories`
+> **Backend migration head:** `052_product_scheduled_offers`
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
@@ -347,3 +347,14 @@ accept additive `parentId` (null means root); responses add depth, path, ancesto
 IDs and effective activity. Buyer dashboard retains `categories: string[]` and
 adds `categoryHierarchy`. Existing name-based product/category links remain
 valid. Parent catalog filters and counts include eligible descendants.
+
+## Scheduled offer pricing lifecycle
+
+A product has at most one non-recurring UTC offer window, start inclusive and
+end exclusive. Regular price is never rewritten at boundaries. Archive retains
+the schedule; restoring during its original window reactivates the discount.
+Checkout captures one time after obtaining the existing product row locks,
+validates expected effective prices, and snapshots unit/comparison/line totals.
+Accepted orders, approval, dispatch, history and invoices keep their saved
+amounts after expiry. Idempotent replay returns the accepted order; reorder
+quotes use current effective prices. See [scheduled offers](./SCHEDULED_PRODUCT_OFFERS.md).

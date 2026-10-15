@@ -243,3 +243,30 @@ describe("ProductFormFields optional SKU", () => {
     expect(screen.queryByText("Leave blank to auto-generate.")).toBeNull();
   });
 });
+
+it("converts Colombo times without using the browser timezone and rejects invalid dates", async () => {
+  const { colomboInputToUtc, utcToColomboInput } =
+    await import("@/components/dashboard/scheduledOfferForm");
+  expect(colomboInputToUtc("2030-10-20T09:00")).toBe("2030-10-20T03:30:00.000Z");
+  expect(utcToColomboInput("2030-10-20T03:30:00Z")).toBe("2030-10-20T09:00");
+  expect(colomboInputToUtc("2030-02-30T09:00")).toBeNull();
+  expect(colomboInputToUtc("2030-10-20")).toBeNull();
+});
+
+it("labels scheduled offer inputs and links inline errors", () => {
+  renderFields(
+    {
+      ...baseValue,
+      offer_price: "75",
+      offer_starts_at: "2030-10-20T09:00",
+      offer_ends_at: "2030-10-20T12:00",
+    },
+    { offer_ends_at: "Invalid period" },
+  );
+  expect(screen.getByLabelText("Scheduled offer price").getAttribute("type")).toBe("number");
+  expect(screen.getByLabelText("Offer starts").getAttribute("type")).toBe("datetime-local");
+  expect(screen.getByLabelText("Offer ends").getAttribute("aria-describedby")).toBe(
+    "product-offer_ends_at-error",
+  );
+  cleanup();
+});

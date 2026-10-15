@@ -301,3 +301,10 @@ and regenerate-clean; legacy packages, shims, and cycles are gone; ownership is
 clear and enforced.
 
 **Critical Modular Monolith architectural debt: none.**
+
+## Scheduled pricing facade addendum (2026-10-15)
+
+The catalog public facade exports `resolve_product_price` as a pure Decimal
+pricing policy for inventory checkout/reorder and reporting portal projections.
+The internal `pricing.py` implementation is shared through that facade; no new
+ORM models or feature dependency edges are exposed.

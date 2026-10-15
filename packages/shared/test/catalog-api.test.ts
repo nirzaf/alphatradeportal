@@ -59,3 +59,26 @@ describe("catalog API transport", () => {
     expect(request).toHaveBeenCalledWith("/catalog/v2?limit=24", { signal: undefined });
   });
 });
+
+it("normalizes detail decimal prices and ignores invalid boundary hints", async () => {
+  const { getCatalogProduct } = await import("../src/api/catalog");
+  request.mockResolvedValue({
+    id: 8,
+    sku: "OFFER",
+    name: "Offer",
+    category: "Tea",
+    pack: "case",
+    price: "75.00",
+    oldPrice: "100.00",
+    asOfUtc: "2030-10-20T09:00:00Z",
+    nextOfferBoundaryAt: "not-a-date",
+    offerEndsAt: "2030-10-20T12:00:00Z",
+  });
+  await expect(getCatalogProduct(8)).resolves.toMatchObject({
+    price: 75,
+    oldPrice: 100,
+    asOfUtc: "2030-10-20T09:00:00Z",
+    nextOfferBoundaryAt: null,
+    offerEndsAt: "2030-10-20T12:00:00Z",
+  });
+});

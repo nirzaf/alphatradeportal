@@ -38,6 +38,9 @@ export type Product = {
   pack: string;
   price: number;
   oldPrice?: number;
+  asOfUtc?: string | null;
+  nextOfferBoundaryAt?: string | null;
+  offerEndsAt?: string | null;
   stock?: number | null;
   inStock?: boolean;
   availability?: "in_stock" | "out_of_stock";
@@ -79,6 +82,9 @@ export type CatalogFacets = {
 };
 
 export type CatalogListResponse = {
+  receivedAt?: number;
+  asOfUtc?: string | null;
+  nextOfferBoundaryAt?: string | null;
   products: Product[];
   items: Product[];
   nextCursor: string | null;

@@ -19,6 +19,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.modules.catalog.pricing import OFFER_CONSTRAINT
 from app.platform.database.database import Base
 from app.platform.storage.models import DerivedAssetCleanupJob  # noqa: F401 - compatibility export
 
@@ -27,6 +28,7 @@ class Product(Base):
     __tablename__ = "products"
     __table_args__ = (
         CheckConstraint("price >= 0", name="price_nonnegative"),
+        CheckConstraint(OFFER_CONSTRAINT, name="scheduled_offer_coherent"),
         CheckConstraint("stock >= 0", name="stock_nonnegative"),
         CheckConstraint("reserved_stock >= 0", name="reserved_stock_nonnegative"),
         CheckConstraint("stock >= reserved_stock", name="stock_not_below_reserved"),
@@ -44,6 +46,13 @@ class Product(Base):
     pack: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     old_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    offer_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
+    offer_starts_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
+    offer_ends_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, index=True
+    )
     stock: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Optional inventory module (spec §7.2): units committed to open orders
     reserved_stock: Mapped[int] = mapped_column(Integer, nullable=False, default=0)

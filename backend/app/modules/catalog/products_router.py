@@ -12,7 +12,7 @@ migrates.
 from __future__ import annotations
 
 from collections.abc import Set as AbstractSet
-from datetime import datetime
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Annotated, Any, Literal
 
@@ -45,6 +45,11 @@ from app.modules.catalog.models import (
     ProductImage,
     ProductImageEnhancement,
 )
+from app.modules.catalog.pricing import (
+    effective_price_expression,
+    legacy_or_active_offer_expression,
+    resolve_product_price,
+)
 from app.modules.catalog.service import (
     best_seller_ids,
     category_for_write,
@@ -53,6 +58,7 @@ from app.modules.catalog.service import (
     list_catalog_products,
     lock_gallery_objects,
     lock_product_categories,
+    next_catalog_offer_boundary,
     normalized_image_urls,
     product_category_condition,
     require_active_category,
@@ -66,6 +72,7 @@ from app.modules.catalog.uploads import claim_uploads, inspect_uploads
 from app.modules.catalog.validation import (
     PG_INTEGER_MAX,
     CatalogInput,
+    annotate_bulk_offer_errors,
     field_error,
     is_sku_collision,
     normalize_optional_sku_input,
@@ -128,6 +135,9 @@ class CatalogPageResponse(BaseModel):
         pack: str
         price: Decimal
         oldPrice: Decimal | None = None
+        asOfUtc: datetime | None = None
+        nextOfferBoundaryAt: datetime | None = None
+        offerEndsAt: datetime | None = None
         stock: int | None = None
         inStock: bool = True
         availability: str = "in_stock"
@@ -143,6 +153,8 @@ class CatalogPageResponse(BaseModel):
         increment: int = 1
         maxQuantity: int | None = None
 
+    asOfUtc: datetime | None = None
+    nextOfferBoundaryAt: datetime | None = None
     products: list[CatalogProduct]
     items: list[CatalogProduct]
     nextCursor: str | None = None
@@ -158,7 +170,10 @@ def _product_row(
     *,
     enable_inventory: bool = False,
     merchandising_badge: str | None = None,
+    as_of: datetime | None = None,
 ) -> dict[str, Any]:
+    as_of = as_of or datetime.now(timezone.utc)
+    pricing = resolve_product_price(product, as_of)
     show_stock = bool(getattr(product, "show_stock_to_buyers", False))
     primary_image = product.images[0] if product.images else None
     primary_source = (
@@ -174,8 +189,11 @@ def _product_row(
         "category": product.category,
         "categoryLocalized": (category_localized or {}).get(product.category),
         "pack": product.pack,
-        "price": product.price,
-        "oldPrice": product.old_price,
+        "asOfUtc": as_of,
+        "nextOfferBoundaryAt": pricing.next_offer_boundary_at,
+        "offerEndsAt": product.offer_ends_at if pricing.is_scheduled_offer_active else None,
+        "price": pricing.effective_price,
+        "oldPrice": pricing.comparison_price,
         "image": product.preferred_image_urls[0]
         if product.preferred_image_urls
         else product.image_url,
@@ -187,7 +205,7 @@ def _product_row(
         ),
         "badge": product.badge,
         "merchandisingBadge": merchandising_badge,
-        "discountPercent": discount_percent(product.old_price, product.price),
+        "discountPercent": discount_percent(pricing.comparison_price, pricing.effective_price),
         "min": product.minimum_order,
         "increment": product.order_increment,
         "maxQuantity": product.max_quantity,
@@ -217,6 +235,7 @@ async def list_catalog(
     in_stock: bool | None = None,
     sort: str = "featured_rank",
 ) -> dict[str, Any]:
+    as_of = datetime.now(timezone.utc)
     runtime_values = await get_runtime_values(db)
     enable_inventory = bool(runtime_values.get("enable_inventory", False))
     offset, limit = page_params(page, limit)
@@ -275,7 +294,7 @@ async def list_catalog(
     if category:
         conditions.append(product_category_condition(category))
     if on_offer is True:
-        conditions.append(Product.old_price.is_not(None))
+        conditions.append(legacy_or_active_offer_expression(Product, as_of))
     if in_stock is True and enable_inventory:
         conditions.append(Product.stock > Product.reserved_stock)
     if conditions:
@@ -286,7 +305,11 @@ async def list_catalog(
     sort_field = sort.lstrip("-")
     if sort_field not in SORTABLE_FIELDS:
         raise HTTPException(status_code=422, detail=f"Unsupported sort field '{sort_field}'")
-    sort_column = getattr(Product, sort_field)
+    sort_column = (
+        effective_price_expression(Product, as_of)
+        if sort_field == "price"
+        else getattr(Product, sort_field)
+    )
     query = query.order_by(sort_column.desc() if descending else sort_column.asc())
 
     total = (await db.execute(count_query)).scalar_one()
@@ -307,6 +330,7 @@ async def list_catalog(
         _product_row(
             product,
             category_localized,
+            as_of=as_of,
             enable_inventory=enable_inventory,
             merchandising_badge=(
                 "best_seller"
@@ -342,11 +366,15 @@ async def list_catalog_v2(
     sort: str = "featured_rank",
     include_facets: bool | None = None,
 ) -> CatalogPageResponse:
+    as_of = datetime.now(timezone.utc)
+    boundary = await next_catalog_offer_boundary(db, as_of)
     enable_inventory = bool(
         await get_runtime_value(db, "enable_inventory", settings.enable_inventory)
     )
     items, next_cursor, total_count, metadata = await list_catalog_products(
         db=db,
+        as_of=as_of,
+        next_boundary=boundary,
         search=search,
         category=category,
         on_offer=on_offer,
@@ -359,6 +387,8 @@ async def list_catalog_v2(
     )
     typed_items = [CatalogPageResponse.CatalogProduct.model_validate(item) for item in items]
     return CatalogPageResponse(
+        asOfUtc=as_of,
+        nextOfferBoundaryAt=boundary,
         products=typed_items,
         items=typed_items,
         nextCursor=next_cursor,
@@ -722,6 +752,7 @@ async def catalog_detail(
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
 ) -> dict[str, Any]:
+    as_of = datetime.now(timezone.utc)
     runtime_values = await get_runtime_values(db)
     active_category = (
         select(ProductCategory.id)
@@ -752,6 +783,7 @@ async def catalog_detail(
     return _product_row(
         product,
         category_localized,
+        as_of=as_of,
         enable_inventory=bool(runtime_values.get("enable_inventory", False)),
         merchandising_badge=(
             "best_seller"
@@ -778,6 +810,9 @@ class ProductCreate(CatalogInput):
     pack: str = Field(default="", max_length=120)
     price: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     old_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    offer_price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    offer_starts_at: datetime | None = None
+    offer_ends_at: datetime | None = None
     image_url: str | None = None
     image_urls: list[str] = Field(default_factory=list, max_length=12)
     staged_upload_ids: list[str] = Field(default_factory=list, max_length=12)
@@ -842,6 +877,9 @@ class ProductPatch(CatalogInput):
     pack: str | None = Field(default=None, max_length=120)
     price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     old_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    offer_price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    offer_starts_at: datetime | None = None
+    offer_ends_at: datetime | None = None
     image_url: str | None = None
     image_urls: list[str] | None = Field(default=None, max_length=12)
     staged_upload_ids: list[str] = Field(default_factory=list, max_length=12)
@@ -926,6 +964,22 @@ def _product_image_out(image: ProductImage) -> dict[str, Any]:
 
 
 def _product_out(product: Product) -> dict[str, Any]:
+    from app.modules.catalog.pricing import resolve_product_price
+
+    pricing = resolve_product_price(product, datetime.now(timezone.utc))
+    start = product.offer_starts_at
+    end = product.offer_ends_at
+    offer_status = (
+        "none"
+        if start is None
+        else "archived"
+        if not product.active
+        else "active"
+        if pricing.is_scheduled_offer_active
+        else "scheduled"
+        if pricing.next_offer_boundary_at
+        else "expired"
+    )
     show_stock = getattr(product, "show_stock_to_buyers", False)
     return {
         "id": product.id,
@@ -941,6 +995,11 @@ def _product_out(product: Product) -> dict[str, Any]:
         "pack": product.pack,
         "price": product.price,
         "oldPrice": product.old_price,
+        "offerPrice": product.offer_price,
+        "offerStartsAt": start,
+        "offerEndsAt": end,
+        "offerStatus": offer_status,
+        "effectivePrice": pricing.effective_price,
         "discountPercent": discount_percent(product.old_price, product.price),
         "stock": product.stock,
         "reservedStock": product.reserved_stock,
@@ -1078,7 +1137,7 @@ async def create_product(
         sku=_normalize_supplied_sku(body.sku),
         request_id=request_id,
     )
-    validate_projected_product(body.model_dump())
+    validate_projected_product(body.model_dump(exclude_unset=True))
     supplied_sku = _normalize_supplied_sku(body.sku)
     sku_generated = supplied_sku is None
     category = await require_active_category(db, body.category.strip())
@@ -1130,6 +1189,9 @@ async def create_product(
         pack=body.pack,
         price=body.price,
         old_price=body.old_price,
+        offer_price=body.offer_price,
+        offer_starts_at=body.offer_starts_at,
+        offer_ends_at=body.offer_ends_at,
         image_url=body.image_url,
         badge=body.badge,
         minimum_order=body.minimum_order,
@@ -1181,6 +1243,10 @@ async def create_product(
             "sku": sku,
             "name": body.name,
             "price": str(body.price),
+            "old_price": str(body.old_price),
+            "offer_price": str(body.offer_price),
+            "offer_starts_at": str(body.offer_starts_at),
+            "offer_ends_at": str(body.offer_ends_at),
             "additional_category_ids": sorted(
                 link.category_id for link in product.additional_category_links
             ),
@@ -1241,6 +1307,9 @@ def _audit_product_state(product: Product) -> dict[str, Any]:
             "category",
             "price",
             "old_price",
+            "offer_price",
+            "offer_starts_at",
+            "offer_ends_at",
             "stock",
             "minimum_order",
             "order_increment",
@@ -1534,7 +1603,13 @@ async def replace_product(
         )
     else:
         selected_additional_categories = None
-    validate_projected_product(body.model_dump(), previous=product)
+    projected = body.model_dump()
+    for field in ("offer_price", "offer_starts_at", "offer_ends_at"):
+        if field not in body.model_fields_set:
+            projected.pop(field, None)
+    if projected.get("offer_price") is not None and "old_price" not in body.model_fields_set:
+        projected["old_price"] = product.old_price
+    validate_projected_product(projected, previous=product)
     staged_records = await inspect_uploads(
         db, actor_user_id=admin.id, upload_ids=body.staged_upload_ids
     )
@@ -1562,6 +1637,9 @@ async def replace_product(
     product.pack = body.pack
     product.price = body.price
     product.old_price = body.old_price
+    for field in ("offer_price", "offer_starts_at", "offer_ends_at"):
+        if field in body.model_fields_set:
+            setattr(product, field, getattr(body, field))
     product.image_url = body.image_url
     product.badge = body.badge
     product.minimum_order = body.minimum_order
@@ -1751,6 +1829,11 @@ async def get_image_enhancements(
 
 
 class BulkProductsRequest(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def offer_row_errors(cls, values: Any) -> Any:
+        return annotate_bulk_offer_errors(values, ProductCreate)
+
     products: list[ProductCreate] = Field(min_length=1, max_length=5000)
 
 
@@ -1863,7 +1946,16 @@ async def execute_bulk_upsert(
     staged = await inspect_uploads(db, actor_user_id=admin.id, upload_ids=sorted(seen_uploads))
     uploads_by_id = {record.id: record for record in staged}
     projections = []
-    legacy_scalar_fields = {"name", "category", "pack", "price", "stock", "show_stock_to_buyers"}
+    from app.modules.catalog.pricing import OFFER_FIELDS
+
+    legacy_scalar_fields = {
+        "name",
+        "category",
+        "pack",
+        "price",
+        "stock",
+        "show_stock_to_buyers",
+    } | OFFER_FIELDS
     for index, row in enumerate(body.products):
         resolved_sku = resolved_skus[index]
         product = by_sku.get(resolved_sku) if supplied_skus[index] is not None else None
@@ -1947,8 +2039,12 @@ async def execute_bulk_upsert(
                 )
             }
             include_gallery = bool(row.image_url or row.image_urls)
+        for field in OFFER_FIELDS - row.model_fields_set:
+            values.pop(field, None)
         if "category" in values:
             values["category"] = category.name
+        if values.get("offer_price") is not None and "old_price" not in row.model_fields_set:
+            values.pop("old_price", None)
         validate_projected_product(values, previous=product, row=index)
         records = [uploads_by_id[identifier] for identifier in dict.fromkeys(row.staged_upload_ids)]
         image_urls = (
@@ -1987,6 +2083,14 @@ async def execute_bulk_upsert(
             image_urls,
             selected_additional_categories,
         ) in enumerate(projections):
+            before_offer = (
+                {
+                    key: str(getattr(product, key, None))
+                    for key in (*OFFER_FIELDS, "price", "old_price")
+                }
+                if product is not None
+                else None
+            )
             if product is None:
                 product = Product(
                     sku=resolved_sku,
@@ -2032,6 +2136,20 @@ async def execute_bulk_upsert(
                     new_category_ids = previous_category_ids
                 updated += 1
                 product.updated_at = func.clock_timestamp()
+            if OFFER_FIELDS.intersection(values):
+                await record_audit_event(
+                    db,
+                    event_type="product_offer_updated",
+                    actor_id=admin.id,
+                    target_type="product",
+                    target_id=_product_audit_target_id(product),
+                    previous=before_offer,
+                    new={
+                        key: str(getattr(product, key, None))
+                        for key in (*OFFER_FIELDS, "price", "old_price")
+                    },
+                    request_id=request_id,
+                )
             if previous_category_ids != new_category_ids:
                 await record_audit_event(
                     db,

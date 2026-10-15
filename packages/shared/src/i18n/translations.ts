@@ -1,5 +1,25 @@
 export const translations = {
   en: {
+    offerNotScheduled: "Preview: not scheduled",
+    offerScheduled: "Preview: scheduled",
+    offerActive: "Preview: active",
+    offerExpired: "Preview: expired",
+
+    scheduledOffer: "Optional scheduled offer",
+    scheduledOfferPrice: "Scheduled offer price",
+    offerStartsAt: "Offer starts",
+    offerEndsAt: "Offer ends",
+    offerTimezoneHelp:
+      "Enter dates in Sri Lanka time (Asia/Colombo, UTC+05:30). Complete all three fields to schedule an offer.",
+    offerPreviewHelp:
+      "Regular price stays unchanged. The server applies the offer from the start time until the end time. Restoring an archived product during this window reactivates its offer.",
+    removeScheduledOffer: "Remove scheduled offer",
+    scheduledOfferInvalid:
+      "Enter a lower positive offer price and a valid start/end period ending in the future.",
+    offerLegacyConflict: "Clear the previous price before adding a scheduled offer.",
+    checkoutPriceChanged: "Prices changed. Review the updated total and confirm again.",
+    checkoutQuoteFailed: "Unable to refresh all cart prices. Try again before confirming.",
+
     productDescriptionUnavailable: "No description has been provided for this product.",
     staffFirstLoginDescription:
       "Replace the temporary password from your welcome email before accessing your dashboard.",
@@ -1675,6 +1695,28 @@ export const translations = {
     actorRoleSystem: "System",
   },
   ta: {
+    offerNotScheduled: "முன்னோட்டம்: திட்டமிடப்படவில்லை",
+    offerScheduled: "முன்னோட்டம்: திட்டமிடப்பட்டது",
+    offerActive: "முன்னோட்டம்: செயலில்",
+    offerExpired: "முன்னோட்டம்: காலாவதியானது",
+
+    scheduledOffer: "விருப்பமான திட்டமிட்ட சலுகை",
+    scheduledOfferPrice: "திட்டமிட்ட சலுகை விலை",
+    offerStartsAt: "சலுகை தொடக்கம்",
+    offerEndsAt: "சலுகை முடிவு",
+    offerTimezoneHelp:
+      "இலங்கை நேரத்தில் (Asia/Colombo, UTC+05:30) தேதிகளை உள்ளிடவும். மூன்று புலங்களையும் நிரப்பவும்.",
+    offerPreviewHelp:
+      "வழக்கமான விலை மாறாது. தொடக்கம் முதல் முடிவு வரை சேவையகம் சலுகையைப் பயன்படுத்தும். இந்தக் காலத்தில் காப்பகப் பொருளை மீட்டால் சலுகை மீண்டும் செயல்படும்.",
+    removeScheduledOffer: "திட்டமிட்ட சலுகையை நீக்கு",
+    scheduledOfferInvalid:
+      "குறைந்த நேர்மறையான சலுகை விலையையும் எதிர்காலத்தில் முடியும் சரியான காலத்தையும் உள்ளிடவும்.",
+    offerLegacyConflict: "திட்டமிட்ட சலுகையைச் சேர்ப்பதற்கு முன் முந்தைய விலையை அழிக்கவும்.",
+    checkoutPriceChanged:
+      "விலைகள் மாறியுள்ளன. புதிய மொத்தத்தைச் சரிபார்த்து மீண்டும் உறுதிப்படுத்தவும்.",
+    checkoutQuoteFailed:
+      "கூடையிலுள்ள அனைத்து விலைகளையும் புதுப்பிக்க முடியவில்லை. உறுதிப்படுத்தும் முன் மீண்டும் முயற்சிக்கவும்.",
+
     productDescriptionUnavailable: "இந்த தயாரிப்பிற்கான விளக்கம் வழங்கப்படவில்லை.",
     staffFirstLoginDescription:
       "உங்கள் முகப்பை அணுகும் முன் வரவேற்பு மின்னஞ்சலில் உள்ள தற்காலிக கடவுச்சொல்லை மாற்றவும்.",
@@ -3422,6 +3464,27 @@ export const translations = {
     actorRoleSystem: "அமைப்பு",
   },
   si: {
+    offerNotScheduled: "පෙරදසුන: කාලසටහන්ගත කර නැත",
+    offerScheduled: "පෙරදසුන: කාලසටහන්ගතයි",
+    offerActive: "පෙරදසුන: සක්‍රියයි",
+    offerExpired: "පෙරදසුන: කල් ඉකුත් වී ඇත",
+
+    scheduledOffer: "විකල්ප කාලසටහන්ගත දීමනාව",
+    scheduledOfferPrice: "කාලසටහන්ගත දීමනා මිල",
+    offerStartsAt: "දීමනාව ආරම්භය",
+    offerEndsAt: "දීමනාව අවසානය",
+    offerTimezoneHelp:
+      "ශ්‍රී ලංකා වේලාවෙන් (Asia/Colombo, UTC+05:30) දින ඇතුළත් කරන්න. ක්ෂේත්‍ර තුනම සම්පූර්ණ කරන්න.",
+    offerPreviewHelp:
+      "සාමාන්‍ය මිල වෙනස් නොවේ. ආරම්භයේ සිට අවසානය දක්වා සේවාදායකය දීමනාව යොදයි. මෙම කාලය තුළ සංරක්ෂිත භාණ්ඩයක් ප්‍රතිස්ථාපනය කළ විට දීමනාව නැවත සක්‍රිය වේ.",
+    removeScheduledOffer: "කාලසටහන්ගත දීමනාව ඉවත් කරන්න",
+    scheduledOfferInvalid:
+      "අඩු ධන දීමනා මිලක් සහ අනාගතයේ අවසන් වන වලංගු ආරම්භක/අවසන් කාලයක් ඇතුළත් කරන්න.",
+    offerLegacyConflict: "කාලසටහන්ගත දීමනාවක් එකතු කිරීමට පෙර පෙර මිල හිස් කරන්න.",
+    checkoutPriceChanged: "මිල වෙනස් වී ඇත. යාවත්කාලීන මුළු මුදල සමාලෝචනය කර නැවත තහවුරු කරන්න.",
+    checkoutQuoteFailed:
+      "කාට් එකේ සියලු මිල ගණන් යාවත්කාලීන කළ නොහැක. තහවුරු කිරීමට පෙර නැවත උත්සාහ කරන්න.",
+
     productDescriptionUnavailable: "මෙම නිෂ්පාදනය සඳහා විස්තරයක් සපයා නැත.",
     staffFirstLoginDescription:
       "ඔබගේ පුවරුවට පිවිසීමට පෙර පිළිගැනීමේ ඊමේල් එකේ තාවකාලික මුරපදය වෙනස් කරන්න.",

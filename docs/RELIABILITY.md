@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `051_product_extra_categories`
+> **Backend migration head:** `052_product_scheduled_offers`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -95,7 +95,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `051_product_extra_categories`.
+The expected result is `052_product_scheduled_offers`.
 
 Database writes follow this order:
 

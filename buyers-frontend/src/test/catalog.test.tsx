@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserRouter, useSearchParams } from "react-router-dom";
 import { LanguageProvider, QueryProvider, type Language, type Product } from "@alphatrade/shared";
 import CatalogView from "@/components/catalog/CatalogView";
 import CartDrawer from "@/components/catalog/CartDrawer";
 import { CartProvider, useCart } from "@/contexts/CartContext";
 import { submitOrder } from "@/api/orders";
-import { getCatalogPage, RequestError } from "@alphatrade/shared/api";
+import { getCatalogPage, getCatalogProduct, RequestError } from "@alphatrade/shared/api";
 
 vi.mock("@/api/orders", () => ({ submitOrder: vi.fn() }));
 vi.mock("../../../packages/shared/src/api/catalog", () => ({
@@ -25,6 +25,9 @@ vi.mock("@alphatrade/shared/api", async () => {
 
 const mockedGetCatalogPage = vi.mocked(getCatalogPage);
 
+beforeEach(() => {
+  vi.mocked(getCatalogProduct).mockImplementation(async (id) => products.find((p) => p.id === id)!);
+});
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
@@ -642,11 +645,17 @@ describe("buyer catalog and cart", () => {
     fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
     fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
     expect(submitOrder).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
 
     await waitFor(() =>
       expect(submitOrder).toHaveBeenCalledWith(
-        [{ product_id: 1, quantity: 1 }],
+        [{ product_id: 1, quantity: 1, expected_unit_price: "100.00" }],
         expect.stringMatching(/^buyer-order-/),
       ),
     );
@@ -731,10 +740,22 @@ describe("buyer catalog and cart", () => {
       fireEvent.click(screen.getByRole("button", { name: copy.cancel }));
 
       fireEvent.click(screen.getByRole("button", { name: copy.submitOrder }));
+      await waitFor(() =>
+        expect(
+          (screen.getByRole("button", { name: copy.confirmSubmitOrder }) as HTMLButtonElement)
+            .disabled,
+        ).toBe(false),
+      );
       fireEvent.click(screen.getByRole("button", { name: copy.confirmSubmitOrder }));
       await waitFor(() =>
         expect(submitOrder).toHaveBeenCalledWith(
-          [{ product_id: localizedProduct.id, quantity: 1 }],
+          [
+            {
+              product_id: localizedProduct.id,
+              quantity: 1,
+              expected_unit_price: localizedProduct.price.toFixed(2),
+            },
+          ],
           expect.stringMatching(/^buyer-order-/),
         ),
       );
@@ -764,6 +785,12 @@ describe("buyer catalog and cart", () => {
     render(<RetryHarness />, { wrapper: Providers });
     fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
     fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
     const confirmButton = screen.getByRole("button", { name: /Confirm and submit order/i });
     fireEvent.click(confirmButton);
     fireEvent.click(confirmButton);
@@ -774,6 +801,12 @@ describe("buyer catalog and cart", () => {
     rejectSubmission?.(new Error("network timeout"));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/failed to submit/i));
     expect(showToast).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
     await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
     expect(vi.mocked(submitOrder).mock.calls[1]?.[1]).toBe(firstKey);
@@ -829,6 +862,12 @@ describe("buyer catalog and cart", () => {
     fireEvent.click(screen.getByRole("button", { name: "Seed tea" }));
     fireEvent.click(screen.getByRole("button", { name: "Seed rice" }));
     fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
     await waitFor(() => expect(submitOrder).toHaveBeenCalledOnce());
 
@@ -859,6 +898,12 @@ describe("buyer catalog and cart", () => {
     expect(screen.getByText("2 products · 2 cases total")).toBeTruthy();
     const firstKey = vi.mocked(submitOrder).mock.calls[0]?.[1];
 
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
     await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
     expect(vi.mocked(submitOrder).mock.calls[1]?.[1]).toBe(firstKey);
@@ -891,6 +936,12 @@ describe("buyer catalog and cart", () => {
     render(<FailureHarness />, { wrapper: Providers });
     fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
     fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/failed to submit/i));
     expect(showToast).not.toHaveBeenCalled();
@@ -920,6 +971,12 @@ describe("buyer catalog and cart", () => {
       render(<FailureHarness />, { wrapper: Providers });
       fireEvent.click(screen.getByRole("button", { name: "Seed cart" }));
       fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+      await waitFor(() =>
+        expect(
+          (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+            .disabled,
+        ).toBe(false),
+      );
       fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
       const alert = await screen.findByRole("alert");
       expect(alert.textContent).toMatch(expected);

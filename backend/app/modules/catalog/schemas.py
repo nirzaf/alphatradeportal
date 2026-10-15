@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, Field, StrictInt, field_validator, model_validator
@@ -6,6 +7,7 @@ from app.modules.catalog.sku import SKU_MAX_LENGTH
 from app.modules.catalog.validation import (
     PG_INTEGER_MAX,
     CatalogInput,
+    annotate_bulk_offer_errors,
     normalize_optional_sku_input,
     omittable_non_null_schema,
 )
@@ -44,11 +46,27 @@ class ProductCreate(CatalogInput):
     )
     pack: str = Field(default="", max_length=120)
     price: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    offer_price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    offer_starts_at: datetime | None = None
+    offer_ends_at: datetime | None = None
     stock: int = Field(default=0, ge=0, le=PG_INTEGER_MAX)
     show_stock_to_buyers: bool = False
     image_url: str | None = None
     image_urls: list[str] = Field(default_factory=list, max_length=12)
     localized: dict[str, dict[str, str]] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def reject_unknown_offer_fields(cls, values):
+        if isinstance(values, dict):
+            for key in values:
+                if key.startswith("offer") and key not in {
+                    "offer_price",
+                    "offer_starts_at",
+                    "offer_ends_at",
+                }:
+                    raise ValueError("Unknown offer field")
+        return values
 
     @field_validator("description", "image_urls", mode="before")
     @classmethod
@@ -85,6 +103,11 @@ class ProductCreate(CatalogInput):
 
 
 class ProductBulkImport(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def offer_row_errors(cls, values):
+        return annotate_bulk_offer_errors(values, ProductCreate)
+
     products: list[ProductCreate] = Field(min_length=1, max_length=1000)
 
 
