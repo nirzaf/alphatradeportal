@@ -12,7 +12,7 @@ export function CatalogHero({ totalCount, inStockCount, onSupplierAssurance }: C
   const { t, formatNumber } = useLanguage();
 
   return (
-    <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-black via-brand-dark to-brand text-white p-5 sm:p-6 mb-5 shadow-md">
+    <section className="hidden sm:block relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-black via-brand-dark to-brand text-white p-5 sm:p-6 mb-5 shadow-md">
       {/* Background Decorative Rings */}
       <div
         className="absolute -right-20 -top-28 size-80 rounded-full border border-white/10 pointer-events-none"
