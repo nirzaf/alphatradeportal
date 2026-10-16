@@ -704,6 +704,11 @@ sudo systemctl start alphatrade-postgres-archive.service
 sudo systemctl start alphatrade-backup-verify.service
 ```
 
+`BACKUP_LOCK_FILE` is reserved for media backup jobs. The PostgreSQL archive
+uses its own `POSTGRES_BACKUP_LOCK_FILE` (default
+`/run/lock/alphatrade-db-backup.lock`) so concurrent media copies do not skip
+database archives.
+
 The reference check runs inside the app container so it uses the database and
 RustFS runtime credentials without duplicating them in the host backup
 environment. SharePoint version history and tenant provisioning remain

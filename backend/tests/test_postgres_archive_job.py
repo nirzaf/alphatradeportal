@@ -71,7 +71,8 @@ def backup_job(tmp_path):
         "RCLONE_DB_DEST": "test:Database-Backups/hourly",
         "BACKUP_STATUS_DIR": str(status),
         "BACKUP_ARCHIVE_DIR": str(tmp_path / "archives"),
-        "BACKUP_LOCK_FILE": str(tmp_path / "backup.lock"),
+        "BACKUP_LOCK_FILE": str(tmp_path / "media-backup.lock"),
+        "POSTGRES_BACKUP_LOCK_FILE": str(tmp_path / "postgres-backup.lock"),
     }
     config.write_text("\n".join(f"{key}={shlex.quote(value)}" for key, value in settings.items()))
     environment = {
@@ -121,6 +122,14 @@ def test_archive_uploads_both_files_and_publishes_verified_success(backup_job):
 def test_archive_script_is_executable_for_systemd():
     script = REPOSITORY / "scripts" / "backup-postgres-archive.sh"
     assert script.stat().st_mode & 0o111
+
+
+def test_archive_uses_a_dedicated_postgres_lock(backup_job):
+    run, root, _, _ = backup_job
+    result = run()
+    assert result.returncode == 0, result.stderr
+    assert (root / "postgres-backup.lock").exists()
+    assert not (root / "media-backup.lock").exists()
 
 
 @pytest.mark.parametrize("failed_upload", ["1", "2"])
