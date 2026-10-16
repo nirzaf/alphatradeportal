@@ -117,9 +117,11 @@ vi.mock("@/components/catalog/CatalogView", () => {
     favoriteIds: number[];
     onToggleFavorite: (id: number) => void;
   }) {
-    const [, setSearchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     useEffect(() => {
+      if ((searchParams.get("q") ?? "") === searchQuery) return;
+
       setSearchParams(
         (current) => {
           const params = new URLSearchParams(current);
@@ -129,7 +131,7 @@ vi.mock("@/components/catalog/CatalogView", () => {
         },
         { replace: true },
       );
-    }, [searchQuery, setSearchParams]);
+    }, [searchParams, searchQuery, setSearchParams]);
 
     return (
       <div data-testid="catalog-view">
