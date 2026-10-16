@@ -24,6 +24,7 @@ from app.modules.catalog.uploads import (
     cleanup_expired_uploads,
     release_pending_uploads,
 )
+from app.modules.catalog.validation import PRICE_UNIT_CHECK, PriceUnit
 
 __all__ = [
     "AdminCategoryResponse",
@@ -35,6 +36,8 @@ __all__ = [
     "ProductImage",
     "ProductImageEnhancement",
     "ProductImageJob",
+    "PRICE_UNIT_CHECK",
+    "PriceUnit",
     "StagedProductUpload",
     "claim_uploads",
     "cleanup_expired_uploads",

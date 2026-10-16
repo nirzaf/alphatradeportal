@@ -2314,6 +2314,12 @@ export interface components {
             pack: string;
             /** Price */
             price: number;
+            /**
+             * Priceunit
+             * @default each
+             * @enum {string}
+             */
+            priceUnit: "each" | "10pc" | "12pc" | "24pc";
             /** Oldprice */
             oldPrice?: number | null;
             /** Offerprice */
@@ -2846,6 +2852,12 @@ export interface components {
             } | null;
             /** Pack */
             pack: string;
+            /**
+             * Priceunit
+             * @default each
+             * @enum {string}
+             */
+            priceUnit: "each" | "10pc" | "12pc" | "24pc";
             /** Price */
             price: string;
             /** Oldprice */
@@ -4089,6 +4101,8 @@ export interface components {
             quantity: number;
             /** Expected Unit Price */
             expected_unit_price?: number | string | null;
+            /** Expected Price Unit */
+            expected_price_unit?: ("each" | "10pc" | "12pc" | "24pc") | null;
         };
         /** OrderItemOut */
         OrderItemOut: {
@@ -4106,6 +4120,8 @@ export interface components {
             quantity: number;
             /** Unit Price */
             unit_price: string;
+            /** Price Unit */
+            price_unit?: ("each" | "10pc" | "12pc" | "24pc") | null;
             /** Original Price */
             original_price?: string | null;
             /** Line Total */
@@ -4263,6 +4279,10 @@ export interface components {
             expected: string;
             /** Current */
             current: string;
+            /** Expected Price Unit */
+            expected_price_unit?: ("each" | "10pc" | "12pc" | "24pc") | null;
+            /** Current Price Unit */
+            current_price_unit?: ("each" | "10pc" | "12pc" | "24pc") | null;
         };
         /** ProductBulkImport */
         ProductBulkImport: {
@@ -4285,6 +4305,11 @@ export interface components {
             pack?: string | null;
             /** Price */
             price?: number | string | null;
+            /**
+             * Price Unit
+             * @enum {string}
+             */
+            price_unit?: "each" | "10pc" | "12pc" | "24pc";
             /** Old Price */
             old_price?: number | string | null;
             /** Offer Price */
@@ -4342,6 +4367,12 @@ export interface components {
             pack: string;
             /** Price */
             price: number | string;
+            /**
+             * Price Unit
+             * @default each
+             * @enum {string}
+             */
+            price_unit: "each" | "10pc" | "12pc" | "24pc";
             /** Old Price */
             old_price?: number | string | null;
             /** Offer Price */
@@ -4426,6 +4457,12 @@ export interface components {
             } | null;
             /** Pack */
             pack: string;
+            /**
+             * Priceunit
+             * @default each
+             * @enum {string}
+             */
+            priceUnit: "each" | "10pc" | "12pc" | "24pc";
             /** Price */
             price: string;
             /** Oldprice */
@@ -4699,6 +4736,10 @@ export interface components {
             current_price?: string | null;
             /** Historical Price */
             historical_price?: string | null;
+            /** Current Price Unit */
+            current_price_unit?: ("each" | "10pc" | "12pc" | "24pc") | null;
+            /** Historical Price Unit */
+            historical_price_unit?: ("each" | "10pc" | "12pc" | "24pc") | null;
             /** Available Stock */
             available_stock?: number | null;
             /** State */
@@ -5098,6 +5139,12 @@ export interface components {
             pack: string;
             /** Price */
             price: number | string;
+            /**
+             * Price Unit
+             * @default each
+             * @enum {string}
+             */
+            price_unit: "each" | "10pc" | "12pc" | "24pc";
             /** Old Price */
             old_price?: number | string | null;
             /** Offer Price */
@@ -5175,6 +5222,12 @@ export interface components {
             pack: string;
             /** Price */
             price: number | string;
+            /**
+             * Price Unit
+             * @default each
+             * @enum {string}
+             */
+            price_unit: "each" | "10pc" | "12pc" | "24pc";
             /** Offer Price */
             offer_price?: number | string | null;
             /** Offer Starts At */

@@ -15,6 +15,7 @@ describe("order detail API transport", () => {
           product_id: 3,
           quantity: 2,
           unit_price: "625.25",
+          price_unit: "12pc",
           original_price: "700.00",
           line_total: "1250.50",
           fulfilled: 0,
@@ -40,6 +41,7 @@ describe("order detail API transport", () => {
           name: null,
           pack: null,
           unit_price: 625.25,
+          price_unit: "12pc",
           original_price: 700,
           line_total: 1250.5,
         },
@@ -74,6 +76,10 @@ describe("order detail API transport", () => {
       adjustments: [],
     });
 
-    expect(order.items[0]).toMatchObject({ original_price: null, line_total: null });
+    expect(order.items[0]).toMatchObject({
+      original_price: null,
+      line_total: null,
+      price_unit: null,
+    });
   });
 });

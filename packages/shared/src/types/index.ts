@@ -1,5 +1,34 @@
 import type { Language } from "../i18n";
 
+export const PRICE_UNITS = ["each", "10pc", "12pc", "24pc"] as const;
+export type PriceUnit = (typeof PRICE_UNITS)[number];
+export type PriceUnitLabelKey =
+  "priceUnitEach" | "priceUnit10Pc" | "priceUnit12Pc" | "priceUnit24Pc";
+
+export function isPriceUnit(value: unknown): value is PriceUnit {
+  return PRICE_UNITS.some((unit) => unit === value);
+}
+
+/** Only a missing field from an older backend may fall back during rollout. */
+export function readPriceUnit(value: unknown): PriceUnit {
+  if (value === undefined) return "each";
+  if (isPriceUnit(value)) return value;
+  throw new TypeError("The server returned an unsupported product price unit");
+}
+
+export function priceUnitLabelKey(unit: PriceUnit): PriceUnitLabelKey {
+  switch (unit) {
+    case "each":
+      return "priceUnitEach";
+    case "10pc":
+      return "priceUnit10Pc";
+    case "12pc":
+      return "priceUnit12Pc";
+    case "24pc":
+      return "priceUnit24Pc";
+  }
+}
+
 export type LocalizedProductFields = {
   name?: string;
   description?: string;
@@ -37,6 +66,7 @@ export type Product = {
   categoryLocalized?: LocalizedCategoryValues | null;
   pack: string;
   price: number;
+  priceUnit: PriceUnit;
   oldPrice?: number;
   asOfUtc?: string | null;
   nextOfferBoundaryAt?: string | null;
@@ -301,6 +331,7 @@ export type OrderDetailItem = {
   pack: string | null;
   quantity: number;
   unit_price: number;
+  price_unit: PriceUnit | null;
   original_price: number | null;
   line_total: number | null;
   fulfilled: number;

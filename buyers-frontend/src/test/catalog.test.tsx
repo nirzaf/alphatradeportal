@@ -41,6 +41,7 @@ const products: Product[] = [
     name: "Ceylon Tea",
     category: "Beverages",
     pack: "case",
+    priceUnit: "each",
     price: 100,
     oldPrice: 120,
     stock: 2,
@@ -55,6 +56,7 @@ const products: Product[] = [
     name: "Basmati Rice",
     category: "Rice",
     pack: "bag",
+    priceUnit: "10pc",
     price: 200,
     stock: 1,
     image: "/rice.png",
@@ -655,7 +657,14 @@ describe("buyer catalog and cart", () => {
 
     await waitFor(() =>
       expect(submitOrder).toHaveBeenCalledWith(
-        [{ product_id: 1, quantity: 1, expected_unit_price: "100.00" }],
+        [
+          {
+            product_id: 1,
+            quantity: 1,
+            expected_unit_price: "100.00",
+            expected_price_unit: "each",
+          },
+        ],
         expect.stringMatching(/^buyer-order-/),
       ),
     );
@@ -754,6 +763,7 @@ describe("buyer catalog and cart", () => {
               product_id: localizedProduct.id,
               quantity: 1,
               expected_unit_price: localizedProduct.price.toFixed(2),
+              expected_price_unit: localizedProduct.priceUnit,
             },
           ],
           expect.stringMatching(/^buyer-order-/),
@@ -890,12 +900,12 @@ describe("buyer catalog and cart", () => {
     fireEvent.mouseDown(reviewDialog.previousElementSibling!);
     expect(screen.getByRole("dialog", { name: "Review your order" })).toBeTruthy();
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByText("2 products · 2 cases total")).toBeTruthy();
+    expect(screen.getByText("2 products · 2 selling units total")).toBeTruthy();
 
     rejectSubmission?.(new Error("network timeout"));
     await screen.findByRole("alert");
     expect(screen.getByRole("dialog", { name: "Review your order" })).toBeTruthy();
-    expect(screen.getByText("2 products · 2 cases total")).toBeTruthy();
+    expect(screen.getByText("2 products · 2 selling units total")).toBeTruthy();
     const firstKey = vi.mocked(submitOrder).mock.calls[0]?.[1];
 
     await waitFor(() =>
@@ -916,7 +926,7 @@ describe("buyer catalog and cart", () => {
     });
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining("AT-PENDING"));
-    expect(screen.queryByText("2 products · 2 cases total")).toBeNull();
+    expect(screen.queryByText("2 products · 2 selling units total")).toBeNull();
   });
 
   it("reports order submission failures and keeps the cart", async () => {
@@ -945,7 +955,7 @@ describe("buyer catalog and cart", () => {
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
     await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/failed to submit/i));
     expect(showToast).not.toHaveBeenCalled();
-    expect(screen.getByText("Ceylon Tea")).toBeTruthy();
+    expect(within(screen.getAllByRole("dialog").at(-1)!).getByText("Ceylon Tea")).toBeTruthy();
   });
 
   it.each([
@@ -982,7 +992,7 @@ describe("buyer catalog and cart", () => {
       expect(alert.textContent).toMatch(expected);
       expect(alert.closest('[role="dialog"]')).toBe(screen.getAllByRole("dialog").at(-1));
       expect(alert.textContent).not.toContain("internal server detail");
-      expect(screen.getByText("Ceylon Tea")).toBeTruthy();
+      expect(within(screen.getAllByRole("dialog").at(-1)!).getByText("Ceylon Tea")).toBeTruthy();
       expect(onClose).not.toHaveBeenCalled();
       expect(showToast).not.toHaveBeenCalled();
       expect(
@@ -1008,7 +1018,7 @@ describe("buyer catalog and cart", () => {
     render(<CartHarness />, { wrapper: Providers });
     fireEvent.click(screen.getByRole("button", { name: "Seed tea" }));
     fireEvent.click(screen.getByRole("button", { name: "Seed rice" }));
-    expect(screen.getByText("2 products · 2 cases total")).toBeTruthy();
+    expect(screen.getByText("2 products · 2 selling units total")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Remove from cart Ceylon Tea/i }));
     expect(screen.getByText("Remove Ceylon Tea from your cart?")).toBeTruthy();
     expect(screen.getByText("Ceylon Tea")).toBeTruthy();

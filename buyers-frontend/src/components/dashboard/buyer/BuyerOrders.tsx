@@ -5,6 +5,7 @@ import {
   localizeStatus,
   Pagination,
   queryKeys,
+  priceUnitLabelKey,
   ResponsiveTable,
   useLanguage,
 } from "@alphatrade/shared";
@@ -205,7 +206,7 @@ export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?:
               {
                 key: "items",
                 label: t("items"),
-                render: (order) => `${formatNumber(order.items)} ${t("cases")}`,
+                render: (order) => `${formatNumber(order.items)} ${t("sellingUnits")}`,
               },
               {
                 key: "amount",
@@ -301,7 +302,7 @@ export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?:
                     {(reorderQuery.data?.items ?? []).map((item) => (
                       <li
                         key={item.order_item_id}
-                        className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
+                        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs"
                       >
                         <span className="min-w-0">
                           <b className="block truncate text-ink">
@@ -309,11 +310,23 @@ export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?:
                           </b>
                           <span className="text-slate-500">
                             {item.state === "adjusted"
-                              ? `${t("reorderAdjusted")}: ${formatNumber(item.requested_quantity)} → ${formatNumber(item.suggested_quantity ?? 0)} ${t("cases")}`
+                              ? `${t("reorderAdjusted")}: ${formatNumber(item.requested_quantity)} → ${formatNumber(item.suggested_quantity ?? 0)} ${t("sellingUnits")}`
                               : item.state === "unavailable"
                                 ? t("reorderUnavailableItem")
-                                : `${item.suggested_quantity} ${t("cases")}`}
+                                : `${item.suggested_quantity} ${t("sellingUnits")}`}
                           </span>
+                          {item.issues.includes("PRICE_UNIT_CHANGED") && (
+                            <small className="block text-amber-800">
+                              {t("priceUnitChanged")}:{" "}
+                              {item.historical_price_unit
+                                ? t(priceUnitLabelKey(item.historical_price_unit))
+                                : t("historicalUnitUnknown")}{" "}
+                              →{" "}
+                              {item.current_price_unit
+                                ? t(priceUnitLabelKey(item.current_price_unit))
+                                : t("historicalUnitUnknown")}
+                            </small>
+                          )}
                         </span>
                         {item.current_price != null && (
                           <b className="shrink-0 text-brand">

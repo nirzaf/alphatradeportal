@@ -18,6 +18,7 @@ const products: Product[] = [
     name: "Tea",
     category: "Tea",
     pack: "case",
+    priceUnit: "each",
     price: 10,
     min: 1,
     stock: 10,
@@ -82,7 +83,9 @@ it("preserves metadata through profile refresh and failure, with payload-aware r
   await screen.findByRole("alert");
   expect(submitOrder).toHaveBeenLastCalledWith(
     expect.objectContaining({
-      items: [{ product_id: 1, quantity: 1, expected_unit_price: "10.00" }],
+      items: [
+        { product_id: 1, quantity: 1, expected_unit_price: "10.00", expected_price_unit: "each" },
+      ],
       delivery_address: "Warehouse A",
       billing_address: "Warehouse A",
       po_reference: "PO-42",
@@ -136,7 +139,7 @@ it("rejects a new checkout with a past date before sending the API request", asy
   expect(submitOrder).not.toHaveBeenCalled();
 });
 
-it("requires another confirmation after PRICE_CHANGED and generates a new payload key", async () => {
+it("requires another confirmation after PRICE_CHANGED, including a same-price unit change", async () => {
   vi.mocked(submitOrder)
     .mockRejectedValueOnce(
       new RequestError("price changed", 409, "PRICE_CHANGED", null, "price-ref"),
@@ -144,7 +147,7 @@ it("requires another confirmation after PRICE_CHANGED and generates a new payloa
     .mockRejectedValue(new Error("timeout"));
   vi.mocked(getCatalogProduct)
     .mockResolvedValueOnce(products[0])
-    .mockResolvedValue({ ...products[0], price: 12 });
+    .mockResolvedValue({ ...products[0], priceUnit: "12pc" });
   render(<View />);
   fireEvent.click(screen.getByText("Seed"));
   fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
@@ -155,7 +158,9 @@ it("requires another confirmation after PRICE_CHANGED and generates a new payloa
     ).toBe(false),
   );
   fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
-  await screen.findByText(/Prices changed. Review the updated total and confirm again./);
+  await screen.findByText(
+    /A price or price unit changed. Review the updated line prices and confirm again./,
+  );
   expect(screen.getByRole("alert").textContent).toContain("price-ref");
   expect(submitOrder).toHaveBeenCalledTimes(1);
   const firstKey = vi.mocked(submitOrder).mock.calls[0][1];
@@ -168,7 +173,9 @@ it("requires another confirmation after PRICE_CHANGED and generates a new payloa
   fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
   await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
   expect(vi.mocked(submitOrder).mock.calls[1][0]).toMatchObject({
-    items: [{ product_id: 1, quantity: 1, expected_unit_price: "12.00" }],
+    items: [
+      { product_id: 1, quantity: 1, expected_unit_price: "10.00", expected_price_unit: "12pc" },
+    ],
   });
   expect(vi.mocked(submitOrder).mock.calls[1][1]).not.toBe(firstKey);
 });

@@ -5,6 +5,7 @@ import {
   AsyncButton,
   IconButton,
   categoryPathLabel,
+  priceUnitLabelKey,
   resolveLocalizedProductField,
   useLanguage,
 } from "@alphatrade/shared";
@@ -297,7 +298,9 @@ export default function ProductDetailDrawer({
                   {formatCurrency(p.oldPrice)}
                 </del>
               )}
-              <small className="text-xs text-slate-500 font-semibold">{t("perCase")}</small>
+              <small className="text-xs text-slate-500 font-semibold">
+                / {t(priceUnitLabelKey(p.priceUnit))}
+              </small>
             </div>
             <small className="block text-xs text-slate-500 font-medium">
               {t("minimumOrderLabel", { count: formatNumber(minimumQuantity) })}

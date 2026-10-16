@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@alphatrade/shared";
-import type { Product, User } from "@alphatrade/shared";
-import { localizeErrorCode, resolveLocalizedProductField, useLanguage } from "@alphatrade/shared";
+import type { PriceUnit, Product, User } from "@alphatrade/shared";
+import {
+  localizeErrorCode,
+  priceUnitLabelKey,
+  resolveLocalizedProductField,
+  useLanguage,
+} from "@alphatrade/shared";
 import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { submitOrder } from "@/api/orders";
@@ -58,6 +63,15 @@ export default function CartDrawer({
   const [reviewOpen, setReviewOpen] = useState(false);
   const [quotePending, setQuotePending] = useState(false);
   const [quote, setQuote] = useState<Product[] | null>(null);
+  const [quoteChanges, setQuoteChanges] = useState<
+    Array<{
+      id: number;
+      oldPrice: number;
+      oldUnit: PriceUnit;
+      newPrice: number;
+      newUnit: PriceUnit;
+    }>
+  >([]);
   const quoteController = useRef<AbortController | null>(null);
   const quoteInFlight = useRef(false);
   useEffect(() => () => quoteController.current?.abort(), []);
@@ -119,6 +133,7 @@ export default function CartDrawer({
       product_id: Number(id),
       quantity: qty,
       expected_unit_price: quote.find((p) => p.id === Number(id))!.price.toFixed(2),
+      expected_price_unit: quote.find((p) => p.id === Number(id))!.priceUnit,
     }));
     const payload = {
       items: orderItems,
@@ -188,8 +203,14 @@ export default function CartDrawer({
     quoteController.current = controller;
     setQuotePending(true);
     setQuote(null);
+    setQuoteChanges([]);
     const ids = Object.keys(cart).map(Number);
-    const displayed = new Map(ids.map((id) => [id, getProduct(id)?.price]));
+    const displayed = new Map(
+      ids.map((id) => {
+        const product = getProduct(id);
+        return [id, product ? { price: product.price, priceUnit: product.priceUnit } : undefined];
+      }),
+    );
     try {
       const fresh: Product[] = [];
       // Bound concurrent requests for large carts; all lines must be known.
@@ -212,12 +233,25 @@ export default function CartDrawer({
         )
       )
         throw new Error("Invalid quote");
+      const changedLines = fresh.flatMap((product) => {
+        const prior = displayed.get(product.id);
+        return prior && (prior.price !== product.price || prior.priceUnit !== product.priceUnit)
+          ? [
+              {
+                id: product.id,
+                oldPrice: prior.price,
+                oldUnit: prior.priceUnit,
+                newPrice: product.price,
+                newUnit: product.priceUnit,
+              },
+            ]
+          : [];
+      });
       refreshProductDetails(fresh);
       setQuote(fresh);
+      setQuoteChanges(changedLines);
       setOrderError(
-        forceChanged || fresh.some((p) => displayed.get(p.id) !== p.price)
-          ? t("checkoutPriceChanged") + reference
-          : "",
+        forceChanged || changedLines.length > 0 ? t("checkoutPriceChanged") + reference : "",
       );
     } catch {
       if (!controller.signal.aborted) setOrderError(t("checkoutQuoteFailed") + reference);
@@ -301,6 +335,12 @@ export default function CartDrawer({
                     />
                   </div>
                   <small className="block text-[11px] text-slate-500">{displayPack}</small>
+                  <small className="block text-[11px] font-medium text-slate-600">
+                    {formatCurrency(p.price)} / {t(priceUnitLabelKey(p.priceUnit))}
+                  </small>
+                  <small className="block text-[11px] text-slate-500">
+                    {formatNumber(qty)} × {t(priceUnitLabelKey(p.priceUnit))}
+                  </small>
                   <div className="flex items-center justify-between pt-1">
                     <b className="font-display font-extrabold text-sm text-ink tabular-nums">
                       {formatCurrency(p.price * qty)}
@@ -340,7 +380,7 @@ export default function CartDrawer({
           <p className="text-xs font-semibold text-slate-500">
             {t("cartItemsSummary", {
               products: formatNumber(productCount),
-              cases: formatNumber(cartCount),
+              units: formatNumber(cartCount),
             })}
           </p>
           <div className="flex items-center justify-between">
@@ -378,6 +418,60 @@ export default function CartDrawer({
                 ),
               })}
             </p>
+            {quote && (
+              <ul className="max-h-48 space-y-2 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 text-xs">
+                {quote.map((product) => {
+                  const quantity = cart[product.id] ?? 0;
+                  const name = resolveLocalizedProductField(
+                    product.localized,
+                    language,
+                    "name",
+                    product.name,
+                  );
+                  return (
+                    <li key={product.id} className="flex items-start justify-between gap-3">
+                      <span className="min-w-0">
+                        <b className="block truncate text-ink">{name}</b>
+                        <span className="text-slate-500">
+                          {formatCurrency(product.price)} /{" "}
+                          {t(priceUnitLabelKey(product.priceUnit))} · {formatNumber(quantity)} ×{" "}
+                          {t(priceUnitLabelKey(product.priceUnit))}
+                        </span>
+                      </span>
+                      <b className="shrink-0 tabular-nums text-ink">
+                        {formatCurrency(product.price * quantity)}
+                      </b>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {quoteChanges.length > 0 && (
+              <ul
+                className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
+                aria-label={t("checkoutPriceChanged")}
+              >
+                {quoteChanges.map((change) => {
+                  const product = quote?.find((item) => item.id === change.id);
+                  const name = product
+                    ? resolveLocalizedProductField(
+                        product.localized,
+                        language,
+                        "name",
+                        product.name,
+                      )
+                    : String(change.id);
+                  return (
+                    <li key={change.id}>
+                      <b>{name}: </b>
+                      {formatCurrency(change.oldPrice)} / {t(priceUnitLabelKey(change.oldUnit))}
+                      {" → "}
+                      {formatCurrency(change.newPrice)} / {t(priceUnitLabelKey(change.newUnit))}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
             <dl className="grid grid-cols-2 gap-3 p-3.5 rounded-xl border border-slate-200 bg-slate-50 text-xs">
               <div>
                 <dt className="text-slate-600 font-bold uppercase text-[10px]">{t("products")}</dt>
@@ -386,7 +480,9 @@ export default function CartDrawer({
                 </dd>
               </div>
               <div>
-                <dt className="text-slate-600 font-bold uppercase text-[10px]">{t("cases")}</dt>
+                <dt className="text-slate-600 font-bold uppercase text-[10px]">
+                  {t("sellingUnits")}
+                </dt>
                 <dd className="font-extrabold text-ink mt-0.5 tabular-nums">
                   {formatNumber(cartCount)}
                 </dd>

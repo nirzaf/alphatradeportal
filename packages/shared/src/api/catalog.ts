@@ -1,5 +1,6 @@
 import { request } from "./client";
 import type { components } from "./generated";
+import { readPriceUnit } from "../types";
 import type {
   CatalogFacetBucket,
   CatalogFacets,
@@ -80,6 +81,7 @@ function mapCatalogProduct(product: GeneratedCatalogProduct): Product {
     category: product.category,
     categoryLocalized: mapLocalizedCategoryValues(product.categoryLocalized),
     pack: product.pack,
+    priceUnit: readPriceUnit(product.priceUnit),
     price: Number(product.price),
     oldPrice: product.oldPrice == null ? undefined : Number(product.oldPrice),
     stock,

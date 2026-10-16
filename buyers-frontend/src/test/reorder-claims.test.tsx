@@ -23,6 +23,7 @@ const product: Product = {
   name: "Tea",
   category: "Tea",
   pack: "case",
+  priceUnit: "each",
   price: 20,
   images: [],
   min: 10,
@@ -82,7 +83,9 @@ beforeEach(() => {
         suggested_quantity: 10,
         historical_price: 10,
         current_price: 20,
-        issues: ["PRICE_CHANGED"],
+        current_price_unit: "each",
+        historical_price_unit: "10pc",
+        issues: ["PRICE_CHANGED", "PRICE_UNIT_CHANGED"],
         state: "adjusted",
       },
       {
@@ -108,6 +111,7 @@ it("defaults to Merge, caps merged quantities to a valid increment and supports 
   fireEvent.click(await screen.findByRole("button", { name: "Buy again" }));
   expect(await screen.findByText("Removed product")).toBeTruthy();
   expect(screen.getByLabelText("Existing cart")).toHaveProperty("value", "merge");
+  expect(await screen.findByText("Price unit changed: 10 pcs → Each")).toBeTruthy();
   expect(vi.mocked(getMyOrders).mock.calls[0][0]).toMatchObject({ deliveredOnly: true });
   fireEvent.click(screen.getByRole("button", { name: "Add available items to cart" }));
   await waitFor(() => expect(screen.getByTestId("cart-quantity").textContent).toBe("16"));

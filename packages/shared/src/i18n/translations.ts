@@ -17,7 +17,8 @@ export const translations = {
     scheduledOfferInvalid:
       "Enter a lower positive offer price and a valid start/end period ending in the future.",
     offerLegacyConflict: "Clear the previous price before adding a scheduled offer.",
-    checkoutPriceChanged: "Prices changed. Review the updated total and confirm again.",
+    checkoutPriceChanged:
+      "A price or price unit changed. Review the updated line prices and confirm again.",
     checkoutQuoteFailed: "Unable to refresh all cart prices. Try again before confirming.",
 
     productDescriptionUnavailable: "No description has been provided for this product.",
@@ -383,6 +384,18 @@ export const translations = {
     inStockFilter: "In stock",
     specialOffersFilter: "Special offers",
     unitPrice: "{price} / unit",
+    priceUnitLabel: "Price unit",
+    priceUnitEach: "Each",
+    priceUnit10Pc: "10 pcs",
+    priceUnit12Pc: "12 pcs",
+    priceUnit24Pc: "24 pcs",
+    priceUnitHelp:
+      "The entered price is for one selected selling unit. Pack description stays separate.",
+    priceUnitChangeWarning: "Changing the price unit requires reviewing the price and stock.",
+    priceUnitReservedStock: "Release all stock reserved for orders before changing the price unit.",
+    priceUnitChanged: "Price unit changed",
+    historicalUnitUnknown: "Unit basis not recorded",
+    sellingUnits: "selling units",
     quantityLabel: "Qty",
     saveAmount: "Save {amount}",
     favorite: "Favorite",
@@ -516,7 +529,7 @@ export const translations = {
     buyerAccount: "Buyer account",
     unableSave: "Unable to save changes",
     removeFromCart: "Remove from cart",
-    cartItemsSummary: "{products} products · {cases} cases total",
+    cartItemsSummary: "{products} products · {units} selling units total",
     checkoutDetails: "Checkout details",
     billingSameAsDelivery: "Billing address is the same as delivery",
     requestedDeliveryDate: "Requested delivery date",
@@ -1713,7 +1726,7 @@ export const translations = {
       "குறைந்த நேர்மறையான சலுகை விலையையும் எதிர்காலத்தில் முடியும் சரியான காலத்தையும் உள்ளிடவும்.",
     offerLegacyConflict: "திட்டமிட்ட சலுகையைச் சேர்ப்பதற்கு முன் முந்தைய விலையை அழிக்கவும்.",
     checkoutPriceChanged:
-      "விலைகள் மாறியுள்ளன. புதிய மொத்தத்தைச் சரிபார்த்து மீண்டும் உறுதிப்படுத்தவும்.",
+      "விலை அல்லது விலை அலகு மாறியுள்ளது. புதுப்பிக்கப்பட்ட வரி விலைகளைச் சரிபார்த்து மீண்டும் உறுதிப்படுத்தவும்.",
     checkoutQuoteFailed:
       "கூடையிலுள்ள அனைத்து விலைகளையும் புதுப்பிக்க முடியவில்லை. உறுதிப்படுத்தும் முன் மீண்டும் முயற்சிக்கவும்.",
 
@@ -2099,6 +2112,20 @@ export const translations = {
     inStockFilter: "கையிருப்பில் உள்ளது",
     specialOffersFilter: "சிறப்பு சலுகைகள்",
     unitPrice: "{price} / அலகு",
+    priceUnitLabel: "விலை அலகு",
+    priceUnitEach: "ஒவ்வொன்றும்",
+    priceUnit10Pc: "10 துண்டுகள்",
+    priceUnit12Pc: "12 துண்டுகள்",
+    priceUnit24Pc: "24 துண்டுகள்",
+    priceUnitHelp:
+      "உள்ளிடும் விலை தேர்ந்தெடுத்த விற்பனை அலகு ஒன்றுக்கானது. பொதி விளக்கம் தனியாகும்.",
+    priceUnitChangeWarning:
+      "விலை அலகை மாற்றும்போது விலையையும் இருப்பையும் மீண்டும் சரிபார்க்கவும்.",
+    priceUnitReservedStock:
+      "விலை அலகை மாற்றுவதற்கு முன் ஆர்டர்களுக்காக ஒதுக்கப்பட்ட இருப்பை விடுவிக்கவும்.",
+    priceUnitChanged: "விலை அலகு மாற்றப்பட்டது",
+    historicalUnitUnknown: "பதிவில் விலை அலகு இல்லை",
+    sellingUnits: "விற்பனை அலகுகள்",
     quantityLabel: "அளவு",
     saveAmount: "{amount} சேமிப்பு",
     favorite: "விருப்பம்",
@@ -2232,7 +2259,7 @@ export const translations = {
     buyerAccount: "வாங்குபவர் கணக்கு",
     unableSave: "மாற்றங்களைச் சேமிக்க முடியவில்லை",
     removeFromCart: "கார்ட்டிலிருந்து அகற்றவும்",
-    cartItemsSummary: "{products} தயாரிப்புகள் · மொத்தம் {cases} பெட்டிகள்",
+    cartItemsSummary: "{products} தயாரிப்புகள் · மொத்தம் {units} விற்பனை அலகுகள்",
     checkoutDetails: "செக்அவுட் விவரங்கள்",
     billingSameAsDelivery: "பில்லிங் முகவரி விநியோக முகவரியே",
     requestedDeliveryDate: "கோரிய விநியோக தேதி",
@@ -3481,7 +3508,8 @@ export const translations = {
     scheduledOfferInvalid:
       "අඩු ධන දීමනා මිලක් සහ අනාගතයේ අවසන් වන වලංගු ආරම්භක/අවසන් කාලයක් ඇතුළත් කරන්න.",
     offerLegacyConflict: "කාලසටහන්ගත දීමනාවක් එකතු කිරීමට පෙර පෙර මිල හිස් කරන්න.",
-    checkoutPriceChanged: "මිල වෙනස් වී ඇත. යාවත්කාලීන මුළු මුදල සමාලෝචනය කර නැවත තහවුරු කරන්න.",
+    checkoutPriceChanged:
+      "මිලක් හෝ මිල ඒකකයක් වෙනස් වී ඇත. යාවත්කාලීන අයිතම මිල සමාලෝචනය කර නැවත තහවුරු කරන්න.",
     checkoutQuoteFailed:
       "කාට් එකේ සියලු මිල ගණන් යාවත්කාලීන කළ නොහැක. තහවුරු කිරීමට පෙර නැවත උත්සාහ කරන්න.",
 
@@ -3847,6 +3875,17 @@ export const translations = {
     inStockFilter: "ගබඩාවේ ඇත",
     specialOffersFilter: "විශේෂ දීමනා",
     unitPrice: "{price} / ඒකකය",
+    priceUnitLabel: "මිල ඒකකය",
+    priceUnitEach: "එකක්",
+    priceUnit10Pc: "කෑලි 10",
+    priceUnit12Pc: "කෑලි 12",
+    priceUnit24Pc: "කෑලි 24",
+    priceUnitHelp: "ඇතුළත් කරන මිල තෝරාගත් විකිණුම් ඒකකයක් සඳහාය. පැකේජ විස්තරය වෙනම පවතී.",
+    priceUnitChangeWarning: "මිල ඒකකය වෙනස් කිරීමේදී මිල සහ තොගය නැවත සමාලෝචනය කළ යුතුය.",
+    priceUnitReservedStock: "මිල ඒකකය වෙනස් කිරීමට පෙර ඇණවුම් සඳහා වෙන් කළ තොගය නිදහස් කරන්න.",
+    priceUnitChanged: "මිල ඒකකය වෙනස් වී ඇත",
+    historicalUnitUnknown: "ඒකක පදනම සටහන් කර නැත",
+    sellingUnits: "විකිණුම් ඒකක",
     quantityLabel: "ප්‍රමාණය",
     saveAmount: "{amount}ක් ඉතිරි කරන්න",
     favorite: "ප්‍රියතම",
@@ -3977,7 +4016,7 @@ export const translations = {
     buyerAccount: "ගැනුම්කරු ගිණුම",
     unableSave: "වෙනස්කම් සුරැකීමට නොහැකි විය",
     removeFromCart: "කාට් එකෙන් ඉවත් කරන්න",
-    cartItemsSummary: "නිෂ්පාදන {products}ක් · මුළු පෙට්ටි {cases}ක්",
+    cartItemsSummary: "නිෂ්පාදන {products}ක් · මුළු විකිණුම් ඒකක {units}ක්",
     checkoutDetails: "ගෙවීම් විස්තර",
     billingSameAsDelivery: "බිල්පත් ලිපිනය බෙදාහැරීමේ ලිපිනයමයි",
     requestedDeliveryDate: "ඉල්ලූ බෙදාහැරීමේ දිනය",

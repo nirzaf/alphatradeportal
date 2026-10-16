@@ -2,7 +2,13 @@ import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "@alphatrade/shared";
 import { AlertTriangle, PackageCheck, XCircle } from "lucide-react";
-import { Dialog, localizeErrorCode, localizeStatus, useLanguage } from "@alphatrade/shared";
+import {
+  Dialog,
+  localizeErrorCode,
+  localizeStatus,
+  priceUnitLabelKey,
+  useLanguage,
+} from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { cancelMyOrder } from "@/api/orders";
 import type { OrderDetail } from "@alphatrade/shared";
@@ -258,6 +264,9 @@ export default function TrackingDrawer({ order, onClose }: Props) {
                     <b className="block font-bold text-ink">{item.name ?? item.sku}</b>
                     <small className="text-[11px] text-slate-500">
                       {formatNumber(item.quantity)} × {formatCurrency(Number(item.unit_price))}
+                      {item.price_unit
+                        ? ` / ${t(priceUnitLabelKey(item.price_unit))}`
+                        : ` · ${t("historicalUnitUnknown")}`}
                       {item.fulfilled > 0
                         ? ` · ${t("fulfilled")}: ${formatNumber(item.fulfilled)}`
                         : ""}

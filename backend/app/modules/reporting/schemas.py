@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, Field
 
-from app.modules.catalog.public import AdminCategoryResponse
+from app.modules.catalog.public import AdminCategoryResponse, PriceUnit
 
 
 class ProductRow(BaseModel):
@@ -14,6 +14,7 @@ class ProductRow(BaseModel):
     category: str
     categoryLocalized: dict[str, str] | None = None
     pack: str
+    priceUnit: PriceUnit = "each"
     price: Decimal
     oldPrice: Decimal | None = None
     stock: int | None = None

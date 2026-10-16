@@ -15,6 +15,7 @@ const product: Product = {
   sku: "TEA",
   name: "Tea",
   pack: "case",
+  priceUnit: "each",
   category: "Tea",
   price: 10,
   min: 1,

@@ -1,5 +1,6 @@
 import { request } from "./client";
 import type { components } from "./generated";
+import { readPriceUnit } from "../types";
 import type {
   LocalizedCategoryValues,
   LocalizedProductValues,
@@ -60,6 +61,7 @@ function mapProduct(product: ProductRowWire): Product {
     category: product.category,
     categoryLocalized: mapLocalizedCategoryValues(product.categoryLocalized),
     pack: product.pack,
+    priceUnit: readPriceUnit(product.priceUnit),
     price: Number(product.price),
     oldPrice: product.oldPrice == null ? undefined : Number(product.oldPrice),
     stock,

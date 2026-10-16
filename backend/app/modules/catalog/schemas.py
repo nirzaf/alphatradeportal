@@ -7,6 +7,7 @@ from app.modules.catalog.sku import SKU_MAX_LENGTH
 from app.modules.catalog.validation import (
     PG_INTEGER_MAX,
     CatalogInput,
+    PriceUnit,
     annotate_bulk_offer_errors,
     normalize_optional_sku_input,
     omittable_non_null_schema,
@@ -22,6 +23,9 @@ class ProductOut(BaseModel):
     category: str
     pack: str
     price: Decimal
+    priceUnit: PriceUnit = Field(
+        default="each", validation_alias="price_unit", serialization_alias="priceUnit"
+    )
     oldPrice: Decimal | None = None
     stock: int
     image: str | None = None
@@ -46,6 +50,7 @@ class ProductCreate(CatalogInput):
     )
     pack: str = Field(default="", max_length=120)
     price: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    price_unit: PriceUnit = "each"
     offer_price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     offer_starts_at: datetime | None = None
     offer_ends_at: datetime | None = None
