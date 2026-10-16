@@ -8,6 +8,7 @@ env_file="${BACKUP_ENV_FILE:-/etc/ckc-backup.env}"
 test -r "$env_file" || { echo "missing $env_file" >&2; exit 1; }
 # shellcheck disable=SC1090
 source "$env_file"
+unset RCLONE_MAX_AGE
 : "${AGE_RECIPIENT:?AGE_RECIPIENT must be set to an off-host public key}"
 : "${RCLONE_CONFIG:?RCLONE_CONFIG must be set}"
 : "${RCLONE_DB_DEST:?RCLONE_DB_DEST must be set, e.g. alphatrade-sharepoint:Database-Backups/hourly}"
