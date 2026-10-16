@@ -465,6 +465,20 @@ a particular notification was delivered; verify the authenticated REST state
 and the browser stream/reconnect behavior instead. Never add a bearer token to
 an SSE URL or log a PostgreSQL `NOTIFY` payload.
 
+## API rate-limit routing
+
+Production and development Nginx apply the existing specialized rate-limit
+zones to both canonical `/api/v1/` routes and their supported legacy aliases:
+order submission, Super Admin mutations, and Admin uploads. The order and
+Super Admin zones use `$mutation_limit_key`, which is empty for safe methods;
+the general `api_limit` also applies to these specialized locations so safe
+reads retain the API-wide quota. Admin uploads remain keyed by source address.
+The `/api/auth/` prefix and exact webhook and notification-stream locations
+retain their dedicated routing.
+After an Nginx change, validate the running production syntax with
+`docker exec alphatrade-nginx nginx -t`; repository checks cover selector-to-zone
+mapping for both configurations.
+
 ## Service and port expectations
 
 | Service                                   | Expected production exposure                                                |

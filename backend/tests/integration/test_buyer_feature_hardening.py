@@ -29,6 +29,68 @@ async def test_saved_import_route_and_owner_boundary(api_client):
 
 
 @pytest.mark.asyncio
+async def test_notification_preferences_concurrent_first_reads_create_one_default_row(api_client):
+    path = "/api/v1/buyer/notification-preferences"
+    defaults = {
+        "promotionalInApp": True,
+        "promotionalEmail": True,
+        "promotionalSms": True,
+        "stockAlertInApp": True,
+        "stockAlertEmail": False,
+        "stockAlertSms": False,
+    }
+
+    responses = await asyncio.wait_for(
+        asyncio.gather(
+            api_client.get(path, headers=BUYER),
+            api_client.get(path, headers=BUYER),
+        ),
+        timeout=15,
+    )
+
+    assert [response.status_code for response in responses] == [200, 200], [
+        response.text for response in responses
+    ]
+    assert [response.json() for response in responses] == [defaults, defaults]
+    async with engine.connect() as connection:
+        row_count = await connection.scalar(
+            text(
+                "SELECT COUNT(*) FROM buyer_notification_preferences "
+                "WHERE buyer_id = (SELECT id FROM portal_users WHERE auth_user_id = "
+                "'integration-buyer')"
+            )
+        )
+    assert row_count == 1
+
+
+@pytest.mark.asyncio
+async def test_notification_preferences_concurrent_partial_patches_preserve_both_updates(
+    api_client,
+):
+    path = "/api/v1/buyer/notification-preferences"
+    initialized = await api_client.get(path, headers=BUYER)
+    assert initialized.status_code == 200, initialized.text
+
+    responses = await asyncio.wait_for(
+        asyncio.gather(
+            api_client.patch(path, headers=BUYER, json={"stockAlertEmail": True}),
+            api_client.patch(path, headers=BUYER, json={"stockAlertSms": True}),
+        ),
+        timeout=15,
+    )
+
+    assert [response.status_code for response in responses] == [200, 200], [
+        response.text for response in responses
+    ]
+    persisted = await api_client.get(path, headers=BUYER)
+    assert persisted.status_code == 200, persisted.text
+    assert persisted.json()["stockAlertEmail"] is True
+    assert persisted.json()["stockAlertSms"] is True
+    assert persisted.json()["promotionalEmail"] is True
+    assert persisted.json()["stockAlertInApp"] is True
+
+
+@pytest.mark.asyncio
 async def test_draft_concurrent_first_writes_and_stale_clear(api_client):
     path = "/api/v1/buyer/draft-cart"
 

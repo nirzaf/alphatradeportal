@@ -10,6 +10,7 @@ from app.modules.buyers.features_schemas import (
 )
 from app.modules.buyers.models import BuyerNotificationPreference, DraftCart
 from fastapi import HTTPException
+from sqlalchemy.dialects import postgresql
 
 from .conftest import FakeResult
 
@@ -94,10 +95,44 @@ async def test_notification_preferences_patch_does_not_enable_unspecified_channe
     )
     db = MagicMock()
     db.get = AsyncMock(return_value=preferences)
+    db.execute = AsyncMock(return_value=FakeResult(value=preferences))
     result = await features.patch_notification_preferences(
         BuyerNotificationPreferencesPatch(stockAlertEmail=True), db, SimpleNamespace(id=1)
     )
     assert result.stock_alert_email is True and result.stock_alert_sms is False
+    locked_select = db.execute.await_args.args[0]
+    assert locked_select._for_update_arg is not None
+    assert locked_select.get_execution_options()["populate_existing"] is True
     assert (
         await features.get_notification_preferences(db, SimpleNamespace(id=1))
     ).promotional_in_app is True
+
+
+@pytest.mark.asyncio
+async def test_notification_preferences_initialization_uses_conflict_safe_insert():
+    preferences = BuyerNotificationPreference(
+        buyer_id=1,
+        promotional_in_app=True,
+        promotional_email=True,
+        promotional_sms=True,
+        stock_alert_in_app=True,
+        stock_alert_email=False,
+        stock_alert_sms=False,
+    )
+    db = MagicMock()
+    db.get = AsyncMock(return_value=None)
+    db.execute = AsyncMock(side_effect=[FakeResult(), FakeResult(value=preferences)])
+
+    result = await features.get_notification_preferences(db, SimpleNamespace(id=1))
+
+    assert result.model_dump(by_alias=True) == {
+        "promotionalInApp": True,
+        "promotionalEmail": True,
+        "promotionalSms": True,
+        "stockAlertInApp": True,
+        "stockAlertEmail": False,
+        "stockAlertSms": False,
+    }
+    insert_sql = str(db.execute.await_args_list[0].args[0].compile(dialect=postgresql.dialect()))
+    assert "ON CONFLICT (buyer_id) DO NOTHING" in insert_sql
+    assert len(db.execute.await_args_list) == 2
