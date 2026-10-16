@@ -990,7 +990,12 @@ async def test_price_unit_checkout_conflict_and_order_snapshot(api_client):
         },
     )
     assert stale_unit.status_code == 409
-    assert stale_unit.json()["detail"]["code"] == "PRICE_CHANGED"
+    price_change_error = stale_unit.json()
+    assert price_change_error["detail"] == "PRICE_CHANGED"
+    assert price_change_error["code"] == "PRICE_CHANGED"
+    price_warning = price_change_error["data"]["priceWarnings"][0]
+    assert price_warning["expected_price_unit"] == "each"
+    assert price_warning["current_price_unit"] == "12pc"
 
     accepted = await api_client.post(
         "/api/v1/orders",
