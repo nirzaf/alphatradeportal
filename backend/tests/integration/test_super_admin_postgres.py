@@ -446,6 +446,8 @@ async def test_live_logs_use_incremental_cursor_deduplicate_window_and_audit(
 
     async def fake_query_loki(**kwargs):
         captured.update(kwargs)
+        if kwargs.get("level") not in (None, "info"):
+            return []
         return [
             LogEntryOut(
                 ts="1710000000000000000", service="app", level="info", message="old", labels={}
@@ -477,7 +479,8 @@ async def test_live_logs_use_incremental_cursor_deduplicate_window_and_audit(
     )
     assert exported.status_code == 200
     assert len(exported.json()["rows"]) == 2
-    assert captured["level"] == "INFO"
+    assert {row["level"] for row in exported.json()["rows"]} == {"info"}
+    assert captured["level"] == "info"
     async with engine.connect() as connection:
         assert (
             await connection.scalar(

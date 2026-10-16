@@ -532,16 +532,46 @@ export async function exportAudit(
   URL.revokeObjectURL(url);
 }
 
-export async function exportLogs(filters: LogFilters): Promise<void> {
+function readBlobText(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("LOG_EXPORT_INVALID_RESPONSE"));
+    };
+    reader.onerror = () => reject(reader.error ?? new Error("LOG_EXPORT_INVALID_RESPONSE"));
+    reader.readAsText(blob);
+  });
+}
+
+export async function exportLogs(filters: LogFilters): Promise<boolean> {
   const { cursor: _cursor, limit: _limit, level: _level, ...exportFilters } = filters;
   const { blob, filename } = await requestFile(
     `/super-admin/logs/export?${queryString(exportFilters)}`,
     undefined,
   );
+  if (blob.size === 0) throw new Error("LOG_EXPORT_INVALID_RESPONSE");
+
+  let payload: unknown;
+  try {
+    payload = JSON.parse(await readBlobText(blob));
+  } catch {
+    throw new Error("LOG_EXPORT_INVALID_RESPONSE");
+  }
+  if (
+    !payload ||
+    typeof payload !== "object" ||
+    !Array.isArray((payload as { rows?: unknown }).rows)
+  ) {
+    throw new Error("LOG_EXPORT_INVALID_RESPONSE");
+  }
+  if ((payload as { rows: unknown[] }).rows.length === 0) return false;
+
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
   anchor.download = filename || "super-admin-logs.json";
   anchor.click();
   URL.revokeObjectURL(url);
+  return true;
 }

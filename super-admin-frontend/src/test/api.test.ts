@@ -167,7 +167,7 @@ describe("Super Admin API client", () => {
     });
   });
 
-  it("downloads safe audit exports and reports failures", async () => {
+  it("downloads only non-empty valid log JSON while preserving safe audit exports", async () => {
     const click = vi.fn();
     const anchor = { click, href: "", download: "" } as unknown as HTMLAnchorElement;
     const createElement = document.createElement.bind(document);
@@ -183,10 +183,59 @@ describe("Super Admin API client", () => {
     expect(anchor.download).toBe("super-admin-audit.csv");
     await api.exportAudit({ source: "business" }, "json");
     expect(anchor.download).toBe("super-admin-audit.json");
-    await api.exportLogs({ service: "app", cursor: "123", limit: 10 });
-    expect(click).toHaveBeenCalled();
-    expect(requestFile).toHaveBeenCalledWith("/super-admin/logs/export?service=app", undefined);
+
+    const createObjectURL = vi.mocked(URL.createObjectURL);
+    createObjectURL.mockClear();
+    click.mockClear();
+    requestFile.mockResolvedValueOnce({
+      blob: new Blob([
+        JSON.stringify({
+          rows: [
+            {
+              ts: "1710000000000000000",
+              service: "app",
+              level: "info",
+              message: "safe",
+              labels: {},
+            },
+          ],
+        }),
+      ]),
+      filename: null,
+    });
+    const downloaded = await api.exportLogs({
+      service: "app",
+      level: "error",
+      q: "timeout",
+      from: "2026-10-16T00:00:00.000Z",
+      to: "2026-10-16T01:00:00.000Z",
+      cursor: "123",
+      limit: 10,
+    });
+    expect(downloaded).toBe(true);
+    expect(click).toHaveBeenCalledTimes(1);
+    expect(requestFile).toHaveBeenCalledWith(
+      "/super-admin/logs/export?service=app&q=timeout&from=2026-10-16T00%3A00%3A00.000Z&to=2026-10-16T01%3A00%3A00.000Z",
+      undefined,
+    );
     expect(anchor.download).toBe("super-admin-logs.json");
+    expect(createObjectURL).toHaveBeenCalledTimes(1);
+
+    click.mockClear();
+    createObjectURL.mockClear();
+    requestFile.mockResolvedValueOnce({ blob: new Blob(['{"rows":[]}']), filename: null });
+    await expect(api.exportLogs({ service: "app" })).resolves.toBe(false);
+    expect(click).not.toHaveBeenCalled();
+    expect(createObjectURL).not.toHaveBeenCalled();
+
+    for (const body of ["", "not json", '{"items":[]}', "null"]) {
+      requestFile.mockResolvedValueOnce({ blob: new Blob([body]), filename: null });
+      await expect(api.exportLogs({ service: "app" })).rejects.toThrow(
+        "LOG_EXPORT_INVALID_RESPONSE",
+      );
+    }
+    expect(click).not.toHaveBeenCalled();
+    expect(createObjectURL).not.toHaveBeenCalled();
 
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("failed", { status: 500 })));
     await expect(api.exportAudit({})).rejects.toThrow("AUDIT_EXPORT_FAILED");
