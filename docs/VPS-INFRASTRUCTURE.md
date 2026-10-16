@@ -240,8 +240,12 @@ and is a warm copy, not retained history; validate the target and a restore
 independently and use the encrypted archive for point-in-time recovery. Media
 backups use `rclone copy` (not `sync`) so destination-only historical objects
 survive source deletion; verify with `scripts/verify-rustfs-backup.sh` and
-`scripts/verify-media-references.py` using the systemd templates in
-`infra/systemd/`. RustFS `1.0.0-beta.12` is pinned to the production-observed
+`scripts/verify-media-references.py` using the installed systemd units. Install
+the full schedule with `scripts/install-backup-services.sh`: media copies run
+every 15 minutes, reconciliation nightly, encrypted PostgreSQL archives
+hourly, backup verification nightly, and freshness checks every 15 minutes.
+The production reference check uses the app container's runtime credentials.
+RustFS `1.0.0-beta.12` is pinned to the production-observed
 digest
 `sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`;
 the release must retain that identity unless an intentional update is validated.
