@@ -20,6 +20,8 @@ env_file="${BACKUP_ENV_FILE:-/etc/ckc-backup.env}"
 test -r "$env_file" || { echo "missing $env_file" >&2; exit 1; }
 # shellcheck disable=SC1090
 source "$env_file"
+recent_max_age="${RCLONE_MAX_AGE:-48h}"
+unset RCLONE_MAX_AGE
 : "${RCLONE_CONFIG:?RCLONE_CONFIG must be set}"
 : "${RCLONE_SOURCE:?RCLONE_SOURCE must be set}"
 : "${RCLONE_DEST:?RCLONE_DEST must be set}"
@@ -51,9 +53,9 @@ common_args=(--config "$RCLONE_CONFIG" --transfers "${RCLONE_TRANSFERS:-4}" --ch
 if [[ -n "${RCLONE_BWLIMIT-10M}" ]]; then common_args+=(--bwlimit "${RCLONE_BWLIMIT-10M}"); fi
 
 if [[ "$mode" == recent ]]; then
-  rclone copy "${common_args[@]}" --max-age "${RCLONE_MAX_AGE:-48h}" --no-traverse "$RCLONE_SOURCE" "$RCLONE_DEST"
-  rclone copy "${common_args[@]}" --max-age "${RCLONE_MAX_AGE:-48h}" --no-traverse "$RCLONE_FEEDBACK_SOURCE" "$RCLONE_FEEDBACK_DEST"
-  rclone copy "${common_args[@]}" --max-age "${RCLONE_MAX_AGE:-48h}" --no-traverse "$RCLONE_CLAIMS_SOURCE" "$RCLONE_CLAIMS_DEST"
+  rclone copy "${common_args[@]}" --max-age "$recent_max_age" --no-traverse "$RCLONE_SOURCE" "$RCLONE_DEST"
+  rclone copy "${common_args[@]}" --max-age "$recent_max_age" --no-traverse "$RCLONE_FEEDBACK_SOURCE" "$RCLONE_FEEDBACK_DEST"
+  rclone copy "${common_args[@]}" --max-age "$recent_max_age" --no-traverse "$RCLONE_CLAIMS_SOURCE" "$RCLONE_CLAIMS_DEST"
 else
   rclone copy "${common_args[@]}" "$RCLONE_SOURCE" "$RCLONE_DEST"
   rclone copy "${common_args[@]}" "$RCLONE_FEEDBACK_SOURCE" "$RCLONE_FEEDBACK_DEST"

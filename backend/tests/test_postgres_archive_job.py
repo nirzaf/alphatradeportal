@@ -28,6 +28,8 @@ elif name=='rclone':
     log=root/'calls.jsonl'
     previous=log.read_text().splitlines() if log.exists() else []
     with log.open('a') as handle: handle.write(json.dumps(args)+'\n')
+    with (root/'rclone-filter-env.jsonl').open('a') as handle:
+        handle.write(json.dumps(os.environ.get('RCLONE_MAX_AGE'))+'\n')
     if args[0]=='copyto':
         upload=sum(json.loads(line)[0]=='copyto' for line in previous)+1
         if str(upload)==os.environ.get('FAIL_UPLOAD'): sys.exit(17)
@@ -98,7 +100,7 @@ def backup_job(tmp_path):
 
 def test_archive_uploads_both_files_and_publishes_verified_success(backup_job):
     run, root, report, _ = backup_job
-    result = run()
+    result = run(RCLONE_MAX_AGE="48h")
     assert result.returncode == 0, result.stderr
     remote = list((root / "remote").glob("*.age"))
     assert len(remote) == 1
@@ -110,6 +112,10 @@ def test_archive_uploads_both_files_and_publishes_verified_success(backup_job):
     assert report.stat().st_mode & 0o777 == 0o600
     calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
     assert [call[0] for call in calls[:3]] == ["copyto", "copyto", "cat"]
+    filter_environment = [
+        json.loads(line) for line in (root / "rclone-filter-env.jsonl").read_text().splitlines()
+    ]
+    assert filter_environment == [None, None, None]
 
 
 @pytest.mark.parametrize("failed_upload", ["1", "2"])
@@ -148,7 +154,11 @@ def test_full_media_manifest_receives_plain_shell_configuration(backup_job):
             )
             + "\n"
         )
-    result = run(script="backup-rustfs-to-sharepoint.sh", script_args=("full",))
+    result = run(
+        script="backup-rustfs-to-sharepoint.sh",
+        script_args=("full",),
+        RCLONE_MAX_AGE="48h",
+    )
     assert result.returncode == 0, result.stderr
     manifest = root / "status/rustfs-manifest.json"
     report = json.loads((root / "status/rustfs-last-success.json").read_text())
@@ -156,9 +166,52 @@ def test_full_media_manifest_receives_plain_shell_configuration(backup_job):
     assert report["manifestObjectCount"] == 1
     calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
     assert sum(call[0] == "copy" for call in calls) == 3
-    verified = run(script="verify-rustfs-backup.sh", script_args=("download",))
+    verified = run(
+        script="verify-rustfs-backup.sh",
+        script_args=("download",),
+        RCLONE_MAX_AGE="48h",
+    )
     assert verified.returncode == 0, verified.stderr
     calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
     checks = [call for call in calls if call[0] == "check"]
     assert len(checks) == 3
     assert all("--download" in call and "--size-only" not in call for call in checks)
+    filter_environment = [
+        json.loads(line) for line in (root / "rclone-filter-env.jsonl").read_text().splitlines()
+    ]
+    assert filter_environment == [None] * len(filter_environment)
+
+
+def test_recent_media_backup_uses_configured_age_without_global_filter(backup_job):
+    run, root, _, _ = backup_job
+    config = root / "backup.env"
+    with config.open("a") as handle:
+        handle.write(
+            "\n"
+            + "\n".join(
+                [
+                    "RCLONE_SOURCE=rustfs:products",
+                    "RCLONE_DEST=test:products",
+                    "RCLONE_FEEDBACK_SOURCE=rustfs:feedback-private",
+                    "RCLONE_FEEDBACK_DEST=test:feedback-private",
+                    "RCLONE_CLAIMS_SOURCE=rustfs:claims-private",
+                    "RCLONE_CLAIMS_DEST=test:claims-private",
+                    f"BACKUP_LOG_DIR={shlex.quote(str(root / 'logs'))}",
+                ]
+            )
+            + "\n"
+        )
+    result = run(
+        script="backup-rustfs-to-sharepoint.sh",
+        script_args=("recent",),
+        RCLONE_MAX_AGE="12h",
+    )
+    assert result.returncode == 0, result.stderr
+    calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
+    copies = [call for call in calls if call[0] == "copy"]
+    assert len(copies) == 3
+    assert all(call[call.index("--max-age") + 1] == "12h" for call in copies)
+    filter_environment = [
+        json.loads(line) for line in (root / "rclone-filter-env.jsonl").read_text().splitlines()
+    ]
+    assert filter_environment == [None] * len(filter_environment)

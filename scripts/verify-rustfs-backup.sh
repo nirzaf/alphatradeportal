@@ -7,6 +7,7 @@ env_file="${BACKUP_ENV_FILE:-/etc/ckc-backup.env}"
 test -r "$env_file" || { echo "missing $env_file" >&2; exit 1; }
 # shellcheck disable=SC1090
 source "$env_file"
+unset RCLONE_MAX_AGE
 : "${RCLONE_CONFIG:?RCLONE_CONFIG must be set}"
 : "${RCLONE_SOURCE:?RCLONE_SOURCE must be set}"
 : "${RCLONE_DEST:?RCLONE_DEST must be set}"
