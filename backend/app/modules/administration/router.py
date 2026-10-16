@@ -1256,7 +1256,7 @@ async def export_logs(
 ) -> StreamingResponse:
     rows = await _query_loki(
         service=service,
-        level="INFO",
+        level="info",
         query=query,
         date_from=date_from,
         date_to=date_to,
@@ -1271,7 +1271,7 @@ async def export_logs(
         outcome="success",
         metadata={
             "service": service,
-            "level": "INFO",
+            "level": "info",
             "format": "json",
             "count": len(rows),
             "query": _redact_value(query),

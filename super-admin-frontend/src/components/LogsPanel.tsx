@@ -75,6 +75,7 @@ export default function LogsPanel() {
   const live = route.Live !== "false";
   const [requesting, setRequesting] = useState(true);
   const [error, setError] = useState("");
+  const [exportNotice, setExportNotice] = useState("");
   const [traceId, setTraceId] = useQueryDraft(route.Trace);
   const [loadRequest, setLoadRequest] = useState({
     incremental: false,
@@ -154,14 +155,21 @@ export default function LogsPanel() {
   const queryError = sourcesQuery.error ?? traceQuery.error ?? logsQuery.error;
   const exportLogs = async () => {
     setError("");
+    setExportNotice("");
     try {
-      await api.exportLogs(requestFilters);
+      const downloaded = await api.exportLogs(requestFilters);
+      if (downloaded === false) setExportNotice(t("logsExportNoMatches"));
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : t("logsExportFailed"));
+      const isInvalidResponse =
+        cause instanceof Error && cause.message === "LOG_EXPORT_INVALID_RESPONSE";
+      setError(
+        isInvalidResponse || !(cause instanceof Error) ? t("logsExportFailed") : cause.message,
+      );
     }
   };
   useEffect(() => {
     setCursor(undefined);
+    setExportNotice("");
     loadInFlight.current = false;
     void load(false);
   }, [requestFilters]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -300,10 +308,14 @@ export default function LogsPanel() {
           type="button"
           onClick={() => void exportLogs()}
           aria-label={t("exportJson")}
+          aria-describedby="logs-export-note"
         >
           <Download size={15} aria-hidden="true" />
           {t("exportJson")}
         </button>
+        <p id="logs-export-note" className="w-full text-ink-muted text-[11px]">
+          {t("logsExportInfoOnly")}
+        </p>
       </form>
       <div
         className="flex items-center gap-2 px-3.5 py-2 border-b border-border text-ink-muted text-[10px]"
@@ -318,6 +330,15 @@ export default function LogsPanel() {
           {entries.length} {t("logEntries")}
         </b>
       </div>
+      {exportNotice && (
+        <div
+          className="px-4 py-3 border-b border-border bg-surface-muted text-ink-muted text-xs"
+          role="status"
+          aria-live="polite"
+        >
+          {exportNotice}
+        </div>
+      )}
       {(error || (queryError instanceof Error ? queryError.message : "")) && (
         <div
           className="m-0 px-4 py-3 rounded-lg border border-error/20 bg-error-soft text-error-text text-xs"
