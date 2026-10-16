@@ -9,7 +9,13 @@ import {
   updateFulfillment,
   updateOrderStatus,
 } from "@/api/adminOrderDetail";
-import { Dialog, localizeStatus, useLanguage, type TranslationKey } from "@alphatrade/shared";
+import {
+  Dialog,
+  localizeStatus,
+  priceUnitLabelKey,
+  useLanguage,
+  type TranslationKey,
+} from "@alphatrade/shared";
 import { AlertCircle, Check, Edit3, RotateCcw, Trash2, X } from "lucide-react";
 
 type Props = {
@@ -422,6 +428,9 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
 
                         <td className="p-3 tabular-nums" data-label={t("price")}>
                           {formatCurrency(Number(item.unit_price))}
+                          {item.price_unit
+                            ? ` / ${t(priceUnitLabelKey(item.price_unit))}`
+                            : ` · ${t("historicalUnitUnknown")}`}
                         </td>
 
                         <td className="p-3 font-semibold tabular-nums" data-label={t("amount")}>

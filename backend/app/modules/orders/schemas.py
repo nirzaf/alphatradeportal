@@ -4,12 +4,15 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.modules.catalog.public import PriceUnit
+
 
 class OrderItemCreate(BaseModel):
     product_id: int
     quantity: int = Field(ge=1, le=100000)
     # Optional client-side price expectation; mismatches reject with PRICE_CHANGED data (§8.2)
     expected_unit_price: Decimal | None = None
+    expected_price_unit: PriceUnit | None = None
 
 
 class OrderCreate(BaseModel):
@@ -29,6 +32,8 @@ class PriceWarning(BaseModel):
     name: str
     expected: Decimal
     current: Decimal
+    expected_price_unit: PriceUnit | None = None
+    current_price_unit: PriceUnit | None = None
 
 
 class OrderOut(BaseModel):
@@ -68,6 +73,7 @@ class OrderItemOut(BaseModel):
     pack: str | None = None
     quantity: int
     unit_price: Decimal
+    price_unit: PriceUnit | None = None
     original_price: Decimal | None = None
     line_total: Decimal | None = None
     fulfilled: int = 0
@@ -150,6 +156,8 @@ class ReorderItemOut(BaseModel):
     suggested_quantity: int | None = None
     current_price: Decimal | None = None
     historical_price: Decimal | None = None
+    current_price_unit: PriceUnit | None = None
+    historical_price_unit: PriceUnit | None = None
     available_stock: int | None = None
     state: str
     issues: list[str] = []

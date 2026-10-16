@@ -4,6 +4,7 @@ import type { BusinessContent, PortalData, Product, User } from "@alphatrade/sha
 import {
   localizeStatus,
   localizeCategory,
+  priceUnitLabelKey,
   ResponsiveTable,
   resolveLocalizedProductField,
   resolveLocalizedText,
@@ -549,7 +550,7 @@ export default function BuyerDashboard({
                   {
                     key: "items",
                     label: t("items"),
-                    render: (order) => `${formatNumber(order.items)} ${t("cases")}`,
+                    render: (order) => `${formatNumber(order.items)} ${t("sellingUnits")}`,
                   },
                   { key: "amount", label: t("amount"), render: (order) => <b>{order.amount}</b> },
                   {
@@ -681,7 +682,8 @@ export default function BuyerDashboard({
                           {localizeCategory(product.category, language, product.categoryLocalized)}
                         </span>
                         <span className="mt-3 block text-sm font-extrabold tabular-nums text-brand">
-                          {formatCurrency(product.price)}
+                          {formatCurrency(product.price)} /{" "}
+                          {t(priceUnitLabelKey(product.priceUnit))}
                         </span>
                       </button>
                     );

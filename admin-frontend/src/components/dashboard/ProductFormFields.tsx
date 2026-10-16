@@ -1,17 +1,28 @@
-import { categoryPathLabel } from "@alphatrade/shared";
+import { categoryPathLabel, isPriceUnit, PRICE_UNITS, priceUnitLabelKey } from "@alphatrade/shared";
 import { useEffect, useRef, useState } from "react";
 import { IconButton, useLanguage } from "@alphatrade/shared";
-import type { Language, LocalizedProductValues, ProductImageAsset } from "@alphatrade/shared";
+import type {
+  Language,
+  LocalizedProductValues,
+  ProductImageAsset,
+  PriceUnit,
+} from "@alphatrade/shared";
 import type { ProductCategory } from "@/api/catalog";
 import { Image as ImageIcon, Upload, X } from "lucide-react";
 
+import { colomboInputToUtc } from "./scheduledOfferForm";
+
 export type ProductFormState = {
+  offer_price?: string;
+  offer_starts_at?: string;
+  offer_ends_at?: string;
   sku: string;
   name: string;
   description: string;
   category: string;
   additional_category_ids: number[];
   pack: string;
+  price_unit: PriceUnit;
   old_price?: string;
   badge?: string;
   minimum_order?: string;
@@ -27,6 +38,7 @@ export type ProductFormState = {
 export type ProductFormErrors = Partial<
   Record<
     | ProductFormField
+    | "price_unit"
     | "images"
     | "additional_category_ids"
     | `localized.${Language}.${"name" | "description" | "pack"}`,
@@ -35,7 +47,7 @@ export type ProductFormErrors = Partial<
 >;
 export type ProductFormField = Exclude<
   keyof ProductFormState,
-  "image_urls" | "show_stock_to_buyers" | "localized" | "additional_category_ids"
+  "image_urls" | "show_stock_to_buyers" | "localized" | "additional_category_ids" | "price_unit"
 >;
 
 type Props = {
@@ -51,6 +63,7 @@ type Props = {
   pendingPreviews: string[];
   imageAssets?: ProductImageAsset[];
   onFieldChange: (field: ProductFormField, value: string) => void;
+  onPriceUnitChange: (value: PriceUnit) => void;
   onAdditionalCategoriesChange: (ids: number[]) => void;
   onLocalizedFieldChange?: (
     language: Language,
@@ -76,6 +89,7 @@ export default function ProductFormFields({
   pendingPreviews,
   imageAssets = [],
   onFieldChange,
+  onPriceUnitChange,
   onAdditionalCategoriesChange,
   onLocalizedFieldChange,
   onToggleShowStock,
@@ -83,7 +97,18 @@ export default function ProductFormFields({
   onRemoveImage,
   onOpenMediaPicker,
 }: Props) {
-  const { t, language } = useLanguage();
+  const { t, language, formatCurrency } = useLanguage();
+  const start = colomboInputToUtc(value.offer_starts_at ?? "");
+  const end = colomboInputToUtc(value.offer_ends_at ?? "");
+  const now = Date.now();
+  const status =
+    !value.offer_price || !start || !end
+      ? "offerNotScheduled"
+      : now < Date.parse(start)
+        ? "offerScheduled"
+        : now < Date.parse(end)
+          ? "offerActive"
+          : "offerExpired";
   const [editorLanguage, setEditorLanguage] = useState<Language>("en");
   const [categorySearch, setCategorySearch] = useState("");
   const fieldsetRef = useRef<HTMLFieldSetElement>(null);
@@ -488,6 +513,47 @@ export default function ProductFormFields({
         </label>
 
         <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+          <span>{t("priceUnitLabel")}</span>
+          <select
+            name="price_unit"
+            autoComplete="off"
+            value={value.price_unit}
+            onChange={(event) => {
+              const nextUnit = event.target.value;
+              if (isPriceUnit(nextUnit)) onPriceUnitChange(nextUnit);
+            }}
+            aria-label={t("priceUnitLabel")}
+            aria-invalid={Boolean(errors.price_unit)}
+            aria-describedby={[
+              "product-price-unit-help",
+              errors.price_unit ? "product-price-unit-error" : null,
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            required
+            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+          >
+            {PRICE_UNITS.map((unit) => (
+              <option key={unit} value={unit}>
+                {t(priceUnitLabelKey(unit))}
+              </option>
+            ))}
+          </select>
+          <small id="product-price-unit-help" className="block text-xs font-normal text-slate-500">
+            {t("priceUnitHelp")}
+          </small>
+          {errors.price_unit && (
+            <small
+              id="product-price-unit-error"
+              role="alert"
+              className="block text-xs font-semibold text-red-600"
+            >
+              {errors.price_unit}
+            </small>
+          )}
+        </label>
+
+        <label className="block text-xs font-bold text-slate-700 space-y-1.5">
           <span>
             {t("stock")} <span className="text-slate-400 font-normal">({t("optional")})</span>
           </span>
@@ -515,6 +581,64 @@ export default function ProductFormFields({
           )}
         </label>
       </div>
+
+      <section
+        className="space-y-3 rounded-xl border border-slate-200 p-4"
+        aria-label={t("scheduledOffer")}
+      >
+        <h3 className="text-xs font-bold text-slate-800">{t("scheduledOffer")}</h3>
+        <p className="text-xs text-slate-600">{t("offerTimezoneHelp")}</p>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {(
+            [
+              ["offer_price", "scheduledOfferPrice", "number"],
+              ["offer_starts_at", "offerStartsAt", "datetime-local"],
+              ["offer_ends_at", "offerEndsAt", "datetime-local"],
+            ] as const
+          ).map(([field, label, type]) => (
+            <label key={field} className="block space-y-1.5 text-xs font-bold text-slate-700">
+              <span>{t(label)}</span>
+              <input
+                name={field}
+                autoComplete="off"
+                aria-label={t(label)}
+                type={type}
+                value={value[field] ?? ""}
+                min={field === "offer_price" ? "0.01" : undefined}
+                step={field === "offer_price" ? "0.01" : "60"}
+                onChange={(event) => onFieldChange(field, event.target.value)}
+                aria-invalid={Boolean(errors[field])}
+                aria-describedby={errors[field] ? `product-${field}-error` : undefined}
+                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus-visible:ring-2 focus-visible:ring-brand"
+              />
+              {errors[field] && (
+                <small id={`product-${field}-error`} role="alert" className="block text-red-600">
+                  {errors[field]}
+                </small>
+              )}
+            </label>
+          ))}
+        </div>
+        <p className="text-xs text-slate-600">{t("offerPreviewHelp")}</p>
+        <p className="text-xs font-semibold" role="status">
+          {t(status)} · {formatCurrency(Number(value.price) || 0)}
+          {value.offer_price ? ` → ${formatCurrency(Number(value.offer_price) || 0)}` : ""}
+        </p>
+        <button
+          type="button"
+          disabled={
+            disabled || (!value.offer_price && !value.offer_starts_at && !value.offer_ends_at)
+          }
+          className="min-h-11 rounded-xl border border-slate-300 px-3 text-xs font-bold focus-visible:ring-2 focus-visible:ring-brand"
+          onClick={() => {
+            onFieldChange("offer_price", "");
+            onFieldChange("offer_starts_at", "");
+            onFieldChange("offer_ends_at", "");
+          }}
+        >
+          {t("removeScheduledOffer")}
+        </button>
+      </section>
 
       <div className="space-y-3">
         <h3 className="text-xs font-bold text-slate-800">{t("productCommercialDetails")}</h3>

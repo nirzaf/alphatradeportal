@@ -21,6 +21,7 @@ test("@regression complete product fields survive save/reopen and stale editor r
     .getByRole("combobox", { name: "Primary category (required)", exact: true })
     .selectOption("GENERAL HOUSEHOLDS");
   await create.getByRole("spinbutton", { name: "Price (Rs.)", exact: true }).fill("19.99");
+  await create.getByRole("combobox", { name: "Price unit", exact: true }).selectOption("12pc");
   await create.getByRole("spinbutton", { name: "Previous price (Rs.)", exact: true }).fill("20.00");
   await create.getByRole("spinbutton", { name: /^Stock/ }).fill("20");
   await create.getByRole("textbox", { name: "Badge", exact: true }).fill("Wholesale");
@@ -49,6 +50,7 @@ test("@regression complete product fields survive save/reopen and stale editor r
   const product = (await saved.json()).product;
   expect(product).toMatchObject({
     price: 19.99,
+    priceUnit: "12pc",
     oldPrice: 20,
     discountPercent: 1,
     min: 2,
@@ -71,6 +73,9 @@ test("@regression complete product fields survive save/reopen and stale editor r
   await expect(
     editor.getByRole("spinbutton", { name: "Maximum quantity", exact: true }),
   ).toHaveValue("8");
+  await expect(editor.getByRole("combobox", { name: "Price unit", exact: true })).toHaveValue(
+    "12pc",
+  );
   const second = await context.newPage();
   try {
     await second.goto(`${ADMIN_URL}/?section=catalog&catalogSearch=${encodeURIComponent(sku)}`);
@@ -129,6 +134,7 @@ test("@regression complete product fields survive save/reopen and stale editor r
     await buyer.goto(`${BUYER_URL}/?product=${product.id}`);
     const drawer = buyer.getByRole("dialog", { name: "Preserved stale draft", exact: true });
     await expect(drawer).toBeVisible();
+    await expect(drawer.getByText("/ 12 pcs", { exact: true })).toBeVisible();
     await expect(
       drawer.getByText("A real wholesale description.\nSecond line & details.", { exact: true }),
     ).toBeVisible();

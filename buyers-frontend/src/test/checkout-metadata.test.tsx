@@ -1,10 +1,15 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LanguageProvider, QueryProvider, type Product } from "@alphatrade/shared";
 import { CartProvider, useCart } from "@/contexts/CartContext";
 import CartDrawer from "@/components/catalog/CartDrawer";
 import { submitOrder } from "@/api/orders";
 
+import { getCatalogProduct, RequestError } from "@alphatrade/shared/api";
+vi.mock("@alphatrade/shared/api", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@alphatrade/shared/api")>()),
+  getCatalogProduct: vi.fn(),
+}));
 vi.mock("@/api/orders", () => ({ submitOrder: vi.fn() }));
 const products: Product[] = [
   {
@@ -13,6 +18,7 @@ const products: Product[] = [
     name: "Tea",
     category: "Tea",
     pack: "case",
+    priceUnit: "each",
     price: 10,
     min: 1,
     stock: 10,
@@ -44,6 +50,9 @@ function View({ street = "Original" }: { street?: string }) {
     </LanguageProvider>
   );
 }
+beforeEach(() => {
+  vi.mocked(getCatalogProduct).mockImplementation(async () => products[0]);
+});
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
@@ -64,10 +73,19 @@ it("preserves metadata through profile refresh and failure, with payload-aware r
   expect((screen.getByLabelText("Delivery address") as HTMLTextAreaElement).value).toBe(
     "Warehouse A",
   );
+  await waitFor(() =>
+    expect(
+      (screen.getByRole("button", { name: "Confirm and submit order" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
   await screen.findByRole("alert");
   expect(submitOrder).toHaveBeenLastCalledWith(
     expect.objectContaining({
+      items: [
+        { product_id: 1, quantity: 1, expected_unit_price: "10.00", expected_price_unit: "each" },
+      ],
       delivery_address: "Warehouse A",
       billing_address: "Warehouse A",
       po_reference: "PO-42",
@@ -76,6 +94,12 @@ it("preserves metadata through profile refresh and failure, with payload-aware r
     expect.any(String),
   );
   const key = vi.mocked(submitOrder).mock.calls[0][1];
+  await waitFor(() =>
+    expect(
+      (screen.getByRole("button", { name: "Confirm and submit order" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
   await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
   expect(vi.mocked(submitOrder).mock.calls[1][1]).toBe(key);
@@ -86,6 +110,12 @@ it("preserves metadata through profile refresh and failure, with payload-aware r
     ).toBe(false),
   );
   fireEvent.change(screen.getByLabelText(/PO reference/), { target: { value: "PO-43" } });
+  await waitFor(() =>
+    expect(
+      (screen.getByRole("button", { name: "Confirm and submit order" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
   await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(3));
   expect(vi.mocked(submitOrder).mock.calls[2][1]).not.toBe(key);
@@ -98,7 +128,87 @@ it("rejects a new checkout with a past date before sending the API request", asy
   fireEvent.change(screen.getByLabelText(/Requested delivery date/), {
     target: { value: "2000-01-01" },
   });
+  await waitFor(() =>
+    expect(
+      (screen.getByRole("button", { name: "Confirm and submit order" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
   fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
   await screen.findByText("Choose today or a future delivery date.");
   expect(submitOrder).not.toHaveBeenCalled();
+});
+
+it("requires another confirmation after PRICE_CHANGED, including a same-price unit change", async () => {
+  vi.mocked(submitOrder)
+    .mockRejectedValueOnce(
+      new RequestError("price changed", 409, "PRICE_CHANGED", null, "price-ref"),
+    )
+    .mockRejectedValue(new Error("timeout"));
+  vi.mocked(getCatalogProduct)
+    .mockResolvedValueOnce(products[0])
+    .mockResolvedValue({ ...products[0], priceUnit: "12pc" });
+  render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await waitFor(() =>
+    expect(
+      (screen.getByRole("button", { name: "Confirm and submit order" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await screen.findByText(
+    /A price or price unit changed. Review the updated line prices and confirm again./,
+  );
+  expect(screen.getByRole("alert").textContent).toContain("price-ref");
+  expect(submitOrder).toHaveBeenCalledTimes(1);
+  const firstKey = vi.mocked(submitOrder).mock.calls[0][1];
+  await waitFor(() =>
+    expect(
+      (screen.getByRole("button", { name: "Confirm and submit order" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(submitOrder).mock.calls[1][0]).toMatchObject({
+    items: [
+      { product_id: 1, quantity: 1, expected_unit_price: "10.00", expected_price_unit: "12pc" },
+    ],
+  });
+  expect(vi.mocked(submitOrder).mock.calls[1][1]).not.toBe(firstKey);
+});
+
+it("fails closed when a cart line cannot be refreshed", async () => {
+  vi.mocked(getCatalogProduct).mockRejectedValue(new Error("offline"));
+  render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await screen.findByText("Unable to refresh all cart prices. Try again before confirming.");
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  expect(submitOrder).not.toHaveBeenCalled();
+});
+
+it("allows cancelling a pending quote without submitting or locking a later review", async () => {
+  let signal: AbortSignal | undefined;
+  vi.mocked(getCatalogProduct)
+    .mockImplementationOnce(async (_id, currentSignal) => {
+      signal = currentSignal;
+      return new Promise<Product>(() => {});
+    })
+    .mockResolvedValue(products[0]);
+  render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(signal?.aborted).toBe(true);
+  expect(submitOrder).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await waitFor(() =>
+    expect(
+      (screen.getByRole("button", { name: "Confirm and submit order" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
 });

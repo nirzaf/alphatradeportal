@@ -2,7 +2,7 @@
 
 > **Authority:** current executable lifecycle reference.
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `051_product_extra_categories`
+> **Backend migration head:** `053_product_price_unit`
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
@@ -226,6 +226,18 @@ locked category. Deactivating a category is refused with
 products do not block deactivation. Buyer catalog queries defensively require
 both an active product and active category, protecting against legacy rows.
 
+Product prices use the controlled `price_unit` tokens `each`, `10pc`, `12pc`,
+or `24pc`; free-text `pack` remains descriptive. One order quantity is one
+sellable unit, so quantity 2 of a `12pc` product is two packages and its line
+total is two times the saved per-package price. MOQ, increment, stock, and
+reservations keep counting sellable units. There is no automatic piece
+conversion. Migration `053_product_price_unit` defaults existing products to
+`each` without changing prices or inventory values. It leaves historical order
+unit snapshots null; new submissions save the selected unit with the order
+line. Unit changes require explicit price and stock review and are rejected
+while reservations remain. Older catalog writers that omit the field preserve
+the saved unit.
+
 The canonical active category set is `GLASSWARES`, `MELAMINEWARES`,
 `PLASTICWARES`, `TOYS`, `KITCHEN UTENSILS`, `CLEANING ITEMS`, and
 `GENERAL HOUSEHOLDS`. Migration `033_catalog_category_refresh` replaces the
@@ -347,3 +359,14 @@ accept additive `parentId` (null means root); responses add depth, path, ancesto
 IDs and effective activity. Buyer dashboard retains `categories: string[]` and
 adds `categoryHierarchy`. Existing name-based product/category links remain
 valid. Parent catalog filters and counts include eligible descendants.
+
+## Scheduled offer pricing lifecycle
+
+A product has at most one non-recurring UTC offer window, start inclusive and
+end exclusive. Regular price is never rewritten at boundaries. Archive retains
+the schedule; restoring during its original window reactivates the discount.
+Checkout captures one time after obtaining the existing product row locks,
+validates expected effective prices, and snapshots unit/comparison/line totals.
+Accepted orders, approval, dispatch, history and invoices keep their saved
+amounts after expiry. Idempotent replay returns the accepted order; reorder
+quotes use current effective prices. See [scheduled offers](./SCHEDULED_PRODUCT_OFFERS.md).

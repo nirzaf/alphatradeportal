@@ -29,6 +29,7 @@ describe("ProductDetailModal", () => {
     category: "Beverages",
     pack: "100 bags x 12 boxes",
     price: 12850,
+    priceUnit: "12pc" as const,
     oldPrice: 14200,
     discountPercent: 10,
     stock: 124,
@@ -85,6 +86,7 @@ describe("ProductDetailModal", () => {
 
     // Check pricing and discount badge (oldPrice 14200, price 12850 => ~10% off)
     expect(screen.getByText("10% off")).toBeTruthy();
+    expect(screen.getByText("/ 12 pcs")).toBeTruthy();
 
     // Check specifications
     expect(screen.getByText("#42")).toBeTruthy();

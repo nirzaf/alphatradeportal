@@ -115,6 +115,7 @@ vi.mock("@alphatrade/shared/api", () => ({
         name: "Tea",
         category: "Beverages",
         pack: "case",
+        priceUnit: "each" as const,
         price: 100,
         stock: 10,
         images: [],
@@ -275,6 +276,7 @@ vi.mock("@/api/catalog", () => ({
         name: "Tea",
         category: "Beverages",
         pack: "case",
+        priceUnit: "each" as const,
         price: 100,
         stock: 10,
         images: [],
@@ -292,6 +294,7 @@ vi.mock("@/api/catalog", () => ({
     name: "Tea",
     category: "Beverages",
     pack: "case",
+    priceUnit: "each" as const,
     price: 100,
     stock: 10,
     images: [],
@@ -382,6 +385,7 @@ describe("admin application workflows", () => {
           name: "Tea",
           category: "Beverages",
           pack: "case",
+          priceUnit: "each" as const,
           price: 100,
           stock: 10,
           images: [],
@@ -400,6 +404,7 @@ describe("admin application workflows", () => {
       description: "A detailed tea product description.",
       category: "Beverages",
       pack: "case",
+      priceUnit: "each" as const,
       price: 100,
       stock: 10,
       images: [],
@@ -414,6 +419,7 @@ describe("admin application workflows", () => {
         name: "Updated Tea",
         category: "Beverages",
         pack: "case",
+        priceUnit: "each" as const,
         price: 100,
         stock: 10,
         images: [],
@@ -788,6 +794,7 @@ describe("admin application workflows", () => {
         name: "Fresh Tea",
         category: "Beverages",
         pack: "",
+        priceUnit: "each" as const,
         price: 125,
         stock: 0,
         images: [],
@@ -805,7 +812,9 @@ describe("admin application workflows", () => {
     const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
     fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
     fireEvent.change(screen.getByLabelText(/Primary category/), { target: { value: "Beverages" } });
-    fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "125" },
+    });
     fireEvent.submit(form);
 
     await waitFor(() => expect(upsertProduct).toHaveBeenCalledOnce());
@@ -836,6 +845,7 @@ describe("admin application workflows", () => {
         name: "Fresh Tea",
         category: "Beverages",
         pack: "",
+        priceUnit: "each" as const,
         price: 125,
         stock: 0,
         images: [],
@@ -853,7 +863,9 @@ describe("admin application workflows", () => {
     const form = screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!;
     fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
     fireEvent.change(screen.getByLabelText(/Primary category/), { target: { value: "Beverages" } });
-    fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "125" },
+    });
     fireEvent.submit(form);
 
     await screen.findAllByText("SKU auto-generated: ATC-GH-261013-A7K9Q2");
@@ -875,6 +887,7 @@ describe("admin application workflows", () => {
         name: "Fresh Tea",
         category: "Beverages",
         pack: "",
+        priceUnit: "each" as const,
         price: 125,
         stock: 0,
         images: [],
@@ -893,7 +906,9 @@ describe("admin application workflows", () => {
     fireEvent.change(screen.getByLabelText(/SKU/), { target: { value: sixtyCharacterSku } });
     fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
     fireEvent.change(screen.getByLabelText(/Primary category/), { target: { value: "Beverages" } });
-    fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "125" },
+    });
     fireEvent.submit(form);
 
     await waitFor(() => expect(upsertProduct).toHaveBeenCalledOnce());
@@ -915,7 +930,9 @@ describe("admin application workflows", () => {
     fireEvent.change(skuInput, { target: { value: "A".repeat(61) } });
     fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
     fireEvent.change(screen.getByLabelText(/Primary category/), { target: { value: "Beverages" } });
-    fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "125" },
+    });
     fireEvent.submit(form);
 
     expect(await screen.findByText("Check this value and try again.")).toBeTruthy();
@@ -942,7 +959,9 @@ describe("admin application workflows", () => {
     fireEvent.change(screen.getByLabelText(/SKU/), { target: { value: "TEA-2" } });
     fireEvent.change(screen.getByLabelText(/Product name/), { target: { value: "Fresh Tea" } });
     fireEvent.change(screen.getByLabelText(/Primary category/), { target: { value: "Beverages" } });
-    fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
+    fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+      target: { value: "125" },
+    });
 
     fireEvent.submit(form);
     fireEvent.submit(form);
@@ -959,6 +978,7 @@ describe("admin application workflows", () => {
         name: "Fresh Tea",
         category: "Beverages",
         pack: "",
+        priceUnit: "each" as const,
         price: 125,
         stock: 0,
         images: [],
@@ -984,6 +1004,7 @@ describe("admin application workflows", () => {
           name: "Fresh Tea",
           category: "Beverages",
           pack: "",
+          priceUnit: "each" as const,
           price: 125,
           stock: 0,
           images: [],
@@ -1031,7 +1052,9 @@ describe("admin application workflows", () => {
       fireEvent.change(screen.getByLabelText(/Primary category/), {
         target: { value: "Beverages" },
       });
-      fireEvent.change(screen.getByLabelText(/Price/), { target: { value: "125" } });
+      fireEvent.change(screen.getByRole("spinbutton", { name: /Price/ }), {
+        target: { value: "125" },
+      });
       fireEvent.submit(form);
 
       await waitFor(() => expect(upsertProduct).toHaveBeenCalledOnce());
@@ -1150,6 +1173,7 @@ describe("admin application workflows", () => {
         name: "Tea",
         category: "Beverages",
         pack: "case",
+        priceUnit: "each" as const,
         price: 100,
         stock: 10,
         images: [],
@@ -1249,6 +1273,7 @@ describe("admin application workflows", () => {
         name: "Pending Tea",
         category: "Beverages",
         pack: "case",
+        priceUnit: "each" as const,
         price: 100,
         stock: 10,
         images: [],
@@ -1282,6 +1307,7 @@ describe("admin application workflows", () => {
         description: "Latest description",
         category: "Beverages",
         pack: "case",
+        priceUnit: "each" as const,
         price: 100,
         stock: 10,
         active: true,
@@ -1382,6 +1408,7 @@ describe("admin application workflows", () => {
       name: "Tea",
       category: "Beverages",
       pack: "case",
+      priceUnit: "each" as const,
       price: 100,
       stock: 10,
       images: [imageAsset.originalUrl],
@@ -1441,6 +1468,7 @@ describe("admin application workflows", () => {
       name: "Tea",
       category: "Beverages",
       pack: "case",
+      priceUnit: "each" as const,
       price: 100,
       stock: 10,
       images: [imageAsset.originalUrl],
@@ -1507,6 +1535,7 @@ describe("admin application workflows", () => {
       name: "Tea",
       category: "Beverages",
       pack: "case",
+      priceUnit: "each" as const,
       price: 100,
       stock: 10,
       images: [imageAsset.originalUrl],
@@ -1636,6 +1665,96 @@ describe("admin application workflows", () => {
         }
         await assertInvariant();
       }
+    },
+  );
+  it("lets Catalog Staff create a scheduled offer using Colombo input and UTC payloads", async () => {
+    authState.role = "catalog_staff";
+    window.history.replaceState(null, "", "/?section=catalog");
+    vi.mocked(upsertProduct).mockResolvedValueOnce({
+      ok: true,
+      product: {
+        id: 2,
+        sku: "OFFER",
+        name: "Offer Tea",
+        category: "Beverages",
+        pack: "",
+        priceUnit: "each" as const,
+        price: 100,
+        stock: 0,
+        images: [],
+        active: true,
+      },
+    });
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    fireEvent.change(screen.getByLabelText("Product name"), { target: { value: "Offer Tea" } });
+    fireEvent.change(screen.getByLabelText(/Primary category/), { target: { value: "Beverages" } });
+    fireEvent.change(screen.getByLabelText("Price (Rs.)"), { target: { value: "100" } });
+    fireEvent.change(screen.getByLabelText("Scheduled offer price"), { target: { value: "75" } });
+    fireEvent.change(screen.getByLabelText("Offer starts"), {
+      target: { value: "2030-10-20T09:00" },
+    });
+    fireEvent.change(screen.getByLabelText("Offer ends"), {
+      target: { value: "2030-10-20T12:00" },
+    });
+    fireEvent.submit(
+      screen.getAllByRole("button", { name: "Add product" }).at(-1)!.closest("form")!,
+    );
+    await waitFor(() => expect(upsertProduct).toHaveBeenCalledOnce());
+    expect(vi.mocked(upsertProduct).mock.calls[0][0]).toMatchObject({
+      price: "100",
+      offer_price: "75",
+      offer_starts_at: "2030-10-20T03:30:00.000Z",
+      offer_ends_at: "2030-10-20T06:30:00.000Z",
+    });
+  });
+
+  it.each([false, true])(
+    "preserves expired schedule precision on unrelated edits; explicit removal=%s",
+    async (remove) => {
+      window.history.replaceState(null, "", "/?section=catalog");
+      const original = {
+        id: 1,
+        sku: "TEA",
+        name: "Tea",
+        category: "Beverages",
+        pack: "case",
+        priceUnit: "each" as const,
+        price: 100,
+        stock: 10,
+        images: [],
+        active: true,
+        updatedAt: "2026-08-14T07:00:00Z",
+        offerPrice: 75,
+        offerStartsAt: "2026-01-01T03:30:10Z",
+        offerEndsAt: "2026-01-01T03:30:40Z",
+      };
+      vi.mocked(getProductDetail).mockResolvedValueOnce(original);
+      vi.mocked(patchProduct).mockResolvedValueOnce({ ok: true, product: original });
+      render(
+        <LanguageProvider>
+          <App />
+        </LanguageProvider>,
+      );
+      fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+      const name = await screen.findByLabelText("Product name");
+      await waitFor(() => expect(name.closest("fieldset")?.disabled).toBe(false));
+      if (remove) fireEvent.click(screen.getByRole("button", { name: "Remove scheduled offer" }));
+      fireEvent.change(name, { target: { value: "Unrelated edit" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      await waitFor(() => expect(patchProduct).toHaveBeenCalledOnce());
+      const payload = vi.mocked(patchProduct).mock.calls[0][1];
+      if (remove)
+        expect(payload).toMatchObject({
+          offer_price: null,
+          offer_starts_at: null,
+          offer_ends_at: null,
+        });
+      else expect(payload).not.toHaveProperty("offer_price");
     },
   );
 });

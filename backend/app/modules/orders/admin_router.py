@@ -388,6 +388,7 @@ async def alter_order(
             "name": item.product_name,
             "quantity": item.quantity,
             "unit_price": str(item.unit_price),
+            "price_unit": item.price_unit,
             "line_total": str(item.line_total),
         }
         for item in current_items

@@ -1,15 +1,19 @@
 """Shared catalog input and projected-state rules, without transaction ownership."""
 
 from datetime import datetime, timezone
+from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, cast
 
 from fastapi import HTTPException
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, field_validator
 from sqlalchemy.exc import IntegrityError
 
 PG_INTEGER_MAX = 2_147_483_647
 # A 5000-row gallery can exceed asyncpg's 32767 bind limit.
 CATALOG_LOCK_BATCH_SIZE = 10_000
+PRICE_UNITS = ("each", "10pc", "12pc", "24pc")
+PriceUnit = Literal["each", "10pc", "12pc", "24pc"]
+PRICE_UNIT_CHECK = "price_unit IN ('each', '10pc', '12pc', '24pc')"
 
 
 class LocalizedProductInput(BaseModel):
@@ -59,6 +63,53 @@ def omittable_non_null_schema(schema: dict[str, Any]) -> None:
 
 
 class CatalogInput(BaseModel):
+    @field_validator("price_unit", mode="before", check_fields=False)
+    @classmethod
+    def price_unit_cannot_be_null(cls, value: Any) -> Any:
+        if value is None:
+            raise field_error(
+                "price_unit", "INVALID_PRICE_UNIT", "Choose one of the supported price units"
+            )
+        return value
+
+    @field_validator("offer_price", mode="before", check_fields=False)
+    @classmethod
+    def offer_money(cls, value: Any) -> Decimal | None:
+        if value is None:
+            return None
+        try:
+            amount = Decimal(str(value))
+            if not amount.is_finite() or amount <= 0 or amount != amount.quantize(Decimal("0.01")):
+                raise InvalidOperation
+        except (InvalidOperation, ValueError) as error:
+            raise field_error(
+                "offer_price",
+                "OFFER_INVALID_PRICE",
+                "Use a positive offer price with at most two decimal places",
+            ) from error
+        return amount
+
+    @field_validator("offer_starts_at", "offer_ends_at", mode="before", check_fields=False)
+    @classmethod
+    def offer_timestamp(cls, value: Any, info: Any) -> Any:
+        if value is None:
+            return value
+        try:
+            if not isinstance(value, (str, datetime)):
+                raise ValueError("RFC3339 timestamp required")
+            parsed = (
+                datetime.fromisoformat(value.replace("Z", "+00:00"))
+                if isinstance(value, str)
+                else value
+            )
+            if parsed.utcoffset() is None:
+                raise ValueError("Timezone required")
+        except ValueError as error:
+            raise field_error(
+                info.field_name, "OFFER_TZ_REQUIRED", "Use a timezone-aware RFC3339 timestamp"
+            ) from error
+        return parsed.astimezone(timezone.utc)
+
     # ``sku`` is intentionally absent from this list. This after-validator would
     # also reject the ``None`` that blank input normalizes to, and blank must
     # still mean "generate". Explicit ``null`` for ``sku`` is rejected instead by
@@ -128,6 +179,9 @@ def field_error(field: str, code: str, message: str, *, status: int = 422, row: 
 def validate_projected_product(
     values: dict[str, Any], *, previous: Any = None, row: int | None = None
 ) -> None:
+    from app.modules.catalog.pricing import validate_offer_projection
+
+    validate_offer_projection(values, previous=previous, row=row)
     minimum = values.get("minimum_order", getattr(previous, "minimum_order", 1))
     maximum = values.get("max_quantity", getattr(previous, "max_quantity", None))
     # Historical invalid ordering data must not block an unrelated corrective edit.
@@ -155,6 +209,25 @@ def validate_projected_product(
         details = cast(dict[str, Any], error.detail)
         details.update({"stock": stock, "reservedStock": reserved})
         raise error
+    if previous is not None:
+        previous_price_unit = getattr(previous, "price_unit", "each")
+        if "price_unit" in values and values["price_unit"] != previous_price_unit:
+            missing = {"price", "stock"} - values.keys()
+            if missing:
+                raise field_error(
+                    "price_unit",
+                    "PRICE_UNIT_REQUIRES_PRICE_STOCK",
+                    "Changing the price unit requires reviewing and resubmitting price and stock",
+                    row=row,
+                )
+            if reserved > 0:
+                raise field_error(
+                    "price_unit",
+                    "PRICE_UNIT_RESERVED_STOCK",
+                    "Release all reserved stock before changing the price unit",
+                    status=409,
+                    row=row,
+                )
 
 
 def require_edit_precondition(
@@ -177,3 +250,27 @@ def constraint_name(error: IntegrityError) -> str | None:
 
 def is_sku_collision(error: IntegrityError) -> bool:
     return constraint_name(error) in {"ix_products_sku", "uq_products_sku", "products_sku_key"}
+
+
+def annotate_bulk_offer_errors(values: Any, product_model: type[BaseModel]) -> Any:
+    """Attach a row to domain HTTP errors raised during nested input parsing."""
+    from app.modules.catalog.pricing import OFFER_FIELDS
+
+    rows = values.get("products") if isinstance(values, dict) else None
+    if not isinstance(rows, list):
+        return values
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict) or not OFFER_FIELDS.intersection(row):
+            continue
+        try:
+            product_model.model_validate(row)
+        except HTTPException as error:
+            if isinstance(error.detail, dict):
+                for entry in error.detail.get("errors", []):
+                    entry["row"] = index
+                    entry["field"] = f"products.{index}.{entry['field']}"
+            raise
+        except ValidationError:
+            # Let normal nested validation retain its complete field location.
+            continue
+    return values

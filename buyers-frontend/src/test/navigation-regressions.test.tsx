@@ -26,6 +26,7 @@ const products: Product[] = [
     name: "Ceylon Tea",
     category: "Beverages",
     pack: "case",
+    priceUnit: "each",
     price: 100,
     stock: 2,
     images: [],

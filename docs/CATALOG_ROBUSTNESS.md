@@ -89,3 +89,18 @@ accept additive `parentId` (null means root); responses add depth, path, ancesto
 IDs and effective activity. Buyer dashboard retains `categories: string[]` and
 adds `categoryHierarchy`. Existing name-based product/category links remain
 valid. Parent catalog filters and counts include eligible descendants.
+
+## Scheduled offers
+
+The shared `catalog/pricing.py` policy uses Decimal and a half-open UTC window.
+Database checks require an empty or complete schedule, a positive discounted
+price below regular, an increasing period and no legacy comparison price.
+All writes validate the projected state after existing locks; omitted fields
+preserve schedules, explicit null triples cancel, and invalid batches roll
+back. Audit records include schedule snapshots. SQL filters, sorting, buckets
+and cursor values share one request time; boundary aggregates are bounded
+queries rather than per-product reads. Shared caches discard continuation
+cursors and refetch at server boundaries and after tab resume.
+Migration 052 retains offer columns/data through downgrade/re-upgrade and
+requires a controlled integrated release because old binaries ignore offers.
+See [scheduled offers](./SCHEDULED_PRODUCT_OFFERS.md).

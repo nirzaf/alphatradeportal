@@ -914,3 +914,111 @@ async def test_sixty_character_sku_survives_audited_product_writes(api_client):
         assert all(event.new_values["sku"] == sku for event in events)
     too_long = await api_client.post(BASE, headers=ADMIN, json={**payload, "sku": sku + "X"})
     assert too_long.status_code == 422
+
+
+async def test_price_unit_edit_requires_review_and_legacy_bulk_preserves_existing_unit(api_client):
+    original = await detail(api_client)
+    assert original["priceUnit"] == "each"
+    changed = await api_client.patch(
+        f"{BASE}/1",
+        headers=ADMIN,
+        json={
+            "price_unit": "12pc",
+            "price": original["price"],
+            "stock": original["stock"],
+            "expected_updated_at": original["updatedAt"],
+        },
+    )
+    assert changed.status_code == 200, changed.text
+    changed_product = changed.json()["product"]
+    assert changed_product["priceUnit"] == "12pc"
+    assert changed_product["price"] == original["price"]
+
+    legacy_bulk = await api_client.put(
+        "/api/v1/admin/catalog",
+        headers=ADMIN,
+        json={
+            "products": [
+                {
+                    "sku": changed_product["sku"],
+                    "name": "Legacy bulk preserves unit",
+                    "category": changed_product["category"],
+                    "pack": changed_product["pack"],
+                    "price": changed_product["price"],
+                    "stock": changed_product["stock"],
+                }
+            ]
+        },
+    )
+    assert legacy_bulk.status_code == 200, legacy_bulk.text
+    assert (await detail(api_client))["priceUnit"] == "12pc"
+
+    async with async_session.begin() as session:
+        await session.execute(text("UPDATE products SET reserved_stock=1 WHERE id=1"))
+    latest = await detail(api_client)
+    reserved_change = await api_client.patch(
+        f"{BASE}/1",
+        headers=ADMIN,
+        json={
+            "price_unit": "24pc",
+            "price": latest["price"],
+            "stock": latest["stock"],
+            "expected_updated_at": latest["updatedAt"],
+        },
+    )
+    assert reserved_change.status_code == 409, reserved_change.text
+    assert reserved_change.json()["code"] == "PRICE_UNIT_RESERVED_STOCK"
+    assert (await detail(api_client))["priceUnit"] == "12pc"
+
+
+async def test_price_unit_checkout_conflict_and_order_snapshot(api_client):
+    async with async_session.begin() as session:
+        await session.execute(text("UPDATE products SET price_unit='12pc' WHERE id=1"))
+
+    stale_unit = await api_client.post(
+        "/api/v1/orders",
+        headers=BUYER,
+        json={
+            "items": [
+                {
+                    "product_id": 1,
+                    "quantity": 2,
+                    "expected_unit_price": "100.00",
+                    "expected_price_unit": "each",
+                }
+            ]
+        },
+    )
+    assert stale_unit.status_code == 409
+    assert stale_unit.json()["detail"]["code"] == "PRICE_CHANGED"
+
+    accepted = await api_client.post(
+        "/api/v1/orders",
+        headers=BUYER,
+        json={
+            "items": [
+                {
+                    "product_id": 1,
+                    "quantity": 2,
+                    "expected_unit_price": "100.00",
+                    "expected_price_unit": "12pc",
+                }
+            ]
+        },
+    )
+    assert accepted.status_code == 200, accepted.text
+    body = accepted.json()
+    assert body["total"] == "200.00"
+    async with async_session() as session:
+        item = (
+            await session.execute(
+                text(
+                    "SELECT quantity,unit_price,line_total,price_unit FROM order_items ORDER BY id DESC LIMIT 1"
+                )
+            )
+        ).one()
+        reserved = (
+            await session.execute(text("SELECT reserved_stock FROM products WHERE id=1"))
+        ).scalar_one()
+    assert tuple(item) == (2, 100, 200, "12pc")
+    assert reserved == 2

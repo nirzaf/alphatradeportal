@@ -5,6 +5,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
+from app.modules.catalog.validation import PriceUnit
+
 
 class AdminProductImageResponse(BaseModel):
     imageId: int
@@ -40,7 +42,13 @@ class AdminProductDetailResponse(BaseModel):
     additionalCategoryIds: list[int] = Field(default_factory=list)
     pack: str
     price: float
+    priceUnit: PriceUnit = "each"
     oldPrice: float | None = None
+    offerPrice: float | None = None
+    offerStartsAt: datetime | None = None
+    offerEndsAt: datetime | None = None
+    offerStatus: str = "none"
+    effectivePrice: float | None = None
     discountPercent: int | None = None
     stock: int
     reservedStock: int = 0

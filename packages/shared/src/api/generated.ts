@@ -2314,8 +2314,27 @@ export interface components {
             pack: string;
             /** Price */
             price: number;
+            /**
+             * Priceunit
+             * @default each
+             * @enum {string}
+             */
+            priceUnit: "each" | "10pc" | "12pc" | "24pc";
             /** Oldprice */
             oldPrice?: number | null;
+            /** Offerprice */
+            offerPrice?: number | null;
+            /** Offerstartsat */
+            offerStartsAt?: string | null;
+            /** Offerendsat */
+            offerEndsAt?: string | null;
+            /**
+             * Offerstatus
+             * @default none
+             */
+            offerStatus: string;
+            /** Effectiveprice */
+            effectivePrice?: number | null;
             /** Discountpercent */
             discountPercent?: number | null;
             /** Stock */
@@ -2785,6 +2804,10 @@ export interface components {
         };
         /** CatalogPageResponse */
         CatalogPageResponse: {
+            /** Asofutc */
+            asOfUtc?: string | null;
+            /** Nextofferboundaryat */
+            nextOfferBoundaryAt?: string | null;
             /** Products */
             products: components["schemas"]["CatalogProduct"][];
             /** Items */
@@ -2829,10 +2852,22 @@ export interface components {
             } | null;
             /** Pack */
             pack: string;
+            /**
+             * Priceunit
+             * @default each
+             * @enum {string}
+             */
+            priceUnit: "each" | "10pc" | "12pc" | "24pc";
             /** Price */
             price: string;
             /** Oldprice */
             oldPrice?: string | null;
+            /** Asofutc */
+            asOfUtc?: string | null;
+            /** Nextofferboundaryat */
+            nextOfferBoundaryAt?: string | null;
+            /** Offerendsat */
+            offerEndsAt?: string | null;
             /** Stock */
             stock?: number | null;
             /**
@@ -4066,6 +4101,8 @@ export interface components {
             quantity: number;
             /** Expected Unit Price */
             expected_unit_price?: number | string | null;
+            /** Expected Price Unit */
+            expected_price_unit?: ("each" | "10pc" | "12pc" | "24pc") | null;
         };
         /** OrderItemOut */
         OrderItemOut: {
@@ -4083,6 +4120,8 @@ export interface components {
             quantity: number;
             /** Unit Price */
             unit_price: string;
+            /** Price Unit */
+            price_unit?: ("each" | "10pc" | "12pc" | "24pc") | null;
             /** Original Price */
             original_price?: string | null;
             /** Line Total */
@@ -4240,6 +4279,10 @@ export interface components {
             expected: string;
             /** Current */
             current: string;
+            /** Expected Price Unit */
+            expected_price_unit?: ("each" | "10pc" | "12pc" | "24pc") | null;
+            /** Current Price Unit */
+            current_price_unit?: ("each" | "10pc" | "12pc" | "24pc") | null;
         };
         /** ProductBulkImport */
         ProductBulkImport: {
@@ -4262,8 +4305,19 @@ export interface components {
             pack?: string | null;
             /** Price */
             price?: number | string | null;
+            /**
+             * Price Unit
+             * @enum {string}
+             */
+            price_unit?: "each" | "10pc" | "12pc" | "24pc";
             /** Old Price */
             old_price?: number | string | null;
+            /** Offer Price */
+            offer_price?: number | string | null;
+            /** Offer Starts At */
+            offer_starts_at?: string | null;
+            /** Offer Ends At */
+            offer_ends_at?: string | null;
             /** Image Url */
             image_url?: string | null;
             /** Image Urls */
@@ -4313,8 +4367,20 @@ export interface components {
             pack: string;
             /** Price */
             price: number | string;
+            /**
+             * Price Unit
+             * @default each
+             * @enum {string}
+             */
+            price_unit: "each" | "10pc" | "12pc" | "24pc";
             /** Old Price */
             old_price?: number | string | null;
+            /** Offer Price */
+            offer_price?: number | string | null;
+            /** Offer Starts At */
+            offer_starts_at?: string | null;
+            /** Offer Ends At */
+            offer_ends_at?: string | null;
             /** Image Url */
             image_url?: string | null;
             /** Image Urls */
@@ -4391,6 +4457,12 @@ export interface components {
             } | null;
             /** Pack */
             pack: string;
+            /**
+             * Priceunit
+             * @default each
+             * @enum {string}
+             */
+            priceUnit: "each" | "10pc" | "12pc" | "24pc";
             /** Price */
             price: string;
             /** Oldprice */
@@ -4664,6 +4736,10 @@ export interface components {
             current_price?: string | null;
             /** Historical Price */
             historical_price?: string | null;
+            /** Current Price Unit */
+            current_price_unit?: ("each" | "10pc" | "12pc" | "24pc") | null;
+            /** Historical Price Unit */
+            historical_price_unit?: ("each" | "10pc" | "12pc" | "24pc") | null;
             /** Available Stock */
             available_stock?: number | null;
             /** State */
@@ -5063,8 +5139,20 @@ export interface components {
             pack: string;
             /** Price */
             price: number | string;
+            /**
+             * Price Unit
+             * @default each
+             * @enum {string}
+             */
+            price_unit: "each" | "10pc" | "12pc" | "24pc";
             /** Old Price */
             old_price?: number | string | null;
+            /** Offer Price */
+            offer_price?: number | string | null;
+            /** Offer Starts At */
+            offer_starts_at?: string | null;
+            /** Offer Ends At */
+            offer_ends_at?: string | null;
             /** Image Url */
             image_url?: string | null;
             /** Image Urls */
@@ -5134,6 +5222,18 @@ export interface components {
             pack: string;
             /** Price */
             price: number | string;
+            /**
+             * Price Unit
+             * @default each
+             * @enum {string}
+             */
+            price_unit: "each" | "10pc" | "12pc" | "24pc";
+            /** Offer Price */
+            offer_price?: number | string | null;
+            /** Offer Starts At */
+            offer_starts_at?: string | null;
+            /** Offer Ends At */
+            offer_ends_at?: string | null;
             /**
              * Stock
              * @default 0

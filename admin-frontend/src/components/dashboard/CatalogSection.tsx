@@ -3,6 +3,7 @@ import {
   Pagination,
   ResponsiveTable,
   categoryPathLabel,
+  priceUnitLabelKey,
   useLanguage,
 } from "@alphatrade/shared";
 import type { AdminProductDetail } from "@/api/catalog";
@@ -385,7 +386,7 @@ export default function CatalogSection({
                 label: t("price"),
                 render: (product) => (
                   <span className="text-xs font-bold text-ink tabular-nums">
-                    {formatCurrency(product.price)}
+                    {formatCurrency(product.price)} / {t(priceUnitLabelKey(product.priceUnit))}
                   </span>
                 ),
               },

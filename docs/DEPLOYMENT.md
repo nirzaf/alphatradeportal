@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `051_product_extra_categories`
+> **Backend migration head:** `053_product_price_unit`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -188,7 +188,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 pnpm run check:migrations
 ```
 
-The head must be `051_product_extra_categories`, and the migration-safety command
+The head must be `053_product_price_unit`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -334,7 +334,7 @@ done
 "${COMPOSE[@]}" logs --no-color --tail=100 worker worker-media worker-maintenance
 ```
 
-The migration query must return `051_product_extra_categories`.
+The migration query must return `053_product_price_unit`.
 
 The backend image build runs `pip check` and `python -m app.runtime_smoke` after
 installing production dependencies. The smoke imports the worker composition
@@ -751,3 +751,42 @@ Record without secrets:
 Never claim deployment success from a source push alone. The exact deployed
 commit, health gates, migration, worker, and non-interference evidence must all
 agree.
+
+## Scheduled offer release boundary
+
+Migration `052_product_scheduled_offers` is additive but declares incompatible
+pricing semantics with the previous application. Use the existing recovery
+controlled release process; the automatic-release block must remain intact.
+Deploy the catalog, checkout and frontend changes as one integrated release.
+Before rolling back application code, stop offer edits and resolve active or
+future windows explicitly. Downgrade retains schedule data and constraints;
+never drop populated offer columns to bypass a gate. Local feature tests do
+not establish deployment or runtime readiness.
+
+Retained constraints can reject an old application's price edits on products
+with any persisted schedule, including expired windows. Keep catalog writes
+paused during rollback until compatible code returns or an approved
+data-preserving recovery strategy is selected.
+
+## Product price-unit release boundary
+
+Migration `053_product_price_unit` adds `products.price_unit` with a constant
+`each` default and a nullable `order_items.price_unit` snapshot. Existing
+product numeric prices, comparison/offer prices, pack text, stock, reservations,
+and ordering limits are preserved. Historical order-line units stay unknown
+(`NULL`). The migration downgrade intentionally retains columns, constraints,
+and values for application rollback. It is declared `high_risk` because an
+older application cannot represent non-Each price semantics after Admins start
+using them. The automatic Release Gate/CD path must block it; use the
+Recovery-Point-controlled release procedure above. Application rollback needs
+an explicitly approved plan that preserves or converts every non-Each price
+basis; retaining the columns alone does not make old code compatible.
+
+Before an owner-approved production release, perform a read-only preflight of
+the deployed SHA and migration head, product counts and `pack` patterns, and
+backup freshness/restore evidence. These facts are not available from local
+repository checks. After the normal Release Gate/CD migration, verify every
+pre-existing product is `each` before enabling new unit edits, then compare
+product row counts and numeric price/stock invariants. Do not run a separate
+production `UPDATE`; the Alembic migration owns the backfill. No production
+preflight or migration execution is represented by this branch's local work.

@@ -1,5 +1,12 @@
-import { useInfiniteQuery, useQueries, useQuery, type InfiniteData } from "@tanstack/react-query";
-import { useMemo, useRef } from "react";
+import {
+  useInfiniteQuery,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+} from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { RequestError } from "../api/client";
 import type { CatalogListResponse, CatalogQuery } from "../api/catalog";
 import { getCatalogPage, getCatalogProduct } from "../api";
 import { queryKeys } from "../query/keys";
@@ -40,9 +47,80 @@ function toCatalogRequest(
   };
 }
 
+type BoundarySource = {
+  receivedAt?: number;
+  asOfUtc?: string | null;
+  nextOfferBoundaryAt?: string | null;
+};
+
+function useOfferBoundaryRefresh(
+  sources: Array<{ data?: BoundarySource; updatedAt: number }>,
+  enabled: boolean,
+) {
+  const client = useQueryClient();
+  const [revision, setRevision] = useState(0);
+  const deadline = sources.reduce((earliest, source) => {
+    const boundary = Date.parse(source.data?.nextOfferBoundaryAt ?? "");
+    const serverNow = Date.parse(source.data?.asOfUtc ?? "");
+    if (!Number.isFinite(boundary) || !Number.isFinite(serverNow)) return earliest;
+    return Math.min(
+      earliest,
+      (source.data?.receivedAt ?? source.updatedAt) + Math.max(0, boundary - serverNow),
+    );
+  }, Infinity);
+  const handled = useRef<number | null>(null);
+  useEffect(() => {
+    if (!enabled || !Number.isFinite(deadline) || handled.current === deadline) return;
+    const wallStart = Date.now();
+    const monotonicStart = performance.now();
+    let timer: ReturnType<typeof setTimeout>;
+    let disposed = false;
+    function check() {
+      if (disposed) return;
+      clearTimeout(timer);
+      const elapsed = Math.max(Date.now() - wallStart, performance.now() - monotonicStart);
+      const remaining = deadline - wallStart - elapsed;
+      if (remaining > 0) {
+        timer = setTimeout(check, Math.min(remaining, 2_147_483_647));
+        return;
+      }
+      handled.current = deadline;
+      disposed = true;
+      // Truncate cursor chains before invalidation; price sort and facets may
+      // have changed, so a continuation cannot be reused across a boundary.
+      client.setQueriesData<InfiniteData<CatalogListResponse, CatalogPageParam>>(
+        {
+          predicate: (query) =>
+            query.queryKey[0] === "catalog" && typeof query.queryKey[1] === "object",
+        },
+        (data) => (data ? { pages: data.pages.slice(0, 1), pageParams: [null] } : data),
+      );
+      void client.invalidateQueries({ queryKey: ["catalog"] });
+      window.dispatchEvent(new Event("catalog-offer-boundary"));
+      setRevision((value) => value + 1);
+    }
+    const resume = () => {
+      if (document.visibilityState !== "hidden") check();
+    };
+    check();
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    window.addEventListener("online", resume);
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("online", resume);
+    };
+  }, [client, deadline, enabled]);
+  return revision;
+}
+
 export function useCatalogData(filters: CatalogReadFilters, options: CatalogReadOptions = {}) {
   const pageSize = options.pageSize ?? 24;
-  return useInfiniteQuery<
+  const client = useQueryClient();
+  const result = useInfiniteQuery<
     CatalogListResponse,
     Error,
     InfiniteData<CatalogListResponse, CatalogPageParam>,
@@ -59,6 +137,21 @@ export function useCatalogData(filters: CatalogReadFilters, options: CatalogRead
     getNextPageParam: (lastPage) =>
       lastPage?.hasMore && lastPage.nextCursor ? lastPage.nextCursor : undefined,
   });
+  useOfferBoundaryRefresh(
+    [{ data: result.data?.pages[0], updatedAt: result.dataUpdatedAt }],
+    options.enabled ?? true,
+  );
+  useEffect(() => {
+    if (!(result.error instanceof RequestError) || result.error.code !== "CATALOG_CURSOR_EXPIRED")
+      return;
+    const key = queryKeys.catalog(filters);
+    client.setQueryData<InfiniteData<CatalogListResponse, CatalogPageParam>>(key, (data) =>
+      data ? { pages: data.pages.slice(0, 1), pageParams: [null] } : data,
+    );
+    window.dispatchEvent(new Event("catalog-offer-boundary"));
+    void client.invalidateQueries({ queryKey: key, exact: true });
+  }, [client, filters, result.error]);
+  return result;
 }
 
 function normalizeProductIds(productIds: readonly number[]): number[] {
@@ -95,6 +188,11 @@ export function useCatalogProductsByIds(
     })),
   });
 
+  useOfferBoundaryRefresh(
+    queries.map((query) => ({ data: query.data, updatedAt: query.dataUpdatedAt })),
+    enabled,
+  );
+
   const queriesById = new Map(normalizedIds.map((productId, index) => [productId, queries[index]]));
   const nextProducts = normalizedIds.flatMap((productId) => {
     const product = queriesById.get(productId)?.data;
@@ -120,11 +218,16 @@ export function useCatalogProductsByIds(
 }
 
 export function useCatalogProduct(productId: number | null) {
-  return useQuery<Product, Error>({
+  const result = useQuery<Product, Error>({
     queryKey: queryKeys.catalogProduct(productId ?? 0),
     enabled: productId !== null,
     staleTime: 60_000,
     retry: 0,
     queryFn: ({ signal }) => getCatalogProduct(productId as number, signal),
   });
+  useOfferBoundaryRefresh(
+    [{ data: result.data, updatedAt: result.dataUpdatedAt }],
+    productId !== null,
+  );
+  return result;
 }
