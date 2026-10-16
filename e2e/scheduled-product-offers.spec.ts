@@ -93,7 +93,9 @@ test("@regression scheduled offer activates, expires, fences checkout and preser
     );
     await confirm.click();
     expect((await rejected).status()).toBe(409);
-    await expect(buyer.getByRole("alert").filter({ hasText: "Prices changed" })).toBeVisible();
+    await expect(
+      buyer.getByRole("alert").filter({ hasText: "A price or price unit changed" }),
+    ).toBeVisible();
     await expect(confirm).toBeEnabled();
     const second = buyer.waitForResponse(
       (response) => response.url().endsWith("/orders") && response.request().method() === "POST",
