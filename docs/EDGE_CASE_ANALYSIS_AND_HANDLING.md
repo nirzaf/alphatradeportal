@@ -114,11 +114,13 @@ and [`backend/app/modules/orders/schemas.py`](../backend/app/modules/orders/sche
   no revocation timestamp. Cancellation or rejection therefore makes every
   invoice download path unavailable.
 - `GET /api/v1/orders/{order_number}/invoice` and the signed-token route
-  `GET /api/v1/invoices/{token}` validate stored metadata and then render a PDF
-  from the order and line data currently stored in PostgreSQL. They do **not**
-  stream the immutable stored object bytes. Bearer access requires an active
-  owning Buyer, an active Admin after email OTP, or an active elevated Super
-  Admin; Catalog Staff and Buyer support-session identities are denied.
+  `GET /api/v1/invoices/{token}` validate stored metadata and serve an active,
+  readable cached PDF from RustFS when available. If cache metadata is pending
+  or unavailable, the object read fails, or the bytes are not a valid PDF, the
+  routes render from the current order and line data in PostgreSQL. Bearer
+  access requires an active owning Buyer, an active Admin after email OTP, or
+  an active elevated Super Admin; Catalog Staff and Buyer support-session
+  identities are denied.
 - The signed public token expires after seven days. Authorized bearer access
   has no seven-day limit. Orders without generated invoice metadata remain
   unavailable; there is no automatic historical backfill.

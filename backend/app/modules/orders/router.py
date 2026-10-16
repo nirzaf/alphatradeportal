@@ -55,6 +55,7 @@ from app.modules.orders.schemas import (
     ReorderResponse,
 )
 from app.platform.auth.access import require_active_user, require_buyer_owner, require_role
+from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import oauth2_scheme, verify_access_token
 from app.platform.concurrency import run_cpu_bound
 from app.platform.database.database import get_db
@@ -695,13 +696,24 @@ async def download_order_invoice(
         user = user_res.scalar_one_or_none()
         if user is None:
             raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
-        user = await require_active_user(user)
-        if user.role == "buyer":
-            await require_buyer_owner(user, identity)
-            if user.id != order.buyer_id:
+        authenticated_user = AuthenticatedUser(
+            id=user.id,
+            business_name=user.business_name,
+            contact_name=user.contact_name,
+            email=user.email,
+            phone=user.phone,
+            auth_user_id=user.auth_user_id,
+            role=user.role,
+            status=user.status,
+            password_change_required=user.password_change_required,
+        )
+        authenticated_user = await require_active_user(authenticated_user)
+        if authenticated_user.role == "buyer":
+            await require_buyer_owner(authenticated_user, identity)
+            if authenticated_user.id != order.buyer_id:
                 raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
-        elif user.role in {"admin", "super_admin"}:
-            await require_role("admin")(user, identity)
+        elif authenticated_user.role in {"admin", "super_admin"}:
+            await require_role("admin")(authenticated_user, identity)
         else:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION"
