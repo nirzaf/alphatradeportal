@@ -632,13 +632,63 @@ def test_nginx_applies_separate_auth_order_and_privileged_mutation_limits():
         assert "zone=order_submit" in configuration
         assert "zone=super_admin_mutation" in configuration
         assert "$mutation_limit_key" in configuration
+        mutation_map = re.search(
+            r"map \$request_method \$mutation_limit_key \{([\s\S]*?)\}", configuration
+        )
+        assert mutation_map
+        assert 'default "";' in mutation_map.group(1)
+        for method in ("POST", "PUT", "PATCH", "DELETE"):
+            assert f"{method} $binary_remote_addr;" in mutation_map.group(1)
     assert "limit_req zone=auth_limit" in api_locations
     assert "limit_req zone=order_submit" in api_locations
     assert "limit_req zone=super_admin_mutation" in api_locations
+    assert "location ^~ /api/auth/" in api_locations
     assert "location = /api/v1/webhooks/usesend" in api_locations
     assert "location = /api/webhooks/usesend" in api_locations
     assert api_locations.count("proxy_request_buffering off;") >= 2
     assert api_locations.count("client_max_body_size 300k;") >= 2
+
+    route_rules = (
+        (
+            r"^/api/(?:v1/)?orders$",
+            ("/api/orders", "/api/v1/orders"),
+            ("/api/v1/orders/AT-123/invoice", "/api/v1/orders-extra"),
+            "order_submit",
+            "burst=10 nodelay",
+        ),
+        (
+            r"^/api/(?:v1/)?super-admin/",
+            ("/api/super-admin/settings", "/api/v1/super-admin/settings"),
+            ("/api/v1/super-administer/settings",),
+            "super_admin_mutation",
+            "burst=20 nodelay",
+        ),
+        (
+            r"^/api/(?:v1/)?admin/upload/",
+            ("/api/admin/upload/products", "/api/v1/admin/upload/products"),
+            ("/api/v1/admin/uploads/products",),
+            "admin_upload",
+            "burst=20 nodelay",
+        ),
+    )
+
+    for configuration, expected_upstream in (
+        (api_locations, "http://fastapi"),
+        (development_nginx, "http://fastapi_dev"),
+    ):
+        for selector, matched_paths, unmatched_paths, zone, burst in route_rules:
+            location = re.search(
+                rf"location ~ {re.escape(selector)}\s*\{{([\s\S]*?)\n\s*\}}",
+                configuration,
+            )
+            assert location, selector
+            block = location.group(1)
+            assert f"limit_req zone={zone} {burst};" in block
+            assert f"proxy_pass {expected_upstream};" in block
+            for path in matched_paths:
+                assert re.match(selector, path), (selector, path)
+            for path in unmatched_paths:
+                assert not re.match(selector, path), (selector, path)
 
     for configuration in (api_locations, development_nginx):
         canonical = re.search(
