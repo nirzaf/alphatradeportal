@@ -134,13 +134,26 @@ def _preferences_out(preferences: BuyerNotificationPreference) -> BuyerNotificat
     )
 
 
-async def _get_preferences(db: AsyncSession, buyer_id: int) -> BuyerNotificationPreference:
+async def _get_preferences(
+    db: AsyncSession, buyer_id: int, *, for_update: bool = False
+) -> BuyerNotificationPreference:
     preferences = await db.get(BuyerNotificationPreference, buyer_id)
+    if preferences is not None and not for_update:
+        return preferences
+
     if preferences is None:
-        preferences = BuyerNotificationPreference(buyer_id=buyer_id)
-        db.add(preferences)
-        await db.flush()
-    return preferences
+        await db.execute(
+            pg_insert(BuyerNotificationPreference)
+            .values(buyer_id=buyer_id)
+            .on_conflict_do_nothing(index_elements=[BuyerNotificationPreference.buyer_id])
+        )
+
+    query = select(BuyerNotificationPreference).where(
+        BuyerNotificationPreference.buyer_id == buyer_id
+    )
+    if for_update:
+        query = query.with_for_update().execution_options(populate_existing=True)
+    return (await db.execute(query)).scalar_one()
 
 
 @router.get("/saved-products", response_model=SavedProductIdsOut)
@@ -279,7 +292,7 @@ async def patch_notification_preferences(
     db: Annotated[AsyncSession, Depends(get_db)],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
 ) -> BuyerNotificationPreferences:
-    preferences = await _get_preferences(db, buyer.id)
+    preferences = await _get_preferences(db, buyer.id, for_update=True)
     for field, value in body.model_dump(exclude_unset=True).items():
         if value is not None:
             setattr(preferences, field, value)

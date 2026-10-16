@@ -73,6 +73,27 @@ def admin_identity(monkeypatch):
 AUTH = {"Authorization": "Bearer valid-token"}
 
 
+def _set_invoice_identity(monkeypatch, identity):
+    async def fake_verify(_token):
+        return identity
+
+    monkeypatch.setattr("app.modules.orders.router.verify_access_token", fake_verify)
+
+
+def _available_invoice_order(*, order_id, buyer_id):
+    return Order(
+        id=order_id,
+        order_number=f"AT-{order_id:010d}",
+        buyer_id=buyer_id,
+        total_amount=Decimal("1000.00"),
+        status="approved",
+        created_at=datetime.now(timezone.utc),
+        invoice_asset_id=order_id,
+        invoice_generated_at=datetime.now(timezone.utc),
+        invoice_version=1,
+    )
+
+
 def queue(client, *sessions):
     for s in sessions:
         client.sessions.append(s)
@@ -596,6 +617,67 @@ def test_authenticated_buyer_cannot_download_another_buyers_invoice(client, buye
     response = client.get(f"/api/orders/{order.order_number}/invoice", headers=AUTH)
 
     assert response.status_code == 403
+
+
+@pytest.mark.parametrize("role", ["buyer", "admin", "super_admin"])
+def test_invoice_bearer_allows_only_the_entitled_active_role_paths(
+    client, monkeypatch, role
+):
+    user_id = {"buyer": 1, "admin": 9, "super_admin": 10}[role]
+    user = make_user(user_id=user_id, role=role)
+    identity = {"sub": user.auth_user_id, "mfa": role == "admin"}
+    if role == "super_admin":
+        now = int(datetime.now(timezone.utc).timestamp())
+        identity.update(
+            {
+                "super_admin_elevated": True,
+                "super_admin_elevated_at": now,
+                "super_admin_elevated_until": now + 7 * 24 * 60 * 60,
+            }
+        )
+    _set_invoice_identity(monkeypatch, identity)
+
+    order = _available_invoice_order(order_id=51, buyer_id=1)
+    queue(client, FakeSession([FakeResult(order), FakeResult(user)]))
+    render_pdf = AsyncMock(return_value=b"%PDF-authorized")
+    monkeypatch.setattr("app.modules.orders.router._invoice_pdf_bytes", render_pdf)
+
+    response = client.get(f"/api/orders/{order.order_number}/invoice", headers=AUTH)
+
+    assert response.status_code == 200
+    assert response.content == b"%PDF-authorized"
+    assert response.headers["cache-control"] == "private, no-store"
+    render_pdf.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("role", "user_id", "status", "identity_overrides", "expected_detail"),
+    [
+        ("buyer", 1, "suspended", {}, "ACCOUNT_SUSPENDED"),
+        ("buyer", 1, "active", {"support_session_id": "support-session"}, "BUYER_ONLY"),
+        ("buyer", 2, "active", {}, "Access denied"),
+        ("admin", 9, "active", {"mfa": False}, "ADMIN_MFA_REQUIRED"),
+        ("super_admin", 10, "active", {}, "SUPER_ADMIN_ELEVATION_REQUIRED"),
+        ("catalog_staff", 11, "active", {"mfa": True}, "INSUFFICIENT_PERMISSION"),
+    ],
+)
+def test_invoice_bearer_denies_inactive_support_or_unentitled_identities_before_render(
+    client, monkeypatch, role, user_id, status, identity_overrides, expected_detail
+):
+    user = make_user(user_id=user_id, role=role, status=status)
+    identity = {"sub": user.auth_user_id, "mfa": False} | identity_overrides
+    _set_invoice_identity(monkeypatch, identity)
+
+    order = _available_invoice_order(order_id=52, buyer_id=1)
+    queue(client, FakeSession([FakeResult(order), FakeResult(user)]))
+    render_pdf = AsyncMock(return_value=b"%PDF-must-not-be-rendered")
+    monkeypatch.setattr("app.modules.orders.router._invoice_pdf_bytes", render_pdf)
+
+    response = client.get(f"/api/orders/{order.order_number}/invoice", headers=AUTH)
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == expected_detail
+    render_pdf.assert_not_awaited()
 
 
 def test_historical_order_without_generated_invoice_is_not_downloadable(client, buyer_identity):

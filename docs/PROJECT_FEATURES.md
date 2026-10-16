@@ -558,9 +558,11 @@ or click-query parameters.
 
 FastAPI business routes are canonical under `/api/v1`. Most require a valid
 EdDSA bearer JWT. Public exceptions are the health probes, `GET
-/api/v1/business-content`, and signed-token invoice downloads. `GET
-/api/v1/orders/{order_number}/invoice` accepts either an authenticated owner or
-a valid signed query token. The checked-in OpenAPI security annotations are a
+/api/v1/business-content`, and signed-token invoice downloads. The bearer
+invoice route `GET /api/v1/orders/{order_number}/invoice` accepts an active
+owning Buyer, an active Admin after the session email-OTP gate, an active
+elevated Super Admin, or a valid signed query token. Catalog Staff and Buyer
+support-session bearer identities are denied. The checked-in OpenAPI security annotations are a
 generated aid and may not yet model every mixed/public exception perfectly;
 route dependencies remain authoritative. Responses are normally JSON; PDF and
 export routes return their documented binary formats. Errors use a consistent
@@ -660,19 +662,19 @@ Buyer billing address is captured during onboarding (`POST /api/v1/onboarding/pr
 
 ## 15. Security Requirements
 
-| Requirement                                                                                                     | Status                                                                                                                                                                  |
-| --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TLS 1.2/1.3 termination at Nginx; HTTP/2                                                                        | Implemented                                                                                                                                                             |
-| Security headers (X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy)                 | Implemented                                                                                                                                                             |
-| API rate limiting                                                                                               | Implemented: independent Nginx zones for auth, buyer order submission, Super Admin mutations, and general API traffic; safe methods do not consume mutation-only quotas |
-| CORS restricted to configured origins                                                                           | Implemented                                                                                                                                                             |
-| Password policy: 8–20 chars                                                                                     | Implemented                                                                                                                                                             | Auth-service and all password creation/reset forms enforce the shared 8–20 character range |
-| Mandatory Admin email OTP — session-bound and enforced by the backend through the compatibility JWT `mfa` claim | Implemented                                                                                                                                                             |
-| Authenticator TOTP as an Admin or Super Admin portal gate                                                       | Not used by current portal flows; compatibility plugin/data and Super Admin reset controls remain                                                                       |
-| **Admin step-up freshness** beyond the current session email OTP                                                | Planned; the present Admin gate checks only the session-derived `mfa` claim                                                                                             |
-| Secrets only via environment injection; Resend/SMTP credentials never reach the browser                         | Implemented                                                                                                                                                             |
-| No credentials, tokens, OTPs, provider keys, or MFA secrets in logs/audit/outbox diagnostics                    | Implemented with recursive configured-secret redaction and backend/auth tests                                                                                           |
-| fail2ban / host hardening on the VPS                                                                            | Implemented at host level (see VPS report)                                                                                                                              |
+| Requirement                                                                                                     | Status                                                                                                                                                                                                                     |
+| --------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TLS 1.2/1.3 termination at Nginx; HTTP/2                                                                        | Implemented                                                                                                                                                                                                                |
+| Security headers (X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy)                 | Implemented                                                                                                                                                                                                                |
+| API rate limiting                                                                                               | Implemented: Nginx applies existing auth, order-submission, Super Admin-mutation, Admin-upload, and general API zones to canonical `/api/v1/` and supported legacy paths; safe methods do not consume mutation-only quotas |
+| CORS restricted to configured origins                                                                           | Implemented                                                                                                                                                                                                                |
+| Password policy: 8–20 chars                                                                                     | Implemented                                                                                                                                                                                                                | Auth-service and all password creation/reset forms enforce the shared 8–20 character range |
+| Mandatory Admin email OTP — session-bound and enforced by the backend through the compatibility JWT `mfa` claim | Implemented                                                                                                                                                                                                                |
+| Authenticator TOTP as an Admin or Super Admin portal gate                                                       | Not used by current portal flows; compatibility plugin/data and Super Admin reset controls remain                                                                                                                          |
+| **Admin step-up freshness** beyond the current session email OTP                                                | Planned; the present Admin gate checks only the session-derived `mfa` claim                                                                                                                                                |
+| Secrets only via environment injection; Resend/SMTP credentials never reach the browser                         | Implemented                                                                                                                                                                                                                |
+| No credentials, tokens, OTPs, provider keys, or MFA secrets in logs/audit/outbox diagnostics                    | Implemented with recursive configured-secret redaction and backend/auth tests                                                                                                                                              |
+| fail2ban / host hardening on the VPS                                                                            | Implemented at host level (see VPS report)                                                                                                                                                                                 |
 
 ---
 
@@ -865,6 +867,15 @@ job snapshots recipients. Stock subscriptions are one-shot and can be cancelled 
 rearmed; they do not automatically repeat on subsequent availability cycles. Claims have
 cursor-filtered lists, concurrent replay handling, private evidence backups and orphan cleanup.
 These implementation statements are not production-release evidence; release gates remain mandatory.
+
+Invoice bearer downloads check the live portal profile and require an active
+owner Buyer, an email-OTP Admin, or an elevated Super Admin. Catalog Staff and
+Buyer support-session bearers are denied; signed invoice tokens retain their
+existing version and revocation checks. Notification-preference initialization
+uses a conflict-safe insert and database reload, while partial updates lock and
+refresh the row. Production and development Nginx apply the existing specialized
+zones to canonical and supported legacy order, Super Admin, and Admin upload
+paths.
 
 The targeted UI corrections are recorded below. Their automated and browser
 checks must pass before release; documentation alone is not release or
@@ -1393,6 +1404,7 @@ Compact OTP email rendering and localized copy belong to
 - **Cross-cutting effects** of order transitions (history, stock, audit, notification, email, invoice issuance/revocation) are centralized: pure policy in `backend/app/modules/orders/state_machine.py`, side effects in `backend/app/modules/orders/lifecycle.py`; routes and workers delegate to that lifecycle service.
 - **Feature flags** live in `backend/app/platform/settings/config.py`; new reservation behavior uses the effective runtime `enable_inventory` value, while existing order-owned reservation effects follow `inventory_reservation_active` so later flag changes cannot strand stock. Runtime-editable settings live in `backend/app/modules/administration/runtime_settings.py`.
 - **Tests mirror endpoints**: fast unit tests use `conftest.py`'s queued `FakeSession`; `backend/tests/integration/` uses migrated PostgreSQL for concurrency and transaction behavior; `e2e/` owns cross-service and browser journeys without public test routes.
+- **Invoice and edge authorization**: `backend/app/modules/orders/router.py` applies live-profile, ownership/support, Admin OTP, and Super Admin elevation checks before invoice rendering; `backend/app/platform/auth/access.py` owns the shared gates. Preference initialization and PATCH locking live in `backend/app/modules/buyers/features_router.py`; canonical and legacy edge selectors live in `nginx/snippets/api.conf` and `nginx/nginx.dev.conf`.
 - **Status vocabulary**: order statuses appear only in `backend/app/modules/orders/state_machine.py` (`ORDER_STATUSES`); UI rendering of delivery progress is in `BuyerDashboard.tsx`.
 
 Catalog Staff onboarding sends `catalog-staff-welcome` to the account email with a temporary password and Admin portal link. Staff must verify email OTP and replace the temporary password through `/api/auth/catalog-staff/complete-password` before catalog access. Admins can resend through `POST /api/v1/admin/staff/{staff_id}/invitation`; this rotates credentials and revokes sessions. Creation reports `invitation_sent`; a failed email is never presented as a successful invitation. Migration 048 adds `portal_users.password_change_required` without changing existing accounts.
