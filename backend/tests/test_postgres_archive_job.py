@@ -118,6 +118,11 @@ def test_archive_uploads_both_files_and_publishes_verified_success(backup_job):
     assert filter_environment == [None, None, None]
 
 
+def test_archive_script_is_executable_for_systemd():
+    script = REPOSITORY / "scripts" / "backup-postgres-archive.sh"
+    assert script.stat().st_mode & 0o111
+
+
 @pytest.mark.parametrize("failed_upload", ["1", "2"])
 def test_upload_failure_preserves_previous_success_and_removes_plaintext(backup_job, failed_upload):
     run, root, report, previous = backup_job
