@@ -41,12 +41,12 @@ export function CatalogToolbar({
   const { t, language, formatNumber } = useLanguage();
 
   return (
-    <div className="sticky top-[69px] z-30 -mx-2 mb-4 flex flex-col gap-4 rounded-2xl bg-surface-subtle/95 px-2 py-3 backdrop-blur-md">
-      <div>
-        <span className="text-[11px] font-extrabold uppercase tracking-wider text-brand">
+    <div className="sm:sticky sm:top-[69px] z-30 -mx-2 mb-3 sm:mb-4 flex flex-col gap-2 sm:gap-4 rounded-2xl bg-surface-subtle/95 px-2 py-2 sm:py-3 backdrop-blur-md">
+      <div className="flex items-baseline justify-between gap-2 sm:block">
+        <span className="hidden sm:inline text-[11px] font-extrabold uppercase tracking-wider text-brand">
           {t("tradeCatalog")}
         </span>
-        <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-slate-900 tracking-tight mt-0.5">
+        <h2 className="font-display font-extrabold text-xl sm:text-3xl text-slate-900 tracking-tight mt-0.5">
           {categoryPathLabel(category, language, categoryHierarchy)}
         </h2>
         <p className="text-xs text-slate-500 font-medium mt-0.5">
@@ -58,7 +58,7 @@ export function CatalogToolbar({
 
       {onSelectCategory && (
         <div
-          className={`flex items-center gap-2 overflow-x-auto pb-1 ${compactCategoryVisible ? "lg:flex" : "lg:hidden"}`}
+          className={`flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 ${compactCategoryVisible ? "lg:flex" : "lg:hidden"}`}
           aria-label={t("categories")}
         >
           {[
@@ -79,7 +79,7 @@ export function CatalogToolbar({
                 type="button"
                 aria-pressed={selected}
                 onClick={() => onSelectCategory(value)}
-                className={`min-h-11 shrink-0 rounded-full border px-3.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${selected ? "border-brand bg-brand text-white" : "border-border bg-white text-slate-700 hover:border-brand/40 hover:bg-brand-soft"}`}
+                className={`min-h-11 shrink-0 rounded-full border px-3 sm:px-3.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${selected ? "border-brand bg-brand text-white" : "border-border bg-white text-slate-700 hover:border-brand/40 hover:bg-brand-soft"}`}
               >
                 {value === "All products"
                   ? t("allProducts")
@@ -93,7 +93,7 @@ export function CatalogToolbar({
         </div>
       )}
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-2 sm:gap-3 sm:flex-row sm:items-center">
         <div className="relative min-w-0 flex-1 sm:max-w-[500px]">
           <label className="sr-only" htmlFor="catalog-search">
             {t("searchProducts")}
@@ -124,7 +124,7 @@ export function CatalogToolbar({
           ) : null}
         </div>
 
-        <div className="flex w-full flex-col items-stretch gap-3 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
+        <div className="flex w-full flex-row items-center gap-2 sm:gap-3 sm:w-auto sm:flex-row sm:items-center sm:justify-end">
           {/* Mobile Filter Button */}
           <button
             type="button"
@@ -140,7 +140,7 @@ export function CatalogToolbar({
           </button>
 
           {/* Sort Select Dropdown */}
-          <div className="flex min-w-0 items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 sm:flex-initial">
             <label
               htmlFor="catalog-sort"
               className="text-xs text-slate-500 font-medium whitespace-nowrap"

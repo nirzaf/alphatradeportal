@@ -528,9 +528,12 @@ function CatalogViewContent({
   overviewParams.delete("product");
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] px-4 sm:px-6 lg:px-8 pb-20">
+    <div className="mx-auto w-full max-w-[1440px] px-3 sm:px-6 lg:px-8 pb-20">
       {/* Breadcrumbs */}
-      <nav aria-label={t("breadcrumbs")} className="py-3 mb-1 font-medium select-none">
+      <nav
+        aria-label={t("breadcrumbs")}
+        className="hidden sm:block py-3 mb-1 font-medium select-none"
+      >
         <ol className="flex items-center gap-1.5 text-xs text-slate-500">
           <li>
             <Link
@@ -643,18 +646,18 @@ function CatalogViewContent({
           {/* Skeletons on Initial Load */}
           {loading && displayedItems.length === 0 ? (
             <div
-              className="productGrid grid auto-rows-fr grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 w-full"
+              className="productGrid grid auto-rows-fr grid-cols-1 min-[360px]:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-4 w-full"
               aria-busy="true"
               aria-label={t("loadingPortal")}
             >
               {Array.from({ length: 8 }).map((_, index) => (
                 <div
                   key={index}
-                  className="buyerProductSkeleton bg-surface rounded-2xl border border-border p-4 flex flex-col gap-3 min-h-[420px]"
+                  className="buyerProductSkeleton bg-surface rounded-2xl border border-border p-2 sm:p-4 flex flex-col gap-3 min-h-[360px] sm:min-h-[420px]"
                 >
-                  <div className="w-full h-48 bg-slate-100 rounded-xl animate-pulse" />
+                  <div className="w-full h-32 sm:h-48 bg-slate-100 rounded-xl animate-pulse" />
                   <div className="w-20 h-3 bg-slate-100 rounded-md animate-pulse" />
-                  <div className="w-44 h-5 bg-slate-100 rounded-md animate-pulse" />
+                  <div className="w-full max-w-44 h-5 bg-slate-100 rounded-md animate-pulse" />
                   <div className="w-28 h-3 bg-slate-100 rounded-md animate-pulse" />
                   <div className="w-32 h-6 bg-slate-100 rounded-full animate-pulse mt-1" />
                   <div className="mt-auto pt-3 border-t border-slate-100 flex flex-col gap-2">
@@ -692,7 +695,7 @@ function CatalogViewContent({
           {!loading && displayedItems.length > 0 ? (
             <div
               ref={gridRef}
-              className="scroll-mt-6 productGrid grid auto-rows-fr grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 w-full"
+              className="scroll-mt-6 productGrid grid auto-rows-fr grid-cols-1 min-[360px]:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-4 w-full"
             >
               {displayedItems.map((product) => (
                 <div

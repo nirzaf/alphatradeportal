@@ -155,7 +155,7 @@ export default function Header({
   return (
     <>
       {/* Top Announcement Bar */}
-      <div className="bg-slate-900 text-slate-200 text-xs px-4 py-2 flex items-center justify-between border-b border-slate-800">
+      <div className="bg-slate-900 text-slate-200 text-xs px-4 py-2 hidden sm:flex items-center justify-between border-b border-slate-800">
         <span className="flex items-center gap-2 font-medium" aria-live="polite">
           <Sparkles size={13} className="text-amber-400 shrink-0" aria-hidden="true" />
           <span>
@@ -178,7 +178,7 @@ export default function Header({
       </div>
 
       {/* Main App Header */}
-      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-2 sm:gap-4">
+      <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200 px-4 sm:px-6 lg:px-8 py-1.5 sm:py-3 flex items-center justify-between gap-2 sm:gap-4">
         {/* Brand Logo */}
         <Link
           className="shrink-0 flex items-center"
@@ -211,7 +211,7 @@ export default function Header({
         </nav>
 
         {/* Actions & Navigation */}
-        <nav className="flex items-center gap-3">
+        <nav className="flex items-center gap-1.5 sm:gap-3">
           {/* Notifications */}
           <Tooltip label={t("notifications")}>
             <button
@@ -239,7 +239,7 @@ export default function Header({
           <div className="relative" ref={accountMenuRef}>
             <button
               ref={accountMenuTriggerRef}
-              className="flex items-center gap-2.5 p-1.5 pl-2 pr-3 min-h-11 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              className="flex items-center gap-1 sm:gap-2.5 p-1 sm:p-1.5 pl-1 sm:pl-2 pr-1.5 sm:pr-3 min-h-11 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               type="button"
               aria-expanded={accountMenuOpen}
               aria-haspopup="menu"
@@ -401,7 +401,7 @@ export default function Header({
           {/* Cart Button */}
           <button
             type="button"
-            className="relative flex items-center min-h-11 gap-2.5 px-3.5 py-2 bg-brand hover:bg-brand-dark active:bg-brand-dark text-white rounded-xl shadow-xs transition-[background-color,box-shadow,transform] cursor-pointer select-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2"
+            className="relative flex items-center min-h-11 gap-2.5 px-3 sm:px-3.5 py-2 bg-brand hover:bg-brand-dark active:bg-brand-dark text-white rounded-xl shadow-xs transition-[background-color,box-shadow,transform] cursor-pointer select-none focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2"
             onClick={() => setCartOpen(true)}
             aria-haspopup="dialog"
             aria-label={t("shoppingCart")}

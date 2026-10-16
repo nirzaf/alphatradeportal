@@ -76,7 +76,7 @@ export function PromoBanner({
       ref={bannerRef}
       role="region"
       aria-label={effectiveTitle}
-      className="promoBanner relative w-full mb-5 overflow-hidden rounded-2xl border border-border bg-surface-subtle shadow-card transition-[box-shadow] duration-300 hover:shadow-card-hover group"
+      className="promoBanner hidden sm:block relative w-full mb-5 overflow-hidden rounded-2xl border border-border bg-surface-subtle shadow-card transition-[box-shadow] duration-300 hover:shadow-card-hover group"
     >
       <ContentWrapper
         {...linkProps}

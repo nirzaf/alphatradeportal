@@ -11,6 +11,16 @@ per request to `POST /api/v1/analytics/events`; the server derives the buyer
 identity from the authenticated JWT and never accepts a buyer ID from the
 client.
 
+## Mobile catalog presentation
+
+Below 640px, the catalog hero, promotional banner, delivery announcement and
+breadcrumbs are hidden to prioritize products. The header and bottom navigation
+use compact spacing while retaining 44px touch targets. Search stays full width,
+filters and sorting share a row, and the toolbar scrolls with the page. Product
+cards use two columns from 360px with smaller images and spacing; narrower
+phones retain one column. Desktop banner, toolbar and card sizing are unchanged.
+A hidden promotional banner does not generate a visible impression.
+
 ## Event contract
 
 The allowlisted event types are:
