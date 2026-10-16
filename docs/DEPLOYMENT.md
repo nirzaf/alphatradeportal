@@ -693,10 +693,21 @@ Set `RUSTFS_CONTAINER=alphatrade-rustfs` in that environment to resolve the curr
 run. The scripts are executable for direct systemd invocation and fail closed
 when the configured container has no address. Routine `sync` is prohibited so
 destination-only historical objects survive source deletion. Install the
-systemd templates in `infra/systemd/`, configure root-only
-`/etc/ckc-backup.env` and `rclone.conf`, and run the one-way checks plus
-`scripts/verify-media-references.py`. SharePoint version history and tenant
-provisioning remain operator-owned. RustFS `1.0.0-beta.12` is pinned to the
+systemd jobs with `sudo /opt/ckc/scripts/install-backup-services.sh`. This
+enables 15-minute media copies, nightly reconciliation, hourly encrypted
+PostgreSQL archives, nightly backup verification, and 15-minute backup-health
+checks. Configure root-only `/etc/ckc-backup.env` and `rclone.conf`; then run
+the archive and verification services once to seed fresh reports:
+
+```bash
+sudo systemctl start alphatrade-postgres-archive.service
+sudo systemctl start alphatrade-backup-verify.service
+```
+
+The reference check runs inside the app container so it uses the database and
+RustFS runtime credentials without duplicating them in the host backup
+environment. SharePoint version history and tenant provisioning remain
+operator-owned. RustFS `1.0.0-beta.12` is pinned to the
 production-observed digest
 `sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`;
 release evidence must confirm that exact image identity until an intentional,

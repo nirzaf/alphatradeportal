@@ -1,0 +1,11 @@
+[Unit]
+Description=Create an encrypted AlphaTrade PostgreSQL archive every hour
+
+[Timer]
+OnActiveSec=10min
+OnUnitActiveSec=1h
+AccuracySec=1min
+Unit=alphatrade-postgres-archive.service
+
+[Install]
+WantedBy=timers.target
