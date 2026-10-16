@@ -64,7 +64,9 @@ async def test_notification_preferences_concurrent_first_reads_create_one_defaul
 
 
 @pytest.mark.asyncio
-async def test_notification_preferences_concurrent_partial_patches_preserve_both_updates(api_client):
+async def test_notification_preferences_concurrent_partial_patches_preserve_both_updates(
+    api_client,
+):
     path = "/api/v1/buyer/notification-preferences"
     initialized = await api_client.get(path, headers=BUYER)
     assert initialized.status_code == 200, initialized.text

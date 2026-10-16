@@ -620,9 +620,7 @@ def test_authenticated_buyer_cannot_download_another_buyers_invoice(client, buye
 
 
 @pytest.mark.parametrize("role", ["buyer", "admin", "super_admin"])
-def test_invoice_bearer_allows_only_the_entitled_active_role_paths(
-    client, monkeypatch, role
-):
+def test_invoice_bearer_allows_only_the_entitled_active_role_paths(client, monkeypatch, role):
     user_id = {"buyer": 1, "admin": 9, "super_admin": 10}[role]
     user = make_user(user_id=user_id, role=role)
     identity = {"sub": user.auth_user_id, "mfa": role == "admin"}

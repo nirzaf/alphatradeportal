@@ -683,6 +683,7 @@ def test_nginx_applies_separate_auth_order_and_privileged_mutation_limits():
             )
             assert location, selector
             block = location.group(1)
+            assert "limit_req zone=api_limit burst=50 nodelay;" in block
             assert f"limit_req zone={zone} {burst};" in block
             assert f"proxy_pass {expected_upstream};" in block
             for path in matched_paths:
