@@ -17,12 +17,14 @@ from app.modules.catalog.models import (
     ProductImageJob,
     StagedProductUpload,
 )
+from app.modules.catalog.pricing import resolve_product_price
 from app.modules.catalog.quantity import normalize_quantity
 from app.modules.catalog.uploads import (
     claim_uploads,
     cleanup_expired_uploads,
     release_pending_uploads,
 )
+from app.modules.catalog.validation import PRICE_UNIT_CHECK, PriceUnit
 
 __all__ = [
     "AdminCategoryResponse",
@@ -34,6 +36,8 @@ __all__ = [
     "ProductImage",
     "ProductImageEnhancement",
     "ProductImageJob",
+    "PRICE_UNIT_CHECK",
+    "PriceUnit",
     "StagedProductUpload",
     "claim_uploads",
     "cleanup_expired_uploads",
@@ -41,6 +45,7 @@ __all__ = [
     "enqueue_product_images",
     "enhancement_status",
     "normalize_quantity",
+    "resolve_product_price",
     "release_pending_uploads",
     "review_product_images",
 ]

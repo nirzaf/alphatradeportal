@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Dialog, IconButton, localizeCategory, useLanguage } from "@alphatrade/shared";
+import {
+  Dialog,
+  IconButton,
+  localizeCategory,
+  priceUnitLabelKey,
+  useLanguage,
+} from "@alphatrade/shared";
 import type { ProductImageAsset } from "@alphatrade/shared";
 import type { AdminProductDetail } from "@/api/catalog";
 import { useAdminProduct } from "@/hooks/useAdminData";
@@ -382,7 +388,9 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
                             {formatCurrency(product.oldPrice)}
                           </span>
                         )}
-                        <span className="text-xs font-semibold text-slate-500">{t("perCase")}</span>
+                        <span className="text-xs font-semibold text-slate-500">
+                          / {t(priceUnitLabelKey(product.priceUnit))}
+                        </span>
                       </div>
                     </div>
 

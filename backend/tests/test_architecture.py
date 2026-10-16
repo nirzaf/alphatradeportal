@@ -26,7 +26,7 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
     "inventory": {"catalog"},
     "media": {"catalog"},
     "notifications": set(),
-    "orders": {"buyers", "inventory", "media", "notifications"},
+    "orders": {"buyers", "catalog", "inventory", "media", "notifications"},
     "reporting": {"buyers", "catalog", "notifications", "orders"},
     "feedback": {"buyers", "notifications"},
 }
@@ -84,6 +84,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "transition_buyer_account",
     },
     "catalog": {
+        "resolve_product_price",
         "AdminCategoryResponse",
         "effective_category_condition",
         "project_categories",
@@ -93,6 +94,8 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "ProductImage",
         "ProductImageEnhancement",
         "ProductImageJob",
+        "PRICE_UNIT_CHECK",
+        "PriceUnit",
         "StagedProductUpload",
         "claim_uploads",
         "cleanup_expired_uploads",

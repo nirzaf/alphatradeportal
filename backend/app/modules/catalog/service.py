@@ -32,6 +32,11 @@ from app.modules.catalog.models import (
     ProductImage,
     ProductImageEnhancement,
 )
+from app.modules.catalog.pricing import (
+    effective_price_expression,
+    legacy_or_active_offer_expression,
+    resolve_product_price,
+)
 from app.platform.cache import AsyncTTLCache
 from app.platform.database.database import Base
 from app.platform.queueing import record_job_terminal
@@ -382,19 +387,30 @@ async def require_active_category(
 SortField = Literal["featured_rank", "price", "name", "created_at"]
 
 
-def encode_catalog_cursor(sort_value: Any, product_id: int) -> str:
+def encode_catalog_cursor(
+    sort_value: Any, product_id: int, expires_at: datetime | None = None
+) -> str:
     payload = {"v": str(sort_value), "id": product_id}
+    if expires_at is not None:
+        payload["expiresAt"] = expires_at.isoformat()
     return urlsafe_b64encode(json.dumps(payload).encode("utf-8")).decode("ascii")
 
 
-def decode_catalog_cursor(cursor: str, sort_field: SortField) -> tuple[Any, int]:
+def decode_catalog_cursor(
+    cursor: str, sort_field: SortField, as_of: datetime | None = None
+) -> tuple[Any, int]:
     try:
         raw = json.loads(urlsafe_b64decode(cursor.encode("utf-8")).decode("utf-8"))
+        expiry = datetime.fromisoformat(raw["expiresAt"]) if raw.get("expiresAt") else None
+        if expiry is not None and expiry.utcoffset() is None:
+            raise ValueError("Cursor expiry requires timezone")
         raw_value = str(raw.get("v", ""))
         cursor_id = int(raw.get("id"))
     except Exception as exc:
         raise HTTPException(status_code=400, detail="Invalid catalog cursor") from exc
 
+    if expiry is not None and expiry <= (as_of or datetime.now(timezone.utc)):
+        raise HTTPException(status_code=409, detail="CATALOG_CURSOR_EXPIRED")
     if sort_field == "created_at":
         return datetime.fromisoformat(raw_value), cursor_id
     if sort_field == "price":
@@ -475,6 +491,7 @@ def _build_filter_conditions(
     on_offer: bool | None = None,
     in_stock: bool | None = None,
     enable_inventory: bool = False,
+    as_of: datetime | None = None,
 ) -> list[Any]:
     primary_category = aliased(ProductCategory)
     active_category = (
@@ -523,17 +540,25 @@ def _build_filter_conditions(
     if category:
         conditions.append(product_category_condition(category))
     if on_offer:
-        conditions.append(Product.old_price.is_not(None))
+        conditions.append(
+            legacy_or_active_offer_expression(Product, as_of or datetime.now(timezone.utc))
+        )
     if in_stock and enable_inventory:
         conditions.append(Product.stock > Product.reserved_stock)
     return conditions
 
 
-def _build_cursor_condition(sort_field: SortField, descending: bool, cursor: str | None):
+def _build_cursor_condition(
+    sort_field: SortField, descending: bool, cursor: str | None, as_of: datetime | None = None
+):
     if cursor is None:
         return None
-    sort_value, cursor_id = decode_catalog_cursor(cursor, sort_field)
-    sort_column = getattr(Product, sort_field)
+    sort_value, cursor_id = decode_catalog_cursor(cursor, sort_field, as_of)
+    sort_column = (
+        effective_price_expression(Product, as_of or datetime.now(timezone.utc))
+        if sort_field == "price"
+        else getattr(Product, sort_field)
+    )
     if descending:
         return or_(
             sort_column < sort_value, and_(sort_column == sort_value, Product.id < cursor_id)
@@ -541,8 +566,12 @@ def _build_cursor_condition(sort_field: SortField, descending: bool, cursor: str
     return or_(sort_column > sort_value, and_(sort_column == sort_value, Product.id > cursor_id))
 
 
-def _apply_sort(query, sort_field: SortField, descending: bool):
-    sort_column = getattr(Product, sort_field)
+def _apply_sort(query, sort_field: SortField, descending: bool, as_of: datetime | None = None):
+    sort_column = (
+        effective_price_expression(Product, as_of or datetime.now(timezone.utc))
+        if sort_field == "price"
+        else getattr(Product, sort_field)
+    )
     if descending:
         return query.order_by(sort_column.desc().nulls_last(), Product.id.desc())
     if sort_field == "name":
@@ -556,7 +585,10 @@ def catalog_product_row(
     category_localized: dict[str, dict[str, str]] | None = None,
     *,
     merchandising_badge: str | None = None,
+    as_of: datetime | None = None,
 ) -> dict[str, Any]:
+    as_of = as_of or datetime.now(timezone.utc)
+    pricing = resolve_product_price(product, as_of)
     preferred_images = product.preferred_image_urls
     primary_image = product.images[0] if product.images else None
     primary_source = preferred_images[0] if preferred_images else product.image_url
@@ -588,8 +620,12 @@ def catalog_product_row(
         "category": product.category,
         "categoryLocalized": (category_localized or {}).get(product.category),
         "pack": product.pack,
-        "price": product.price,
-        "oldPrice": product.old_price,
+        "priceUnit": getattr(product, "price_unit", None) or "each",
+        "asOfUtc": as_of,
+        "nextOfferBoundaryAt": pricing.next_offer_boundary_at,
+        "offerEndsAt": product.offer_ends_at if pricing.is_scheduled_offer_active else None,
+        "price": pricing.effective_price,
+        "oldPrice": pricing.comparison_price,
         "image": preferred_images[0] if preferred_images else product.image_url,
         # Retain the compatibility gallery for one release. Buyer cards consume
         # only the primary image and hydrate detail on intent/open, while older
@@ -598,7 +634,7 @@ def catalog_product_row(
         "imageSources": responsive_sources or [],
         "badge": product.badge,
         "merchandisingBadge": merchandising_badge,
-        "discountPercent": discount_percent(product.old_price, product.price),
+        "discountPercent": discount_percent(pricing.comparison_price, pricing.effective_price),
         "min": product.minimum_order,
         "increment": product.order_increment,
         "maxQuantity": product.max_quantity,
@@ -687,6 +723,23 @@ async def cached_category_localizations(db: AsyncSession) -> dict[str, dict[str,
     return await _category_localization_cache.get_or_load(scope, load)
 
 
+async def next_catalog_offer_boundary(db: AsyncSession, as_of: datetime) -> datetime | None:
+    conditions = [*_build_filter_conditions(as_of=as_of), Product.offer_price.is_not(None)]
+    # Separate indexed minima avoid scanning/loading a Python product list.
+    start_query = (
+        select(func.min(Product.offer_starts_at))
+        .where(*conditions, Product.offer_starts_at > as_of)
+        .scalar_subquery()
+    )
+    end_query = (
+        select(func.min(Product.offer_ends_at))
+        .where(*conditions, Product.offer_ends_at > as_of)
+        .scalar_subquery()
+    )
+    start, end = (await db.execute(select(start_query, end_query))).one()
+    return min((value for value in (start, end) if value is not None), default=None)
+
+
 async def list_catalog_products(
     *,
     db: AsyncSession,
@@ -699,7 +752,10 @@ async def list_catalog_products(
     limit: int = 24,
     enable_inventory: bool = False,
     include_facets: bool = True,
+    as_of: datetime | None = None,
+    next_boundary: datetime | None = None,
 ) -> tuple[list[dict[str, Any]], str | None, int | None, dict[str, Any] | None]:
+    as_of = as_of or datetime.now(timezone.utc)
     sort_field, descending = parse_catalog_sort(sort)
     if limit <= 0:
         raise HTTPException(status_code=422, detail="Invalid page limit")
@@ -710,8 +766,9 @@ async def list_catalog_products(
         on_offer=on_offer,
         in_stock=in_stock,
         enable_inventory=enable_inventory,
+        as_of=as_of,
     )
-    cursor_condition = _build_cursor_condition(sort_field, descending, cursor)
+    cursor_condition = _build_cursor_condition(sort_field, descending, cursor, as_of)
     if cursor_condition is not None:
         list_conditions.append(cursor_condition)
 
@@ -724,7 +781,7 @@ async def list_catalog_products(
         .where(*list_conditions)
         .limit(limit + 1)
     )
-    data_query = _apply_sort(data_query, sort_field, descending)
+    data_query = _apply_sort(data_query, sort_field, descending, as_of)
     records = (await db.execute(data_query)).scalars().all()
 
     best_sellers = await cached_best_seller_ids(db) if records else set()
@@ -736,7 +793,13 @@ async def list_catalog_products(
     next_cursor = None
     if has_next and records:
         last_product = records[-1]
-        next_cursor = encode_catalog_cursor(getattr(last_product, sort_field), last_product.id)
+        next_cursor = encode_catalog_cursor(
+            resolve_product_price(last_product, as_of).effective_price
+            if sort_field == "price"
+            else getattr(last_product, sort_field),
+            last_product.id,
+            next_boundary,
+        )
 
     total: int | None = None
     metadata: dict[str, Any] | None = None
@@ -747,6 +810,7 @@ async def list_catalog_products(
             on_offer=on_offer,
             in_stock=in_stock,
             enable_inventory=enable_inventory,
+            as_of=as_of,
         )
         hierarchy = project_categories((await db.execute(select(ProductCategory))).scalars().all())
         active_nodes = [row for row in hierarchy if row["effectiveActive"]]
@@ -822,7 +886,9 @@ async def list_catalog_products(
         stock_conditions = facet_base_conditions
         if enable_inventory:
             stock_conditions = stock_conditions + [Product.stock > Product.reserved_stock]
-        price_bucket_expression = func.floor(Product.price / literal_column("5000"))
+        price_bucket_expression = func.floor(
+            effective_price_expression(Product, as_of) / literal_column("5000")
+        )
         aggregate_and_bucket_rows = (
             await db.execute(
                 union_all(
@@ -836,12 +902,16 @@ async def list_catalog_products(
                                 on_offer=on_offer,
                                 in_stock=in_stock,
                                 enable_inventory=enable_inventory,
+                                as_of=as_of,
                             )
                         )
                         .label("total_count"),
                         func.count().filter(*stock_conditions).label("in_stock_count"),
                         func.count()
-                        .filter(Product.old_price.is_not(None), *facet_base_conditions)
+                        .filter(
+                            legacy_or_active_offer_expression(Product, as_of),
+                            *facet_base_conditions,
+                        )
                         .label("offer_count"),
                         literal(None).label("bucket"),
                         literal(None).label("bucket_count"),
@@ -901,6 +971,7 @@ async def list_catalog_products(
         catalog_product_row(
             product,
             include_inventory=include_inventory,
+            as_of=as_of,
             category_localized=category_localized,
             merchandising_badge=(
                 "best_seller"

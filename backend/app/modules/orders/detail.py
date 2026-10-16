@@ -1,8 +1,11 @@
 """Shared order detail projection for buyer and admin endpoints."""
 
+from typing import cast
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.catalog.public import PriceUnit
 from app.modules.orders.models import Order, OrderItem, OrderItemAdjustment, OrderStatusHistory
 from app.modules.orders.schemas import (
     OrderDetailOut,
@@ -60,6 +63,7 @@ async def build_order_detail(db: AsyncSession, order: Order) -> OrderDetailOut:
                 pack=item.pack,
                 quantity=item.quantity,
                 unit_price=item.unit_price,
+                price_unit=cast(PriceUnit | None, item.price_unit),
                 original_price=item.original_price,
                 line_total=item.line_total,
                 fulfilled=item.fulfilled_quantity,

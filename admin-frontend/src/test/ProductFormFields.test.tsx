@@ -25,6 +25,7 @@ const baseValue: ProductFormState = {
   category: "Beverages",
   additional_category_ids: [],
   pack: "case",
+  price_unit: "each",
   price: "100",
   stock: "10",
   show_stock_to_buyers: false,
@@ -37,6 +38,7 @@ function renderFields(
   errors: ProductFormErrors = {},
   validationAttempt = 0,
   onAdditionalCategoriesChange = vi.fn(),
+  onPriceUnitChange = vi.fn(),
 ) {
   return render(
     <LanguageProvider fixedLanguage="en">
@@ -49,6 +51,7 @@ function renderFields(
         imageUploading={false}
         pendingPreviews={[]}
         onFieldChange={vi.fn()}
+        onPriceUnitChange={onPriceUnitChange}
         onAdditionalCategoriesChange={onAdditionalCategoriesChange}
         onImageUpload={vi.fn()}
         onRemoveImage={vi.fn()}
@@ -96,6 +99,18 @@ describe("ProductFormFields localization tabs", () => {
     expect(search.getAttribute("aria-describedby")).toBe("additional-categories-error");
     expect(screen.getAllByText(error)).toHaveLength(1);
     expect(screen.getByRole("alert").id).toBe("additional-categories-error");
+  });
+
+  it("offers the four localized price units and emits only a supported selection", () => {
+    const onPriceUnitChange = vi.fn();
+    renderFields(baseValue, {}, 0, vi.fn(), onPriceUnitChange);
+    const selector = screen.getByRole("combobox", { name: "Price unit" });
+    expect(
+      Array.from((selector as HTMLSelectElement).options).map((option) => option.value),
+    ).toEqual(["each", "10pc", "12pc", "24pc"]);
+    fireEvent.change(selector, { target: { value: "24pc" } });
+    expect(onPriceUnitChange).toHaveBeenCalledWith("24pc");
+    expect(screen.getByText(/price is for one selected selling unit/i)).toBeTruthy();
   });
 
   it("disables autocomplete on product metadata in every locale", () => {
@@ -157,6 +172,7 @@ describe("ProductFormFields localization tabs", () => {
           imageUploading={false}
           pendingPreviews={[]}
           onFieldChange={vi.fn()}
+          onPriceUnitChange={vi.fn()}
           onAdditionalCategoriesChange={vi.fn()}
           onImageUpload={vi.fn()}
           onRemoveImage={vi.fn()}
@@ -185,6 +201,7 @@ describe("ProductFormFields localization tabs", () => {
           imageUploading={false}
           pendingPreviews={[]}
           onFieldChange={vi.fn()}
+          onPriceUnitChange={vi.fn()}
           onAdditionalCategoriesChange={vi.fn()}
           onImageUpload={vi.fn()}
           onRemoveImage={vi.fn()}
@@ -210,6 +227,7 @@ describe("ProductFormFields optional SKU", () => {
           imageUploading={false}
           pendingPreviews={[]}
           onFieldChange={vi.fn()}
+          onPriceUnitChange={vi.fn()}
           onAdditionalCategoriesChange={vi.fn()}
           onImageUpload={vi.fn()}
           onRemoveImage={vi.fn()}
@@ -242,4 +260,31 @@ describe("ProductFormFields optional SKU", () => {
     expect(screen.getByText("SKU is available.")).toBeTruthy();
     expect(screen.queryByText("Leave blank to auto-generate.")).toBeNull();
   });
+});
+
+it("converts Colombo times without using the browser timezone and rejects invalid dates", async () => {
+  const { colomboInputToUtc, utcToColomboInput } =
+    await import("@/components/dashboard/scheduledOfferForm");
+  expect(colomboInputToUtc("2030-10-20T09:00")).toBe("2030-10-20T03:30:00.000Z");
+  expect(utcToColomboInput("2030-10-20T03:30:00Z")).toBe("2030-10-20T09:00");
+  expect(colomboInputToUtc("2030-02-30T09:00")).toBeNull();
+  expect(colomboInputToUtc("2030-10-20")).toBeNull();
+});
+
+it("labels scheduled offer inputs and links inline errors", () => {
+  renderFields(
+    {
+      ...baseValue,
+      offer_price: "75",
+      offer_starts_at: "2030-10-20T09:00",
+      offer_ends_at: "2030-10-20T12:00",
+    },
+    { offer_ends_at: "Invalid period" },
+  );
+  expect(screen.getByLabelText("Scheduled offer price").getAttribute("type")).toBe("number");
+  expect(screen.getByLabelText("Offer starts").getAttribute("type")).toBe("datetime-local");
+  expect(screen.getByLabelText("Offer ends").getAttribute("aria-describedby")).toBe(
+    "product-offer_ends_at-error",
+  );
+  cleanup();
 });

@@ -162,6 +162,7 @@ test("@smoke @agent-critical buyer completes a keyboard-operable order journey",
   await expect(submitButton).toBeFocused();
   await page.keyboard.press("Enter");
   const confirmOrderButton = page.getByRole("button", { name: "Confirm and submit order" });
+  await expect(confirmOrderButton).toBeEnabled();
   await confirmOrderButton.focus();
   await expect(confirmOrderButton).toBeFocused();
   const orderSubmission = page.waitForResponse(
@@ -653,12 +654,24 @@ test("@regression super admin completes the hardened control-plane and password-
 
   await navigation.getByRole("link", { name: "System settings" }).click();
   const maintenanceMode = page.getByLabel("Buyer maintenance mode");
-  await maintenanceMode.setChecked(!(await maintenanceMode.isChecked()));
+  const originalMaintenanceMode = await maintenanceMode.isChecked();
+  await maintenanceMode.setChecked(!originalMaintenanceMode);
   await page.getByRole("button", { name: "Save settings" }).click();
   actionDialog = page.getByRole("dialog");
   await actionDialog
     .getByLabel("Reason for this privileged action")
     .fill("Exercise the audited runtime settings workflow");
+  await actionDialog.getByLabel(/Type APPLY SETTINGS to confirm/).fill("APPLY SETTINGS");
+  await actionDialog.getByRole("button", { name: "Confirm" }).click();
+  await expect(actionDialog).not.toBeVisible();
+
+  // Leave the shared disposable stack ready for later real Buyer checkouts.
+  await maintenanceMode.setChecked(originalMaintenanceMode);
+  await page.getByRole("button", { name: "Save settings" }).click();
+  actionDialog = page.getByRole("dialog");
+  await actionDialog
+    .getByLabel("Reason for this privileged action")
+    .fill("Restore runtime settings after the control-plane regression");
   await actionDialog.getByLabel(/Type APPLY SETTINGS to confirm/).fill("APPLY SETTINGS");
   await actionDialog.getByRole("button", { name: "Confirm" }).click();
   await expect(actionDialog).not.toBeVisible();

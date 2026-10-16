@@ -3,7 +3,7 @@
 > **Status:** Current documentation map and maintenance contract  
 > **Audience:** Engineers, reviewers, operators, incident responders, and coding agents  
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `051_product_extra_categories`
+> **Backend migration head:** `053_product_price_unit`
 
 This directory explains the ALPHA TRADE CENTRE system as implemented. It is
 not a second source of business logic: executable code, migrations, generated
@@ -97,6 +97,8 @@ state as proof of the current checkout.
 | [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md)                  | Cross-domain resilience behavior                                                       | Ordering, inventory, uploads, messaging, or concurrency semantics change                                                                   |
 | [Test automation status](./TEST_AUTOMATION_STATUS.md)                       | Current blocking gates, coverage policy, and quarantine handling                       | Test workflows, thresholds, E2E suites, or release-gate behavior changes                                                                   |
 | [SKU auto-generation user story](./SKU_AUTO_GENERATION_USER_STORY.md)       | SKU auto-generation specification and acceptance criteria (implemented)                | Work item scope or acceptance criteria change                                                                                              |
+
+- [Scheduled product offers](./SCHEDULED_PRODUCT_OFFERS.md) — one-window policy, UTC contract, checkout safety and verification evidence.
 
 ## Architecture documents
 

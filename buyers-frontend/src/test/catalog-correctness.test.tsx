@@ -14,6 +14,7 @@ const product: Product = {
   name: "Bulk tea",
   category: "Tea",
   pack: "12 x 500g",
+  priceUnit: "12pc",
   price: 100,
   oldPrice: 120,
   stock: 6,
@@ -41,6 +42,10 @@ function renderCard(props: Partial<React.ComponentProps<typeof ProductCard>> = {
 }
 
 describe("catalog purchase presentation", () => {
+  it("shows the product-specific unit with the numeric price", () => {
+    renderCard();
+    expect(screen.getByText("/ 12 pcs")).toBeTruthy();
+  });
   it("keeps card controls aligned with cart MOQ and increments", () => {
     const onToggleFavorite = vi.fn();
     const onProductClick = vi.fn();
@@ -137,6 +142,7 @@ describe("product detail purchase flow", () => {
     );
 
     expect(screen.getByText("TEA-007")).toBeTruthy();
+    expect(screen.getByText("/ 12 pcs")).toBeTruthy();
     expect(screen.getAllByText(/save/i).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /add to cart/i }));
     expect(screen.getByText(/2 in cart/i)).toBeTruthy();

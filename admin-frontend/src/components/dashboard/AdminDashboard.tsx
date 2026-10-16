@@ -7,11 +7,12 @@ import {
   useModalFocus,
   IconButton,
   isAbortError,
+  isPriceUnit,
   localizeErrorCode,
   queryKeys,
   resolvePortalUrl,
 } from "@alphatrade/shared";
-import type { Language, PortalData, ProductImageAsset, User } from "@alphatrade/shared";
+import type { Language, PortalData, ProductImageAsset, PriceUnit, User } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { updateBuyerStatus } from "@/api/buyers";
 import {
@@ -107,15 +108,26 @@ const adminSectionPreload: Record<AdminSection, () => Promise<unknown>> = {
   "business-content": loadBusinessContentSection,
   staff: loadStaffSection,
 };
+import { colomboInputToUtc, utcToColomboInput } from "./scheduledOfferForm";
+
 type EditingProduct = Omit<
   AdminProductDetail,
   "price" | "stock" | "badge" | "additionalCategoryIds"
 > &
   Pick<
     ProductFormState,
-    "old_price" | "badge" | "minimum_order" | "order_increment" | "max_quantity" | "featured_rank"
+    | "old_price"
+    | "badge"
+    | "minimum_order"
+    | "order_increment"
+    | "max_quantity"
+    | "featured_rank"
+    | "offer_price"
+    | "offer_starts_at"
+    | "offer_ends_at"
   > & {
     description: string;
+    price_unit: AdminProductDetail["priceUnit"];
     price: string;
     stock: string;
     show_stock_to_buyers: boolean;
@@ -124,6 +136,10 @@ type EditingProduct = Omit<
 
 function commercialForm(product: AdminProductDetail) {
   return {
+    price_unit: product.priceUnit,
+    offer_price: product.offerPrice == null ? "" : String(product.offerPrice),
+    offer_starts_at: utcToColomboInput(product.offerStartsAt),
+    offer_ends_at: utcToColomboInput(product.offerEndsAt),
     old_price: product.oldPrice == null ? "" : String(product.oldPrice),
     badge: product.badge ?? "",
     minimum_order: String(product.min ?? 1),
@@ -135,10 +151,34 @@ function commercialForm(product: AdminProductDetail) {
 function commercialPayload(
   form: Pick<
     ProductFormState,
-    "old_price" | "badge" | "minimum_order" | "order_increment" | "max_quantity" | "featured_rank"
+    | "old_price"
+    | "badge"
+    | "minimum_order"
+    | "order_increment"
+    | "max_quantity"
+    | "featured_rank"
+    | "offer_price"
+    | "offer_starts_at"
+    | "offer_ends_at"
   >,
+  stored?: Pick<AdminProductDetail, "offerPrice" | "offerStartsAt" | "offerEndsAt">,
 ) {
+  const unchanged =
+    stored &&
+    (form.offer_price ?? "") === (stored.offerPrice == null ? "" : String(stored.offerPrice)) &&
+    (form.offer_starts_at ?? "") === utcToColomboInput(stored.offerStartsAt) &&
+    (form.offer_ends_at ?? "") === utcToColomboInput(stored.offerEndsAt);
   return {
+    ...(!unchanged &&
+    (form.offer_price !== undefined ||
+      form.offer_starts_at !== undefined ||
+      form.offer_ends_at !== undefined)
+      ? {
+          offer_price: form.offer_price?.trim() || null,
+          offer_starts_at: form.offer_starts_at ? colomboInputToUtc(form.offer_starts_at) : null,
+          offer_ends_at: form.offer_ends_at ? colomboInputToUtc(form.offer_ends_at) : null,
+        }
+      : {}),
     old_price: form.old_price?.trim() || null,
     badge: form.badge?.trim() || null,
     minimum_order: Number(form.minimum_order?.trim() || 1),
@@ -215,6 +255,7 @@ function AdminDashboardContent({
     category: "",
     additional_category_ids: [],
     pack: "",
+    price_unit: "each",
     price: "",
     stock: "",
     show_stock_to_buyers: false,
@@ -637,6 +678,7 @@ function AdminDashboardContent({
       const response = await upsertProduct({
         ...newProduct,
         sku: newProduct.sku.trim() ? newProduct.sku.trim() : undefined,
+        price_unit: newProduct.price_unit,
         price: newProduct.price.trim(),
         ...commercialPayload(newProduct),
         stock: newProduct.stock.trim() ? Number(newProduct.stock) : 0,
@@ -679,14 +721,17 @@ function AdminDashboardContent({
           ? "images"
           : entry.field;
       if (
-        /^(sku|name|description|category|additional_category_ids|pack|price|stock|old_price|badge|minimum_order|order_increment|max_quantity|featured_rank|images|localized\.(en|ta|si)\.(name|description|pack))$/.test(
+        /^(sku|name|description|category|additional_category_ids|pack|price|price_unit|stock|old_price|offer_price|offer_starts_at|offer_ends_at|badge|minimum_order|order_increment|max_quantity|featured_rank|images|localized\.(en|ta|si)\.(name|description|pack))$/.test(
           field,
         )
       )
-        errors[field as keyof ProductFormErrors] =
-          entry.code === "STOCK_BELOW_RESERVED"
+        errors[field as keyof ProductFormErrors] = entry.code?.startsWith("OFFER_")
+          ? t("scheduledOfferInvalid")
+          : entry.code === "STOCK_BELOW_RESERVED"
             ? t("catalogStockReserved")
-            : t("catalogInvalidField");
+            : entry.code === "PRICE_UNIT_RESERVED_STOCK"
+              ? t("priceUnitReservedStock")
+              : t("catalogInvalidField");
     }
     if (!Object.keys(errors).length && error.code) {
       const field =
@@ -696,8 +741,14 @@ function AdminDashboardContent({
             ? "category"
             : error.code === "STOCK_BELOW_RESERVED"
               ? "stock"
-              : null;
-      if (field) errors[field] = catalogErrorMessage(error, t("catalogInvalidField"));
+              : error.code === "PRICE_UNIT_RESERVED_STOCK"
+                ? "price_unit"
+                : null;
+      if (field)
+        errors[field] =
+          error.code === "PRICE_UNIT_RESERVED_STOCK"
+            ? t("priceUnitReservedStock")
+            : catalogErrorMessage(error, t("catalogInvalidField"));
     }
     if (Object.keys(errors).length) reportProductValidation(errors);
   }
@@ -709,11 +760,33 @@ function AdminDashboardContent({
     if (form.sku.trim() && form.sku.trim().length > 60) errors.sku = t("catalogInvalidField");
     if (!form.name.trim()) errors.name = t("productNameRequired");
     if (!form.category.trim()) errors.category = t("categoryRequired");
+    if (!isPriceUnit(form.price_unit)) errors.price_unit = t("catalogInvalidField");
     const moneyValid = (value: string) => /^\d{1,12}(?:\.\d{1,2})?$/.test(value.trim());
     if (!moneyValid(form.price) || Number(form.price) <= 0)
       errors.price = t("positivePriceRequired");
     if (form.old_price?.trim() && (!moneyValid(form.old_price) || Number(form.old_price) < 0))
       errors.old_price = t("positivePriceRequired");
+    if (form.offer_price || form.offer_starts_at || form.offer_ends_at) {
+      const start = colomboInputToUtc(form.offer_starts_at ?? "");
+      const end = colomboInputToUtc(form.offer_ends_at ?? "");
+      if (
+        !form.offer_price ||
+        !moneyValid(form.offer_price) ||
+        Number(form.offer_price) <= 0 ||
+        Number(form.offer_price) >= Number(form.price)
+      )
+        errors.offer_price = t("scheduledOfferInvalid");
+      if (form.old_price?.trim()) errors.old_price = t("offerLegacyConflict");
+      if (!start) errors.offer_starts_at = t("scheduledOfferInvalid");
+      const stored = editingProduct;
+      const unchanged =
+        stored &&
+        form.offer_starts_at === utcToColomboInput(stored.offerStartsAt) &&
+        form.offer_ends_at === utcToColomboInput(stored.offerEndsAt) &&
+        form.offer_price === String(stored.offerPrice);
+      if (!end || (!unchanged && ((start && end <= start) || Date.parse(end) <= Date.now())))
+        errors.offer_ends_at = t("scheduledOfferInvalid");
+    }
     for (const [field, fallback, minimum] of [
       ["stock", "0", 0],
       ["minimum_order", "1", 1],
@@ -829,6 +902,7 @@ function AdminDashboardContent({
       category: categories.find((category) => category.active)?.name ?? "",
       additional_category_ids: [],
       pack: "",
+      price_unit: "each",
       price: "",
       stock: "",
       show_stock_to_buyers: false,
@@ -1400,8 +1474,9 @@ function AdminDashboardContent({
         category: editingProduct.category,
         additional_category_ids: editingProduct.additional_category_ids,
         pack: editingProduct.pack,
+        price_unit: editingProduct.price_unit,
         price: editingProduct.price.trim(),
-        ...commercialPayload(editingProduct),
+        ...commercialPayload(editingProduct, editingProduct),
         stock: editingProduct.stock.trim() ? Number(editingProduct.stock) : 0,
         show_stock_to_buyers: editingProduct.show_stock_to_buyers,
         image_urls: editingProduct.images.filter((url) => !stagedUrls.has(url)),
@@ -2018,6 +2093,11 @@ function AdminDashboardContent({
                           [field]: undefined,
                         }));
                       }}
+                      onPriceUnitChange={(price_unit: PriceUnit) => {
+                        updateProductFormDirty(true);
+                        setNewProduct((product) => ({ ...product, price_unit }));
+                        setProductFormErrors((errors) => ({ ...errors, price_unit: undefined }));
+                      }}
                       onAdditionalCategoriesChange={(ids) => {
                         updateProductFormDirty(true);
                         setNewProduct((product) => ({ ...product, additional_category_ids: ids }));
@@ -2175,6 +2255,14 @@ function AdminDashboardContent({
                           ...errors,
                           [field]: undefined,
                         }));
+                      }}
+                      onPriceUnitChange={(price_unit: PriceUnit) => {
+                        if (productSaving) return;
+                        updateProductFormDirty(true);
+                        setEditingProduct((product) =>
+                          product ? { ...product, price_unit } : product,
+                        );
+                        setProductFormErrors((errors) => ({ ...errors, price_unit: undefined }));
                       }}
                       onAdditionalCategoriesChange={(ids) => {
                         if (productSaving) return;

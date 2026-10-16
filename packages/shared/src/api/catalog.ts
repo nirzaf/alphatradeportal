@@ -1,5 +1,6 @@
 import { request } from "./client";
 import type { components } from "./generated";
+import { readPriceUnit } from "../types";
 import type {
   CatalogFacetBucket,
   CatalogFacets,
@@ -14,6 +15,8 @@ export type CatalogListResponse = Omit<
   GeneratedCatalogPage,
   "products" | "items" | "nextCursor" | "facets" | "totalCount"
 > & {
+  /** Local receipt time keeps first-page boundary timers stable across pagination. */
+  receivedAt?: number;
   products: Product[];
   items: Product[];
   nextCursor: string | null;
@@ -60,9 +63,16 @@ function mapLocalizedCategoryValues(
   };
 }
 
+function validTimestamp(value: string | null | undefined): string | null {
+  return value && Number.isFinite(Date.parse(value)) ? value : null;
+}
+
 function mapCatalogProduct(product: GeneratedCatalogProduct): Product {
   const stock = product.stock ?? null;
   return {
+    asOfUtc: validTimestamp(product.asOfUtc),
+    nextOfferBoundaryAt: validTimestamp(product.nextOfferBoundaryAt),
+    offerEndsAt: validTimestamp(product.offerEndsAt),
     id: product.id,
     sku: product.sku,
     name: product.name,
@@ -71,6 +81,7 @@ function mapCatalogProduct(product: GeneratedCatalogProduct): Product {
     category: product.category,
     categoryLocalized: mapLocalizedCategoryValues(product.categoryLocalized),
     pack: product.pack,
+    priceUnit: readPriceUnit(product.priceUnit),
     price: Number(product.price),
     oldPrice: product.oldPrice == null ? undefined : Number(product.oldPrice),
     stock,
@@ -162,6 +173,9 @@ export function getCatalogPage(params: CatalogQuery = {}, signal?: AbortSignal) 
   return request<GeneratedCatalogPage>(`/catalog/v2${buildCatalogQuery(params)}`, { signal }).then(
     (response): CatalogListResponse => ({
       ...response,
+      receivedAt: Date.now(),
+      asOfUtc: validTimestamp(response.asOfUtc),
+      nextOfferBoundaryAt: validTimestamp(response.nextOfferBoundaryAt),
       products: response.products.map(mapCatalogProduct),
       items: response.items.map(mapCatalogProduct),
       nextCursor: response.nextCursor ?? null,
@@ -172,5 +186,7 @@ export function getCatalogPage(params: CatalogQuery = {}, signal?: AbortSignal) 
 }
 
 export function getCatalogProduct(productId: number, signal?: AbortSignal) {
-  return request<Product>(`/catalog/${productId}`, { signal });
+  return request<GeneratedCatalogProduct>(`/catalog/${productId}`, { signal }).then(
+    mapCatalogProduct,
+  );
 }

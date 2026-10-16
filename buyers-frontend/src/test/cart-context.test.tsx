@@ -10,6 +10,7 @@ const product: Product = {
   name: "Bulk tea",
   category: "Tea",
   pack: "Case",
+  priceUnit: "each",
   price: 10,
   images: [],
   min: 100,

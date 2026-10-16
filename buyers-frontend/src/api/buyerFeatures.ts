@@ -1,4 +1,5 @@
 import { request, requestFile, requestFormData } from "@alphatrade/shared/api";
+import type { PriceUnit } from "@alphatrade/shared";
 
 export type DraftCartItem = { productId: number; quantity: number };
 export type DraftCartSnapshot = {
@@ -60,6 +61,8 @@ export type ReorderPreview = {
     suggested_quantity?: number | null;
     current_price?: number | string | null;
     historical_price?: number | string | null;
+    current_price_unit?: PriceUnit | null;
+    historical_price_unit?: PriceUnit | null;
     issues: string[];
     state: "available" | "adjusted" | "unavailable";
   }>;

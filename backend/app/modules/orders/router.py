@@ -116,6 +116,7 @@ def _payload_hash(body: OrderCreate) -> str:
                         "expected_unit_price": str(item.expected_unit_price)
                         if item.expected_unit_price is not None
                         else None,
+                        "expected_price_unit": item.expected_price_unit,
                     }
                     for item in body.items
                 ),
@@ -309,7 +310,7 @@ async def create_order(
             status_code=status.HTTP_409_CONFLICT,
             detail={
                 "code": "PRICE_CHANGED",
-                "message": "One or more product prices changed; review the current prices before submitting",
+                "message": "One or more product prices or units changed; review the current values before submitting",
                 "priceWarnings": price_warnings,
             },
         )

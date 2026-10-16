@@ -419,7 +419,7 @@ export default function Header({
               </span>
             )}
             <span className="sr-only" aria-live="polite" aria-atomic="true">
-              {t("cartItemsSummary", { products: cartCount, cases: cartCount })}
+              {t("cartItemsSummary", { products: cartCount, units: cartCount })}
             </span>
           </button>
         </nav>

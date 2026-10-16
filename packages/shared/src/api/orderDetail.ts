@@ -26,6 +26,7 @@ export function mapOrderDetail(order: OrderDetailWire): OrderDetail {
       name: item.name ?? null,
       pack: item.pack ?? null,
       unit_price: Number(item.unit_price),
+      price_unit: item.price_unit ?? null,
       original_price: item.original_price == null ? null : Number(item.original_price),
       line_total: item.line_total == null ? null : Number(item.line_total),
     })),

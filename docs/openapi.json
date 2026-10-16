@@ -8419,6 +8419,17 @@
             "type": "number",
             "title": "Price"
           },
+          "priceUnit": {
+            "type": "string",
+            "enum": [
+              "each",
+              "10pc",
+              "12pc",
+              "24pc"
+            ],
+            "title": "Priceunit",
+            "default": "each"
+          },
           "oldPrice": {
             "anyOf": [
               {
@@ -8429,6 +8440,57 @@
               }
             ],
             "title": "Oldprice"
+          },
+          "offerPrice": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offerprice"
+          },
+          "offerStartsAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offerstartsat"
+          },
+          "offerEndsAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offerendsat"
+          },
+          "offerStatus": {
+            "type": "string",
+            "title": "Offerstatus",
+            "default": "none"
+          },
+          "effectivePrice": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effectiveprice"
           },
           "discountPercent": {
             "anyOf": [
@@ -9903,6 +9965,30 @@
       },
       "CatalogPageResponse": {
         "properties": {
+          "asOfUtc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asofutc"
+          },
+          "nextOfferBoundaryAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextofferboundaryat"
+          },
           "products": {
             "items": {
               "$ref": "#/components/schemas/CatalogProduct"
@@ -10027,6 +10113,17 @@
             "type": "string",
             "title": "Pack"
           },
+          "priceUnit": {
+            "type": "string",
+            "enum": [
+              "each",
+              "10pc",
+              "12pc",
+              "24pc"
+            ],
+            "title": "Priceunit",
+            "default": "each"
+          },
           "price": {
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -10043,6 +10140,42 @@
               }
             ],
             "title": "Oldprice"
+          },
+          "asOfUtc": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Asofutc"
+          },
+          "nextOfferBoundaryAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextofferboundaryat"
+          },
+          "offerEndsAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offerendsat"
           },
           "stock": {
             "anyOf": [
@@ -13910,6 +14043,23 @@
               }
             ],
             "title": "Expected Unit Price"
+          },
+          "expected_price_unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "each",
+                  "10pc",
+                  "12pc",
+                  "24pc"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Price Unit"
           }
         },
         "type": "object",
@@ -13970,6 +14120,23 @@
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Unit Price"
+          },
+          "price_unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "each",
+                  "10pc",
+                  "12pc",
+                  "24pc"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Unit"
           },
           "original_price": {
             "anyOf": [
@@ -14422,6 +14589,40 @@
             "type": "string",
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Current"
+          },
+          "expected_price_unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "each",
+                  "10pc",
+                  "12pc",
+                  "24pc"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Price Unit"
+          },
+          "current_price_unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "each",
+                  "10pc",
+                  "12pc",
+                  "24pc"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Price Unit"
           }
         },
         "type": "object",
@@ -14539,6 +14740,16 @@
             ],
             "title": "Price"
           },
+          "price_unit": {
+            "type": "string",
+            "enum": [
+              "each",
+              "10pc",
+              "12pc",
+              "24pc"
+            ],
+            "title": "Price Unit"
+          },
           "old_price": {
             "anyOf": [
               {
@@ -14554,6 +14765,46 @@
               }
             ],
             "title": "Old Price"
+          },
+          "offer_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Price"
+          },
+          "offer_starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Starts At"
+          },
+          "offer_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Ends At"
           },
           "image_url": {
             "anyOf": [
@@ -14750,6 +15001,17 @@
             ],
             "title": "Price"
           },
+          "price_unit": {
+            "type": "string",
+            "enum": [
+              "each",
+              "10pc",
+              "12pc",
+              "24pc"
+            ],
+            "title": "Price Unit",
+            "default": "each"
+          },
           "old_price": {
             "anyOf": [
               {
@@ -14765,6 +15027,46 @@
               }
             ],
             "title": "Old Price"
+          },
+          "offer_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Price"
+          },
+          "offer_starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Starts At"
+          },
+          "offer_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Ends At"
           },
           "image_url": {
             "anyOf": [
@@ -14951,6 +15253,17 @@
           "pack": {
             "type": "string",
             "title": "Pack"
+          },
+          "priceUnit": {
+            "type": "string",
+            "enum": [
+              "each",
+              "10pc",
+              "12pc",
+              "24pc"
+            ],
+            "title": "Priceunit",
+            "default": "each"
           },
           "price": {
             "type": "string",
@@ -15796,6 +16109,40 @@
               }
             ],
             "title": "Historical Price"
+          },
+          "current_price_unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "each",
+                  "10pc",
+                  "12pc",
+                  "24pc"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Price Unit"
+          },
+          "historical_price_unit": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "each",
+                  "10pc",
+                  "12pc",
+                  "24pc"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Historical Price Unit"
           },
           "available_stock": {
             "anyOf": [
@@ -16991,6 +17338,17 @@
             ],
             "title": "Price"
           },
+          "price_unit": {
+            "type": "string",
+            "enum": [
+              "each",
+              "10pc",
+              "12pc",
+              "24pc"
+            ],
+            "title": "Price Unit",
+            "default": "each"
+          },
           "old_price": {
             "anyOf": [
               {
@@ -17006,6 +17364,46 @@
               }
             ],
             "title": "Old Price"
+          },
+          "offer_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Price"
+          },
+          "offer_starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Starts At"
+          },
+          "offer_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Ends At"
           },
           "image_url": {
             "anyOf": [
@@ -17174,6 +17572,57 @@
               }
             ],
             "title": "Price"
+          },
+          "price_unit": {
+            "type": "string",
+            "enum": [
+              "each",
+              "10pc",
+              "12pc",
+              "24pc"
+            ],
+            "title": "Price Unit",
+            "default": "each"
+          },
+          "offer_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Price"
+          },
+          "offer_starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Starts At"
+          },
+          "offer_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Ends At"
           },
           "stock": {
             "type": "integer",
