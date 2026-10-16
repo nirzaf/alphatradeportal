@@ -20,7 +20,7 @@ daily_dir="$archive_dir/daily"
 weekly_dir="$archive_dir/weekly"
 monthly_dir="$archive_dir/monthly"
 mkdir -p "$status_dir" "$hourly_dir" "$daily_dir" "$weekly_dir" "$monthly_dir"
-exec 9>"${BACKUP_LOCK_FILE:-/run/lock/alphatrade-db-backup.lock}"
+exec 9>"${POSTGRES_BACKUP_LOCK_FILE:-/run/lock/alphatrade-db-backup.lock}"
 flock -n 9 || { echo "another database backup is already running" >&2; exit 75; }
 
 stamp="$(date -u +%Y%m%d-%H%M%S)"
