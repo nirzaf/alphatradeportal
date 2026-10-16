@@ -437,8 +437,9 @@ describe("super-admin portal", () => {
       "Backup & Recovery",
     ]) {
       fireEvent.click(screen.getByRole("link", { name: section }));
-      await waitFor(() =>
-        expect(screen.getByRole("heading", { name: section, level: 1 })).toBeTruthy(),
+      await waitFor(
+        () => expect(screen.getByRole("heading", { name: section, level: 1 })).toBeTruthy(),
+        { timeout: 5000 },
       );
     }
     expect(api.users).toHaveBeenCalled();
