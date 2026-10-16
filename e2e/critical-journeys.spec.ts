@@ -566,7 +566,19 @@ test("@regression super admin completes the hardened control-plane and password-
     if (url.pathname.endsWith("/sources"))
       return route.fulfill({ json: { sources: ["alphatrade-app"] } });
     if (url.pathname.endsWith("/export"))
-      return route.fulfill({ body: "timestamp,service,level,message\n", contentType: "text/csv" });
+      return route.fulfill({
+        json: {
+          rows: [
+            {
+              ts: "1720000000000000000",
+              service: "alphatrade-app",
+              level: "info",
+              message: "e2e export log entry",
+              labels: {},
+            },
+          ],
+        },
+      });
     return route.fulfill({
       json: {
         service: "all",
@@ -633,6 +645,23 @@ test("@regression super admin completes the hardened control-plane and password-
 
   await navigation.getByRole("link", { name: "Live logs" }).click();
   await expect(page.getByText("e2e live log entry")).toBeVisible();
+  await expect(
+    page.getByText(
+      "JSON export includes INFO-level logs only. The level filter does not affect exports.",
+    ),
+  ).toBeVisible();
+  const [logsDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export JSON" }).click(),
+  ]);
+  expect(logsDownload.suggestedFilename()).toBe("super-admin-logs.json");
+  const logsDownloadPath = await logsDownload.path();
+  expect(logsDownloadPath).toBeTruthy();
+  const logsExport = JSON.parse(await readFile(logsDownloadPath!, "utf8")) as {
+    rows: Array<{ level: string; message: string }>;
+  };
+  expect(logsExport.rows).toHaveLength(1);
+  expect(logsExport.rows[0]).toMatchObject({ level: "info", message: "e2e export log entry" });
   await page.getByRole("button", { name: "Pause live logs" }).click();
   await page.getByRole("button", { name: "e2e-trace-1234" }).click();
   await expect(

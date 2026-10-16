@@ -1149,6 +1149,9 @@ export const translations = {
     databaseAuthAuditLogs: "Authentication audit logs",
     logsLoadFailed: "Unable to load system logs.",
     logsExportFailed: "Unable to export system logs.",
+    logsExportInfoOnly:
+      "JSON export includes INFO-level logs only. The level filter does not affect exports.",
+    logsExportNoMatches: "No INFO-level logs matched the export filters. No file was downloaded.",
     traceLoadFailed: "Unable to load the correlation trace.",
     logService: "Service",
     allServices: "All services",
@@ -2912,6 +2915,10 @@ export const translations = {
     databaseAuthAuditLogs: "அங்கீகாரத் தணிக்கைப் பதிவுகள்",
     logsLoadFailed: "கணினிப் பதிவுகளை ஏற்ற முடியவில்லை.",
     logsExportFailed: "கணினிப் பதிவுகளை ஏற்றுமதி செய்ய முடியவில்லை.",
+    logsExportInfoOnly:
+      "JSON ஏற்றுமதியில் INFO நிலை பதிவுகள் மட்டுமே இருக்கும். நிலை வடிகட்டி ஏற்றுமதியை மாற்றாது.",
+    logsExportNoMatches:
+      "ஏற்றுமதி வடிகட்டிகளுக்கு INFO நிலை பதிவுகள் எதுவும் பொருந்தவில்லை. கோப்பு பதிவிறக்கப்படவில்லை.",
     traceLoadFailed: "தொடர்புத் தடத்தை ஏற்ற முடியவில்லை.",
     logService: "சேவை",
     allServices: "அனைத்து சேவைகள்",
@@ -4633,6 +4640,9 @@ export const translations = {
     databaseAuthAuditLogs: "සත්‍යාපන විගණන සටහන්",
     logsLoadFailed: "පද්ධති ලොග් පූරණය කළ නොහැක.",
     logsExportFailed: "පද්ධති ලොග් නිර්යාත කළ නොහැක.",
+    logsExportInfoOnly:
+      "JSON නිර්යාතයට INFO මට්ටමේ ලොග් පමණක් ඇතුළත් වේ. මට්ටම් පෙරහන නිර්යාතයට බලපාන්නේ නැත.",
+    logsExportNoMatches: "නිර්යාත පෙරහන්වලට ගැළපෙන INFO මට්ටමේ ලොග් නොමැත. ගොනුව බාගත නොකළේය.",
     traceLoadFailed: "සම්බන්ධතා මාර්ගය පූරණය කළ නොහැක.",
     logService: "සේවාව",
     allServices: "සියලු සේවා",

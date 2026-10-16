@@ -214,7 +214,10 @@ curl -fsS \
 
 Log query and export access is audited. The API limits windows, result counts,
 and payload size and redacts recognized sensitive keys. It does not guarantee
-that arbitrary message text contains no personal data.
+that arbitrary message text contains no personal data. The Live Logs JSON
+export is intentionally INFO-only and matches Loki's lowercase `info` label;
+service, text, and time filters still apply. A response with `{"rows":[]}` is
+a no-match result, and the UI shows that state without downloading an empty file.
 
 ## Read-only database inspection
 

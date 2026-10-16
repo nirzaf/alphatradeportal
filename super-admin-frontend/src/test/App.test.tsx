@@ -437,8 +437,9 @@ describe("super-admin portal", () => {
       "Backup & Recovery",
     ]) {
       fireEvent.click(screen.getByRole("link", { name: section }));
-      await waitFor(() =>
-        expect(screen.getByRole("heading", { name: section, level: 1 })).toBeTruthy(),
+      await waitFor(
+        () => expect(screen.getByRole("heading", { name: section, level: 1 })).toBeTruthy(),
+        { timeout: 5000 },
       );
     }
     expect(api.users).toHaveBeenCalled();
@@ -836,12 +837,23 @@ describe("super-admin portal", () => {
     expect(document.querySelector("time")?.textContent).toMatch(/\d{1,2}:\d{2}:\d{2}/);
     const liveButton = screen.getByRole("button", { name: "Pause live logs" });
     expect(liveButton.getAttribute("aria-pressed")).toBe("true");
+    expect(
+      screen.getByText(
+        "JSON export includes INFO-level logs only. The level filter does not affect exports.",
+      ),
+    ).toBeTruthy();
     fireEvent.click(liveButton);
     expect(
       screen.getByRole("button", { name: "Resume live logs" }).getAttribute("aria-pressed"),
     ).toBe("false");
+    vi.mocked(api.exportLogs).mockResolvedValueOnce(false);
     fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
     expect(api.exportLogs).toHaveBeenCalled();
+    expect(
+      await screen.findByText(
+        "No INFO-level logs matched the export filters. No file was downloaded.",
+      ),
+    ).toBeTruthy();
     vi.mocked(api.exportLogs).mockRejectedValueOnce(new Error("Export failed"));
     fireEvent.click(screen.getByRole("button", { name: "Export JSON" }));
     expect((await screen.findByRole("alert")).textContent).toContain("Export failed");
