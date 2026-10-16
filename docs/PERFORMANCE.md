@@ -2,7 +2,7 @@
 
 > Documentation map: [README](./README.md)
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `052_product_scheduled_offers`
+> **Backend migration head:** `053_product_price_unit`
 
 This document records the production performance controls implemented for the
 single-VPS AlphaTrade deployment. Performance claims require measurements from

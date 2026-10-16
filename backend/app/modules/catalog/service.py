@@ -620,6 +620,7 @@ def catalog_product_row(
         "category": product.category,
         "categoryLocalized": (category_localized or {}).get(product.category),
         "pack": product.pack,
+        "priceUnit": getattr(product, "price_unit", None) or "each",
         "asOfUtc": as_of,
         "nextOfferBoundaryAt": pricing.next_offer_boundary_at,
         "offerEndsAt": product.offer_ends_at if pricing.is_scheduled_offer_active else None,

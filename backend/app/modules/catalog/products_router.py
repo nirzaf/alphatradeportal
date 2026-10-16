@@ -72,6 +72,7 @@ from app.modules.catalog.uploads import claim_uploads, inspect_uploads
 from app.modules.catalog.validation import (
     PG_INTEGER_MAX,
     CatalogInput,
+    PriceUnit,
     annotate_bulk_offer_errors,
     field_error,
     is_sku_collision,
@@ -133,6 +134,7 @@ class CatalogPageResponse(BaseModel):
         category: str
         categoryLocalized: dict[str, str] | None = None
         pack: str
+        priceUnit: PriceUnit = "each"
         price: Decimal
         oldPrice: Decimal | None = None
         asOfUtc: datetime | None = None
@@ -189,6 +191,7 @@ def _product_row(
         "category": product.category,
         "categoryLocalized": (category_localized or {}).get(product.category),
         "pack": product.pack,
+        "priceUnit": getattr(product, "price_unit", None) or "each",
         "asOfUtc": as_of,
         "nextOfferBoundaryAt": pricing.next_offer_boundary_at,
         "offerEndsAt": product.offer_ends_at if pricing.is_scheduled_offer_active else None,
@@ -809,6 +812,7 @@ class ProductCreate(CatalogInput):
     )
     pack: str = Field(default="", max_length=120)
     price: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
+    price_unit: PriceUnit = "each"
     old_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     offer_price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     offer_starts_at: datetime | None = None
@@ -876,6 +880,7 @@ class ProductPatch(CatalogInput):
     )
     pack: str | None = Field(default=None, max_length=120)
     price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
+    price_unit: PriceUnit | None = Field(default=None, json_schema_extra=omittable_non_null_schema)
     old_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     offer_price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     offer_starts_at: datetime | None = None
@@ -994,6 +999,7 @@ def _product_out(product: Product) -> dict[str, Any]:
         ),
         "pack": product.pack,
         "price": product.price,
+        "priceUnit": getattr(product, "price_unit", None) or "each",
         "oldPrice": product.old_price,
         "offerPrice": product.offer_price,
         "offerStartsAt": start,
@@ -1188,6 +1194,7 @@ async def create_product(
         category=category_name,
         pack=body.pack,
         price=body.price,
+        price_unit=body.price_unit,
         old_price=body.old_price,
         offer_price=body.offer_price,
         offer_starts_at=body.offer_starts_at,
@@ -1243,6 +1250,7 @@ async def create_product(
             "sku": sku,
             "name": body.name,
             "price": str(body.price),
+            "price_unit": body.price_unit,
             "old_price": str(body.old_price),
             "offer_price": str(body.offer_price),
             "offer_starts_at": str(body.offer_starts_at),
@@ -1306,6 +1314,7 @@ def _audit_product_state(product: Product) -> dict[str, Any]:
             "name",
             "category",
             "price",
+            "price_unit",
             "old_price",
             "offer_price",
             "offer_starts_at",
@@ -1604,7 +1613,7 @@ async def replace_product(
     else:
         selected_additional_categories = None
     projected = body.model_dump()
-    for field in ("offer_price", "offer_starts_at", "offer_ends_at"):
+    for field in ("offer_price", "offer_starts_at", "offer_ends_at", "price_unit"):
         if field not in body.model_fields_set:
             projected.pop(field, None)
     if projected.get("offer_price") is not None and "old_price" not in body.model_fields_set:
@@ -1636,6 +1645,8 @@ async def replace_product(
         sync_additional_categories(product, selected_additional_categories)
     product.pack = body.pack
     product.price = body.price
+    if "price_unit" in body.model_fields_set:
+        product.price_unit = body.price_unit
     product.old_price = body.old_price
     for field in ("offer_price", "offer_starts_at", "offer_ends_at"):
         if field in body.model_fields_set:
@@ -1955,6 +1966,7 @@ async def execute_bulk_upsert(
         "price",
         "stock",
         "show_stock_to_buyers",
+        "price_unit",
     } | OFFER_FIELDS
     for index, row in enumerate(body.products):
         resolved_sku = resolved_skus[index]
@@ -1988,6 +2000,8 @@ async def execute_bulk_upsert(
                 "additional_category_ids",
             }
         )
+        if product is not None and "price_unit" not in row.model_fields_set:
+            values.pop("price_unit", None)
         additional_ids_supplied = "additional_category_ids" in row.model_fields_set and (
             legacy_fields is None or "additional_category_ids" in legacy_fields[index]
         )
@@ -2083,6 +2097,16 @@ async def execute_bulk_upsert(
             image_urls,
             selected_additional_categories,
         ) in enumerate(projections):
+            is_new_product = product is None
+            previous_unit_state = (
+                {
+                    "price_unit": product.price_unit,
+                    "price": str(product.price),
+                    "stock": product.stock,
+                }
+                if product is not None
+                else None
+            )
             before_offer = (
                 {
                     key: str(getattr(product, key, None))
@@ -2136,6 +2160,30 @@ async def execute_bulk_upsert(
                     new_category_ids = previous_category_ids
                 updated += 1
                 product.updated_at = func.clock_timestamp()
+            if "price_unit" in values and (
+                previous_unit_state is None
+                and product.price_unit != "each"
+                or previous_unit_state is not None
+                and previous_unit_state["price_unit"] != product.price_unit
+            ):
+                await record_audit_event(
+                    db,
+                    event_type=(
+                        "product_price_unit_created"
+                        if is_new_product
+                        else "product_price_unit_changed"
+                    ),
+                    actor_id=admin.id,
+                    target_type="product",
+                    target_id=_product_audit_target_id(product),
+                    previous=previous_unit_state,
+                    new={
+                        "price_unit": product.price_unit,
+                        "price": str(product.price),
+                        "stock": product.stock,
+                    },
+                    request_id=request_id,
+                )
             if OFFER_FIELDS.intersection(values):
                 await record_audit_event(
                     db,

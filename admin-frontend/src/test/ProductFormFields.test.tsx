@@ -25,6 +25,7 @@ const baseValue: ProductFormState = {
   category: "Beverages",
   additional_category_ids: [],
   pack: "case",
+  price_unit: "each",
   price: "100",
   stock: "10",
   show_stock_to_buyers: false,
@@ -37,6 +38,7 @@ function renderFields(
   errors: ProductFormErrors = {},
   validationAttempt = 0,
   onAdditionalCategoriesChange = vi.fn(),
+  onPriceUnitChange = vi.fn(),
 ) {
   return render(
     <LanguageProvider fixedLanguage="en">
@@ -49,6 +51,7 @@ function renderFields(
         imageUploading={false}
         pendingPreviews={[]}
         onFieldChange={vi.fn()}
+        onPriceUnitChange={onPriceUnitChange}
         onAdditionalCategoriesChange={onAdditionalCategoriesChange}
         onImageUpload={vi.fn()}
         onRemoveImage={vi.fn()}
@@ -96,6 +99,18 @@ describe("ProductFormFields localization tabs", () => {
     expect(search.getAttribute("aria-describedby")).toBe("additional-categories-error");
     expect(screen.getAllByText(error)).toHaveLength(1);
     expect(screen.getByRole("alert").id).toBe("additional-categories-error");
+  });
+
+  it("offers the four localized price units and emits only a supported selection", () => {
+    const onPriceUnitChange = vi.fn();
+    renderFields(baseValue, {}, 0, vi.fn(), onPriceUnitChange);
+    const selector = screen.getByRole("combobox", { name: "Price unit" });
+    expect(
+      Array.from((selector as HTMLSelectElement).options).map((option) => option.value),
+    ).toEqual(["each", "10pc", "12pc", "24pc"]);
+    fireEvent.change(selector, { target: { value: "24pc" } });
+    expect(onPriceUnitChange).toHaveBeenCalledWith("24pc");
+    expect(screen.getByText(/price is for one selected selling unit/i)).toBeTruthy();
   });
 
   it("disables autocomplete on product metadata in every locale", () => {
@@ -157,6 +172,7 @@ describe("ProductFormFields localization tabs", () => {
           imageUploading={false}
           pendingPreviews={[]}
           onFieldChange={vi.fn()}
+          onPriceUnitChange={vi.fn()}
           onAdditionalCategoriesChange={vi.fn()}
           onImageUpload={vi.fn()}
           onRemoveImage={vi.fn()}
@@ -185,6 +201,7 @@ describe("ProductFormFields localization tabs", () => {
           imageUploading={false}
           pendingPreviews={[]}
           onFieldChange={vi.fn()}
+          onPriceUnitChange={vi.fn()}
           onAdditionalCategoriesChange={vi.fn()}
           onImageUpload={vi.fn()}
           onRemoveImage={vi.fn()}
@@ -210,6 +227,7 @@ describe("ProductFormFields optional SKU", () => {
           imageUploading={false}
           pendingPreviews={[]}
           onFieldChange={vi.fn()}
+          onPriceUnitChange={vi.fn()}
           onAdditionalCategoriesChange={vi.fn()}
           onImageUpload={vi.fn()}
           onRemoveImage={vi.fn()}

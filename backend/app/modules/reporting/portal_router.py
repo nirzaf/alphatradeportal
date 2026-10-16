@@ -106,6 +106,7 @@ async def _build_portal_data(
             "category": product.category,
             "categoryLocalized": category_localized.get(product.category),
             "pack": product.pack,
+            "priceUnit": getattr(product, "price_unit", None) or "each",
             "price": pricing.effective_price,
             "oldPrice": pricing.comparison_price,
             "stock": (product.available_stock if enable_inventory else product.stock)

@@ -13,6 +13,7 @@ const products: Product[] = [
     name: "Tea",
     category: "Tea",
     pack: "case",
+    priceUnit: "each",
     price: 10,
     min: 1,
     stock: 100,

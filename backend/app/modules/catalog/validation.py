@@ -11,6 +11,9 @@ from sqlalchemy.exc import IntegrityError
 PG_INTEGER_MAX = 2_147_483_647
 # A 5000-row gallery can exceed asyncpg's 32767 bind limit.
 CATALOG_LOCK_BATCH_SIZE = 10_000
+PRICE_UNITS = ("each", "10pc", "12pc", "24pc")
+PriceUnit = Literal["each", "10pc", "12pc", "24pc"]
+PRICE_UNIT_CHECK = "price_unit IN ('each', '10pc', '12pc', '24pc')"
 
 
 class LocalizedProductInput(BaseModel):
@@ -60,6 +63,15 @@ def omittable_non_null_schema(schema: dict[str, Any]) -> None:
 
 
 class CatalogInput(BaseModel):
+    @field_validator("price_unit", mode="before", check_fields=False)
+    @classmethod
+    def price_unit_cannot_be_null(cls, value: Any) -> Any:
+        if value is None:
+            raise field_error(
+                "price_unit", "INVALID_PRICE_UNIT", "Choose one of the supported price units"
+            )
+        return value
+
     @field_validator("offer_price", mode="before", check_fields=False)
     @classmethod
     def offer_money(cls, value: Any) -> Decimal | None:
@@ -197,6 +209,25 @@ def validate_projected_product(
         details = cast(dict[str, Any], error.detail)
         details.update({"stock": stock, "reservedStock": reserved})
         raise error
+    if previous is not None:
+        previous_price_unit = getattr(previous, "price_unit", "each")
+        if "price_unit" in values and values["price_unit"] != previous_price_unit:
+            missing = {"price", "stock"} - values.keys()
+            if missing:
+                raise field_error(
+                    "price_unit",
+                    "PRICE_UNIT_REQUIRES_PRICE_STOCK",
+                    "Changing the price unit requires reviewing and resubmitting price and stock",
+                    row=row,
+                )
+            if reserved > 0:
+                raise field_error(
+                    "price_unit",
+                    "PRICE_UNIT_RESERVED_STOCK",
+                    "Release all reserved stock before changing the price unit",
+                    status=409,
+                    row=row,
+                )
 
 
 def require_edit_precondition(

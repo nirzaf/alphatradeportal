@@ -19,6 +19,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.modules.catalog.public import PRICE_UNIT_CHECK
 from app.platform.database.database import Base
 
 
@@ -95,6 +96,9 @@ class OrderItem(Base):
         CheckConstraint("quantity > 0", name="quantity_positive"),
         CheckConstraint("unit_price >= 0", name="unit_price_nonnegative"),
         CheckConstraint(
+            f"price_unit IS NULL OR ({PRICE_UNIT_CHECK})", name="order_item_price_unit_allowed"
+        ),
+        CheckConstraint(
             "fulfilled_quantity >= 0 AND fulfilled_quantity <= quantity",
             name="fulfilled_quantity_valid",
         ),
@@ -105,6 +109,8 @@ class OrderItem(Base):
     product_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("products.id"), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    # Null is retained for legacy lines whose historical price basis is unknown.
+    price_unit: Mapped[str | None] = mapped_column(String(8), nullable=True)
 
     # Immutable product snapshot at submission time (spec §8.3)
     sku: Mapped[str | None] = mapped_column(String(60), nullable=True)

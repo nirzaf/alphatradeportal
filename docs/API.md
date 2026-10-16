@@ -362,6 +362,25 @@ detail/list and mutation responses return `additionalCategoryIds` for editing.
 See [catalog robustness](./CATALOG_ROBUSTNESS.md) for lock order, cleanup,
 rollout requirements and the separate security companion.
 
+### Product price units
+
+Products expose `priceUnit` with exactly `each`, `10pc`, `12pc`, or `24pc`.
+The price is for one selected sellable unit; `pack` remains independent
+descriptive text. Product catalog and Admin writes accept `price_unit`; omitted
+values default to `each` on create and are preserved on existing products in
+legacy replacement and bulk writes. Changing a unit requires explicitly
+resubmitting `price` and `stock`, and returns `409 PRICE_UNIT_RESERVED_STOCK`
+while any stock is reserved. Invalid units return a validation error.
+
+Order submission accepts optional `expected_price_unit` alongside
+`expected_unit_price`. A mismatch returns `409 PRICE_CHANGED` with expected and
+current unit details, including when the numeric price is unchanged. New order
+lines snapshot `price_unit`; historical lines keep it `null` when the past
+basis is unknown. Order detail returns `price_unit`, and reorder preview
+returns `historical_price_unit` and `current_price_unit`. Quantity and totals
+remain in sellable units with no piece conversion. Invoice PDFs use the stored
+snapshot when available and remain neutral for older lines.
+
 ### Notifications
 
 The notification rows in PostgreSQL are the durable source of truth. The SSE
@@ -587,7 +606,7 @@ image URLs, and records access in the Super Admin audit trail.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `052_product_scheduled_offers`. Migration 013 adds
+- The backend schema head is `053_product_price_unit`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;

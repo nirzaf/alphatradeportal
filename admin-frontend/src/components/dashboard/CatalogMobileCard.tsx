@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, Package, Pencil } from "lucide-react";
-import { IconButton, localizeCategory, useLanguage } from "@alphatrade/shared";
+import { IconButton, localizeCategory, priceUnitLabelKey, useLanguage } from "@alphatrade/shared";
 import type { AdminProductDetail } from "@/api/catalog";
 
 type Props = {
@@ -86,7 +86,7 @@ export default function CatalogMobileCard({ product, onOpen, onEdit, onStatus }:
             {t("price")}
           </dt>
           <dd className="mt-0.5 font-bold tabular-nums text-ink">
-            {formatCurrency(product.price)}
+            {formatCurrency(product.price)} / {t(priceUnitLabelKey(product.priceUnit))}
           </dd>
         </div>
         <div>

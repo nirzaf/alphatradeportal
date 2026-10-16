@@ -78,6 +78,7 @@ async def upsert_product(
         category=category_name,
         pack=body.pack,
         price=body.price,
+        price_unit=body.price_unit,
         offer_price=body.offer_price,
         offer_starts_at=body.offer_starts_at,
         offer_ends_at=body.offer_ends_at,
@@ -110,6 +111,15 @@ async def upsert_product(
             request_id=request_id,
         )
     await sync_product_images(db, product, image_urls, lifecycle_locked=True)
+    await record_audit_event(
+        db,
+        event_type="product_created",
+        actor_id=admin.id,
+        target_type="product",
+        target_id=product.id,
+        new={"sku": sku, "price": str(body.price), "price_unit": body.price_unit},
+        request_id=request_id,
+    )
     if OFFER_FIELDS.intersection(body.model_fields_set):
         await record_audit_event(
             db,
@@ -153,6 +163,8 @@ async def bulk_upsert_products(
             "image_url": product.image_url,
             "image_urls": product.image_urls,
         }
+        if "price_unit" in product.model_fields_set:
+            row["price_unit"] = product.price_unit
         if "additional_category_ids" in product.model_fields_set:
             row["additional_category_ids"] = product.additional_category_ids
         row.update({key: getattr(product, key) for key in OFFER_FIELDS & product.model_fields_set})

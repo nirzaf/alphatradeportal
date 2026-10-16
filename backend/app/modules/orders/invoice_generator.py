@@ -47,6 +47,12 @@ DEFAULT_COMPANY_INFO = {
     "phone": "+94 11 234 5678",
     "reg_no": "PV-00239481",
 }
+INVOICE_PRICE_UNIT_LABELS = {
+    "each": "Each",
+    "10pc": "10 pcs",
+    "12pc": "12 pcs",
+    "24pc": "24 pcs",
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +84,7 @@ class InvoiceItemSnapshot:
     pack: str | None
     quantity: int
     unit_price: Decimal | str | int | float
+    price_unit: str | None = None
     line_total: Decimal | str | int | float | None = None
 
 
@@ -108,6 +115,7 @@ def invoice_render_inputs(
             pack=getattr(item, "pack", None),
             quantity=int(getattr(item, "quantity", 1) or 1),
             unit_price=getattr(item, "unit_price", 0),
+            price_unit=getattr(item, "price_unit", None),
             line_total=getattr(item, "line_total", None),
         )
         for item in items
@@ -439,6 +447,10 @@ def generate_order_invoice_pdf(
         pack = getattr(item, "pack", None) or "—"
         qty = int(getattr(item, "quantity", 1))
         unit_price = Decimal(str(getattr(item, "unit_price", 0)))
+        price_unit = getattr(item, "price_unit", None)
+        unit_label = (
+            INVOICE_PRICE_UNIT_LABELS.get(price_unit) if isinstance(price_unit, str) else None
+        )
         persisted_line_total = getattr(item, "line_total", None)
         line_total = Decimal(
             str(persisted_line_total if persisted_line_total is not None else unit_price * qty)
@@ -455,7 +467,12 @@ def generate_order_invoice_pdf(
             desc_paragraph,
             Paragraph(pack, style_cell_left),
             Paragraph(f"{qty:,}", style_cell_bold_right),
-            Paragraph(format_currency_lkr(unit_price), style_cell_right),
+            Paragraph(
+                f"{format_currency_lkr(unit_price)} / {unit_label}"
+                if unit_label
+                else format_currency_lkr(unit_price),
+                style_cell_right,
+            ),
             Paragraph(format_currency_lkr(line_total), style_cell_bold_right),
         ]
         table_data.append(row)

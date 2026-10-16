@@ -1,7 +1,12 @@
-import { categoryPathLabel } from "@alphatrade/shared";
+import { categoryPathLabel, isPriceUnit, PRICE_UNITS, priceUnitLabelKey } from "@alphatrade/shared";
 import { useEffect, useRef, useState } from "react";
 import { IconButton, useLanguage } from "@alphatrade/shared";
-import type { Language, LocalizedProductValues, ProductImageAsset } from "@alphatrade/shared";
+import type {
+  Language,
+  LocalizedProductValues,
+  ProductImageAsset,
+  PriceUnit,
+} from "@alphatrade/shared";
 import type { ProductCategory } from "@/api/catalog";
 import { Image as ImageIcon, Upload, X } from "lucide-react";
 
@@ -17,6 +22,7 @@ export type ProductFormState = {
   category: string;
   additional_category_ids: number[];
   pack: string;
+  price_unit: PriceUnit;
   old_price?: string;
   badge?: string;
   minimum_order?: string;
@@ -32,6 +38,7 @@ export type ProductFormState = {
 export type ProductFormErrors = Partial<
   Record<
     | ProductFormField
+    | "price_unit"
     | "images"
     | "additional_category_ids"
     | `localized.${Language}.${"name" | "description" | "pack"}`,
@@ -40,7 +47,7 @@ export type ProductFormErrors = Partial<
 >;
 export type ProductFormField = Exclude<
   keyof ProductFormState,
-  "image_urls" | "show_stock_to_buyers" | "localized" | "additional_category_ids"
+  "image_urls" | "show_stock_to_buyers" | "localized" | "additional_category_ids" | "price_unit"
 >;
 
 type Props = {
@@ -56,6 +63,7 @@ type Props = {
   pendingPreviews: string[];
   imageAssets?: ProductImageAsset[];
   onFieldChange: (field: ProductFormField, value: string) => void;
+  onPriceUnitChange: (value: PriceUnit) => void;
   onAdditionalCategoriesChange: (ids: number[]) => void;
   onLocalizedFieldChange?: (
     language: Language,
@@ -81,6 +89,7 @@ export default function ProductFormFields({
   pendingPreviews,
   imageAssets = [],
   onFieldChange,
+  onPriceUnitChange,
   onAdditionalCategoriesChange,
   onLocalizedFieldChange,
   onToggleShowStock,
@@ -499,6 +508,47 @@ export default function ProductFormFields({
               className="block text-xs font-semibold text-red-600 mt-1"
             >
               {errors.price}
+            </small>
+          )}
+        </label>
+
+        <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+          <span>{t("priceUnitLabel")}</span>
+          <select
+            name="price_unit"
+            autoComplete="off"
+            value={value.price_unit}
+            onChange={(event) => {
+              const nextUnit = event.target.value;
+              if (isPriceUnit(nextUnit)) onPriceUnitChange(nextUnit);
+            }}
+            aria-label={t("priceUnitLabel")}
+            aria-invalid={Boolean(errors.price_unit)}
+            aria-describedby={[
+              "product-price-unit-help",
+              errors.price_unit ? "product-price-unit-error" : null,
+            ]
+              .filter(Boolean)
+              .join(" ")}
+            required
+            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+          >
+            {PRICE_UNITS.map((unit) => (
+              <option key={unit} value={unit}>
+                {t(priceUnitLabelKey(unit))}
+              </option>
+            ))}
+          </select>
+          <small id="product-price-unit-help" className="block text-xs font-normal text-slate-500">
+            {t("priceUnitHelp")}
+          </small>
+          {errors.price_unit && (
+            <small
+              id="product-price-unit-error"
+              role="alert"
+              className="block text-xs font-semibold text-red-600"
+            >
+              {errors.price_unit}
             </small>
           )}
         </label>

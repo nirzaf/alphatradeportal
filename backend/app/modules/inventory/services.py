@@ -64,6 +64,10 @@ async def get_current_reorder_items(
         historical_price = getattr(item, "unit_price", None)
         if historical_price is not None and historical_price != pricing.effective_price:
             issues.append("PRICE_CHANGED")
+        historical_price_unit = getattr(item, "price_unit", None)
+        current_price_unit = getattr(product, "price_unit", None) or "each"
+        if historical_price_unit is not None and historical_price_unit != current_price_unit:
+            issues.append("PRICE_UNIT_CHANGED")
         limits = [value for value in (product.max_quantity, available) if value is not None]
         suggested = normalize_quantity(
             requested, minimum, increment, min(limits) if limits else None
@@ -99,6 +103,8 @@ async def get_current_reorder_items(
                 "suggested_quantity": suggested,
                 "current_price": pricing.effective_price,
                 "historical_price": historical_price,
+                "current_price_unit": current_price_unit,
+                "historical_price_unit": historical_price_unit,
                 "available_stock": available
                 if getattr(product, "show_stock_to_buyers", False)
                 else None,
@@ -187,13 +193,25 @@ async def lock_and_validate_products_for_order(
 
         pricing = resolve_product_price(product, as_of)
         expected_price = getattr(item, "expected_unit_price", None)
-        if expected_price is not None and Decimal(str(expected_price)) != pricing.effective_price:
+        expected_price_unit = getattr(item, "expected_price_unit", None)
+        current_price_unit = getattr(product, "price_unit", None) or "each"
+        price_changed = (
+            expected_price is not None and Decimal(str(expected_price)) != pricing.effective_price
+        )
+        price_unit_changed = (
+            expected_price_unit is not None and expected_price_unit != current_price_unit
+        )
+        if price_changed or price_unit_changed:
             price_warnings.append(
                 {
                     "product_id": product.id,
                     "name": product.name,
-                    "expected": str(expected_price),
+                    "expected": str(
+                        expected_price if expected_price is not None else pricing.effective_price
+                    ),
                     "current": str(pricing.effective_price),
+                    "expected_price_unit": expected_price_unit,
+                    "current_price_unit": current_price_unit,
                 }
             )
 
@@ -206,6 +224,7 @@ async def lock_and_validate_products_for_order(
                 "sku": product.sku,
                 "product_name": product.name,
                 "pack": product.pack,
+                "price_unit": getattr(product, "price_unit", None) or "each",
                 "quantity": item.quantity,
                 "unit_price": pricing.effective_price,
                 "original_price": pricing.comparison_price,

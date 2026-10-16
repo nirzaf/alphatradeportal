@@ -3,6 +3,7 @@ import type {
   LocalizedProductValues,
   ProductImageAsset,
   LocalizedCategoryValues,
+  PriceUnit,
 } from "@alphatrade/shared";
 import type { components } from "@alphatrade/shared/api/generated";
 
@@ -30,6 +31,7 @@ type CreateDefaults =
   | "description"
   | "additional_category_ids"
   | "pack"
+  | "price_unit"
   | "stock"
   | "active"
   | "minimum_order"
@@ -81,6 +83,7 @@ export function bulkImportProducts(
     category: string;
     pack: string;
     price: number;
+    price_unit?: PriceUnit;
     stock: number;
     additional_category_ids?: number[];
   }>,

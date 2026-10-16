@@ -7,11 +7,12 @@ import {
   useModalFocus,
   IconButton,
   isAbortError,
+  isPriceUnit,
   localizeErrorCode,
   queryKeys,
   resolvePortalUrl,
 } from "@alphatrade/shared";
-import type { Language, PortalData, ProductImageAsset, User } from "@alphatrade/shared";
+import type { Language, PortalData, ProductImageAsset, PriceUnit, User } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { updateBuyerStatus } from "@/api/buyers";
 import {
@@ -126,6 +127,7 @@ type EditingProduct = Omit<
     | "offer_ends_at"
   > & {
     description: string;
+    price_unit: AdminProductDetail["priceUnit"];
     price: string;
     stock: string;
     show_stock_to_buyers: boolean;
@@ -134,6 +136,7 @@ type EditingProduct = Omit<
 
 function commercialForm(product: AdminProductDetail) {
   return {
+    price_unit: product.priceUnit,
     offer_price: product.offerPrice == null ? "" : String(product.offerPrice),
     offer_starts_at: utcToColomboInput(product.offerStartsAt),
     offer_ends_at: utcToColomboInput(product.offerEndsAt),
@@ -252,6 +255,7 @@ function AdminDashboardContent({
     category: "",
     additional_category_ids: [],
     pack: "",
+    price_unit: "each",
     price: "",
     stock: "",
     show_stock_to_buyers: false,
@@ -674,6 +678,7 @@ function AdminDashboardContent({
       const response = await upsertProduct({
         ...newProduct,
         sku: newProduct.sku.trim() ? newProduct.sku.trim() : undefined,
+        price_unit: newProduct.price_unit,
         price: newProduct.price.trim(),
         ...commercialPayload(newProduct),
         stock: newProduct.stock.trim() ? Number(newProduct.stock) : 0,
@@ -716,7 +721,7 @@ function AdminDashboardContent({
           ? "images"
           : entry.field;
       if (
-        /^(sku|name|description|category|additional_category_ids|pack|price|stock|old_price|offer_price|offer_starts_at|offer_ends_at|badge|minimum_order|order_increment|max_quantity|featured_rank|images|localized\.(en|ta|si)\.(name|description|pack))$/.test(
+        /^(sku|name|description|category|additional_category_ids|pack|price|price_unit|stock|old_price|offer_price|offer_starts_at|offer_ends_at|badge|minimum_order|order_increment|max_quantity|featured_rank|images|localized\.(en|ta|si)\.(name|description|pack))$/.test(
           field,
         )
       )
@@ -724,7 +729,9 @@ function AdminDashboardContent({
           ? t("scheduledOfferInvalid")
           : entry.code === "STOCK_BELOW_RESERVED"
             ? t("catalogStockReserved")
-            : t("catalogInvalidField");
+            : entry.code === "PRICE_UNIT_RESERVED_STOCK"
+              ? t("priceUnitReservedStock")
+              : t("catalogInvalidField");
     }
     if (!Object.keys(errors).length && error.code) {
       const field =
@@ -734,8 +741,14 @@ function AdminDashboardContent({
             ? "category"
             : error.code === "STOCK_BELOW_RESERVED"
               ? "stock"
-              : null;
-      if (field) errors[field] = catalogErrorMessage(error, t("catalogInvalidField"));
+              : error.code === "PRICE_UNIT_RESERVED_STOCK"
+                ? "price_unit"
+                : null;
+      if (field)
+        errors[field] =
+          error.code === "PRICE_UNIT_RESERVED_STOCK"
+            ? t("priceUnitReservedStock")
+            : catalogErrorMessage(error, t("catalogInvalidField"));
     }
     if (Object.keys(errors).length) reportProductValidation(errors);
   }
@@ -747,6 +760,7 @@ function AdminDashboardContent({
     if (form.sku.trim() && form.sku.trim().length > 60) errors.sku = t("catalogInvalidField");
     if (!form.name.trim()) errors.name = t("productNameRequired");
     if (!form.category.trim()) errors.category = t("categoryRequired");
+    if (!isPriceUnit(form.price_unit)) errors.price_unit = t("catalogInvalidField");
     const moneyValid = (value: string) => /^\d{1,12}(?:\.\d{1,2})?$/.test(value.trim());
     if (!moneyValid(form.price) || Number(form.price) <= 0)
       errors.price = t("positivePriceRequired");
@@ -888,6 +902,7 @@ function AdminDashboardContent({
       category: categories.find((category) => category.active)?.name ?? "",
       additional_category_ids: [],
       pack: "",
+      price_unit: "each",
       price: "",
       stock: "",
       show_stock_to_buyers: false,
@@ -1459,6 +1474,7 @@ function AdminDashboardContent({
         category: editingProduct.category,
         additional_category_ids: editingProduct.additional_category_ids,
         pack: editingProduct.pack,
+        price_unit: editingProduct.price_unit,
         price: editingProduct.price.trim(),
         ...commercialPayload(editingProduct, editingProduct),
         stock: editingProduct.stock.trim() ? Number(editingProduct.stock) : 0,
@@ -2077,6 +2093,11 @@ function AdminDashboardContent({
                           [field]: undefined,
                         }));
                       }}
+                      onPriceUnitChange={(price_unit: PriceUnit) => {
+                        updateProductFormDirty(true);
+                        setNewProduct((product) => ({ ...product, price_unit }));
+                        setProductFormErrors((errors) => ({ ...errors, price_unit: undefined }));
+                      }}
                       onAdditionalCategoriesChange={(ids) => {
                         updateProductFormDirty(true);
                         setNewProduct((product) => ({ ...product, additional_category_ids: ids }));
@@ -2234,6 +2255,14 @@ function AdminDashboardContent({
                           ...errors,
                           [field]: undefined,
                         }));
+                      }}
+                      onPriceUnitChange={(price_unit: PriceUnit) => {
+                        if (productSaving) return;
+                        updateProductFormDirty(true);
+                        setEditingProduct((product) =>
+                          product ? { ...product, price_unit } : product,
+                        );
+                        setProductFormErrors((errors) => ({ ...errors, price_unit: undefined }));
                       }}
                       onAdditionalCategoriesChange={(ids) => {
                         if (productSaving) return;
