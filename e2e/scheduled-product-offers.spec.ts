@@ -14,7 +14,7 @@ test("@regression scheduled offer activates, expires, fences checkout and preser
   await editor.getByRole("textbox", { name: /^SKU/ }).fill(sku);
   await editor.getByRole("textbox", { name: "Product name", exact: true }).fill(sku);
   await editor
-    .getByRole("combobox", { name: "Primary category (required)", exact: true })
+    .getByRole("combobox", { name: "Main category (required)", exact: true })
     .selectOption("GENERAL HOUSEHOLDS");
   await editor.getByRole("spinbutton", { name: "Price (Rs.)", exact: true }).fill("100");
   await editor.getByRole("spinbutton", { name: /^Stock/ }).fill("20");

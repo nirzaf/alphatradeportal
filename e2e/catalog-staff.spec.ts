@@ -156,6 +156,9 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
       .getByRole("textbox", { name: /^Product description/ })
       .fill("Staff-authored product description");
     await staffProductForm
+      .getByRole("combobox", { name: "Main category (required)", exact: true })
+      .selectOption({ index: 1 });
+    await staffProductForm
       .getByRole("spinbutton", { name: "Price (Rs.)", exact: true })
       .fill("12.34");
     await staffProductForm

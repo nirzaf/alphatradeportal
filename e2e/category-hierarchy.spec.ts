@@ -105,8 +105,15 @@ test("@regression three-level category creation and Buyer deep-link navigation",
     .getByRole("textbox", { name: /^Product description/ })
     .fill("One product, one inventory record, with multiple category assignments.");
   await productDialog
-    .getByRole("combobox", { name: "Primary category (required)", exact: true })
+    .getByRole("combobox", { name: "Main category (required)", exact: true })
+    .selectOption(names[0]);
+  await productDialog
+    .getByRole("combobox", { name: "Subcategory (optional)", exact: true })
+    .selectOption(names[1]);
+  await productDialog
+    .getByRole("combobox", { name: "Specific subcategory (optional)", exact: true })
     .selectOption(names[3]);
+  await productDialog.getByRole("button", { name: "Choose other categories", exact: true }).click();
   await productDialog.getByRole("checkbox", { name: names[0], exact: true }).check();
   await productDialog.getByRole("checkbox", { name: secondaryCategory, exact: true }).check();
   await productDialog.getByRole("spinbutton", { name: "Price (Rs.)", exact: true }).fill("44");
@@ -118,7 +125,9 @@ test("@regression three-level category creation and Buyer deep-link navigation",
   await productDialog.getByRole("button", { name: "Add product", exact: true }).click();
   const productSaved = await productResponse;
   expect(productSaved.status()).toBe(201);
-  expect((await productSaved.json()).product.additionalCategoryIds).toEqual(
+  const savedProduct = (await productSaved.json()).product;
+  expect(savedProduct.category).toBe(names[3]);
+  expect(savedProduct.additionalCategoryIds).toEqual(
     [categoryIds[0], secondaryCategoryId].sort((left: number, right: number) => left - right),
   );
   await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).last().click();
@@ -131,6 +140,15 @@ test("@regression three-level category creation and Buyer deep-link navigation",
   await expect(productRow).toHaveCount(1);
   await productRow.getByRole("button", { name: "Edit", exact: true }).click();
   const editor = page.getByRole("dialog");
+  await expect(
+    editor.getByRole("combobox", { name: "Main category (required)", exact: true }),
+  ).toHaveValue(names[0]);
+  await expect(
+    editor.getByRole("combobox", { name: "Subcategory (optional)", exact: true }),
+  ).toHaveValue(names[1]);
+  await expect(
+    editor.getByRole("combobox", { name: "Specific subcategory (optional)", exact: true }),
+  ).toHaveValue(names[3]);
   await expect(editor.getByRole("checkbox", { name: names[0], exact: true })).toBeChecked();
   await expect(
     editor.getByRole("checkbox", { name: secondaryCategory, exact: true }),
