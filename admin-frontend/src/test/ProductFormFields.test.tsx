@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { LanguageProvider, type LocalizedProductValues } from "@alphatrade/shared";
 import ProductFormFields, {
@@ -158,6 +158,9 @@ describe("ProductFormFields localization tabs", () => {
     expect((mainCategory as HTMLSelectElement).required).toBe(true);
     expect((mainCategory as HTMLSelectElement).value).toBe("");
     expect(
+      within(screen.getByRole("list", { name: "Category placement" })).getAllByRole("listitem"),
+    ).toHaveLength(1);
+    expect(
       Array.from((mainCategory as HTMLSelectElement).options).map((option) => option.value),
     ).toEqual(["", "Beverages", "Offers", "Orphan"]);
     expect(screen.queryByRole("combobox", { name: "Subcategory (optional)" })).toBeNull();
@@ -180,6 +183,9 @@ describe("ProductFormFields localization tabs", () => {
         .value,
     ).toBe("Beverages");
     const subcategory = screen.getByRole("combobox", { name: "Subcategory (optional)" });
+    expect(
+      within(screen.getByRole("list", { name: "Category placement" })).getAllByRole("listitem"),
+    ).toHaveLength(2);
     expect((subcategory as HTMLSelectElement).value).toBe("");
     expect(
       Array.from((subcategory as HTMLSelectElement).options).map((option) => option.value),
@@ -207,6 +213,9 @@ describe("ProductFormFields localization tabs", () => {
       </LanguageProvider>,
     );
     const leaf = screen.getByRole("combobox", { name: "Specific subcategory (optional)" });
+    expect(
+      within(screen.getByRole("list", { name: "Category placement" })).getAllByRole("listitem"),
+    ).toHaveLength(3);
     expect((leaf as HTMLSelectElement).value).toBe("");
     fireEvent.change(leaf, { target: { value: "Ceylon" } });
     expect(onFieldChange).toHaveBeenLastCalledWith("category", "Ceylon");

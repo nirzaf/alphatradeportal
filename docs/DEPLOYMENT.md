@@ -243,21 +243,36 @@ The deployment wrapper performs these operations:
     Admin, and Super Admin HTTP 200 responses, healthy app/auth containers, all
     three workers running with zero restarts, and fresh post-activation
     `notification`, `media`, and `maintenance` heartbeats.
-14. After readiness succeeds and automatic rollback is no longer required,
-    runs scoped best-effort storage maintenance: it keeps the five newest valid
-    `pre-<sha>.tar.gz` source snapshots, fully prunes the idle dedicated CI
-    Docker daemon, and removes only exited `ckc` one-shot helpers and
-    unreferenced dangling `ckc` images. A maintenance failure is reported but
-    does not roll back a healthy release. Database, media, secrets,
-    certificates, shared-host build cache, L4L resources, and unrelated files
-    are never retention targets.
+14. After health succeeds and automatic source rollback is no longer required,
+    creates a verified Recovery Point for this exact release. It temporarily
+    serializes Recovery Point writers, pauses the active database archive,
+    media copy/reconcile, and backup verification timers, and waits for
+    in-flight jobs; then writes a new encrypted
+    PostgreSQL archive, refreshes the append-preserving media copy and
+    manifest, and verifies both the off-host backups and database media
+    references. Every report must complete after this checkpoint starts, and
+    the Recovery Point must contain the deployed SHA plus database and media
+    checksums. The timers that were active are restarted on success or failure.
+    A successful write retains the newest three verified Recovery Point
+    metadata records and removes older or incomplete metadata; database and
+    media backup artifacts are not deleted by this retention step. Until three
+    verified points exist, all available verified points are retained. If the
+    checkpoint fails, CD reports failure while the health-checked release stays
+    active; the source rollback is not run after health has passed.
+15. After the Recovery Point succeeds, runs scoped best-effort storage
+    maintenance: it keeps the five newest valid `pre-<sha>.tar.gz` source
+    snapshots, fully prunes the idle dedicated CI Docker daemon, and removes
+    only exited `ckc` one-shot helpers and unreferenced dangling `ckc` images.
+    A maintenance failure is reported but does not roll back a healthy release.
+    Database, media, secrets, certificates, shared-host build cache, L4L
+    resources, and unrelated files are never retention targets.
 
 After a release that changes portal authorization or navigation, the
 authenticated post-release browser check must also follow
 [PORTAL_ACCESS.md](./PORTAL_ACCESS.md): elevate a Super Admin, open the Buyer
 and Admin portal links in the same session, and confirm the visible portal
 identity and expected read path. This supplements, but does not replace, the
-public HTTP and exact-release gates.
+public HTTP, exact-release, and Recovery Point gates.
 
 The protected `rsync --delete` is intentional: it removes obsolete tracked
 source while preserving production-only secrets, backups, certificates, and

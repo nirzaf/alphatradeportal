@@ -33,7 +33,7 @@ jobs:
     runs-on: [self-hosted, linux, alphatrade-prod]
     environment:
       name: production
-    timeout-minutes: 45
+    timeout-minutes: 360
     env:
       RELEASE_SHA: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.release_sha }}
     steps:

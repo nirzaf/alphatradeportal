@@ -194,6 +194,10 @@ activation_epoch="$(date -u +%s)"
 compose --profile observability up -d --no-build --force-recreate
 wait_for_release_health "$release_sha" "$activation_epoch"
 deployment_mutated=false
+if ! "$app_dir/scripts/create-release-recovery-point.sh" "$release_sha"; then
+  echo "Release health passed, but its verified Recovery Point was not recorded; the healthy release remains active." >&2
+  exit 1
+fi
 if cleanup_result="$("$app_dir/scripts/cleanup-post-deploy-storage.sh")"; then
   printf 'Post-deployment storage cleanup: %s\n' "$cleanup_result"
 else

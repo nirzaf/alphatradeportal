@@ -486,150 +486,210 @@ export default function ProductFormFields({
           </p>
         )}
 
-        <div className="space-y-3">
-          <label className="block space-y-1.5 text-xs font-bold text-slate-700">
-            <span>{t("mainCategoryRequired")}</span>
-            <select
-              name="category"
-              aria-label={t("mainCategoryRequired")}
-              autoComplete="off"
-              value={categoryLineage.valid ? (categoryLineage.root?.name ?? "") : value.category}
-              disabled={categoryControlsDisabled}
-              aria-invalid={Boolean(errors.category)}
-              aria-describedby={[
-                "product-category-hint",
-                errors.category ? "product-category-error" : "",
-                categoriesError ? "product-category-fetch-error" : "",
-                selectedCategoryIsUnresolved || currentCategoryIsInactive
-                  ? "product-category-warning"
-                  : "",
-              ]
-                .filter(Boolean)
-                .join(" ")}
-              onChange={(event) => onFieldChange("category", event.target.value)}
-              required
-              className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors disabled:cursor-not-allowed disabled:bg-slate-100"
-            >
-              <option value="" disabled>
-                {t("selectMainCategory")}
-              </option>
-              {!categoryLineage.valid && value.category && (
-                <option value={value.category} disabled>
-                  {localizeCategory(value.category, language)} (
-                  {categoriesLoading || categoriesError
-                    ? t("categoryCurrentValue")
-                    : t("categoryUnavailable")}
-                  )
-                </option>
-              )}
-              {categoryLineage.valid &&
-                categoryLineage.root &&
-                !activeRoots.some((category) => category.id === categoryLineage.root?.id) && (
-                  <option value={categoryLineage.root.name} disabled>
-                    {localizeCategory(
-                      categoryLineage.root.name,
-                      language,
-                      categoryLineage.root.localized,
-                    )}{" "}
-                    ({t("disabled")})
-                  </option>
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-3 sm:p-4">
+          <ol aria-label={t("categoryPlacement")} className="space-y-3">
+            <li className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-3">
+              <div className="relative flex justify-center">
+                <span
+                  aria-hidden="true"
+                  className="z-10 flex size-9 items-center justify-center rounded-full bg-brand text-sm font-extrabold text-white ring-4 ring-slate-50"
+                >
+                  1
+                </span>
+                {showChildSelector && (
+                  <span
+                    aria-hidden="true"
+                    className="absolute top-9 bottom-[-0.75rem] w-px bg-slate-300"
+                  />
                 )}
-              {activeRoots.map((category) => (
-                <option key={category.id} value={category.name}>
-                  {localizeCategory(category.name, language, category.localized)}
-                </option>
-              ))}
-            </select>
-            <span id="product-category-hint" className="block text-xs font-normal text-slate-500">
-              {t("categoryRootRequiredHint")}
-            </span>
-            {errors.category && (
-              <small
-                id="product-category-error"
-                className="block text-xs font-semibold text-red-600 mt-1"
-              >
-                {errors.category}
-              </small>
-            )}
-          </label>
-
-          {showChildSelector && categoryLineage.root && (
-            <label className="block space-y-1.5 text-xs font-bold text-slate-700">
-              <span>{t("subcategoryOptional")}</span>
-              <select
-                aria-label={t("subcategoryOptional")}
-                autoComplete="off"
-                value={categoryLineage.child?.name ?? ""}
-                disabled={categoryControlsDisabled}
-                onChange={(event) =>
-                  onFieldChange("category", event.target.value || categoryLineage.root!.name)
-                }
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors disabled:cursor-not-allowed disabled:bg-slate-100"
-              >
-                <option value="">{t("useMainCategory")}</option>
-                {categoryLineage.child &&
-                  !isEffectivelyActive(categoryLineage.child, categories) && (
-                    <option value={categoryLineage.child.name} disabled>
-                      {localizeCategory(
-                        categoryLineage.child.name,
-                        language,
-                        categoryLineage.child.localized,
-                      )}{" "}
-                      ({t("disabled")})
+              </div>
+              <label className="block min-w-0 space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition-colors focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/10 sm:p-4">
+                <span className="block text-sm font-bold text-slate-800">
+                  {t("mainCategoryRequired")}
+                </span>
+                <select
+                  name="category"
+                  aria-label={t("mainCategoryRequired")}
+                  autoComplete="off"
+                  value={
+                    categoryLineage.valid ? (categoryLineage.root?.name ?? "") : value.category
+                  }
+                  disabled={categoryControlsDisabled}
+                  aria-invalid={Boolean(errors.category)}
+                  aria-describedby={[
+                    "product-category-hint",
+                    errors.category ? "product-category-error" : "",
+                    categoriesError ? "product-category-fetch-error" : "",
+                    selectedCategoryIsUnresolved || currentCategoryIsInactive
+                      ? "product-category-warning"
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" ")}
+                  onChange={(event) => onFieldChange("category", event.target.value)}
+                  required
+                  className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-ink transition-colors focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100"
+                >
+                  <option value="" disabled>
+                    {t("selectMainCategory")}
+                  </option>
+                  {!categoryLineage.valid && value.category && (
+                    <option value={value.category} disabled>
+                      {localizeCategory(value.category, language)} (
+                      {categoriesLoading || categoriesError
+                        ? t("categoryCurrentValue")
+                        : t("categoryUnavailable")}
+                      )
                     </option>
                   )}
-                {childOptions.map((category) => (
-                  <option key={category.id} value={category.name}>
-                    {localizeCategory(category.name, language, category.localized)}
-                  </option>
-                ))}
-              </select>
-              <span className="block text-xs font-normal text-slate-500">
-                {t("subcategoryOptionalHint")}
-              </span>
-            </label>
-          )}
-
-          {showLeafSelector && categoryLineage.child && (
-            <label className="block space-y-1.5 text-xs font-bold text-slate-700">
-              <span>{t("specificSubcategoryOptional")}</span>
-              <select
-                aria-label={t("specificSubcategoryOptional")}
-                autoComplete="off"
-                value={categoryLineage.leaf?.name ?? ""}
-                disabled={categoryControlsDisabled}
-                onChange={(event) =>
-                  onFieldChange("category", event.target.value || categoryLineage.child!.name)
-                }
-                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors disabled:cursor-not-allowed disabled:bg-slate-100"
-              >
-                <option value="">{t("useSelectedSubcategory")}</option>
-                {categoryLineage.leaf && !isEffectivelyActive(categoryLineage.leaf, categories) && (
-                  <option value={categoryLineage.leaf.name} disabled>
-                    {localizeCategory(
-                      categoryLineage.leaf.name,
-                      language,
-                      categoryLineage.leaf.localized,
-                    )}{" "}
-                    ({t("disabled")})
-                  </option>
+                  {categoryLineage.valid &&
+                    categoryLineage.root &&
+                    !activeRoots.some((category) => category.id === categoryLineage.root?.id) && (
+                      <option value={categoryLineage.root.name} disabled>
+                        {localizeCategory(
+                          categoryLineage.root.name,
+                          language,
+                          categoryLineage.root.localized,
+                        )}{" "}
+                        ({t("disabled")})
+                      </option>
+                    )}
+                  {activeRoots.map((category) => (
+                    <option key={category.id} value={category.name}>
+                      {localizeCategory(category.name, language, category.localized)}
+                    </option>
+                  ))}
+                </select>
+                <span
+                  id="product-category-hint"
+                  className="block text-xs font-normal leading-relaxed text-slate-500"
+                >
+                  {t("categoryRootRequiredHint")}
+                </span>
+                {errors.category && (
+                  <small
+                    id="product-category-error"
+                    className="block text-xs font-semibold text-red-600"
+                  >
+                    {errors.category}
+                  </small>
                 )}
-                {leafOptions.map((category) => (
-                  <option key={category.id} value={category.name}>
-                    {localizeCategory(category.name, language, category.localized)}
-                  </option>
-                ))}
-              </select>
-              <span className="block text-xs font-normal text-slate-500">
-                {t("specificSubcategoryOptionalHint")}
-              </span>
-            </label>
-          )}
+              </label>
+            </li>
+
+            {showChildSelector && categoryLineage.root && (
+              <li className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-3">
+                <div className="relative flex justify-center">
+                  <span
+                    aria-hidden="true"
+                    className="z-10 flex size-9 items-center justify-center rounded-full border border-brand/30 bg-white text-sm font-bold text-brand ring-4 ring-slate-50"
+                  >
+                    2
+                  </span>
+                  {showLeafSelector && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-9 bottom-[-0.75rem] w-px bg-slate-300"
+                    />
+                  )}
+                </div>
+                <label className="block min-w-0 space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition-colors focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/10 sm:p-4">
+                  <span className="block text-sm font-bold text-slate-800">
+                    {t("subcategoryOptional")}
+                  </span>
+                  <select
+                    aria-label={t("subcategoryOptional")}
+                    autoComplete="off"
+                    value={categoryLineage.child?.name ?? ""}
+                    disabled={categoryControlsDisabled}
+                    onChange={(event) =>
+                      onFieldChange("category", event.target.value || categoryLineage.root!.name)
+                    }
+                    className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-ink transition-colors focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100"
+                  >
+                    <option value="">{t("useMainCategory")}</option>
+                    {categoryLineage.child &&
+                      !isEffectivelyActive(categoryLineage.child, categories) && (
+                        <option value={categoryLineage.child.name} disabled>
+                          {localizeCategory(
+                            categoryLineage.child.name,
+                            language,
+                            categoryLineage.child.localized,
+                          )}{" "}
+                          ({t("disabled")})
+                        </option>
+                      )}
+                    {childOptions.map((category) => (
+                      <option key={category.id} value={category.name}>
+                        {localizeCategory(category.name, language, category.localized)}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="block text-xs font-normal leading-relaxed text-slate-500">
+                    {t("subcategoryOptionalHint")}
+                  </span>
+                </label>
+              </li>
+            )}
+
+            {showLeafSelector && categoryLineage.child && (
+              <li className="grid grid-cols-[2.25rem_minmax(0,1fr)] gap-3">
+                <div className="flex justify-center">
+                  <span
+                    aria-hidden="true"
+                    className="flex size-9 items-center justify-center rounded-full border border-brand/30 bg-white text-sm font-bold text-brand ring-4 ring-slate-50"
+                  >
+                    3
+                  </span>
+                </div>
+                <label className="block min-w-0 space-y-2 rounded-xl border border-slate-200 bg-white p-3 shadow-sm transition-colors focus-within:border-brand focus-within:ring-3 focus-within:ring-brand/10 sm:p-4">
+                  <span className="block text-sm font-bold text-slate-800">
+                    {t("specificSubcategoryOptional")}
+                  </span>
+                  <select
+                    aria-label={t("specificSubcategoryOptional")}
+                    autoComplete="off"
+                    value={categoryLineage.leaf?.name ?? ""}
+                    disabled={categoryControlsDisabled}
+                    onChange={(event) =>
+                      onFieldChange("category", event.target.value || categoryLineage.child!.name)
+                    }
+                    className="min-h-12 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-ink transition-colors focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100"
+                  >
+                    <option value="">{t("useSelectedSubcategory")}</option>
+                    {categoryLineage.leaf &&
+                      !isEffectivelyActive(categoryLineage.leaf, categories) && (
+                        <option value={categoryLineage.leaf.name} disabled>
+                          {localizeCategory(
+                            categoryLineage.leaf.name,
+                            language,
+                            categoryLineage.leaf.localized,
+                          )}{" "}
+                          ({t("disabled")})
+                        </option>
+                      )}
+                    {leafOptions.map((category) => (
+                      <option key={category.id} value={category.name}>
+                        {localizeCategory(category.name, language, category.localized)}
+                      </option>
+                    ))}
+                  </select>
+                  <span className="block text-xs font-normal leading-relaxed text-slate-500">
+                    {t("specificSubcategoryOptionalHint")}
+                  </span>
+                </label>
+              </li>
+            )}
+          </ol>
 
           {selectedPath.length > 0 && (
-            <p aria-live="polite" className="text-xs font-semibold text-slate-700">
+            <div
+              role="status"
+              aria-live="polite"
+              className="mt-3 rounded-xl border border-brand/15 bg-brand/5 px-3.5 py-3 text-sm font-semibold leading-relaxed text-slate-800 sm:ml-12"
+            >
               {t("selectedPrimaryCategory", { path: selectedPath.join(" › ") })}
-            </p>
+            </div>
           )}
           {!categoriesLoading && !categoriesError && activeRoots.length === 0 && (
             <p className="text-xs text-slate-600">{t("noActiveMainCategories")}</p>
