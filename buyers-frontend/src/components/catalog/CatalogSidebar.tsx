@@ -1,7 +1,23 @@
-import { useEffect, useState } from "react";
-import { Dialog, IconButton, useLanguage, localizeCategory, cn } from "@alphatrade/shared";
-import type { BusinessContent, CategoryHierarchyNode } from "@alphatrade/shared";
-import { ChevronRight, Heart, PanelLeftClose, PanelLeftOpen, Store, Truck } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  categoryPathLabel,
+  Dialog,
+  IconButton,
+  localizeCategory,
+  useLanguage,
+  cn,
+} from "@alphatrade/shared";
+import type { CategoryHierarchyNode } from "@alphatrade/shared";
+import {
+  ChevronRight,
+  Heart,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  Store,
+  Truck,
+  X,
+} from "lucide-react";
 
 export interface CatalogSidebarProps {
   categories: string[];
@@ -22,7 +38,6 @@ export interface CatalogSidebarProps {
   onCloseMobile: () => void;
   collapsed: boolean;
   onToggleCollapsed: () => void;
-  businessContent: BusinessContent;
 }
 
 export function CatalogSidebar({
@@ -44,232 +59,372 @@ export function CatalogSidebar({
   onCloseMobile,
   collapsed,
   onToggleCollapsed,
-  businessContent,
 }: CatalogSidebarProps) {
-  const { t, language, formatCurrency, formatNumber } = useLanguage();
-
+  const { t, language, formatNumber } = useLanguage();
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
+  const [categorySearch, setCategorySearch] = useState("");
+  const categoryListRef = useRef<HTMLElement>(null);
+  const selectedCategoryRef = useRef<HTMLButtonElement>(null);
+  const autoExpandedSelection = useRef("");
+
+  const hierarchyByName = new Map(categoryHierarchy.map((node) => [node.name, node]));
+  const hierarchyById = new Map(categoryHierarchy.map((node) => [node.id, node]));
+  const childrenByParentId = new Map<number | null, CategoryHierarchyNode[]>();
+  for (const node of categoryHierarchy) {
+    const parentId = node.parentId ?? null;
+    const siblings = childrenByParentId.get(parentId) ?? [];
+    siblings.push(node);
+    childrenByParentId.set(parentId, siblings);
+  }
+
   useEffect(() => {
     const ancestors =
       categoryHierarchy.find((node) => node.name === selectedCategory)?.ancestorIds ?? [];
-    if (ancestors.length)
+    const selectionKey = `${selectedCategory}:${ancestors.join(",")}`;
+    if (autoExpandedSelection.current === selectionKey) return;
+    autoExpandedSelection.current = selectionKey;
+    if (ancestors.length) {
       setExpanded((current) =>
         ancestors.every((id) => current.has(id)) ? current : new Set([...current, ...ancestors]),
       );
+    }
   }, [selectedCategory, categoryHierarchy]);
-  const hierarchyByName = new Map(categoryHierarchy.map((node) => [node.name, node]));
-  const uniqueCategories = Array.from(
+
+  useEffect(() => {
+    if (categorySearch.trim()) return;
+    if (categoryListRef.current?.contains(selectedCategoryRef.current)) {
+      selectedCategoryRef.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [selectedCategory, expanded, categorySearch]);
+
+  const unlistedCategories = Object.keys(categoryCounts).filter(
+    (name) => name !== "Favourites" && name !== "All products" && !hierarchyByName.has(name),
+  );
+  const allCategoryNames = Array.from(
     new Set([
-      "All products",
-      "Favourites",
-      ...(categoryHierarchy.length
-        ? categoryHierarchy
-            .filter((node) => (node.ancestorIds ?? []).every((id) => expanded.has(id)))
-            .map((node) => node.name)
-        : categories),
-      ...Object.keys(categoryCounts).filter((c) => c !== "Favourites" && !hierarchyByName.has(c)),
+      ...(categoryHierarchy.length ? categoryHierarchy.map((node) => node.name) : categories),
+      ...unlistedCategories,
     ]),
   );
+  const query = categorySearch.trim().toLocaleLowerCase(language);
+  const matchesCategorySearch = (name: string) => {
+    if (!query) return true;
+    const node = hierarchyByName.get(name);
+    const pathParts = node?.path?.length ? node.path : [name];
+    const searchText = pathParts.flatMap((part) => {
+      const pathNode = hierarchyByName.get(part);
+      return [part, ...Object.values(pathNode?.localized ?? {})];
+    });
+    searchText.push(...Object.values(node?.localized ?? {}));
+    return searchText.some((value) => value?.toLocaleLowerCase(language).includes(query));
+  };
+  const visibleCategoryNames = allCategoryNames.filter(matchesCategorySearch);
+  const totalCategoriesCount =
+    categoryHierarchy.length && Object.keys(categoryCounts).length
+      ? categoryHierarchy
+          .filter((node) => (node.depth ?? 1) === 1)
+          .reduce((sum, node) => sum + (categoryCounts[node.name] ?? 0), 0)
+      : totalCount;
+
+  function selectCategory(category: string, isMobile: boolean, fromSearch = false) {
+    if (fromSearch) {
+      const ancestors = hierarchyByName.get(category)?.ancestorIds ?? [];
+      if (ancestors.length) {
+        setExpanded((current) => new Set([...current, ...ancestors]));
+      }
+      setCategorySearch("");
+    }
+    onSelectCategory(category);
+    if (isMobile) onCloseMobile();
+  }
+
+  function renderCategoryRow(
+    category: string,
+    isMobile: boolean,
+    options: { node?: CategoryHierarchyNode; searchResult?: boolean } = {},
+  ): ReactNode {
+    const { node, searchResult = false } = options;
+    const isSelected = selectedCategory === category;
+    const categoryLabel = localizeCategory(category, language, node?.localized);
+    const childCategories = node ? (childrenByParentId.get(node.id) ?? []) : [];
+    const hasChildren = childCategories.length > 0;
+    const count = categoryCounts[category] ?? 0;
+
+    return (
+      <li key={node?.id ?? category} className="min-w-0">
+        <div className="flex min-w-0 items-start gap-1">
+          {!searchResult && hasChildren ? (
+            <IconButton
+              label={t("categoryExpand", { name: categoryLabel })}
+              aria-expanded={expanded.has(node!.id)}
+              icon={
+                <ChevronRight
+                  size={16}
+                  className={cn("transition-transform", expanded.has(node!.id) && "rotate-90")}
+                />
+              }
+              className="size-11 shrink-0 rounded-lg text-slate-500 hover:bg-slate-100"
+              onClick={() =>
+                setExpanded((current) => {
+                  const next = new Set(current);
+                  if (next.has(node!.id)) next.delete(node!.id);
+                  else next.add(node!.id);
+                  return next;
+                })
+              }
+            />
+          ) : (
+            <span aria-hidden="true" className="size-11 shrink-0" />
+          )}
+          <button
+            ref={isSelected ? selectedCategoryRef : undefined}
+            type="button"
+            onClick={() => selectCategory(category, isMobile, searchResult)}
+            className={cn(
+              "group flex min-h-11 min-w-0 flex-1 items-start justify-between gap-2 rounded-xl px-3 py-2 text-left font-sans text-xs transition-[background-color,color,border-color] cursor-pointer",
+              isSelected
+                ? "bg-brand-soft text-brand-dark font-bold border-l-3 border-brand"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+            )}
+          >
+            <span className="flex min-w-0 flex-1 items-start gap-2">
+              {category === "Favourites" && (
+                <Heart
+                  size={13}
+                  className={cn(
+                    "mt-0.5 shrink-0 transition-colors",
+                    isSelected ? "fill-brand text-brand" : "text-slate-400 group-hover:text-brand",
+                  )}
+                  aria-hidden="true"
+                />
+              )}
+              <span
+                title={categoryLabel}
+                className="min-w-0 flex-1 whitespace-normal break-words leading-4"
+              >
+                {categoryLabel}
+                {searchResult && node && (
+                  <span className="mt-1 block font-normal leading-4 text-slate-500">
+                    {categoryPathLabel(category, language, categoryHierarchy, node.localized)}
+                  </span>
+                )}
+              </span>
+            </span>
+            <span
+              className={cn(
+                "shrink-0 pt-0.5 pl-1 text-[11px] tabular-nums font-semibold",
+                isSelected ? "text-brand font-bold" : "text-slate-400",
+              )}
+            >
+              {formatNumber(count)}
+            </span>
+          </button>
+        </div>
+        {!searchResult && hasChildren && expanded.has(node!.id) && (
+          <ul className="ml-2 border-l border-slate-100 pl-1.5">
+            {childCategories.map((child) =>
+              renderCategoryRow(child.name, isMobile, { node: child }),
+            )}
+          </ul>
+        )}
+      </li>
+    );
+  }
 
   function sidebarBody(isMobile = false) {
     const showCollapsedShortcuts = collapsed && !isMobile;
+    if (showCollapsedShortcuts) {
+      return (
+        <div className="mt-2 flex flex-col items-center gap-2">
+          <IconButton
+            label={t("allProducts")}
+            icon={<Store size={18} />}
+            className={cn(
+              "size-11 rounded-xl transition-[background-color,color,box-shadow]",
+              selectedCategory === "All products"
+                ? "bg-brand text-white shadow-xs"
+                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
+            )}
+            onClick={() => selectCategory("All products", false)}
+          />
+          <IconButton
+            label={`${t("favourites")} (${favoritesCount})`}
+            icon={
+              <Heart
+                size={18}
+                className={
+                  selectedCategory === "Favourites"
+                    ? "fill-white text-white"
+                    : "fill-brand text-brand"
+                }
+              />
+            }
+            className={cn(
+              "size-11 rounded-xl transition-[background-color,color,box-shadow] relative",
+              selectedCategory === "Favourites"
+                ? "bg-brand text-white shadow-xs"
+                : "text-brand hover:bg-brand-soft",
+            )}
+            onClick={() => selectCategory("Favourites", false)}
+          />
+        </div>
+      );
+    }
+
+    const rootCategories = categoryHierarchy.filter(
+      (node) => node.parentId == null || !hierarchyById.has(node.parentId),
+    );
+    const searchResults = query
+      ? visibleCategoryNames.map((name) => ({ name, node: hierarchyByName.get(name) }))
+      : [];
+
+    function renderTree(node: CategoryHierarchyNode): ReactNode {
+      return renderCategoryRow(node.name, isMobile, { node });
+    }
+
+    const categoryRows = query
+      ? searchResults.map(({ name, node }) =>
+          renderCategoryRow(name, isMobile, { node, searchResult: true }),
+        )
+      : categoryHierarchy.length
+        ? [
+            ...rootCategories.map(renderTree),
+            ...unlistedCategories.map((name) => renderCategoryRow(name, isMobile)),
+          ]
+        : visibleCategoryNames.map((name) => renderCategoryRow(name, isMobile));
+
     return (
-      <>
-        {/* Collapsed Shortcut Buttons */}
-        {showCollapsedShortcuts && (
-          <div className="flex flex-col items-center gap-2 mt-2">
-            <IconButton
-              label={t("allProducts")}
-              icon={<Store size={18} />}
+      <div
+        className={cn(
+          "flex min-w-0 flex-col gap-3",
+          !isMobile && "catalog-sidebar-content min-h-0 flex-1",
+          isMobile && "gap-4",
+        )}
+      >
+        <div className="flex shrink-0 flex-col gap-3">
+          <div className="relative">
+            <Search
+              size={16}
+              className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              aria-label={t("searchCategories")}
+              placeholder={t("searchCategories")}
+              value={categorySearch}
+              onChange={(event) => setCategorySearch(event.target.value)}
+              className="h-11 w-full min-w-0 rounded-xl border border-border bg-white pl-9 pr-10 text-sm text-slate-800 placeholder:text-slate-400 focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/20"
+            />
+            {categorySearch && (
+              <IconButton
+                label={t("clearSearch")}
+                icon={<X size={15} />}
+                className="absolute right-0 top-0 size-11 rounded-xl text-slate-500 hover:text-slate-900"
+                onClick={() => setCategorySearch("")}
+              />
+            )}
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <button
+              type="button"
+              onClick={() => selectCategory("All products", isMobile)}
               className={cn(
-                "size-10 rounded-xl transition-[background-color,color,box-shadow]",
+                "flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors cursor-pointer",
                 selectedCategory === "All products"
-                  ? "bg-brand text-white shadow-xs"
-                  : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
+                  ? "bg-brand text-white"
+                  : "text-slate-600 hover:bg-slate-100",
               )}
-              onClick={() => onSelectCategory("All products")}
-            />
-            <IconButton
-              label={`${t("favourites")} (${favoritesCount})`}
-              icon={
-                <Heart
-                  size={18}
-                  className={
-                    selectedCategory === "Favourites"
-                      ? "fill-white text-white"
-                      : "fill-brand text-brand"
-                  }
-                />
-              }
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Store size={15} className="shrink-0" aria-hidden="true" />
+                <span className="min-w-0 whitespace-normal">{t("allProducts")}</span>
+              </span>
+              <span className="shrink-0 tabular-nums">{formatNumber(totalCategoriesCount)}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => selectCategory("Favourites", isMobile)}
               className={cn(
-                "size-10 rounded-xl transition-[background-color,color,box-shadow] relative",
+                "flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-xs font-semibold transition-colors cursor-pointer",
                 selectedCategory === "Favourites"
-                  ? "bg-brand text-white shadow-xs"
-                  : "text-brand hover:bg-brand-soft",
+                  ? "bg-brand text-white"
+                  : "text-slate-600 hover:bg-slate-100",
               )}
-              onClick={() => onSelectCategory("Favourites")}
-            />
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Heart
+                  size={14}
+                  className={cn("shrink-0", selectedCategory === "Favourites" && "fill-white")}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0 whitespace-normal">{t("favourites")}</span>
+              </span>
+              <span className="shrink-0 tabular-nums">{formatNumber(favoritesCount)}</span>
+            </button>
           </div>
-        )}
+        </div>
 
-        {/* Sidebar Body */}
-        {!showCollapsedShortcuts && (
-          <div className="flex min-w-0 flex-col gap-5">
-            {/* Category Navigation */}
-            <div className="flex min-w-0 flex-col gap-0.5">
-              {uniqueCategories.map((category) => {
-                const isAll = category === "All products";
-                const isFavourites = category === "Favourites";
-                const count = isAll
-                  ? categoryHierarchy.length && Object.keys(categoryCounts).length
-                    ? categoryHierarchy
-                        .filter((node) => (node.depth ?? 1) === 1)
-                        .reduce((sum, node) => sum + (categoryCounts[node.name] ?? 0), 0)
-                    : totalCount
-                  : isFavourites
-                    ? favoritesCount
-                    : categoryCounts[category] || 0;
-                const isSelected = selectedCategory === category;
+        <nav
+          ref={categoryListRef}
+          aria-label={t("categories")}
+          className={cn("catalog-sidebar-category-list", isMobile && "min-w-0")}
+        >
+          {categoryRows.length ? (
+            <ul className="flex min-w-0 flex-col gap-0.5">{categoryRows}</ul>
+          ) : (
+            <p className="px-3 py-4 text-sm text-slate-500" role="status">
+              {t("noMatchingCategories")}
+            </p>
+          )}
+        </nav>
 
-                const node = hierarchyByName.get(category);
-                const hasChildren =
-                  node && categoryHierarchy.some((child) => child.parentId === node.id);
-                return (
-                  <div
-                    key={category}
-                    className="flex min-w-0 items-center gap-1"
-                    style={{ marginInlineStart: ((node?.depth ?? 1) - 1) * 8 }}
-                  >
-                    {hasChildren && (
-                      <IconButton
-                        label={t("categoryExpand", {
-                          name: localizeCategory(category, language, node.localized),
-                        })}
-                        aria-expanded={expanded.has(node.id)}
-                        icon={
-                          <ChevronRight
-                            size={16}
-                            className={expanded.has(node.id) ? "rotate-90" : ""}
-                          />
-                        }
-                        onClick={() =>
-                          setExpanded((current) => {
-                            const next = new Set(current);
-                            if (next.has(node.id)) next.delete(node.id);
-                            else next.add(node.id);
-                            return next;
-                          })
-                        }
-                      />
-                    )}
-                    <button
-                      key={category}
-                      type="button"
-                      onClick={() => {
-                        onSelectCategory(category);
-                        if (isMobile) onCloseMobile();
-                      }}
-                      className={cn(
-                        "group flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left font-sans text-xs transition-[background-color,color,border-color] cursor-pointer",
-                        isSelected
-                          ? "bg-brand-soft text-brand-dark font-bold border-l-3 border-brand"
-                          : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
-                      )}
-                    >
-                      <span className="flex min-w-0 flex-1 items-center gap-2">
-                        {isFavourites && (
-                          <Heart
-                            size={13}
-                            className={cn(
-                              "shrink-0 transition-colors",
-                              isSelected
-                                ? "fill-brand text-brand"
-                                : "text-slate-400 group-hover:text-brand",
-                            )}
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span
-                          className="min-w-0 flex-1 truncate"
-                          title={localizeCategory(category, language, node?.localized)}
-                        >
-                          {localizeCategory(category, language, node?.localized)}
-                        </span>
-                      </span>
-                      <span
-                        className={cn(
-                          "shrink-0 pl-1 text-[11px] tabular-nums font-semibold",
-                          isSelected ? "text-brand font-bold" : "text-slate-400",
-                        )}
-                      >
-                        {formatNumber(count)}
-                      </span>
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-
-            {/* Availability Filter Group */}
-            <div className="pt-4 border-t border-border flex flex-col gap-2.5">
-              <h3 className="font-display font-bold text-xs uppercase tracking-wider text-slate-500">
-                {t("availability")}
-              </h3>
-
-              <label className="flex items-center justify-between text-xs text-slate-700 font-medium cursor-pointer select-none hover:text-slate-900">
-                <span className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={inStockOnly}
-                    onChange={(e) => onToggleInStockOnly(e.target.checked)}
-                    className="size-4 rounded-md accent-brand cursor-pointer"
-                  />
-                  <span>{t("inStock")}</span>
-                </span>
-                <span className="text-[11px] text-slate-400 tabular-nums">
-                  {formatNumber(inStockCount)}
-                </span>
-              </label>
-
-              <label className="flex items-center justify-between text-xs text-slate-700 font-medium cursor-pointer select-none hover:text-slate-900">
-                <span className="flex items-center gap-2">
-                  <input
-                    type="checkbox"
-                    checked={specialOffersOnly}
-                    onChange={(e) => onToggleSpecialOffersOnly(e.target.checked)}
-                    className="size-4 rounded-md accent-brand cursor-pointer"
-                  />
-                  <span>{t("specialOffers")}</span>
-                </span>
-                <span className="text-[11px] text-slate-400 tabular-nums">
-                  {formatNumber(offerCount)}
-                </span>
-              </label>
-            </div>
-
-            {/* Free Delivery Promo Card */}
-            <div className="p-3.5 bg-brand-soft/70 rounded-xl border border-brand/15 flex flex-col gap-1.5 mt-2">
-              <div className="flex items-center gap-2 text-brand font-bold text-xs">
-                <Truck size={17} aria-hidden="true" />
-                <span>{t("freeDelivery")}</span>
-              </div>
-              <p className="text-[11px] text-slate-600 leading-snug">
-                {t("overAmount", {
-                  amount: formatCurrency(businessContent.delivery_free_threshold),
-                })}
-              </p>
-              <button
-                type="button"
-                onClick={onDeliveryPolicy}
-                className="inline-flex min-h-11 items-center gap-1 text-[11px] font-bold text-brand hover:text-brand-dark transition-colors cursor-pointer mt-1"
-              >
-                <span>{t("viewDeliveryPolicy")}</span>
-                <ChevronRight size={13} aria-hidden="true" />
-              </button>
-            </div>
+        <div className="shrink-0 border-t border-border pt-3">
+          <div className="flex flex-col gap-1.5">
+            <h3 className="font-display text-xs font-bold uppercase tracking-wider text-slate-500">
+              {t("availability")}
+            </h3>
+            <label className="flex min-h-11 cursor-pointer select-none items-center justify-between gap-2 text-xs font-medium text-slate-700 hover:text-slate-900">
+              <span className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={inStockOnly}
+                  onChange={(event) => onToggleInStockOnly(event.target.checked)}
+                  className="size-4 rounded-md accent-brand cursor-pointer"
+                />
+                <span>{t("inStock")}</span>
+              </span>
+              <span className="text-[11px] tabular-nums text-slate-400">
+                {formatNumber(inStockCount)}
+              </span>
+            </label>
+            <label className="flex min-h-11 cursor-pointer select-none items-center justify-between gap-2 text-xs font-medium text-slate-700 hover:text-slate-900">
+              <span className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={specialOffersOnly}
+                  onChange={(event) => onToggleSpecialOffersOnly(event.target.checked)}
+                  className="size-4 rounded-md accent-brand cursor-pointer"
+                />
+                <span>{t("specialOffers")}</span>
+              </span>
+              <span className="text-[11px] tabular-nums text-slate-400">
+                {formatNumber(offerCount)}
+              </span>
+            </label>
+            <button
+              type="button"
+              onClick={onDeliveryPolicy}
+              className="inline-flex min-h-11 items-center gap-1 self-start text-[11px] font-bold text-brand transition-colors hover:text-brand-dark cursor-pointer"
+            >
+              <Truck size={15} aria-hidden="true" />
+              <span>{t("viewDeliveryPolicy")}</span>
+              <ChevronRight size={13} aria-hidden="true" />
+            </button>
           </div>
-        )}
-      </>
+        </div>
+      </div>
     );
   }
 
@@ -291,23 +446,23 @@ export function CatalogSidebar({
 
       <aside
         className={cn(
-          "hidden bg-surface rounded-2xl border border-border transition-[transform,box-shadow] duration-200 overscroll-contain lg:block",
-          collapsed ? "lg:w-16 lg:p-2" : "lg:w-[230px] lg:p-4",
+          "catalog-sidebar-panel hidden min-w-0 rounded-2xl border border-border bg-surface transition-[transform,box-shadow] duration-200 overscroll-contain lg:flex lg:flex-col lg:p-4",
+          collapsed ? "lg:w-16 lg:p-2" : "lg:w-[230px] xl:w-[250px] 2xl:w-[260px]",
         )}
         aria-label={t("categories")}
       >
-        <div className="flex items-center justify-between pb-3 border-b border-border mb-3">
+        <div className="mb-3 flex shrink-0 items-center justify-between border-b border-border pb-3">
           {!collapsed && (
-            <h3 className="font-display font-bold text-sm text-slate-900 tracking-tight">
+            <h3 className="font-display text-sm font-bold tracking-tight text-slate-900">
               {t("categories")}
             </h3>
           )}
-          <div className="flex items-center mx-auto">
+          <div className="mx-auto flex items-center">
             <IconButton
               label={collapsed ? t("expandFilters") : t("collapseFilters")}
               icon={collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
               aria-expanded={!collapsed}
-              className="size-8 text-slate-500 hover:text-slate-900 bg-transparent hover:bg-slate-100 rounded-lg"
+              className="size-8 rounded-lg bg-transparent text-slate-500 hover:bg-slate-100 hover:text-slate-900"
               onClick={onToggleCollapsed}
             />
           </div>

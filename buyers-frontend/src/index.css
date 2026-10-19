@@ -3,3 +3,38 @@
 @import "@alphatrade/shared/styles/base.css";
 
 @source "../../packages/shared/src";
+
+@layer components {
+  .catalog-sidebar-panel {
+    position: sticky;
+    top: 6rem;
+    max-height: calc(100dvh - 7rem);
+    overflow: hidden;
+  }
+
+  .catalog-sidebar-panel .catalog-sidebar-category-list {
+    min-height: 0;
+    flex: 1 1 0%;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  @media (max-height: 640px) {
+    .catalog-sidebar-panel {
+      position: static;
+      max-height: none;
+      overflow: visible;
+    }
+
+    .catalog-sidebar-panel .catalog-sidebar-content {
+      min-height: auto;
+      flex: 0 0 auto;
+    }
+
+    .catalog-sidebar-panel .catalog-sidebar-category-list {
+      min-height: auto;
+      flex: 0 0 auto;
+      overflow-y: visible;
+    }
+  }
+}
