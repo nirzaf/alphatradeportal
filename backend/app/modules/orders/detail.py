@@ -64,6 +64,8 @@ async def build_order_detail(db: AsyncSession, order: Order) -> OrderDetailOut:
                 quantity=item.quantity,
                 unit_price=item.unit_price,
                 price_unit=cast(PriceUnit | None, item.price_unit),
+                pieces_per_unit=item.pieces_per_unit,
+                custom_unit_label=item.custom_unit_label,
                 original_price=item.original_price,
                 line_total=item.line_total,
                 fulfilled=item.fulfilled_quantity,

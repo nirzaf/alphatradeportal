@@ -20,7 +20,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.modules.catalog.pricing import OFFER_CONSTRAINT
-from app.modules.catalog.validation import PRICE_UNIT_CHECK
+from app.modules.catalog.validation import PRICE_UNIT_CHECK, PRODUCT_SELLING_UNIT_COHERENT
 from app.platform.database.database import Base
 from app.platform.storage.models import DerivedAssetCleanupJob  # noqa: F401 - compatibility export
 
@@ -30,6 +30,7 @@ class Product(Base):
     __table_args__ = (
         CheckConstraint("price >= 0", name="price_nonnegative"),
         CheckConstraint(PRICE_UNIT_CHECK, name="product_price_unit_allowed"),
+        CheckConstraint(PRODUCT_SELLING_UNIT_COHERENT, name="product_selling_unit_coherent"),
         CheckConstraint(OFFER_CONSTRAINT, name="scheduled_offer_coherent"),
         CheckConstraint("stock >= 0", name="stock_nonnegative"),
         CheckConstraint("reserved_stock >= 0", name="reserved_stock_nonnegative"),
@@ -50,6 +51,10 @@ class Product(Base):
     price_unit: Mapped[str] = mapped_column(
         String(8), nullable=False, default="each", server_default="each"
     )
+    pieces_per_unit: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    custom_unit_label: Mapped[str | None] = mapped_column(String(40), nullable=True)
     old_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     offer_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     offer_starts_at: Mapped[datetime | None] = mapped_column(

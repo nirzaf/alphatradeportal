@@ -16,6 +16,7 @@ describe("order detail API transport", () => {
           quantity: 2,
           unit_price: "625.25",
           price_unit: "12pc",
+          pieces_per_unit: 12,
           original_price: "700.00",
           line_total: "1250.50",
           fulfilled: 0,
@@ -42,6 +43,8 @@ describe("order detail API transport", () => {
           pack: null,
           unit_price: 625.25,
           price_unit: "12pc",
+          pieces_per_unit: 12,
+          custom_unit_label: null,
           original_price: 700,
           line_total: 1250.5,
         },
@@ -80,6 +83,8 @@ describe("order detail API transport", () => {
       original_price: null,
       line_total: null,
       price_unit: null,
+      pieces_per_unit: null,
+      custom_unit_label: null,
     });
   });
 });

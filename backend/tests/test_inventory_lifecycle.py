@@ -8,6 +8,7 @@ from app.modules.inventory.services import (
     InventoryError,
     adjust_stock_for_decision_override,
     apply_transition_stock_effects,
+    get_current_reorder_items,
     lock_and_validate_products_for_order,
     reserve_stock_for_items,
 )
@@ -220,6 +221,56 @@ async def test_duplicate_product_lines_reject_aggregate_stock_without_reservatio
     assert error.value.status_code == 409
     assert error.value.detail["requested_quantity"] == 12
     assert stocked.reserved_stock == 0
+
+
+@pytest.mark.asyncio
+async def test_reorder_flags_unknown_or_changed_selling_unit_snapshots():
+    current = product()
+    current.price_unit = "box"
+    current.pieces_per_unit = 36
+    historical = OrderItem(
+        id=7,
+        order_id=1,
+        product_id=1,
+        quantity=2,
+        fulfilled_quantity=2,
+        unit_price=Decimal("100"),
+        price_unit="box",
+        pieces_per_unit=None,
+        custom_unit_label=None,
+    )
+
+    result = await get_current_reorder_items(
+        FakeSession([FakeResult(rows=[current])]), [historical], {"enable_inventory": False}
+    )
+
+    assert result[0]["historical_pieces_per_unit"] is None
+    assert result[0]["current_pieces_per_unit"] == 36
+    assert "PRICE_UNIT_CHANGED" in result[0]["issues"]
+
+
+@pytest.mark.asyncio
+async def test_reorder_infers_only_fixed_legacy_piece_counts():
+    current = product()
+    current.price_unit = "24pc"
+    current.pieces_per_unit = 24
+    historical = OrderItem(
+        id=8,
+        order_id=1,
+        product_id=1,
+        quantity=2,
+        fulfilled_quantity=2,
+        unit_price=Decimal("100"),
+        price_unit="24pc",
+        pieces_per_unit=None,
+    )
+
+    result = await get_current_reorder_items(
+        FakeSession([FakeResult(rows=[current])]), [historical], {"enable_inventory": False}
+    )
+
+    assert result[0]["historical_pieces_per_unit"] == 24
+    assert "PRICE_UNIT_CHANGED" not in result[0]["issues"]
 
 
 def test_reservation_boundary_rejects_aggregate_overage_without_partial_mutation():

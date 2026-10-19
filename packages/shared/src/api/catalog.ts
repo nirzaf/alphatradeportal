@@ -1,6 +1,6 @@
 import { request } from "./client";
 import type { components } from "./generated";
-import { readPriceUnit } from "../types";
+import { readPiecesPerUnit, readPriceUnit } from "../types";
 import type {
   CatalogFacetBucket,
   CatalogFacets,
@@ -69,6 +69,7 @@ function validTimestamp(value: string | null | undefined): string | null {
 
 function mapCatalogProduct(product: GeneratedCatalogProduct): Product {
   const stock = product.stock ?? null;
+  const priceUnit = readPriceUnit(product.priceUnit);
   return {
     asOfUtc: validTimestamp(product.asOfUtc),
     nextOfferBoundaryAt: validTimestamp(product.nextOfferBoundaryAt),
@@ -81,7 +82,9 @@ function mapCatalogProduct(product: GeneratedCatalogProduct): Product {
     category: product.category,
     categoryLocalized: mapLocalizedCategoryValues(product.categoryLocalized),
     pack: product.pack,
-    priceUnit: readPriceUnit(product.priceUnit),
+    priceUnit,
+    piecesPerUnit: readPiecesPerUnit(product.piecesPerUnit, priceUnit),
+    customUnitLabel: product.customUnitLabel ?? null,
     price: Number(product.price),
     oldPrice: product.oldPrice == null ? undefined : Number(product.oldPrice),
     stock,

@@ -19,7 +19,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.modules.catalog.public import PRICE_UNIT_CHECK
+from app.modules.catalog.public import ORDER_ITEM_SELLING_UNIT_COHERENT, PRICE_UNIT_CHECK
 from app.platform.database.database import Base
 
 
@@ -98,6 +98,7 @@ class OrderItem(Base):
         CheckConstraint(
             f"price_unit IS NULL OR ({PRICE_UNIT_CHECK})", name="order_item_price_unit_allowed"
         ),
+        CheckConstraint(ORDER_ITEM_SELLING_UNIT_COHERENT, name="order_item_selling_unit_coherent"),
         CheckConstraint(
             "fulfilled_quantity >= 0 AND fulfilled_quantity <= quantity",
             name="fulfilled_quantity_valid",
@@ -111,6 +112,8 @@ class OrderItem(Base):
     unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     # Null is retained for legacy lines whose historical price basis is unknown.
     price_unit: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    pieces_per_unit: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    custom_unit_label: Mapped[str | None] = mapped_column(String(40), nullable=True)
 
     # Immutable product snapshot at submission time (spec §8.3)
     sku: Mapped[str | None] = mapped_column(String(60), nullable=True)

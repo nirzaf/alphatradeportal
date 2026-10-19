@@ -15,6 +15,8 @@ class ProductRow(BaseModel):
     categoryLocalized: dict[str, str] | None = None
     pack: str
     priceUnit: PriceUnit = "each"
+    piecesPerUnit: int = 1
+    customUnitLabel: str | None = None
     price: Decimal
     oldPrice: Decimal | None = None
     stock: int | None = None

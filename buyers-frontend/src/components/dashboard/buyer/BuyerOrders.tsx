@@ -5,7 +5,7 @@ import {
   localizeStatus,
   Pagination,
   queryKeys,
-  priceUnitLabelKey,
+  sellingUnitLabel,
   ResponsiveTable,
   useLanguage,
 } from "@alphatrade/shared";
@@ -318,12 +318,36 @@ export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?:
                           {item.issues.includes("PRICE_UNIT_CHANGED") && (
                             <small className="block text-amber-800">
                               {t("priceUnitChanged")}:{" "}
-                              {item.historical_price_unit
-                                ? t(priceUnitLabelKey(item.historical_price_unit))
+                              {sellingUnitLabel(
+                                item.historical_price_unit,
+                                item.historical_pieces_per_unit,
+                                item.historical_custom_unit_label,
+                                t,
+                                formatNumber,
+                              )
+                                ? sellingUnitLabel(
+                                    item.historical_price_unit,
+                                    item.historical_pieces_per_unit,
+                                    item.historical_custom_unit_label,
+                                    t,
+                                    formatNumber,
+                                  )
                                 : t("historicalUnitUnknown")}{" "}
                               →{" "}
-                              {item.current_price_unit
-                                ? t(priceUnitLabelKey(item.current_price_unit))
+                              {sellingUnitLabel(
+                                item.current_price_unit,
+                                item.current_pieces_per_unit,
+                                item.current_custom_unit_label,
+                                t,
+                                formatNumber,
+                              )
+                                ? sellingUnitLabel(
+                                    item.current_price_unit,
+                                    item.current_pieces_per_unit,
+                                    item.current_custom_unit_label,
+                                    t,
+                                    formatNumber,
+                                  )
                                 : t("historicalUnitUnknown")}
                             </small>
                           )}

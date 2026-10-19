@@ -4,7 +4,7 @@ import type { BusinessContent, PortalData, Product, User } from "@alphatrade/sha
 import {
   localizeStatus,
   localizeCategory,
-  priceUnitLabelKey,
+  sellingUnitLabel,
   ResponsiveTable,
   resolveLocalizedProductField,
   resolveLocalizedText,
@@ -683,7 +683,13 @@ export default function BuyerDashboard({
                         </span>
                         <span className="mt-3 block text-sm font-extrabold tabular-nums text-brand">
                           {formatCurrency(product.price)} /{" "}
-                          {t(priceUnitLabelKey(product.priceUnit))}
+                          {sellingUnitLabel(
+                            product.priceUnit,
+                            product.piecesPerUnit,
+                            product.customUnitLabel,
+                            t,
+                            formatNumber,
+                          )}
                         </span>
                       </button>
                     );

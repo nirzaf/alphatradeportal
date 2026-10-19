@@ -1,6 +1,21 @@
-import type { Language } from "../i18n";
+import type { Language, TranslationKey } from "../i18n";
 
-export const PRICE_UNITS = ["each", "10pc", "12pc", "24pc", "40pc", "60pc"] as const;
+export const PRICE_UNITS = [
+  "each",
+  "10pc",
+  "12pc",
+  "24pc",
+  "40pc",
+  "60pc",
+  "pcs",
+  "card",
+  "case",
+  "box",
+  "bottle",
+  "pack",
+  "bundle",
+  "custom",
+] as const;
 export type PriceUnit = (typeof PRICE_UNITS)[number];
 export type PriceUnitLabelKey =
   | "priceUnitEach"
@@ -8,7 +23,15 @@ export type PriceUnitLabelKey =
   | "priceUnit12Pc"
   | "priceUnit24Pc"
   | "priceUnit40Pc"
-  | "priceUnit60Pc";
+  | "priceUnit60Pc"
+  | "priceUnitPieces"
+  | "priceUnitCard"
+  | "priceUnitCase"
+  | "priceUnitBox"
+  | "priceUnitBottle"
+  | "priceUnitPack"
+  | "priceUnitBundle"
+  | "priceUnitCustom";
 
 export function isPriceUnit(value: unknown): value is PriceUnit {
   return PRICE_UNITS.some((unit) => unit === value);
@@ -19,6 +42,26 @@ export function readPriceUnit(value: unknown): PriceUnit {
   if (value === undefined) return "each";
   if (isPriceUnit(value)) return value;
   throw new TypeError("The server returned an unsupported product price unit");
+}
+
+export function readPiecesPerUnit(value: unknown, unit: PriceUnit): number {
+  if (value === undefined) {
+    if (unit === "each") return 1;
+    const legacyCount: Partial<Record<PriceUnit, number>> = {
+      "10pc": 10,
+      "12pc": 12,
+      "24pc": 24,
+      "40pc": 40,
+      "60pc": 60,
+    };
+    const inferred = legacyCount[unit];
+    if (inferred !== undefined) return inferred;
+    throw new TypeError("The server omitted the configured selling-unit piece count");
+  }
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
+    throw new TypeError("The server returned an invalid selling-unit piece count");
+  }
+  return value;
 }
 
 export function priceUnitLabelKey(unit: PriceUnit): PriceUnitLabelKey {
@@ -35,7 +78,52 @@ export function priceUnitLabelKey(unit: PriceUnit): PriceUnitLabelKey {
       return "priceUnit40Pc";
     case "60pc":
       return "priceUnit60Pc";
+    case "pcs":
+      return "priceUnitPieces";
+    case "card":
+      return "priceUnitCard";
+    case "case":
+      return "priceUnitCase";
+    case "box":
+      return "priceUnitBox";
+    case "bottle":
+      return "priceUnitBottle";
+    case "pack":
+      return "priceUnitPack";
+    case "bundle":
+      return "priceUnitBundle";
+    case "custom":
+      return "priceUnitCustom";
   }
+}
+
+export function sellingUnitLabel(
+  unit: PriceUnit | null | undefined,
+  piecesPerUnit: number | null | undefined,
+  customUnitLabel: string | null | undefined,
+  t: (key: TranslationKey, values?: Record<string, string | number>) => string,
+  formatCount: (count: number) => string = String,
+): string | null {
+  if (!unit) return null;
+  if (unit === "each") return t("priceUnitEach");
+  if (["10pc", "12pc", "24pc", "40pc", "60pc"].includes(unit)) {
+    return t(priceUnitLabelKey(unit));
+  }
+  const label = unit === "custom" ? customUnitLabel?.trim() : t(priceUnitLabelKey(unit));
+  const count = piecesPerUnit;
+  if (unit === "pcs") {
+    return count == null
+      ? t("priceUnitPieces")
+      : t(count === 1 ? "sellingUnitPieceCount" : "sellingUnitPiecesCount", {
+          count: formatCount(count),
+        });
+  }
+  if (!label) return t("priceUnitCustom");
+  if (count == null) return label;
+  const contents = t(count === 1 ? "sellingUnitPieceCount" : "sellingUnitPiecesCount", {
+    count: formatCount(count),
+  });
+  return t("sellingUnitWithContents", { unit: label, contents });
 }
 
 export type LocalizedProductFields = {
@@ -76,6 +164,8 @@ export type Product = {
   pack: string;
   price: number;
   priceUnit: PriceUnit;
+  piecesPerUnit?: number;
+  customUnitLabel?: string | null;
   oldPrice?: number;
   asOfUtc?: string | null;
   nextOfferBoundaryAt?: string | null;
@@ -341,6 +431,8 @@ export type OrderDetailItem = {
   quantity: number;
   unit_price: number;
   price_unit: PriceUnit | null;
+  pieces_per_unit?: number | null;
+  custom_unit_label?: string | null;
   original_price: number | null;
   line_total: number | null;
   fulfilled: number;

@@ -3,7 +3,7 @@ import {
   Dialog,
   IconButton,
   localizeCategory,
-  priceUnitLabelKey,
+  sellingUnitLabel,
   useLanguage,
 } from "@alphatrade/shared";
 import type { ProductImageAsset } from "@alphatrade/shared";
@@ -389,7 +389,14 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
                           </span>
                         )}
                         <span className="text-xs font-semibold text-slate-500">
-                          / {t(priceUnitLabelKey(product.priceUnit))}
+                          /{" "}
+                          {sellingUnitLabel(
+                            product.priceUnit,
+                            product.piecesPerUnit,
+                            product.customUnitLabel,
+                            t,
+                            formatNumber,
+                          )}
                         </span>
                       </div>
                     </div>

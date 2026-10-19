@@ -10,7 +10,10 @@ import pytest
 from app.modules.media.public import InvoiceCacheAssetClaim
 from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.orders.invoice_cleanup import cache_pending_invoices, cleanup_archived_invoices
-from app.modules.orders.invoice_generator import generate_order_invoice_pdf
+from app.modules.orders.invoice_generator import (
+    _invoice_selling_unit_label,
+    generate_order_invoice_pdf,
+)
 from app.modules.orders.invoice_tokens import (
     _get_signing_key,
     generate_invoice_token,
@@ -207,6 +210,11 @@ def test_invoice_pdf_renders_extended_price_unit_snapshots_without_changing_tota
     assert "Historical unit unknown" in invoice_text
     assert "Rs. 65.00" in invoice_text
     assert "Each" not in invoice_text
+
+
+def test_invoice_custom_selling_unit_text_is_escaped_and_keeps_its_snapshot_count():
+    label = _invoice_selling_unit_label("custom", 30, "<b>Tray</b>")
+    assert label == "&lt;b&gt;Tray&lt;/b&gt; (30 pcs)"
 
 
 def test_invoice_pdf_replaces_legacy_company_email_override():

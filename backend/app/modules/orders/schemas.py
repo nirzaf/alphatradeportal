@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StrictInt, StrictStr, field_validator, model_validator
 
 from app.modules.catalog.public import PriceUnit
 
@@ -13,6 +13,14 @@ class OrderItemCreate(BaseModel):
     # Optional client-side price expectation; mismatches reject with PRICE_CHANGED data (§8.2)
     expected_unit_price: Decimal | None = None
     expected_price_unit: PriceUnit | None = None
+    expected_pieces_per_unit: StrictInt | None = Field(default=None, ge=1, le=2_147_483_647)
+    expected_custom_unit_label: StrictStr | None = Field(default=None, max_length=40)
+
+    @model_validator(mode="after")
+    def custom_label_requires_custom_unit(self) -> "OrderItemCreate":
+        if self.expected_custom_unit_label is not None and self.expected_price_unit != "custom":
+            raise ValueError("A custom unit label requires expected_price_unit='custom'")
+        return self
 
 
 class OrderCreate(BaseModel):
@@ -34,6 +42,10 @@ class PriceWarning(BaseModel):
     current: Decimal
     expected_price_unit: PriceUnit | None = None
     current_price_unit: PriceUnit | None = None
+    expected_pieces_per_unit: int | None = None
+    current_pieces_per_unit: int | None = None
+    expected_custom_unit_label: str | None = None
+    current_custom_unit_label: str | None = None
 
 
 class OrderOut(BaseModel):
@@ -74,6 +86,8 @@ class OrderItemOut(BaseModel):
     quantity: int
     unit_price: Decimal
     price_unit: PriceUnit | None = None
+    pieces_per_unit: int | None = None
+    custom_unit_label: str | None = None
     original_price: Decimal | None = None
     line_total: Decimal | None = None
     fulfilled: int = 0
@@ -158,6 +172,10 @@ class ReorderItemOut(BaseModel):
     historical_price: Decimal | None = None
     current_price_unit: PriceUnit | None = None
     historical_price_unit: PriceUnit | None = None
+    current_pieces_per_unit: int | None = None
+    historical_pieces_per_unit: int | None = None
+    current_custom_unit_label: str | None = None
+    historical_custom_unit_label: str | None = None
     available_stock: int | None = None
     state: str
     issues: list[str] = []

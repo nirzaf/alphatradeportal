@@ -2,7 +2,7 @@
 
 > **Authority:** current executable lifecycle reference.
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `054_expand_price_units`
+> **Backend migration head:** `055_configurable_selling_units`
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
@@ -226,18 +226,17 @@ locked category. Deactivating a category is refused with
 products do not block deactivation. Buyer catalog queries defensively require
 both an active product and active category, protecting against legacy rows.
 
-Product prices use the controlled `price_unit` tokens `each`, `10pc`, `12pc`,
-`24pc`, `40pc`, or `60pc`; free-text `pack` remains descriptive. One order quantity is one
-sellable unit, so quantity 2 of a `12pc` product is two packages and its line
-total is two times the saved per-package price. MOQ, increment, stock, and
-reservations keep counting sellable units. There is no automatic piece
-conversion. Migration `053_product_price_unit` defaults existing products to
-`each` without changing prices or inventory values. It leaves historical order
-unit snapshots null; new submissions save the selected unit with the order
-line. Migration `054_expand_price_units` widens the product and order-line
-checks only; it does not rewrite data. Unit changes require explicit price and
-stock review and are rejected while reservations remain. Older catalog writers that omit the field preserve
-the saved unit.
+Product prices use one sellable basis per SKU. Supported units preserve the
+legacy tokens `each`, `10pc`, `12pc`, `24pc`, `40pc`, and `60pc`, and add
+`pcs`, `card`, `case`, `box`, `bottle`, `pack`, `bundle`, and `custom` with a
+piece count. Free-text `pack` remains descriptive. One order quantity remains
+one sellable unit, so quantity 2 of a box containing 36 pieces costs two times
+the saved per-box price and reserves 2 sellable units. There is no automatic
+piece conversion. Migration 055 backfills only product counts; historical new
+order-line fields remain null when unknown, while new submissions snapshot the
+unit, count, and custom name. Unit changes require an optimistic edit version,
+explicit price and stock review, and zero reservations. Legacy catalog writers
+that omit the fields preserve the saved basis.
 
 The canonical active category set is `GLASSWARES`, `MELAMINEWARES`,
 `PLASTICWARES`, `TOYS`, `KITCHEN UTENSILS`, `CLEANING ITEMS`, and

@@ -4,7 +4,7 @@ import { queryKeys } from "@alphatrade/shared";
 import type { PriceUnit, Product, User } from "@alphatrade/shared";
 import {
   localizeErrorCode,
-  priceUnitLabelKey,
+  sellingUnitLabel,
   resolveLocalizedProductField,
   useLanguage,
 } from "@alphatrade/shared";
@@ -68,8 +68,12 @@ export default function CartDrawer({
       id: number;
       oldPrice: number;
       oldUnit: PriceUnit;
+      oldPieces: number | undefined;
+      oldCustomLabel: string | null | undefined;
       newPrice: number;
       newUnit: PriceUnit;
+      newPieces: number | undefined;
+      newCustomLabel: string | null | undefined;
     }>
   >([]);
   const quoteController = useRef<AbortController | null>(null);
@@ -129,12 +133,19 @@ export default function CartDrawer({
       setOrderError(t("checkoutQuoteFailed"));
       return;
     }
-    const orderItems = Object.entries(cart).map(([id, qty]) => ({
-      product_id: Number(id),
-      quantity: qty,
-      expected_unit_price: quote.find((p) => p.id === Number(id))!.price.toFixed(2),
-      expected_price_unit: quote.find((p) => p.id === Number(id))!.priceUnit,
-    }));
+    const orderItems = Object.entries(cart).map(([id, qty]) => {
+      const product = quote.find((item) => item.id === Number(id))!;
+      return {
+        product_id: Number(id),
+        quantity: qty,
+        expected_unit_price: product.price.toFixed(2),
+        expected_price_unit: product.priceUnit,
+        expected_pieces_per_unit: product.piecesPerUnit,
+        ...(product.priceUnit === "custom"
+          ? { expected_custom_unit_label: product.customUnitLabel }
+          : {}),
+      };
+    });
     const payload = {
       items: orderItems,
       po_reference: poReference.trim() || undefined,
@@ -174,7 +185,10 @@ export default function CartDrawer({
       onClose();
       showToast(t("orderSubmitted", { id: res.order_number }));
     } catch (cause) {
-      if (cause instanceof RequestError && cause.code === "PRICE_CHANGED") {
+      if (
+        cause instanceof RequestError &&
+        ["PRICE_CHANGED", "SELLING_UNIT_CONFIRMATION_REQUIRED"].includes(cause.code ?? "")
+      ) {
         submissionRef.current = null;
         setQuote(null);
         void queryClient.invalidateQueries({ queryKey: ["catalog"] });
@@ -208,7 +222,17 @@ export default function CartDrawer({
     const displayed = new Map(
       ids.map((id) => {
         const product = getProduct(id);
-        return [id, product ? { price: product.price, priceUnit: product.priceUnit } : undefined];
+        return [
+          id,
+          product
+            ? {
+                price: product.price,
+                priceUnit: product.priceUnit,
+                piecesPerUnit: product.piecesPerUnit,
+                customUnitLabel: product.customUnitLabel,
+              }
+            : undefined,
+        ];
       }),
     );
     try {
@@ -235,14 +259,22 @@ export default function CartDrawer({
         throw new Error("Invalid quote");
       const changedLines = fresh.flatMap((product) => {
         const prior = displayed.get(product.id);
-        return prior && (prior.price !== product.price || prior.priceUnit !== product.priceUnit)
+        return prior &&
+          (prior.price !== product.price ||
+            prior.priceUnit !== product.priceUnit ||
+            prior.piecesPerUnit !== product.piecesPerUnit ||
+            prior.customUnitLabel !== product.customUnitLabel)
           ? [
               {
                 id: product.id,
                 oldPrice: prior.price,
                 oldUnit: prior.priceUnit,
+                oldPieces: prior.piecesPerUnit,
+                oldCustomLabel: prior.customUnitLabel,
                 newPrice: product.price,
                 newUnit: product.priceUnit,
+                newPieces: product.piecesPerUnit,
+                newCustomLabel: product.customUnitLabel,
               },
             ]
           : [];
@@ -339,10 +371,24 @@ export default function CartDrawer({
                     <small className="block text-[11px] text-slate-500">{displayPack}</small>
                   )}
                   <small className="block text-[11px] font-medium text-slate-600">
-                    {formatCurrency(p.price)} / {t(priceUnitLabelKey(p.priceUnit))}
+                    {formatCurrency(p.price)} /{" "}
+                    {sellingUnitLabel(
+                      p.priceUnit,
+                      p.piecesPerUnit,
+                      p.customUnitLabel,
+                      t,
+                      formatNumber,
+                    )}
                   </small>
                   <small className="block text-[11px] text-slate-500">
-                    {formatNumber(qty)} × {t(priceUnitLabelKey(p.priceUnit))}
+                    {formatNumber(qty)} ×{" "}
+                    {sellingUnitLabel(
+                      p.priceUnit,
+                      p.piecesPerUnit,
+                      p.customUnitLabel,
+                      t,
+                      formatNumber,
+                    )}
                   </small>
                   <div className="flex items-center justify-between pt-1">
                     <b className="font-display font-extrabold text-sm text-ink tabular-nums">
@@ -437,8 +483,21 @@ export default function CartDrawer({
                         <b className="block truncate text-ink">{name}</b>
                         <span className="text-slate-500">
                           {formatCurrency(product.price)} /{" "}
-                          {t(priceUnitLabelKey(product.priceUnit))} · {formatNumber(quantity)} ×{" "}
-                          {t(priceUnitLabelKey(product.priceUnit))}
+                          {sellingUnitLabel(
+                            product.priceUnit,
+                            product.piecesPerUnit,
+                            product.customUnitLabel,
+                            t,
+                            formatNumber,
+                          )}{" "}
+                          · {formatNumber(quantity)} ×{" "}
+                          {sellingUnitLabel(
+                            product.priceUnit,
+                            product.piecesPerUnit,
+                            product.customUnitLabel,
+                            t,
+                            formatNumber,
+                          )}
                         </span>
                       </span>
                       <b className="shrink-0 tabular-nums text-ink">
@@ -467,9 +526,23 @@ export default function CartDrawer({
                   return (
                     <li key={change.id}>
                       <b>{name}: </b>
-                      {formatCurrency(change.oldPrice)} / {t(priceUnitLabelKey(change.oldUnit))}
+                      {formatCurrency(change.oldPrice)} /{" "}
+                      {sellingUnitLabel(
+                        change.oldUnit,
+                        change.oldPieces,
+                        change.oldCustomLabel,
+                        t,
+                        formatNumber,
+                      )}
                       {" → "}
-                      {formatCurrency(change.newPrice)} / {t(priceUnitLabelKey(change.newUnit))}
+                      {formatCurrency(change.newPrice)} /{" "}
+                      {sellingUnitLabel(
+                        change.newUnit,
+                        change.newPieces,
+                        change.newCustomLabel,
+                        t,
+                        formatNumber,
+                      )}
                     </li>
                   );
                 })}

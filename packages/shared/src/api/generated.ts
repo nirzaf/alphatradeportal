@@ -2325,7 +2325,14 @@ export interface components {
              * @default each
              * @enum {string}
              */
-            priceUnit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc";
+            priceUnit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom";
+            /**
+             * Piecesperunit
+             * @default 1
+             */
+            piecesPerUnit: number;
+            /** Customunitlabel */
+            customUnitLabel?: string | null;
             /** Oldprice */
             oldPrice?: number | null;
             /** Offerprice */
@@ -2567,10 +2574,99 @@ export interface components {
             /** Count */
             count: number;
         };
+        /** BulkProductUpsert */
+        BulkProductUpsert: {
+            /** Sku */
+            sku?: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Category */
+            category: string;
+            /** Additional Category Ids */
+            additional_category_ids?: number[];
+            /**
+             * Pack
+             * @default
+             */
+            pack: string;
+            /** Price */
+            price: number | string;
+            /**
+             * Price Unit
+             * @default each
+             * @enum {string}
+             */
+            price_unit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom";
+            /** Pieces Per Unit */
+            pieces_per_unit?: number | null;
+            /** Custom Unit Label */
+            custom_unit_label?: string | null;
+            /** Old Price */
+            old_price?: number | string | null;
+            /** Offer Price */
+            offer_price?: number | string | null;
+            /** Offer Starts At */
+            offer_starts_at?: string | null;
+            /** Offer Ends At */
+            offer_ends_at?: string | null;
+            /** Image Url */
+            image_url?: string | null;
+            /** Image Urls */
+            image_urls?: string[];
+            /** Staged Upload Ids */
+            staged_upload_ids?: string[];
+            /** Badge */
+            badge?: string | null;
+            /**
+             * Minimum Order
+             * @default 1
+             */
+            minimum_order: number;
+            /**
+             * Order Increment
+             * @default 1
+             */
+            order_increment: number;
+            /** Max Quantity */
+            max_quantity?: number | null;
+            /**
+             * Stock
+             * @default 0
+             */
+            stock: number;
+            /**
+             * Featured Rank
+             * @default 100
+             */
+            featured_rank: number;
+            /**
+             * Show Stock To Buyers
+             * @default false
+             */
+            show_stock_to_buyers: boolean;
+            /**
+             * Active
+             * @default true
+             */
+            active: boolean;
+            /** Localized */
+            localized?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            } | null;
+            /** Expected Updated At */
+            expected_updated_at?: string | null;
+        };
         /** BulkProductsRequest */
         BulkProductsRequest: {
             /** Products */
-            products: components["schemas"]["app__modules__catalog__products_router__ProductCreate"][];
+            products: components["schemas"]["BulkProductUpsert"][];
         };
         /** BulkStatusRequest */
         BulkStatusRequest: {
@@ -2863,7 +2959,14 @@ export interface components {
              * @default each
              * @enum {string}
              */
-            priceUnit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc";
+            priceUnit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom";
+            /**
+             * Piecesperunit
+             * @default 1
+             */
+            piecesPerUnit: number;
+            /** Customunitlabel */
+            customUnitLabel?: string | null;
             /** Price */
             price: string;
             /** Oldprice */
@@ -4108,7 +4211,11 @@ export interface components {
             /** Expected Unit Price */
             expected_unit_price?: number | string | null;
             /** Expected Price Unit */
-            expected_price_unit?: ("each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc") | null;
+            expected_price_unit?: ("each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom") | null;
+            /** Expected Pieces Per Unit */
+            expected_pieces_per_unit?: number | null;
+            /** Expected Custom Unit Label */
+            expected_custom_unit_label?: string | null;
         };
         /** OrderItemOut */
         OrderItemOut: {
@@ -4127,7 +4234,11 @@ export interface components {
             /** Unit Price */
             unit_price: string;
             /** Price Unit */
-            price_unit?: ("each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc") | null;
+            price_unit?: ("each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom") | null;
+            /** Pieces Per Unit */
+            pieces_per_unit?: number | null;
+            /** Custom Unit Label */
+            custom_unit_label?: string | null;
             /** Original Price */
             original_price?: string | null;
             /** Line Total */
@@ -4286,14 +4397,83 @@ export interface components {
             /** Current */
             current: string;
             /** Expected Price Unit */
-            expected_price_unit?: ("each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc") | null;
+            expected_price_unit?: ("each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom") | null;
             /** Current Price Unit */
-            current_price_unit?: ("each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc") | null;
+            current_price_unit?: ("each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom") | null;
+            /** Expected Pieces Per Unit */
+            expected_pieces_per_unit?: number | null;
+            /** Current Pieces Per Unit */
+            current_pieces_per_unit?: number | null;
+            /** Expected Custom Unit Label */
+            expected_custom_unit_label?: string | null;
+            /** Current Custom Unit Label */
+            current_custom_unit_label?: string | null;
         };
         /** ProductBulkImport */
         ProductBulkImport: {
             /** Products */
-            products: components["schemas"]["app__modules__catalog__schemas__ProductCreate"][];
+            products: components["schemas"]["ProductBulkImportRow"][];
+        };
+        /** ProductBulkImportRow */
+        ProductBulkImportRow: {
+            /** Sku */
+            sku?: string;
+            /** Name */
+            name: string;
+            /**
+             * Description
+             * @default
+             */
+            description: string;
+            /** Category */
+            category: string;
+            /** Additional Category Ids */
+            additional_category_ids?: number[];
+            /**
+             * Pack
+             * @default
+             */
+            pack: string;
+            /** Price */
+            price: number | string;
+            /**
+             * Price Unit
+             * @default each
+             * @enum {string}
+             */
+            price_unit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom";
+            /** Pieces Per Unit */
+            pieces_per_unit?: number | null;
+            /** Custom Unit Label */
+            custom_unit_label?: string | null;
+            /** Offer Price */
+            offer_price?: number | string | null;
+            /** Offer Starts At */
+            offer_starts_at?: string | null;
+            /** Offer Ends At */
+            offer_ends_at?: string | null;
+            /**
+             * Stock
+             * @default 0
+             */
+            stock: number;
+            /**
+             * Show Stock To Buyers
+             * @default false
+             */
+            show_stock_to_buyers: boolean;
+            /** Image Url */
+            image_url?: string | null;
+            /** Image Urls */
+            image_urls?: string[];
+            /** Localized */
+            localized?: {
+                [key: string]: {
+                    [key: string]: string;
+                };
+            } | null;
+            /** Expected Updated At */
+            expected_updated_at?: string | null;
         };
         /** ProductPatch */
         ProductPatch: {
@@ -4315,7 +4495,11 @@ export interface components {
              * Price Unit
              * @enum {string}
              */
-            price_unit?: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc";
+            price_unit?: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom";
+            /** Pieces Per Unit */
+            pieces_per_unit?: number | null;
+            /** Custom Unit Label */
+            custom_unit_label?: string | null;
             /** Old Price */
             old_price?: number | string | null;
             /** Offer Price */
@@ -4378,7 +4562,11 @@ export interface components {
              * @default each
              * @enum {string}
              */
-            price_unit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc";
+            price_unit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom";
+            /** Pieces Per Unit */
+            pieces_per_unit?: number | null;
+            /** Custom Unit Label */
+            custom_unit_label?: string | null;
             /** Old Price */
             old_price?: number | string | null;
             /** Offer Price */
@@ -4468,7 +4656,14 @@ export interface components {
              * @default each
              * @enum {string}
              */
-            priceUnit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc";
+            priceUnit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom";
+            /**
+             * Piecesperunit
+             * @default 1
+             */
+            piecesPerUnit: number;
+            /** Customunitlabel */
+            customUnitLabel?: string | null;
             /** Price */
             price: string;
             /** Oldprice */
@@ -4743,9 +4938,17 @@ export interface components {
             /** Historical Price */
             historical_price?: string | null;
             /** Current Price Unit */
-            current_price_unit?: ("each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc") | null;
+            current_price_unit?: ("each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom") | null;
             /** Historical Price Unit */
-            historical_price_unit?: ("each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc") | null;
+            historical_price_unit?: ("each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom") | null;
+            /** Current Pieces Per Unit */
+            current_pieces_per_unit?: number | null;
+            /** Historical Pieces Per Unit */
+            historical_pieces_per_unit?: number | null;
+            /** Current Custom Unit Label */
+            current_custom_unit_label?: string | null;
+            /** Historical Custom Unit Label */
+            historical_custom_unit_label?: string | null;
             /** Available Stock */
             available_stock?: number | null;
             /** State */
@@ -5150,7 +5353,11 @@ export interface components {
              * @default each
              * @enum {string}
              */
-            price_unit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc";
+            price_unit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom";
+            /** Pieces Per Unit */
+            pieces_per_unit?: number | null;
+            /** Custom Unit Label */
+            custom_unit_label?: string | null;
             /** Old Price */
             old_price?: number | string | null;
             /** Offer Price */
@@ -5233,7 +5440,11 @@ export interface components {
              * @default each
              * @enum {string}
              */
-            price_unit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc";
+            price_unit: "each" | "10pc" | "12pc" | "24pc" | "40pc" | "60pc" | "pcs" | "card" | "case" | "box" | "bottle" | "pack" | "bundle" | "custom";
+            /** Pieces Per Unit */
+            pieces_per_unit?: number | null;
+            /** Custom Unit Label */
+            custom_unit_label?: string | null;
             /** Offer Price */
             offer_price?: number | string | null;
             /** Offer Starts At */

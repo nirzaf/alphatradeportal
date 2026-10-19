@@ -230,6 +230,84 @@ def test_create_order_rejects_price_change_with_current_prices(client, buyer_ide
     assert warnings[0]["current"] == "250.00"
 
 
+def test_create_order_requires_confirmation_for_new_selling_unit(client, buyer_identity):
+    buyer = make_user()
+    product = make_product(price="250.00")
+    product.price_unit = "box"
+    product.pieces_per_unit = 36
+    queue(client, FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])]))
+
+    response = client.post(
+        "/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 2}]}
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "SELLING_UNIT_CONFIRMATION_REQUIRED"
+    assert response.json()["data"]["current_pieces_per_unit"] == 36
+
+
+def test_create_order_rejects_same_price_count_change_and_snapshots_without_multiplying(
+    client, buyer_identity
+):
+    buyer = make_user()
+    product = make_product(price="250.00")
+    product.price_unit = "box"
+    product.pieces_per_unit = 36
+    product_session = FakeSession([FakeResult(rows=[product])])
+    queue(client, FakeSession([FakeResult(buyer)]), product_session)
+
+    stale_quote = client.post(
+        "/api/orders",
+        headers=AUTH,
+        json={
+            "items": [
+                {
+                    "product_id": 10,
+                    "quantity": 2,
+                    "expected_unit_price": "250.00",
+                    "expected_price_unit": "box",
+                    "expected_pieces_per_unit": 24,
+                }
+            ]
+        },
+    )
+
+    assert stale_quote.status_code == 409
+    assert stale_quote.json()["detail"] == "PRICE_CHANGED"
+    warning = stale_quote.json()["data"]["priceWarnings"][0]
+    assert warning["expected_pieces_per_unit"] == 24
+    assert warning["current_pieces_per_unit"] == 36
+    assert not any(isinstance(item, Order) for item in product_session.added)
+
+    queue(client, FakeSession([FakeResult(buyer)]), product_session)
+    confirmed = client.post(
+        "/api/orders",
+        headers=AUTH,
+        json={
+            "items": [
+                {
+                    "product_id": 10,
+                    "quantity": 2,
+                    "expected_unit_price": "250.00",
+                    "expected_price_unit": "box",
+                    "expected_pieces_per_unit": 36,
+                }
+            ]
+        },
+    )
+
+    assert confirmed.status_code == 200
+    order = next(item for item in product_session.added if isinstance(item, Order))
+    line = next(item for item in product_session.added if isinstance(item, OrderItem))
+    assert order.total_amount == Decimal("500.00")
+    assert (line.quantity, line.unit_price, line.line_total) == (
+        2,
+        Decimal("250.00"),
+        Decimal("500.00"),
+    )
+    assert (line.price_unit, line.pieces_per_unit, line.custom_unit_label) == ("box", 36, None)
+
+
 # ----------------------------------------------------------- idempotency
 
 
@@ -347,6 +425,23 @@ def test_new_submission_stores_idempotency_record(client, buyer_identity):
     assert keys[0].key == "key-new"
     assert keys[0].buyer_id == 1
     assert keys[0].response_json["order_number"] == response.json()["order_number"]
+
+
+def test_idempotency_hash_distinguishes_piece_count_and_custom_name_expectations():
+    base = {
+        "product_id": 10,
+        "quantity": 2,
+        "expected_unit_price": "250.00",
+        "expected_price_unit": "custom",
+        "expected_pieces_per_unit": 30,
+        "expected_custom_unit_label": "Tray",
+    }
+    first = OrderCreate(items=[base])
+    different_count = OrderCreate(items=[{**base, "expected_pieces_per_unit": 36}])
+    different_label = OrderCreate(items=[{**base, "expected_custom_unit_label": "Carton"}])
+
+    assert _payload_hash(first) != _payload_hash(different_count)
+    assert _payload_hash(first) != _payload_hash(different_label)
 
 
 def test_idempotency_race_replays_winning_transaction(client, buyer_identity):

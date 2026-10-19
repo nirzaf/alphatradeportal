@@ -766,6 +766,22 @@ describe("admin application workflows", () => {
     expect(screen.getAllByText("(Optional)").length).toBeGreaterThanOrEqual(1);
   });
 
+  it("allows a new Pieces selling unit to use a configurable count", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click((await screen.findAllByRole("button", { name: "Add product" }))[0]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Price unit" }), {
+      target: { value: "pcs" },
+    });
+    const pieces = screen.getByRole("spinbutton", { name: "Pieces per selling unit" });
+    fireEvent.change(pieces, { target: { value: "60" } });
+    expect((pieces as HTMLInputElement).value).toBe("60");
+  });
+
   it("skips SKU availability for a blank SKU and keeps Add product enabled", async () => {
     window.history.replaceState(null, "", "/?section=catalog");
     render(

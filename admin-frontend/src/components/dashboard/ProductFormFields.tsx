@@ -1,4 +1,9 @@
-import { categoryPathLabel, isPriceUnit, PRICE_UNITS, priceUnitLabelKey } from "@alphatrade/shared";
+import {
+  categoryPathLabel,
+  isPriceUnit,
+  priceUnitLabelKey,
+  sellingUnitLabel,
+} from "@alphatrade/shared";
 import { useEffect, useRef, useState } from "react";
 import { IconButton, useLanguage } from "@alphatrade/shared";
 import type {
@@ -23,6 +28,8 @@ export type ProductFormState = {
   additional_category_ids: number[];
   pack: string;
   price_unit: PriceUnit;
+  pieces_per_unit: string;
+  custom_unit_label: string;
   old_price?: string;
   badge?: string;
   minimum_order?: string;
@@ -97,7 +104,7 @@ export default function ProductFormFields({
   onRemoveImage,
   onOpenMediaPicker,
 }: Props) {
-  const { t, language, formatCurrency } = useLanguage();
+  const { t, language, formatCurrency, formatNumber } = useLanguage();
   const start = colomboInputToUtc(value.offer_starts_at ?? "");
   const end = colomboInputToUtc(value.offer_ends_at ?? "");
   const now = Date.now();
@@ -533,7 +540,17 @@ export default function ProductFormFields({
             required
             className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
           >
-            {PRICE_UNITS.map((unit) => (
+            {value.price_unit !== "each" &&
+              !["pcs", "card", "case", "box", "bottle", "pack", "bundle", "custom"].includes(
+                value.price_unit,
+              ) && (
+                <option key={value.price_unit} value={value.price_unit}>
+                  {t(priceUnitLabelKey(value.price_unit))}
+                </option>
+              )}
+            {(
+              ["each", "pcs", "card", "case", "box", "bottle", "pack", "bundle", "custom"] as const
+            ).map((unit) => (
               <option key={unit} value={unit}>
                 {t(priceUnitLabelKey(unit))}
               </option>
@@ -552,6 +569,96 @@ export default function ProductFormFields({
             </small>
           )}
         </label>
+
+        {value.price_unit !== "each" && (
+          <>
+            <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+              <span>{t("piecesPerSellingUnit")}</span>
+              <input
+                name="pieces_per_unit"
+                type="number"
+                min={1}
+                max={2147483647}
+                step={1}
+                required
+                inputMode="numeric"
+                value={value.pieces_per_unit}
+                onChange={(event) => {
+                  const nextCount = event.target.value;
+                  if (
+                    ["10pc", "12pc", "24pc", "40pc", "60pc"].includes(value.price_unit) &&
+                    nextCount !== value.pieces_per_unit
+                  ) {
+                    onPriceUnitChange("pcs");
+                  }
+                  onFieldChange("pieces_per_unit", nextCount);
+                }}
+                aria-label={t("piecesPerSellingUnit")}
+                aria-invalid={Boolean(errors.pieces_per_unit)}
+                aria-describedby={errors.pieces_per_unit ? "pieces-per-unit-error" : undefined}
+                className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+              />
+              {errors.pieces_per_unit && (
+                <small
+                  id="pieces-per-unit-error"
+                  role="alert"
+                  className="block text-xs text-red-600"
+                >
+                  {errors.pieces_per_unit}
+                </small>
+              )}
+            </label>
+            {value.price_unit === "custom" && (
+              <label className="block text-xs font-bold text-slate-700 space-y-1.5">
+                <span>{t("customSellingUnitName")}</span>
+                <input
+                  name="custom_unit_label"
+                  type="text"
+                  maxLength={40}
+                  required
+                  value={value.custom_unit_label}
+                  onChange={(event) => onFieldChange("custom_unit_label", event.target.value)}
+                  aria-label={t("customSellingUnitName")}
+                  aria-invalid={Boolean(errors.custom_unit_label)}
+                  aria-describedby={errors.custom_unit_label ? "custom-unit-name-error" : undefined}
+                  className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+                />
+                {errors.custom_unit_label && (
+                  <small
+                    id="custom-unit-name-error"
+                    role="alert"
+                    className="block text-xs text-red-600"
+                  >
+                    {errors.custom_unit_label}
+                  </small>
+                )}
+              </label>
+            )}
+          </>
+        )}
+        <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+          <p>{t("priceUnitChangeWarning")}</p>
+          {(() => {
+            const count = /^\d+$/.test(value.pieces_per_unit)
+              ? Number(value.pieces_per_unit)
+              : undefined;
+            const unit = sellingUnitLabel(
+              value.price_unit,
+              count,
+              value.custom_unit_label,
+              t,
+              formatNumber,
+            );
+            return unit ? (
+              <p className="mt-1 font-semibold">
+                {t("sellingUnitPricePreview", {
+                  price: formatCurrency(Number(value.price) || 0),
+                  unit,
+                })}
+              </p>
+            ) : null;
+          })()}
+        </div>
 
         <label className="block text-xs font-bold text-slate-700 space-y-1.5">
           <span>

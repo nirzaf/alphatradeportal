@@ -88,6 +88,60 @@ describe("catalog API transport", () => {
     },
   );
 
+  it.each([
+    ["pcs", 48, null],
+    ["card", 6, null],
+    ["case", 72, null],
+    ["box", 36, null],
+    ["bottle", 1, null],
+    ["custom", 30, "Tray"],
+  ] as const)("maps configured %s composition", async (priceUnit, count, label) => {
+    const product = {
+      id: 19,
+      sku: `UNIT-${priceUnit}`,
+      name: "Configured product",
+      category: "Beverages",
+      pack: "optional carton text",
+      priceUnit,
+      piecesPerUnit: count,
+      customUnitLabel: label,
+      price: "100.00",
+      images: [],
+    };
+    request.mockResolvedValue({ products: [product], items: [product], limit: 24, hasMore: false });
+
+    await expect(getCatalogPage({ limit: 24 })).resolves.toMatchObject({
+      products: [
+        { priceUnit, piecesPerUnit: count, customUnitLabel: label, pack: "optional carton text" },
+      ],
+      items: [{ priceUnit, piecesPerUnit: count, customUnitLabel: label }],
+    });
+  });
+
+  it("fails closed when a new selling-unit token has no configured count", async () => {
+    request.mockResolvedValue({
+      products: [
+        {
+          id: 20,
+          sku: "UNIT-BOX-MISSING-COUNT",
+          name: "Box without count",
+          category: "Beverages",
+          pack: "",
+          priceUnit: "box",
+          price: "100.00",
+          images: [],
+        },
+      ],
+      items: [],
+      limit: 24,
+      hasMore: false,
+    });
+
+    await expect(getCatalogPage({ limit: 24 })).rejects.toThrow(
+      "The server omitted the configured selling-unit piece count",
+    );
+  });
+
   it("rejects an unsupported present unit from the catalog API", async () => {
     request.mockResolvedValue({
       products: [

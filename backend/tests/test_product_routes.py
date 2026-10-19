@@ -574,6 +574,41 @@ async def test_bulk_upsert_rejects_stock_below_reserved_before_any_row_changes()
 
 
 @pytest.mark.asyncio
+async def test_bulk_selling_basis_change_requires_matching_row_version_before_mutation():
+    existing = make_product("EXISTING")
+    existing.price_unit = "each"
+    existing.pieces_per_unit = 1
+    active_category = ProductCategory(id=1, name="Beverages", sort_order=1, active=True)
+    row = {
+        **product_body("EXISTING").model_dump(exclude_unset=True),
+        "price_unit": "box",
+        "pieces_per_unit": 36,
+    }
+
+    with pytest.raises(HTTPException) as error:
+        await bulk_upsert(
+            BulkProductsRequest(products=[row]),
+            request(),
+            FakeSession(
+                [
+                    FakeResult(rows=[existing]),
+                    FakeResult(rows=[active_category]),
+                    FakeResult(rows=[existing]),
+                ]
+            ),
+            make_user(role="admin"),
+        )
+
+    assert error.value.status_code == 428
+    assert error.value.detail == "EXPECTED_UPDATED_AT_REQUIRED"
+    assert (existing.price_unit, existing.pieces_per_unit, existing.name) == (
+        "each",
+        1,
+        "Ceylon Tea",
+    )
+
+
+@pytest.mark.asyncio
 async def test_sku_availability_trims_input_and_reports_existing_records():
     admin = make_user(role="admin")
     assert await sku_availability(" NEW-SKU ", FakeSession([FakeResult(None)]), admin) == {

@@ -63,6 +63,10 @@ export type ReorderPreview = {
     historical_price?: number | string | null;
     current_price_unit?: PriceUnit | null;
     historical_price_unit?: PriceUnit | null;
+    current_pieces_per_unit?: number | null;
+    historical_pieces_per_unit?: number | null;
+    current_custom_unit_label?: string | null;
+    historical_custom_unit_label?: string | null;
     issues: string[];
     state: "available" | "adjusted" | "unavailable";
   }>;

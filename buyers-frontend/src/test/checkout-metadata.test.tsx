@@ -19,19 +19,20 @@ const products: Product[] = [
     category: "Tea",
     pack: "case",
     priceUnit: "each",
+    piecesPerUnit: 1,
     price: 10,
     min: 1,
     stock: 10,
     images: [],
   },
 ];
-function Checkout({ street }: { street: string }) {
+function Checkout({ street, catalog = products }: { street: string; catalog?: Product[] }) {
   const cart = useCart();
   return (
     <>
       <button onClick={() => cart.add(1)}>Seed</button>
       <CartDrawer
-        products={products}
+        products={catalog}
         user={{ street_address: street, city: "Colombo", district: "Colombo", province: "Western" }}
         onClose={vi.fn()}
         showToast={vi.fn()}
@@ -39,12 +40,18 @@ function Checkout({ street }: { street: string }) {
     </>
   );
 }
-function View({ street = "Original" }: { street?: string }) {
+function View({
+  street = "Original",
+  catalog = products,
+}: {
+  street?: string;
+  catalog?: Product[];
+}) {
   return (
     <LanguageProvider>
       <QueryProvider>
-        <CartProvider products={products}>
-          <Checkout street={street} />
+        <CartProvider products={catalog}>
+          <Checkout street={street} catalog={catalog} />
         </CartProvider>
       </QueryProvider>
     </LanguageProvider>
@@ -84,7 +91,13 @@ it("preserves metadata through profile refresh and failure, with payload-aware r
   expect(submitOrder).toHaveBeenLastCalledWith(
     expect.objectContaining({
       items: [
-        { product_id: 1, quantity: 1, expected_unit_price: "10.00", expected_price_unit: "each" },
+        {
+          product_id: 1,
+          quantity: 1,
+          expected_unit_price: "10.00",
+          expected_price_unit: "each",
+          expected_pieces_per_unit: 1,
+        },
       ],
       delivery_address: "Warehouse A",
       billing_address: "Warehouse A",
@@ -147,7 +160,7 @@ it("requires another confirmation after PRICE_CHANGED, including a same-price un
     .mockRejectedValue(new Error("timeout"));
   vi.mocked(getCatalogProduct)
     .mockResolvedValueOnce(products[0])
-    .mockResolvedValue({ ...products[0], priceUnit: "12pc" });
+    .mockResolvedValue({ ...products[0], priceUnit: "12pc", piecesPerUnit: 12 });
   render(<View />);
   fireEvent.click(screen.getByText("Seed"));
   fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
@@ -174,10 +187,61 @@ it("requires another confirmation after PRICE_CHANGED, including a same-price un
   await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
   expect(vi.mocked(submitOrder).mock.calls[1][0]).toMatchObject({
     items: [
-      { product_id: 1, quantity: 1, expected_unit_price: "10.00", expected_price_unit: "12pc" },
+      {
+        product_id: 1,
+        quantity: 1,
+        expected_unit_price: "10.00",
+        expected_price_unit: "12pc",
+        expected_pieces_per_unit: 12,
+      },
     ],
   });
   expect(vi.mocked(submitOrder).mock.calls[1][1]).not.toBe(firstKey);
+});
+
+it("sends the confirmed custom name and piece count with the checkout quote", async () => {
+  const customProduct: Product = {
+    ...products[0],
+    priceUnit: "custom",
+    piecesPerUnit: 30,
+    customUnitLabel: "Tray",
+  };
+  vi.mocked(getCatalogProduct).mockResolvedValue(customProduct);
+  vi.mocked(submitOrder).mockResolvedValue({
+    ok: true,
+    order_number: "AT-CUSTOM-UNIT",
+    total: "10.00",
+    items: 1,
+    priceWarnings: [],
+  });
+  render(<View catalog={[customProduct]} />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await waitFor(() =>
+    expect(
+      (screen.getByRole("button", { name: "Confirm and submit order" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+
+  await waitFor(() =>
+    expect(submitOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        items: [
+          {
+            product_id: 1,
+            quantity: 1,
+            expected_unit_price: "10.00",
+            expected_price_unit: "custom",
+            expected_pieces_per_unit: 30,
+            expected_custom_unit_label: "Tray",
+          },
+        ],
+      }),
+      expect.any(String),
+    ),
+  );
 });
 
 it("fails closed when a cart line cannot be refreshed", async () => {

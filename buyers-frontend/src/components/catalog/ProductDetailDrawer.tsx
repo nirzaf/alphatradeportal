@@ -5,7 +5,7 @@ import {
   AsyncButton,
   IconButton,
   categoryPathLabel,
-  priceUnitLabelKey,
+  sellingUnitLabel,
   resolveLocalizedProductField,
   useLanguage,
 } from "@alphatrade/shared";
@@ -302,7 +302,8 @@ export default function ProductDetailDrawer({
                 </del>
               )}
               <small className="text-xs text-slate-500 font-semibold">
-                / {t(priceUnitLabelKey(p.priceUnit))}
+                /{" "}
+                {sellingUnitLabel(p.priceUnit, p.piecesPerUnit, p.customUnitLabel, t, formatNumber)}
               </small>
             </div>
             <small className="block text-xs text-slate-500 font-medium">

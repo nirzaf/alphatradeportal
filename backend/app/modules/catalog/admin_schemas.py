@@ -43,6 +43,8 @@ class AdminProductDetailResponse(BaseModel):
     pack: str
     price: float
     priceUnit: PriceUnit = "each"
+    piecesPerUnit: int = 1
+    customUnitLabel: str | None = None
     oldPrice: float | None = None
     offerPrice: float | None = None
     offerStartsAt: datetime | None = None

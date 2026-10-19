@@ -6,7 +6,7 @@ import {
   Dialog,
   localizeErrorCode,
   localizeStatus,
-  priceUnitLabelKey,
+  sellingUnitLabel,
   useLanguage,
 } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
@@ -264,8 +264,14 @@ export default function TrackingDrawer({ order, onClose }: Props) {
                     <b className="block font-bold text-ink">{item.name ?? item.sku}</b>
                     <small className="text-[11px] text-slate-500">
                       {formatNumber(item.quantity)} × {formatCurrency(Number(item.unit_price))}
-                      {item.price_unit
-                        ? ` / ${t(priceUnitLabelKey(item.price_unit))}`
+                      {sellingUnitLabel(
+                        item.price_unit,
+                        item.pieces_per_unit,
+                        item.custom_unit_label,
+                        t,
+                        formatNumber,
+                      )
+                        ? ` / ${sellingUnitLabel(item.price_unit, item.pieces_per_unit, item.custom_unit_label, t, formatNumber)}`
                         : ` · ${t("historicalUnitUnknown")}`}
                       {item.fulfilled > 0
                         ? ` · ${t("fulfilled")}: ${formatNumber(item.fulfilled)}`

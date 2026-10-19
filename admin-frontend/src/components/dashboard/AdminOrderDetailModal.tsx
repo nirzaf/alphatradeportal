@@ -12,7 +12,7 @@ import {
 import {
   Dialog,
   localizeStatus,
-  priceUnitLabelKey,
+  sellingUnitLabel,
   useLanguage,
   type TranslationKey,
 } from "@alphatrade/shared";
@@ -428,8 +428,14 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
 
                         <td className="p-3 tabular-nums" data-label={t("price")}>
                           {formatCurrency(Number(item.unit_price))}
-                          {item.price_unit
-                            ? ` / ${t(priceUnitLabelKey(item.price_unit))}`
+                          {sellingUnitLabel(
+                            item.price_unit,
+                            item.pieces_per_unit,
+                            item.custom_unit_label,
+                            t,
+                            formatNumber,
+                          )
+                            ? ` / ${sellingUnitLabel(item.price_unit, item.pieces_per_unit, item.custom_unit_label, t, formatNumber)}`
                             : ` · ${t("historicalUnitUnknown")}`}
                         </td>
 
