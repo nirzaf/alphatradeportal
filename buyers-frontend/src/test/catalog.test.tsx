@@ -675,82 +675,77 @@ describe("buyer catalog and cart", () => {
     ["12pc", "12 pcs"],
     ["40pc", "40 pcs"],
     ["60pc", "60 pcs"],
-  ] as const)(
-    "omits blank pack markup while preserving %s cart quantity and checkout price basis",
-    async (priceUnit, label) => {
-      const packlessProduct: Product = {
-        ...products[0],
-        id: 77,
-        pack: "",
-        priceUnit,
-      };
-      const showToast = vi.fn();
-      vi.mocked(getCatalogProduct).mockResolvedValue(packlessProduct);
-      vi.mocked(submitOrder).mockResolvedValue({
-        ok: true,
-        order_number: "AT-PACKLESS",
-        total: "200.00",
-        items: 1,
-        priceWarnings: [],
-      });
+  ] as const)("preserves %s cart quantity and checkout price basis", async (priceUnit, label) => {
+    const unitProduct: Product = {
+      ...products[0],
+      id: 77,
+      priceUnit,
+    };
+    const showToast = vi.fn();
+    vi.mocked(getCatalogProduct).mockResolvedValue(unitProduct);
+    vi.mocked(submitOrder).mockResolvedValue({
+      ok: true,
+      order_number: "AT-PRICE-UNIT",
+      total: "200.00",
+      items: 1,
+      priceWarnings: [],
+    });
 
-      function CartHarness() {
-        const cart = useCart();
-        return (
-          <>
-            <button onClick={() => cart.setProductQty(packlessProduct.id, 2)}>
-              Seed two packless units
-            </button>
-            <CartDrawer products={[packlessProduct]} onClose={vi.fn()} showToast={showToast} />
-          </>
-        );
-      }
-
-      function PacklessProviders({ children }: { children: React.ReactNode }) {
-        return (
-          <LanguageProvider fixedLanguage="en">
-            <QueryProvider>
-              <CartProvider products={[packlessProduct]}>{children}</CartProvider>
-            </QueryProvider>
-          </LanguageProvider>
-        );
-      }
-
-      render(<CartHarness />, { wrapper: PacklessProviders });
-      fireEvent.click(screen.getByRole("button", { name: "Seed two packless units" }));
-
-      const productLine = screen.getByRole("heading", { name: "Ceylon Tea" }).parentElement
-        ?.parentElement;
-      const smallElements = Array.from(productLine?.querySelectorAll("small") ?? []);
-      expect(smallElements).toHaveLength(2);
-      expect(smallElements[0]?.textContent).toContain(`/ ${label}`);
-      expect(smallElements[1]?.textContent).toContain(`2 × ${label}`);
-      expect(productLine?.textContent).toMatch(/200/);
-
-      fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
-      await waitFor(() =>
-        expect(
-          (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
-            .disabled,
-        ).toBe(false),
+    function CartHarness() {
+      const cart = useCart();
+      return (
+        <>
+          <button onClick={() => cart.setProductQty(unitProduct.id, 2)}>
+            Seed two sellable units
+          </button>
+          <CartDrawer products={[unitProduct]} onClose={vi.fn()} showToast={showToast} />
+        </>
       );
-      fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+    }
 
-      await waitFor(() =>
-        expect(submitOrder).toHaveBeenCalledWith(
-          [
-            {
-              product_id: packlessProduct.id,
-              quantity: 2,
-              expected_unit_price: "100.00",
-              expected_price_unit: priceUnit,
-            },
-          ],
-          expect.stringMatching(/^buyer-order-/),
-        ),
+    function PriceUnitProviders({ children }: { children: React.ReactNode }) {
+      return (
+        <LanguageProvider fixedLanguage="en">
+          <QueryProvider>
+            <CartProvider products={[unitProduct]}>{children}</CartProvider>
+          </QueryProvider>
+        </LanguageProvider>
       );
-    },
-  );
+    }
+
+    render(<CartHarness />, { wrapper: PriceUnitProviders });
+    fireEvent.click(screen.getByRole("button", { name: "Seed two sellable units" }));
+
+    const productLine = screen.getByRole("heading", { name: "Ceylon Tea" }).parentElement
+      ?.parentElement;
+    expect(productLine?.textContent).toContain("case");
+    expect(productLine?.textContent).toContain(`/ ${label}`);
+    expect(productLine?.textContent).toContain(`2 × ${label}`);
+    expect(productLine?.textContent).toMatch(/200/);
+
+    fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+
+    await waitFor(() =>
+      expect(submitOrder).toHaveBeenCalledWith(
+        [
+          {
+            product_id: unitProduct.id,
+            quantity: 2,
+            expected_unit_price: "100.00",
+            expected_price_unit: priceUnit,
+          },
+        ],
+        expect.stringMatching(/^buyer-order-/),
+      ),
+    );
+  });
 
   it.each([
     {

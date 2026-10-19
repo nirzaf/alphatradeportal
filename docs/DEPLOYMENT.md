@@ -283,31 +283,48 @@ on the VPS and no custom CloudWatch metrics are emitted.
 
 ## Automated health gates
 
-A release is accepted only when all four checks pass:
+`infra/github-runners/deploy-commit` accepts a release only after every check
+below succeeds **twice in a row** inside a 90-second deadline, polling every
+five seconds. One passing sample is not acceptance.
 
-1. Public `https://api.<base-domain>/api/v1/health/ready` returns success.
+1. `https://api.<base-domain>/api/health/ready` returns 2xx and the JSON `release`
+   field equals the SHA being activated. This proves the serving container is the
+   release under test and not the previously active one.
 2. `alphatrade-app` reports Docker health `healthy`.
 3. `alphatrade-auth` reports Docker health `healthy`.
-4. Public buyer portal `/` returns HTTP 200.
+4. The `worker`, `worker-media`, and `worker-maintenance` containers are each
+   `running` with `RestartCount` zero.
+5. The public buyer `<base-domain>`, `admin.<base-domain>`, and
+   `superadmin.<base-domain>` roots each return HTTP 200.
+6. One database query counts three distinct `worker_heartbeats` groups —
+   `notification`, `media`, and `maintenance` — written at or after the
+   activation epoch.
 
-The gate uses the canonical route. `/api/health/ready` remains a compatibility
-alias that the request-path middleware resolves to the same handler. Canonical
-operator routes are:
+Health route shape: the readiness probe uses the compatibility alias, not the
+canonical route. `RequestLoggingMiddleware` in
+`backend/app/platform/http/middleware.py` rewrites any `/api/` path that is
+neither `/api/v1/` nor `/api/auth/` onto `/api/v1`, so `/api/health/ready`
+reaches the same handler as `/api/v1/health/ready`. Prefer the canonical route
+for new operator tooling and probes. Canonical operator routes are:
 
 - `/api/v1/health` — backend process metadata only.
 - `/api/v1/health/live` — backend liveness only.
 - `/api/v1/health/ready` — bounded PostgreSQL query plus auth-service
   dependency-readiness request.
 
+Each readiness response carries `service`, `version`, `release`, and
+`deployed_at`; the gate compares that `release` value before anything else.
+
 Auth-service `/health` remains process compatibility and `/health/live` is
 process-only. `/health/ready` checks database access, required session schema,
 and the migration-provisioned EdDSA key through sign/verify. Real login, OTP,
 mail/SMS, and provider behavior remain separate smoke tests.
 
-Workers intentionally have no Docker healthcheck. The deployment wrapper
-requires each process to be running with zero restarts and requires a fresh
-service-group heartbeat after activation. This is operational liveness evidence,
-not an HTTP health status.
+Workers intentionally have no Docker healthcheck, which is why checks 4 and 6
+combine process stability with a fresh heartbeat instead of an HTTP probe. This
+is operational liveness evidence, not an HTTP health status. When any check fails
+inside the deadline, the wrapper reports `Release acceptance failed` and restores
+the previous source tree.
 
 ## Post-release verification
 
