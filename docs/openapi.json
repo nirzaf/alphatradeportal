@@ -8425,7 +8425,9 @@
               "each",
               "10pc",
               "12pc",
-              "24pc"
+              "24pc",
+              "40pc",
+              "60pc"
             ],
             "title": "Priceunit",
             "default": "each"
@@ -10119,7 +10121,9 @@
               "each",
               "10pc",
               "12pc",
-              "24pc"
+              "24pc",
+              "40pc",
+              "60pc"
             ],
             "title": "Priceunit",
             "default": "each"
@@ -14052,7 +14056,9 @@
                   "each",
                   "10pc",
                   "12pc",
-                  "24pc"
+                  "24pc",
+                  "40pc",
+                  "60pc"
                 ]
               },
               {
@@ -14129,7 +14135,9 @@
                   "each",
                   "10pc",
                   "12pc",
-                  "24pc"
+                  "24pc",
+                  "40pc",
+                  "60pc"
                 ]
               },
               {
@@ -14598,7 +14606,9 @@
                   "each",
                   "10pc",
                   "12pc",
-                  "24pc"
+                  "24pc",
+                  "40pc",
+                  "60pc"
                 ]
               },
               {
@@ -14615,7 +14625,9 @@
                   "each",
                   "10pc",
                   "12pc",
-                  "24pc"
+                  "24pc",
+                  "40pc",
+                  "60pc"
                 ]
               },
               {
@@ -14746,7 +14758,9 @@
               "each",
               "10pc",
               "12pc",
-              "24pc"
+              "24pc",
+              "40pc",
+              "60pc"
             ],
             "title": "Price Unit"
           },
@@ -15007,7 +15021,9 @@
               "each",
               "10pc",
               "12pc",
-              "24pc"
+              "24pc",
+              "40pc",
+              "60pc"
             ],
             "title": "Price Unit",
             "default": "each"
@@ -15260,7 +15276,9 @@
               "each",
               "10pc",
               "12pc",
-              "24pc"
+              "24pc",
+              "40pc",
+              "60pc"
             ],
             "title": "Priceunit",
             "default": "each"
@@ -16118,7 +16136,9 @@
                   "each",
                   "10pc",
                   "12pc",
-                  "24pc"
+                  "24pc",
+                  "40pc",
+                  "60pc"
                 ]
               },
               {
@@ -16135,7 +16155,9 @@
                   "each",
                   "10pc",
                   "12pc",
-                  "24pc"
+                  "24pc",
+                  "40pc",
+                  "60pc"
                 ]
               },
               {
@@ -17344,7 +17366,9 @@
               "each",
               "10pc",
               "12pc",
-              "24pc"
+              "24pc",
+              "40pc",
+              "60pc"
             ],
             "title": "Price Unit",
             "default": "each"
@@ -17579,7 +17603,9 @@
               "each",
               "10pc",
               "12pc",
-              "24pc"
+              "24pc",
+              "40pc",
+              "60pc"
             ],
             "title": "Price Unit",
             "default": "each"

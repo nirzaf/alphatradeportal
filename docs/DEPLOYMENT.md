@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `053_product_price_unit`
+> **Backend migration head:** `054_expand_price_units`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -188,7 +188,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 pnpm run check:migrations
 ```
 
-The head must be `053_product_price_unit`, and the migration-safety command
+The head must be `054_expand_price_units`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -334,7 +334,7 @@ done
 "${COMPOSE[@]}" logs --no-color --tail=100 worker worker-media worker-maintenance
 ```
 
-The migration query must return `053_product_price_unit`.
+The migration query must return `054_expand_price_units`.
 
 The backend image build runs `pip check` and `python -m app.runtime_smoke` after
 installing production dependencies. The smoke imports the worker composition
@@ -812,11 +812,11 @@ Recovery-Point-controlled release procedure above. Application rollback needs
 an explicitly approved plan that preserves or converts every non-Each price
 basis; retaining the columns alone does not make old code compatible.
 
+Migration `054_expand_price_units` widens the product and order-item checks to `40pc` and `60pc` without changing the `each` default or rewriting any rows. It is also `high_risk`: code from revision 053 rejects these tokens, so the automatic Release Gate/CD path must block it. Its downgrade first checks both tables and refuses to narrow the constraints while any product or order item stores `40pc` or `60pc`. Preflight and post-change comparisons must include product and order-item unit distributions, historical `NULL` snapshots, and unchanged price/stock totals.
+
 Before an owner-approved production release, perform a read-only preflight of
-the deployed SHA and migration head, product counts and `pack` patterns, and
+the deployed SHA and migration head, product and order-item price-unit distributions (including archived products and historical `NULL` snapshots), counts and `pack` patterns, and
 backup freshness/restore evidence. These facts are not available from local
-repository checks. After the normal Release Gate/CD migration, verify every
-pre-existing product is `each` before enabling new unit edits, then compare
-product row counts and numeric price/stock invariants. Do not run a separate
+repository checks. If the controlled sequence includes migration 053, verify its initial `each` default before enabling unit edits. For migration 054, compare the before/after unit distributions and product row counts; verify numeric price/stock invariants and historical order snapshots without resetting stored units. Do not run a separate
 production `UPDATE`; the Alembic migration owns the backfill. No production
 preflight or migration execution is represented by this branch's local work.

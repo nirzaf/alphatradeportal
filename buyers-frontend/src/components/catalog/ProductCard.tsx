@@ -58,6 +58,7 @@ function ProductCardComponent({
     "pack",
     product.pack,
   );
+  const hasDisplayPack = displayPack.trim().length > 0;
   const minQty = getMinimumQuantity(product);
   const maxQty = getMaximumValidQuantity(product);
   const stockState = getStockState(product);
@@ -300,7 +301,9 @@ function ProductCardComponent({
           </button>
         </h3>
 
-        <p className="text-xs text-slate-500 mb-2 sm:mb-3 truncate">{displayPack}</p>
+        {hasDisplayPack && (
+          <p className="text-xs text-slate-500 mb-2 sm:mb-3 truncate">{displayPack}</p>
+        )}
 
         {/* Stock Status Pill */}
         <div className="mb-2 sm:mb-4">

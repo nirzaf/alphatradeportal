@@ -60,6 +60,57 @@ describe("catalog API transport", () => {
     });
     expect(request).toHaveBeenCalledWith("/catalog/v2?limit=24", { signal: undefined });
   });
+
+  it.each(["40pc", "60pc"] as const)(
+    "accepts the newly supported %s unit from the catalog API",
+    async (priceUnit) => {
+      const catalogProduct = {
+        id: 9,
+        sku: `UNIT-${priceUnit}`,
+        name: "Unit test product",
+        category: "Beverages",
+        pack: "case",
+        priceUnit,
+        price: "100.00",
+        images: [],
+      };
+      request.mockResolvedValue({
+        products: [catalogProduct],
+        items: [catalogProduct],
+        limit: 24,
+        hasMore: false,
+      });
+
+      await expect(getCatalogPage({ limit: 24 })).resolves.toMatchObject({
+        products: [{ priceUnit }],
+        items: [{ priceUnit }],
+      });
+    },
+  );
+
+  it("rejects an unsupported present unit from the catalog API", async () => {
+    request.mockResolvedValue({
+      products: [
+        {
+          id: 10,
+          sku: "UNIT-INVALID",
+          name: "Invalid unit product",
+          category: "Beverages",
+          pack: "case",
+          priceUnit: "30pc",
+          price: "100.00",
+          images: [],
+        },
+      ],
+      items: [],
+      limit: 24,
+      hasMore: false,
+    });
+
+    await expect(getCatalogPage({ limit: 24 })).rejects.toThrow(
+      "The server returned an unsupported product price unit",
+    );
+  });
 });
 
 it("normalizes detail decimal prices and ignores invalid boundary hints", async () => {

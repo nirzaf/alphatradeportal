@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `053_product_price_unit`
+> **Backend migration head:** `054_expand_price_units`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -95,18 +95,21 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `053_product_price_unit`.
+The expected result is `054_expand_price_units`.
 
-Product price-unit checks admit only `each`, `10pc`, `12pc`, and `24pc`.
+Product and order-item price-unit checks admit only `each`, `10pc`, `12pc`, `24pc`, `40pc`, and `60pc` (order-item snapshots may also remain `NULL`).
 Migration 053 assigns existing products `each` through the constant database
 default without changing numeric price, packaging, or stock fields. Historical
 order-line units remain `NULL`; new orders capture the locked product unit.
 Downgrade retains the additive columns, constraints, and values so application
-rollback cannot erase unit data. Production row counts, pack semantics, and
+rollback cannot erase unit data. Migration 054 widens both checks without
+rewriting data; its downgrade refuses to narrow them while any product or order
+item uses 40pc or 60pc. The Recovery-Point-controlled procedure remains required. Production row counts, pack semantics, and
 backup/restore evidence remain external preflight checks and are not inferred
-from local test data. Migration 053 is `high_risk`: a previous application
-cannot interpret non-Each prices, so automatic release must block and the
-Recovery-Point-controlled procedure in `DEPLOYMENT.md` applies.
+from local test data. Migrations 053 and 054 are `high_risk`: previous
+application code cannot interpret non-Each prices or the 40pc/60pc tokens, so
+automatic release must block and the Recovery-Point-controlled procedure in
+`DEPLOYMENT.md` applies.
 
 Database writes follow this order:
 

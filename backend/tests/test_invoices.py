@@ -150,6 +150,65 @@ def test_invoice_pdf_generator():
     assert reader.pages[0].images
 
 
+def test_invoice_pdf_renders_extended_price_unit_snapshots_without_changing_totals():
+    order = SimpleNamespace(
+        order_number="AT-INV-PRICE-UNITS",
+        created_at=datetime.now(timezone.utc),
+        status="approved",
+        currency="LKR",
+        total_amount=Decimal("65.00"),
+        business_name="Trade Partner",
+        contact_name="Purchasing Department",
+        phone="+94770000000",
+        delivery_address="Colombo",
+        billing_address="Colombo",
+        item_count=3,
+    )
+    items = [
+        SimpleNamespace(
+            product_name="Forty piece pack",
+            sku="PACK-40",
+            pack="case",
+            quantity=2,
+            unit_price=Decimal("5.00"),
+            line_total=Decimal("10.00"),
+            price_unit="40pc",
+        ),
+        SimpleNamespace(
+            product_name="Sixty piece pack",
+            sku="PACK-60",
+            pack="carton",
+            quantity=3,
+            unit_price=Decimal("10.00"),
+            line_total=Decimal("30.00"),
+            price_unit="60pc",
+        ),
+        SimpleNamespace(
+            product_name="Historical unit unknown",
+            sku="LEGACY-UNKNOWN",
+            pack="legacy",
+            quantity=5,
+            unit_price=Decimal("5.00"),
+            line_total=Decimal("25.00"),
+            price_unit=None,
+        ),
+    ]
+
+    pdf_bytes = generate_order_invoice_pdf(order, items)
+    invoice_text = "\n".join(
+        page.extract_text() or "" for page in PdfReader(BytesIO(pdf_bytes)).pages
+    )
+    normalized_invoice_text = " ".join(invoice_text.split())
+
+    assert "Forty piece pack" in invoice_text
+    assert "Sixty piece pack" in invoice_text
+    assert "40 pcs" in normalized_invoice_text
+    assert "60 pcs" in normalized_invoice_text
+    assert "Historical unit unknown" in invoice_text
+    assert "Rs. 65.00" in invoice_text
+    assert "Each" not in invoice_text
+
+
 def test_invoice_pdf_replaces_legacy_company_email_override():
     order = SimpleNamespace(
         order_number="AT-INV-BRANDING",

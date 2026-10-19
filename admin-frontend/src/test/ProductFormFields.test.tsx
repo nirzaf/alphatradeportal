@@ -101,15 +101,27 @@ describe("ProductFormFields localization tabs", () => {
     expect(screen.getByRole("alert").id).toBe("additional-categories-error");
   });
 
-  it("offers the four localized price units and emits only a supported selection", () => {
+  it("offers all six localized price units and emits supported selections", () => {
     const onPriceUnitChange = vi.fn();
     renderFields(baseValue, {}, 0, vi.fn(), onPriceUnitChange);
     const selector = screen.getByRole("combobox", { name: "Price unit" });
     expect(
-      Array.from((selector as HTMLSelectElement).options).map((option) => option.value),
-    ).toEqual(["each", "10pc", "12pc", "24pc"]);
-    fireEvent.change(selector, { target: { value: "24pc" } });
-    expect(onPriceUnitChange).toHaveBeenCalledWith("24pc");
+      Array.from((selector as HTMLSelectElement).options).map((option) => [
+        option.value,
+        option.textContent?.trim(),
+      ]),
+    ).toEqual([
+      ["each", "Each"],
+      ["10pc", "10 pcs"],
+      ["12pc", "12 pcs"],
+      ["24pc", "24 pcs"],
+      ["40pc", "40 pcs"],
+      ["60pc", "60 pcs"],
+    ]);
+    fireEvent.change(selector, { target: { value: "40pc" } });
+    expect(onPriceUnitChange).toHaveBeenLastCalledWith("40pc");
+    fireEvent.change(selector, { target: { value: "60pc" } });
+    expect(onPriceUnitChange).toHaveBeenLastCalledWith("60pc");
     expect(screen.getByText(/price is for one selected selling unit/i)).toBeTruthy();
   });
 

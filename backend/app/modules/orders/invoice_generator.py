@@ -52,6 +52,8 @@ INVOICE_PRICE_UNIT_LABELS = {
     "10pc": "10 pcs",
     "12pc": "12 pcs",
     "24pc": "24 pcs",
+    "40pc": "40 pcs",
+    "60pc": "60 pcs",
 }
 
 

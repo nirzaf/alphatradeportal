@@ -3,7 +3,7 @@
 A production-grade B2B wholesale ordering platform for the Sri Lankan market, built as a multi-service Docker stack with a shared package for cross-portal code.
 
 > **Last code audit:** 2026-09-09
-> **Backend repository migration head:** `053_product_price_unit`
+> **Backend repository migration head:** `054_expand_price_units`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
 ## Documentation
@@ -152,7 +152,7 @@ intentional.
 ## Database Schema
 
 Alembic owns the portal schema in `backend/app/migrations/versions/` through
-head `053_product_price_unit`; Better Auth owns `auth_users`,
+head `054_expand_price_units`; Better Auth owns `auth_users`,
 `auth_sessions`, `auth_accounts`, `auth_verifications`, `auth_jwks`,
 `auth_two_factor` (legacy compatibility TOTP data, not the current staff login
 gate), and `auth_super_admin_challenges`.
