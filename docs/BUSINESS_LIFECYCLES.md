@@ -6,7 +6,9 @@
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
-are deliberately separate concepts.
+are deliberately separate concepts. It does not carry HTTP status or error
+contracts ([API guide](./API.md)) or per-feature implementation status
+([Project features](./PROJECT_FEATURES.md) §22).
 
 ## 1. Actors
 

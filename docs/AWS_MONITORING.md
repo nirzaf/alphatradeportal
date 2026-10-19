@@ -1,5 +1,11 @@
 # AWS monitoring and incident bridge runbook
 
+Use this document for the optional off-host CloudWatch/SNS checks and the
+sanitized GitHub incident bridge, including deployment, smoke tests, and removal.
+It does not cover the self-hosted log pipeline
+([Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md)) or request-level
+triage ([Debugging](./DEBUGGING.md)).
+
 > **Status:** Current optional production monitoring path
 > **Scope:** CloudWatch Logs, SNS, Lambda, EventBridge Scheduler, and the
 > optional sanitized GitHub incident bridge in `us-east-1`

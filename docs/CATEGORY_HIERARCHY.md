@@ -1,8 +1,16 @@
 # Three-level category hierarchy
 
+Use this document for the category model, migration and identity rules,
+assignment semantics, and buyer/Admin category navigation behavior. It does not
+cover catalog write integrity or authorization
+([Catalog robustness](./CATALOG_ROBUSTNESS.md)) or the migration release
+procedure ([Deployment](./DEPLOYMENT.md)).
+
 Status: implemented; production activation requires the controlled migration
 procedure described below.
 Baseline inspected: `aa4dddb38eee19aeeb280bb57d4dfb2bcbf49253`.
+
+> **Last code audit:** 2026-10-19
 
 ## Identity and migration
 

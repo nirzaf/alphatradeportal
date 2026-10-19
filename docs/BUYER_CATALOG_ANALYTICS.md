@@ -1,5 +1,10 @@
 # Buyer catalog analytics
 
+Use this document for privacy-safe catalog event ingestion, retention, and
+aggregate reporting. It does not cover Admin or Super Admin reporting surfaces
+([Project features](./PROJECT_FEATURES.md) §10.3) or the category model
+([Category hierarchy](./CATEGORY_HIERARCHY.md)).
+
 > **Status:** Current implementation contract
 > **Scope:** Authenticated buyer catalog behavior and privacy-safe aggregate reporting
 > **Retention:** 400 days, cleaned by the backend worker in bounded batches

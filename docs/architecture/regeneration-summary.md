@@ -1,5 +1,9 @@
 # Architecture model regeneration procedure
 
+Use this document as the procedure for refreshing the architecture artifacts and
+their evidence index. It describes how to regenerate them, not what the system
+is; the model itself is [architecture understanding](./architecture-understanding.md).
+
 > **Status:** Current procedure
 >
 > **Last code audit:** 2026-09-03

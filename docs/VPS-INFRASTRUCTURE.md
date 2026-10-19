@@ -245,10 +245,10 @@ the full schedule with `scripts/install-backup-services.sh`: media copies run
 every 15 minutes, reconciliation nightly, encrypted PostgreSQL archives
 hourly, backup verification nightly, and freshness checks every 15 minutes.
 The production reference check uses the app container's runtime credentials.
-RustFS `1.0.0-beta.12` is pinned to the production-observed
-digest
-`sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`;
-the release must retain that identity unless an intentional update is validated.
+RustFS `1.0.0-beta.12` is pinned by repository digest in `docker-compose.yml`,
+with the pinned identity recorded by
+[Production configuration](./PRODUCTION_DEPLOYMENT.md); the release must retain
+that identity unless an intentional update is validated.
 
 The root-owned `alphatrade-recovery-controller.service` exposes a fixed,
 newline-delimited JSON protocol through

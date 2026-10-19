@@ -1,5 +1,10 @@
 # GitHub CI and production CD operations
 
+Use this document for workflow triggers, the complete workflow inventory, and
+which gate owns which release decision. Runner trust, images, labels, and caches
+are owned by [Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md), and the
+release, verification, and rollback procedure by [Deployment](./DEPLOYMENT.md).
+
 > **Status:** Current GitHub self-hosted release-operations guide
 > **Last code audit:** 2026-09-03
 > **Documentation map:** [Documentation handbook](./README.md)

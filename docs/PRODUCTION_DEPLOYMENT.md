@@ -1,5 +1,10 @@
 # Production configuration reference
 
+Use this document for production configuration: variables and providers, the
+service and health matrix, resource limits, and certificate strategy. It is not
+the release procedure — [Deployment](./DEPLOYMENT.md) owns release, verification,
+preservation, and rollback.
+
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-09-03
 > **Backend migration head:** `055_configurable_selling_units`

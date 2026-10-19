@@ -1,5 +1,10 @@
 # Performance remediation implementation matrix
 
+Use this document as the requirement-by-requirement ledger mapping each
+performance remediation to its implementation state and evidence. The controls
+themselves and the measurement contract are owned by
+[Performance](./PERFORMANCE.md).
+
 > Documentation map: [README](./README.md)
 > Governing implementation brief: user-approved performance remediation plan
 > Baseline source commit: `8f65144900e6204dced0cb792261eaa5e4514e81`

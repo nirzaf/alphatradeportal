@@ -1,5 +1,11 @@
 # Portal Feedback
 
+Use this document for authenticated Buyer/Admin feedback capture, the
+transactional notification, private artifact handling, and Super Admin review. It
+does not define the review permission model
+([Project features](./PROJECT_FEATURES.md) §10.3) or the notification outbox
+retry policy ([Reliability](./RELIABILITY.md)).
+
 > **Status:** Current implementation
 > **Last code audit:** 2026-09-03
 > **Owner:** Backend feedback module, shared feedback dialog, private artifacts, and Super Admin portal

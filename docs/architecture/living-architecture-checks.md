@@ -1,5 +1,10 @@
 # Living architecture checks
 
+Use this document for the repeatable executable checks that detect drift between
+the architecture model and the checkout. The model those checks guard is owned by
+[architecture understanding](./architecture-understanding.md), and its evidence
+mapping by [system model evidence](./system-model.evidence.md).
+
 > **Status:** Current executable-check guide
 >
 > **Last code audit:** 2026-09-03

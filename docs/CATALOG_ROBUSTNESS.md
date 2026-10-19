@@ -1,5 +1,9 @@
 # Catalog robustness
 
+Use this document for catalog write integrity: validation, authorization,
+concurrency, and the security decisions behind catalog mutations. It does not
+define the category model ([Category hierarchy](./CATEGORY_HIERARCHY.md)).
+
 Status: implemented and locally verified as the 2026-10-13 candidate (Epic
 CATALOG-ROBUST-01). This document does not record commit or release state; check
 git history and the [Deployment runbook](./DEPLOYMENT.md) for that. Passing

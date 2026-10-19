@@ -1,5 +1,11 @@
 # Zoho Notebook MCP for development secrets
 
+Use this document for the read-only Zoho Notebook project-note connection used to
+retrieve project context and development secrets. It is not runtime application
+configuration, defines no application behavior, and never holds a credential
+value; production secrets are owned by
+[Production configuration](./PRODUCTION_DEPLOYMENT.md).
+
 This project includes a project-level MCP client configuration at `.vscode/mcp.json` for Zoho Notebook's hosted MCP server.
 
 The configured endpoint is the US data center. If the Zoho Notebook account is in another region, use the matching endpoint instead:

@@ -4,8 +4,11 @@
 > **Last code audit:** 2026-09-09
 
 This document records the executable test gates and the remaining operational
-boundary. The two supplied pre-change planning documents remain historical
-discovery artifacts; they are not release evidence.
+boundary. It does not define runtime invariants
+([Reliability](./RELIABILITY.md)) or workflow triggers and gate ownership
+([GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)). The two supplied
+pre-change planning documents remain historical discovery artifacts; they are not
+release evidence.
 
 ## Blocking gates
 

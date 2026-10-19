@@ -1,5 +1,10 @@
 # Reliability contract and failure model
 
+Use this document for implemented invariants, the failure matrix, retry, timeout
+and shutdown policy, and residual risk. It does not give step-by-step release or
+rollback commands ([Deployment](./DEPLOYMENT.md)) and is not the interactive
+triage guide ([Debugging](./DEBUGGING.md)).
+
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
 > **Backend migration head:** `055_configurable_selling_units`

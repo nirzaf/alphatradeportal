@@ -1,5 +1,10 @@
 # System model evidence index
 
+Use this document as the claim-to-source index backing
+[architecture understanding](./architecture-understanding.md): each model claim
+maps to the executable file that proves it. The narrative model itself is not
+restated here.
+
 > **Status:** Current claim-to-source index
 >
 > **Last code audit:** 2026-09-03 on current `main`

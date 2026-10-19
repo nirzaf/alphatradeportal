@@ -1,5 +1,10 @@
 # Sinhala and Tamil Localization Glossary
 
+Use this glossary as the review baseline for approved Sinhala and Tamil
+terminology in the Buyer and Admin portals. It does not hold the translation keys
+themselves (`packages/shared/src/i18n/translations.ts`) or the manual acceptance
+journey ([Translation UAT checklist](./TRANSLATION_UAT_CHECKLIST.md)).
+
 This glossary is the review baseline for Buyer and Admin portal translations.
 Super Admin is pinned to English by `<LanguageProvider fixedLanguage="en">`; the
 shared locale provider is implemented and its English-only dictionaries are an

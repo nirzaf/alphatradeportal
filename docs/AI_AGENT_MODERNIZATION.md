@@ -1,5 +1,9 @@
 # AI-agent modernization
 
+Use this document for the phase-gated modernization audit, tooling decisions, and
+release evidence for the quality ratchet and agent gates. It does not define
+current blocking gates or coverage policy ([Test automation status](./TEST_AUTOMATION_STATUS.md)).
+
 > **Status:** Local implementation and final qualification complete 2026-08-30; exact-SHA
 > release promotion follows the repository's normal Release Gate and Production CD path. Prior
 > modernization phases are retained below as historical evidence.

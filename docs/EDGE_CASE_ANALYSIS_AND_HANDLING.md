@@ -1,5 +1,12 @@
 # Edge-Case Analysis and Handling
 
+Use this document for cross-domain resilience behavior across ordering,
+inventory, uploads, messaging, and concurrency. Its body is a dated
+2026-08-15 engineering snapshot followed by a current addendum, so read the
+addendum before treating any finding as live. It does not replace the transition
+tables ([Business lifecycles](./BUSINESS_LIFECYCLES.md)) or the guarantee list
+([Reliability](./RELIABILITY.md)).
+
 > Documentation map: [Documentation index](./README.md) · [API reference](./API.md) · [Registration edge cases](./REGISTRATION_EDGE_CASES.md) · [Reliability model](./RELIABILITY.md)
 
 ## Document status

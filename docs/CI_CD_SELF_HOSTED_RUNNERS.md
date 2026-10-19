@@ -1,5 +1,11 @@
 # Self-hosted CI and production runners
 
+Use this document for runner trust boundaries, images, labels, caches, and mounts,
+and how a runner failure is diagnosed. Workflow triggers, the workflow inventory,
+and gate ownership are owned by
+[GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md), and the release procedure
+by [Deployment](./DEPLOYMENT.md).
+
 > **Status:** Current runner trust and release reference
 > **Last code audit:** 2026-09-03
 > **Documentation map:** [Documentation handbook](./README.md)
@@ -304,10 +310,11 @@ daemon and cannot roll back an already healthy release if cleanup fails.
 ## RustFS runtime reproducibility
 
 The application images are built from the exact staged commit, and RustFS is
-pinned to the healthy production identity observed on 2026-08-31:
-`rustfs/rustfs@sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`
-(`1.0.0-beta.12`). The Compose topology gate requires the base, merged
-production, and disposable-test models to use one matching immutable digest.
+pinned by repository digest to the healthy `1.0.0-beta.12` production identity
+observed on 2026-08-31; [Production
+configuration](./PRODUCTION_DEPLOYMENT.md) records the pinned value. The Compose
+topology gate requires the base, merged production, and disposable-test models to
+use one matching immutable digest.
 
 ## Verification checklist
 
