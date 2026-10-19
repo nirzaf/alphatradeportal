@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 import { Client } from "pg";
 import type { AuthService } from "../src/auth-factory.js";
@@ -82,6 +83,9 @@ test("support start requires a concrete user, permitted role and valid optional 
   for (const invalid of [
     { targetUserId: 0 },
     { portal: "super_admin" },
+    { targetRole: "admin" },
+    { targetRole: "catalog_staff", portal: "buyer" },
+    { targetRole: "super_admin", portal: "admin" },
     { reason: "short" },
     { reason: null },
     { reason: 123 },
@@ -180,6 +184,77 @@ test("support routes issue, consume, and end a selected target without cookies",
   assert.equal(end.status, 200);
 });
 
+test("Catalog Staff support maps the target role to Admin without forging a staff session", async () => {
+  const grant = {
+    actor_id: 1,
+    actor_auth_id: "operator",
+    actor_session_id: "operator-session",
+    target_id: 8,
+    target_auth_id: "target-staff",
+    role: "catalog_staff",
+    reason: "Reproduce catalog access",
+    handoff_expires: 9999999999,
+    expires: 9999999999,
+  };
+  const sqlCalls: { sql: string; values?: readonly unknown[] }[] = [];
+  const queued = queuedDatabase([
+    [{ id: 1, expires: 9999999999 }],
+    [{ id: 8, auth_user_id: "target-staff", role: "catalog_staff" }],
+    [{ id: "grant-id" }],
+    [{ id: "grant-id", value: JSON.stringify(grant) }],
+    [
+      {
+        email: "catalog-staff@example.test",
+        email_verified: true,
+        phone_number: null,
+        phone_number_verified: false,
+      },
+    ],
+  ]);
+  const h = harness({
+    async query<T>(sql: string, values?: readonly unknown[]) {
+      sqlCalls.push({ sql, values });
+      return queued.query<T>(sql, values);
+    },
+  });
+
+  const start = await h.post("start", {
+    targetUserId: 8,
+    portal: "admin",
+    targetRole: "catalog_staff",
+  });
+  assert.equal(start.status, 200);
+  const handoff = await start.json();
+  assert.equal(handoff.portal, "admin");
+  assert.equal(sqlCalls[1].values?.[1], "catalog_staff");
+  assert.equal(
+    (
+      await (
+        await h.post("start", { ...input, portal: "buyer", targetRole: "catalog_staff" })
+      ).json()
+    ).error,
+    "INVALID_SUPPORT_REQUEST",
+  );
+  const exchange = await h.post(
+    "exchange",
+    { code: handoff.code, portal: "admin" },
+    "http://127.0.0.1:5174",
+  );
+  assert.equal(exchange.status, 200);
+  assert.equal(h.payload.sub, "target-staff");
+  assert.equal(h.payload.support_role, "catalog_staff");
+  assert.equal(h.payload.mfa, true);
+  assert.equal(h.payload.super_admin_elevated, false);
+  assert.equal("session_id" in h.payload, false);
+  assert.deepEqual(sqlCalls[3].values, [
+    `support-handoff:${createHash("sha256").update(handoff.code).digest("hex")}`,
+    "operator-session",
+    "operator",
+    "admin",
+  ]);
+  assert.match(sqlCalls[3].sql, /target\.role IN \('admin','catalog_staff'\)/);
+});
+
 test("support start reports rate limiting and unsafe numeric IDs", async () => {
   const rateLimited = harness(
     queuedDatabase([
@@ -222,8 +297,8 @@ test(
     CREATE TEMP TABLE auth_sessions (id text, user_id text, expires_at timestamptz, "superAdminVerifiedAt" timestamptz);
     CREATE TEMP TABLE auth_verifications (id text PRIMARY KEY, identifier text, value text, expires_at timestamptz, created_at timestamptz, updated_at timestamptz);
     CREATE TEMP TABLE auth_audit_logs (auth_user_id text, actor_user_id bigint, portal_user_id bigint, event_type text, outcome text, metadata jsonb, created_at timestamptz);
-    INSERT INTO portal_users VALUES (1,'operator','super_admin','active'),(2,'buyer','buyer','active'),(3,'admin','admin','active'),(4,'other-super','super_admin','active');
-    INSERT INTO auth_users VALUES ('buyer','buyer@example.test',false,'+94771234567',true),('admin','admin@example.test',true,NULL,false),('other-super','super@example.test',true,NULL,false);
+    INSERT INTO portal_users VALUES (1,'operator','super_admin','active'),(2,'buyer','buyer','active'),(3,'admin','admin','active'),(4,'other-super','super_admin','active'),(5,'staff','catalog_staff','active');
+    INSERT INTO auth_users VALUES ('buyer','buyer@example.test',false,'+94771234567',true),('admin','admin@example.test',true,NULL,false),('other-super','super@example.test',true,NULL,false),('staff','staff@example.test',true,NULL,false);
     INSERT INTO auth_sessions VALUES ('operator-session','operator',NOW()+INTERVAL '1 day',NOW()-INTERVAL '1 second');
     INSERT INTO auth_verifications VALUES ('ordinary-otp','other-identifier','not-json',NOW()+INTERVAL '1 day',NOW(),NOW());
     INSERT INTO auth_verifications VALUES ('ordinary-support-name','support-unrelated@example.test','not-json',NOW()+INTERVAL '1 day',NOW(),NOW());
@@ -316,6 +391,34 @@ test(
         assert.equal(h.payload.mfa, true);
       },
     );
+
+    await t.test("Catalog Staff support exchanges only through the Admin portal", async () => {
+      const start = await h.post("start", {
+        targetUserId: 5,
+        portal: "admin",
+        targetRole: "catalog_staff",
+      });
+      assert.equal(start.status, 200, await start.clone().text());
+      const started = await start.json();
+      assert.equal(started.portal, "admin");
+      const { code } = started;
+      assert.equal(typeof code, "string");
+      const wrongPortal = await h.post(
+        "exchange",
+        { code, portal: "buyer" },
+        "http://127.0.0.1:5173",
+      );
+      assert.equal(wrongPortal.status, 401);
+      const exchange = await h.post("exchange", { code, portal: "admin" }, "http://127.0.0.1:5174");
+      assert.equal(exchange.status, 200, await exchange.clone().text());
+      assert.equal(h.payload.sub, "staff");
+      assert.equal(h.payload.support_role, "catalog_staff");
+      assert.equal(h.payload.mfa, true);
+      assert.equal(h.payload.super_admin_elevated, false);
+      assert.equal("session_id" in h.payload, false);
+      await h.post("end", {}, "http://127.0.0.1:5174", "test-signed-token");
+      assert.equal((await db.query("SELECT count(*) FROM auth_sessions")).rows[0].count, "1");
+    });
 
     await t.test("expired codes and other operator sessions cannot consume a grant", async () => {
       const start = await h.post("start", input);

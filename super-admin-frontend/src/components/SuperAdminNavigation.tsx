@@ -16,7 +16,7 @@ type Props = {
   onPrefetch?: (section: string) => void;
   collapsed?: boolean;
   onToggleCollapsed?: () => void;
-  onOpenAs?: (portal: "admin" | "buyer") => void;
+  onOpenAs?: (targetRole: "admin" | "buyer" | "catalog_staff") => void;
   triggerRef?: RefObject<HTMLButtonElement | null>;
 };
 
@@ -247,6 +247,18 @@ export default function SuperAdminNavigation({
               }}
             >
               Open as Admin
+            </button>
+          )}
+          {onOpenAs && (
+            <button
+              type="button"
+              className="min-h-11 w-full rounded-lg border border-border-subtle bg-white px-3 text-left text-xs font-bold text-ink-muted transition-[color,background-color,border-color] hover:border-brand hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+              onClick={() => {
+                onOpenAs("catalog_staff");
+                onClose();
+              }}
+            >
+              Open as Catalog Staff
             </button>
           )}
         </div>

@@ -765,7 +765,9 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const [action, setAction] = useState<PrivilegedAction | null>(null);
   const [actionError, setActionError] = useState("");
   const [reprocessDialogOpen, setReprocessDialogOpen] = useState(false);
-  const [openAsPortal, setOpenAsPortal] = useState<"admin" | "buyer" | null>(null);
+  const [openAsPortal, setOpenAsPortal] = useState<"admin" | "buyer" | "catalog_staff" | null>(
+    null,
+  );
   const [pending, setPending] = useState(false);
   const [cockpitRefreshKey, setCockpitRefreshKey] = useState(0);
   const [error, setError] = useState("");
@@ -2031,7 +2033,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
       </div>
       {openAsPortal && (
         <OpenAsDialog
-          portal={openAsPortal}
+          targetRole={openAsPortal}
           onClose={() => setOpenAsPortal(null)}
           onStepUpRequired={onStepUpRequired}
         />

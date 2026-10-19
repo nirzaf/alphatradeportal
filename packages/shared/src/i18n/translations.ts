@@ -67,7 +67,8 @@ export const translations = {
     supportSessionEnded: "Support session ended or could not be opened",
     supportSessionEndedHint:
       "Close this tab and use Open as again from your Super Admin dashboard.",
-    supportEndFailed: "Could not end the session. Please try again.",
+    supportEndFailed:
+      "This tab was closed locally, but server revocation could not be confirmed. The support grant expires within 15 minutes.",
     language: "Language",
     skipToContent: "Skip to content",
     openMenu: "Open menu",
@@ -1846,7 +1847,8 @@ export const translations = {
     supportSessionEnded: "உதவி அமர்வு முடிந்துவிட்டது அல்லது திறக்க முடியவில்லை",
     supportSessionEndedHint:
       "இந்தத் தாவலை மூடிவிட்டு, Super Admin பக்கத்தில் Open as மூலம் மீண்டும் திறக்கவும்.",
-    supportEndFailed: "அமர்வை முடிக்க முடியவில்லை. மீண்டும் முயற்சிக்கவும்.",
+    supportEndFailed:
+      "இந்தத் தாவல் உள்ளூரில் மூடப்பட்டது; ஆனால் சேவையகத்தில் ரத்து செய்யப்பட்டதா என்பதை உறுதிப்படுத்த முடியவில்லை. உதவி அனுமதி 15 நிமிடங்களுக்குள் காலாவதியாகும்.",
     language: "மொழி",
     skipToContent: "உள்ளடக்கத்திற்குச் செல்லவும்",
     openMenu: "மெனுவைத் திறக்கவும்",
@@ -3696,7 +3698,8 @@ export const translations = {
     endSupportSession: "සහාය සැසිය අවසන් කරන්න",
     supportSessionEnded: "සහාය සැසිය අවසන් වී ඇත හෝ විවෘත කළ නොහැකි විය",
     supportSessionEndedHint: "මෙම ටැබ් එක වසා Super Admin පිටුවේ Open as හරහා නැවත විවෘත කරන්න.",
-    supportEndFailed: "සැසිය අවසන් කළ නොහැකි විය. නැවත උත්සාහ කරන්න.",
+    supportEndFailed:
+      "මෙම ටැබය දේශීයව වසා ඇතත්, සේවාදායකයේ අවලංගු කිරීම තහවුරු කළ නොහැකි විය. සහාය අවසරය මිනිත්තු 15ක් ඇතුළත කල් ඉකුත් වේ.",
     language: "භාෂාව",
     skipToContent: "අන්තර්ගතයට යන්න",
     openMenu: "මෙනුව විවෘත කරන්න",

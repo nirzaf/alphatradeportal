@@ -1,12 +1,29 @@
 import { expect, test, type Page } from "@playwright/test";
 import { browserSuperAdminSignIn, SUPER_ADMIN_URL, ADMIN_URL, BUYER_URL } from "./helpers";
 
-async function openAs(page: Page, portal: "admin" | "buyer", email: string) {
+async function openAs(
+  page: Page,
+  portal: "admin" | "buyer",
+  email: string,
+  targetRole: "admin" | "buyer" | "catalog_staff" = portal,
+) {
   await page
-    .getByRole("button", { name: portal === "admin" ? "Open as Admin" : "Open as Buyer" })
+    .getByRole("button", {
+      name:
+        targetRole === "catalog_staff"
+          ? "Open as Catalog Staff"
+          : targetRole === "admin"
+            ? "Open as Admin"
+            : "Open as Buyer",
+    })
     .click();
   const dialog = page.getByRole("dialog", {
-    name: portal === "admin" ? "Open as Admin" : "Open as Buyer",
+    name:
+      targetRole === "catalog_staff"
+        ? "Open as Catalog Staff"
+        : targetRole === "admin"
+          ? "Open as Admin"
+          : "Open as Buyer",
   });
   await dialog.getByLabel("Search users").fill(email);
   await dialog.getByRole("radio").first().check();
@@ -117,6 +134,61 @@ test("@regression Open as keeps Super Admin signed in while separate Buyer and A
   await buyer.close();
   await admin.close();
   expect(browserErrors).toEqual([]);
+});
+
+test("@regression Open as Catalog Staff uses Admin while preserving staff-only permissions", async ({
+  page,
+}) => {
+  await browserSuperAdminSignIn(page, "superadmin@e2e.example.com");
+  const originalUrl = page.url();
+  const staff = await openAs(page, "admin", "catalogstaff@e2e.example.com", "catalog_staff");
+  await expect(staff.getByRole("complementary", { name: "Support session" })).toContainText(
+    "E2E Catalog Staff (Catalog Staff #",
+  );
+  expect(new URL(staff.url()).origin).toBe(new URL(ADMIN_URL).origin);
+  expect(new URL(staff.url()).pathname).toBe("/");
+  await expect(
+    staff.getByRole("heading", { name: "Catalog management", exact: true }),
+  ).toBeVisible();
+  await expect(staff.getByRole("button", { name: "Buyers", exact: true })).toHaveCount(0);
+  await expect(staff.getByRole("button", { name: "Orders", exact: true })).toHaveCount(0);
+
+  const access = await staff.evaluate(async () => {
+    const { token } = JSON.parse(sessionStorage.getItem("atc.support-session.v1") || "{}");
+    const headers = { Authorization: `Bearer ${token}` };
+    const [products, buyers, staffUsers, superUsers, security] = await Promise.all([
+      fetch("/api/v1/admin/products", { headers }),
+      fetch("/api/v1/admin/buyers", { headers }),
+      fetch("/api/v1/admin/staff", { headers }),
+      fetch("/api/v1/super-admin/users", { headers }),
+      fetch("/api/auth/change-password", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: "{}",
+      }),
+    ]);
+    return {
+      products: products.status,
+      buyers: buyers.status,
+      staffUsers: staffUsers.status,
+      superUsers: superUsers.status,
+      security: security.status,
+    };
+  });
+  expect(access).toEqual({
+    products: 200,
+    buyers: 403,
+    staffUsers: 403,
+    superUsers: 403,
+    security: 403,
+  });
+
+  await staff.getByRole("button", { name: "End support session" }).click();
+  await expect(
+    staff.getByRole("heading", { name: "Support session ended or could not be opened" }),
+  ).toBeVisible();
+  await expect(page).toHaveURL(originalUrl);
+  await expect(page.getByText("Elevated session", { exact: true })).toBeVisible();
 });
 
 test("@regression Open as preserves suspended Buyer restrictions", async ({ page }) => {

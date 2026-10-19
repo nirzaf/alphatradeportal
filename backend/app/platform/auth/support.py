@@ -16,7 +16,7 @@ async def validate_support_grant(identity: dict[str, Any], db: AsyncSession) -> 
         or len(grant_id) != 36
         or type(identity.get("support_actor_id")) is not int
         or type(identity.get("support_target_id")) is not int
-        or identity.get("support_role") not in {"admin", "buyer"}
+        or identity.get("support_role") not in {"admin", "buyer", "catalog_staff"}
         or identity.get("super_admin_elevated") is not False
     ):
         raise HTTPException(status_code=401, detail="INVALID_SUPPORT_SESSION")

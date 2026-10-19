@@ -185,6 +185,36 @@ async def test_staff_token_is_denied_after_its_session_is_revoked():
 
 
 @pytest.mark.asyncio
+async def test_verified_support_grant_replaces_only_staff_own_otp_session_proof():
+    from uuid import uuid4
+
+    staff = make_user(user_id=2, role="catalog_staff")
+    identity = {
+        "mfa": True,
+        "sub": staff.auth_user_id,
+        "support_session_id": str(uuid4()),
+        "support_actor_id": 1,
+        "support_target_id": staff.id,
+        "support_role": "catalog_staff",
+        "super_admin_elevated": False,
+    }
+    db = FakeSession([])
+    assert await require_catalog_manager(staff, identity, db) is staff
+    assert not db.statements
+
+    identity["support_role"] = "admin"
+    with pytest.raises(HTTPException) as mismatch:
+        await require_catalog_manager(staff, identity, FakeSession([]))
+    assert mismatch.value.detail == "STAFF_SESSION_REQUIRED"
+
+    identity["support_role"] = "catalog_staff"
+    staff.password_change_required = True
+    with pytest.raises(HTTPException) as onboarding:
+        await require_catalog_manager(staff, identity, FakeSession([]))
+    assert onboarding.value.detail == "PASSWORD_CHANGE_REQUIRED"
+
+
+@pytest.mark.asyncio
 @pytest.mark.parametrize("status", [200, 503])
 async def test_admin_resends_invitation_and_provider_failure_is_reported(monkeypatch, status):
     staff = make_user(role="catalog_staff")

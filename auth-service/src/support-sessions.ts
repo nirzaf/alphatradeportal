@@ -18,12 +18,12 @@ type SupportGrant = {
   actor_session_id: string;
   target_id: number;
   target_auth_id: string;
-  role: "admin" | "buyer";
+  role: "admin" | "buyer" | "catalog_staff";
   reason: string;
   handoff_expires: number;
   expires: number;
 };
-type Target = { id: number; auth_user_id: string; role: "admin" | "buyer" };
+type Target = { id: number; auth_user_id: string; role: "admin" | "buyer" | "catalog_staff" };
 type TargetIdentity = {
   email: string;
   email_verified: boolean;
@@ -77,12 +77,16 @@ export function createSupportSessionRoutes(options: Options) {
       !Number.isSafeInteger(body.targetUserId) ||
       body.targetUserId <= 0 ||
       !["admin", "buyer"].includes(body.portal) ||
+      (body.targetRole !== undefined &&
+        (body.targetRole !== "catalog_staff" || body.portal !== "admin")) ||
       (body.reason !== undefined &&
         (typeof body.reason !== "string" ||
           body.reason.trim().length < 10 ||
           body.reason.trim().length > 500))
     )
       return c.json({ error: "INVALID_SUPPORT_REQUEST" }, 422);
+
+    const targetRole = body.targetRole ?? body.portal;
 
     const actor = (
       await database.query<{ id: number; expires: number }>(
@@ -99,7 +103,7 @@ export function createSupportSessionRoutes(options: Options) {
       await database.query<Target>(
         `SELECT p.id, p.auth_user_id, p.role FROM portal_users p
        JOIN auth_users u ON u.id=p.auth_user_id WHERE p.id=$1 AND p.role=$2`,
-        [body.targetUserId, body.portal],
+        [body.targetUserId, targetRole],
       )
     ).rows[0];
     if (!target) return c.json({ error: "SUPPORT_TARGET_UNAVAILABLE" }, 404);
@@ -149,7 +153,7 @@ export function createSupportSessionRoutes(options: Options) {
       ],
     );
     if (!result.rows[0]) return c.json({ error: "SUPPORT_RATE_LIMITED" }, 429);
-    return c.json({ code, portal: target.role, expiresIn: 60 });
+    return c.json({ code, portal: body.portal, expiresIn: 60 });
   });
 
   app.post("/exchange", async (c) => {
@@ -179,7 +183,9 @@ export function createSupportSessionRoutes(options: Options) {
          AND s."superAdminVerifiedAt" <= NOW()
          AND actor.auth_user_id=s.user_id AND actor.role='super_admin' AND actor.status='active'
          AND target.auth_user_id=h.value::jsonb->>'target_auth_id'
-         AND target.role=$4 AND h.value::jsonb->>'role'=$4
+         AND target.role=h.value::jsonb->>'role'
+         AND (($4='buyer' AND target.role='buyer')
+           OR ($4='admin' AND target.role IN ('admin','catalog_staff')))
        RETURNING v.id,v.value`,
         [`support-handoff:${hash(body.code)}`, session.session.id, session.user.id, body.portal],
       )
@@ -208,7 +214,7 @@ export function createSupportSessionRoutes(options: Options) {
           email_verified: target.email_verified,
           phone_number: target.phone_number,
           phone_number_verified: target.phone_number_verified,
-          mfa: grant.role === "admin",
+          mfa: grant.role === "admin" || grant.role === "catalog_staff",
           super_admin_elevated: false,
         },
       },
