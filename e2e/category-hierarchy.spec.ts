@@ -61,9 +61,16 @@ test("@regression three-level category creation and Buyer deep-link navigation",
     selectedParentId: number | null,
     selectParent: boolean,
   ) {
-    if (selectParent) {
+    if (selectParent && selectedParentId === categoryIds[1]) {
       await dialog
-        .getByRole("combobox", { name: "Parent category", exact: true })
+        .getByRole("combobox", { name: "Level 1 · Main category", exact: true })
+        .selectOption(String(categoryIds[0]));
+      await dialog
+        .getByRole("combobox", { name: "Level 2 · Subcategory (optional)", exact: true })
+        .selectOption(String(selectedParentId));
+    } else if (selectParent) {
+      await dialog
+        .getByRole("combobox", { name: "Level 1 · Main category", exact: true })
         .selectOption(selectedParentId == null ? "" : String(selectedParentId));
     }
     await dialog.getByPlaceholder("Enter category name", { exact: true }).fill(name);
@@ -83,25 +90,39 @@ test("@regression three-level category creation and Buyer deep-link navigation",
   }
 
   const rootId = await createCategory(names[0], null, true);
-  const firstChildId = await createCategory(names[1], rootId, true);
-  await expect(dialog.getByRole("combobox", { name: "Parent category", exact: true })).toHaveValue(
-    String(rootId),
+  await dialog.getByPlaceholder("Enter category name", { exact: true }).fill(names[0]);
+  const duplicateResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/admin/categories") && response.request().method() === "POST",
   );
+  await dialog.getByRole("button", { name: "Add category", exact: true }).click();
+  expect((await duplicateResponse).status()).toBe(409);
+  await expect(dialog.getByRole("alert")).toContainText("A category with this name already exists");
+  await expect(dialog.getByPlaceholder("Enter category name", { exact: true })).toHaveValue(
+    names[0],
+  );
+
+  const firstChildId = await createCategory(names[1], rootId, true);
+  await expect(
+    dialog.getByRole("combobox", { name: "Level 1 · Main category", exact: true }),
+  ).toHaveValue(String(rootId));
 
   // Keep the root selected to prove that a second consecutive child is a sibling.
   await createCategory(names[2], rootId, false);
-  await expect(dialog.getByText(names[1], { exact: true })).toBeVisible();
-  await expect(dialog.getByText(names[2], { exact: true })).toBeVisible();
+  await expect(dialog.locator("strong").filter({ hasText: names[1] })).toBeVisible();
+  await expect(dialog.locator("strong").filter({ hasText: names[2] })).toBeVisible();
 
   await createCategory(names[3], firstChildId, true);
   await expect(
     dialog
-      .getByRole("combobox", { name: "Parent category", exact: true })
+      .getByRole("combobox", { name: "Level 1 · Main category", exact: true })
       .getByRole("option", { name: names[0] + " › " + names[1] + " › " + names[3], exact: true }),
   ).toHaveCount(0);
 
   const secondaryCategory = `Tree secondary ${suffix}`;
-  await dialog.getByRole("combobox", { name: "Parent category", exact: true }).selectOption("");
+  await dialog
+    .getByRole("combobox", { name: "Level 1 · Main category", exact: true })
+    .selectOption("");
   await dialog.getByPlaceholder("Enter category name", { exact: true }).fill(secondaryCategory);
   const secondaryResponse = page.waitForResponse(
     (response) =>

@@ -10,6 +10,7 @@ import { getBuyers, updateBuyerStatus } from "@/api/buyers";
 import { listAdminOrders } from "@/api/adminOrders";
 import {
   checkSkuAvailability,
+  createCategory,
   deleteCategory,
   getImageEnhancements,
   getProductDetail,
@@ -1169,6 +1170,37 @@ describe("admin application workflows", () => {
     expect(await screen.findByText("Only JPEG, PNG, WebP, or AVIF allowed")).toBeTruthy();
   });
 
+  it("explains duplicate category errors and preserves the name for correction", async () => {
+    vi.mocked(createCategory).mockRejectedValue(
+      new RequestError(
+        "Category Already Exists",
+        409,
+        "CATEGORY_ALREADY_EXISTS",
+        null,
+        "duplicate-reference",
+      ),
+    );
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Manage categories" }));
+    const dialog = await screen.findByRole("dialog", { name: "Manage categories" });
+    fireEvent.change(within(dialog).getByPlaceholderText("Enter category name"), {
+      target: { value: "HIGHLIGHTER" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Add category" }));
+    expect(
+      await within(dialog).findByText(/A category with this name already exists/),
+    ).toBeTruthy();
+    expect(
+      (within(dialog).getByPlaceholderText("Enter category name") as HTMLInputElement).value,
+    ).toBe("HIGHLIGHTER");
+    expect(within(dialog).queryByText(/Something went wrong/)).toBeNull();
+  });
+
   it("deletes a confirmed empty subcategory and refreshes the catalog state", async () => {
     const root = { id: 31, name: "Delete test root", sortOrder: 1, active: true };
     const child = {
@@ -1192,7 +1224,7 @@ describe("admin application workflows", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Manage categories" }));
     const dialog = await screen.findByRole("dialog", { name: "Manage categories" });
-    fireEvent.change(within(dialog).getByRole("combobox", { name: "Parent category" }), {
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Level 1 · Main category" }), {
       target: { value: String(root.id) },
     });
     fireEvent.click(
@@ -1229,7 +1261,7 @@ describe("admin application workflows", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Manage categories" }));
     const dialog = await screen.findByRole("dialog", { name: "Manage categories" });
-    fireEvent.change(within(dialog).getByRole("combobox", { name: "Parent category" }), {
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Level 1 · Main category" }), {
       target: { value: String(root.id) },
     });
     fireEvent.click(

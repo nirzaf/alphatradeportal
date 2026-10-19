@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import {
   Dialog,
   IconButton,
@@ -19,6 +19,92 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+
+function CategoryParentFields({
+  categories,
+  parentId,
+  onChange,
+  disabled,
+  editing = false,
+}: {
+  categories: ProductCategory[];
+  parentId: number | null;
+  onChange: (id: number | null) => void;
+  disabled: boolean;
+  editing?: boolean;
+}) {
+  const { t, language } = useLanguage();
+  const hintId = useId();
+  const parent = categories.find((node) => node.id === parentId);
+  const rootId = parent?.parentId ?? parent?.id ?? null;
+  const root = categories.find((node) => node.id === rootId);
+  const available = (node: ProductCategory) =>
+    (node.effectiveActive ?? node.active) || node.id === parentId || node.id === rootId;
+  const roots = categories.filter((node) => node.parentId == null && available(node));
+  const children = categories.filter((node) => node.parentId === rootId && available(node));
+  const level = parent ? (parent.parentId == null ? 2 : 3) : 1;
+  return (
+    <fieldset
+      disabled={disabled}
+      className="w-full min-w-0 space-y-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3"
+    >
+      <legend className="px-1 text-xs font-bold text-slate-700">
+        {t("managerCategoryPlacement")}
+      </legend>
+      <label className="block space-y-1 text-xs font-bold text-slate-700">
+        <span>{t("categoryLevelOneParent")}</span>
+        <select
+          value={rootId ?? ""}
+          aria-describedby={hintId}
+          className="w-full min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm"
+          onChange={(event) => onChange(event.target.value ? Number(event.target.value) : null)}
+        >
+          <option value="">{t("categoryRoot")}</option>
+          {roots.map((node) => (
+            <option key={node.id} value={node.id} disabled={!(node.effectiveActive ?? node.active)}>
+              {localizeCategory(node.name, language, node.localized)}
+            </option>
+          ))}
+        </select>
+      </label>
+      {root && children.length > 0 && (
+        <label className="block space-y-1 text-xs font-bold text-slate-700">
+          <span>{t("categoryLevelTwoParent")}</span>
+          <select
+            value={parent?.parentId != null ? (parentId ?? "") : ""}
+            aria-describedby={hintId}
+            className="w-full min-h-11 rounded-xl border border-slate-300 bg-white px-3 text-sm"
+            onChange={(event) => onChange(event.target.value ? Number(event.target.value) : rootId)}
+          >
+            <option value="">{t("categoryDirectChild")}</option>
+            {children.map((node) => (
+              <option
+                key={node.id}
+                value={node.id}
+                disabled={!(node.effectiveActive ?? node.active)}
+              >
+                {localizeCategory(node.name, language, node.localized)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <div id={hintId} className="space-y-1 text-xs text-slate-600" aria-live="polite">
+        <p className="font-bold text-ink">
+          {t(editing ? "categoryResultLevel" : "categoryCreatingLevel", { level })}
+        </p>
+        <p className="break-words">
+          {parent
+            ? t("categoryPlacementUnder", {
+                parent: categoryPathLabel(parent.name, language, categories, parent.localized),
+              })
+            : t("categoryPlacementRoot")}
+        </p>
+        <p>{t("managerCategoryPlacementHint")}</p>
+      </div>
+    </fieldset>
+  );
+}
 
 type Props = {
   categories: ProductCategory[];
@@ -74,7 +160,6 @@ export default function CategoryManagerDialog({
   const [editingParentId, setEditingParentId] = useState<number | null>(null);
   const [editingLocalized, setEditingLocalized] = useState<LocalizedCategoryValues>({});
   const [deleteRequestId, setDeleteRequestId] = useState<number | null>(null);
-  const parent = categories.find((category) => category.id === parentId);
   const visibleCategories = categories.filter((category) =>
     (category.ancestorIds ?? []).every((id) => expanded.has(id)),
   );
@@ -171,31 +256,14 @@ export default function CategoryManagerDialog({
         <button type="button" className="min-h-11 font-semibold text-brand" onClick={resetCreation}>
           {t("categoryAddRoot")}
         </button>
-        <label className="block text-xs font-bold">
-          {t("categoryParent")}
-          <select
-            value={parentId ?? ""}
-            disabled={saving}
-            className="w-full min-h-11 border rounded-xl px-3"
-            onChange={(event) =>
-              selectParent(event.target.value ? Number(event.target.value) : null)
-            }
-          >
-            <option value="">{t("categoryRoot")}</option>
-            {categories
-              .filter((node) => (node.depth ?? 1) < 3 && (node.effectiveActive ?? node.active))
-              .map((node) => (
-                <option key={node.id} value={node.id}>
-                  {categoryPathLabel(node.name, language, categories, node.localized)}
-                </option>
-              ))}
-          </select>
-        </label>
-        <p className="text-xs text-slate-600">
-          {t("categoryLevel", { level: (parent?.depth ?? 0) + 1 })}
-        </p>
+        <CategoryParentFields
+          categories={categories}
+          parentId={parentId}
+          onChange={selectParent}
+          disabled={saving}
+        />
         <form
-          className="flex gap-2.5 items-end"
+          className="flex flex-col sm:flex-row gap-2.5 sm:items-end"
           onSubmit={(event) => {
             void Promise.resolve(onCreate(event, parentId)).then((saved) => {
               if (saved === true) clearCreationDraft();
@@ -203,7 +271,7 @@ export default function CategoryManagerDialog({
           }}
           aria-busy={saving}
         >
-          <label className="flex-1 min-w-0 space-y-1">
+          <label className="w-full flex-1 min-w-0 space-y-1">
             <span className="block text-xs font-bold text-slate-700">{t("newCategory")}</span>
             <input
               name="category-name"
@@ -341,42 +409,17 @@ export default function CategoryManagerDialog({
                         if (e.key === "Escape") cancelEditing();
                       }}
                     />
-                    <label className="text-xs">
-                      {t("categoryParent")}
-                      <select
-                        className="w-full min-h-11 border rounded px-2"
-                        value={editingParentId ?? ""}
-                        onChange={(event) =>
-                          setEditingParentId(event.target.value ? Number(event.target.value) : null)
-                        }
-                      >
-                        <option value="">{t("categoryRoot")}</option>
-                        {categories
-                          .filter(
-                            (node) =>
-                              node.id === editingParentId && !(node.effectiveActive ?? node.active),
-                          )
-                          .map((node) => (
-                            <option key={node.id} value={node.id} disabled>
-                              {categoryPathLabel(node.name, language, categories, node.localized)} (
-                              {t("disabled")})
-                            </option>
-                          ))}
-                        {categories
-                          .filter(
-                            (node) =>
-                              node.id !== category.id &&
-                              !(node.ancestorIds ?? []).includes(category.id) &&
-                              (node.depth ?? 1) < 3 &&
-                              (node.effectiveActive ?? node.active),
-                          )
-                          .map((node) => (
-                            <option value={node.id} key={node.id}>
-                              {categoryPathLabel(node.name, language, categories, node.localized)}
-                            </option>
-                          ))}
-                      </select>
-                    </label>
+                    <CategoryParentFields
+                      categories={categories.filter(
+                        (node) =>
+                          node.id !== category.id &&
+                          !(node.ancestorIds ?? []).includes(category.id),
+                      )}
+                      parentId={editingParentId}
+                      onChange={setEditingParentId}
+                      disabled={isBusy}
+                      editing
+                    />
                     {(["ta", "si"] as Language[]).map((locale) => (
                       <label key={locale} className="text-xs">
                         {t(locale === "ta" ? "tamil" : "sinhala")}
