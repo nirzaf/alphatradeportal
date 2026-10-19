@@ -23,10 +23,12 @@ identity and leave that cookie unchanged.
 
 The Super Admin rail's Buyer Portal and Admin Console actions open a searchable,
 paginated **Open as** picker backed by the existing user-management API. Select
-an existing Buyer or Admin and choose **Open in new tab**; no reason entry or
-typed confirmation is required. The original dashboard, URL, and login
-remain open. Fresh Super Admin email-OTP verification within 15 minutes is
-required; stale verification returns the operator to the existing step-up flow.
+an existing Buyer, Admin, or Catalog Staff and choose **Open in new tab**; no
+reason entry or typed confirmation is required. Catalog Staff opens in the Admin
+portal, with the Catalog Staff role kept distinct from the destination portal.
+The original dashboard, URL, and login remain open. Fresh Super Admin email-OTP
+verification within 15 minutes is required; stale verification returns the
+operator to the existing step-up flow.
 
 The new tab uses the selected user's live role, profile, language preference,
 account status, and ownership checks. Business actions affect that real account;
@@ -34,11 +36,19 @@ this is not a sandbox or a preview. Inactive accounts can be selected to reprodu
 their account-state screen, but existing active-account checks still block their
 protected operations. Super Admin accounts and unlinked authentication identities
 cannot be selected. Password, OTP, email/phone verification, and other account
-security operations are blocked during support access.
+security operations are blocked during support access. Catalog Staff support is
+limited to the existing catalog, media, promotional-banner, and feedback
+capabilities; Admin-only, Buyer-only, Super Admin, and staff-security routes
+remain denied. Normal Catalog Staff sign-in still requires its own email OTP,
+while a support grant may replace only that target-session proof after live grant
+verification. The target's active-status and first-password requirements remain
+enforced.
 
 An always-visible localized banner identifies the target and explains that
 actions affect real data. **End support session** and portal Logout revoke only
-that support grant. Sessions expire after at most 15 minutes. An ended, expired,
+that support grant. If the revoke request fails, the local tab still closes its
+support identity and displays that remote revocation was not confirmed; the
+server grant expires within 15 minutes. Sessions expire after at most 15 minutes. An ended, expired,
 or failed support tab never falls back to the operator's shared cookie, even on
 reload; close it and start again from Super Admin. Pop-up blocking is reported
 without issuing a grant. Multiple support tabs may target different users.
@@ -56,6 +66,10 @@ does not impersonate another Buyer. A navigation link never grants permission.
   The server records `Super Admin support access` as the default audit reason.
   API callers may still supply a 10–500 character reason; typed confirmation
   is not required for this support-start endpoint.
+  Catalog Staff is accepted only as
+  `{portal:"admin",targetRole:"catalog_staff"}`; the stored grant retains
+  `role:"catalog_staff"`. Omitted `targetRole` keeps the existing Buyer/Admin
+  role-to-portal mapping.
 - A random 60-second, single-use handoff code is sent in a URL fragment, not a
   query string. Only its hash is stored. The receiving portal removes the
   credential fragment before mounting auth, routing, or diagnostics. If tab
@@ -63,8 +77,11 @@ does not impersonate another Buyer. A navigation link never grants permission.
   `#support=unavailable` marker so reloads cannot restore the operator's login.
 - `POST /api/auth/support/exchange` consumes the code atomically, requires the
   same operator cookie session and the intended portal origin, and returns an
-  EdDSA token for the selected user without setting any login cookie. Approved
-  loopback hostname aliases on the same local portal port are supported.
+  EdDSA token for the selected user without setting any login cookie. The
+  atomic role mapping permits Buyer→Buyer and Admin/Catalog Staff→Admin only.
+  The Catalog Staff token has `support_role:"catalog_staff"`, `mfa:true`,
+  `super_admin_elevated:false`, and no target `session_id`. Approved loopback
+  hostname aliases on the same local portal port are supported.
 - The support token stays in that tab's `sessionStorage`; business requests
   omit cookies. The backend validates the live grant, operator role/status,
   originating session/elevation, and target role on every bearer verification.

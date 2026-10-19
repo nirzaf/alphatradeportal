@@ -2,7 +2,12 @@ import { exchangeSupportSession, revokeSupportSession, type SupportPortal } from
 
 const STORAGE_KEY = "atc.support-session.v1";
 export const SUPPORT_SESSION_CHANGED = "atc:support-session-changed";
-type SupportState = { token: string | null; portal: SupportPortal; ended: boolean };
+type SupportState = {
+  token: string | null;
+  portal: SupportPortal;
+  ended: boolean;
+  revokeFailed?: boolean;
+};
 let storageFallback: SupportState | null = null;
 let storageWriteFailed = false;
 
@@ -49,9 +54,14 @@ export function supportClaims(token: string): Record<string, unknown> {
   }
 }
 
-export function expireSupportSession(): void {
+export function expireSupportSession(revokeFailed = false): void {
   const state = readState();
-  if (state && !state.ended) saveState({ ...state, token: null, ended: true });
+  if (state && (!state.ended || state.revokeFailed !== revokeFailed))
+    saveState({ ...state, token: null, ended: true, revokeFailed });
+}
+
+export function supportRevocationFailed(): boolean {
+  return readState()?.revokeFailed === true;
 }
 
 export function getSupportToken(): string | null {
@@ -95,7 +105,8 @@ export async function initializeSupportSession(portal: SupportPortal): Promise<v
     const claims = supportClaims(token);
     if (
       !claims.support_session_id ||
-      claims.support_role !== portal ||
+      (claims.support_role !== portal &&
+        !(portal === "admin" && claims.support_role === "catalog_staff")) ||
       typeof claims.exp !== "number" ||
       claims.exp * 1000 <= Date.now()
     )
@@ -109,7 +120,14 @@ export async function initializeSupportSession(portal: SupportPortal): Promise<v
 export async function endSupportSession(): Promise<void> {
   const token = getSupportToken();
   // Keep the ended marker: reloading this tab must never fall back to the operator's cookie.
-  if (token) await revokeSupportSession(token);
+  if (token) {
+    try {
+      await revokeSupportSession(token);
+    } catch (error) {
+      expireSupportSession(true);
+      throw error;
+    }
+  }
   expireSupportSession();
 }
 

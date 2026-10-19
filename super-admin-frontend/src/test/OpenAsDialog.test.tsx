@@ -35,10 +35,10 @@ afterEach(() => {
   users.mockReset();
 });
 
-function show() {
+function show(targetRole: "buyer" | "admin" | "catalog_staff" = "buyer") {
   render(
     <LanguageProvider>
-      <OpenAsDialog portal="buyer" onClose={onClose} onStepUpRequired={onStepUp} />
+      <OpenAsDialog targetRole={targetRole} onClose={onClose} onStepUpRequired={onStepUp} />
     </LanguageProvider>,
   );
 }
@@ -53,8 +53,13 @@ function confirm() {
 describe("Open as picker", () => {
   it("searches and pages existing users without changing dashboard navigation", () => {
     show();
+    fireEvent.click(screen.getByRole("radio"));
     fireEvent.change(screen.getByLabelText("Search users"), { target: { value: "reported" } });
     expect(users).toHaveBeenLastCalledWith({ search: "reported", role: "buyer", page: 1 });
+    expect(screen.getByRole("button", { name: "Open in new tab" })).toHaveProperty(
+      "disabled",
+      true,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
     expect(users).toHaveBeenLastCalledWith({ search: "reported", role: "buyer", page: 2 });
     expect(screen.getByRole("button", { name: "Open in new tab" })).toHaveProperty(
@@ -81,6 +86,64 @@ describe("Open as picker", () => {
     );
     expect(onClose).toHaveBeenCalledOnce();
     expect(close).not.toHaveBeenCalled();
+  });
+
+  it("filters Catalog Staff and opens the Admin portal with a separate target role", async () => {
+    users.mockReturnValue({
+      data: {
+        items: [
+          {
+            id: 17,
+            auth_user_id: "staff-17",
+            role: "catalog_staff",
+            status: "active",
+            name: "Catalog Operator",
+            email: "staff@example.test",
+          },
+          {
+            id: 18,
+            auth_user_id: "admin-18",
+            role: "admin",
+            status: "active",
+            name: "Unrelated Admin",
+          },
+          {
+            id: 19,
+            auth_user_id: "",
+            role: "catalog_staff",
+            status: "active",
+            name: "Unlinked Catalog Staff",
+          },
+        ],
+      },
+    });
+    start.mockResolvedValue({ code: "staff-handoff", portal: "admin" });
+    const replace = vi.fn();
+    vi.spyOn(window, "open").mockReturnValue({
+      location: { replace },
+      close: vi.fn(),
+      opener: window,
+    } as unknown as Window);
+    show("catalog_staff");
+
+    expect(screen.getByRole("dialog", { name: "Open as Catalog Staff" })).toBeTruthy();
+    expect(users).toHaveBeenCalledWith({ search: "", role: "catalog_staff", page: 1 });
+    expect(screen.getByText("Catalog Operator")).toBeTruthy();
+    expect(screen.queryByText("Unrelated Admin")).toBeNull();
+    expect(screen.queryByText("Unlinked Catalog Staff")).toBeNull();
+    fireEvent.click(screen.getByRole("radio"));
+    fireEvent.click(screen.getByRole("button", { name: "Open in new tab" }));
+
+    await waitFor(() =>
+      expect(start).toHaveBeenCalledWith({
+        targetUserId: 17,
+        portal: "admin",
+        targetRole: "catalog_staff",
+      }),
+    );
+    await waitFor(() =>
+      expect(replace).toHaveBeenCalledWith(expect.stringContaining("#support=staff-handoff")),
+    );
   });
 
   it("handles blocked popups without issuing a support grant", () => {

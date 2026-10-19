@@ -108,6 +108,17 @@ async def require_catalog_manager(
             raise HTTPException(status_code=403, detail="PASSWORD_CHANGE_REQUIRED")
         if identity.get("mfa") is not True:
             raise HTTPException(status_code=403, detail="ADMIN_MFA_REQUIRED")
+        support_target_matches = (
+            identity.get("support_role") == "catalog_staff"
+            and identity.get("support_target_id") == current_user.id
+            and isinstance(identity.get("support_session_id"), str)
+            and len(identity["support_session_id"]) == 36
+            and identity.get("super_admin_elevated") is False
+        )
+        if support_target_matches:
+            # The JWT dependency has already verified this live grant against
+            # PostgreSQL. It replaces only the target's own OTP session proof.
+            return current_user
         session_id = identity.get("session_id")
         if not isinstance(session_id, str) or not session_id:
             raise HTTPException(status_code=401, detail="STAFF_SESSION_REQUIRED")

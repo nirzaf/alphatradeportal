@@ -4,18 +4,27 @@ import { startSupportSession, type SupportPortal } from "@alphatrade/shared/auth
 import { useSuperAdminUsers } from "@/hooks/useSuperAdminData";
 import type { ManagedUser } from "@/api/superAdmin";
 
-type Props = { portal: SupportPortal; onClose: () => void; onStepUpRequired: () => void };
+type SupportTargetRole = SupportPortal | "catalog_staff";
+type Props = {
+  targetRole: SupportTargetRole;
+  onClose: () => void;
+  onStepUpRequired: () => void;
+};
 const fieldClass =
   "min-h-11 w-full rounded-lg border border-border bg-white p-2.5 text-sm text-ink";
 
-export default function OpenAsDialog({ portal, onClose, onStepUpRequired }: Props) {
+export default function OpenAsDialog({ targetRole, onClose, onStepUpRequired }: Props) {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<ManagedUser | null>(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  const users = useSuperAdminUsers({ role: portal, search, page });
-  const valid = Boolean(selected?.id);
+  const portal: SupportPortal = targetRole === "buyer" ? "buyer" : "admin";
+  const users = useSuperAdminUsers({ role: targetRole, search, page });
+  const eligibleUsers = (users.data?.items ?? []).filter(
+    (user) => user.id && user.auth_user_id && user.role === targetRole,
+  );
+  const valid = Boolean(selected?.id && eligibleUsers.some((user) => user.id === selected.id));
 
   async function open() {
     if (!valid || !selected?.id || pending) return;
@@ -32,6 +41,7 @@ export default function OpenAsDialog({ portal, onClose, onStepUpRequired }: Prop
       const handoff = await startSupportSession({
         targetUserId: selected.id,
         portal,
+        ...(targetRole === "catalog_staff" ? { targetRole } : {}),
       });
       tab.location.replace(
         `${resolvePortalUrl(portal)}#support=${encodeURIComponent(handoff.code)}`,
@@ -49,7 +59,7 @@ export default function OpenAsDialog({ portal, onClose, onStepUpRequired }: Prop
 
   return (
     <Dialog
-      title={`Open as ${portal === "admin" ? "Admin" : "Buyer"}`}
+      title={`Open as ${targetRole === "catalog_staff" ? "Catalog Staff" : targetRole === "admin" ? "Admin" : "Buyer"}`}
       kicker="Support access"
       closeLabel="Close"
       onClose={() => !pending && onClose()}
@@ -79,6 +89,7 @@ export default function OpenAsDialog({ portal, onClose, onStepUpRequired }: Prop
             onChange={(event) => {
               setSearch(event.target.value);
               setPage(1);
+              setSelected(null);
             }}
             placeholder="Name, business or email"
           />
@@ -94,40 +105,41 @@ export default function OpenAsDialog({ portal, onClose, onStepUpRequired }: Prop
               </button>
             </p>
           )}
-          {users.data?.items
-            .filter((user) => user.id && user.role === portal)
-            .map((user) => (
-              <label
-                key={user.auth_user_id}
-                className="flex min-h-11 items-start gap-3 rounded-lg border border-border p-3 text-sm cursor-pointer"
-              >
-                <input
-                  type="radio"
-                  name="support-user"
-                  value={user.id ?? ""}
-                  checked={selected?.id === user.id}
-                  onChange={() => setSelected(user)}
-                  className="mt-1"
-                />
-                <span className="min-w-0 break-words">
-                  <strong className="break-words">
-                    {user.name || user.business_name || user.email || `User #${user.id}`}
-                  </strong>
-                  <br />
-                  <span className="text-ink-muted">
-                    {user.business_name} · {user.email || `User #${user.id}`} · {user.status}
-                  </span>
+          {eligibleUsers.map((user) => (
+            <label
+              key={user.auth_user_id}
+              className="flex min-h-11 items-start gap-3 rounded-lg border border-border p-3 text-sm cursor-pointer"
+            >
+              <input
+                type="radio"
+                name="support-user"
+                value={user.id ?? ""}
+                checked={selected?.id === user.id}
+                onChange={() => setSelected(user)}
+                className="mt-1"
+              />
+              <span className="min-w-0 break-words">
+                <strong className="break-words">
+                  {user.name || user.business_name || user.email || `User #${user.id}`}
+                </strong>
+                <br />
+                <span className="text-ink-muted">
+                  {user.business_name} · {user.email || `User #${user.id}`} · {user.status}
                 </span>
-              </label>
-            ))}
-          {users.data?.items.length === 0 && <p>No matching users.</p>}
+              </span>
+            </label>
+          ))}
+          {users.data && eligibleUsers.length === 0 && <p>No matching users.</p>}
         </fieldset>
         <div className="flex items-center justify-between gap-3 text-sm">
           <button
             type="button"
             className="min-h-11 px-3"
             disabled={page <= 1 || pending}
-            onClick={() => setPage((value) => value - 1)}
+            onClick={() => {
+              setSelected(null);
+              setPage((value) => value - 1);
+            }}
           >
             Previous
           </button>
@@ -136,14 +148,17 @@ export default function OpenAsDialog({ portal, onClose, onStepUpRequired }: Prop
             type="button"
             className="min-h-11 px-3"
             disabled={!users.data?.nextPage || pending}
-            onClick={() => setPage((value) => value + 1)}
+            onClick={() => {
+              setSelected(null);
+              setPage((value) => value + 1);
+            }}
           >
             Next
           </button>
         </div>
         {selected && (
           <p className="text-sm font-bold">
-            Selected: {selected.name || selected.business_name || selected.email} ({portal} #
+            Selected: {selected.name || selected.business_name || selected.email} ({targetRole} #
             {selected.id})
           </p>
         )}

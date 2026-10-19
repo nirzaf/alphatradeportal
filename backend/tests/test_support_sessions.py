@@ -2,7 +2,12 @@ from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 import pytest
-from app.platform.auth.access import require_active_user, require_role, require_super_admin
+from app.platform.auth.access import (
+    require_active_user,
+    require_catalog_manager,
+    require_role,
+    require_super_admin,
+)
 from app.platform.auth.dependencies import resolve_current_portal_user
 from app.platform.auth.support import validate_support_grant
 from app.platform.observability.audit import record_event
@@ -49,6 +54,26 @@ async def test_missing_or_revoked_grant_is_rejected():
     with pytest.raises(HTTPException) as error:
         await validate_support_grant(grant(), db)
     assert error.value.detail == "SUPPORT_SESSION_EXPIRED"
+
+
+@pytest.mark.asyncio
+async def test_catalog_staff_support_role_is_live_grant_validated():
+    db = AsyncMock()
+    db.execute.return_value = MagicMock(scalar_one_or_none=lambda: 1)
+    identity = grant(support_role="catalog_staff", mfa=True)
+    await validate_support_grant(identity, db)
+    parameters = db.execute.await_args.args[1]
+    assert parameters["role"] == "catalog_staff"
+
+    staff = make_user(user_id=2, role="catalog_staff")
+    support_db = AsyncMock()
+    assert await require_catalog_manager(staff, identity, support_db) is staff
+    support_db.execute.assert_not_awaited()
+
+    identity["support_target_id"] = 3
+    with pytest.raises(HTTPException) as error:
+        await require_catalog_manager(staff, identity, AsyncMock())
+    assert error.value.detail == "STAFF_SESSION_REQUIRED"
 
 
 @pytest.mark.asyncio

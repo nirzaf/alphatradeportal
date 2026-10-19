@@ -6,6 +6,7 @@ import {
   getSupportToken,
   isSupportSession,
   SUPPORT_SESSION_CHANGED,
+  supportRevocationFailed,
   supportClaims,
 } from "../../auth/support-session";
 import AsyncButton from "./AsyncButton";
@@ -45,6 +46,11 @@ function SupportSessionContent({ children }: { children: ReactNode }) {
       <main className="min-h-dvh grid place-content-center gap-4 p-6 text-center bg-surface-muted">
         <h1 className="text-xl font-bold text-ink">{t("supportSessionEnded")}</h1>
         <p className="text-sm text-ink-muted">{t("supportSessionEndedHint")}</p>
+        {supportRevocationFailed() && (
+          <p role="alert" className="mx-auto max-w-xl text-sm text-error-text">
+            {t("supportEndFailed")}
+          </p>
+        )}
       </main>
     );
   return (
@@ -57,7 +63,7 @@ function SupportSessionContent({ children }: { children: ReactNode }) {
           <strong className="text-sm">
             {t("supportOpenAs", {
               name: user
-                ? `${user.contact_name || user.business_name} (${user.role} #${user.id})`
+                ? `${user.contact_name || user.business_name} (${user.role === "catalog_staff" ? t("catalogStaff") : user.role} #${user.id})`
                 : t("loadingPortal"),
             })}
           </strong>

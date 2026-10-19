@@ -21,6 +21,7 @@ async function supportRequest<T>(path: string, body: unknown, token?: string): P
 export const startSupportSession = (input: {
   targetUserId: number;
   portal: SupportPortal;
+  targetRole?: "catalog_staff";
   reason?: string;
 }) => supportRequest<{ code: string; portal: SupportPortal; expiresIn: number }>("start", input);
 

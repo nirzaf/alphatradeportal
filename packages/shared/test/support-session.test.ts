@@ -12,7 +12,7 @@ import {
 import { request } from "../src/api/client";
 
 const makeToken = (portal = "buyer", exp = Math.floor(Date.now() / 1000) + 900) =>
-  `header.${btoa(JSON.stringify({ sub: "target-user", support_session_id: "support-test", support_role: portal, exp, mfa: portal === "admin" }))}.signature`;
+  `header.${btoa(JSON.stringify({ sub: "target-user", support_session_id: "support-test", support_role: portal, exp, mfa: portal === "admin" || portal === "catalog_staff" }))}.signature`;
 
 afterEach(() => {
   sessionStorage.clear();
@@ -45,6 +45,24 @@ describe("tab-scoped Open as sessions", () => {
     },
   );
 
+  it("accepts Catalog Staff only in the Admin portal and rejects it in Buyer", async () => {
+    const supportToken = makeToken("catalog_staff");
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValue(new Response(JSON.stringify({ token: supportToken })));
+    window.history.replaceState(null, "", "/#support=staff-code");
+    await initializeSupportSession("admin");
+    expect(isSupportSession()).toBe(true);
+    expect(await getAccessToken(true)).toBe(supportToken);
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    sessionStorage.clear();
+    window.history.replaceState(null, "", "/#support=staff-code");
+    await initializeSupportSession("buyer");
+    expect(await getAccessToken(true)).toBeNull();
+    expect(isSupportSession()).toBe(true);
+  });
+
   it("ends only the support grant, retains the fail-closed tab marker and never signs out the operator", async () => {
     const supportToken = makeToken();
     const fetch = vi
@@ -61,6 +79,23 @@ describe("tab-scoped Open as sessions", () => {
     });
     expect(await getAccessToken(true)).toBeNull();
     expect(isSupportSession()).toBe(true);
+    expect(signOut).not.toHaveBeenCalled();
+    expect(token).not.toHaveBeenCalled();
+  });
+
+  it("closes the local support tab when remote revoke fails", async () => {
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ token: makeToken() })))
+      .mockRejectedValueOnce(new TypeError("Network unavailable"));
+    const support = await import("../src/auth/support-session");
+    window.history.replaceState(null, "", "/#support=code");
+    await initializeSupportSession("buyer");
+    await expect(endSupportSession()).rejects.toThrow("Network unavailable");
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(await getAccessToken(true)).toBeNull();
+    expect(isSupportSession()).toBe(true);
+    expect(support.supportRevocationFailed()).toBe(true);
     expect(signOut).not.toHaveBeenCalled();
     expect(token).not.toHaveBeenCalled();
   });
@@ -102,7 +137,7 @@ describe("tab-scoped Open as sessions", () => {
 
   it("refuses blocked tab storage and retains only a non-secret fail-closed marker across reloads", async () => {
     const fetch = vi.spyOn(globalThis, "fetch");
-    const storage = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    const storage = vi.spyOn(window, "sessionStorage", "get").mockImplementation(() => {
       throw new DOMException("Storage is blocked", "SecurityError");
     });
     window.history.replaceState(null, "", "/?section=orders#support=secret-code");

@@ -69,6 +69,38 @@ async def support_db():
 async def test_live_grant_accepts_target_but_does_not_require_target_active_status(support_db):
     db, claims = support_db
     await validate_support_grant(claims, db)
+
+
+@pytest.mark.asyncio
+async def test_live_catalog_staff_grant_is_bound_to_staff_role_and_target(support_db):
+    db, claims = support_db
+    claims.update(
+        sub="staff",
+        support_target_id=3,
+        support_role="catalog_staff",
+    )
+    await db.execute(text("INSERT INTO portal_users VALUES (3,'staff','catalog_staff','active')"))
+    await db.execute(
+        text("""
+            UPDATE auth_verifications SET value=:value
+            WHERE id=:grant_id
+        """),
+        {
+            "grant_id": claims["support_session_id"],
+            "value": json.dumps(
+                {
+                    "actor_session_id": "parent",
+                    "target_auth_id": "staff",
+                    "role": "catalog_staff",
+                }
+            ),
+        },
+    )
+    await validate_support_grant(claims, db)
+    await db.execute(text("UPDATE portal_users SET role='admin' WHERE id=3"))
+    with pytest.raises(HTTPException) as error:
+        await validate_support_grant(claims, db)
+    assert error.value.detail == "SUPPORT_SESSION_EXPIRED"
     await db.execute(text("UPDATE portal_users SET status='suspended' WHERE id=2"))
     # Profile/account-state screens remain accessible; ActiveUser still blocks writes.
     await validate_support_grant(claims, db)

@@ -59,6 +59,15 @@ const identities = [
     business: "ALPHA TRADE CENTRE",
     phone: "+94770000006",
   },
+  {
+    id: "10000000-0000-4000-8000-000000000007",
+    email: "catalogstaff@e2e.example.com",
+    name: "E2E Catalog Staff",
+    role: "catalog_staff",
+    status: "active",
+    business: "E2E Catalog Staff",
+    phone: "+94770000007",
+  },
 ] as const;
 
 const passwordHash = await hashPassword(password);

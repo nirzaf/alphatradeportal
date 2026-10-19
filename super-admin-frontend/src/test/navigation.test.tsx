@@ -226,8 +226,10 @@ describe("Super Admin mobile navigation", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Open as Buyer" }));
     fireEvent.click(screen.getByRole("button", { name: "Open as Admin" }));
+    fireEvent.click(screen.getByRole("button", { name: "Open as Catalog Staff" }));
     expect(onOpenAs).toHaveBeenNthCalledWith(1, "buyer");
     expect(onOpenAs).toHaveBeenNthCalledWith(2, "admin");
+    expect(onOpenAs).toHaveBeenNthCalledWith(3, "catalog_staff");
     void triggerRef;
   });
 

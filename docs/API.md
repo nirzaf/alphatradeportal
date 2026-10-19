@@ -69,13 +69,22 @@ dependencies).
 
 Explicit Super Admin support impersonation uses `POST /api/auth/support/start`,
 `POST /api/auth/support/exchange`, and `POST /api/auth/support/end`. Start accepts
-`targetUserId`, `portal` (`buyer`/`admin`), and an optional `reason` (10–500
-characters; defaults to `Super Admin support access`). No typed confirmation
-is required; it returns `{code, portal, expiresIn: 60}`. Exchange
+`targetUserId`, `portal` (`buyer`/`admin`), an optional `targetRole` (currently
+only `catalog_staff` with `portal: "admin"`), and an optional `reason` (10–500
+characters; defaults to `Super Admin support access`). When `targetRole` is
+omitted, the target role must match the portal as before. No typed confirmation
+is required; it returns `{code, portal, expiresIn: 60}` with Catalog Staff
+mapped to the Admin portal. Invalid role/portal pairs return
+`INVALID_SUPPORT_REQUEST`; unavailable or unlinked targets return
+`SUPPORT_TARGET_UNAVAILABLE`. Exchange
 accepts `{code, portal}` and returns `{token}`. End takes the support bearer
 and returns `{ok: true}`. These Hono routes are not in FastAPI OpenAPI.
 See [Portal access](./PORTAL_ACCESS.md) for fresh-elevation/origin requirements,
 one-use handoff, tab isolation, live revocation, and audit semantics.
+The Catalog Staff bearer carries `support_role: "catalog_staff"`, a compatible
+`mfa: true` claim, and no target `session_id`; a live Super Admin grant permits
+only existing CatalogManager capabilities. Normal Catalog Staff still requires
+its own email-OTP session. Buyer support never accepts the Catalog Staff role.
 
 - Tokens are issued by the separate **auth-service** (Better Auth) via email
   or verified Sri Lankan mobile-number sign-in and signed with **EdDSA**.
