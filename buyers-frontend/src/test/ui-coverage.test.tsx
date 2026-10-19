@@ -11,6 +11,7 @@ import {
 import { BrowserRouter } from "react-router-dom";
 import { CartProvider } from "@/contexts/CartContext";
 import { CatalogSidebar } from "@/components/catalog/CatalogSidebar";
+import { CatalogToolbar } from "@/components/catalog/CatalogToolbar";
 import ProductDetailDrawer from "@/components/catalog/ProductDetailDrawer";
 import BuyerDashboard from "@/components/dashboard/buyer/BuyerDashboard";
 import PhoneEnrollmentScreen from "@/components/auth/PhoneEnrollmentScreen";
@@ -115,6 +116,117 @@ describe("buyer UI release coverage", () => {
     );
     expect(screen.getByRole("button", { name: /All products/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Favourites/i })).toBeTruthy();
+  });
+
+  it("sorts Buyer catalog categories by product count while preserving the hierarchy", () => {
+    const categoryHierarchy = [
+      {
+        id: 1,
+        name: "ZEBRA",
+        localized: { en: "Zebra" },
+        parentId: null,
+        depth: 1,
+        path: ["ZEBRA"],
+        ancestorIds: [],
+      },
+      {
+        id: 2,
+        name: "ALPHA",
+        localized: { en: "Alpha" },
+        parentId: null,
+        depth: 1,
+        path: ["ALPHA"],
+        ancestorIds: [],
+      },
+      {
+        id: 3,
+        name: "LOW",
+        localized: { en: "Low" },
+        parentId: null,
+        depth: 1,
+        path: ["LOW"],
+        ancestorIds: [],
+      },
+      {
+        id: 4,
+        name: "SMALL",
+        localized: { en: "Small" },
+        parentId: 2,
+        depth: 2,
+        path: ["ALPHA", "SMALL"],
+        ancestorIds: [2],
+      },
+      {
+        id: 5,
+        name: "LARGE",
+        localized: { en: "Large" },
+        parentId: 2,
+        depth: 2,
+        path: ["ALPHA", "LARGE"],
+        ancestorIds: [2],
+      },
+    ];
+    const categoryCounts = { ZEBRA: 7, ALPHA: 7, LOW: 2, SMALL: 1, LARGE: 4 };
+    const view = render(
+      <LanguageProvider>
+        <>
+          <CatalogSidebar
+            categories={["ZEBRA", "ALPHA", "LOW", "SMALL", "LARGE"]}
+            categoryHierarchy={categoryHierarchy}
+            categoryCounts={categoryCounts}
+            selectedCategory="All products"
+            totalCount={16}
+            onSelectCategory={vi.fn()}
+            inStockOnly={false}
+            onToggleInStockOnly={vi.fn()}
+            inStockCount={16}
+            specialOffersOnly={false}
+            onToggleSpecialOffersOnly={vi.fn()}
+            offerCount={0}
+            onDeliveryPolicy={vi.fn()}
+            mobileOpen={false}
+            onCloseMobile={vi.fn()}
+            collapsed={false}
+            onToggleCollapsed={vi.fn()}
+          />
+          <CatalogToolbar
+            category="All products"
+            totalCount={16}
+            itemsCount={16}
+            searchQuery=""
+            onSearchChange={vi.fn()}
+            sort="Featured"
+            onSortChange={vi.fn()}
+            onOpenMobileFilters={vi.fn()}
+            categories={["ZEBRA", "ALPHA", "LOW", "SMALL", "LARGE"]}
+            categoryHierarchy={categoryHierarchy}
+            categoryCounts={categoryCounts}
+            onSelectCategory={vi.fn()}
+          />
+        </>
+      </LanguageProvider>,
+    );
+
+    const navigation = screen.getByRole("navigation", { name: "Categories" });
+    const categoryList = navigation.querySelector(":scope > ul");
+    const directLabels = (list: Element | null) =>
+      Array.from(list?.children ?? []).map((item) => {
+        const categoryButton = item.querySelector("button.group");
+        return categoryButton?.textContent?.replace(/\d+$/, "").trim();
+      });
+
+    expect(directLabels(categoryList)).toEqual(["Alpha", "Zebra", "Low"]);
+    fireEvent.click(screen.getByRole("button", { name: "Expand or collapse Alpha" }));
+    const alphaRow = Array.from(categoryList?.children ?? []).find((item) =>
+      item.querySelector("button.group")?.textContent?.includes("Alpha"),
+    );
+    expect(directLabels(alphaRow?.querySelector("ul") ?? null)).toEqual(["Large", "Small"]);
+
+    const categoryChips = view.container.querySelector('div[aria-label="Categories"]');
+    const chipLabels = Array.from(categoryChips?.querySelectorAll("button") ?? [])
+      .slice(2)
+      .map((button) => button.textContent?.replace(/\d+$/, "").trim());
+    expect(chipLabels).toEqual(["Alpha", "Zebra", "Alpha › Large", "Low", "Alpha › Small"]);
   });
 
   it("searches collapsed category branches across locales and keeps the delivery link outside the list", () => {

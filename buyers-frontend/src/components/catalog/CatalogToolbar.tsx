@@ -2,6 +2,7 @@ import React from "react";
 import type { CategoryHierarchyNode } from "@alphatrade/shared";
 import { IconButton, useLanguage, categoryPathLabel } from "@alphatrade/shared";
 import { SlidersHorizontal, ChevronDown, Search, X } from "lucide-react";
+import { sortCategoriesByProductCount } from "./categoryOrdering";
 
 export interface CatalogToolbarProps {
   category: string;
@@ -39,6 +40,13 @@ export function CatalogToolbar({
   compactCategoryVisible = false,
 }: CatalogToolbarProps) {
   const { t, language, formatNumber } = useLanguage();
+  const sortedCategories = sortCategoriesByProductCount(
+    categories.filter((value) => !["All products", "Favourites"].includes(value)),
+    (value) => value,
+    categoryCounts,
+    (value) => categoryPathLabel(value, language, categoryHierarchy),
+    language,
+  );
 
   return (
     <div className="sm:sticky sm:top-[69px] z-30 -mx-2 mb-3 flex min-w-0 flex-col gap-2 rounded-2xl bg-surface-subtle/95 px-2 py-2 backdrop-blur-md sm:mb-4 sm:gap-4 sm:py-3">
@@ -61,11 +69,7 @@ export function CatalogToolbar({
           className={`flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 ${compactCategoryVisible ? "lg:flex" : "lg:hidden"}`}
           aria-label={t("categories")}
         >
-          {[
-            "All products",
-            "Favourites",
-            ...categories.filter((category) => !["All products", "Favourites"].includes(category)),
-          ].map((value) => {
+          {["All products", "Favourites", ...sortedCategories].map((value) => {
             const selected = category === value;
             const count =
               value === "All products"
