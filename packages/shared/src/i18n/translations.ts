@@ -84,11 +84,38 @@ export const translations = {
     buyerSavedUnavailable: "Your saved products are currently unavailable in the catalog.",
     categoryInvalidMove:
       "Choose an active parent that keeps the category and its children within three levels. A category cannot be moved into its own subtree.",
-    categoryMostSpecific:
-      "Choose the most specific category available. Products may use any active level.",
-    primaryCategoryRequired: "Primary category (required)",
-    additionalCategoriesOptional: "Additional categories (optional)",
-    additionalCategoriesHint: "Products also appear under the ancestors of each selected category.",
+    categoryPlacement: "Category placement",
+    categoryPlacementHint:
+      "Choose one primary category. The deepest selection is saved; subcategories are optional.",
+    mainCategoryRequired: "Main category (required)",
+    categoryRootRequiredHint: "Choose a main category. Only this selection is required.",
+    subcategoryOptional: "Subcategory (optional)",
+    subcategoryOptionalHint: "Choose a subcategory or keep the main category.",
+    specificSubcategoryOptional: "Specific subcategory (optional)",
+    specificSubcategoryOptionalHint:
+      "Choose a specific subcategory or keep the selected subcategory.",
+    selectMainCategory: "Select a main category",
+    useMainCategory: "Use main category",
+    useSelectedSubcategory: "Use selected subcategory",
+    selectedPrimaryCategory: "Primary category: {path}",
+    categoriesLoading: "Loading categories…",
+    retryCategories: "Retry",
+    categoryUnavailable: "unavailable",
+    categoryCurrentValue: "current saved value",
+    categoryMissingHint:
+      "Saved category “{category}” is not in the current category list. It has been kept; choose a main category to change it or reload categories.",
+    categoryHierarchyUnavailable:
+      "The saved category “{category}” has incomplete hierarchy data. Its value has been kept; reload categories before changing it.",
+    categoryInactiveHint:
+      "Saved category “{category}” is inactive. It has been kept; choose an active category if you need to change it.",
+    noActiveMainCategories: "No active main categories are available.",
+    additionalCategoriesOptionalCount: "Other category listings (optional) · {count} selected",
+    additionalCategoriesHint:
+      "These are independent extra listings. Products already appear under the primary category’s ancestors.",
+    showCategoryListings: "Choose other categories",
+    hideCategoryListings: "Hide category choices",
+    noMatchingCategories: "No matching categories.",
+    unavailableCategoryWithId: "Unavailable category (ID {id})",
     searchCategories: "Search categories",
     clearAdditionalCategories: "Clear additional categories",
     removeAdditionalCategory: "Remove {category}",
@@ -1824,12 +1851,38 @@ export const translations = {
     buyerSavedUnavailable: "நீங்கள் சேமித்த பொருட்கள் தற்போது பட்டியலில் கிடைக்கவில்லை.",
     categoryInvalidMove:
       "வகையும் அதன் துணை வகைகளும் மூன்று நிலைகளுக்குள் இருக்க செயலில் உள்ள பெற்றோரைத் தேர்வு செய்யவும். அதன் சொந்த துணை வகைக்குள் நகர்த்த முடியாது.",
-    categoryMostSpecific:
-      "கிடைக்கும் மிகக் குறிப்பான வகையைத் தேர்வு செய்யவும். செயலில் உள்ள எந்த நிலையையும் பயன்படுத்தலாம்.",
-    primaryCategoryRequired: "முதன்மை வகை (அவசியம்)",
-    additionalCategoriesOptional: "கூடுதல் வகைகள் (விருப்பத்தேர்வு)",
+    categoryPlacement: "வகை அமைவு",
+    categoryPlacementHint:
+      "ஒரு முதன்மை வகையைத் தேர்ந்தெடுக்கவும். கடைசியாகத் தேர்ந்தெடுத்த நிலை சேமிக்கப்படும்; துணை வகைகள் விருப்பமானவை.",
+    mainCategoryRequired: "முக்கிய வகை (அவசியம்)",
+    categoryRootRequiredHint: "முக்கிய வகையைத் தேர்ந்தெடுக்கவும். இந்தத் தேர்வு மட்டுமே அவசியம்.",
+    subcategoryOptional: "துணை வகை (விருப்பத்தேர்வு)",
+    subcategoryOptionalHint: "துணை வகையைத் தேர்ந்தெடுக்கவும் அல்லது முக்கிய வகையிலேயே இருக்கவும்.",
+    specificSubcategoryOptional: "குறிப்பிட்ட துணை வகை (விருப்பத்தேர்வு)",
+    specificSubcategoryOptionalHint:
+      "குறிப்பிட்ட துணை வகையைத் தேர்ந்தெடுக்கவும் அல்லது தேர்ந்தெடுத்த துணை வகையிலேயே இருக்கவும்.",
+    selectMainCategory: "முக்கிய வகையைத் தேர்ந்தெடுக்கவும்",
+    useMainCategory: "முக்கிய வகையைப் பயன்படுத்து",
+    useSelectedSubcategory: "தேர்ந்தெடுத்த துணை வகையைப் பயன்படுத்து",
+    selectedPrimaryCategory: "முதன்மை வகை: {path}",
+    categoriesLoading: "வகைகள் ஏற்றப்படுகின்றன…",
+    retryCategories: "மீண்டும் முயற்சி",
+    categoryUnavailable: "கிடைக்கவில்லை",
+    categoryCurrentValue: "தற்போது சேமிக்கப்பட்ட மதிப்பு",
+    categoryMissingHint:
+      "சேமிக்கப்பட்ட “{category}” வகை தற்போதைய பட்டியலில் இல்லை. அது அப்படியே வைக்கப்பட்டுள்ளது; மாற்ற முக்கிய வகையைத் தேர்ந்தெடுக்கவும் அல்லது வகைகளை மீண்டும் ஏற்றவும்.",
+    categoryHierarchyUnavailable:
+      "சேமிக்கப்பட்ட “{category}” வகையின் படிநிலைத் தகவல் முழுமையில்லை. அதன் மதிப்பு அப்படியே வைக்கப்பட்டுள்ளது; மாற்றுவதற்கு முன் வகைகளை மீண்டும் ஏற்றவும்.",
+    categoryInactiveHint:
+      "சேமிக்கப்பட்ட “{category}” வகை செயலற்றது. அது அப்படியே வைக்கப்பட்டுள்ளது; மாற்ற வேண்டுமானால் செயலில் உள்ள வகையைத் தேர்ந்தெடுக்கவும்.",
+    noActiveMainCategories: "செயலில் உள்ள முக்கிய வகைகள் இல்லை.",
+    additionalCategoriesOptionalCount: "பிற வகைப் பட்டியல்கள் (விருப்பத்தேர்வு) · {count} தேர்வு",
     additionalCategoriesHint:
-      "தேர்ந்தெடுத்த ஒவ்வொரு வகையின் மேல்நிலை வகைகளிலும் தயாரிப்பு காட்டப்படும்.",
+      "இவை தனித்த கூடுதல் பட்டியல்கள். முதன்மை வகையின் மேல்நிலை வகைகளிலும் தயாரிப்பு தானாகக் காட்டப்படும்.",
+    showCategoryListings: "பிற வகைகளைத் தேர்ந்தெடுக்கவும்",
+    hideCategoryListings: "வகைத் தேர்வுகளை மறைக்கவும்",
+    noMatchingCategories: "பொருந்தும் வகைகள் இல்லை.",
+    unavailableCategoryWithId: "கிடைக்காத வகை (ID {id})",
     searchCategories: "வகைகளைத் தேடவும்",
     clearAdditionalCategories: "கூடுதல் வகைகளை அழிக்கவும்",
     removeAdditionalCategory: "{category} வகையை நீக்கு",
@@ -3636,11 +3689,38 @@ export const translations = {
     buyerSavedUnavailable: "ඔබ සුරැකි නිෂ්පාදන දැනට නාමාවලියේ නොමැත.",
     categoryInvalidMove:
       "කාණ්ඩය සහ එහි උප කාණ්ඩ මට්ටම් තුනක් තුළ තබන සක්‍රිය මව් කාණ්ඩයක් තෝරන්න. තමන්ගේම උප කාණ්ඩයකට ගෙන යා නොහැක.",
-    categoryMostSpecific:
-      "ලබාගත හැකි වඩාත් නිශ්චිත කාණ්ඩය තෝරන්න. ඕනෑම සක්‍රිය මට්ටමක් භාවිත කළ හැක.",
-    primaryCategoryRequired: "ප්‍රධාන කාණ්ඩය (අවශ්‍යයි)",
-    additionalCategoriesOptional: "අමතර කාණ්ඩ (විකල්ප)",
-    additionalCategoriesHint: "තෝරාගත් සෑම කාණ්ඩයකම ඉහළ මව් කාණ්ඩ යටතේද නිෂ්පාදනය පෙන්වයි.",
+    categoryPlacement: "කාණ්ඩ ස්ථානගත කිරීම",
+    categoryPlacementHint:
+      "එක් ප්‍රධාන කාණ්ඩයක් තෝරන්න. අවසන් තේරීම සුරැකේ; උප කාණ්ඩ තෝරාගැනීම විකල්පයකි.",
+    mainCategoryRequired: "ප්‍රධාන කාණ්ඩය (අවශ්‍යයි)",
+    categoryRootRequiredHint: "ප්‍රධාන කාණ්ඩයක් තෝරන්න. මෙම තේරීම පමණක් අවශ්‍ය වේ.",
+    subcategoryOptional: "උප කාණ්ඩය (විකල්ප)",
+    subcategoryOptionalHint: "උප කාණ්ඩයක් තෝරන්න, නැතහොත් ප්‍රධාන කාණ්ඩයේම රැඳී සිටින්න.",
+    specificSubcategoryOptional: "නිශ්චිත උප කාණ්ඩය (විකල්ප)",
+    specificSubcategoryOptionalHint:
+      "නිශ්චිත උප කාණ්ඩයක් තෝරන්න, නැතහොත් තෝරාගත් උප කාණ්ඩයේම රැඳී සිටින්න.",
+    selectMainCategory: "ප්‍රධාන කාණ්ඩයක් තෝරන්න",
+    useMainCategory: "ප්‍රධාන කාණ්ඩය භාවිත කරන්න",
+    useSelectedSubcategory: "තෝරාගත් උප කාණ්ඩය භාවිත කරන්න",
+    selectedPrimaryCategory: "ප්‍රධාන කාණ්ඩය: {path}",
+    categoriesLoading: "කාණ්ඩ පූරණය වෙමින්…",
+    retryCategories: "නැවත උත්සාහ කරන්න",
+    categoryUnavailable: "ලබාගත නොහැක",
+    categoryCurrentValue: "දැනට සුරැකි අගය",
+    categoryMissingHint:
+      "සුරැකි “{category}” කාණ්ඩය වත්මන් ලැයිස්තුවේ නැත. එය එලෙසම තබා ඇත; වෙනස් කිරීමට ප්‍රධාන කාණ්ඩයක් තෝරන්න හෝ කාණ්ඩ නැවත පූරණය කරන්න.",
+    categoryHierarchyUnavailable:
+      "සුරැකි “{category}” කාණ්ඩයේ ධූරාවලි දත්ත අසම්පූර්ණයි. එහි අගය එලෙසම තබා ඇත; වෙනස් කිරීමට පෙර කාණ්ඩ නැවත පූරණය කරන්න.",
+    categoryInactiveHint:
+      "සුරැකි “{category}” කාණ්ඩය අක්‍රියයි. එය එලෙසම තබා ඇත; වෙනස් කිරීමට අවශ්‍ය නම් සක්‍රිය කාණ්ඩයක් තෝරන්න.",
+    noActiveMainCategories: "සක්‍රිය ප්‍රධාන කාණ්ඩ නොමැත.",
+    additionalCategoriesOptionalCount: "වෙනත් කාණ්ඩ ලැයිස්තු (විකල්ප) · {count} තෝරා ඇත",
+    additionalCategoriesHint:
+      "මේවා වෙනම අමතර ලැයිස්තුගත කිරීම් වේ. ප්‍රධාන කාණ්ඩයේ මව් කාණ්ඩ යටතේද නිෂ්පාදනය ස්වයංක්‍රීයව පෙන්වයි.",
+    showCategoryListings: "වෙනත් කාණ්ඩ තෝරන්න",
+    hideCategoryListings: "කාණ්ඩ තේරීම් සඟවන්න",
+    noMatchingCategories: "ගැළපෙන කාණ්ඩ නොමැත.",
+    unavailableCategoryWithId: "ලබාගත නොහැකි කාණ්ඩය (ID {id})",
     searchCategories: "කාණ්ඩ සොයන්න",
     clearAdditionalCategories: "අමතර කාණ්ඩ මකන්න",
     removeAdditionalCategory: "{category} කාණ්ඩය ඉවත් කරන්න",

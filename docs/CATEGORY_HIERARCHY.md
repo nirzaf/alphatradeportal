@@ -73,9 +73,20 @@ active and only the editable name/localized drafts are cleared, so sibling
 categories can be added consecutively. Add main category and Cancel clear the
 parent selection; an unsuccessful create preserves the current parent and draft.
 Level 3 has no add-child action.
-Product editors retain the required primary category and add a searchable,
-optional checklist of additional categories using stable IDs and full localized
-paths. Changing the primary removes that category from the optional set.
+Product Add/Edit uses a progressive, vertically stacked picker: the main
+category is required; direct-child subcategory and specific-subcategory choices
+appear only when available and remain optional. The deepest selected node is
+saved as the existing primary category name, with no automatic child selection.
+The editor derives the selected path from the saved category without changing
+the draft on open. Loading, failed, missing, inactive, or malformed category
+metadata is shown without silently changing the saved value; failed loads can be
+retried. Category labels and the selected path follow the Admin locale.
+
+Other category listings remain a separate optional, ID-based cross-listing
+workflow with searchable options and removable selected chips. Collapsing the
+choices does not hide or discard selected listings. Changing the primary removes
+only an identical category ID from the optional set. Products also appear under
+the ancestors of each selected category.
 Create, PATCH, full PUT, canonical bulk-upsert, and legacy import accept the
 additive field; omitted update fields preserve saved links and `[]` clears them.
 Buyer desktop/mobile category trees expand selected ancestors and use separate

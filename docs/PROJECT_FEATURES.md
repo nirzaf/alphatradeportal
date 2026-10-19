@@ -839,7 +839,13 @@ creation and expands the selected branch when a parent is chosen. Add main
 category and Cancel return creation to the root. Admins can delete leaf
 subcategories when no products are assigned; roots and categories with children
 are protected, and active or archived primary/optional product assignments
-block deletion.
+block deletion. The shared Add/Edit product form progressively selects a
+required main category and optional direct-child subcategory levels; the deepest
+choice remains the existing primary category name. The editor derives saved
+ancestry without mutating drafts, displays localized paths and category-state
+warnings, and lets the Admin retry a failed category fetch. Separate optional
+cross-listings retain their stable IDs and selected chips independently of the
+hierarchy controls.
 See [Category hierarchy](./CATEGORY_HIERARCHY.md) for transaction and rollout rules.
 
 Buyer catalog uses a fixed 24-product visible page with localized Previous/Next
@@ -1218,8 +1224,10 @@ Category hierarchy validation/projection and transaction fencing live in
 `backend/app/modules/catalog/hierarchy.py`; migration 050 adds parent links and
 migration 051 adds `product_additional_categories`. The catalog service owns
 additional-assignment validation, synchronization, duplicate-safe subtree
-filters and distinct facets. `ProductFormFields.tsx` edits primary and optional
-assignments; Buyer filtering stays in the existing catalog query.
+filters and distinct facets. `ProductFormFields.tsx` derives the progressive
+main/subcategory/specific-subcategory picker from the single saved primary
+category and separately edits optional ID-based cross-listings; Buyer filtering
+stays in the existing catalog query.
 `CategoryManagerDialog` owns Admin parent selection: it retains the chosen parent
 after successful child creation and expands selected parents and ancestors.
 It also offers confirmed deletion for leaf subcategories, with the API checking

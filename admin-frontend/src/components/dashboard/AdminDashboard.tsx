@@ -429,6 +429,12 @@ function AdminDashboardContent({
     : categoriesQuery.error
       ? catalogErrorMessage(categoriesQuery.error, t("unableLoad"))
       : catalogError;
+  const productEditorError = catalogQuery.error
+    ? catalogErrorMessage(catalogQuery.error, t("unableLoad"))
+    : catalogError;
+  const categoryLoadError = categoriesQuery.error
+    ? catalogErrorMessage(categoriesQuery.error, t("unableLoad"))
+    : "";
   const categoriesLoading = categoriesQuery.isFetching;
   const enhancementProductId = newProductId ?? editingProduct?.id ?? null;
   const editingProductId = editingProduct?.id ?? null;
@@ -631,14 +637,6 @@ function AdminDashboardContent({
       catalogPage: 1,
     });
   }
-
-  useEffect(() => {
-    const firstActive = categories.find((category) => category.active)?.name ?? "";
-    if (!firstActive) return;
-    setNewProduct((product) =>
-      product.category ? product : { ...product, category: firstActive },
-    );
-  }, [categories]);
 
   useEffect(() => {
     return () => {
@@ -989,7 +987,7 @@ function AdminDashboardContent({
       sku: "",
       name: "",
       description: "",
-      category: categories.find((category) => category.active)?.name ?? "",
+      category: "",
       additional_category_ids: [],
       pack: "",
       price_unit: "each",
@@ -2157,12 +2155,12 @@ function AdminDashboardContent({
                   onClose={() => requestCloseProduct("add")}
                 >
                   <form onSubmit={handleAddProduct} className="space-y-6">
-                    {catalogListError && (
+                    {productEditorError && (
                       <div
                         className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
                         role="alert"
                       >
-                        {catalogListError}
+                        {productEditorError}
                       </div>
                     )}
                     {productNotice && (
@@ -2176,6 +2174,11 @@ function AdminDashboardContent({
                     <ProductFormFields
                       value={newProduct}
                       categories={categories}
+                      categoriesLoading={categoriesLoading}
+                      categoriesError={categoryLoadError}
+                      onRetryCategories={() => {
+                        void categoriesQuery.refetch();
+                      }}
                       errors={productFormErrors}
                       validationAttempt={productValidationAttempt}
                       skuEditable={newProductId === null}
@@ -2293,12 +2296,12 @@ function AdminDashboardContent({
                   onClose={() => requestCloseProduct("edit")}
                 >
                   <form onSubmit={handleSaveEditProduct} className="space-y-6">
-                    {(catalogListError || productDetailError) && (
+                    {(productEditorError || productDetailError) && (
                       <div
                         className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
                         role="alert"
                       >
-                        {catalogListError || productDetailError}
+                        {productEditorError || productDetailError}
                       </div>
                     )}
                     {productConflict && (
@@ -2345,6 +2348,11 @@ function AdminDashboardContent({
                         image_urls: editingProduct.images,
                       }}
                       categories={categories}
+                      categoriesLoading={categoriesLoading}
+                      categoriesError={categoryLoadError}
+                      onRetryCategories={() => {
+                        void categoriesQuery.refetch();
+                      }}
                       errors={productFormErrors}
                       validationAttempt={productValidationAttempt}
                       skuEditable={false}

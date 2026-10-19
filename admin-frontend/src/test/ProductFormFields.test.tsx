@@ -7,9 +7,55 @@ import ProductFormFields, {
 } from "@/components/dashboard/ProductFormFields";
 
 const categories = [
-  { id: 1, name: "Beverages", sortOrder: 1, active: true },
-  { id: 2, name: "Offers", sortOrder: 2, active: true },
-  { id: 3, name: "Featured", parentId: 2, sortOrder: 1, active: true },
+  { id: 1, name: "Beverages", sortOrder: 1, depth: 1, active: true, effectiveActive: true },
+  { id: 2, name: "Offers", sortOrder: 2, depth: 1, active: true, effectiveActive: true },
+  {
+    id: 3,
+    name: "Featured",
+    parentId: 2,
+    sortOrder: 1,
+    depth: 2,
+    active: true,
+    effectiveActive: true,
+  },
+  {
+    id: 4,
+    name: "Tea",
+    parentId: 1,
+    sortOrder: 1,
+    depth: 2,
+    active: true,
+    effectiveActive: true,
+  },
+  {
+    id: 5,
+    name: "Ceylon",
+    parentId: 4,
+    sortOrder: 1,
+    depth: 3,
+    active: true,
+    effectiveActive: true,
+  },
+  {
+    id: 6,
+    name: "Dormant",
+    parentId: 1,
+    sortOrder: 2,
+    depth: 2,
+    active: false,
+    effectiveActive: false,
+  },
+  { id: 7, name: "Orphan", sortOrder: 3, depth: 1, active: true, effectiveActive: true },
+  { id: 8, name: "Paused", sortOrder: 4, depth: 1, active: false, effectiveActive: false },
+  {
+    id: 9,
+    name: "Paused child",
+    parentId: 8,
+    sortOrder: 1,
+    depth: 2,
+    active: true,
+    effectiveActive: false,
+  },
 ];
 
 const completeLocalized: LocalizedProductValues = {
@@ -41,18 +87,24 @@ function renderFields(
   validationAttempt = 0,
   onAdditionalCategoriesChange = vi.fn(),
   onPriceUnitChange = vi.fn(),
+  onFieldChange = vi.fn(),
+  categoryList = categories,
+  categoryState: { loading?: boolean; error?: string; onRetry?: () => void } = {},
 ) {
   return render(
     <LanguageProvider fixedLanguage="en">
       <ProductFormFields
         value={value}
-        categories={categories}
+        categories={categoryList}
+        categoriesLoading={categoryState.loading}
+        categoriesError={categoryState.error}
+        onRetryCategories={categoryState.onRetry}
         errors={errors}
         validationAttempt={validationAttempt}
         skuEditable={false}
         imageUploading={false}
         pendingPreviews={[]}
-        onFieldChange={vi.fn()}
+        onFieldChange={onFieldChange}
         onPriceUnitChange={onPriceUnitChange}
         onAdditionalCategoriesChange={onAdditionalCategoriesChange}
         onImageUpload={vi.fn()}
@@ -69,7 +121,8 @@ describe("ProductFormFields localization tabs", () => {
     const onAdditionalCategoriesChange = vi.fn();
     renderFields(baseValue, {}, 0, onAdditionalCategoriesChange);
 
-    expect(screen.getByText("Primary category (required)")).toBeTruthy();
+    expect(screen.getByText("Main category (required)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Choose other categories" }));
     fireEvent.change(screen.getByRole("searchbox", { name: "Search categories" }), {
       target: { value: "Feat" },
     });
@@ -87,10 +140,198 @@ describe("ProductFormFields localization tabs", () => {
     expect((screen.getByRole("checkbox", { name: "Featured" }) as HTMLInputElement).checked).toBe(
       true,
     );
+    onAdditionalCategoriesChange.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "Hide category choices" }));
+    expect(screen.queryByRole("checkbox", { name: "Featured" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Remove Featured" })).toBeTruthy();
+    expect(onAdditionalCategoriesChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Remove Featured" }));
     expect(onAdditionalCategoriesChange).toHaveBeenLastCalledWith([]);
     fireEvent.click(screen.getByRole("button", { name: "Clear additional categories" }));
     expect(onAdditionalCategoriesChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("shows only root categories initially and requires just the main category", () => {
+    renderFields({ ...baseValue, category: "" });
+
+    const mainCategory = screen.getByRole("combobox", { name: "Main category (required)" });
+    expect((mainCategory as HTMLSelectElement).required).toBe(true);
+    expect((mainCategory as HTMLSelectElement).value).toBe("");
+    expect(
+      Array.from((mainCategory as HTMLSelectElement).options).map((option) => option.value),
+    ).toEqual(["", "Beverages", "Offers", "Orphan"]);
+    expect(screen.queryByRole("combobox", { name: "Subcategory (optional)" })).toBeNull();
+    expect(screen.queryByRole("combobox", { name: "Specific subcategory (optional)" })).toBeNull();
+    expect(screen.getByText(/deepest selection is saved/i)).toBeTruthy();
+  });
+
+  it("derives the saved lineage and emits the chosen deepest category without mount changes", () => {
+    const onFieldChange = vi.fn();
+    const view = renderFields(
+      { ...baseValue, category: "Beverages" },
+      {},
+      0,
+      vi.fn(),
+      vi.fn(),
+      onFieldChange,
+    );
+    expect(
+      (screen.getByRole("combobox", { name: "Main category (required)" }) as HTMLSelectElement)
+        .value,
+    ).toBe("Beverages");
+    const subcategory = screen.getByRole("combobox", { name: "Subcategory (optional)" });
+    expect((subcategory as HTMLSelectElement).value).toBe("");
+    expect(
+      Array.from((subcategory as HTMLSelectElement).options).map((option) => option.value),
+    ).toEqual(["", "Tea"]);
+    expect(onFieldChange).not.toHaveBeenCalled();
+
+    fireEvent.change(subcategory, { target: { value: "Tea" } });
+    expect(onFieldChange).toHaveBeenLastCalledWith("category", "Tea");
+
+    view.rerender(
+      <LanguageProvider fixedLanguage="en">
+        <ProductFormFields
+          value={{ ...baseValue, category: "Tea" }}
+          categories={categories}
+          errors={{}}
+          skuEditable={false}
+          imageUploading={false}
+          pendingPreviews={[]}
+          onFieldChange={onFieldChange}
+          onPriceUnitChange={vi.fn()}
+          onAdditionalCategoriesChange={vi.fn()}
+          onImageUpload={vi.fn()}
+          onRemoveImage={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    const leaf = screen.getByRole("combobox", { name: "Specific subcategory (optional)" });
+    expect((leaf as HTMLSelectElement).value).toBe("");
+    fireEvent.change(leaf, { target: { value: "Ceylon" } });
+    expect(onFieldChange).toHaveBeenLastCalledWith("category", "Ceylon");
+    fireEvent.change(leaf, { target: { value: "" } });
+    expect(onFieldChange).toHaveBeenLastCalledWith("category", "Tea");
+    fireEvent.change(screen.getByRole("combobox", { name: "Subcategory (optional)" }), {
+      target: { value: "" },
+    });
+    expect(onFieldChange).toHaveBeenLastCalledWith("category", "Beverages");
+  });
+
+  it("clears descendants when a different root is selected", () => {
+    const onFieldChange = vi.fn();
+    renderFields({ ...baseValue, category: "Ceylon" }, {}, 0, vi.fn(), vi.fn(), onFieldChange);
+    fireEvent.change(screen.getByRole("combobox", { name: "Main category (required)" }), {
+      target: { value: "Offers" },
+    });
+    expect(onFieldChange).toHaveBeenCalledWith("category", "Offers");
+  });
+
+  it("keeps inactive saved assignments visible but prevents choosing inactive descendants", () => {
+    renderFields({ ...baseValue, category: "Dormant" });
+    expect(screen.getByText(/Saved category “Dormant” is inactive/)).toBeTruthy();
+    const subcategory = screen.getByRole("combobox", { name: "Subcategory (optional)" });
+    expect((subcategory as HTMLSelectElement).value).toBe("Dormant");
+    expect((subcategory as HTMLSelectElement).selectedOptions[0].disabled).toBe(true);
+    expect(
+      Array.from((subcategory as HTMLSelectElement).options).map((option) => option.value),
+    ).toEqual(["", "Dormant", "Tea"]);
+  });
+
+  it("hides empty levels and excludes active descendants under an inactive ancestor", () => {
+    renderFields({ ...baseValue, category: "Orphan" });
+    expect(screen.queryByRole("combobox", { name: "Subcategory (optional)" })).toBeNull();
+
+    cleanup();
+    renderFields({ ...baseValue, category: "Paused child" });
+    const mainCategory = screen.getByRole("combobox", { name: "Main category (required)" });
+    expect(
+      Array.from((mainCategory as HTMLSelectElement).options).map((option) => option.value),
+    ).toEqual(["", "Paused", "Beverages", "Offers", "Orphan"]);
+    const child = screen.getByRole("combobox", { name: "Subcategory (optional)" });
+    expect((child as HTMLSelectElement).options[1].value).toBe("Paused child");
+    expect((child as HTMLSelectElement).options[1].disabled).toBe(true);
+    expect((child as HTMLSelectElement).options[2]).toBeUndefined();
+  });
+
+  it("does not invent a root for malformed category ancestry", () => {
+    const cyclicCategories = [
+      {
+        id: 20,
+        name: "Loop A",
+        parentId: 21,
+        sortOrder: 1,
+        depth: 2,
+        active: true,
+        effectiveActive: true,
+      },
+      {
+        id: 21,
+        name: "Loop B",
+        parentId: 20,
+        sortOrder: 1,
+        depth: 3,
+        active: true,
+        effectiveActive: true,
+      },
+    ];
+    const onFieldChange = vi.fn();
+    renderFields(
+      { ...baseValue, category: "Loop A" },
+      {},
+      0,
+      vi.fn(),
+      vi.fn(),
+      onFieldChange,
+      cyclicCategories,
+    );
+
+    const mainCategory = screen.getByRole("combobox", { name: "Main category (required)" });
+    expect((mainCategory as HTMLSelectElement).value).toBe("Loop A");
+    expect(screen.getByText(/incomplete hierarchy data/i)).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Subcategory (optional)" })).toBeNull();
+    expect(onFieldChange).not.toHaveBeenCalled();
+  });
+
+  it("preserves unresolved category values and offers a retry after a fetch error", () => {
+    const onRetry = vi.fn();
+    const onFieldChange = vi.fn();
+    renderFields(
+      { ...baseValue, category: "Legacy category" },
+      {},
+      0,
+      vi.fn(),
+      vi.fn(),
+      onFieldChange,
+      [],
+      { error: "Category service unavailable.", onRetry },
+    );
+
+    const mainCategory = screen.getByRole("combobox", { name: "Main category (required)" });
+    expect((mainCategory as HTMLSelectElement).value).toBe("Legacy category");
+    expect((mainCategory as HTMLSelectElement).disabled).toBe(true);
+    expect(screen.getByText("Category service unavailable.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(onRetry).toHaveBeenCalledOnce();
+    expect(onFieldChange).not.toHaveBeenCalled();
+
+    cleanup();
+    renderFields(
+      { ...baseValue, category: "Removed category" },
+      {},
+      0,
+      vi.fn(),
+      vi.fn(),
+      onFieldChange,
+    );
+    const refreshedMainCategory = screen.getByRole("combobox", {
+      name: "Main category (required)",
+    });
+    expect((refreshedMainCategory as HTMLSelectElement).value).toBe("Removed category");
+    expect((refreshedMainCategory as HTMLSelectElement).disabled).toBe(false);
+    expect(screen.getByText(/not in the current category list/i)).toBeTruthy();
+    fireEvent.change(refreshedMainCategory, { target: { value: "Offers" } });
+    expect(onFieldChange).toHaveBeenLastCalledWith("category", "Offers");
   });
 
   it("renders additional-category validation once and associates it with search", () => {

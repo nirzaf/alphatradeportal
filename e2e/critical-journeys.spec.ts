@@ -407,7 +407,9 @@ test("@regression admin uploads a staged product image that is visible in the bu
   await productDialog
     .getByLabel("Description")
     .fill("Freshly packed test product created by the catalog image browser journey.");
-  await productDialog.getByLabel("Category").selectOption({ index: 1 });
+  await productDialog
+    .getByRole("combobox", { name: "Main category (required)", exact: true })
+    .selectOption({ index: 1 });
   await productDialog
     .getByRole("textbox", { name: "Pack size (Optional)", exact: true })
     .fill("1 unit");
