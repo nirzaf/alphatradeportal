@@ -1,5 +1,11 @@
 # ALPHA TRADE CENTRE API — OpenAPI Documentation
 
+Use this document for the human-readable HTTP contract: routes, auth requirements,
+status and error envelope, and pagination semantics. It does not define business
+rules or state transitions ([Business lifecycles](./BUSINESS_LIFECYCLES.md)), and
+the generated [`openapi.json`](./openapi.json) outranks this prose wherever they
+disagree.
+
 > Documentation map: [README](./README.md)
 
 The backend (`backend/app`) is a FastAPI service. The canonical OpenAPI 3.1

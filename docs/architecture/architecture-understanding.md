@@ -1,5 +1,11 @@
 # ALPHA TRADE CENTRE architecture understanding
 
+Use this document for the current architecture model: system context, containers,
+modules, business flows, data topology, and model confidence. Per-file code
+ownership lives in [Project features](../PROJECT_FEATURES.md) §23–§24, and how to
+refresh or check this model lives in
+[Living architecture checks](./living-architecture-checks.md).
+
 > **Status:** Current source model
 >
 > **Last code audit:** 2026-09-03 on current `main`

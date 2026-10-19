@@ -1,5 +1,9 @@
 # Frontend API transport inventory
 
+Use this document to see, endpoint by endpoint, which response shape each frontend
+transport uses, where generated types own the mapping, and which OpenAPI gaps are
+intentional. Route semantics are owned by the [API guide](../API.md).
+
 > **Status:** Current endpoint-by-endpoint ownership inventory
 > **Last code audit:** 2026-09-03
 > **Authority:** `docs/openapi.json`, `packages/shared/src/api/generated.ts`, and the API modules named below

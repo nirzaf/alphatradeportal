@@ -1,5 +1,10 @@
 # Cross-portal support access
 
+Use this document for Super Admin cross-portal support access, elevation policy,
+and the authenticated browser and AI-agent debugging procedure. It does not define
+the role capability matrix ([Project features](./PROJECT_FEATURES.md) §4) or HTTP
+contracts ([API guide](./API.md)).
+
 > **Status:** Current access and browser-debugging contract
 > **Last code audit:** 2026-09-09
 > **Documentation map:** [Documentation handbook](./README.md)

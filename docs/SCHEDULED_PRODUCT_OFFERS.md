@@ -1,5 +1,10 @@
 # Scheduled product offers
 
+Use this document for the one-window scheduled offer policy, the UTC time
+contract, checkout safety, and verification evidence. It does not cover general
+pricing or merchandising rules ([Project features](./PROJECT_FEATURES.md) §7) or
+the migration release procedure ([Deployment](./DEPLOYMENT.md)).
+
 > **Last code audit:** 2026-10-15
 
 ## Scope

@@ -1,5 +1,11 @@
 # Maintainer health and log operations
 
+Use this document for the daily read-first health and log observation loop,
+escalation criteria, and remediation boundaries, including the central log
+pipeline's container list. It does not define invariants
+([Reliability](./RELIABILITY.md)) or single-request triage
+([Debugging](./DEBUGGING.md)).
+
 > **Status:** Current read-first production operations guide
 > **Last code audit:** 2026-09-03
 > **Documentation map:** [Documentation handbook](./README.md)

@@ -1,5 +1,10 @@
 # ALPHA TRADE CENTRE — Email Templates Catalog & Specifications
 
+Use this document for the message catalog: template keys, data fields, subjects,
+channels, and delivery ownership across email and SMS. It does not cover provider
+credentials or outbox retry and recovery policy
+([Reliability](./RELIABILITY.md)).
+
 All authentication and business notification emails in Alpha Trade Centre are centralized in `auth-service/src/templates.ts` and delivered via `auth-service/src/mailer.ts`.
 
 The `feedback-notification` template includes the submitter's server-derived

@@ -1,5 +1,10 @@
 # Production deployment runbook
 
+Use this document to release, verify, preserve, and roll back one exact commit on
+the production VPS, including migration and Recovery Point sequencing. It is not
+the configuration reference ([Production deployment](./PRODUCTION_DEPLOYMENT.md))
+and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)).
+
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-09-03
 > **Backend migration head:** `055_configurable_selling_units`
@@ -793,11 +798,12 @@ database archives.
 The reference check runs inside the app container so it uses the database and
 RustFS runtime credentials without duplicating them in the host backup
 environment. SharePoint version history and tenant provisioning remain
-operator-owned. RustFS `1.0.0-beta.12` is pinned to the
-production-observed digest
-`sha256:41fe89380f4120a337790c02af192c3fe7bb55c3edc2e6e9357b487b47c6ab21`;
-release evidence must confirm that exact image identity until an intentional,
-separately validated update changes the repository pin.
+operator-owned. RustFS `1.0.0-beta.12` is pinned by repository digest in
+`docker-compose.yml` and `docker-compose.test.yml`, and
+[Production configuration](./PRODUCTION_DEPLOYMENT.md) is the document that
+records the pinned identity; release evidence must confirm that exact image
+identity until an intentional, separately validated update changes the
+repository pin.
 
 ## Secrets and persistent files
 

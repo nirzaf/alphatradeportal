@@ -1,5 +1,10 @@
 # SKU Auto-Generation User Story
 
+Use this document for the SKU auto-generation specification and its acceptance
+criteria as implemented. It does not restate the product field list
+([Project features](./PROJECT_FEATURES.md) §7.1) or the bulk-import contract
+([API guide](./API.md)).
+
 > Documentation map: [Documentation index](./README.md) · [API reference](./API.md) · [Project features](./PROJECT_FEATURES.md)
 
 ## 1. Status and scope

@@ -1,5 +1,10 @@
 # Buyer Registration and Duplicate-Account Handling
 
+Use this document for buyer identity, normalization, duplicate-account, and OTP
+guarantees during registration and onboarding. It does not cover the general
+cross-domain snapshot ([Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md))
+or auth HTTP contracts ([API guide](./API.md)).
+
 > Documentation map: [Documentation index](./README.md) · [API reference](./API.md) · [General edge-case snapshot](./EDGE_CASE_ANALYSIS_AND_HANDLING.md) · [Project features](./PROJECT_FEATURES.md)
 
 ## Purpose and authority

@@ -1,5 +1,10 @@
 # Debugging and incident diagnosis
 
+Use this document to trace one request from the edge to its provider with
+read-only checks and to interpret health-route semantics. It does not restate
+retry policy or invariants ([Reliability](./RELIABILITY.md)) and does not operate
+the log pipeline ([Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md)).
+
 > **Status:** Current read-only diagnosis guide
 > **Last code audit:** 2026-09-09
 > **Documentation map:** [Documentation handbook](./README.md)

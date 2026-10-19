@@ -7,7 +7,8 @@
 This document records the production performance controls implemented for the
 single-VPS AlphaTrade deployment. Performance claims require measurements from
 production-like data; source review and successful builds are not latency
-evidence.
+evidence. The phase-by-phase evidence ledger is owned by the
+[implementation matrix](./PERFORMANCE_IMPLEMENTATION_MATRIX.md).
 
 ## CI/CD critical path
 
