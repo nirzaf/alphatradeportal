@@ -111,6 +111,23 @@ const adminSectionPreload: Record<AdminSection, () => Promise<unknown>> = {
 };
 import { colomboInputToUtc, utcToColomboInput } from "./scheduledOfferForm";
 
+const LEGACY_FIXED_PIECES: Partial<Record<PriceUnit, number>> = {
+  "10pc": 10,
+  "12pc": 12,
+  "24pc": 24,
+  "40pc": 40,
+  "60pc": 60,
+};
+
+function storedPiecesPerUnit(product: Pick<AdminProductDetail, "priceUnit" | "piecesPerUnit">) {
+  return product.piecesPerUnit ?? LEGACY_FIXED_PIECES[product.priceUnit] ?? 1;
+}
+
+function piecesPerUnitForSelection(priceUnit: PriceUnit, current: string) {
+  if (priceUnit === "each") return "1";
+  return String(LEGACY_FIXED_PIECES[priceUnit] ?? current);
+}
+
 type EditingProduct = Omit<
   AdminProductDetail,
   "price" | "stock" | "badge" | "additionalCategoryIds"
@@ -126,6 +143,8 @@ type EditingProduct = Omit<
     | "offer_price"
     | "offer_starts_at"
     | "offer_ends_at"
+    | "pieces_per_unit"
+    | "custom_unit_label"
   > & {
     description: string;
     price_unit: AdminProductDetail["priceUnit"];
@@ -138,6 +157,8 @@ type EditingProduct = Omit<
 function commercialForm(product: AdminProductDetail) {
   return {
     price_unit: product.priceUnit,
+    pieces_per_unit: String(storedPiecesPerUnit(product)),
+    custom_unit_label: product.customUnitLabel ?? "",
     offer_price: product.offerPrice == null ? "" : String(product.offerPrice),
     offer_starts_at: utcToColomboInput(product.offerStartsAt),
     offer_ends_at: utcToColomboInput(product.offerEndsAt),
@@ -161,16 +182,32 @@ function commercialPayload(
     | "offer_price"
     | "offer_starts_at"
     | "offer_ends_at"
+    | "price_unit"
+    | "pieces_per_unit"
+    | "custom_unit_label"
   >,
-  stored?: Pick<AdminProductDetail, "offerPrice" | "offerStartsAt" | "offerEndsAt">,
+  stored?: Pick<
+    AdminProductDetail,
+    | "offerPrice"
+    | "offerStartsAt"
+    | "offerEndsAt"
+    | "priceUnit"
+    | "piecesPerUnit"
+    | "customUnitLabel"
+  >,
 ) {
   const unchanged =
     stored &&
     (form.offer_price ?? "") === (stored.offerPrice == null ? "" : String(stored.offerPrice)) &&
     (form.offer_starts_at ?? "") === utcToColomboInput(stored.offerStartsAt) &&
     (form.offer_ends_at ?? "") === utcToColomboInput(stored.offerEndsAt);
+  const sellingBasisChanged =
+    stored &&
+    (form.price_unit !== stored.priceUnit ||
+      Number(form.pieces_per_unit) !== storedPiecesPerUnit(stored) ||
+      (form.custom_unit_label.trim() || null) !== (stored.customUnitLabel ?? null));
   return {
-    ...(!unchanged &&
+    ...((!unchanged || sellingBasisChanged) &&
     (form.offer_price !== undefined ||
       form.offer_starts_at !== undefined ||
       form.offer_ends_at !== undefined)
@@ -186,6 +223,16 @@ function commercialPayload(
     order_increment: Number(form.order_increment?.trim() || 1),
     max_quantity: form.max_quantity?.trim() ? Number(form.max_quantity) : null,
     featured_rank: Number(form.featured_rank?.trim() || 100),
+  };
+}
+
+function sellingUnitPayload(
+  form: Pick<ProductFormState, "price_unit" | "pieces_per_unit" | "custom_unit_label">,
+) {
+  return {
+    price_unit: form.price_unit,
+    pieces_per_unit: Number(form.pieces_per_unit),
+    custom_unit_label: form.price_unit === "custom" ? form.custom_unit_label.trim() : undefined,
   };
 }
 
@@ -257,6 +304,8 @@ function AdminDashboardContent({
     additional_category_ids: [],
     pack: "",
     price_unit: "each",
+    pieces_per_unit: "1",
+    custom_unit_label: "",
     price: "",
     stock: "",
     show_stock_to_buyers: false,
@@ -682,7 +731,7 @@ function AdminDashboardContent({
       const response = await upsertProduct({
         ...newProduct,
         sku: newProduct.sku.trim() ? newProduct.sku.trim() : undefined,
-        price_unit: newProduct.price_unit,
+        ...sellingUnitPayload(newProduct),
         price: newProduct.price.trim(),
         ...commercialPayload(newProduct),
         stock: newProduct.stock.trim() ? Number(newProduct.stock) : 0,
@@ -725,17 +774,34 @@ function AdminDashboardContent({
           ? "images"
           : entry.field;
       if (
-        /^(sku|name|description|category|additional_category_ids|pack|price|price_unit|stock|old_price|offer_price|offer_starts_at|offer_ends_at|badge|minimum_order|order_increment|max_quantity|featured_rank|images|localized\.(en|ta|si)\.(name|description|pack))$/.test(
+        /^(sku|name|description|category|additional_category_ids|pack|price|price_unit|pieces_per_unit|custom_unit_label|stock|old_price|offer_price|offer_starts_at|offer_ends_at|badge|minimum_order|order_increment|max_quantity|featured_rank|images|localized\.(en|ta|si)\.(name|description|pack))$/.test(
           field,
         )
-      )
-        errors[field as keyof ProductFormErrors] = entry.code?.startsWith("OFFER_")
-          ? t("scheduledOfferInvalid")
-          : entry.code === "STOCK_BELOW_RESERVED"
-            ? t("catalogStockReserved")
-            : entry.code === "PRICE_UNIT_RESERVED_STOCK"
-              ? t("priceUnitReservedStock")
-              : t("catalogInvalidField");
+      ) {
+        let message = t("catalogInvalidField");
+        const countError = [
+          "SELLING_UNIT_COUNT_REQUIRED",
+          "INVALID_PIECES_PER_UNIT",
+          "SELLING_UNIT_COUNT_MISMATCH",
+        ].includes(entry.code ?? "");
+        const customLabelError = [
+          "CUSTOM_UNIT_LABEL_REQUIRED",
+          "INVALID_CUSTOM_UNIT_LABEL",
+          "CUSTOM_UNIT_LABEL_NOT_ALLOWED",
+        ].includes(entry.code ?? "");
+        const priceReviewError = [
+          "PRICE_UNIT_REQUIRES_PRICE_STOCK",
+          "SELLING_UNIT_PRICE_REVIEW_REQUIRED",
+          "SELLING_UNIT_OFFER_REVIEW_REQUIRED",
+        ].includes(entry.code ?? "");
+        if (entry.code?.startsWith("OFFER_")) message = t("scheduledOfferInvalid");
+        else if (entry.code === "STOCK_BELOW_RESERVED") message = t("catalogStockReserved");
+        else if (entry.code === "PRICE_UNIT_RESERVED_STOCK") message = t("priceUnitReservedStock");
+        else if (countError) message = t("piecesPerSellingUnitRequired");
+        else if (customLabelError) message = t("customSellingUnitNameRequired");
+        else if (priceReviewError) message = t("priceUnitChangeWarning");
+        errors[field as keyof ProductFormErrors] = message;
+      }
     }
     if (!Object.keys(errors).length && error.code) {
       const field =
@@ -765,6 +831,26 @@ function AdminDashboardContent({
     if (!form.name.trim()) errors.name = t("productNameRequired");
     if (!form.category.trim()) errors.category = t("categoryRequired");
     if (!isPriceUnit(form.price_unit)) errors.price_unit = t("catalogInvalidField");
+    if (form.price_unit !== "each") {
+      if (
+        !/^\d+$/.test(form.pieces_per_unit) ||
+        Number(form.pieces_per_unit) < 1 ||
+        Number(form.pieces_per_unit) > 2147483647
+      ) {
+        errors.pieces_per_unit = t("piecesPerSellingUnitRequired");
+      }
+      if (form.price_unit === "custom") {
+        const unitName = form.custom_unit_label.trim();
+        if (
+          !unitName ||
+          unitName !== form.custom_unit_label ||
+          unitName.length > 40 ||
+          /\p{C}/u.test(unitName)
+        ) {
+          errors.custom_unit_label = t("customSellingUnitNameRequired");
+        }
+      }
+    }
     const moneyValid = (value: string) => /^\d{1,12}(?:\.\d{1,2})?$/.test(value.trim());
     if (!moneyValid(form.price) || Number(form.price) <= 0)
       errors.price = t("positivePriceRequired");
@@ -907,6 +993,8 @@ function AdminDashboardContent({
       additional_category_ids: [],
       pack: "",
       price_unit: "each",
+      pieces_per_unit: "1",
+      custom_unit_label: "",
       price: "",
       stock: "",
       show_stock_to_buyers: false,
@@ -1478,7 +1566,7 @@ function AdminDashboardContent({
         category: editingProduct.category,
         additional_category_ids: editingProduct.additional_category_ids,
         pack: editingProduct.pack,
-        price_unit: editingProduct.price_unit,
+        ...sellingUnitPayload(editingProduct),
         price: editingProduct.price.trim(),
         ...commercialPayload(editingProduct, editingProduct),
         stock: editingProduct.stock.trim() ? Number(editingProduct.stock) : 0,
@@ -2117,7 +2205,20 @@ function AdminDashboardContent({
                       }}
                       onPriceUnitChange={(price_unit: PriceUnit) => {
                         updateProductFormDirty(true);
-                        setNewProduct((product) => ({ ...product, price_unit }));
+                        setNewProduct((product) => ({
+                          ...product,
+                          price_unit,
+                          pieces_per_unit: piecesPerUnitForSelection(
+                            price_unit,
+                            product.pieces_per_unit,
+                          ),
+                          custom_unit_label:
+                            price_unit === "custom"
+                              ? product.price_unit === "custom"
+                                ? product.custom_unit_label
+                                : ""
+                              : "",
+                        }));
                         setProductFormErrors((errors) => ({ ...errors, price_unit: undefined }));
                       }}
                       onAdditionalCategoriesChange={(ids) => {
@@ -2282,7 +2383,22 @@ function AdminDashboardContent({
                         if (productSaving) return;
                         updateProductFormDirty(true);
                         setEditingProduct((product) =>
-                          product ? { ...product, price_unit } : product,
+                          product
+                            ? {
+                                ...product,
+                                price_unit,
+                                pieces_per_unit: piecesPerUnitForSelection(
+                                  price_unit,
+                                  product.pieces_per_unit,
+                                ),
+                                custom_unit_label:
+                                  price_unit === "custom"
+                                    ? product.price_unit === "custom"
+                                      ? product.custom_unit_label
+                                      : ""
+                                    : "",
+                              }
+                            : product,
                         );
                         setProductFormErrors((errors) => ({ ...errors, price_unit: undefined }));
                       }}

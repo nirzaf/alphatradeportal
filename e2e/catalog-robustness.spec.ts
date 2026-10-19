@@ -21,7 +21,8 @@ test("@regression complete product fields survive save/reopen and stale editor r
     .getByRole("combobox", { name: "Primary category (required)", exact: true })
     .selectOption("GENERAL HOUSEHOLDS");
   await create.getByRole("spinbutton", { name: "Price (Rs.)", exact: true }).fill("19.99");
-  await create.getByRole("combobox", { name: "Price unit", exact: true }).selectOption("60pc");
+  await create.getByRole("combobox", { name: "Price unit", exact: true }).selectOption("pcs");
+  await create.getByRole("spinbutton", { name: "Pieces per selling unit", exact: true }).fill("60");
   await create.getByRole("spinbutton", { name: "Previous price (Rs.)", exact: true }).fill("20.00");
   await create.getByRole("spinbutton", { name: /^Stock/ }).fill("20");
   await create.getByRole("textbox", { name: "Badge", exact: true }).fill("Wholesale");
@@ -50,7 +51,8 @@ test("@regression complete product fields survive save/reopen and stale editor r
   const product = (await saved.json()).product;
   expect(product).toMatchObject({
     price: 19.99,
-    priceUnit: "60pc",
+    priceUnit: "pcs",
+    piecesPerUnit: 60,
     oldPrice: 20,
     discountPercent: 1,
     min: 2,
@@ -74,8 +76,11 @@ test("@regression complete product fields survive save/reopen and stale editor r
     editor.getByRole("spinbutton", { name: "Maximum quantity", exact: true }),
   ).toHaveValue("8");
   await expect(editor.getByRole("combobox", { name: "Price unit", exact: true })).toHaveValue(
-    "60pc",
+    "pcs",
   );
+  await expect(
+    editor.getByRole("spinbutton", { name: "Pieces per selling unit", exact: true }),
+  ).toHaveValue("60");
   const second = await context.newPage();
   try {
     await second.goto(`${ADMIN_URL}/?section=catalog&catalogSearch=${encodeURIComponent(sku)}`);
@@ -191,13 +196,17 @@ test("@regression complete product fields survive save/reopen and stale editor r
       items: Array<{
         line_total: string;
         price_unit: string | null;
+        pieces_per_unit: number | null;
+        custom_unit_label: string | null;
         quantity: number;
         unit_price: string;
       }>;
     };
     expect(orderDetail.items).toHaveLength(1);
     expect(orderDetail.items[0]).toMatchObject({
-      price_unit: "60pc",
+      price_unit: "pcs",
+      pieces_per_unit: 60,
+      custom_unit_label: null,
       quantity: 2,
       unit_price: "19.99",
       line_total: "39.98",

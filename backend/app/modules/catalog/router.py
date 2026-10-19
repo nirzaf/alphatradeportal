@@ -31,7 +31,11 @@ from app.modules.catalog.service import (
     validate_additional_categories,
 )
 from app.modules.catalog.transactions import get_catalog_db
-from app.modules.catalog.validation import validate_projected_product
+from app.modules.catalog.validation import (
+    LEGACY_PIECES_PER_UNIT,
+    validate_new_selling_unit,
+    validate_projected_product,
+)
 from app.platform.auth.access import require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.observability.audit import record_event as record_audit_event
@@ -48,6 +52,7 @@ async def upsert_product(
 ) -> MutationResponse:
     # The request middleware binds the correlated request id to the log context.
     request_id = get_request_id()
+    validate_new_selling_unit(body, require_count=True, validate=True)
     validate_projected_product(body.model_dump(exclude_unset=True))
     supplied_sku = _explicit_sku(body.sku)
     sku_generated = supplied_sku is None
@@ -79,6 +84,8 @@ async def upsert_product(
         pack=body.pack,
         price=body.price,
         price_unit=body.price_unit,
+        pieces_per_unit=body.pieces_per_unit,
+        custom_unit_label=body.custom_unit_label,
         offer_price=body.offer_price,
         offer_starts_at=body.offer_starts_at,
         offer_ends_at=body.offer_ends_at,
@@ -117,7 +124,13 @@ async def upsert_product(
         actor_id=admin.id,
         target_type="product",
         target_id=product.id,
-        new={"sku": sku, "price": str(body.price), "price_unit": body.price_unit},
+        new={
+            "sku": sku,
+            "price": str(body.price),
+            "price_unit": body.price_unit,
+            "pieces_per_unit": body.pieces_per_unit,
+            "custom_unit_label": body.custom_unit_label,
+        },
         request_id=request_id,
     )
     if OFFER_FIELDS.intersection(body.model_fields_set):
@@ -163,8 +176,20 @@ async def bulk_upsert_products(
             "image_url": product.image_url,
             "image_urls": product.image_urls,
         }
+        if "expected_updated_at" in product.model_fields_set:
+            row["expected_updated_at"] = product.expected_updated_at
         if "price_unit" in product.model_fields_set:
             row["price_unit"] = product.price_unit
+            if (
+                "pieces_per_unit" not in product.model_fields_set
+                and product.pieces_per_unit is not None
+                and product.price_unit in (*LEGACY_PIECES_PER_UNIT, "each")
+            ):
+                row["pieces_per_unit"] = product.pieces_per_unit
+        if "pieces_per_unit" in product.model_fields_set:
+            row["pieces_per_unit"] = product.pieces_per_unit
+        if "custom_unit_label" in product.model_fields_set:
+            row["custom_unit_label"] = product.custom_unit_label
         if "additional_category_ids" in product.model_fields_set:
             row["additional_category_ids"] = product.additional_category_ids
         row.update({key: getattr(product, key) for key in OFFER_FIELDS & product.model_fields_set})
@@ -175,7 +200,17 @@ async def bulk_upsert_products(
         request,
         db,
         admin,
-        legacy_fields=[product.model_fields_set for product in body.products],
+        legacy_fields=[
+            product.model_fields_set
+            | (
+                {"pieces_per_unit"}
+                if "price_unit" in product.model_fields_set
+                and "pieces_per_unit" not in product.model_fields_set
+                and product.price_unit in (*LEGACY_PIECES_PER_UNIT, "each")
+                else set()
+            )
+            for product in body.products
+        ],
     )
     return BulkMutationResponse(
         ok=True,

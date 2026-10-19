@@ -12,7 +12,12 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
 
-from app.modules.catalog.public import Product, normalize_quantity, resolve_product_price
+from app.modules.catalog.public import (
+    LEGACY_PIECES_PER_UNIT,
+    Product,
+    normalize_quantity,
+    resolve_product_price,
+)
 from app.platform.observability.observability import log_event
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -66,7 +71,31 @@ async def get_current_reorder_items(
             issues.append("PRICE_CHANGED")
         historical_price_unit = getattr(item, "price_unit", None)
         current_price_unit = getattr(product, "price_unit", None) or "each"
-        if historical_price_unit is not None and historical_price_unit != current_price_unit:
+        stored_historical_pieces = getattr(item, "pieces_per_unit", None)
+        historical_pieces = (
+            stored_historical_pieces
+            if stored_historical_pieces is not None
+            else 1
+            if historical_price_unit == "each"
+            else LEGACY_PIECES_PER_UNIT.get(historical_price_unit)
+            if isinstance(historical_price_unit, str)
+            else None
+        )
+        current_pieces = getattr(product, "pieces_per_unit", 1) or 1
+        historical_custom_label = getattr(item, "custom_unit_label", None)
+        current_custom_label = getattr(product, "custom_unit_label", None)
+        historical_unit_metadata_incomplete = (
+            historical_price_unit not in (None, "each", *LEGACY_PIECES_PER_UNIT)
+            and historical_pieces is None
+        ) or (historical_price_unit == "custom" and historical_custom_label is None)
+        if historical_price_unit is not None and (
+            historical_price_unit != current_price_unit
+            or historical_pieces is not None
+            and historical_pieces != current_pieces
+            or historical_price_unit == "custom"
+            and historical_custom_label != current_custom_label
+            or historical_unit_metadata_incomplete
+        ):
             issues.append("PRICE_UNIT_CHANGED")
         limits = [value for value in (product.max_quantity, available) if value is not None]
         suggested = normalize_quantity(
@@ -105,6 +134,10 @@ async def get_current_reorder_items(
                 "historical_price": historical_price,
                 "current_price_unit": current_price_unit,
                 "historical_price_unit": historical_price_unit,
+                "current_pieces_per_unit": current_pieces,
+                "historical_pieces_per_unit": historical_pieces,
+                "current_custom_unit_label": current_custom_label,
+                "historical_custom_unit_label": historical_custom_label,
                 "available_stock": available
                 if getattr(product, "show_stock_to_buyers", False)
                 else None,
@@ -195,13 +228,65 @@ async def lock_and_validate_products_for_order(
         expected_price = getattr(item, "expected_unit_price", None)
         expected_price_unit = getattr(item, "expected_price_unit", None)
         current_price_unit = getattr(product, "price_unit", None) or "each"
+        current_pieces = getattr(product, "pieces_per_unit", 1) or 1
+        current_custom_label = getattr(product, "custom_unit_label", None)
+        expected_pieces = getattr(item, "expected_pieces_per_unit", None)
+        expected_custom_label = getattr(item, "expected_custom_unit_label", None)
+        if expected_price_unit is None:
+            if current_price_unit not in ("each", *LEGACY_PIECES_PER_UNIT):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail={
+                        "code": "SELLING_UNIT_CONFIRMATION_REQUIRED",
+                        "message": "Refresh the product and confirm its selling unit before ordering",
+                        "product_id": product.id,
+                        "current_price_unit": current_price_unit,
+                        "current_pieces_per_unit": current_pieces,
+                        "current_custom_unit_label": current_custom_label,
+                        "current_price": str(pricing.effective_price),
+                    },
+                )
+            expected_price_unit = current_price_unit
+        if expected_pieces is None:
+            if expected_price_unit == "each":
+                expected_pieces = 1
+            else:
+                expected_pieces = LEGACY_PIECES_PER_UNIT.get(expected_price_unit)
+        if expected_price_unit not in ("each", *LEGACY_PIECES_PER_UNIT) and expected_pieces is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "SELLING_UNIT_CONFIRMATION_REQUIRED",
+                    "message": "Refresh the product and confirm its piece count before ordering",
+                    "product_id": product.id,
+                    "current_price_unit": current_price_unit,
+                    "current_pieces_per_unit": current_pieces,
+                    "current_custom_unit_label": current_custom_label,
+                    "current_price": str(pricing.effective_price),
+                },
+            )
+        if expected_price_unit == "custom" and expected_custom_label is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "code": "SELLING_UNIT_CONFIRMATION_REQUIRED",
+                    "message": "Refresh the product and confirm its custom selling-unit name before ordering",
+                    "product_id": product.id,
+                    "current_price_unit": current_price_unit,
+                    "current_pieces_per_unit": current_pieces,
+                    "current_custom_unit_label": current_custom_label,
+                    "current_price": str(pricing.effective_price),
+                },
+            )
         price_changed = (
             expected_price is not None and Decimal(str(expected_price)) != pricing.effective_price
         )
-        price_unit_changed = (
-            expected_price_unit is not None and expected_price_unit != current_price_unit
+        price_unit_changed = expected_price_unit != current_price_unit
+        pieces_changed = expected_pieces is not None and expected_pieces != current_pieces
+        custom_label_changed = (
+            expected_price_unit == "custom" and expected_custom_label != current_custom_label
         )
-        if price_changed or price_unit_changed:
+        if price_changed or price_unit_changed or pieces_changed or custom_label_changed:
             price_warnings.append(
                 {
                     "product_id": product.id,
@@ -212,6 +297,10 @@ async def lock_and_validate_products_for_order(
                     "current": str(pricing.effective_price),
                     "expected_price_unit": expected_price_unit,
                     "current_price_unit": current_price_unit,
+                    "expected_pieces_per_unit": expected_pieces,
+                    "current_pieces_per_unit": current_pieces,
+                    "expected_custom_unit_label": expected_custom_label,
+                    "current_custom_unit_label": current_custom_label,
                 }
             )
 
@@ -225,6 +314,8 @@ async def lock_and_validate_products_for_order(
                 "product_name": product.name,
                 "pack": product.pack,
                 "price_unit": getattr(product, "price_unit", None) or "each",
+                "pieces_per_unit": current_pieces,
+                "custom_unit_label": current_custom_label,
                 "quantity": item.quantity,
                 "unit_price": pricing.effective_price,
                 "original_price": pricing.comparison_price,

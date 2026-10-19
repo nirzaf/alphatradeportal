@@ -118,6 +118,8 @@ def _payload_hash(body: OrderCreate) -> str:
                         if item.expected_unit_price is not None
                         else None,
                         "expected_price_unit": item.expected_price_unit,
+                        "expected_pieces_per_unit": item.expected_pieces_per_unit,
+                        "expected_custom_unit_label": item.expected_custom_unit_label,
                     }
                     for item in body.items
                 ),

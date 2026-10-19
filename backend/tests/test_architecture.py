@@ -94,6 +94,8 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "ProductImage",
         "ProductImageEnhancement",
         "ProductImageJob",
+        "LEGACY_PIECES_PER_UNIT",
+        "ORDER_ITEM_SELLING_UNIT_COHERENT",
         "PRICE_UNIT_CHECK",
         "PriceUnit",
         "StagedProductUpload",

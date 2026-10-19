@@ -6,7 +6,7 @@ import {
   useLanguage,
   categoryPathLabel,
   resolveLocalizedProductField,
-  priceUnitLabelKey,
+  sellingUnitLabel,
   cn,
 } from "@alphatrade/shared";
 import { Heart, Plus, Minus, Check, PackageSearch } from "lucide-react";
@@ -322,7 +322,14 @@ function ProductCardComponent({
                 {formatCurrency(product.price)}
               </b>
               <span className="text-xs text-slate-500 font-semibold">
-                / {t(priceUnitLabelKey(product.priceUnit))}
+                /{" "}
+                {sellingUnitLabel(
+                  product.priceUnit,
+                  product.piecesPerUnit,
+                  product.customUnitLabel,
+                  t,
+                  formatNumber,
+                )}
               </span>
             </div>
 

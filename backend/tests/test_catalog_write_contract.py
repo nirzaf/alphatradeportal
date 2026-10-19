@@ -1,7 +1,13 @@
 """Request-boundary regressions for CATALOG-ROBUST-01."""
 
 import pytest
-from app.modules.catalog.products_router import ProductCreate, ProductPatch
+from app.modules.catalog.products_router import (
+    BulkProductUpsert,
+    ProductCreate,
+    ProductPatch,
+    ProductReplace,
+)
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 
@@ -50,6 +56,70 @@ def test_reject_invalid_localized_language():
 def test_reject_naive_edit_token():
     with pytest.raises(ValidationError):
         ProductPatch(expected_updated_at="2026-10-13T12:00:00", name="Tea")
+
+
+@pytest.mark.parametrize(
+    ("price_unit", "pieces_per_unit"),
+    [("each", 1), ("10pc", 10), ("pcs", 48), ("card", 6), ("box", 36), ("bottle", 1)],
+)
+def test_selling_unit_values_round_trip_with_strict_piece_counts(price_unit, pieces_per_unit):
+    body = ProductCreate(**create_payload(price_unit=price_unit, pieces_per_unit=pieces_per_unit))
+    assert (body.price_unit, body.pieces_per_unit, body.custom_unit_label) == (
+        price_unit,
+        pieces_per_unit,
+        None,
+    )
+
+
+def test_selling_unit_defaults_legacy_inference_and_custom_label_rules():
+    assert ProductCreate(**create_payload()).pieces_per_unit == 1
+    assert ProductCreate(**create_payload(price_unit="40pc")).pieces_per_unit == 40
+    custom = ProductCreate(
+        **create_payload(price_unit="custom", pieces_per_unit=30, custom_unit_label="Tray")
+    )
+    assert (custom.pieces_per_unit, custom.custom_unit_label) == (30, "Tray")
+    for invalid in (
+        {"price_unit": "box", "pieces_per_unit": "36"},
+        {"price_unit": "box", "pieces_per_unit": 0},
+        {"price_unit": "each", "pieces_per_unit": 2},
+        {"price_unit": "24pc", "pieces_per_unit": 48},
+        {"price_unit": "custom", "pieces_per_unit": 30},
+        {"price_unit": "custom", "pieces_per_unit": 30, "custom_unit_label": " Tray "},
+        {"price_unit": "box", "pieces_per_unit": 36, "custom_unit_label": None},
+    ):
+        with pytest.raises((ValidationError, HTTPException)):
+            ProductCreate(**create_payload(**invalid))
+
+
+def test_update_models_preserve_omitted_unit_and_clear_custom_label_on_unit_change():
+    replacement = ProductReplace.model_validate(
+        {
+            "expected_updated_at": "2026-10-13T12:00:00Z",
+            **create_payload(),
+        }
+    )
+    assert "price_unit" not in replacement.model_fields_set
+    assert "pieces_per_unit" not in replacement.model_fields_set
+
+    patch = ProductPatch.model_validate(
+        {
+            "expected_updated_at": "2026-10-13T12:00:00Z",
+            "price_unit": "box",
+            "pieces_per_unit": 36,
+        }
+    )
+    assert patch.custom_unit_label is None
+    assert "custom_unit_label" in patch.model_fields_set
+
+
+def test_bulk_upsert_accepts_row_version_for_basis_change():
+    row = BulkProductUpsert.model_validate(
+        {
+            **create_payload(price_unit="box", pieces_per_unit=36),
+            "expected_updated_at": "2026-10-13T12:00:00Z",
+        }
+    )
+    assert row.expected_updated_at.isoformat() == "2026-10-13T12:00:00+00:00"
 
 
 @pytest.mark.asyncio

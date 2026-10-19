@@ -2,7 +2,7 @@
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `054_expand_price_units`
+> **Backend migration head:** `055_configurable_selling_units`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -95,9 +95,13 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `054_expand_price_units`.
+The expected result is `055_configurable_selling_units`.
 
-Product and order-item price-unit checks admit only `each`, `10pc`, `12pc`, `24pc`, `40pc`, and `60pc` (order-item snapshots may also remain `NULL`).
+Product price-unit checks admit legacy `each`, `10pc`, `12pc`, `24pc`, `40pc`,
+`60pc` and configurable `pcs`, `card`, `case`, `box`, `bottle`, `pack`,
+`bundle`, and `custom`. Product coherence checks bind each unit to a positive
+piece count and allow a custom name only for `custom`. Order-line snapshots
+allow historical `NULL` composition or a complete coherent unit/count/name.
 Migration 053 assigns existing products `each` through the constant database
 default without changing numeric price, packaging, or stock fields. Historical
 order-line units remain `NULL`; new orders capture the locked product unit.
@@ -106,9 +110,12 @@ rollback cannot erase unit data. Migration 054 widens both checks without
 rewriting data; its downgrade refuses to narrow them while any product or order
 item uses 40pc or 60pc. The Recovery-Point-controlled procedure remains required. Production row counts, pack semantics, and
 backup/restore evidence remain external preflight checks and are not inferred
-from local test data. Migrations 053 and 054 are `high_risk`: previous
-application code cannot interpret non-Each prices or the 40pc/60pc tokens, so
-automatic release must block and the Recovery-Point-controlled procedure in
+from local test data. Migration 055 backfills only product piece counts and
+leaves historical order composition unknown; its downgrade rejects incompatible
+selling-unit data while retaining the added columns and values. Migrations
+053–055 are `high_risk`: previous application code cannot interpret non-Each
+prices, the expanded unit tokens, or configurable compositions, so automatic
+release must block and the Recovery-Point-controlled procedure in
 `DEPLOYMENT.md` applies.
 
 Database writes follow this order:

@@ -175,7 +175,8 @@ Authoritative sources:
 - Migration `024_communication_ledger` adds the metadata-only
   `communication_delivery_events` ledger with a unique delivery key for
   provider-accepted communication accounting and replay suppression.
-- The current Alembic head is `054_expand_price_units`. Migration 025 adds
+- The Alembic head recorded in the 2026-08-30 source snapshot was
+  `054_expand_price_units`. Migration 025 adds
   database invariants for catalog, order, adjustment, and outbox state;
   migrations 038–041 add hot indexes, claim ownership, durable campaign fan-out,
   and responsive-image lifecycle state; migration 042 adds restart-safe Gemini

@@ -24,7 +24,12 @@ from app.modules.catalog.uploads import (
     cleanup_expired_uploads,
     release_pending_uploads,
 )
-from app.modules.catalog.validation import PRICE_UNIT_CHECK, PriceUnit
+from app.modules.catalog.validation import (
+    LEGACY_PIECES_PER_UNIT,
+    ORDER_ITEM_SELLING_UNIT_COHERENT,
+    PRICE_UNIT_CHECK,
+    PriceUnit,
+)
 
 __all__ = [
     "AdminCategoryResponse",
@@ -36,7 +41,9 @@ __all__ = [
     "ProductImage",
     "ProductImageEnhancement",
     "ProductImageJob",
+    "LEGACY_PIECES_PER_UNIT",
     "PRICE_UNIT_CHECK",
+    "ORDER_ITEM_SELLING_UNIT_COHERENT",
     "PriceUnit",
     "StagedProductUpload",
     "claim_uploads",

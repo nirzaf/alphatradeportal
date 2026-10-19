@@ -3,6 +3,7 @@
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from typing import Any, Literal, cast
+from unicodedata import category as unicode_category
 
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError, field_validator
@@ -11,9 +12,72 @@ from sqlalchemy.exc import IntegrityError
 PG_INTEGER_MAX = 2_147_483_647
 # A 5000-row gallery can exceed asyncpg's 32767 bind limit.
 CATALOG_LOCK_BATCH_SIZE = 10_000
-PRICE_UNITS = ("each", "10pc", "12pc", "24pc", "40pc", "60pc")
-PriceUnit = Literal["each", "10pc", "12pc", "24pc", "40pc", "60pc"]
-PRICE_UNIT_CHECK = "price_unit IN ('each', '10pc', '12pc', '24pc', '40pc', '60pc')"
+PRICE_UNITS = (
+    "each",
+    "10pc",
+    "12pc",
+    "24pc",
+    "40pc",
+    "60pc",
+    "pcs",
+    "card",
+    "case",
+    "box",
+    "bottle",
+    "pack",
+    "bundle",
+    "custom",
+)
+PriceUnit = Literal[
+    "each",
+    "10pc",
+    "12pc",
+    "24pc",
+    "40pc",
+    "60pc",
+    "pcs",
+    "card",
+    "case",
+    "box",
+    "bottle",
+    "pack",
+    "bundle",
+    "custom",
+]
+PRICE_UNIT_CHECK = "price_unit IN (" + ", ".join(f"'{unit}'" for unit in PRICE_UNITS) + ")"
+LEGACY_PIECES_PER_UNIT = {
+    "10pc": 10,
+    "12pc": 12,
+    "24pc": 24,
+    "40pc": 40,
+    "60pc": 60,
+}
+CUSTOM_UNIT_LABEL_CHECK = (
+    "custom_unit_label IS NULL OR ("
+    "custom_unit_label = btrim(custom_unit_label) AND "
+    "char_length(custom_unit_label) BETWEEN 1 AND 40 AND "
+    "custom_unit_label !~ '[[:cntrl:]]')"
+)
+CUSTOM_UNIT_LABEL_VALID = (
+    "custom_unit_label IS NOT NULL AND custom_unit_label = btrim(custom_unit_label) AND "
+    "char_length(custom_unit_label) BETWEEN 1 AND 40 AND "
+    "custom_unit_label !~ '[[:cntrl:]]'"
+)
+PRODUCT_SELLING_UNIT_COHERENT = (
+    "pieces_per_unit > 0 AND ((price_unit = 'each' AND pieces_per_unit = 1 "
+    "AND custom_unit_label IS NULL) OR "
+    "(price_unit IN ('10pc', '12pc', '24pc', '40pc', '60pc') AND "
+    "pieces_per_unit = substring(price_unit from '^[0-9]+')::integer "
+    "AND custom_unit_label IS NULL) OR "
+    "(price_unit = 'custom' AND " + CUSTOM_UNIT_LABEL_VALID + ") OR "
+    "(price_unit IN ('pcs', 'card', 'case', 'box', 'bottle', 'pack', 'bundle') "
+    "AND custom_unit_label IS NULL))"
+)
+ORDER_ITEM_SELLING_UNIT_COHERENT = (
+    "(pieces_per_unit IS NULL AND custom_unit_label IS NULL) OR ("
+    + PRODUCT_SELLING_UNIT_COHERENT
+    + ")"
+)
 
 
 class LocalizedProductInput(BaseModel):
@@ -210,14 +274,24 @@ def validate_projected_product(
         details.update({"stock": stock, "reservedStock": reserved})
         raise error
     if previous is not None:
-        previous_price_unit = getattr(previous, "price_unit", "each")
-        if "price_unit" in values and values["price_unit"] != previous_price_unit:
+        previous_basis = (
+            getattr(previous, "price_unit", "each") or "each",
+            getattr(previous, "pieces_per_unit", 1) or 1,
+            getattr(previous, "custom_unit_label", None),
+        )
+        projected_basis = (
+            values.get("price_unit", previous_basis[0]),
+            values.get("pieces_per_unit", previous_basis[1]),
+            values.get("custom_unit_label", previous_basis[2]),
+        )
+        validate_selling_unit_values(*projected_basis, row=row)
+        if projected_basis != previous_basis:
             missing = {"price", "stock"} - values.keys()
             if missing:
                 raise field_error(
                     "price_unit",
                     "PRICE_UNIT_REQUIRES_PRICE_STOCK",
-                    "Changing the price unit requires reviewing and resubmitting price and stock",
+                    "Changing the selling unit requires reviewing and resubmitting price and stock",
                     row=row,
                 )
             if reserved > 0:
@@ -228,6 +302,159 @@ def validate_projected_product(
                     status=409,
                     row=row,
                 )
+            unit = projected_basis[0]
+            if (
+                unit != previous_basis[0]
+                and unit not in (*LEGACY_PIECES_PER_UNIT, "each")
+                and "pieces_per_unit" not in values
+            ):
+                raise field_error(
+                    "pieces_per_unit",
+                    "SELLING_UNIT_COUNT_REQUIRED",
+                    "Set the pieces contained in the new selling unit",
+                    row=row,
+                )
+            if getattr(previous, "old_price", None) is not None and "old_price" not in values:
+                raise field_error(
+                    "old_price",
+                    "SELLING_UNIT_PRICE_REVIEW_REQUIRED",
+                    "Review and resubmit the previous price when changing the selling unit",
+                    row=row,
+                )
+            configured_offer_fields = {
+                name
+                for name in ("offer_price", "offer_starts_at", "offer_ends_at")
+                if getattr(previous, name, None) is not None
+            }
+            if configured_offer_fields - values.keys():
+                field = sorted(configured_offer_fields - values.keys())[0]
+                raise field_error(
+                    field,
+                    "SELLING_UNIT_OFFER_REVIEW_REQUIRED",
+                    "Review and resubmit the scheduled offer when changing the selling unit",
+                    row=row,
+                )
+
+
+def validate_selling_unit_values(
+    price_unit: Any,
+    pieces_per_unit: Any,
+    custom_unit_label: Any,
+    *,
+    row: int | None = None,
+) -> None:
+    """Validate the persisted sellable basis without changing its commercial meaning."""
+    if price_unit not in PRICE_UNITS:
+        raise field_error(
+            "price_unit", "INVALID_PRICE_UNIT", "Choose a supported selling unit", row=row
+        )
+    if type(pieces_per_unit) is not int or not 1 <= pieces_per_unit <= PG_INTEGER_MAX:
+        raise field_error(
+            "pieces_per_unit",
+            "INVALID_PIECES_PER_UNIT",
+            "Pieces per selling unit must be a positive whole number",
+            row=row,
+        )
+    if price_unit == "each" and pieces_per_unit != 1:
+        raise field_error(
+            "pieces_per_unit",
+            "SELLING_UNIT_COUNT_MISMATCH",
+            "Each must contain exactly one piece",
+            row=row,
+        )
+    legacy_count = LEGACY_PIECES_PER_UNIT.get(price_unit)
+    if legacy_count is not None and pieces_per_unit != legacy_count:
+        raise field_error(
+            "pieces_per_unit",
+            "SELLING_UNIT_COUNT_MISMATCH",
+            f"{price_unit} must contain exactly {legacy_count} pieces",
+            row=row,
+        )
+    if price_unit == "custom":
+        if not isinstance(custom_unit_label, str) or not custom_unit_label.strip():
+            raise field_error(
+                "custom_unit_label",
+                "CUSTOM_UNIT_LABEL_REQUIRED",
+                "Enter a name for the custom selling unit",
+                row=row,
+            )
+        normalized = custom_unit_label.strip()
+        if (
+            normalized != custom_unit_label
+            or len(normalized) > 40
+            or any(unicode_category(character) == "Cc" for character in normalized)
+        ):
+            raise field_error(
+                "custom_unit_label",
+                "INVALID_CUSTOM_UNIT_LABEL",
+                "Use 1 to 40 printable characters",
+                row=row,
+            )
+    elif custom_unit_label is not None:
+        raise field_error(
+            "custom_unit_label",
+            "CUSTOM_UNIT_LABEL_NOT_ALLOWED",
+            "A custom unit name is allowed only for the custom selling unit",
+            row=row,
+        )
+
+
+def normalize_selling_unit_input(
+    values: Any, *, infer_legacy: bool = False, clear_label_when_standard: bool = False
+) -> Any:
+    """Reject explicit nulls and normalize user-authored custom unit text."""
+    if not isinstance(values, dict):
+        return values
+    normalized = dict(values)
+    for field in ("pieces_per_unit", "custom_unit_label"):
+        if field in normalized and normalized[field] is None:
+            raise field_error(
+                field,
+                "SELLING_UNIT_FIELD_NULL",
+                "Omit this field instead of sending null",
+            )
+    if infer_legacy and "price_unit" in normalized and "pieces_per_unit" not in normalized:
+        unit = normalized["price_unit"]
+        inferred_count = 1 if unit == "each" else LEGACY_PIECES_PER_UNIT.get(unit)
+        if inferred_count is not None:
+            normalized["pieces_per_unit"] = inferred_count
+    if (
+        clear_label_when_standard
+        and "price_unit" in normalized
+        and normalized["price_unit"] != "custom"
+        and "custom_unit_label" not in normalized
+    ):
+        normalized["custom_unit_label"] = None
+    return normalized
+
+
+def validate_new_selling_unit(
+    model: Any, *, require_count: bool = False, validate: bool = False
+) -> Any:
+    """Apply create defaults while leaving bulk/replace projection to its owner."""
+    # ProductReplace shares ProductCreate's shape, but omission on a PUT means
+    # preserve the stored basis. The row-locked route validates the projection.
+    if getattr(type(model), "preserve_omitted_selling_unit", False):
+        return model
+    unit = model.price_unit
+    pieces = model.pieces_per_unit
+    if pieces is None:
+        if unit == "each":
+            pieces = 1
+        else:
+            pieces = LEGACY_PIECES_PER_UNIT.get(unit)
+        if pieces is None:
+            if require_count:
+                raise field_error(
+                    "pieces_per_unit",
+                    "SELLING_UNIT_COUNT_REQUIRED",
+                    "Set the pieces contained in this selling unit",
+                )
+            return model
+        object.__setattr__(model, "pieces_per_unit", pieces)
+    if validate:
+        validate_selling_unit_values(unit, pieces, model.custom_unit_label)
+    return model
 
 
 def require_edit_precondition(

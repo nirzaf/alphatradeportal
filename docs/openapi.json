@@ -8473,10 +8473,34 @@
               "12pc",
               "24pc",
               "40pc",
-              "60pc"
+              "60pc",
+              "pcs",
+              "card",
+              "case",
+              "box",
+              "bottle",
+              "pack",
+              "bundle",
+              "custom"
             ],
             "title": "Priceunit",
             "default": "each"
+          },
+          "piecesPerUnit": {
+            "type": "integer",
+            "title": "Piecesperunit",
+            "default": 1
+          },
+          "customUnitLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customunitlabel"
           },
           "oldPrice": {
             "anyOf": [
@@ -9242,11 +9266,293 @@
         ],
         "title": "BulkMutationResponse"
       },
+      "BulkProductUpsert": {
+        "properties": {
+          "sku": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Sku"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Description",
+            "default": ""
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Category"
+          },
+          "additional_category_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Additional Category Ids"
+          },
+          "pack": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Pack",
+            "default": ""
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+              }
+            ],
+            "title": "Price"
+          },
+          "price_unit": {
+            "type": "string",
+            "enum": [
+              "each",
+              "10pc",
+              "12pc",
+              "24pc",
+              "40pc",
+              "60pc",
+              "pcs",
+              "card",
+              "case",
+              "box",
+              "bottle",
+              "pack",
+              "bundle",
+              "custom"
+            ],
+            "title": "Price Unit",
+            "default": "each"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
+          },
+          "custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Unit Label"
+          },
+          "old_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Old Price"
+          },
+          "offer_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Price"
+          },
+          "offer_starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Starts At"
+          },
+          "offer_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Ends At"
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "image_urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Image Urls"
+          },
+          "staged_upload_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Staged Upload Ids"
+          },
+          "badge": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Badge"
+          },
+          "minimum_order": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Minimum Order",
+            "default": 1
+          },
+          "order_increment": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 1.0,
+            "title": "Order Increment",
+            "default": 1
+          },
+          "max_quantity": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Quantity"
+          },
+          "stock": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Stock",
+            "default": 0
+          },
+          "featured_rank": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Featured Rank",
+            "default": 100
+          },
+          "show_stock_to_buyers": {
+            "type": "boolean",
+            "title": "Show Stock To Buyers",
+            "default": false
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active",
+            "default": true
+          },
+          "localized": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Localized"
+          },
+          "expected_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "category",
+          "price"
+        ],
+        "title": "BulkProductUpsert"
+      },
       "BulkProductsRequest": {
         "properties": {
           "products": {
             "items": {
-              "$ref": "#/components/schemas/app__modules__catalog__products_router__ProductCreate"
+              "$ref": "#/components/schemas/BulkProductUpsert"
             },
             "type": "array",
             "maxItems": 5000,
@@ -10169,10 +10475,34 @@
               "12pc",
               "24pc",
               "40pc",
-              "60pc"
+              "60pc",
+              "pcs",
+              "card",
+              "case",
+              "box",
+              "bottle",
+              "pack",
+              "bundle",
+              "custom"
             ],
             "title": "Priceunit",
             "default": "each"
+          },
+          "piecesPerUnit": {
+            "type": "integer",
+            "title": "Piecesperunit",
+            "default": 1
+          },
+          "customUnitLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customunitlabel"
           },
           "price": {
             "type": "string",
@@ -14104,7 +14434,15 @@
                   "12pc",
                   "24pc",
                   "40pc",
-                  "60pc"
+                  "60pc",
+                  "pcs",
+                  "card",
+                  "case",
+                  "box",
+                  "bottle",
+                  "pack",
+                  "bundle",
+                  "custom"
                 ]
               },
               {
@@ -14112,6 +14450,31 @@
               }
             ],
             "title": "Expected Price Unit"
+          },
+          "expected_pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Pieces Per Unit"
+          },
+          "expected_custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Custom Unit Label"
           }
         },
         "type": "object",
@@ -14183,7 +14546,15 @@
                   "12pc",
                   "24pc",
                   "40pc",
-                  "60pc"
+                  "60pc",
+                  "pcs",
+                  "card",
+                  "case",
+                  "box",
+                  "bottle",
+                  "pack",
+                  "bundle",
+                  "custom"
                 ]
               },
               {
@@ -14191,6 +14562,28 @@
               }
             ],
             "title": "Price Unit"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
+          },
+          "custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Unit Label"
           },
           "original_price": {
             "anyOf": [
@@ -14654,7 +15047,15 @@
                   "12pc",
                   "24pc",
                   "40pc",
-                  "60pc"
+                  "60pc",
+                  "pcs",
+                  "card",
+                  "case",
+                  "box",
+                  "bottle",
+                  "pack",
+                  "bundle",
+                  "custom"
                 ]
               },
               {
@@ -14673,7 +15074,15 @@
                   "12pc",
                   "24pc",
                   "40pc",
-                  "60pc"
+                  "60pc",
+                  "pcs",
+                  "card",
+                  "case",
+                  "box",
+                  "bottle",
+                  "pack",
+                  "bundle",
+                  "custom"
                 ]
               },
               {
@@ -14681,6 +15090,50 @@
               }
             ],
             "title": "Current Price Unit"
+          },
+          "expected_pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Pieces Per Unit"
+          },
+          "current_pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Pieces Per Unit"
+          },
+          "expected_custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Custom Unit Label"
+          },
+          "current_custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Custom Unit Label"
           }
         },
         "type": "object",
@@ -14696,7 +15149,7 @@
         "properties": {
           "products": {
             "items": {
-              "$ref": "#/components/schemas/app__modules__catalog__schemas__ProductCreate"
+              "$ref": "#/components/schemas/ProductBulkImportRow"
             },
             "type": "array",
             "maxItems": 1000,
@@ -14709,6 +15162,213 @@
           "products"
         ],
         "title": "ProductBulkImport"
+      },
+      "ProductBulkImportRow": {
+        "properties": {
+          "sku": {
+            "type": "string",
+            "maxLength": 60,
+            "title": "Sku"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 180,
+            "minLength": 1,
+            "title": "Name"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 10000,
+            "title": "Description",
+            "default": ""
+          },
+          "category": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Category"
+          },
+          "additional_category_ids": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "title": "Additional Category Ids"
+          },
+          "pack": {
+            "type": "string",
+            "maxLength": 120,
+            "title": "Pack",
+            "default": ""
+          },
+          "price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+              }
+            ],
+            "title": "Price"
+          },
+          "price_unit": {
+            "type": "string",
+            "enum": [
+              "each",
+              "10pc",
+              "12pc",
+              "24pc",
+              "40pc",
+              "60pc",
+              "pcs",
+              "card",
+              "case",
+              "box",
+              "bottle",
+              "pack",
+              "bundle",
+              "custom"
+            ],
+            "title": "Price Unit",
+            "default": "each"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
+          },
+          "custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Unit Label"
+          },
+          "offer_price": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Price"
+          },
+          "offer_starts_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Starts At"
+          },
+          "offer_ends_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Ends At"
+          },
+          "stock": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Stock",
+            "default": 0
+          },
+          "show_stock_to_buyers": {
+            "type": "boolean",
+            "title": "Show Stock To Buyers",
+            "default": false
+          },
+          "image_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Image Url"
+          },
+          "image_urls": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 12,
+            "title": "Image Urls"
+          },
+          "localized": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Localized"
+          },
+          "expected_updated_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "name",
+          "category",
+          "price"
+        ],
+        "title": "ProductBulkImportRow"
       },
       "ProductPatch": {
         "properties": {
@@ -14806,9 +15466,42 @@
               "12pc",
               "24pc",
               "40pc",
-              "60pc"
+              "60pc",
+              "pcs",
+              "card",
+              "case",
+              "box",
+              "bottle",
+              "pack",
+              "bundle",
+              "custom"
             ],
             "title": "Price Unit"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
+          },
+          "custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Unit Label"
           },
           "old_price": {
             "anyOf": [
@@ -15069,10 +15762,43 @@
               "12pc",
               "24pc",
               "40pc",
-              "60pc"
+              "60pc",
+              "pcs",
+              "card",
+              "case",
+              "box",
+              "bottle",
+              "pack",
+              "bundle",
+              "custom"
             ],
             "title": "Price Unit",
             "default": "each"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
+          },
+          "custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Unit Label"
           },
           "old_price": {
             "anyOf": [
@@ -15324,10 +16050,34 @@
               "12pc",
               "24pc",
               "40pc",
-              "60pc"
+              "60pc",
+              "pcs",
+              "card",
+              "case",
+              "box",
+              "bottle",
+              "pack",
+              "bundle",
+              "custom"
             ],
             "title": "Priceunit",
             "default": "each"
+          },
+          "piecesPerUnit": {
+            "type": "integer",
+            "title": "Piecesperunit",
+            "default": 1
+          },
+          "customUnitLabel": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Customunitlabel"
           },
           "price": {
             "type": "string",
@@ -16184,7 +16934,15 @@
                   "12pc",
                   "24pc",
                   "40pc",
-                  "60pc"
+                  "60pc",
+                  "pcs",
+                  "card",
+                  "case",
+                  "box",
+                  "bottle",
+                  "pack",
+                  "bundle",
+                  "custom"
                 ]
               },
               {
@@ -16203,7 +16961,15 @@
                   "12pc",
                   "24pc",
                   "40pc",
-                  "60pc"
+                  "60pc",
+                  "pcs",
+                  "card",
+                  "case",
+                  "box",
+                  "bottle",
+                  "pack",
+                  "bundle",
+                  "custom"
                 ]
               },
               {
@@ -16211,6 +16977,50 @@
               }
             ],
             "title": "Historical Price Unit"
+          },
+          "current_pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Pieces Per Unit"
+          },
+          "historical_pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Historical Pieces Per Unit"
+          },
+          "current_custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current Custom Unit Label"
+          },
+          "historical_custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Historical Custom Unit Label"
           },
           "available_stock": {
             "anyOf": [
@@ -17414,10 +18224,43 @@
               "12pc",
               "24pc",
               "40pc",
-              "60pc"
+              "60pc",
+              "pcs",
+              "card",
+              "case",
+              "box",
+              "bottle",
+              "pack",
+              "bundle",
+              "custom"
             ],
             "title": "Price Unit",
             "default": "each"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
+          },
+          "custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Unit Label"
           },
           "old_price": {
             "anyOf": [
@@ -17651,10 +18494,43 @@
               "12pc",
               "24pc",
               "40pc",
-              "60pc"
+              "60pc",
+              "pcs",
+              "card",
+              "case",
+              "box",
+              "bottle",
+              "pack",
+              "bundle",
+              "custom"
             ],
             "title": "Price Unit",
             "default": "each"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
+          },
+          "custom_unit_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 40
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Custom Unit Label"
           },
           "offer_price": {
             "anyOf": [

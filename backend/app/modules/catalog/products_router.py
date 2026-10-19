@@ -14,10 +14,18 @@ from __future__ import annotations
 from collections.abc import Set as AbstractSet
 from datetime import datetime, timezone
 from decimal import Decimal
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, ClassVar, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
-from pydantic import BaseModel, BeforeValidator, Field, StrictInt, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    Field,
+    StrictInt,
+    StrictStr,
+    field_validator,
+    model_validator,
+)
 from sqlalchemy import String, cast, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -70,6 +78,7 @@ from app.modules.catalog.sku import SKU_GENERATION_ATTEMPTS, SKU_MAX_LENGTH, gen
 from app.modules.catalog.transactions import get_catalog_db, record_catalog_completion
 from app.modules.catalog.uploads import claim_uploads, inspect_uploads
 from app.modules.catalog.validation import (
+    LEGACY_PIECES_PER_UNIT,
     PG_INTEGER_MAX,
     CatalogInput,
     PriceUnit,
@@ -77,8 +86,10 @@ from app.modules.catalog.validation import (
     field_error,
     is_sku_collision,
     normalize_optional_sku_input,
+    normalize_selling_unit_input,
     omittable_non_null_schema,
     require_edit_precondition,
+    validate_new_selling_unit,
     validate_projected_product,
 )
 from app.platform.auth.access import require_active_user, require_catalog_manager
@@ -135,6 +146,8 @@ class CatalogPageResponse(BaseModel):
         categoryLocalized: dict[str, str] | None = None
         pack: str
         priceUnit: PriceUnit = "each"
+        piecesPerUnit: int = 1
+        customUnitLabel: str | None = None
         price: Decimal
         oldPrice: Decimal | None = None
         asOfUtc: datetime | None = None
@@ -192,6 +205,8 @@ def _product_row(
         "categoryLocalized": (category_localized or {}).get(product.category),
         "pack": product.pack,
         "priceUnit": getattr(product, "price_unit", None) or "each",
+        "piecesPerUnit": getattr(product, "pieces_per_unit", 1) or 1,
+        "customUnitLabel": getattr(product, "custom_unit_label", None),
         "asOfUtc": as_of,
         "nextOfferBoundaryAt": pricing.next_offer_boundary_at,
         "offerEndsAt": product.offer_ends_at if pricing.is_scheduled_offer_active else None,
@@ -850,6 +865,8 @@ class ProductCreate(CatalogInput):
     pack: str = Field(default="", max_length=120)
     price: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     price_unit: PriceUnit = "each"
+    pieces_per_unit: StrictInt | None = Field(default=None, ge=1, le=PG_INTEGER_MAX)
+    custom_unit_label: StrictStr | None = Field(default=None, max_length=40)
     old_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     offer_price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     offer_starts_at: datetime | None = None
@@ -900,11 +917,22 @@ class ProductCreate(CatalogInput):
         )
         if len(explicit_urls) > 12:
             raise ValueError("A product supports no more than 12 images")
-        return self
+        return validate_new_selling_unit(self, validate=self.pieces_per_unit is not None)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_selling_unit_fields(cls, values: Any) -> Any:
+        return normalize_selling_unit_input(values)
 
 
 class ProductReplace(ProductCreate):
+    preserve_omitted_selling_unit: ClassVar[bool] = True
     expected_updated_at: datetime | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def clear_custom_label_when_unit_changes(cls, values: Any) -> Any:
+        return normalize_selling_unit_input(values, clear_label_when_standard=True)
 
 
 class ProductPatch(CatalogInput):
@@ -918,6 +946,8 @@ class ProductPatch(CatalogInput):
     pack: str | None = Field(default=None, max_length=120)
     price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     price_unit: PriceUnit | None = Field(default=None, json_schema_extra=omittable_non_null_schema)
+    pieces_per_unit: StrictInt | None = Field(default=None, ge=1, le=PG_INTEGER_MAX)
+    custom_unit_label: StrictStr | None = Field(default=None, max_length=40)
     old_price: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
     offer_price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     offer_starts_at: datetime | None = None
@@ -933,6 +963,13 @@ class ProductPatch(CatalogInput):
     featured_rank: int | None = Field(default=None, ge=0, le=PG_INTEGER_MAX)
     show_stock_to_buyers: bool | None = None
     localized: dict[str, dict[str, str]] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_selling_unit_fields(cls, values: Any) -> Any:
+        return normalize_selling_unit_input(
+            values, infer_legacy=True, clear_label_when_standard=True
+        )
 
     @field_validator("name", "description", "category", "pack", mode="before")
     @classmethod
@@ -1037,6 +1074,8 @@ def _product_out(product: Product) -> dict[str, Any]:
         "pack": product.pack,
         "price": product.price,
         "priceUnit": getattr(product, "price_unit", None) or "each",
+        "piecesPerUnit": getattr(product, "pieces_per_unit", 1) or 1,
+        "customUnitLabel": getattr(product, "custom_unit_label", None),
         "oldPrice": product.old_price,
         "offerPrice": product.offer_price,
         "offerStartsAt": start,
@@ -1180,6 +1219,7 @@ async def create_product(
         sku=_normalize_supplied_sku(body.sku),
         request_id=request_id,
     )
+    validate_new_selling_unit(body, require_count=True, validate=True)
     validate_projected_product(body.model_dump(exclude_unset=True))
     supplied_sku = _normalize_supplied_sku(body.sku)
     sku_generated = supplied_sku is None
@@ -1232,6 +1272,8 @@ async def create_product(
         pack=body.pack,
         price=body.price,
         price_unit=body.price_unit,
+        pieces_per_unit=body.pieces_per_unit,
+        custom_unit_label=body.custom_unit_label,
         old_price=body.old_price,
         offer_price=body.offer_price,
         offer_starts_at=body.offer_starts_at,
@@ -1288,6 +1330,8 @@ async def create_product(
             "name": body.name,
             "price": str(body.price),
             "price_unit": body.price_unit,
+            "pieces_per_unit": body.pieces_per_unit,
+            "custom_unit_label": body.custom_unit_label,
             "old_price": str(body.old_price),
             "offer_price": str(body.offer_price),
             "offer_starts_at": str(body.offer_starts_at),
@@ -1352,6 +1396,8 @@ def _audit_product_state(product: Product) -> dict[str, Any]:
             "category",
             "price",
             "price_unit",
+            "pieces_per_unit",
+            "custom_unit_label",
             "old_price",
             "offer_price",
             "offer_starts_at",
@@ -1650,9 +1696,26 @@ async def replace_product(
     else:
         selected_additional_categories = None
     projected = body.model_dump()
-    for field in ("offer_price", "offer_starts_at", "offer_ends_at", "price_unit"):
+    for field in (
+        "offer_price",
+        "offer_starts_at",
+        "offer_ends_at",
+        "price_unit",
+        "pieces_per_unit",
+        "custom_unit_label",
+    ):
         if field not in body.model_fields_set:
             projected.pop(field, None)
+    if (
+        "price_unit" in body.model_fields_set
+        and "pieces_per_unit" not in body.model_fields_set
+        and body.price_unit is not None
+    ):
+        inferred_count = (
+            1 if body.price_unit == "each" else LEGACY_PIECES_PER_UNIT.get(body.price_unit)
+        )
+        if inferred_count is not None:
+            projected["pieces_per_unit"] = inferred_count
     if projected.get("offer_price") is not None and "old_price" not in body.model_fields_set:
         projected["old_price"] = product.old_price
     validate_projected_product(projected, previous=product)
@@ -1684,6 +1747,10 @@ async def replace_product(
     product.price = body.price
     if "price_unit" in body.model_fields_set:
         product.price_unit = body.price_unit
+    if "pieces_per_unit" in projected:
+        product.pieces_per_unit = projected["pieces_per_unit"]
+    if "custom_unit_label" in body.model_fields_set:
+        product.custom_unit_label = body.custom_unit_label
     product.old_price = body.old_price
     for field in ("offer_price", "offer_starts_at", "offer_ends_at"):
         if field in body.model_fields_set:
@@ -1876,13 +1943,32 @@ async def get_image_enhancements(
     return {"items": await enhancement_status(db, product_id)}
 
 
+class BulkProductUpsert(ProductCreate):
+    expected_updated_at: datetime | None = None
+
+
 class BulkProductsRequest(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def offer_row_errors(cls, values: Any) -> Any:
+        if isinstance(values, dict) and isinstance(values.get("products"), list):
+            values = dict(values)
+            normalized_products = []
+            for row in values["products"]:
+                if isinstance(row, ProductCreate) and not isinstance(row, BulkProductUpsert):
+                    row_values = row.model_dump(exclude_unset=True)
+                    # A validated blank SKU is represented as None internally;
+                    # omit it when converting the model back to wire input so
+                    # bulk generation keeps the established blank-SKU behavior.
+                    if row_values.get("sku") is None:
+                        row_values.pop("sku", None)
+                    normalized_products.append(row_values)
+                else:
+                    normalized_products.append(row)
+            values["products"] = normalized_products
         return annotate_bulk_offer_errors(values, ProductCreate)
 
-    products: list[ProductCreate] = Field(min_length=1, max_length=5000)
+    products: list[BulkProductUpsert] = Field(min_length=1, max_length=5000)
 
 
 @admin_product_bulk_router.post("/bulk-upsert", response_model=AdminBulkResponse)
@@ -2004,6 +2090,8 @@ async def execute_bulk_upsert(
         "stock",
         "show_stock_to_buyers",
         "price_unit",
+        "pieces_per_unit",
+        "custom_unit_label",
     } | OFFER_FIELDS
     for index, row in enumerate(body.products):
         resolved_sku = resolved_skus[index]
@@ -2035,10 +2123,27 @@ async def execute_bulk_upsert(
                 "staged_upload_ids",
                 "active",
                 "additional_category_ids",
+                "expected_updated_at",
             }
         )
         if product is not None and "price_unit" not in row.model_fields_set:
             values.pop("price_unit", None)
+        inferred_legacy_count = (
+            "price_unit" in row.model_fields_set
+            and "pieces_per_unit" not in row.model_fields_set
+            and row.price_unit in (*LEGACY_PIECES_PER_UNIT, "each")
+            and row.pieces_per_unit is not None
+        )
+        if (
+            product is not None
+            and "pieces_per_unit" not in row.model_fields_set
+            and not inferred_legacy_count
+        ):
+            values.pop("pieces_per_unit", None)
+        if product is not None and "custom_unit_label" not in row.model_fields_set:
+            values.pop("custom_unit_label", None)
+            if "price_unit" in row.model_fields_set and row.price_unit != "custom":
+                values["custom_unit_label"] = None
         additional_ids_supplied = "additional_category_ids" in row.model_fields_set and (
             legacy_fields is None or "additional_category_ids" in legacy_fields[index]
         )
@@ -2076,6 +2181,8 @@ async def execute_bulk_upsert(
         include_gallery = True
         if legacy_fields is not None and product is not None:
             provided = legacy_fields[index]
+            if "price_unit" in row.model_fields_set and row.price_unit != "custom":
+                provided = provided | {"custom_unit_label"}
             values = {
                 key: value
                 for key, value in values.items()
@@ -2096,6 +2203,33 @@ async def execute_bulk_upsert(
             values["category"] = category.name
         if values.get("offer_price") is not None and "old_price" not in row.model_fields_set:
             values.pop("old_price", None)
+        if product is None:
+            if row.expected_updated_at is not None:
+                raise field_error(
+                    "expected_updated_at",
+                    "UNEXPECTED_EDIT_PRECONDITION",
+                    "An edit precondition is valid only when updating an existing product",
+                    row=index,
+                )
+            validate_new_selling_unit(row, require_count=True, validate=True)
+        elif row.expected_updated_at is not None:
+            require_edit_precondition(product, row.expected_updated_at, required=False)
+        previous_basis = (
+            (product.price_unit, product.pieces_per_unit, product.custom_unit_label)
+            if product is not None
+            else None
+        )
+        projected_basis = (
+            (
+                values.get("price_unit", product.price_unit),
+                values.get("pieces_per_unit", product.pieces_per_unit),
+                values.get("custom_unit_label", product.custom_unit_label),
+            )
+            if product is not None
+            else None
+        )
+        if product is not None and projected_basis != previous_basis:
+            require_edit_precondition(product, row.expected_updated_at)
         validate_projected_product(values, previous=product, row=index)
         records = [uploads_by_id[identifier] for identifier in dict.fromkeys(row.staged_upload_ids)]
         image_urls = (
@@ -2138,6 +2272,8 @@ async def execute_bulk_upsert(
             previous_unit_state = (
                 {
                     "price_unit": product.price_unit,
+                    "pieces_per_unit": product.pieces_per_unit,
+                    "custom_unit_label": product.custom_unit_label,
                     "price": str(product.price),
                     "stock": product.stock,
                 }
@@ -2197,11 +2333,21 @@ async def execute_bulk_upsert(
                     new_category_ids = previous_category_ids
                 updated += 1
                 product.updated_at = func.clock_timestamp()
-            if "price_unit" in values and (
+            current_unit_state = {
+                "price_unit": product.price_unit,
+                "pieces_per_unit": product.pieces_per_unit,
+                "custom_unit_label": product.custom_unit_label,
+                "price": str(product.price),
+                "stock": product.stock,
+            }
+            if (
                 previous_unit_state is None
                 and product.price_unit != "each"
                 or previous_unit_state is not None
-                and previous_unit_state["price_unit"] != product.price_unit
+                and any(
+                    previous_unit_state.get(key) != current_unit_state.get(key)
+                    for key in ("price_unit", "pieces_per_unit", "custom_unit_label")
+                )
             ):
                 await record_audit_event(
                     db,
@@ -2214,11 +2360,7 @@ async def execute_bulk_upsert(
                     target_type="product",
                     target_id=_product_audit_target_id(product),
                     previous=previous_unit_state,
-                    new={
-                        "price_unit": product.price_unit,
-                        "price": str(product.price),
-                        "stock": product.stock,
-                    },
+                    new=current_unit_state,
                     request_id=request_id,
                 )
             if OFFER_FIELDS.intersection(values):

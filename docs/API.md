@@ -367,22 +367,26 @@ rollout requirements and the separate security companion.
 
 ### Product price units
 
-Products expose `priceUnit` with exactly `each`, `10pc`, `12pc`, `24pc`, `40pc`, or `60pc`.
-The price is for one selected sellable unit; `pack` remains independent
-descriptive text. Product catalog and Admin writes accept `price_unit`; omitted
-values default to `each` on create and are preserved on existing products in
-legacy replacement and bulk writes. Changing a unit requires explicitly
-resubmitting `price` and `stock`, and returns `409 PRICE_UNIT_RESERVED_STOCK`
-while any stock is reserved. Invalid units return a validation error.
+Products expose `priceUnit` and `piecesPerUnit`. Supported values preserve
+`each`, `10pc`, `12pc`, `24pc`, `40pc`, and `60pc`, and add `pcs`, `card`,
+`case`, `box`, `bottle`, `pack`, `bundle`, and `custom`. `customUnitLabel` is
+required only for `custom`. The price is for one selected sellable unit;
+`pack` remains independent descriptive text. Omitted create values default to
+`each` / 1, while legacy `Npc` tokens infer their encoded count. Updates and
+bulk writes preserve omitted composition. A composition change requires an
+optimistic edit timestamp, explicit `price` and `stock`, zero reserved stock,
+and review of existing comparison/scheduled-offer values.
 
-Order submission accepts optional `expected_price_unit` alongside
-`expected_unit_price`. A mismatch returns `409 PRICE_CHANGED` with expected and
-current unit details, including when the numeric price is unchanged. New order
-lines snapshot `price_unit`; historical lines keep it `null` when the past
-basis is unknown. Order detail returns `price_unit`, and reorder preview
-returns `historical_price_unit` and `current_price_unit`. Quantity and totals
-remain in sellable units with no piece conversion. Invoice PDFs use the stored
-snapshot when available and remain neutral for older lines.
+Order submission accepts `expected_price_unit`, `expected_pieces_per_unit`,
+and, for custom units, `expected_custom_unit_label` alongside
+`expected_unit_price`. Stale composition returns `409 PRICE_CHANGED` with
+expected and current values; new unit types without a confirmed composition
+return `409 SELLING_UNIT_CONFIRMATION_REQUIRED`. New order lines snapshot unit
+type, count, and custom name; historical new fields remain `null` when unknown.
+Order detail and reorder preview return historical/current composition.
+Quantity, stock, and totals remain in sellable units with no piece conversion.
+Invoice PDFs use the immutable stored snapshot and remain neutral about
+unknown historical composition.
 
 ### Notifications
 
@@ -609,7 +613,7 @@ image URLs, and records access in the Super Admin audit trail.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `054_expand_price_units`. Migration 013 adds
+- The backend schema head is `055_configurable_selling_units`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;

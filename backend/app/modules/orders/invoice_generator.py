@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from html import escape
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +55,14 @@ INVOICE_PRICE_UNIT_LABELS = {
     "24pc": "24 pcs",
     "40pc": "40 pcs",
     "60pc": "60 pcs",
+    "pcs": "Pieces",
+    "card": "Card",
+    "case": "Case",
+    "box": "Box",
+    "bottle": "Bottle",
+    "pack": "Pack",
+    "bundle": "Bundle",
+    "custom": "Custom",
 }
 
 
@@ -87,6 +96,8 @@ class InvoiceItemSnapshot:
     quantity: int
     unit_price: Decimal | str | int | float
     price_unit: str | None = None
+    pieces_per_unit: int | None = None
+    custom_unit_label: str | None = None
     line_total: Decimal | str | int | float | None = None
 
 
@@ -118,11 +129,38 @@ def invoice_render_inputs(
             quantity=int(getattr(item, "quantity", 1) or 1),
             unit_price=getattr(item, "unit_price", 0),
             price_unit=getattr(item, "price_unit", None),
+            pieces_per_unit=getattr(item, "pieces_per_unit", None),
+            custom_unit_label=getattr(item, "custom_unit_label", None),
             line_total=getattr(item, "line_total", None),
         )
         for item in items
     )
     return order_snapshot, item_snapshots
+
+
+def _invoice_selling_unit_label(
+    price_unit: str | None, pieces_per_unit: int | None, custom_unit_label: str | None
+) -> str | None:
+    if not isinstance(price_unit, str):
+        return None
+    if price_unit == "each":
+        return "Each"
+    count = pieces_per_unit
+    if count is None:
+        count = {"10pc": 10, "12pc": 12, "24pc": 24, "40pc": 40, "60pc": 60}.get(price_unit)
+    if price_unit == "pcs":
+        return f"{count} pcs" if count is not None else "Pieces"
+    if price_unit == "custom":
+        label = escape(custom_unit_label or "Custom", quote=True)
+    else:
+        label = INVOICE_PRICE_UNIT_LABELS.get(price_unit)
+    if label is None:
+        return None
+    if price_unit in {"10pc", "12pc", "24pc", "40pc", "60pc"}:
+        return label
+    if count is None:
+        return label
+    return f"{label} ({count} {'pc' if count == 1 else 'pcs'})"
 
 
 def _sanitize_invoice_company_info(company_info: dict[str, str] | None) -> dict[str, str]:
@@ -450,8 +488,10 @@ def generate_order_invoice_pdf(
         qty = int(getattr(item, "quantity", 1))
         unit_price = Decimal(str(getattr(item, "unit_price", 0)))
         price_unit = getattr(item, "price_unit", None)
-        unit_label = (
-            INVOICE_PRICE_UNIT_LABELS.get(price_unit) if isinstance(price_unit, str) else None
+        unit_label = _invoice_selling_unit_label(
+            price_unit,
+            getattr(item, "pieces_per_unit", None),
+            getattr(item, "custom_unit_label", None),
         )
         persisted_line_total = getattr(item, "line_total", None)
         line_total = Decimal(

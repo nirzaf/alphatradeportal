@@ -2,7 +2,7 @@
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `054_expand_price_units`
+> **Backend migration head:** `055_configurable_selling_units`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -188,7 +188,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 pnpm run check:migrations
 ```
 
-The head must be `054_expand_price_units`, and the migration-safety command
+The head must be `055_configurable_selling_units`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -334,7 +334,7 @@ done
 "${COMPOSE[@]}" logs --no-color --tail=100 worker worker-media worker-maintenance
 ```
 
-The migration query must return `054_expand_price_units`.
+The migration query must return `055_configurable_selling_units`.
 
 The backend image build runs `pip check` and `python -m app.runtime_smoke` after
 installing production dependencies. The smoke imports the worker composition
@@ -813,6 +813,17 @@ an explicitly approved plan that preserves or converts every non-Each price
 basis; retaining the columns alone does not make old code compatible.
 
 Migration `054_expand_price_units` widens the product and order-item checks to `40pc` and `60pc` without changing the `each` default or rewriting any rows. It is also `high_risk`: code from revision 053 rejects these tokens, so the automatic Release Gate/CD path must block it. Its downgrade first checks both tables and refuses to narrow the constraints while any product or order item stores `40pc` or `60pc`. Preflight and post-change comparisons must include product and order-item unit distributions, historical `NULL` snapshots, and unchanged price/stock totals.
+
+Migration `055_configurable_selling_units` adds configurable product unit types,
+piece counts, optional custom names, and nullable order-line composition
+snapshots. It backfills only product counts from the existing unit token; it
+does not rewrite prices, stock, offers, pack text, quantities, or historical
+order composition. Its downgrade refuses any unsupported unit/count/custom
+label data and retains the added columns and values. It is `high_risk` and
+recovery-controlled because the previous application cannot interpret the new
+unit types or composition. Production migration and activation remain blocked
+until the required Recovery Point and tested writer-fencing/rollback evidence
+are verified.
 
 Before an owner-approved production release, perform a read-only preflight of
 the deployed SHA and migration head, product and order-item price-unit distributions (including archived products and historical `NULL` snapshots), counts and `pack` patterns, and

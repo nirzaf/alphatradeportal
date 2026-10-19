@@ -1061,7 +1061,9 @@ async def test_extended_price_units_round_trip_and_older_bulk_omissions_preserve
 
 async def test_price_unit_checkout_conflict_and_order_snapshot(api_client):
     async with async_session.begin() as session:
-        await session.execute(text("UPDATE products SET price_unit='60pc' WHERE id=1"))
+        await session.execute(
+            text("UPDATE products SET price_unit='60pc', pieces_per_unit=60 WHERE id=1")
+        )
 
     stale_unit = await api_client.post(
         "/api/v1/orders",

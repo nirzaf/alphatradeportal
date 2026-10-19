@@ -621,6 +621,8 @@ def catalog_product_row(
         "categoryLocalized": (category_localized or {}).get(product.category),
         "pack": product.pack,
         "priceUnit": getattr(product, "price_unit", None) or "each",
+        "piecesPerUnit": getattr(product, "pieces_per_unit", 1) or 1,
+        "customUnitLabel": getattr(product, "custom_unit_label", None),
         "asOfUtc": as_of,
         "nextOfferBoundaryAt": pricing.next_offer_boundary_at,
         "offerEndsAt": product.offer_ends_at if pricing.is_scheduled_offer_active else None,

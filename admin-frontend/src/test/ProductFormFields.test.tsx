@@ -26,6 +26,8 @@ const baseValue: ProductFormState = {
   additional_category_ids: [],
   pack: "case",
   price_unit: "each",
+  pieces_per_unit: "1",
+  custom_unit_label: "",
   price: "100",
   stock: "10",
   show_stock_to_buyers: false,
@@ -101,7 +103,7 @@ describe("ProductFormFields localization tabs", () => {
     expect(screen.getByRole("alert").id).toBe("additional-categories-error");
   });
 
-  it("offers all six localized price units and emits supported selections", () => {
+  it("offers the configurable localized selling units and emits supported selections", () => {
     const onPriceUnitChange = vi.fn();
     renderFields(baseValue, {}, 0, vi.fn(), onPriceUnitChange);
     const selector = screen.getByRole("combobox", { name: "Price unit" });
@@ -112,17 +114,56 @@ describe("ProductFormFields localization tabs", () => {
       ]),
     ).toEqual([
       ["each", "Each"],
-      ["10pc", "10 pcs"],
-      ["12pc", "12 pcs"],
-      ["24pc", "24 pcs"],
-      ["40pc", "40 pcs"],
-      ["60pc", "60 pcs"],
+      ["pcs", "Pieces"],
+      ["card", "Card"],
+      ["case", "Case"],
+      ["box", "Box"],
+      ["bottle", "Bottle"],
+      ["pack", "Pack"],
+      ["bundle", "Bundle"],
+      ["custom", "Other / custom"],
     ]);
-    fireEvent.change(selector, { target: { value: "40pc" } });
-    expect(onPriceUnitChange).toHaveBeenLastCalledWith("40pc");
-    fireEvent.change(selector, { target: { value: "60pc" } });
-    expect(onPriceUnitChange).toHaveBeenLastCalledWith("60pc");
+    fireEvent.change(selector, { target: { value: "box" } });
+    expect(onPriceUnitChange).toHaveBeenLastCalledWith("box");
     expect(screen.getByText(/price is for one selected selling unit/i)).toBeTruthy();
+  });
+
+  it("shows the count, custom name, and price basis preview", () => {
+    renderFields({
+      ...baseValue,
+      price: "900",
+      price_unit: "box",
+      pieces_per_unit: "36",
+    });
+    expect((screen.getByLabelText("Pieces per selling unit") as HTMLInputElement).value).toBe("36");
+    expect(screen.getByText(/Box \(36 pcs\)/)).toBeTruthy();
+
+    cleanup();
+    renderFields({
+      ...baseValue,
+      price_unit: "custom",
+      pieces_per_unit: "30",
+      custom_unit_label: "Tray",
+    });
+    expect((screen.getByLabelText("Unit name") as HTMLInputElement).value).toBe("Tray");
+    expect(screen.getByText(/Tray \(30 pcs\)/)).toBeTruthy();
+  });
+
+  it("preserves the selected legacy token until the count is deliberately changed", () => {
+    const onPriceUnitChange = vi.fn();
+    renderFields(
+      { ...baseValue, price_unit: "40pc", pieces_per_unit: "40" },
+      {},
+      0,
+      vi.fn(),
+      onPriceUnitChange,
+    );
+    const selector = screen.getByRole("combobox", { name: "Price unit" });
+    expect((selector as HTMLSelectElement).value).toBe("40pc");
+    fireEvent.change(screen.getByLabelText("Pieces per selling unit"), {
+      target: { value: "48" },
+    });
+    expect(onPriceUnitChange).toHaveBeenLastCalledWith("pcs");
   });
 
   it("disables autocomplete on product metadata in every locale", () => {

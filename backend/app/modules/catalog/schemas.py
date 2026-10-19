@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 
-from pydantic import BaseModel, Field, StrictInt, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictInt, StrictStr, field_validator, model_validator
 
 from app.modules.catalog.sku import SKU_MAX_LENGTH
 from app.modules.catalog.validation import (
@@ -10,7 +10,9 @@ from app.modules.catalog.validation import (
     PriceUnit,
     annotate_bulk_offer_errors,
     normalize_optional_sku_input,
+    normalize_selling_unit_input,
     omittable_non_null_schema,
+    validate_new_selling_unit,
 )
 
 
@@ -25,6 +27,14 @@ class ProductOut(BaseModel):
     price: Decimal
     priceUnit: PriceUnit = Field(
         default="each", validation_alias="price_unit", serialization_alias="priceUnit"
+    )
+    piecesPerUnit: int = Field(
+        default=1, validation_alias="pieces_per_unit", serialization_alias="piecesPerUnit"
+    )
+    customUnitLabel: str | None = Field(
+        default=None,
+        validation_alias="custom_unit_label",
+        serialization_alias="customUnitLabel",
     )
     oldPrice: Decimal | None = None
     stock: int
@@ -51,6 +61,8 @@ class ProductCreate(CatalogInput):
     pack: str = Field(default="", max_length=120)
     price: Decimal = Field(gt=0, max_digits=14, decimal_places=2)
     price_unit: PriceUnit = "each"
+    pieces_per_unit: StrictInt | None = Field(default=None, ge=1, le=PG_INTEGER_MAX)
+    custom_unit_label: StrictStr | None = Field(default=None, max_length=40)
     offer_price: Decimal | None = Field(default=None, gt=0, max_digits=14, decimal_places=2)
     offer_starts_at: datetime | None = None
     offer_ends_at: datetime | None = None
@@ -71,7 +83,7 @@ class ProductCreate(CatalogInput):
                     "offer_ends_at",
                 }:
                     raise ValueError("Unknown offer field")
-        return values
+        return normalize_selling_unit_input(values)
 
     @field_validator("description", "image_urls", mode="before")
     @classmethod
@@ -104,16 +116,26 @@ class ProductCreate(CatalogInput):
         )
         if len(explicit_urls) > 12:
             raise ValueError("A product supports no more than 12 images")
-        return self
+        return validate_new_selling_unit(self, validate=False)
+
+
+class ProductBulkImportRow(ProductCreate):
+    expected_updated_at: datetime | None = None
 
 
 class ProductBulkImport(BaseModel):
     @model_validator(mode="before")
     @classmethod
     def offer_row_errors(cls, values):
+        if isinstance(values, dict) and isinstance(values.get("products"), list):
+            values = dict(values)
+            values["products"] = [
+                row.model_dump(exclude_unset=True) if isinstance(row, ProductCreate) else row
+                for row in values["products"]
+            ]
         return annotate_bulk_offer_errors(values, ProductCreate)
 
-    products: list[ProductCreate] = Field(min_length=1, max_length=1000)
+    products: list[ProductBulkImportRow] = Field(min_length=1, max_length=1000)
 
 
 class MutationResponse(BaseModel):

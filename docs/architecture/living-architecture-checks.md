@@ -4,7 +4,7 @@
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `054_expand_price_units`
+> **Backend migration head:** `055_configurable_selling_units`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -31,7 +31,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 pnpm run check:docs
-test "$(python3 scripts/migration_head.py)" = "054_expand_price_units"
+test "$(python3 scripts/migration_head.py)" = "055_configurable_selling_units"
 ```
 
 The migration helper derives the single head from revision/down-revision
