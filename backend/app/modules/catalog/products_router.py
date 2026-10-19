@@ -749,6 +749,43 @@ async def patch_category(
     return {"ok": True}
 
 
+@admin_categories_router.delete("/{category_id}", response_model=CatalogMutationOk)
+async def delete_category(
+    category_id: int,
+    db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
+    _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
+) -> dict[str, bool]:
+    """Delete an unassigned leaf subcategory without cascading taxonomy changes."""
+    await fence_categories(db, mutation=True)
+    hierarchy = (
+        (await db.execute(select(ProductCategory).order_by(ProductCategory.id).with_for_update()))
+        .scalars()
+        .all()
+    )
+    category = next((item for item in hierarchy if item.id == category_id), None)
+    if category is None:
+        raise HTTPException(status_code=404, detail="Category not found")
+    if category.parent_id is None:
+        raise HTTPException(status_code=409, detail="CATEGORY_NOT_SUBCATEGORY")
+    if any(item.parent_id == category.id for item in hierarchy):
+        raise HTTPException(status_code=409, detail="CATEGORY_HAS_CHILDREN")
+
+    assigned_product = (
+        await db.execute(
+            select(Product.id)
+            .where(product_category_condition(category.name, include_inactive=True))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if assigned_product is not None:
+        raise HTTPException(status_code=409, detail="CATEGORY_HAS_PRODUCTS")
+
+    await db.delete(category)
+    await db.flush()
+    db.info["catalog_invalidate_caches"] = True
+    return {"ok": True}
+
+
 @catalog_router.get("/{product_id}")
 async def catalog_detail(
     product_id: int,

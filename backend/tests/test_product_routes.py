@@ -24,6 +24,7 @@ from app.modules.catalog.products_router import (
     catalog_detail,
     create_category,
     create_product,
+    delete_category,
     list_admin_products,
     list_catalog,
     patch_category,
@@ -232,6 +233,42 @@ async def test_category_create_and_patch_cover_conflicts_and_all_updates():
         )
     )["ok"]
     assert (category.name, category.sort_order, category.active) == ("New", 5, False)
+
+
+@pytest.mark.asyncio
+async def test_delete_category_allows_only_unassigned_leaf_subcategories():
+    admin = make_user(role="admin")
+
+    with pytest.raises(HTTPException) as missing:
+        await delete_category(99, CategorySession([FakeResult(rows=[])]), admin)
+    assert missing.value.status_code == 404
+
+    root = ProductCategory(id=1, name="Root", active=True)
+    with pytest.raises(HTTPException) as root_error:
+        await delete_category(1, CategorySession([FakeResult(rows=[root])]), admin)
+    assert root_error.value.status_code == 409
+    assert root_error.value.detail == "CATEGORY_NOT_SUBCATEGORY"
+
+    parent = ProductCategory(id=2, name="Parent", parent_id=1, active=True)
+    child = ProductCategory(id=3, name="Child", parent_id=2, active=True)
+    with pytest.raises(HTTPException) as children_error:
+        await delete_category(2, CategorySession([FakeResult(rows=[root, parent, child])]), admin)
+    assert children_error.value.status_code == 409
+    assert children_error.value.detail == "CATEGORY_HAS_CHILDREN"
+
+    assigned = ProductCategory(id=4, name="Assigned", parent_id=1, active=True)
+    assigned_session = CategorySession([FakeResult(rows=[root, assigned]), FakeResult(value=77)])
+    with pytest.raises(HTTPException) as products_error:
+        await delete_category(4, assigned_session, admin)
+    assert products_error.value.status_code == 409
+    assert products_error.value.detail == "CATEGORY_HAS_PRODUCTS"
+    assert assigned_session.deleted == []
+
+    empty = ProductCategory(id=5, name="Empty", parent_id=1, active=True)
+    empty_session = CategorySession([FakeResult(rows=[root, empty]), FakeResult(value=None)])
+    assert await delete_category(5, empty_session, admin) == {"ok": True}
+    assert empty_session.deleted == [empty]
+    assert empty_session.info["catalog_invalidate_caches"] is True
 
 
 @pytest.mark.asyncio

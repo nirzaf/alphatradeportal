@@ -13,6 +13,72 @@ async def create(api_client, name, parent=None):
     return response.json()["category"]
 
 
+async def test_admin_can_delete_only_empty_leaf_subcategories(api_client):
+    root = await create(api_client, "Delete guard root")
+    child = await create(api_client, "Delete guard child", root["id"])
+    empty_leaf = await create(api_client, "Delete guard empty leaf", child["id"])
+    primary_leaf = await create(api_client, "Delete guard primary leaf", child["id"])
+    additional_leaf = await create(api_client, "Delete guard additional leaf", child["id"])
+
+    root_delete = await api_client.delete(
+        f"/api/v1/admin/categories/{root['id']}", headers=ADMIN_HEADERS
+    )
+    assert root_delete.status_code == 409 and "CATEGORY_NOT_SUBCATEGORY" in root_delete.text
+
+    parent_delete = await api_client.delete(
+        f"/api/v1/admin/categories/{child['id']}", headers=ADMIN_HEADERS
+    )
+    assert parent_delete.status_code == 409 and "CATEGORY_HAS_CHILDREN" in parent_delete.text
+
+    empty_delete = await api_client.delete(
+        f"/api/v1/admin/categories/{empty_leaf['id']}", headers=ADMIN_HEADERS
+    )
+    assert empty_delete.status_code == 200 and empty_delete.json() == {"ok": True}
+
+    primary_product = await api_client.post(
+        "/api/v1/admin/products",
+        headers=ADMIN_HEADERS,
+        json={
+            "name": "Archived product keeps its category",
+            "category": primary_leaf["name"],
+            "price": "10.00",
+        },
+    )
+    assert primary_product.status_code == 201, primary_product.text
+    product = primary_product.json()["product"]
+    archived = await api_client.patch(
+        f"/api/v1/admin/products/{product['id']}/status",
+        headers=ADMIN_HEADERS,
+        json={
+            "active": False,
+            "reason": "Category deletion guard",
+            "expected_updated_at": product["updatedAt"],
+        },
+    )
+    assert archived.status_code == 200, archived.text
+    primary_delete = await api_client.delete(
+        f"/api/v1/admin/categories/{primary_leaf['id']}", headers=ADMIN_HEADERS
+    )
+    assert primary_delete.status_code == 409 and "CATEGORY_HAS_PRODUCTS" in primary_delete.text
+
+    additional_product = await api_client.post(
+        "/api/v1/admin/products",
+        headers=ADMIN_HEADERS,
+        json={
+            "name": "Optional category assignment blocks deletion",
+            "category": root["name"],
+            "additional_category_ids": [additional_leaf["id"]],
+            "price": "10.00",
+        },
+    )
+    assert additional_product.status_code == 201, additional_product.text
+    additional_delete = await api_client.delete(
+        f"/api/v1/admin/categories/{additional_leaf['id']}", headers=ADMIN_HEADERS
+    )
+    assert additional_delete.status_code == 409
+    assert "CATEGORY_HAS_PRODUCTS" in additional_delete.text
+
+
 async def test_hierarchy_crud_filter_counts_and_effective_activity(api_client):
     root = await create(api_client, "Electronics")
     child = await create(api_client, "Phones", root["id"])

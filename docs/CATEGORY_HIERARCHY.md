@@ -18,8 +18,11 @@ optional links and are not rewritten.
 
 Three levels means root, child, grandchild. The server derives depth, ancestor
 IDs and paths. Create/reparent reject missing/inactive parents, self-parenting,
-cycles, and moves whose descendant subtree would exceed three levels. No delete
-route is added. Sibling order is sort order, name, then stable ID.
+cycles, and moves whose descendant subtree would exceed three levels. Admins may
+delete an unassigned leaf subcategory; roots cannot be deleted, categories with
+children return `CATEGORY_HAS_CHILDREN`, and any primary or optional product
+assignment—including archived products—returns `CATEGORY_HAS_PRODUCTS`. Sibling
+order is sort order, name, then stable ID.
 
 ## Transactions and activity
 
@@ -27,8 +30,10 @@ PostgreSQL SHARE table locks fence product assignments before product row locks;
 SHARE ROW EXCLUSIVE fences category mutations before category/product locks.
 This protects ancestor state and insertion phantoms while permitting concurrent
 product assignments. Category mutations serialize against assignments until
-commit/rollback. This deliberately favors correctness for the small category
-tree; monitor assignment latency if category mutation volume grows.
+commit/rollback. Deletion uses the same fence, so assignment writes cannot race
+the product-reference check. This deliberately favors correctness for the
+small category tree; monitor assignment latency if category mutation volume
+grows.
 
 A node is effectively active only if it and every ancestor are active. New active
 assignments and restores reject inactive ancestors. Archived compatibility stays
@@ -46,7 +51,7 @@ assignments are always rejected.
 
 ## Contracts and navigation
 
-Existing routes and permission dependencies are retained. Create/PATCH accept
+Existing route permission dependencies are retained. Create/PATCH accept
 `parentId`; omitted create parent means root, omitted PATCH parent retains it,
 and explicit null moves to root. Admin/public category metadata includes
 `parentId`, `depth`, `path`, `ancestorIds`, `effectiveActive`. Buyer dashboard
@@ -62,7 +67,12 @@ excluded from public search and facets. First-page metadata uses bounded
 category queries; continuations retain the existing localization cache.
 
 Admin category management exposes root/child creation, expansion, translated
-rename, parent editing and activity controls. Level 3 has no add-child action.
+rename, parent editing and activity controls. Selecting a parent expands that
+category and its ancestors. After a child is saved, the selected parent remains
+active and only the editable name/localized drafts are cleared, so sibling
+categories can be added consecutively. Add main category and Cancel clear the
+parent selection; an unsuccessful create preserves the current parent and draft.
+Level 3 has no add-child action.
 Product editors retain the required primary category and add a searchable,
 optional checklist of additional categories using stable IDs and full localized
 paths. Changing the primary removes that category from the optional set.

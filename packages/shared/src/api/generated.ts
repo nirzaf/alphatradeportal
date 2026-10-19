@@ -192,7 +192,13 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Category
+         * @description Delete an unassigned leaf subcategory without cascading taxonomy changes.
+         *
+         *     **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
+         */
+        delete: operations["delete_category_api_v1_admin_categories__category_id__delete"];
         options?: never;
         head?: never;
         /**
@@ -5603,6 +5609,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminCategoryCreatedResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_category_api_v1_admin_categories__category_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                category_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogMutationOk"];
                 };
             };
             /** @description Validation Error */
