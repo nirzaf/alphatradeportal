@@ -10,7 +10,8 @@ Migration `050_category_hierarchy` adds nullable indexed `parent_id` with a
 self-referencing RESTRICT foreign key. No categories or products are rewritten.
 All existing categories remain roots. Global case-insensitive name uniqueness
 remains required because the primary `products.category` assignment still uses
-category names. Migration `051_product_extra_categories` adds the normalized
+category names, so every existing name-based product/category link stays valid
+without backfill. Migration `051_product_extra_categories` adds the normalized
 `product_additional_categories` table, keyed by stable product/category IDs.
 Its composite primary key prevents duplicate links, product deletion cascades
 links, and category deletion is restricted. Existing products start with no
@@ -99,6 +100,23 @@ additive field; omitted update fields preserve saved links and `[]` clears them.
 Buyer desktop/mobile category trees expand selected ancestors and use separate
 44px expansion/selection controls. Existing virtual filters and fixed 24-product
 pagination remain unchanged.
+
+Typing in the buyer category search replaces the tree with a flat result list.
+`matchesCategorySearch` in `CatalogSidebar.tsx` builds each haystack from the
+node's path parts plus every value in its localized name map and compares with
+locale-aware lowercasing, so a Tamil or Sinhala name matches at any depth. Because
+the list is flat, matches inside collapsed branches are reachable without expanding
+anything; a result row shows its path context instead of a chevron. Expansion state
+is component state that is only ever unioned with an ancestor path, so clearing the
+query returns the tree with prior expansion intact, and the selected category is
+scrolled back into view when no query is active.
+
+`.catalog-sidebar-panel` in `buyers-frontend/src/index.css` is a sticky
+`calc(100dvh - 7rem)` shell with `overflow: hidden`, and only
+`.catalog-sidebar-category-list` scrolls, with `overscroll-behavior: contain`. A long
+tree therefore cannot push the shortcuts or the availability controls out of reach.
+Below a `max-height: 640px` viewport the panel returns to static layout with visible
+overflow so nothing is clipped, and a collapsed desktop rail keeps its shortcuts.
 
 ## Rollout and rollback
 

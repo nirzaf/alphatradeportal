@@ -342,6 +342,40 @@ is operational liveness evidence, not an HTTP health status. When any check fail
 inside the deadline, the wrapper reports `Release acceptance failed` and restores
 the previous source tree.
 
+## Post-activation Recovery Point
+
+Passing the probes above is not the end of the release. The wrapper then runs
+`scripts/create-release-recovery-point.sh "$release_sha"` as root on the VPS and
+treats its result as part of release acceptance.
+
+The script takes an exclusive lock, pauses only the backup timers that were
+already active — `alphatrade-postgres-archive.timer`,
+`alphatrade-media-backup.timer`, `alphatrade-media-reconcile.timer`, and
+`alphatrade-backup-verify.timer` — waits up to two hours for in-flight backup
+jobs to drain, and then runs a fresh PostgreSQL archive, a full media reconcile,
+a complete RustFS manifest, and backup verification in that order. It records
+the point through `scripts/record-recovery-point.py` with a `not-before`
+watermark set strictly after the checkpoint window opens, so a recorded point
+can only ever describe state newer than the activated release. Timers that were
+active are restored on every exit path.
+
+A point is accepted only when it reports `verified`, its `recoveryPointId`
+matches `RP-YYYYMMDD-HHMMSS`, its `applicationReleaseSha` equals the deployed
+SHA, and it carries both a database checksum and a media manifest checksum.
+No more than three verified points are retained. The Recovery Point definition
+and restore semantics belong to [Reliability](./RELIABILITY.md); this runbook
+only sequences the step.
+
+Failure behaviour here differs from the health gates. The wrapper marks the
+deployment as no longer rollback-eligible the moment health is accepted, so a
+Recovery Point failure leaves the new release active and serving traffic while
+the deployment step still exits non-zero with `Release health passed, but its
+verified Recovery Point was not recorded; the healthy release remains active.`
+The release is healthy but not yet provably recoverable: an operator must record
+a verified point for that SHA before a restore path exists. By contrast, a
+`scripts/cleanup-post-deploy-storage.sh` failure is warn-only and never fails a
+release.
+
 ## Post-release verification
 
 On the VPS, prepare the production Compose command without displaying secrets:

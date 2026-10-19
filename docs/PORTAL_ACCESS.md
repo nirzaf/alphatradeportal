@@ -121,10 +121,7 @@ Admin through this workflow. Initial staff identities are administratively
 provisioned like other staff accounts; the session's email OTP gate proves mailbox
 access before any catalog or banner action.
 
-Catalog Staff onboarding sends `catalog-staff-welcome` to the account email with a temporary
-password and Admin portal link. Staff must verify email OTP and replace the temporary password
-through `/api/auth/catalog-staff/complete-password` before catalog access. Admins can resend
-through `POST /api/v1/admin/staff/{staff_id}/invitation`; this rotates credentials and revokes
-sessions. Creation reports `invitation_sent`; a failed email is never presented as a successful
-invitation. Migration 048 adds `portal_users.password_change_required` without changing existing
-accounts.
+The Catalog Staff welcome mail, temporary-password completion route, resend and
+credential-rotation behavior, and the `password_change_required` column are owned
+by [API](./API.md) and [Email templates](./EMAIL_TEMPLATES.md); this document does
+not restate them.

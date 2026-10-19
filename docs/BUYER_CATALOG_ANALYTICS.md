@@ -91,8 +91,7 @@ retired Pure Coconut Oil fixture.
 
 ### Three-level categories
 
-See [Category hierarchy](./CATEGORY_HIERARCHY.md). Category create and patch
-accept additive `parentId` (null means root); responses add depth, path, ancestor
-IDs and effective activity. Buyer dashboard retains `categories: string[]` and
-adds `categoryHierarchy`. Existing name-based product/category links remain
-valid. Parent catalog filters and counts include eligible descendants.
+Subtree filtering and facet counting follow the category model rather than the
+current page. The model, assignment, activity, and navigation rules — including
+how each product is counted per matching subtree — are owned by
+[Category hierarchy](./CATEGORY_HIERARCHY.md).
