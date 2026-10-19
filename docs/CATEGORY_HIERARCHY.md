@@ -67,7 +67,14 @@ excluded from public search and facets. First-page metadata uses bounded
 category queries; continuations retain the existing localization cache.
 
 Admin category management exposes root/child creation, expansion, translated
-rename, parent editing and activity controls. Selecting a parent expands that
+rename, parent editing and activity controls. Creation and parent editing use separate
+Level 1 (main category) and Level 2 (direct subcategory) dropdowns. Selecting
+neither places the category at Level 1; selecting only a main category places
+it at Level 2; selecting its subcategory places it at Level 3. The form announces
+the destination level and parent path. Changing the main category clears the
+previous subcategory selection. Duplicate names show an actionable localized
+message directing the Admin to edit the existing category or use another name.
+Selecting a parent expands that
 category and its ancestors. After a child is saved, the selected parent remains
 active and only the editable name/localized drafts are cleared, so sibling
 categories can be added consecutively. Add main category and Cancel clear the

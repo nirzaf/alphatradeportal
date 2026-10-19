@@ -1014,7 +1014,9 @@ Buyer/Admin subtree filters match either assignment, keep each product unique,
 and exclude inactive additional categories from public results. Ancestor
 activity governs visibility and new assignments; archived products with an
 inactive optional assignment must clear or reactivate it before restore.
-Admin category management retains the selected parent after successful child
+Admin category management uses separate Level 1 and Level 2 parent dropdowns
+and states the resulting category level and parent path. Duplicate names show a
+localized, actionable existing-category message. It retains the selected parent after successful child
 creation and expands the selected branch when a parent is chosen. Add main
 category and Cancel return creation to the root. Admins can delete leaf
 subcategories when no products are assigned; roots and categories with children
@@ -1424,7 +1426,10 @@ filters and distinct facets. `ProductFormFields.tsx` derives a numbered,
 progressive main/subcategory/specific-subcategory picker from the single saved
 primary category, summarizes its selected path, and separately edits optional
 ID-based cross-listings; Buyer filtering stays in the existing catalog query.
-`CategoryManagerDialog` owns Admin parent selection: it retains the chosen parent
+`CategoryManagerDialog` owns separate, branch-scoped Level 1 and Level 2 parent
+selection and destination-level guidance for creation and editing;
+`AdminDashboard.tsx` maps `CATEGORY_ALREADY_EXISTS` to localized actionable copy.
+The dialog retains the chosen parent
 after successful child creation and expands selected parents and ancestors.
 It also offers confirmed deletion for leaf subcategories, with the API checking
 all product assignments before removal. `CatalogSidebar` renders the

@@ -54,10 +54,10 @@ describe("CategoryManagerDialog", () => {
       );
     }
     render(<Harness />);
-    fireEvent.change(screen.getByRole("combobox", { name: "Parent category" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Level 1 · Main category" }), {
       target: { value: "1" },
     });
-    expect(screen.getByText("Existing child")).toBeTruthy();
+    expect(screen.getByText("Existing child", { selector: "strong" })).toBeTruthy();
 
     fireEvent.change(screen.getByPlaceholderText("Enter category name"), {
       target: { value: "First sibling" },
@@ -69,7 +69,8 @@ describe("CategoryManagerDialog", () => {
       ),
     );
     expect(
-      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
+      (screen.getByRole("combobox", { name: "Level 1 · Main category" }) as HTMLSelectElement)
+        .value,
     ).toBe("1");
 
     fireEvent.change(screen.getByPlaceholderText("Enter category name"), {
@@ -80,19 +81,22 @@ describe("CategoryManagerDialog", () => {
     expect(onCreate).toHaveBeenNthCalledWith(1, expect.anything(), 1);
     expect(onCreate).toHaveBeenNthCalledWith(2, expect.anything(), 1);
     expect(
-      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
+      (screen.getByRole("combobox", { name: "Level 1 · Main category" }) as HTMLSelectElement)
+        .value,
     ).toBe("1");
 
     fireEvent.click(screen.getByRole("button", { name: "Add main category" }));
     expect(
-      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
+      (screen.getByRole("combobox", { name: "Level 1 · Main category" }) as HTMLSelectElement)
+        .value,
     ).toBe("");
-    fireEvent.change(screen.getByRole("combobox", { name: "Parent category" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Level 1 · Main category" }), {
       target: { value: "1" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Cancel New category" }));
     expect(
-      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
+      (screen.getByRole("combobox", { name: "Level 1 · Main category" }) as HTMLSelectElement)
+        .value,
     ).toBe("");
     expect(onReset).toHaveBeenCalledTimes(4);
   });
@@ -117,13 +121,14 @@ describe("CategoryManagerDialog", () => {
         />
       </LanguageProvider>,
     );
-    fireEvent.change(screen.getByRole("combobox", { name: "Parent category" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Level 1 · Main category" }), {
       target: { value: "1" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add category" }));
 
     expect(
-      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
+      (screen.getByRole("combobox", { name: "Level 1 · Main category" }) as HTMLSelectElement)
+        .value,
     ).toBe("1");
     expect((screen.getByPlaceholderText("Enter category name") as HTMLInputElement).value).toBe(
       "Draft child",
@@ -171,7 +176,7 @@ describe("CategoryManagerDialog", () => {
     );
 
     expect(screen.queryByRole("button", { name: "Delete subcategory Parent" })).toBeNull();
-    fireEvent.change(screen.getByRole("combobox", { name: "Parent category" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Level 1 · Main category" }), {
       target: { value: "1" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Delete subcategory Child" }));
@@ -218,6 +223,26 @@ describe("CategoryManagerDialog", () => {
               ancestorIds: [1, 2],
               path: ["Electronics", "Phones", "Smartphones"],
             },
+            {
+              id: 4,
+              name: "Stationery",
+              active: true,
+              sortOrder: 2,
+              parentId: null,
+              depth: 1,
+              ancestorIds: [],
+              path: ["Stationery"],
+            },
+            {
+              id: 5,
+              name: "Pens",
+              active: true,
+              sortOrder: 1,
+              parentId: 4,
+              depth: 2,
+              ancestorIds: [4],
+              path: ["Stationery", "Pens"],
+            },
           ]}
           loading={false}
           saving={false}
@@ -232,22 +257,47 @@ describe("CategoryManagerDialog", () => {
       </LanguageProvider>,
     );
     expect(screen.queryByText("Phones")).toBeNull();
-    fireEvent.change(screen.getByRole("combobox", { name: "Parent category" }), {
-      target: { value: "2" },
+    fireEvent.change(screen.getByRole("combobox", { name: "Level 1 · Main category" }), {
+      target: { value: "1" },
     });
-    expect(screen.getByText("Phones")).toBeTruthy();
+    const levelTwo = screen.getByRole("combobox", { name: "Level 2 · Subcategory (optional)" });
+    expect(
+      Array.from((levelTwo as HTMLSelectElement).options).map((option) => option.value),
+    ).toEqual(["", "2"]);
+    fireEvent.change(levelTwo, { target: { value: "2" } });
+    expect(screen.getByText("Creating a level 3 category")).toBeTruthy();
+    expect(screen.getByText("Phones", { selector: "strong" })).toBeTruthy();
     expect(screen.getByText("Smartphones")).toBeTruthy();
     expect(
       screen.getByRole("button", { name: "Delete subcategory Phones" }).getAttribute("title"),
     ).toBe("Move or delete child categories before deleting this subcategory.");
-    expect(screen.getAllByRole("button", { name: "Add subcategory" })).toHaveLength(2);
+    expect(screen.getAllByRole("button", { name: "Add subcategory" })).toHaveLength(3);
     fireEvent.click(screen.getAllByRole("button", { name: "Add subcategory" })[1]);
     expect(
-      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
+      (
+        screen.getByRole("combobox", {
+          name: "Level 2 · Subcategory (optional)",
+        }) as HTMLSelectElement
+      ).value,
     ).toBe("2");
     expect(onNameChange).toHaveBeenCalledWith("");
     fireEvent.click(screen.getByRole("button", { name: "Add category" }));
     expect(onCreate).toHaveBeenCalledWith(expect.anything(), 2);
+
+    const rootSelect = screen.getByRole("combobox", {
+      name: "Level 1 · Main category",
+    }) as HTMLSelectElement;
+    expect(Array.from(rootSelect.options).map((option) => option.value)).toEqual(["", "1", "4"]);
+    fireEvent.change(rootSelect, { target: { value: "4" } });
+    const nextChildren = screen.getByRole("combobox", {
+      name: "Level 2 · Subcategory (optional)",
+    }) as HTMLSelectElement;
+    expect(nextChildren.value).toBe("");
+    expect(Array.from(nextChildren.options).map((option) => option.value)).toEqual(["", "5"]);
+    expect(screen.getByText("Creating a level 2 category")).toBeTruthy();
+    fireEvent.change(rootSelect, { target: { value: "" } });
+    expect(screen.queryByRole("combobox", { name: "Level 2 · Subcategory (optional)" })).toBeNull();
+    expect(screen.getByText("Creating a level 1 category")).toBeTruthy();
   });
 
   it("creates categories and toggles active and disabled rows", () => {

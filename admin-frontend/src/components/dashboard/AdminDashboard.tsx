@@ -531,6 +531,7 @@ function AdminDashboardContent({
   function catalogErrorMessage(error: unknown, fallback: string) {
     if (error instanceof RequestError) {
       const localizedByCode: Record<string, string> = {
+        CATEGORY_ALREADY_EXISTS: t("categoryAlreadyExists"),
         SKU_ALREADY_EXISTS: t("skuAlreadyExists"),
         CATEGORY_NOT_FOUND: t("categoryRequired"),
         CATEGORY_INACTIVE: t("categoryRequired"),
