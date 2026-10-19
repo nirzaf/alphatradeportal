@@ -333,6 +333,9 @@ test("@regression buyer secondary destinations use native links and preserve que
 
   const viewAllOrders = page.getByRole("link", { name: "View all orders", exact: true });
   await expect(viewAllOrders).toBeVisible();
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+  });
   const initialTop = await viewAllOrders.evaluate(
     (element) => element.getBoundingClientRect().top + window.scrollY,
   );
