@@ -571,7 +571,7 @@ New migrations must declare all fields explicitly, for example:
 
 ```python
 migration_safety = {
-    "revision": "046_example",
+    "revision": "<revision_id>",
     "classification": "expand",
     "previous_release_compatible": True,
     "destructive_operations": [],
@@ -780,7 +780,14 @@ release archives. The validator requires non-placeholder values for:
 
 Provider requirements are conditional:
 
-- `MAIL_PROVIDER=usesend` requires `USESEND_API_KEY`, an HTTPS `USESEND_API_BASE_URL`, a valid `USESEND_FROM` mailbox or alias, and a dedicated `USESEND_WEBHOOK_SECRET` of at least 32 characters. Configure the same secret on the useSend webhook without printing or committing it. Mail transaction retention is worker-owned and uses `MAIL_TRANSACTION_RETENTION_DAYS` (30–730, default 180), `MAIL_TRANSACTION_CLEANUP_INTERVAL_SECONDS`, `MAIL_TRANSACTION_CLEANUP_BATCH_SIZE`, and `MAIL_TRANSACTION_CLEANUP_MAX_BATCHES_PER_CYCLE`; each bounded SQL batch commits independently.
+-`MAIL_PROVIDER=usesend` requires `USESEND_API_KEY`, an HTTPS `USESEND_API_BASE_URL`, a valid
+`USESEND_FROM` mailbox or alias, and a dedicated `USESEND_WEBHOOK_SECRET` of at least 32
+characters. Configure the same secret on the useSend webhook without printing or committing it.
+Mail transaction retention is worker-owned and uses `MAIL_TRANSACTION_RETENTION_DAYS` (30–730,
+default 180), `MAIL_TRANSACTION_CLEANUP_INTERVAL_SECONDS`,
+`MAIL_TRANSACTION_CLEANUP_BATCH_SIZE`, and `MAIL_TRANSACTION_CLEANUP_MAX_BATCHES_PER_CYCLE`;
+each bounded SQL batch commits independently.
+
 - `MAIL_FALLBACK_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=smtp` requires `SMTP_PASSWORD`.
@@ -844,7 +851,13 @@ Recovery-Point-controlled release procedure above. Application rollback needs
 an explicitly approved plan that preserves or converts every non-Each price
 basis; retaining the columns alone does not make old code compatible.
 
-Migration `054_expand_price_units` widens the product and order-item checks to `40pc` and `60pc` without changing the `each` default or rewriting any rows. It is also `high_risk`: code from revision 053 rejects these tokens, so the automatic Release Gate/CD path must block it. Its downgrade first checks both tables and refuses to narrow the constraints while any product or order item stores `40pc` or `60pc`. Preflight and post-change comparisons must include product and order-item unit distributions, historical `NULL` snapshots, and unchanged price/stock totals.
+Migration `054_expand_price_units` widens the product and order-item checks to `40pc` and `60pc`
+without changing the `each` default or rewriting any rows. It is also `high_risk`: code from
+revision 053 rejects these tokens, so the automatic Release Gate/CD path must block it. Its
+downgrade first checks both tables and refuses to narrow the constraints while any product or
+order item stores `40pc` or `60pc`. Preflight and post-change comparisons must include product
+and order-item unit distributions, historical `NULL` snapshots, and unchanged price/stock
+totals.
 
 Migration `055_configurable_selling_units` adds configurable product unit types,
 piece counts, optional custom names, and nullable order-line composition
@@ -860,6 +873,9 @@ are verified.
 Before an owner-approved production release, perform a read-only preflight of
 the deployed SHA and migration head, product and order-item price-unit distributions (including archived products and historical `NULL` snapshots), counts and `pack` patterns, and
 backup freshness/restore evidence. These facts are not available from local
-repository checks. If the controlled sequence includes migration 053, verify its initial `each` default before enabling unit edits. For migration 054, compare the before/after unit distributions and product row counts; verify numeric price/stock invariants and historical order snapshots without resetting stored units. Do not run a separate
+repository checks. If the controlled sequence includes migration 053, verify its initial `each`
+default before enabling unit edits. For migration 054, compare the before/after unit
+distributions and product row counts; verify numeric price/stock invariants and historical order
+snapshots without resetting stored units. Do not run a separate
 production `UPDATE`; the Alembic migration owns the backfill. No production
 preflight or migration execution is represented by this branch's local work.

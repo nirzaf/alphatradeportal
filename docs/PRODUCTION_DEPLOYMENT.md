@@ -97,7 +97,10 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 
 ### Mail
 
-- `MAIL_PROVIDER=usesend` requires `USESEND_API_KEY`, an HTTPS `USESEND_API_BASE_URL`, a valid `USESEND_FROM` mailbox or alias, and a matching `USESEND_WEBHOOK_SECRET` configured on the provider webhook.
+-`MAIL_PROVIDER=usesend` requires `USESEND_API_KEY`, an HTTPS `USESEND_API_BASE_URL`, a valid
+`USESEND_FROM` mailbox or alias, and a matching `USESEND_WEBHOOK_SECRET` configured on the
+provider webhook.
+
 - `MAIL_FALLBACK_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=resend` requires `RESEND_API_KEY`.
 - `MAIL_PROVIDER=smtp` requires `SMTP_PASSWORD`.
@@ -131,7 +134,33 @@ mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 ## Migration ownership
 
 Alembic owns portal tables and Better Auth owns auth-service schema changes.
-The repository source head is `055_configurable_selling_units`. This source-controlled reference does not prove the live database head; the live version must match the currently deployed commit. Migrations 053–055 are high-risk because older application code cannot interpret the expanded price-unit semantics or composition; automatic Release Gate/CD must block them and the separately authorized Recovery-Point-controlled procedure applies. Migration 053 adds product price units with a safe Each default and nullable order snapshots. Migration 055 adds configurable types and order composition snapshots, backfills only product counts, and refuses unsafe downgrade while retaining the metadata columns and values. Migration 031 adds the idempotent, privacy-bounded useSend mail transaction event ledger; migration 032 adds sanitized correlation metadata and search indexes; migration 033 replaces legacy catalog categories and assigns unmapped products to `GENERAL HOUSEHOLDS`; migration 034 adds privacy-safe catalog analytics; migration 035 adds portal feedback metadata; migration 036 adds private feedback-artifact metadata/status constraints; migration 037 adds the expired-artifact state for retention cleanup; migration 038 adds concurrent hot-path indexes; migration 039 adds outbox claim ownership; migration 040 adds durable campaign fan-out; migration 041 adds responsive-image metadata and durable derivative cleanup; migration 042 adds restart-safe Gemini Batch API metadata plus cost-optimized persisted defaults; migration 043 adds the global MAI request throttle and enhancement requester ownership; migration 044 adds durable requested/provider/executed model provenance and verification status; migration 045 adds generation/fencing fields, immutable-source and candidate cleanup state, durable worker heartbeats, and hardened queue constraints/indexes; migration 046 adds Buyer saved products, draft carts, notification preferences, claims, and stock alerts; migration 047 adds the fail-closed product stock/reservation invariant; migration 048 adds Catalog Staff onboarding; migration 049 adds case-insensitive category uniqueness with fail-closed preflight; migration 050 adds the category hierarchy; migration 051 adds optional product-category links; migration 052 adds scheduled offers; migration 054 expands the allowed values to 40pc and 60pc without rewriting rows.
+The repository source head is `055_configurable_selling_units`. This source-controlled reference
+does not prove the live database head; the live version must match the currently deployed
+commit. Migrations 053–055 are high-risk because older application code cannot interpret the
+expanded price-unit semantics or composition; automatic Release Gate/CD must block them and the
+separately authorized Recovery-Point-controlled procedure applies. Migration 053 adds product
+price units with a safe Each default and nullable order snapshots. Migration 055 adds
+configurable types and order composition snapshots, backfills only product counts, and refuses
+unsafe downgrade while retaining the metadata columns and values. Migration 031 adds the
+idempotent, privacy-bounded useSend mail transaction event ledger; migration 032 adds sanitized
+correlation metadata and search indexes; migration 033 replaces legacy catalog categories and
+assigns unmapped products to `GENERAL HOUSEHOLDS`; migration 034 adds privacy-safe catalog
+analytics; migration 035 adds portal feedback metadata; migration 036 adds private
+feedback-artifact metadata/status constraints; migration 037 adds the expired-artifact state for
+retention cleanup; migration 038 adds concurrent hot-path indexes; migration 039 adds outbox
+claim ownership; migration 040 adds durable campaign fan-out; migration 041 adds
+responsive-image metadata and durable derivative cleanup; migration 042 adds restart-safe Gemini
+Batch API metadata plus cost-optimized persisted defaults; migration 043 adds the global MAI
+request throttle and enhancement requester ownership; migration 044 adds durable
+requested/provider/executed model provenance and verification status; migration 045 adds
+generation/fencing fields, immutable-source and candidate cleanup state, durable worker
+heartbeats, and hardened queue constraints/indexes; migration 046 adds Buyer saved products,
+draft carts, notification preferences, claims, and stock alerts; migration 047 adds the
+fail-closed product stock/reservation invariant; migration 048 adds Catalog Staff onboarding;
+migration 049 adds case-insensitive category uniqueness with fail-closed preflight; migration
+050 adds the category hierarchy; migration 051 adds optional product-category links; migration
+052 adds scheduled offers; migration 054 expands the allowed values to 40pc and 60pc without
+rewriting rows.
 
 Verify source and live migration state:
 
@@ -144,7 +173,9 @@ docker compose --env-file .env -p ckc \
   'SELECT version_num FROM alembic_version;'
 ```
 
-The source command must report `055_configurable_selling_units`. Compare the live result with the deployed commit's migration head; it may remain at the prior head until the approved release has completed. Do not infer live state from this document.
+The source command must report `055_configurable_selling_units`. Compare the live result with
+the deployed commit's migration head; it may remain at the prior head until the approved release
+has completed. Do not infer live state from this document.
 
 Production CD starts the migration services through Compose dependency
 conditions. It does not create a database dump or run a downgrade. Every

@@ -8,11 +8,17 @@ status, diagnostic event/error counts, and client release SHA. It includes
 artifact metadata only; screenshot or diagnostic payloads are never embedded in
 email and are available only through the protected Super Admin artifact route.
 
-FastAPI and backend background workers dispatch emails asynchronously through the Transactional Outbox pattern by calling `POST /internal/mail/send` on the auth service with `template`, `to`, and `data` JSON payloads.
+FastAPI and backend background workers dispatch emails asynchronously through the Transactional
+Outbox pattern by calling `POST /internal/mail/send` on the auth service with `template`, `to`,
+and `data` JSON payloads.
+
+## Cross-cutting rendering and event contracts
 
 ### Null-safe rendering contract
 
-The renderer treats `null`, `undefined`, empty strings, whitespace-only strings, non-finite numbers, and unsupported runtime values as missing. Literal `null` and `undefined` values must never appear in an email subject, HTML body, or plain-text body.
+The renderer treats `null`, `undefined`, empty strings, whitespace-only strings, non-finite
+numbers, and unsupported runtime values as missing. Literal `null` and `undefined` values must
+never appear in an email subject, HTML body, or plain-text body.
 
 - Recipient names fall back to the buyer name, business name, or a neutral greeting; compact OTP emails omit greetings.
 - Business details use contextual copy such as `Your business account` or `Buyer account` when the business name is unavailable.
@@ -22,16 +28,17 @@ The renderer treats `null`, `undefined`, empty strings, whitespace-only strings,
 - Missing OTPs never produce a fabricated code. The code block is omitted and the recipient is instructed to request a new code.
 - Missing verification or password-reset URLs never produce a fabricated link. The action is omitted and the recipient is instructed to start a new request.
 
-These fallbacks are maintained for English, Sinhala, and Tamil. Backend producers should pass empty values instead of nullable optional values when the context is already known; the auth-service renderer remains the final safety boundary.
+These fallbacks are maintained for English, Sinhala, and Tamil. Backend producers should pass
+empty values instead of nullable optional values when the context is already known; the
+auth-service renderer remains the final safety boundary.
 
 ### Provider transaction event contract
 
 When useSend accepts a message, the mailer includes AlphaTrade's template name,
 durable delivery key, and bounded request correlation ID as provider metadata.
-The public
-`POST /api/v1/webhooks/usesend` receiver verifies the useSend timestamp and
-HMAC signature before accepting a callback. Replayed callback IDs are handled
-idempotently.
+The public `POST /api/v1/webhooks/usesend` receiver verifies the useSend
+timestamp and HMAC signature before accepting a callback. Replayed callback IDs
+are handled idempotently.
 
 All supported email lifecycle events are retained: queued, sent, delivery
 delayed, delivered, bounced, rejected, rendering failure, complained, failed,
@@ -48,7 +55,12 @@ addresses, user-agent strings, or click URL query parameters/fragments.
 
 ## 1. Global Email Design System & Branding Shell
 
-All 26 email templates use official branding and responsive, table-based HTML. The three OTP templates use a compact layout; other messages use the full notification shell. Every template is defined for the three supported mail locales — English (`en`), Sinhala (`si`), and Tamil (`ta`) — through `MAIL_TEMPLATE_NAMES`, `LOCALIZED_TEMPLATE_DEFINITIONS`, `MAIL_UI_LABELS`, and `MAIL_FALLBACK_COPY` in `auth-service/src/templates.ts`; `SupportedMailLocale` is the authoritative locale union.
+All 26 email templates use official branding and responsive, table-based HTML. The three OTP
+templates use a compact layout; other messages use the full notification shell. Every template
+is defined for the three supported mail locales — English (`en`), Sinhala (`si`), and Tamil
+(`ta`) — through `MAIL_TEMPLATE_NAMES`, `LOCALIZED_TEMPLATE_DEFINITIONS`, `MAIL_UI_LABELS`, and
+`MAIL_FALLBACK_COPY` in `auth-service/src/templates.ts`; `SupportedMailLocale` is the
+authoritative locale union.
 
 ### Brand Tokens & Colors
 
@@ -146,7 +158,9 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 
 #### 7. `super-admin-otp`
 
-**Purpose** High-security challenge OTP required for Super Admin elevation and database/audit actions. The auth service delivers it to the server-configured `SUPER_ADMIN_OTP_EMAIL` mailbox; the portal does not display that destination.
+**Purpose** High-security challenge OTP required for Super Admin elevation and database/audit
+actions. The auth service delivers it to the server-configured `SUPER_ADMIN_OTP_EMAIL` mailbox;
+the portal does not display that destination.
 **Subject** `Your ALPHA TRADE CENTRE Super Admin verification code: {code}` · **Title** `Super Admin verification`
 **Message** `Expires in 5 minutes.`
 **Code Display** 6-digit numeric OTP code (`data.code`).
@@ -229,29 +243,48 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 #### 16. `order-status-update`
 
 **Purpose** Sent whenever an order transitions in fulfillment (`approved`, `processing`, `dispatched`, `delivered`, `rejected`, `cancelled`).
-**Dynamic Subject** `Order #AT-XXXXXXXXXX: {Status} | ALPHA TRADE CENTRE` (e.g. `Order #AT-9B48E12F0A: Dispatched | ALPHA TRADE CENTRE`) · **Preheader** `There is a new update for your wholesale order.` · **Title** `Order status updated`
+**Dynamic Subject** `Order #AT-XXXXXXXXXX: {Status} | ALPHA TRADE CENTRE` (e.g.
+`Order #AT-9B48E12F0A: Dispatched | ALPHA TRADE CENTRE`) · **Preheader**
+`There is a new update for your wholesale order.` · **Title** `Order status updated`
 **Message** `The status of your order has changed. The latest available details are shown below.`
-**Structured Details Box** `Business account`: Business name (`data.businessName`); `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`); `Current status`: Capitalized readable status (`Approved`, `Processing`, `Dispatched`, `Delivered`, `Rejected`); `Reason / update`: Optional tracking note, dispatch courier, or rejection reason (`data.reason`)
+**Structured Details Box** `Business account`: Business name (`data.businessName`);
+`Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`); `Current status`: Capitalized readable
+status (`Approved`, `Processing`, `Dispatched`, `Delivered`, `Rejected`); `Reason / update`:
+Optional tracking note, dispatch courier, or rejection reason (`data.reason`)
 **Action Button** `View order history` (links directly to order history)
-**Data Fields** `name`: Buyer contact name; `businessName`: Business name; `orderNumber`: Order reference code; `status`: New order status (`approved`, `dispatched`, etc.); `reason`: Optional tracking number, courier info, or rejection note
+**Data Fields** `name`: Buyer contact name; `businessName`: Business name; `orderNumber`: Order
+reference code; `status`: New order status (`approved`, `dispatched`, etc.); `reason`: Optional
+tracking number, courier info, or rejection note
 
 ### Category D: Admin Alerts
 
 #### 17. `admin-order-submitted`
 
 **Purpose** Instant alert sent to administrators when a buyer submits a new wholesale order.
-**Dynamic Subject** `[New Order Alert] Order #AT-XXXXXXXXXX submitted | ALPHA TRADE CENTRE` · **Preheader** `A new wholesale order has been submitted by a buyer and requires review.` · **Title** `New order received`
+**Dynamic Subject** `[New Order Alert] Order #AT-XXXXXXXXXX submitted | ALPHA TRADE CENTRE` ·
+**Preheader** `A new wholesale order has been submitted by a buyer and requires review.` ·
+**Title** `New order received`
 **Message** `A buyer has submitted a new wholesale order awaiting administrative approval and processing.`
-**Structured Details Box** `Business account`: Business name (`data.businessName`); `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`); `Order total`: Total amount in currency (e.g. `LKR 125,000.00`) (`data.totalAmount`, `data.currency`); `Items count`: Number of line items (`data.itemCount`); `Contact person`: Buyer contact name (`data.contactName`); `Delivery address`: Buyer's delivery address (`data.deliveryAddress`)
+**Structured Details Box** `Business account`: Business name (`data.businessName`);
+`Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`); `Order total`: Total amount in
+currency (e.g. `LKR 125,000.00`) (`data.totalAmount`, `data.currency`); `Items count`: Number of
+line items (`data.itemCount`); `Contact person`: Buyer contact name (`data.contactName`);
+`Delivery address`: Buyer's delivery address (`data.deliveryAddress`)
 **Action Button** `Open Admin Console`
 **Data Fields** `name`, `businessName`, `orderNumber`, `totalAmount`, `currency`, `itemCount`, `contactName`, `deliveryAddress`
 
 #### 18. `admin-order-cancelled`
 
 **Purpose** Instant alert sent to administrators when a buyer cancels their submitted order before approval.
-**Dynamic Subject** `[Order Cancelled] Order #AT-XXXXXXXXXX cancelled by buyer | ALPHA TRADE CENTRE` · **Preheader** `An order has been cancelled by the buyer before approval.` · **Title** `Order cancelled by buyer`
+**Dynamic Subject**
+`[Order Cancelled] Order #AT-XXXXXXXXXX cancelled by buyer | ALPHA TRADE CENTRE` · **Preheader**
+`An order has been cancelled by the buyer before approval.` · **Title**
+`Order cancelled by buyer`
 **Message** `The buyer has cancelled their submitted order. Any inventory reservations have been released.`
-**Structured Details Box** `Business account`: Business name (`data.businessName`); `Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`); `Order total`: Total amount in currency (`data.totalAmount`, `data.currency`); `Cancellation reason`: Buyer's stated reason (`data.reason`)
+**Structured Details Box** `Business account`: Business name (`data.businessName`);
+`Order reference`: `#AT-XXXXXXXXXX` (`data.orderNumber`); `Order total`: Total amount in
+currency (`data.totalAmount`, `data.currency`); `Cancellation reason`: Buyer's stated reason
+(`data.reason`)
 **Action Button** `Open Admin Console`
 **Data Fields** `name`, `businessName`, `orderNumber`, `totalAmount`, `currency`, `reason`
 
@@ -269,7 +302,9 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 #### 20. `promo-promotional-offers`
 
 **Purpose** Broadcast sent to buyers as the email channel of a `promotional_offers` campaign.
-**Subject** `Exclusive promotional offers are live at ALPHA TRADE CENTRE` · **Preheader** `Special promotional deals are now live on the Alpha Trade Centre portal.` · **Title** `Exclusive offers just for you`
+**Subject** `Exclusive promotional offers are live at ALPHA TRADE CENTRE` · **Preheader**
+`Special promotional deals are now live on the Alpha Trade Centre portal.` · **Title**
+`Exclusive offers just for you`
 **Message** `Don't miss out on our latest exclusive promotional offers available now on the Alpha Trade Centre portal. Log in to discover special deals curated for wholesale buyers like you.`
 **Structured Details Box** `Campaign`: `Promotional Offers`; `For account`: Business name (`data.businessName`)
 **Action Button** `View Offers` (links to the buyer portal)
@@ -295,7 +330,9 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 
 **Purpose** Notify a buyer when a replacement or damaged-item claim is submitted or changes state.
 **Dynamic Subject** `Claim #AT-XXXXXXXXXX: {Status} | ALPHA TRADE CENTRE`
-**Structured Details Box** `Order reference`: Claim order number (`data.orderNumber`); `Current status`: Localized claim status (`data.status`); `Reason / update`: Claim reason or state explanation (`data.reason`)
+**Structured Details Box** `Order reference`: Claim order number (`data.orderNumber`);
+`Current status`: Localized claim status (`data.status`); `Reason / update`: Claim reason or
+state explanation (`data.reason`)
 **Action Button** `View order history`
 **Data Fields** `name`, `businessName`, `orderNumber`, `status`, `reason`
 
@@ -312,7 +349,10 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 **Purpose** Notify the Admin or Super Admin who requested an image enhancement that the queued candidate is ready for review.
 **Preheader** The enhanced image is ready for authenticated review in the Admin Console.
 **Structured Content** Side-by-side original and enhanced image previews using immutable public media URLs.
-**Action Buttons** `Review to approve`, `Review to reject`, and `Open review in Admin Console` open the authenticated review interface. Email links never mutate approval state; the reviewer must confirm the decision in the Admin Console so mail scanners cannot approve or reject an image.
+**Action Buttons** `Review to approve`, `Review to reject`, and `Open review in Admin Console`
+open the authenticated review interface. Email links never mutate approval state; the reviewer
+must confirm the decision in the Admin Console so mail scanners cannot approve or reject an
+image.
 **Data Fields** `name`, `imageLabel`, `originalImageUrl`, `enhancedImageUrl`, `approveReviewUrl`, `rejectReviewUrl`, `reviewUrl`
 
 ---
