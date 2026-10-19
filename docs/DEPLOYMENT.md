@@ -247,7 +247,8 @@ The deployment wrapper performs these operations:
     creates a verified Recovery Point for this exact release. It temporarily
     serializes Recovery Point writers, pauses the active database archive,
     media copy/reconcile, and backup verification timers, and waits for
-    in-flight jobs; then writes a new encrypted
+    in-flight jobs, including oneshot services still in systemd's `activating`
+    state; then writes a new encrypted
     PostgreSQL archive, performs a full append-preserving media reconciliation and
     manifest, and verifies both the off-host backups and database media
     references. Every report must complete after this checkpoint starts, and

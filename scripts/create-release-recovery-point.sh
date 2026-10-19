@@ -83,11 +83,20 @@ for timer in "${active_timers[@]}"; do
   "$systemctl_bin" stop "$timer"
 done
 
+backup_job_is_running() {
+  local state
+  state="$("$systemctl_bin" show "$1" --property=ActiveState --value)"
+  case "$state" in
+    active|activating|deactivating|reloading) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 deadline=$((SECONDS + 7200))
 while :; do
   running=false
   for unit in "${service_units[@]}"; do
-    if "$systemctl_bin" is-active --quiet "$unit"; then
+    if backup_job_is_running "$unit"; then
       running=true
       break
     fi
