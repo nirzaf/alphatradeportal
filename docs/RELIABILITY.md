@@ -294,6 +294,15 @@ SHA, object count, and media watermark. Neon is a warm copy, not historical
 restore storage. V1 can stage and validate a verified point without changing
 production; it does not expose live cutover.
 
+Every accepted production release records one point automatically.
+`scripts/create-release-recovery-point.sh` runs after release health passes and
+reuses the existing systemd backup timers rather than adding a scheduler, then
+records verified metadata through `scripts/record-recovery-point.py`. Only a
+point whose release SHA equals the deployed SHA, and which carries both a
+database checksum and a media manifest checksum, counts as restore evidence; at
+most three verified points are retained. Sequencing, the timer set, and failure
+behaviour are owned by [Deployment](./DEPLOYMENT.md) and are not restated here.
+
 Any future cutover must first create and verify a fresh pre-cutover recovery
 point, fence FastAPI/auth-service/worker/PostgreSQL writers and RustFS mutation
 paths, keep Nginx serving recovery maintenance state, and continue independently

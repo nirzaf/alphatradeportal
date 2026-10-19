@@ -25,6 +25,62 @@ verify the checkout and correct the document in the same change.
 | Super Admin cross-portal support               | [Portal access](./PORTAL_ACCESS.md)                                                                 |
 | Architecture model and evidence                | [Architecture understanding](./architecture/architecture-understanding.md)                          |
 
+## Question routing
+
+Start from the question, not from a filename. Each row names the document and the
+section that answers it today.
+
+| Question                                                              | Read                                                                                                                   |
+| --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Which command do I run, and what does it gate?                        | [`AGENTS.md`](../AGENTS.md) Common Workflows, then [`TEST_AUTOMATION_STATUS.md`](./TEST_AUTOMATION_STATUS.md)          |
+| Why did a cart line's price or unit change at submit?                 | [`PROJECT_FEATURES.md`](./PROJECT_FEATURES.md) §8.2, then [`API.md`](./API.md)                                         |
+| Can this actor move this order to this state?                         | [`BUSINESS_LIFECYCLES.md`](./BUSINESS_LIFECYCLES.md), then [`PROJECT_FEATURES.md`](./PROJECT_FEATURES.md) §9           |
+| What happens to stock on approve, dispatch, or cancel?                | [`PROJECT_FEATURES.md`](./PROJECT_FEATURES.md) §7.2 and [`BUSINESS_LIFECYCLES.md`](./BUSINESS_LIFECYCLES.md)           |
+| Which worker runs this job, and how does a stale claim recover?       | [`RELIABILITY.md`](./RELIABILITY.md) durable background work                                                           |
+| Which template or route sends this email or SMS?                      | [`EMAIL_TEMPLATES.md`](./EMAIL_TEMPLATES.md) §3 data-field matrix, then §11.1                                          |
+| Is this route callable by Catalog Staff, or Super Admin only?         | [`PROJECT_FEATURES.md`](./PROJECT_FEATURES.md) §4 and §10.3, then [`PORTAL_ACCESS.md`](./PORTAL_ACCESS.md)             |
+| Where is the Super Admin endpoint surface mapped?                     | [`PROJECT_FEATURES.md`](./PROJECT_FEATURES.md) §10.3                                                                   |
+| Why is a route absent from `openapi.json`?                            | [`API.md`](./API.md), then [`frontend-api-transport-inventory.md`](./architecture/frontend-api-transport-inventory.md) |
+| How do I release, and what stops a bad release?                       | [`DEPLOYMENT.md`](./DEPLOYMENT.md) health gates and post-activation Recovery Point                                     |
+| How do buyers search and navigate deep category trees?                | [`CATEGORY_HIERARCHY.md`](./CATEGORY_HIERARCHY.md) contracts and navigation                                            |
+| What is the current coverage floor, suite list, or quarantine policy? | [`TEST_AUTOMATION_STATUS.md`](./TEST_AUTOMATION_STATUS.md)                                                             |
+| Which file do I edit for feature X?                                   | [`PROJECT_FEATURES.md`](./PROJECT_FEATURES.md) §23–§24                                                                 |
+| May I rename a section, a document, or move content?                  | This handbook, Writing rules                                                                                           |
+| Is a production fact stated here still true?                          | Source-of-truth order below; never treat a dated document as live evidence                                             |
+
+## Code path to owning documents
+
+Use this table when you arrive from a file rather than a question. It is keyed by
+path; the [Consolidation rules](#consolidation-rules) table is keyed by subject
+and the [Change-impact map](#change-impact-map) by change type. The middle column
+is the executable authority, which always outranks prose.
+
+| Code path                                                             | Authority                                                    | Documents                                                                                                                                                |
+| --------------------------------------------------------------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `backend/app/modules/orders/`                                         | `state_machine.py`, `lifecycle.py`                           | §9, §10.2, [`BUSINESS_LIFECYCLES.md`](./BUSINESS_LIFECYCLES.md)                                                                                          |
+| `backend/app/modules/catalog/`                                        | `validation.py`, `service.py`, `products_router.py`          | §7, [`API.md`](./API.md), [`CATALOG_ROBUSTNESS.md`](./CATALOG_ROBUSTNESS.md)                                                                             |
+| `backend/app/modules/inventory/`                                      | `services.py`                                                | §7.2, [`EDGE_CASE_ANALYSIS_AND_HANDLING.md`](./EDGE_CASE_ANALYSIS_AND_HANDLING.md)                                                                       |
+| `backend/app/modules/buyers/`                                         | `lifecycle.py`, `onboarding_router.py`, `features_router.py` | §6, §8.4, [`REGISTRATION_EDGE_CASES.md`](./REGISTRATION_EDGE_CASES.md)                                                                                   |
+| `backend/app/modules/administration/`                                 | `router.py`, `recovery_router.py`, `runtime_settings.py`     | §10.3, [`PORTAL_ACCESS.md`](./PORTAL_ACCESS.md)                                                                                                          |
+| `backend/app/modules/notifications/`                                  | `outbox.py`, `realtime.py`, `router.py`                      | §11, [`RELIABILITY.md`](./RELIABILITY.md)                                                                                                                |
+| `backend/app/modules/feedback/`, `media/`, `reporting/`, `analytics/` | each package's service module                                | [`PORTAL_FEEDBACK.md`](./PORTAL_FEEDBACK.md), [`BUYER_CATALOG_ANALYTICS.md`](./BUYER_CATALOG_ANALYTICS.md), §10.3                                        |
+| `backend/app/platform/auth/`                                          | `access.py`, `dependencies.py`, `jwt_verifier.py`            | §5, §10.3, [`PORTAL_ACCESS.md`](./PORTAL_ACCESS.md)                                                                                                      |
+| `backend/app/platform/settings/`                                      | `config.py`, `runtime_values.py`                             | §7, [`PRODUCTION_DEPLOYMENT.md`](./PRODUCTION_DEPLOYMENT.md)                                                                                             |
+| `backend/app/migrations/versions/`                                    | the revision files themselves                                | §14, [`RELIABILITY.md`](./RELIABILITY.md) release safety                                                                                                 |
+| `auth-service/src/`                                                   | `auth-factory.ts`, `mailer.ts`, `templates.ts`               | §5, [`EMAIL_TEMPLATES.md`](./EMAIL_TEMPLATES.md)                                                                                                         |
+| `packages/shared/src/i18n.tsx`, `i18n/`                               | `translations.ts`                                            | §12, [`localization/`](./localization/SINHALA_TAMIL_GLOSSARY.md)                                                                                         |
+| `packages/shared/src/api/`, `auth/`                                   | `client.ts`, `token-manager.ts`, `generated.ts`              | [`API.md`](./API.md), [`frontend-api-transport-inventory.md`](./architecture/frontend-api-transport-inventory.md)                                        |
+| `buyers-frontend/`, `admin-frontend/`, `super-admin-frontend/`        | each `src/App.tsx` and its feature components                | §23–§24, [`PORTAL_ACCESS.md`](./PORTAL_ACCESS.md)                                                                                                        |
+| `nginx/`                                                              | `nginx.conf`, `snippets/api.conf`                            | [`PRODUCTION_DEPLOYMENT.md`](./PRODUCTION_DEPLOYMENT.md), [`API.md`](./API.md)                                                                           |
+| `docker-compose*.yml`, `infra/`                                       | Compose files, `github-runners/deploy-commit`, `systemd/`    | [`DEPLOYMENT.md`](./DEPLOYMENT.md), [`VPS-INFRASTRUCTURE.md`](./VPS-INFRASTRUCTURE.md), [`CI_CD_SELF_HOSTED_RUNNERS.md`](./CI_CD_SELF_HOSTED_RUNNERS.md) |
+| `observability/`                                                      | `vector/vector.toml`                                         | [`MAINTAINER_LOG_OPERATIONS.md`](./MAINTAINER_LOG_OPERATIONS.md), [`AWS_MONITORING.md`](./AWS_MONITORING.md)                                             |
+| `e2e/`, `playwright.config.ts`                                        | `playwright.config.ts` projects and worker settings          | [`TEST_AUTOMATION_STATUS.md`](./TEST_AUTOMATION_STATUS.md), [`CI_CD_SELF_HOSTED_RUNNERS.md`](./CI_CD_SELF_HOSTED_RUNNERS.md)                             |
+| `scripts/`                                                            | the script itself                                            | [`AGENTS.md`](../AGENTS.md), this handbook Validation section                                                                                            |
+
+Section numbers in [`PROJECT_FEATURES.md`](./PROJECT_FEATURES.md) are stable
+identifiers referenced by [`AGENTS.md`](../AGENTS.md), the root
+[`README.md`](../README.md), and this handbook; never renumber them.
+
 ## Authority and classification
 
 The Authority and Classification columns use one closed vocabulary, so readers
@@ -166,6 +222,26 @@ test results, scores, and SHAs are historical. Use the current commands in
 | [Manage Products media findings](../output/audits/manage-products-2026-10-13/media/FINDINGS.md)    | Point-in-time audit              | Media audit evidence for the same review                                                                                                         |
 | [Text.lk sender-ID package](../output/textlk-sender-id-package/README.md)                          | Historical                       | Provider application evidence bundle. Not runtime configuration, contains no credentials, and does not prove sender-ID approval or live delivery |
 
+## Boundaries — what each document does not cover
+
+Each Current document below deliberately excludes the subject in the right-hand
+column. Read the owner instead of assuming the topic is missing.
+
+| Document                                                | Does not cover — go here instead                                                                                                                                 |
+| ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [API guide](./API.md)                                   | Business rules and state transitions ([Business lifecycles](./BUSINESS_LIFECYCLES.md)); the generated [`openapi.json`](./openapi.json) outranks this prose       |
+| [Project features](./PROJECT_FEATURES.md)               | Retry/timeout guarantees ([Reliability](./RELIABILITY.md)); release steps ([Deployment](./DEPLOYMENT.md)); per-route contracts ([API guide](./API.md))           |
+| [Business lifecycles](./BUSINESS_LIFECYCLES.md)         | HTTP contracts and status codes ([API guide](./API.md)); category model internals ([Category hierarchy](./CATEGORY_HIERARCHY.md))                                |
+| [Category hierarchy](./CATEGORY_HIERARCHY.md)           | Catalog write integrity and authorization ([Catalog robustness](./CATALOG_ROBUSTNESS.md)); the release procedure ([Deployment](./DEPLOYMENT.md))                 |
+| [Catalog robustness](./CATALOG_ROBUSTNESS.md)           | Commit, deploy, or release state — it records no release evidence; also not the category model ([Category hierarchy](./CATEGORY_HIERARCHY.md))                   |
+| [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md) | Admin or Super Admin reporting surfaces ([Project features](./PROJECT_FEATURES.md) §10.3)                                                                        |
+| [Reliability contract](./RELIABILITY.md)                | Step-by-step release and rollback ([Deployment](./DEPLOYMENT.md)); interactive triage ([Debugging guide](./DEBUGGING.md))                                        |
+| [Debugging guide](./DEBUGGING.md)                       | Retry policy and invariants ([Reliability](./RELIABILITY.md)); the log pipeline itself ([Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md))             |
+| [Deployment runbook](./DEPLOYMENT.md)                   | Production variable reference ([Production deployment](./PRODUCTION_DEPLOYMENT.md)); workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)) |
+| [Production deployment](./PRODUCTION_DEPLOYMENT.md)     | The release, verification, and rollback procedure ([Deployment](./DEPLOYMENT.md))                                                                                |
+| [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md) | Runner trust, images, and caches ([Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md))                                                                         |
+| [AGENTS.md](../AGENTS.md)                               | Architecture rationale ([Architecture understanding](./architecture/architecture-understanding.md)); per-route contracts ([API guide](./API.md))                 |
+
 ## Consolidation rules
 
 Keep one authoritative procedure per concern. Link to the owning page instead
@@ -273,7 +349,12 @@ with test counts copied from an audit document.
   date is the evidence.
 - **Names.** New documents use `UPPER_SNAKE_CASE.md` (or kebab-case inside
   `architecture/`), contain no spaces, and are added to the catalog before
-  merge.
+  merge. One tracked file still violates this: `VPS-INFRASTRUCTURE.md`, which
+  uses a hyphen (`zoho-notebook-mcp.md` was already migrated). Clearing the
+  violation means renaming the file, updating every inbound link and this
+  catalog, and editing the gate-named path list in `scripts/check-docs.mjs` in
+  the same change, because that script reads the path directly. Do not
+  half-rename: a partial rename breaks the documentation gate.
 - **Links.** Index links use the inline `](./path)` or `](../path)` form. The
   gate matches that exact substring, so reference-style links or
   percent-encoded spaces silently fail catalog coverage. Prefer stable symbols,

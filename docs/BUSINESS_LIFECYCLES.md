@@ -354,11 +354,9 @@ Executable authorities are
 
 ### Three-level categories
 
-See [Category hierarchy](./CATEGORY_HIERARCHY.md). Category create and patch
-accept additive `parentId` (null means root); responses add depth, path, ancestor
-IDs and effective activity. Buyer dashboard retains `categories: string[]` and
-adds `categoryHierarchy`. Existing name-based product/category links remain
-valid. Parent catalog filters and counts include eligible descendants.
+Category assignment and subtree filtering do not change the actors or transitions
+above. The model, request contract, activity rules, and navigation behavior are
+owned by [Category hierarchy](./CATEGORY_HIERARCHY.md).
 
 ## Scheduled offer pricing lifecycle
 
