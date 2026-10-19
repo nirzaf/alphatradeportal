@@ -4,11 +4,17 @@
 
 - Implement and verify new changes in the existing main worktree on the `main` branch by default.
 - Create or switch to a feature branch or additional worktree only when the user explicitly requests a new branch or worktree.
-- Before editing, confirm the active worktree and branch. If the current checkout is not `main`, use the existing main worktree when available. If none exists, switch the current checkout to `main` only when it is clean; preserve uncommitted changes and never reset or discard work to switch branches.
+  -Before editing, confirm the active worktree and branch. If the current checkout is not `main`,
+  use the existing main worktree when available. If none exists, switch the current checkout to
+  `main` only when it is clean; preserve uncommitted changes and never reset or discard work to
+  switch branches.
 - A direct user request for another branch or worktree overrides this default for that task.
-- Before each release, identify and retain the last successful production release as the quick application rollback target throughout the rollback window. Keep this source rollback target distinct from verified database/media Recovery Point evidence required for schema or data changes.
+  -Before each release, identify and retain the last successful production release as the quick
+  application rollback target throughout the rollback window. Keep this source rollback target
+  distinct from verified database/media Recovery Point evidence required for schema or data
+  changes.
 
-> **Last code audit:** 2026-09-03. Start at [docs/README.md](docs/README.md) for
+> **Last code audit:** 2026-10-19. Start at [docs/README.md](docs/README.md) for
 > document ownership, authority, historical-snapshot rules, and the required
 > documentation gate.
 
@@ -44,10 +50,38 @@ Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `do
 | `auth-service`         | TypeScript / Better Auth + Hono   | `auth-service/src/server.ts`               | Issues EdDSA JWTs; JWKS at `/api/auth/jwks`; buyer mobile, Admin email, and Super Admin email OTP endpoints; centralized mail delivery |
 | `nginx`                | Config only                       | `nginx/nginx.conf`, `nginx/nginx.dev.conf` | Reverse proxy; serves built `buyers-frontend/dist` + `admin-frontend/dist` + `super-admin-frontend/dist`                               |
 
-- The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a portal profile. Canonical `/api/v1/admin/**` routes require an active Admin or elevated Super Admin whose current session has completed the Admin **email OTP** gate where applicable; the JWT still exposes this compatibility state as `mfa: true` and the backend's legacy failure code remains `ADMIN_MFA_REQUIRED`. Authenticator TOTP is not the current Admin login gate. The restricted `catalog_staff` role shares email OTP but is permitted only on catalog/product/category, product-upload, media, banner-only business-content operations, and feedback submission; Admins own its account lifecycle through `/api/v1/admin/staff`. All other Admin dependencies remain closed to Catalog Staff. An elevated Super Admin may also inspect the Buyer dashboard through its dedicated support access dependency; Buyer-only ownership and write routes remain Buyer-only. Endpoint reference: [docs/API.md](docs/API.md) and [docs/PORTAL_ACCESS.md](docs/PORTAL_ACCESS.md).
-- Backend schema migrations live in `backend/app/migrations` (Alembic, repository head `055_configurable_selling_units`, config `backend/alembic.ini`); migration 033 replaces legacy catalog categories and reassigns existing products; migration 044 persists image-provider provenance; migration 045 hardens image-queue claims, immutable source identity, candidate cleanup, and worker heartbeat metadata; migration 046 adds Buyer saved products, draft carts, notification preferences, claims, and stock alerts; migration 047 adds the fail-closed product stock/reservation invariant; migration 050 adds three-level category hierarchy; migration 051 adds optional product-category assignments; migration 052 adds scheduled product offers; migration 053 adds sellable price units and backfills existing products to each without changing numeric prices; migration 054 expands the allowed price units to 40pc and 60pc without rewriting rows; migration 055 adds configurable selling-unit types and immutable order composition snapshots, backfills only product piece counts, and remains high-risk/recovery-controlled. `auth:migrate` first performs the fail-closed Better Auth 1.7 credential-account issuer backfill, then runs the version-matched `auth` CLI schema migration and the repository auth helpers.
+-The backend verifies auth-service JWTs (EdDSA, issuer/audience checks) and maps `sub` to a
+portal profile. Canonical `/api/v1/admin/**` routes require an active Admin or elevated Super
+Admin whose current session has completed the Admin **email OTP** gate where applicable; the JWT
+still exposes this compatibility state as `mfa: true` and the backend's legacy failure code
+remains `ADMIN_MFA_REQUIRED`. Authenticator TOTP is not the current Admin login gate. The
+restricted `catalog_staff` role shares email OTP but is permitted only on
+catalog/product/category, product-upload, media, banner-only business-content operations, and
+feedback submission; Admins own its account lifecycle through `/api/v1/admin/staff`. All other
+Admin dependencies remain closed to Catalog Staff. An elevated Super Admin may also inspect the
+Buyer dashboard through its dedicated support access dependency; Buyer-only ownership and write
+routes remain Buyer-only. Endpoint reference: [docs/API.md](docs/API.md) and
+[docs/PORTAL_ACCESS.md](docs/PORTAL_ACCESS.md).
+-Backend schema migrations live in `backend/app/migrations` (Alembic, repository head
+`055_configurable_selling_units`, config `backend/alembic.ini`); migration 033 replaces legacy
+catalog categories and reassigns existing products; migration 044 persists image-provider
+provenance; migration 045 hardens image-queue claims, immutable source identity, candidate
+cleanup, and worker heartbeat metadata; migration 046 adds Buyer saved products, draft carts,
+notification preferences, claims, and stock alerts; migration 047 adds the fail-closed product
+stock/reservation invariant; migration 050 adds three-level category hierarchy; migration 051
+adds optional product-category assignments; migration 052 adds scheduled product offers;
+migration 053 adds sellable price units and backfills existing products to each without changing
+numeric prices; migration 054 expands the allowed price units to 40pc and 60pc without rewriting
+rows; migration 055 adds configurable selling-unit types and immutable order composition
+snapshots, backfills only product piece counts, and remains high-risk/recovery-controlled.
+`auth:migrate` first performs the fail-closed Better Auth 1.7 credential-account issuer
+backfill, then runs the version-matched `auth` CLI schema migration and the repository auth
+helpers.
+
 - Backend tests: `backend/tests` (pytest, wired via `pytest.ini` with `pythonpath = backend`).
-- Regenerate `docs/openapi.json` after changing API routes: `PYTHONPATH=backend python3 scripts/export_openapi.py`. The generated spec is the route-level source of truth; `docs/API.md` is the human-readable companion.
+  -Regenerate `docs/openapi.json` after changing API routes:
+  `PYTHONPATH=backend python3 scripts/export_openapi.py`. The generated spec is the route-level
+  source of truth; `docs/API.md` is the human-readable companion.
 - Order lifecycle: `submitted → approved/rejected/cancelled`, then approved orders
   can move through `processing → dispatched → delivered`; cancellation is also
   allowed from `approved` and `processing`, but not after dispatch. Submission
@@ -62,7 +96,12 @@ Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `do
   Business approval never verifies optional email ownership. Restrictive states
   persist a Buyer-visible reason, queue localized email/SMS durably, block API
   access immediately, and trigger best-effort post-commit session revocation.
-- Super Admin Overview is the feature-owned cockpit read model at `backend/app/modules/reporting/cockpit_router.py` and `super-admin-frontend/src/components/cockpit/`; it aggregates bounded period-scoped metrics without exposing raw tables. Provider-accepted communication usage is recorded in `communication_delivery_events` at the auth-service delivery boundary with unique outbox delivery keys and no recipient/body/OTP data.
+  -Super Admin Overview is the feature-owned cockpit read model at
+  `backend/app/modules/reporting/cockpit_router.py` and
+  `super-admin-frontend/src/components/cockpit/`; it aggregates bounded period-scoped metrics
+  without exposing raw tables. Provider-accepted communication usage is recorded in
+  `communication_delivery_events` at the auth-service delivery boundary with unique outbox
+  delivery keys and no recipient/body/OTP data.
 - Inventory is feature-flagged: stock checks/reservations run only when the
   effective `enable_inventory` value is true. Static defaults live in
   `backend/app/platform/settings/config.py`; runtime overrides are resolved by
@@ -70,19 +109,32 @@ Multi-service monorepo sharing one PostgreSQL 18.4 database (`db` service in `do
   `backend/app/modules/administration/runtime_settings.py`. Fulfilment edits do
   not mutate stock; dispatch deducts the shipped quantity and clears the full
   current order reservation.
-- All auth and business email is centralized in `auth-service/src/mailer.ts`. FastAPI calls `/internal/mail/send` via `INTERNAL_MAIL_TOKEN` (`backend/app/platform/email/service.py`); production selects the UseSend HTTPS API as the primary provider (`MAIL_PROVIDER=usesend`) and falls back to Resend when configured (`MAIL_FALLBACK_PROVIDER=resend`). SMTP remains a supported development/rollback transport. Never expose provider credentials to the browser or commit them.
-- Nginx must match `/api/auth/*` before the general `/api/*` location: auth traffic proxies to `auth-service:3000`, all other application API traffic proxies to FastAPI. Frontends derive the API origin from `VITE_API_URL` or `VITE_BASE_DOMAIN`; do not hard-code a base domain in executable source.
+  -All auth and business email is centralized in `auth-service/src/mailer.ts`. FastAPI calls
+  `/internal/mail/send` via `INTERNAL_MAIL_TOKEN` (`backend/app/platform/email/service.py`);
+  production selects the UseSend HTTPS API as the primary provider (`MAIL_PROVIDER=usesend`) and
+  falls back to Resend when configured (`MAIL_FALLBACK_PROVIDER=resend`). SMTP remains a supported
+  development/rollback transport. Never expose provider credentials to the browser or commit them.
+  -Nginx must match `/api/auth/*` before the general `/api/*` location: auth traffic proxies to
+  `auth-service:3000`, all other application API traffic proxies to FastAPI. Frontends derive the
+  API origin from `VITE_API_URL` or `VITE_BASE_DOMAIN`; do not hard-code a base domain in
+  executable source.
 - `docs/PROJECT_FEATURES.md` is the authoritative spec; its §22 (status matrix) and §24 (navigation guide) must be updated in the same merge as any feature change.
 - Every tracked Markdown file must be indexed by `docs/README.md`. Run
   `pnpm run check:docs` whenever behavior, commands, routes, migrations,
   infrastructure, or documentation changes. Historical audit results must stay
   explicitly labeled and must not be used as current release evidence.
-- Production hostnames are derived from `BASE_DOMAIN`: `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`, `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `api.${BASE_DOMAIN}`, and `cdn.${BASE_DOMAIN}`; keep local defaults and production values distinct.
+  -Production hostnames are derived from `BASE_DOMAIN`: `${BASE_DOMAIN}`, `www.${BASE_DOMAIN}`,
+  `admin.${BASE_DOMAIN}`, `superadmin.${BASE_DOMAIN}`, `api.${BASE_DOMAIN}`, and
+  `cdn.${BASE_DOMAIN}`; keep local defaults and production values distinct.
 - Production traffic uses the Cloudflare Tunnel to `127.0.0.1:8081`; the co-located `l4l` Compose project is out of scope and must not be restarted or modified.
 
 ## Code Style Guidelines
 
-- Backend: async SQLAlchemy 2.0 + Pydantic v2 throughout; routers stay thin, business logic belongs in the owning `backend/app/modules/<domain>/` package, and cross-cutting infrastructure belongs in `backend/app/platform/`; extract complex conditions into named booleans; descriptive variable names.
+-Backend: async SQLAlchemy 2.0 + Pydantic v2 throughout; routers stay thin, business logic
+belongs in the owning `backend/app/modules/<domain>/` package, and cross-cutting infrastructure
+belongs in `backend/app/platform/`; extract complex conditions into named booleans; descriptive
+variable names.
+
 - Frontend: TypeScript everywhere; API calls go through the owning
   `buyers-frontend/src/api/`, `admin-frontend/src/api/`,
   `super-admin-frontend/src/api/`, or `packages/shared/src/api/` client module,
@@ -163,11 +215,12 @@ documentation map, and [docs/API.md](docs/API.md) for the API reference.
   ordered row locks/state machine → domain rows + audit + in-app notification +
   provider outbox in one request-scoped PostgreSQL transaction. Provider I/O
   never belongs inside the business transaction.
-- **Background flow:** dedicated `backend/app/worker.py` supervises eleven loops
-  plus a group-scoped heartbeat: email/SMS outbox, durable campaign fan-out,
-  product-image, responsive image-variants, media, staged-upload cleanup,
-  reservation-expiry, invoice-cache rendering/cleanup, mail-transaction
-  retention, catalog-analytics retention, and private feedback-artifact cleanup.
+- **Background flow:** dedicated `backend/app/worker.py` supervises thirteen
+  loops plus a group-scoped heartbeat: email/SMS outbox, durable campaign
+  fan-out, back-in-stock alerts, product-image, responsive image-variants, media
+  enhancement, staged-upload cleanup, reservation-expiry, invoice-cache
+  rendering/cleanup, mail-transaction retention, catalog-analytics retention,
+  private feedback-artifact cleanup, and private claim-artifact cleanup.
   Production partitions them across `worker`, `worker-media`, and
   `worker-maintenance` by `WORKER_GROUP`; `core` is a one-release local
   compatibility role. Claims use `SKIP LOCKED` or leases;

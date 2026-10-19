@@ -1,8 +1,10 @@
 # Catalog robustness
 
-Status: implemented and locally verified on main, uncommitted and unreleased. Epic CATALOG-ROBUST-01.
-This document describes the candidate; passing evidence is recorded only after
-execution. Production data and storage are not changed by this work.
+Status: implemented and locally verified as the 2026-10-13 candidate (Epic
+CATALOG-ROBUST-01). This document does not record commit or release state; check
+git history and the [Deployment runbook](./DEPLOYMENT.md) for that. Passing
+evidence is recorded only after execution, and production data and storage are
+not changed by this work.
 
 | Story | Candidate implementation                                                                                                                                          | Verification ownership                                      |
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
