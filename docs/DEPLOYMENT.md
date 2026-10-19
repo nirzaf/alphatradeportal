@@ -248,7 +248,7 @@ The deployment wrapper performs these operations:
     serializes Recovery Point writers, pauses the active database archive,
     media copy/reconcile, and backup verification timers, and waits for
     in-flight jobs; then writes a new encrypted
-    PostgreSQL archive, refreshes the append-preserving media copy and
+    PostgreSQL archive, performs a full append-preserving media reconciliation and
     manifest, and verifies both the off-host backups and database media
     references. Every report must complete after this checkpoint starts, and
     the Recovery Point must contain the deployed SHA plus database and media

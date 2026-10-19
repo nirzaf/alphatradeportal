@@ -17,6 +17,7 @@ if [[ ! -r /etc/ckc-backup.env ]]; then
 fi
 
 units=(
+  alphatrade-recovery-controller.service
   alphatrade-media-backup.service
   alphatrade-media-backup.timer
   alphatrade-media-reconcile.service
@@ -51,6 +52,7 @@ chmod 0755 \
 install -d -o root -g root -m 0700 /var/lib/ckc-backup
 systemctl daemon-reload
 systemctl enable --now \
+  alphatrade-recovery-controller.service \
   alphatrade-media-backup.timer \
   alphatrade-media-reconcile.timer \
   alphatrade-postgres-archive.timer \

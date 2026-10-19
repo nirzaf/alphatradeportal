@@ -313,12 +313,19 @@ Authorization is an operating-system trust boundary, not an identity allowlist.
 A request is accepted only when the Unix-socket peer credentials match: the peer
 UID equals `RECOVERY_CONTROLLER_CLIENT_UID`, the peer runs as root, or the peer
 GID equals `RECOVERY_CONTROLLER_GROUP_GID`. `infra/systemd/alphatrade-recovery-controller.service`
-runs the controller as `root` and pins both values to `999`, the backend service
-account, through `RECOVERY_CONTROLLER_SOCKET`
+runs the controller as `root` and pins the client UID to `100` and socket group
+to `999`. The backend image pins its service UID to `100` and joins group `999`
+through Compose. The socket is configured through `RECOVERY_CONTROLLER_SOCKET`
 (`/run/alphatrade/recovery-controller.sock`). No operator email variable exists
 and there is no dual-approval step: the peer-credential check is the only
 authorization boundary, so a compromised process running as the service account
 can already reach the controller.
+
+The backup installer installs and starts the controller alongside its timers.
+The runtime directory belongs to group `999` with mode `0750` and survives
+controller restarts so the existing container bind mount stays valid. Linux
+peer credentials are decoded from the kernel's binary `ucred` structure before
+checking the configured UID/GID; malformed credentials remain denied.
 
 ## Release safety
 

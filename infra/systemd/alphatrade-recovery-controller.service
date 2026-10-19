@@ -8,12 +8,13 @@ Type=simple
 ExecStart=/usr/bin/python3 /opt/ckc/scripts/alphatrade_recovery_controller.py
 EnvironmentFile=/etc/ckc-backup.env
 Environment=RECOVERY_CONTROLLER_SOCKET=/run/alphatrade/recovery-controller.sock
-Environment=RECOVERY_CONTROLLER_CLIENT_UID=999
+Environment=RECOVERY_CONTROLLER_CLIENT_UID=100
 Environment=RECOVERY_CONTROLLER_GROUP_GID=999
 User=root
-Group=root
+Group=999
 RuntimeDirectory=alphatrade
 RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
 Restart=always
 RestartSec=2s
 NoNewPrivileges=true
