@@ -10,13 +10,24 @@ test("@regression three-level category creation and Buyer deep-link navigation",
   await page.goto(`${ADMIN_URL}/?section=catalog`);
   await page.getByRole("button", { name: "Manage categories", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Manage categories", exact: true });
-  let parentId: number | null = null;
-  const names = [`Tree root ${suffix}`, `Tree child ${suffix}`, `Tree leaf ${suffix}`];
+  const names = [
+    `Tree root ${suffix}`,
+    `Tree child ${suffix}`,
+    `Tree sibling ${suffix}`,
+    `Tree leaf ${suffix}`,
+  ];
   const categoryIds: number[] = [];
-  for (const name of names) {
-    await dialog
-      .getByRole("combobox", { name: "Parent category", exact: true })
-      .selectOption(parentId == null ? "" : String(parentId));
+
+  async function createCategory(
+    name: string,
+    selectedParentId: number | null,
+    selectParent: boolean,
+  ) {
+    if (selectParent) {
+      await dialog
+        .getByRole("combobox", { name: "Parent category", exact: true })
+        .selectOption(selectedParentId == null ? "" : String(selectedParentId));
+    }
     await dialog.getByPlaceholder("Enter category name", { exact: true }).fill(name);
     const response = page.waitForResponse(
       (response) =>
@@ -25,16 +36,30 @@ test("@regression three-level category creation and Buyer deep-link navigation",
     await dialog.getByRole("button", { name: "Add category", exact: true }).click();
     const saved = await response;
     expect(saved.status()).toBe(201);
+    expect(saved.request().postDataJSON().parentId).toBe(selectedParentId);
     const category = (await saved.json()).category;
-    expect(category.parentId).toBe(parentId);
+    expect(category.parentId).toBe(selectedParentId);
     categoryIds.push(category.id);
-    parentId = category.id;
     await expect(dialog.getByPlaceholder("Enter category name", { exact: true })).toHaveValue("");
+    return category.id as number;
   }
+
+  const rootId = await createCategory(names[0], null, true);
+  const firstChildId = await createCategory(names[1], rootId, true);
+  await expect(dialog.getByRole("combobox", { name: "Parent category", exact: true })).toHaveValue(
+    String(rootId),
+  );
+
+  // Keep the root selected to prove that a second consecutive child is a sibling.
+  await createCategory(names[2], rootId, false);
+  await expect(dialog.getByText(names[1], { exact: true })).toBeVisible();
+  await expect(dialog.getByText(names[2], { exact: true })).toBeVisible();
+
+  await createCategory(names[3], firstChildId, true);
   await expect(
     dialog
       .getByRole("combobox", { name: "Parent category", exact: true })
-      .getByRole("option", { name: names.join(" › "), exact: true }),
+      .getByRole("option", { name: names[0] + " › " + names[1] + " › " + names[3], exact: true }),
   ).toHaveCount(0);
 
   const secondaryCategory = `Tree secondary ${suffix}`;
@@ -48,6 +73,26 @@ test("@regression three-level category creation and Buyer deep-link navigation",
   const secondarySaved = await secondaryResponse;
   expect(secondarySaved.status()).toBe(201);
   const secondaryCategoryId = (await secondarySaved.json()).category.id as number;
+
+  const removableSubcategory = `Tree removable ${suffix}`;
+  const removableSubcategoryId = await createCategory(
+    removableSubcategory,
+    secondaryCategoryId,
+    true,
+  );
+  await dialog.getByRole("button", { name: `Delete subcategory ${removableSubcategory}` }).click();
+  await expect(dialog.getByText(/permanently deletes the subcategory/i)).toBeVisible();
+  const deleteResponse = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(`/admin/categories/${removableSubcategoryId}`) &&
+      response.request().method() === "DELETE",
+  );
+  await dialog.getByRole("button", { name: "Delete subcategory", exact: true }).click();
+  expect((await deleteResponse).status()).toBe(200);
+  await expect(
+    dialog.getByRole("button", { name: `Delete subcategory ${removableSubcategory}` }),
+  ).toHaveCount(0);
+
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
 
   const sku = `ATC-MC-${suffix}`;
@@ -61,7 +106,7 @@ test("@regression three-level category creation and Buyer deep-link navigation",
     .fill("One product, one inventory record, with multiple category assignments.");
   await productDialog
     .getByRole("combobox", { name: "Primary category (required)", exact: true })
-    .selectOption(names[2]);
+    .selectOption(names[3]);
   await productDialog.getByRole("checkbox", { name: names[0], exact: true }).check();
   await productDialog.getByRole("checkbox", { name: secondaryCategory, exact: true }).check();
   await productDialog.getByRole("spinbutton", { name: "Price (Rs.)", exact: true }).fill("44");
@@ -97,7 +142,7 @@ test("@regression three-level category creation and Buyer deep-link navigation",
     const buyer = await context.newPage();
     await browserSignIn(buyer, BUYER_URL, "buyer@e2e.example.com");
     await expect(buyer.getByRole("heading", { name: "All products", exact: true })).toBeVisible();
-    await buyer.goto(`${BUYER_URL}/?category=${encodeURIComponent(names[2])}`);
+    await buyer.goto(`${BUYER_URL}/?category=${encodeURIComponent(names[3])}`);
     await expect(buyer.getByText(productName, { exact: true })).toHaveCount(1);
     await buyer.goto(`${BUYER_URL}/?category=${encodeURIComponent(names[0])}`);
     await expect(buyer.getByText(productName, { exact: true })).toHaveCount(1);
@@ -121,6 +166,12 @@ test("@regression three-level category creation and Buyer deep-link navigation",
       buyer
         .getByRole("dialog")
         .getByRole("button", { name: new RegExp(names[1]) })
+        .last(),
+    ).toBeVisible();
+    await expect(
+      buyer
+        .getByRole("dialog")
+        .getByRole("button", { name: new RegExp(names[2]) })
         .last(),
     ).toBeVisible();
   } finally {

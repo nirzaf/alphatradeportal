@@ -10,8 +10,10 @@ import { getBuyers, updateBuyerStatus } from "@/api/buyers";
 import { listAdminOrders } from "@/api/adminOrders";
 import {
   checkSkuAvailability,
+  deleteCategory,
   getImageEnhancements,
   getProductDetail,
+  listCategories,
   listAdminProducts,
   patchProduct,
   queueImageEnhancements,
@@ -313,6 +315,7 @@ vi.mock("@/api/catalog", () => ({
   getImageEnhancements: vi.fn(),
   reviewImageEnhancements: vi.fn(),
   createCategory: vi.fn(),
+  deleteCategory: vi.fn(),
   updateCategory: vi.fn(),
 }));
 vi.mock("@/api/media", () => mediaMocks);
@@ -328,6 +331,10 @@ describe("admin application workflows", () => {
     authState.mfaEnabled = true;
     cleanup();
     vi.clearAllMocks();
+    vi.mocked(listCategories).mockResolvedValue([
+      { id: 1, name: "Beverages", sortOrder: 1, active: true },
+    ]);
+    vi.mocked(deleteCategory).mockResolvedValue({ ok: true });
     // Node's Request and its signal must come from the same realm under jsdom.
     const controller = transferableAbortController();
     vi.stubGlobal("AbortController", controller.constructor);
@@ -1144,6 +1151,81 @@ describe("admin application workflows", () => {
     );
 
     expect(await screen.findByText("Only JPEG, PNG, WebP, or AVIF allowed")).toBeTruthy();
+  });
+
+  it("deletes a confirmed empty subcategory and refreshes the catalog state", async () => {
+    const root = { id: 31, name: "Delete test root", sortOrder: 1, active: true };
+    const child = {
+      id: 32,
+      name: "Delete test child",
+      sortOrder: 1,
+      active: true,
+      parentId: root.id,
+      depth: 2,
+      path: [root.name, "Delete test child"],
+      ancestorIds: [root.id],
+      effectiveActive: true,
+    };
+    vi.mocked(listCategories).mockResolvedValue([root, child]);
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Manage categories" }));
+    const dialog = await screen.findByRole("dialog", { name: "Manage categories" });
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Parent category" }), {
+      target: { value: String(root.id) },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Delete subcategory Delete test child" }),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete subcategory" }));
+
+    await waitFor(() => expect(deleteCategory).toHaveBeenCalledWith(child.id));
+  });
+
+  it("shows an actionable message when assigned products prevent category deletion", async () => {
+    const root = { id: 41, name: "Assigned root", sortOrder: 1, active: true };
+    const child = {
+      id: 42,
+      name: "Assigned child",
+      sortOrder: 1,
+      active: true,
+      parentId: root.id,
+      depth: 2,
+      path: [root.name, "Assigned child"],
+      ancestorIds: [root.id],
+      effectiveActive: true,
+    };
+    vi.mocked(listCategories).mockResolvedValue([root, child]);
+    vi.mocked(deleteCategory).mockRejectedValue(
+      new RequestError("Category has products", 409, "CATEGORY_HAS_PRODUCTS"),
+    );
+    window.history.replaceState(null, "", "/?section=catalog");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(await screen.findByRole("button", { name: "Manage categories" }));
+    const dialog = await screen.findByRole("dialog", { name: "Manage categories" });
+    fireEvent.change(within(dialog).getByRole("combobox", { name: "Parent category" }), {
+      target: { value: String(root.id) },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Delete subcategory Assigned child" }),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Delete subcategory" }));
+
+    expect(
+      await within(dialog).findByText(
+        "This subcategory has products assigned. Reassign those products before deleting it.",
+      ),
+    ).toBeTruthy();
   });
 
   it("rejects oversized uploads at the image field before calling the API", async () => {

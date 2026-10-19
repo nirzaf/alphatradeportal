@@ -8,7 +8,17 @@ import {
 } from "@alphatrade/shared";
 import type { Language, LocalizedCategoryValues } from "@alphatrade/shared";
 import type { ProductCategory } from "@/api/catalog";
-import { Check, ChevronRight, Loader2, Lock, LockOpen, Pencil, Plus, X } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  Loader2,
+  Lock,
+  LockOpen,
+  Pencil,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 
 type Props = {
   categories: ProductCategory[];
@@ -32,6 +42,7 @@ type Props = {
     localized: LocalizedCategoryValues,
     parentId?: number | null,
   ) => Promise<void> | void;
+  onDelete?: (category: ProductCategory) => Promise<boolean | void> | boolean | void;
   onClose: () => void;
 };
 
@@ -49,6 +60,7 @@ export default function CategoryManagerDialog({
   onCreate,
   onToggle,
   onRename,
+  onDelete,
   onClose,
 }: Props) {
   const { t, language } = useLanguage();
@@ -61,18 +73,34 @@ export default function CategoryManagerDialog({
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
   const [editingParentId, setEditingParentId] = useState<number | null>(null);
   const [editingLocalized, setEditingLocalized] = useState<LocalizedCategoryValues>({});
+  const [deleteRequestId, setDeleteRequestId] = useState<number | null>(null);
   const parent = categories.find((category) => category.id === parentId);
   const visibleCategories = categories.filter((category) =>
     (category.ancestorIds ?? []).every((id) => expanded.has(id)),
   );
   const categoryLocalized = localized ?? {};
 
-  function resetCreation() {
+  function selectParent(nextParentId: number | null) {
+    setParentId(nextParentId);
+    if (nextParentId === null) return;
+
+    const selectedParent = categories.find((category) => category.id === nextParentId);
+    if (!selectedParent) return;
+    setExpanded(
+      (current) => new Set([...current, ...(selectedParent.ancestorIds ?? []), selectedParent.id]),
+    );
+  }
+
+  function clearCreationDraft() {
     onReset?.();
-    setParentId(null);
     onNameChange("");
     onLocalizedChange?.("ta", "");
     onLocalizedChange?.("si", "");
+  }
+
+  function resetCreation() {
+    clearCreationDraft();
+    setParentId(null);
   }
 
   function startEditing(category: ProductCategory) {
@@ -119,6 +147,19 @@ export default function CategoryManagerDialog({
     }
   }
 
+  async function confirmDelete(category: ProductCategory) {
+    if (!onDelete || saving || actionId !== null) return;
+    const deleted = await onDelete(category);
+    if (deleted === false) return;
+    setDeleteRequestId(null);
+    setExpanded((current) => {
+      const next = new Set(current);
+      next.delete(category.id);
+      return next;
+    });
+    if (parentId === category.id) resetCreation();
+  }
+
   return (
     <Dialog
       kicker={t("catalogManagement")}
@@ -137,7 +178,7 @@ export default function CategoryManagerDialog({
             disabled={saving}
             className="w-full min-h-11 border rounded-xl px-3"
             onChange={(event) =>
-              setParentId(event.target.value ? Number(event.target.value) : null)
+              selectParent(event.target.value ? Number(event.target.value) : null)
             }
           >
             <option value="">{t("categoryRoot")}</option>
@@ -157,7 +198,7 @@ export default function CategoryManagerDialog({
           className="flex gap-2.5 items-end"
           onSubmit={(event) => {
             void Promise.resolve(onCreate(event, parentId)).then((saved) => {
-              if (saved === true) resetCreation();
+              if (saved === true) clearCreationDraft();
             });
           }}
           aria-busy={saving}
@@ -413,19 +454,15 @@ export default function CategoryManagerDialog({
                   </div>
                 )}
 
-                <div className="flex flex-wrap items-center shrink-0">
+                <div className="flex flex-wrap items-center gap-1 shrink-0">
                   {(category.depth ?? 1) < 3 && (category.effectiveActive ?? category.active) && (
                     <button
                       type="button"
                       disabled={saving || actionId !== null}
                       className="min-h-11 text-xs px-2 text-brand"
                       onClick={() => {
-                        setParentId(category.id);
+                        selectParent(category.id);
                         onNameChange("");
-                        setExpanded(
-                          (current) =>
-                            new Set([...current, ...(category.ancestorIds ?? []), category.id]),
-                        );
                       }}
                     >
                       {t("categoryAddChild")}
@@ -466,6 +503,46 @@ export default function CategoryManagerDialog({
                           : t("reactivate")}
                     </span>
                   </button>
+                  {onDelete &&
+                    (category.depth ?? 1) > 1 &&
+                    (deleteRequestId === category.id ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="basis-full text-[11px] text-slate-600">
+                          {t("categoryDeleteWarning")}
+                        </span>
+                        <button
+                          type="button"
+                          className="min-h-11 rounded-xl px-2 text-xs font-bold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50"
+                          disabled={saving || actionId !== null || isEditing}
+                          onClick={() => void confirmDelete(category)}
+                        >
+                          {t("confirmDeleteCategory")}
+                        </button>
+                        <button
+                          type="button"
+                          className="min-h-11 rounded-xl px-2 text-xs text-slate-600"
+                          disabled={saving || actionId !== null}
+                          onClick={() => setDeleteRequestId(null)}
+                        >
+                          {t("cancel")}
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="size-11 rounded-xl border border-red-100 text-red-700 hover:bg-red-50 grid place-items-center cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                        disabled={saving || actionId !== null || isEditing}
+                        onClick={() => setDeleteRequestId(category.id)}
+                        title={
+                          categories.some((child) => child.parentId === category.id)
+                            ? t("categoryHasChildren")
+                            : t("deleteCategory")
+                        }
+                        aria-label={t("deleteSubcategory", { name: category.name })}
+                      >
+                        <Trash2 size={14} aria-hidden="true" />
+                      </button>
+                    ))}
                 </div>
               </div>
             );

@@ -7,7 +7,7 @@ import CategoryManagerDialog from "@/components/dashboard/CategoryManagerDialog"
 describe("CategoryManagerDialog", () => {
   afterEach(cleanup);
 
-  it("resets the parent, draft and errors after cancel and successful creation", async () => {
+  it("retains a selected parent for consecutive sibling creations and resets it explicitly", async () => {
     const onReset = vi.fn();
     const onCreate = vi.fn((event) => {
       event.preventDefault();
@@ -29,6 +29,16 @@ describe("CategoryManagerDialog", () => {
                 ancestorIds: [],
                 path: ["Parent"],
               },
+              {
+                id: 2,
+                name: "Existing child",
+                active: true,
+                sortOrder: 1,
+                depth: 2,
+                parentId: 1,
+                ancestorIds: [1],
+                path: ["Parent", "Existing child"],
+              },
             ]}
             loading={false}
             saving={false}
@@ -47,16 +57,10 @@ describe("CategoryManagerDialog", () => {
     fireEvent.change(screen.getByRole("combobox", { name: "Parent category" }), {
       target: { value: "1" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Cancel New category" }));
-    expect((screen.getByPlaceholderText("Enter category name") as HTMLInputElement).value).toBe("");
-    expect(
-      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
-    ).toBe("");
+    expect(screen.getByText("Existing child")).toBeTruthy();
+
     fireEvent.change(screen.getByPlaceholderText("Enter category name"), {
-      target: { value: "New child" },
-    });
-    fireEvent.change(screen.getByRole("combobox", { name: "Parent category" }), {
-      target: { value: "1" },
+      target: { value: "First sibling" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add category" }));
     await waitFor(() =>
@@ -64,12 +68,122 @@ describe("CategoryManagerDialog", () => {
         "",
       ),
     );
-    expect(onCreate).toHaveBeenCalledWith(expect.anything(), 1);
-    expect(onReset).toHaveBeenCalledTimes(2);
+    expect(
+      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
+    ).toBe("1");
+
+    fireEvent.change(screen.getByPlaceholderText("Enter category name"), {
+      target: { value: "Second sibling" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add category" }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(2));
+    expect(onCreate).toHaveBeenNthCalledWith(1, expect.anything(), 1);
+    expect(onCreate).toHaveBeenNthCalledWith(2, expect.anything(), 1);
+    expect(
+      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
+    ).toBe("1");
+
+    fireEvent.click(screen.getByRole("button", { name: "Add main category" }));
+    expect(
+      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
+    ).toBe("");
+    fireEvent.change(screen.getByRole("combobox", { name: "Parent category" }), {
+      target: { value: "1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Cancel New category" }));
+    expect(
+      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
+    ).toBe("");
+    expect(onReset).toHaveBeenCalledTimes(4);
+  });
+
+  it("keeps the selected parent and draft when creation does not succeed", () => {
+    const onCreate = vi.fn((event) => {
+      event.preventDefault();
+      return Promise.resolve(false);
+    });
+    render(
+      <LanguageProvider>
+        <CategoryManagerDialog
+          categories={[{ id: 1, name: "Parent", active: true, sortOrder: 1, depth: 1 }]}
+          loading={false}
+          saving={false}
+          actionId={null}
+          newCategoryName="Draft child"
+          onNameChange={vi.fn()}
+          onCreate={onCreate}
+          onToggle={vi.fn()}
+          onClose={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    fireEvent.change(screen.getByRole("combobox", { name: "Parent category" }), {
+      target: { value: "1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add category" }));
+
+    expect(
+      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
+    ).toBe("1");
+    expect((screen.getByPlaceholderText("Enter category name") as HTMLInputElement).value).toBe(
+      "Draft child",
+    );
+  });
+
+  it("confirms deletion for subcategories and delegates the server-side eligibility check", async () => {
+    const onDelete = vi.fn().mockResolvedValue(true);
+    render(
+      <LanguageProvider>
+        <CategoryManagerDialog
+          categories={[
+            {
+              id: 1,
+              name: "Parent",
+              active: true,
+              sortOrder: 1,
+              depth: 1,
+              parentId: null,
+              ancestorIds: [],
+              path: ["Parent"],
+            },
+            {
+              id: 2,
+              name: "Child",
+              active: true,
+              sortOrder: 1,
+              depth: 2,
+              parentId: 1,
+              ancestorIds: [1],
+              path: ["Parent", "Child"],
+            },
+          ]}
+          loading={false}
+          saving={false}
+          actionId={null}
+          newCategoryName=""
+          onNameChange={vi.fn()}
+          onCreate={vi.fn()}
+          onToggle={vi.fn()}
+          onDelete={onDelete}
+          onClose={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    expect(screen.queryByRole("button", { name: "Delete subcategory Parent" })).toBeNull();
+    fireEvent.change(screen.getByRole("combobox", { name: "Parent category" }), {
+      target: { value: "1" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Delete subcategory Child" }));
+    expect(screen.getByText(/permanently deletes the subcategory/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Delete subcategory" }));
+
+    await waitFor(() => expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ id: 2 })));
   });
 
   it("shows three levels with no child creation under a leaf", () => {
     const onCreate = vi.fn((event) => event.preventDefault());
+    const onNameChange = vi.fn();
     render(
       <LanguageProvider>
         <CategoryManagerDialog
@@ -109,21 +223,29 @@ describe("CategoryManagerDialog", () => {
           saving={false}
           actionId={null}
           newCategoryName="New child"
-          onNameChange={vi.fn()}
+          onNameChange={onNameChange}
           onCreate={onCreate}
           onToggle={vi.fn()}
+          onDelete={vi.fn()}
           onClose={vi.fn()}
         />
       </LanguageProvider>,
     );
     expect(screen.queryByText("Phones")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Expand or collapse Electronics" }));
-    fireEvent.click(screen.getByRole("button", { name: "Expand or collapse Phones" }));
-    expect(screen.getByText("Smartphones")).toBeTruthy();
-    expect(screen.getAllByRole("button", { name: "Add subcategory" })).toHaveLength(2);
     fireEvent.change(screen.getByRole("combobox", { name: "Parent category" }), {
       target: { value: "2" },
     });
+    expect(screen.getByText("Phones")).toBeTruthy();
+    expect(screen.getByText("Smartphones")).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Delete subcategory Phones" }).getAttribute("title"),
+    ).toBe("Move or delete child categories before deleting this subcategory.");
+    expect(screen.getAllByRole("button", { name: "Add subcategory" })).toHaveLength(2);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add subcategory" })[1]);
+    expect(
+      (screen.getByRole("combobox", { name: "Parent category" }) as HTMLSelectElement).value,
+    ).toBe("2");
+    expect(onNameChange).toHaveBeenCalledWith("");
     fireEvent.click(screen.getByRole("button", { name: "Add category" }));
     expect(onCreate).toHaveBeenCalledWith(expect.anything(), 2);
   });

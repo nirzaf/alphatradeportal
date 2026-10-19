@@ -259,3 +259,6 @@ export const updateCategory = (
     method: "PATCH",
     body: JSON.stringify(updates),
   });
+
+export const deleteCategory = (id: number) =>
+  request<{ ok: boolean }>(`/admin/categories/${id}`, { method: "DELETE" });

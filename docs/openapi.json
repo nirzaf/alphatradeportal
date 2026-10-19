@@ -642,6 +642,52 @@
           }
         },
         "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
+      },
+      "delete": {
+        "tags": [
+          "admin-categories"
+        ],
+        "summary": "Delete Category",
+        "description": "Delete an unassigned leaf subcategory without cascading taxonomy changes.\n\n**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**",
+        "operationId": "delete_category_api_v1_admin_categories__category_id__delete",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "category_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Category Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CatalogMutationOk"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/claims": {

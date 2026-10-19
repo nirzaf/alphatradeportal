@@ -18,6 +18,7 @@ import { updateBuyerStatus } from "@/api/buyers";
 import {
   checkSkuAvailability,
   createCategory,
+  deleteCategory,
   patchProduct,
   queueImageEnhancements,
   releaseProductUploads,
@@ -482,6 +483,9 @@ function AdminDashboardContent({
         CATEGORY_CYCLE: t("categoryInvalidMove"),
         CATEGORY_INVALID_MOVE: t("categoryInvalidMove"),
         CATEGORY_PARENT_NOT_FOUND: t("categoryRequired"),
+        CATEGORY_HAS_CHILDREN: t("categoryHasChildren"),
+        CATEGORY_HAS_PRODUCTS: t("categoryHasProducts"),
+        CATEGORY_NOT_SUBCATEGORY: t("categoryDeleteSubcategoryOnly"),
         PRODUCT_EDIT_CONFLICT: t("productEditConflict"),
         EXPECTED_UPDATED_AT_REQUIRED: t("catalogRefreshRequired"),
         STOCK_BELOW_RESERVED: t("catalogStockReserved"),
@@ -1618,6 +1622,24 @@ function AdminDashboardContent({
     }
   }
 
+  async function handleDeleteCategory(category: ProductCategory) {
+    if (categorySaving || categoryActionId !== null) return false;
+    setCategoryActionId(category.id);
+    setCatalogError("");
+    try {
+      await deleteCategory(category.id);
+      await refreshCategories();
+      await refreshCatalog();
+      await onPortalRefresh();
+      return true;
+    } catch (error) {
+      setCatalogError(catalogErrorMessage(error, t("unableSaveCategory")));
+      return false;
+    } finally {
+      setCategoryActionId(null);
+    }
+  }
+
   async function handleRenameCategory(
     category: ProductCategory,
     newName: string,
@@ -2359,6 +2381,7 @@ function AdminDashboardContent({
                   onCreate={handleCreateCategory}
                   onToggle={(category) => void toggleCategory(category)}
                   onRename={handleRenameCategory}
+                  onDelete={handleDeleteCategory}
                   onClose={() => setShowCategories(false)}
                 />
               )}

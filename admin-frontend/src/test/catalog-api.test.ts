@@ -4,6 +4,7 @@ import {
   bulkImportProducts,
   checkSkuAvailability,
   createCategory,
+  deleteCategory,
   getImageEnhancements,
   getProductDetail,
   listAdminProducts,
@@ -167,6 +168,7 @@ describe("admin catalog API client", () => {
     await listCategories();
     await createCategory("Tea");
     await updateCategory(3, { name: "Premium Tea", sort_order: 2, active: false });
+    await deleteCategory(3);
 
     expect(request).toHaveBeenNthCalledWith(1, "/admin/products/9/image-enhancements", {
       method: "POST",
@@ -190,6 +192,7 @@ describe("admin catalog API client", () => {
       method: "PATCH",
       body: JSON.stringify({ name: "Premium Tea", sort_order: 2, active: false }),
     });
+    expect(request).toHaveBeenNthCalledWith(8, "/admin/categories/3", { method: "DELETE" });
   });
 
   it("sends the media enhancement review fence to the API", async () => {
