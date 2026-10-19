@@ -9,6 +9,8 @@ const forceViteDeps =
   process.env.E2E_FORCE_VITE_DEPS?.trim().toLowerCase() === "true" ? "--force" : "";
 const includeMobile = process.env.E2E_MOBILE?.trim().toLowerCase() !== "false";
 const suite = process.env.E2E_SUITE?.trim().toLowerCase() ?? "all";
+const parallelizeResponsiveProjects =
+  suite !== "navigation" && includeMobile && requestedBrowsers.length === 1;
 const supportedSuites = new Set(["all", "blocking", "quarantine", "navigation"]);
 if (suite && !supportedSuites.has(suite)) {
   throw new Error(`Unsupported E2E_SUITE: ${suite}`);
@@ -89,6 +91,7 @@ const projects = requestedBrowsers.flatMap((name, browserIndex) => {
   const desktop = {
     name,
     use: browserUse,
+    workers: 1,
     // Stateful end-to-end journeys share one intentionally realistic test
     // database and therefore run once. Additional browser projects exercise
     // the stateless responsive matrix without replaying privileged mutations.
@@ -105,6 +108,9 @@ const projects = requestedBrowsers.flatMap((name, browserIndex) => {
       return {
         name: `${name}-${profile.name}`,
         testMatch: projectTestMatch,
+        ...(parallelizeResponsiveProjects
+          ? { dependencies: [name], fullyParallel: true, workers: 2 }
+          : {}),
         use: {
           ...browserUse,
           ...device,
@@ -119,7 +125,9 @@ export default defineConfig({
   timeout: 45_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,
-  workers: 1,
+  // Keep every stateful desktop journey serial. The additional device projects
+  // are viewport-only and run after their desktop project with two workers.
+  workers: parallelizeResponsiveProjects ? 2 : 1,
   retries,
   failOnFlakyTests: suite === "blocking" || suite === "navigation",
   reporter: [["list"], ["html", { outputFolder: "playwright-report", open: "never" }]],

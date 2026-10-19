@@ -94,6 +94,14 @@ workflows pass the mounted pnpm store explicitly as
 `/home/runner/.local/share/pnpm/store`, so the cache cannot be bypassed by a
 runner-image default-path change.
 
+Playwright keeps every stateful desktop project at one worker. When a single
+browser engine is selected with the mobile viewport matrix included — and the
+suite is not `navigation` — each device project depends on its desktop project,
+then runs the viewport-only journeys with `fullyParallel` and two workers, and the
+global worker limit rises to two. Selecting multiple engines, or running the
+navigation suite, keeps the global limit at one so the stateful suites continue to
+share the test database serially.
+
 Developer workspaces use one pnpm virtual store for this monorepo with isolated
 linking: all workspace packages share `node_modules/.pnpm`, while each package
 retains safe dependency symlinks. The machine-level content-addressed store is

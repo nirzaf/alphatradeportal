@@ -8,6 +8,7 @@ import {
   cn,
 } from "@alphatrade/shared";
 import type { CategoryHierarchyNode } from "@alphatrade/shared";
+import { sortCategoriesByProductCount } from "./categoryOrdering";
 import {
   ChevronRight,
   Heart,
@@ -76,6 +77,10 @@ export function CatalogSidebar({
     siblings.push(node);
     childrenByParentId.set(parentId, siblings);
   }
+  const categoryLabel = (name: string) =>
+    localizeCategory(name, language, hierarchyByName.get(name)?.localized);
+  const sortCategories = <T,>(items: readonly T[], getName: (item: T) => string) =>
+    sortCategoriesByProductCount(items, getName, categoryCounts, categoryLabel, language);
 
   useEffect(() => {
     const ancestors =
@@ -97,8 +102,11 @@ export function CatalogSidebar({
     }
   }, [selectedCategory, expanded, categorySearch]);
 
-  const unlistedCategories = Object.keys(categoryCounts).filter(
-    (name) => name !== "Favourites" && name !== "All products" && !hierarchyByName.has(name),
+  const unlistedCategories = sortCategories(
+    Object.keys(categoryCounts).filter(
+      (name) => name !== "Favourites" && name !== "All products" && !hierarchyByName.has(name),
+    ),
+    (name) => name,
   );
   const allCategoryNames = Array.from(
     new Set([
@@ -118,7 +126,10 @@ export function CatalogSidebar({
     searchText.push(...Object.values(node?.localized ?? {}));
     return searchText.some((value) => value?.toLocaleLowerCase(language).includes(query));
   };
-  const visibleCategoryNames = allCategoryNames.filter(matchesCategorySearch);
+  const visibleCategoryNames = sortCategories(
+    allCategoryNames.filter(matchesCategorySearch),
+    (name) => name,
+  );
   const totalCategoriesCount =
     categoryHierarchy.length && Object.keys(categoryCounts).length
       ? categoryHierarchy
@@ -146,7 +157,9 @@ export function CatalogSidebar({
     const { node, searchResult = false } = options;
     const isSelected = selectedCategory === category;
     const categoryLabel = localizeCategory(category, language, node?.localized);
-    const childCategories = node ? (childrenByParentId.get(node.id) ?? []) : [];
+    const childCategories = node
+      ? sortCategories(childrenByParentId.get(node.id) ?? [], (child) => child.name)
+      : [];
     const hasChildren = childCategories.length > 0;
     const count = categoryCounts[category] ?? 0;
 
@@ -271,8 +284,11 @@ export function CatalogSidebar({
       );
     }
 
-    const rootCategories = categoryHierarchy.filter(
-      (node) => node.parentId == null || !hierarchyById.has(node.parentId),
+    const rootCategories = sortCategories(
+      categoryHierarchy.filter(
+        (node) => node.parentId == null || !hierarchyById.has(node.parentId),
+      ),
+      (node) => node.name,
     );
     const searchResults = query
       ? visibleCategoryNames.map((name) => ({ name, node: hierarchyByName.get(name) }))
