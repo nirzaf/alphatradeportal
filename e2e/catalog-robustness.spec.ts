@@ -131,6 +131,26 @@ test("@regression complete product fields survive save/reopen and stale editor r
     const buyer = await buyerContext.newPage();
     await browserSignIn(buyer, BUYER_URL, "buyer@e2e.example.com");
     await expect(buyer.getByRole("heading", { name: "All products", exact: true })).toBeVisible();
+    const buyerToken = await buyer.evaluate(
+      async () => (await (await fetch("/api/auth/token")).json()).token as string,
+    );
+    const draftCartResponse = await buyer.request.get(`${API_URL}/api/v1/buyer/draft-cart`, {
+      headers: { Authorization: `Bearer ${buyerToken}` },
+    });
+    expect(draftCartResponse.status()).toBe(200);
+    const draftCart = (await draftCartResponse.json()) as { version: number };
+    const clearedDraftCartResponse = await buyer.request.delete(
+      `${API_URL}/api/v1/buyer/draft-cart?expectedVersion=${draftCart.version}`,
+      { headers: { Authorization: `Bearer ${buyerToken}` } },
+    );
+    expect(clearedDraftCartResponse.status()).toBe(200);
+    const reloadedDraftCart = buyer.waitForResponse(
+      (response) =>
+        response.url().endsWith("/buyer/draft-cart") && response.request().method() === "GET",
+    );
+    await buyer.reload();
+    expect((await (await reloadedDraftCart).json()).items).toEqual([]);
+    await expect(buyer.getByRole("heading", { name: "All products", exact: true })).toBeVisible();
     await buyer.goto(`${BUYER_URL}/?product=${product.id}`);
     const drawer = buyer.getByRole("dialog", { name: "Preserved stale draft", exact: true });
     await expect(drawer).toBeVisible();
@@ -160,25 +180,27 @@ test("@regression complete product fields survive save/reopen and stale editor r
     await confirmOrder.click();
     const orderResponse = await orderResponsePromise;
     expect(orderResponse.status()).toBe(200);
-    const order = (await orderResponse.json()) as { order_number: string; total: string };
-    expect(Number(order.total)).toBeCloseTo(39.98, 2);
+    const order = (await orderResponse.json()) as { order_number: string };
 
-    const buyerToken = await buyer.evaluate(
-      async () => (await (await fetch("/api/auth/token")).json()).token as string,
-    );
     const orderDetailResponse = await buyer.request.get(
       `${API_URL}/api/v1/orders/${order.order_number}`,
       { headers: { Authorization: `Bearer ${buyerToken}` } },
     );
     expect(orderDetailResponse.status()).toBe(200);
     const orderDetail = (await orderDetailResponse.json()) as {
-      items: Array<{ price_unit: string | null; quantity: number; unit_price: string }>;
+      items: Array<{
+        line_total: string;
+        price_unit: string | null;
+        quantity: number;
+        unit_price: string;
+      }>;
     };
     expect(orderDetail.items).toHaveLength(1);
     expect(orderDetail.items[0]).toMatchObject({
       price_unit: "60pc",
       quantity: 2,
       unit_price: "19.99",
+      line_total: "39.98",
     });
 
     const cancelled = await buyer.request.post(

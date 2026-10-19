@@ -66,9 +66,7 @@ def _require_price_unit_contract(expected_tokens: tuple[str, ...]) -> dict[str, 
         )
         matching_names = [name for name in accepted_names if name in constraints]
         if len(matching_names) != 1:
-            raise RuntimeError(
-                f"Expected exactly one price-unit check for {table_name}"
-            )
+            raise RuntimeError(f"Expected exactly one price-unit check for {table_name}")
         constraint_name = matching_names[0]
         definition = constraints[constraint_name]
         if not isinstance(definition, str):
@@ -99,9 +97,7 @@ def upgrade() -> None:
     op.drop_constraint(product_constraint, "products", type_="check")
     op.create_check_constraint(product_constraint, "products", PRODUCT_PRICE_UNIT_CHECK)
     op.drop_constraint(order_item_constraint, "order_items", type_="check")
-    op.create_check_constraint(
-        order_item_constraint, "order_items", ORDER_ITEM_PRICE_UNIT_CHECK
-    )
+    op.create_check_constraint(order_item_constraint, "order_items", ORDER_ITEM_PRICE_UNIT_CHECK)
 
 
 def downgrade() -> None:
