@@ -67,9 +67,14 @@ application compatibility and the recovery-controlled release procedure in
 
 ## Verification snapshot — 2026-10-13
 
-The candidate passed `pnpm run test:ci` and `pnpm run check:phase`: 849 backend unit tests, 111 PostgreSQL tests and 194 Playwright journeys. Admin has 144 passing tests, shared has 198, changed-line coverage is 85%, and ESLint/Pyright have zero warnings. This is local candidate evidence, not a production deployment claim.
+The candidate passed `pnpm run test:ci` and `pnpm run check:phase`: 849 backend unit tests, 111
+PostgreSQL tests and 194 Playwright journeys. Admin has 144 passing tests, shared has 198,
+changed-line coverage is 85%, and ESLint/Pyright have zero warnings. This is local candidate
+evidence, not a production deployment claim.
 
-The built-in browser verified saved descriptions, commercial fields, translation retention, immediate reopen, invalid-quantity focus and image decoding. The media reference verifier passed against seeded local RustFS objects with no missing or unresolved references.
+The built-in browser verified saved descriptions, commercial fields, translation retention,
+immediate reopen, invalid-quantity focus and image decoding. The media reference verifier passed
+against seeded local RustFS objects with no missing or unresolved references.
 
 | Bulk rows | Request duration (ms) | SQL statements | Lock statements (ms) | Peak pool checkouts |
 | --------- | --------------------- | -------------- | -------------------- | ------------------- |
@@ -78,9 +83,14 @@ The built-in browser verified saved descriptions, commercial fields, translation
 | 1000      | 631.8                 | 2006           | 1.83                 | 1                   |
 | 5000      | 3236.54               | 10006          | 7.72                 | 1                   |
 
-These are single-run local measurements for new products in one category with no images or competing load. Lock timings include SQL execution and transport, not just waiting. They are not production capacity or an SLA. Read locks are batched under the PostgreSQL parameter limit without splitting the atomic write transaction.
+These are single-run local measurements for new products in one category with no images or
+competing load. Lock timings include SQL execution and transport, not just waiting. They are not
+production capacity or an SLA. Read locks are batched under the PostgreSQL parameter limit
+without splitting the atomic write transaction.
 
-[Machine-readable verification](./CATALOG_ROBUSTNESS_VERIFICATION.json) records the modified executable-file digest, checks and benchmark scope. Any later source change requires fresh applicable verification. CATALOG-SEC-01 remains open with the owners and decisions above.
+[Machine-readable verification](./CATALOG_ROBUSTNESS_VERIFICATION.json) records the modified
+executable-file digest, checks and benchmark scope. Any later source change requires fresh
+applicable verification. CATALOG-SEC-01 remains open with the owners and decisions above.
 
 ### Three-level categories
 

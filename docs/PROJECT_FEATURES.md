@@ -78,7 +78,9 @@ Individual revisions 0.1 through 5.13 are preserved in git history:
 
 **Document owner:** Engineering lead. Changes to sections 5, 9, 13, 15 require review sign-off before merge.
 
-**Maintenance rule:** this document is kept current with the codebase — every change that adds, moves, or removes a feature implementation must update §22 (status matrix) and §24 (navigation guide) in the same merge.
+**Maintenance rule:** this document is kept current with the codebase — every change that adds,
+moves, or removes a feature implementation must update §22 (status matrix) and §24 (navigation
+guide) in the same merge.
 
 ---
 
@@ -98,12 +100,17 @@ Individual revisions 0.1 through 5.13 are preserved in git history:
 
 ### 3.1 In scope (current release)
 
-- Email/password authentication with email verification and password reset; phone-only buyers can add a verified email from Profile; Admin and Super Admin portals use session-bound email OTP verification
+-Email/password authentication with email verification and password reset; phone-only buyers can
+add a verified email from Profile; Admin and Super Admin portals use session-bound email OTP
+verification
+
 - Buyer onboarding with business profile submission and admin approval
 - Catalog browsing, search, filtering; cart and order submission
 - Buyer dashboard with order history, spend stats, and retention metrics
 - Admin console: KPI overview, buyer approval/management, catalog management
-- Super Admin portal: user management, bulk actions, order decision overrides, curated database record inspection, live system-log monitoring, runtime system settings, audit export, system health checks, and image-enhancement operations
+  -Super Admin portal: user management, bulk actions, order decision overrides, curated database
+  record inspection, live system-log monitoring, runtime system settings, audit export, system
+  health checks, and image-enhancement operations
 - Trilingual UI (English, Sinhala, Tamil) with Sri Lankan locale formatting
 - Single-server Docker Compose production deployment behind Nginx with TLS
 - **Inventory & stock management — optional module**, enabled per deployment via feature flag; the platform is fully functional without it (see §7)
@@ -136,8 +143,14 @@ Enforcement (Implemented):
 - `require_active_user` rejects non-`active` portal statuses with typed `403`
   details (`ACCOUNT_PENDING_APPROVAL`, `ACCOUNT_REJECTED`,
   `ACCOUNT_SUSPENDED`, `ACCOUNT_DISABLED`).
-- Admin endpoints additionally require the current session's Admin email OTP verification. The session column/claim and legacy backend error retain `mfa` terminology for compatibility, but authenticator TOTP is not the current Admin Console gate.
-- Super Admin endpoints require **two conditions**: (1) an active `super_admin` role and (2) email-OTP elevation within the current seven-day authenticated session (`SUPER_ADMIN_ELEVATION_REQUIRED` / `SUPER_ADMIN_ELEVATION_EXPIRED`). Privileged mutations additionally require a fresh 15-minute step-up timestamp. Authenticator MFA is not required for Super Admin access.
+  -Admin endpoints additionally require the current session's Admin email OTP verification. The
+  session column/claim and legacy backend error retain `mfa` terminology for compatibility, but
+  authenticator TOTP is not the current Admin Console gate.
+  -Super Admin endpoints require **two conditions**: (1) an active `super_admin` role and (2)
+  email-OTP elevation within the current seven-day authenticated session
+  (`SUPER_ADMIN_ELEVATION_REQUIRED` / `SUPER_ADMIN_ELEVATION_EXPIRED`). Privileged mutations
+  additionally require a fresh 15-minute step-up timestamp. Authenticator MFA is not required for
+  Super Admin access.
 - Cross-portal navigation is presentation only. The three SPAs use the shared
   authenticated browser session and derive links from `BASE_DOMAIN`; backend
   role, elevation, active-status, and ownership dependencies remain enforced.
@@ -150,7 +163,10 @@ Enforcement (Implemented):
   login remains unchanged; target permissions and account restrictions apply.
   Account-security operations are blocked. See [Portal access](./PORTAL_ACCESS.md).
 
-Role changes are admin-only and audited (§16). Super Admin can promote active admins to `super_admin` and demote `super_admin` back to `admin`. Self-action restrictions prevent a Super Admin from disabling or demoting themselves, and the last active Super Admin cannot be demoted or disabled (`LAST_SUPER_ADMIN_PROTECTED`).
+Role changes are admin-only and audited (§16). Super Admin can promote active admins to
+`super_admin` and demote `super_admin` back to `admin`. Self-action restrictions prevent a Super
+Admin from disabling or demoting themselves, and the last active Super Admin cannot be demoted
+or disabled (`LAST_SUPER_ADMIN_PROTECTED`).
 
 ---
 
@@ -166,7 +182,10 @@ Role changes are admin-only and audited (§16). Super Admin can promote active a
 6. FastAPI then loads the user's **current role and status from PostgreSQL** (`portal_users`) — the token alone never grants access.
 7. Suspended, disabled, or deleted users are rejected even while their JWT is unexpired.
 
-> Design rule: role/status is never trusted from the token. The JWT carries identity plus session-verification/elevation hints (`mfa`, `super_admin_elevated*`); authority always comes from the database row read per request. The current `mfa` hint means that Admin email OTP was completed for the session.
+> Design rule: role/status is never trusted from the token. The JWT carries identity plus
+> session-verification/elevation hints (`mfa`, `super_admin_elevated*`); authority always comes
+> from the database row read per request. The current `mfa` hint means that Admin email OTP was
+> completed for the session.
 
 ### 5.2 Token & key management
 
@@ -208,7 +227,13 @@ Super Admin access uses email/password followed by a session-bound email one-tim
 | 3. Verify OTP       | `POST /api/auth/super-admin/verify-otp` — compares the timing-safe hash, consumes the challenge, and sets `super_admin_verified_at`                                                                                                                                                                          | Implemented |
 | 4. Elevated session | JWT includes `super_admin_elevated`, `super_admin_elevated_at`, and `super_admin_elevated_until`; reads remain elevated for seven days, while mutations require the separate 15-minute step-up window                                                                                                        | Implemented |
 
-OTP constraints: 6-digit numeric, 5-minute expiry, max 5 verification attempts per code, 60-second cooldown between successful OTP requests per session. Delivery failure clears the client cooldown. On verify success the challenge is consumed and the session is stamped with `super_admin_verified_at`. Reads remain elevated for **seven days** without another OTP; mutations require a fresh 15-minute step-up timestamp, a 10–500 character reason, and endpoint-specific typed confirmation. An expired session requires sign-in and verification again.
+OTP constraints: 6-digit numeric, 5-minute expiry, max 5 verification attempts per code,
+60-second cooldown between successful OTP requests per session. Delivery failure clears the
+client cooldown. On verify success the challenge is consumed and the session is stamped with
+`super_admin_verified_at`. Reads remain elevated for **seven days** without another OTP;
+mutations require a fresh 15-minute step-up timestamp, a 10–500 character reason, and
+endpoint-specific typed confirmation. An expired session requires sign-in and verification
+again.
 
 Auth-service internal endpoints (called by the FastAPI backend via `x-internal-auth-admin-token`):
 
@@ -304,11 +329,26 @@ Approval never marks email verified. See [Business lifecycles](./BUSINESS_LIFECY
 | Lifecycle                     | `active` boolean; draft/discontinued states                                                                                      | Partial                                                                                                                                                                                                                                                                                                                                                                             |
 | Audit                         | created_at; created_by, updated_by, version                                                                                      | Partial                                                                                                                                                                                                                                                                                                                                                                             |
 
-**Quantity and pricing basis (Implemented — enforced at order submission):** One product SKU has one sellable basis. `each` means one item; legacy `Npc` tokens keep their encoded counts; `pcs`, `card`, `case`, `box`, `bottle`, `pack`, `bundle`, and `custom` use the stored `pieces_per_unit` count, with a product-local name for `custom`. `quantity`, MOQ, order increment, `stock`, and reservations count sellable units. For a `box` containing 36 pieces and priced at Rs. 120, quantity 2 totals Rs. 240 and reserves 2 units; no price or inventory multiplication by 36 occurs. The free-text `pack` description remains separate. Selling-basis changes require explicit price and stock review, an optimistic edit version, and zero reserved stock.
+**Quantity and pricing basis (Implemented — enforced at order submission):** One product SKU has
+one sellable basis. `each` means one item; legacy `Npc` tokens keep their encoded counts; `pcs`,
+`card`, `case`, `box`, `bottle`, `pack`, `bundle`, and `custom` use the stored `pieces_per_unit`
+count, with a product-local name for `custom`. `quantity`, MOQ, order increment, `stock`, and
+reservations count sellable units. For a `box` containing 36 pieces and priced at Rs. 120,
+quantity 2 totals Rs. 240 and reserves 2 units; no price or inventory multiplication by 36
+occurs. The free-text `pack` description remains separate. Selling-basis changes require
+explicit price and stock review, an optimistic edit version, and zero reserved stock.
 
-Migrations `053_product_price_unit` and `054_expand_price_units` add the legacy fixed unit tokens with a database default of `each`; existing commercial values and historical unknown order snapshots remain unchanged. Migration `055_configurable_selling_units` adds package types and piece counts, backfills only product counts from the stored token, and snapshots unit type/count/custom name on new order lines. Historical order composition stays `NULL`. Its downgrade refuses incompatible unit data and retains the additive metadata columns and values.
+Migrations `053_product_price_unit` and `054_expand_price_units` add the legacy fixed unit
+tokens with a database default of `each`; existing commercial values and historical unknown
+order snapshots remain unchanged. Migration `055_configurable_selling_units` adds package types
+and piece counts, backfills only product counts from the stored token, and snapshots unit
+type/count/custom name on new order lines. Historical order composition stays `NULL`. Its
+downgrade refuses incompatible unit data and retains the additive metadata columns and values.
 
-Migrations 053, 054, and 055 declare `high_risk`: older application code cannot interpret the expanded unit tokens and compositions. The standard Release Gate/CD path must block these revisions; release requires the Recovery-Point-controlled procedure in `DEPLOYMENT.md`, and any application rollback needs an explicitly approved plan for persisted non-Each units.
+Migrations 053, 054, and 055 declare `high_risk`: older application code cannot interpret the
+expanded unit tokens and compositions. The standard Release Gate/CD path must block these
+revisions; release requires the Recovery-Point-controlled procedure in `DEPLOYMENT.md`, and any
+application rollback needs an explicitly approved plan for persisted non-Each units.
 
 ### 7.2 Inventory model — reservation-based stock control _(applies only when the inventory module is enabled)_
 
@@ -366,7 +406,10 @@ stock is performed.
 
 - `CartContext` + `CartDrawer`: add/remove, quantities, live totals, mobile-friendly.
 - Cart interactions are client-side; all validation is re-run server-side at submission.
-- Authenticated drafts require `expectedVersion` for writes and return `409` on a stale version. Clears retain an empty versioned row, including inside successful order transactions, preventing delayed writes from resurrecting a submitted cart. Restore adjustments and save failures are visible, with explicit local/server conflict recovery.
+  -Authenticated drafts require `expectedVersion` for writes and return `409` on a stale version.
+  Clears retain an empty versioned row, including inside successful order transactions, preventing
+  delayed writes from resurrecting a submitted cart. Restore adjustments and save failures are
+  visible, with explicit local/server conflict recovery.
 - Requested delivery dates use `Asia/Colombo`; new submissions reject past dates while successful idempotent replays remain valid. Checkout fields survive profile refresh and failed submission.
 
 ### 8.2 Order submission
@@ -402,7 +445,11 @@ Contract:
 
 #### Price-change handling
 
-If a product's price or price unit changed while items sit in a client-side cart, submission uses the **current server price and unit**; the response surfaces `PRICE_CHANGED` line-level warnings with expected/current unit details so the buyer can review the refreshed line prices and confirm again. Checkout sends `expected_unit_price` and `expected_price_unit`. Checkout details are validated server-side and may be prefixed from the authenticated profile.
+If a product's price or price unit changed while items sit in a client-side cart, submission
+uses the **current server price and unit**; the response surfaces `PRICE_CHANGED` line-level
+warnings with expected/current unit details so the buyer can review the refreshed line prices
+and confirm again. Checkout sends `expected_unit_price` and `expected_price_unit`. Checkout
+details are validated server-side and may be prefixed from the authenticated profile.
 
 ### 8.3 Immutable order snapshots (Implemented)
 
@@ -422,8 +469,14 @@ Buyer Overview reserves the notification-preferences controls while loading so
 order links do not move during activation. Controls remain disabled until the
 account-scoped values arrive; failed loads expose an explicit retry action.
 
-- `GET /api/v1/orders/{order_number}/reorder` is delivered-only and previews every line against current product rules, price, unit, and availability. Unit changes are called out even when the numeric price is unchanged. Adjusted and unavailable lines remain visible; only explicitly accepted available lines enter the cart.
-- Delivered orders can create replacement or damaged-item claims through a separate lifecycle (`submitted → under_review → approved/rejected/cancelled`). The API locks fulfilled quantities and active claims, enforces Buyer ownership, records audit/notification/outbox effects, and accepts sanitized private evidence images.
+-`GET /api/v1/orders/{order_number}/reorder` is delivered-only and previews every line against
+current product rules, price, unit, and availability. Unit changes are called out even when the
+numeric price is unchanged. Adjusted and unavailable lines remain visible; only explicitly
+accepted available lines enter the cart.
+-Delivered orders can create replacement or damaged-item claims through a separate lifecycle
+(`submitted → under_review → approved/rejected/cancelled`). The API locks fulfilled quantities
+and active claims, enforces Buyer ownership, records audit/notification/outbox effects, and
+accepts sanitized private evidence images.
 
 ---
 
@@ -487,22 +540,49 @@ The Admin Console covers buyers, catalog, and order processing. **Order review a
 - Approval queue: approve/reject from an email-OTP-verified Admin session (`PATCH /api/v1/admin/buyers/{id}/status`).
 - Buyer management: searchable list with spend, order count, status, last active.
 - Catalog management: product list and add-product modal; bulk upsert endpoint.
-- Product add/edit forms require the canonical English product name; Tamil and Sinhala fields are optional, and failed English-name validation returns focus to that field without discarding translations.
+  -Product add/edit forms require the canonical English product name; Tamil and Sinhala fields are
+  optional, and failed English-name validation returns focus to that field without discarding
+  translations.
 
 ### 10.2 Implemented — order processing suite
 
 - Admin order list with search/filters (status, buyer, date range, order number, PO reference) and pagination.
 - Order detail with line items, snapshot data, buyer notes, and status timeline.
-- Approve a submitted order (`POST /api/v1/admin/orders/{order_id}/approve`) — approval creates pending invoice-cache metadata and queues a Text.lk SMS with a seven-day secure download link; the worker renders/uploads the cache asynchronously after commit, while download routes can render the authoritative current invoice on demand.
-- Reject a submitted order with a mandatory structured reason visible to the buyer (`POST /api/v1/admin/orders/{order_id}/reject`) — fixed `reason_code` set (`out_of_stock`, `customer_request`, `quality_issue`, `pricing_discrepancy`, `discontinued`, `logistics_limit`, `other`) plus optional `custom_reason`, except that `other` requires custom text.
-- Alter a `submitted` order (`POST /api/v1/admin/orders/{order_id}/alter`) — quantity reduction/removal only; increases are rejected. Approval freezes quantities, prices, and totals, and later alteration returns `ORDER_ITEMS_FROZEN_AFTER_APPROVAL`. A meaningful overall reason is required, `custom_reason` is required for `other`, and optional per-item reasons override the request-level reason. Adjustment rows preserve original/final quantities and reasons. Removing every item causes `submitted → rejected`.
-- Buyer self-cancellation (`POST /api/v1/orders/{order_number}/cancel`) is allowed through `processing`; the buyer reason is optional and defaults to `Cancelled by buyer`. Reservations are released according to the persisted `inventory_reservation_active` marker, which is `NOT NULL` and independent of later runtime setting changes. Admins receive in-app/email alerts.
+  -Approve a submitted order (`POST /api/v1/admin/orders/{order_id}/approve`) — approval creates
+  pending invoice-cache metadata and queues a Text.lk SMS with a seven-day secure download link;
+  the worker renders/uploads the cache asynchronously after commit, while download routes can
+  render the authoritative current invoice on demand.
+  -Reject a submitted order with a mandatory structured reason visible to the buyer
+  (`POST /api/v1/admin/orders/{order_id}/reject`) — fixed `reason_code` set (`out_of_stock`,
+  `customer_request`, `quality_issue`, `pricing_discrepancy`, `discontinued`, `logistics_limit`,
+  `other`) plus optional `custom_reason`, except that `other` requires custom text.
+  -Alter a `submitted` order (`POST /api/v1/admin/orders/{order_id}/alter`) — quantity
+  reduction/removal only; increases are rejected. Approval freezes quantities, prices, and totals,
+  and later alteration returns `ORDER_ITEMS_FROZEN_AFTER_APPROVAL`. A meaningful overall reason is
+  required, `custom_reason` is required for `other`, and optional per-item reasons override the
+  request-level reason. Adjustment rows preserve original/final quantities and reasons. Removing
+  every item causes `submitted → rejected`.
+  -Buyer self-cancellation (`POST /api/v1/orders/{order_number}/cancel`) is allowed through
+  `processing`; the buyer reason is optional and defaults to `Cancelled by buyer`. Reservations
+  are released according to the persisted `inventory_reservation_active` marker, which is
+  `NOT NULL` and independent of later runtime setting changes. Admins receive in-app/email alerts.
 - Update fulfilment status of approved orders — `processing` / `dispatched` / `delivered` / `cancelled` per §9 (`PATCH /api/v1/admin/orders/{order_id}/status`).
 - Edit fulfillment quantities before dispatch (partial fulfillment supported).
 - Record shipment and delivery information (carrier, tracking reference).
 - All decisions are audited (§16) and buyers receive in-app + email notifications on approve, reject, dispatch, delivery, and cancellation.
-- Persistent buyer dashboard access to eligible invoices, with separate View PDF and Download PDF actions in Recent Orders, My Orders, and order details. `GET /api/v1/orders` exposes `invoice_available` and `invoice_generated_at`; availability additionally requires an invoice-valid order state (`approved`, `processing`, `dispatched`, or `delivered`), current `invoice_version`, and no revocation. Cancellation/rejection revokes access and archives cached objects; reapproval issues a new version so old seven-day tokens never revive. Orders own and persist whether an inventory reservation is active so later terminal transitions close the correct reservation even after a runtime inventory-flag change.
-- Promotional campaign broadcast (`POST /api/v1/admin/business-content/broadcast`) supports `new_products` and `promotional_offers`. It snapshots an optional AND audience (province, district, business type, purchased category, recent purchase window, and inactivity window) at job creation, previews the count, and applies promotional preferences at send time. With no audience it preserves the all-active-buyer behavior; an active banner URL is required.
+  -Persistent buyer dashboard access to eligible invoices, with separate View PDF and Download PDF
+  actions in Recent Orders, My Orders, and order details. `GET /api/v1/orders` exposes
+  `invoice_available` and `invoice_generated_at`; availability additionally requires an
+  invoice-valid order state (`approved`, `processing`, `dispatched`, or `delivered`), current
+  `invoice_version`, and no revocation. Cancellation/rejection revokes access and archives cached
+  objects; reapproval issues a new version so old seven-day tokens never revive. Orders own and
+  persist whether an inventory reservation is active so later terminal transitions close the
+  correct reservation even after a runtime inventory-flag change.
+  -Promotional campaign broadcast (`POST /api/v1/admin/business-content/broadcast`) supports
+  `new_products` and `promotional_offers`. It snapshots an optional AND audience (province,
+  district, business type, purchased category, recent purchase window, and inactivity window) at
+  job creation, previews the count, and applies promotional preferences at send time. With no
+  audience it preserves the all-active-buyer behavior; an active banner URL is required.
 - Planned: picking list, delivery note; CSV export (exports audited per §16).
 
 ---
@@ -535,7 +615,10 @@ or click-query parameters.
 
 ### 11.2 Delivery reliability (Implemented)
 
-- Transactional outbox table (`email_outbox`): order creation never fails because the configured mail provider is down. Records: email type, recipient, delivery status, retry count, last error, related entity id, sent timestamp.
+-Transactional outbox table (`email_outbox`): order creation never fails because the configured
+mail provider is down. Records: email type, recipient, delivery status, retry count, last error,
+related entity id, sent timestamp.
+
 - Retry policy: max 5 attempts, then flagged for manual review.
 - Structured pending/failed backlog snapshots degrade Super Admin health at
   configured thresholds and feed the loopback Grafana dashboard.
@@ -552,8 +635,18 @@ or click-query parameters.
 
 ### 11.3 In-app notifications (Implemented)
 
-- Implemented: header `NotificationMenu`, toast feedback, `GET /api/v1/notifications` (paginated), `PATCH /api/v1/notifications/{id}/read`, unread count in the portal bootstrap payload (§13.3), refresh-after-read behavior, staff notification routing, and buyer order-notification deep links that open the exact My Orders details drawer and survive a browser refresh.
-- Implemented realtime wake-up: notification creation and unread-to-read transitions issue transactional PostgreSQL `NOTIFY` signals; one dedicated FastAPI listener fans out bounded user-scoped SSE wake-ups at `GET /api/v1/notifications/stream` (with `/api/notifications/stream` compatibility). The fetch-based shared client keeps bearer tokens out of URLs, refreshes once on `401`, reconnects with bounded backoff below the 10-minute JWT lifetime, invalidates the existing React Query notification key on `notification.changed`, and retains a 60-second REST safety refresh. PostgreSQL/SSE signals carry no notification content; REST remains authoritative.
+-Implemented: header `NotificationMenu`, toast feedback, `GET /api/v1/notifications` (paginated),
+`PATCH /api/v1/notifications/{id}/read`, unread count in the portal bootstrap payload (§13.3),
+refresh-after-read behavior, staff notification routing, and buyer order-notification deep links
+that open the exact My Orders details drawer and survive a browser refresh.
+-Implemented realtime wake-up: notification creation and unread-to-read transitions issue
+transactional PostgreSQL `NOTIFY` signals; one dedicated FastAPI listener fans out bounded
+user-scoped SSE wake-ups at `GET /api/v1/notifications/stream` (with `/api/notifications/stream`
+compatibility). The fetch-based shared client keeps bearer tokens out of URLs, refreshes once on
+`401`, reconnects with bounded backoff below the 10-minute JWT lifetime, invalidates the
+existing React Query notification key on `notification.changed`, and retains a 60-second REST
+safety refresh. PostgreSQL/SSE signals carry no notification content; REST remains
+authoritative.
 
 ---
 
@@ -579,10 +672,21 @@ or click-query parameters.
 
 ### 12.2 Accessibility (Implemented foundations; conformance unverified)
 
-- Implemented: skip-to-content link, semantic landmarks, ARIA labels, live regions for loading/error states, keyboard-visible focus states, responsive layout with mobile bottom tab bar/drawers, and semantic table-to-card rendering.
-- Buyer business-profile fields are locked for the complete save-and-refresh transaction, preserve drafts on failure, and expose an accessible pending status without locking independent email or phone verification forms.
-- Shared `IconButton` and `Tooltip` primitives provide 44px minimum targets, accessible names, keyboard-focus tooltips, disabled/loading states, contextual labels, and reduced-motion support. High-consequence actions such as save, submit, approve, reject, archive, restore, and security actions retain visible text.
-- Desktop Buyer filters, Admin navigation, and Super Admin navigation can collapse to compact icon rails; the preference is persisted locally per portal. Mobile layouts reset to drawer behavior so controls remain discoverable and do not create horizontal overflow. Escape closes mobile drawers and focus-visible states remain available.
+-Implemented: skip-to-content link, semantic landmarks, ARIA labels, live regions for
+loading/error states, keyboard-visible focus states, responsive layout with mobile bottom tab
+bar/drawers, and semantic table-to-card rendering.
+-Buyer business-profile fields are locked for the complete save-and-refresh transaction, preserve
+drafts on failure, and expose an accessible pending status without locking independent email or
+phone verification forms.
+-Shared `IconButton` and `Tooltip` primitives provide 44px minimum targets, accessible names,
+keyboard-focus tooltips, disabled/loading states, contextual labels, and reduced-motion support.
+High-consequence actions such as save, submit, approve, reject, archive, restore, and security
+actions retain visible text.
+-Desktop Buyer filters, Admin navigation, and Super Admin navigation can collapse to compact icon
+rails; the preference is persisted locally per portal. Mobile layouts reset to drawer behavior
+so controls remain discoverable and do not create horizontal overflow. Escape closes mobile
+drawers and focus-visible states remain available.
+
 - Targeted control fixes include genuine Buyer destination links,
   keyboard-operable Admin upload triggers, explicit Saved retry, and pending,
   success, and error feedback within the relevant dialog. Save protection must
@@ -648,7 +752,10 @@ and the migration-provisioned EdDSA key without creating users or sessions.
 
 ### 13.3 Portal bootstrap scope
 
-`GET /api/v1/portal` is limited to: current user summary, permissions, feature flags, small dashboard summary (counts + totals), notification **unread count**, localization preference. Full catalogs, order lists, notification lists, and analytics move to their own paginated endpoints.
+`GET /api/v1/portal` is limited to: current user summary, permissions, feature flags, small
+dashboard summary (counts + totals), notification **unread count**, localization preference.
+Full catalogs, order lists, notification lists, and analytics move to their own paginated
+endpoints.
 
 The Buyer dashboard uses `GET /api/v1/buyer/dashboard`. Its `spendingSummary`
 aggregates all qualifying owned orders across six `Asia/Colombo` calendar
@@ -681,7 +788,9 @@ aggregate is not computed from those previews.
 
 ### 13.5 Bulk import semantics
 
-Bulk product upsert is **validate-before-execute**: all rows are validated first; any invalid row aborts with per-row error details and no writes. This makes imports predictable and reversible via audit (§16).
+Bulk product upsert is **validate-before-execute**: all rows are validated first; any invalid
+row aborts with per-row error details and no writes. This makes imports predictable and
+reversible via audit (§16).
 
 ---
 
@@ -694,9 +803,17 @@ Bulk product upsert is **validate-before-execute**: all rows are validated first
 
 **Key rule:** FastAPI never writes to `auth_*` tables; Better Auth never writes to portal tables. Linking is by `portal_users.auth_user_id → auth_users.id` (read-only from FastAPI's perspective).
 
-Portal domain tables are managed by Alembic migrations (`backend/app/migrations/versions/`). Auth tables are managed by `auth:migrate`: a repository-owned, transactional Better Auth 1.7 credential-account identity backfill runs first, the version-matched `auth` CLI reconciles the schema second, and the remaining repository auth helpers run last. The current application has no OAuth/social account providers; the backfill therefore accepts only `credential`, maps it to `issuer = local:credential` with the linked auth-user ID as `account_id`, checks collisions, and fails closed on any unexpected provider data.
+Portal domain tables are managed by Alembic migrations (`backend/app/migrations/versions/`).
+Auth tables are managed by `auth:migrate`: a repository-owned, transactional Better Auth 1.7
+credential-account identity backfill runs first, the version-matched `auth` CLI reconciles the
+schema second, and the remaining repository auth helpers run last. The current application has
+no OAuth/social account providers; the backfill therefore accepts only `credential`, maps it to
+`issuer = local:credential` with the linked auth-user ID as `account_id`, checks collisions, and
+fails closed on any unexpected provider data.
 
-Buyer billing address is captured during onboarding (`POST /api/v1/onboarding/profile`): mandatory business name plus `province`, `district`, `city`, and `street_address` (migration `022_buyer_billing_address`).
+Buyer billing address is captured during onboarding (`POST /api/v1/onboarding/profile`):
+mandatory business name plus `province`, `district`, `city`, and `street_address` (migration
+`022_buyer_billing_address`).
 
 ---
 
@@ -708,7 +825,7 @@ Buyer billing address is captured during onboarding (`POST /api/v1/onboarding/pr
 | Security headers (X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy)                 | Implemented                                                                                                                                                                                                |
 | API rate limiting                                                                                               | Implemented: Nginx applies auth, order-submission, Super Admin-mutation, Admin-upload, and general API zones to canonical `/api/v1/` and supported legacy paths; safe methods retain the general API quota |
 | CORS restricted to configured origins                                                                           | Implemented                                                                                                                                                                                                |
-| Password policy: 8–20 chars                                                                                     | Implemented                                                                                                                                                                                                | Auth-service and all password creation/reset forms enforce the shared 8–20 character range |
+| Password policy: 8–20 chars                                                                                     | Implemented — Auth-service and all password creation/reset forms enforce the shared 8–20 character range                                                                                                   |
 | Mandatory Admin email OTP — session-bound and enforced by the backend through the compatibility JWT `mfa` claim | Implemented                                                                                                                                                                                                |
 | Authenticator TOTP as an Admin or Super Admin portal gate                                                       | Not used by current portal flows; compatibility plugin/data and Super Admin reset controls remain                                                                                                          |
 | **Admin step-up freshness** beyond the current session email OTP                                                | Planned; the present Admin gate checks only the session-derived `mfa` claim                                                                                                                                |
@@ -727,7 +844,9 @@ Two audit tables exist:
 | `auth_audit_logs` | Better Auth | Security-scoped: sign-in success/failure, password reset, email verification, MFA enable/disable/recovery |
 | `audit_events`    | FastAPI     | Business-scoped: buyer approval/rejection/suspension, product creation/modification, order status changes |
 
-**Business audit trail (Implemented):** `audit_events` is an append-only table recording business mutations via `backend/app/platform/observability/audit.py`. It is called from the owning order, buyer, catalog, and administration workflows.
+**Business audit trail (Implemented):** `audit_events` is an append-only table recording
+business mutations via `backend/app/platform/observability/audit.py`. It is called from the
+owning order, buyer, catalog, and administration workflows.
 
 **Record schema:** event type, actor id, target type, target id, previous values (JSON), new values (JSON), reason, IP address, user agent, correlation id, timestamp.
 
@@ -758,31 +877,39 @@ Proposed initial targets — **pending sign-off against expected traffic and hos
 
 ## 18. Deployment & Operations
 
-**Deployment assumption (explicit):** single-server Docker Compose behind Nginx. Horizontal scaling of FastAPI workers is supported (stateless services); scaling beyond one host requires externalizing PostgreSQL and is out of scope for the current release.
+**Deployment assumption (explicit):** single-server Docker Compose behind Nginx. Horizontal
+scaling of FastAPI workers is supported (stateless services); scaling beyond one host requires
+externalizing PostgreSQL and is out of scope for the current release.
 
 Implemented:
 
 - Docker Compose stack: PostgreSQL 18.4, auth service, FastAPI (Uvicorn), Nginx (static build + reverse proxy), Alembic migrate step, optional seed profile.
-- Three SPA builds served by one Nginx container: buyer portal from `/usr/share/nginx/html/` (`${BASE_DOMAIN}`) and Admin Console from `/usr/share/nginx/admin/` (`admin.${BASE_DOMAIN}`), Super Admin portal from `/usr/share/nginx/super-admin/` (`superadmin.${BASE_DOMAIN}`), all built in a single pnpm workspace stage (`nginx/Dockerfile`).
-- Production TLS uses a Cloudflare Tunnel at the edge and a Cloudflare Origin CA certificate on the VPS for the apex and wildcard hostnames; HTTP/2, gzip, immutable caching for hashed static assets, and an optional ACME challenge path remain available for direct-origin/reference deployments.
+  -Three SPA builds served by one Nginx container: buyer portal from `/usr/share/nginx/html/`
+  (`${BASE_DOMAIN}`) and Admin Console from `/usr/share/nginx/admin/` (`admin.${BASE_DOMAIN}`),
+  Super Admin portal from `/usr/share/nginx/super-admin/` (`superadmin.${BASE_DOMAIN}`), all built
+  in a single pnpm workspace stage (`nginx/Dockerfile`).
+  -Production TLS uses a Cloudflare Tunnel at the edge and a Cloudflare Origin CA certificate on
+  the VPS for the apex and wildcard hostnames; HTTP/2, gzip, immutable caching for hashed static
+  assets, and an optional ACME challenge path remain available for direct-origin/reference
+  deployments.
 - Health check endpoint used by Nginx/Docker monitoring.
 
 Operational controls:
 
-| Control                           | Detail                                                                                                                                                                                                                                                                                                                                |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Liveness vs readiness             | Implemented: backend and auth `/health/live` routes are process-only; backend `/api/v1/health/ready` requires PostgreSQL plus auth DB/session/JWKS sign-verify readiness and drives Docker/Nginx/deployment probes                                                                                                                    |
-| PostgreSQL backups                | Hourly encrypted historical `pg_dump` archive to SharePoint with off-host checksum verification; the separate Neon warm mirror is not retained history and uses its operator-managed schedule (§19)                                                                                                                                   |
-| Migration safety                  | Alembic migrations backed up; documented rollback procedure (downgrade script per release)                                                                                                                                                                                                                                            |
-| Log aggregation                   | Centralized structured JSON logs with correlation IDs across FastAPI, auth-service, and Nginx; per-request reconstruction at `/api/v1/system/logs/{correlation_id}`; and Super Admin wide-query/export at `/api/v1/super-admin/logs` + `/api/v1/super-admin/logs/export`. For AI-debug runs, prefer scripted log APIs over UI clicks. |
-| Structured observability workflow | Implemented                                                                                                                                                                                                                                                                                                                           | Standardized JSON event fields (`action`, `status`, `status_code`, `duration_ms`, `error_type`, `error_message`), bounded Loki labels (`service`, `environment`, `level`, `component`, `log_type`), cross-service correlation propagation, production worker capture, free self-hosted health-monitor signals, and an optional critical-event CloudWatch/SNS path |
-| Metrics & alerts                  | Grafana panels cover request volume/errors/latency, order submission rate, auth failures, mail outbox backlog, log-pipeline errors, and top `pg_stat_statements`; disk/TLS alerts remain host-provider responsibilities                                                                                                               |
-| Error tracking                    | No separate third-party error-tracking SDK is configured; structured logs, request IDs, Loki, Grafana, audited diagnostics, and frontend error boundaries are the implemented evidence surfaces                                                                                                                                       |
-| Graceful shutdown                 | Uvicorn lifespan drain, auth HTTP/pool drain, SIGTERM-aware supervised worker cancellation, persisted stale-claim recovery, and 30-second production Compose grace periods                                                                                                                                                            |
-| Dependency timeouts               | DB pool/connect/command defaults 10 s/10 s/30 s; readiness DB/auth 3 s; JWKS 5 s; object storage connect/read 5 s/15 s with two total attempts; mail/SMS 10 s; Gemini 120 s                                                                                                                                                           |
-| Deployment failure recovery       | Exact CI commit is validated and built in staging before activation; live source is snapshotted and automatically restored/rebuilt if post-activation health gates fail; persistent secrets/certificates/backups/data are excluded                                                                                                    |
-| Safe diagnostics                  | Human mode: `pnpm run diagnose -- [--production] [--correlation-id ID] [--order-id ID] [--job-id ID]`; incident mode: production-only, fixed-schema `--incident-json --incident-id ID --since-seconds 60..1800 --output-file .../incident.json`, capped at 100 typed events and 256 KiB; documented in `docs/DEBUGGING.md`            |
-| Auth-service degradation          | If auth-service is down: existing valid JWTs continue to work for read endpoints; sign-in and token issuance fail closed with a clear maintenance message                                                                                                                                                                             |
+| Control                           | Detail                                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Liveness vs readiness             | Implemented: backend and auth `/health/live` routes are process-only; backend `/api/v1/health/ready` requires PostgreSQL plus auth DB/session/JWKS sign-verify readiness and drives Docker/Nginx/deployment probes                                                                                                                                                             |
+| PostgreSQL backups                | Hourly encrypted historical `pg_dump` archive to SharePoint with off-host checksum verification; the separate Neon warm mirror is not retained history and uses its operator-managed schedule (§19)                                                                                                                                                                            |
+| Migration safety                  | Alembic migrations backed up; documented rollback procedure (downgrade script per release)                                                                                                                                                                                                                                                                                     |
+| Log aggregation                   | Centralized structured JSON logs with correlation IDs across FastAPI, auth-service, and Nginx; per-request reconstruction at `/api/v1/system/logs/{correlation_id}`; and Super Admin wide-query/export at `/api/v1/super-admin/logs` + `/api/v1/super-admin/logs/export`. For AI-debug runs, prefer scripted log APIs over UI clicks.                                          |
+| Structured observability workflow | Implemented; Standardized JSON event fields (`action`, `status`, `status_code`, `duration_ms`, `error_type`, `error_message`), bounded Loki labels (`service`, `environment`, `level`, `component`, `log_type`), cross-service correlation propagation, production worker capture, free self-hosted health-monitor signals, and an optional critical-event CloudWatch/SNS path |
+| Metrics & alerts                  | Grafana panels cover request volume/errors/latency, order submission rate, auth failures, mail outbox backlog, log-pipeline errors, and top `pg_stat_statements`; disk/TLS alerts remain host-provider responsibilities                                                                                                                                                        |
+| Error tracking                    | No separate third-party error-tracking SDK is configured; structured logs, request IDs, Loki, Grafana, audited diagnostics, and frontend error boundaries are the implemented evidence surfaces                                                                                                                                                                                |
+| Graceful shutdown                 | Uvicorn lifespan drain, auth HTTP/pool drain, SIGTERM-aware supervised worker cancellation, persisted stale-claim recovery, and 30-second production Compose grace periods                                                                                                                                                                                                     |
+| Dependency timeouts               | DB pool/connect/command defaults 10 s/10 s/30 s; readiness DB/auth 3 s; JWKS 5 s; object storage connect/read 5 s/15 s with two total attempts; mail/SMS 10 s; Gemini 120 s                                                                                                                                                                                                    |
+| Deployment failure recovery       | Exact CI commit is validated and built in staging before activation; live source is snapshotted and automatically restored/rebuilt if post-activation health gates fail; persistent secrets/certificates/backups/data are excluded                                                                                                                                             |
+| Safe diagnostics                  | Human mode: `pnpm run diagnose -- [--production] [--correlation-id ID] [--order-id ID] [--job-id ID]`; incident mode: production-only, fixed-schema `--incident-json --incident-id ID --since-seconds 60..1800 --output-file .../incident.json`, capped at 100 typed events and 256 KiB; documented in `docs/DEBUGGING.md`                                                     |
+| Auth-service degradation          | If auth-service is down: existing valid JWTs continue to work for read endpoints; sign-in and token issuance fail closed with a clear maintenance message                                                                                                                                                                                                                      |
 
 Runbook note: incident correlation, Loki/Grafana access, and the authenticated
 Super Admin log APIs are owned by [`docs/DEBUGGING.md`](./DEBUGGING.md) and
@@ -807,7 +934,13 @@ drill.
 
 ## 20. Testing Strategy
 
-The fast suite covers backend units, frontend components/typechecks, and auth-service behavior. Docker-backed suites add migrated PostgreSQL integration tests, a real Better Auth → JWKS → FastAPI chain, Mailpit OTP delivery, critical browser journeys, and a backup/restore drill. The isolated stack may temporarily emit machine-readable `test_otp_trace` events for autonomous agents; `pnpm run test:otp -- <recipient> [purpose]` reads the latest matching code. This facility is disabled by default and the auth service rejects it in production. The following tests remain the production sign-off checklist — **Planned where not yet present**:
+The fast suite covers backend units, frontend components/typechecks, and auth-service behavior.
+Docker-backed suites add migrated PostgreSQL integration tests, a real Better Auth → JWKS →
+FastAPI chain, Mailpit OTP delivery, critical browser journeys, and a backup/restore drill. The
+isolated stack may temporarily emit machine-readable `test_otp_trace` events for autonomous
+agents; `pnpm run test:otp -- <recipient> [purpose]` reads the latest matching code. This
+facility is disabled by default and the auth service rejects it in production. The following
+tests remain the production sign-off checklist — **Planned where not yet present**:
 
 | #   | Test                                                                                                                                                                 | Status                                                                                                                                                 |
 | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -847,20 +980,18 @@ The fast suite covers backend units, frontend components/typechecks, and auth-se
 
 The release is production-ready when:
 
-1. All **Planned (high priority)** items — idempotency, order state machine with history, admin order processing — are Implemented and covered by tests 9 and 12; where the deployment enables the inventory module, stock reservation (test 8) and cancellation stock release (test 10) additionally pass.
-2. Self-hosted CI passes its `Repository checks` job (unit/typecheck,
-   documentation/API-contract, build, and Compose validation) and its
-   `Navigation regression gate` job (`pnpm run test:e2e:navigation`). Before
-   release, the active self-hosted GitHub
-   Release Gate runs documentation/localization, API contract, build, coverage,
-   migrated PostgreSQL integration, and blocking E2E. The developer or operator
-   also runs local `pnpm run test:e2e:blocking`; local `pnpm run test:ci` remains
-   comprehensive. A status row must not imply that quarantine, navigation
-   stability, or operational restore checks authorize deployment.
-3. §17 NFR targets signed off by stakeholders and measured in staging.
-4. One successful backup-restore drill documented.
-5. Security checklist §15 has no open items; VPS hardening (fail2ban, firewall, key-only SSH) closed per the infrastructure report.
-6. This document's status matrix (§22) contains no row marked Implemented without evidence (test or verified behavior).
+1.All **Planned (high priority)** items — idempotency, order state machine with history, admin
+order processing — are Implemented and covered by tests 9 and 12; where the deployment enables
+the inventory module, stock reservation (test 8) and cancellation stock release (test 10)
+additionally pass. 2. Self-hosted CI passes its `Repository checks` job (unit/typecheck,
+documentation/API-contract, build, and Compose validation) and its
+`Navigation regression gate` job (`pnpm run test:e2e:navigation`). Before
+release, the active self-hosted GitHub
+Release Gate runs documentation/localization, API contract, build, coverage,
+migrated PostgreSQL integration, and blocking E2E. The developer or operator
+also runs local `pnpm run test:e2e:blocking`; local `pnpm run test:ci` remains
+comprehensive. A status row must not imply that quarantine, navigation
+stability, or operational restore checks authorize deployment. 3. §17 NFR targets signed off by stakeholders and measured in staging. 4. One successful backup-restore drill documented. 5. Security checklist §15 has no open items; VPS hardening (fail2ban, firewall, key-only SSH) closed per the infrastructure report. 6. This document's status matrix (§22) contains no row marked Implemented without evidence (test or verified behavior).
 
 ---
 
@@ -957,16 +1088,16 @@ The targeted UI corrections are recorded below. Their automated and browser
 checks must pass before release; documentation alone is not release or
 accessibility evidence.
 
-| UI correction                                         | Implemented behavior                                                                                                                                                                                                                      |
-| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Scheduled product offers                              | Implemented; local verification passed, deployment separate                                                                                                                                                                               | One UTC window per product, Colombo editor, SQL effective pricing/facets, boundary refresh, locked checkout snapshots; see [scheduled offers](./SCHEDULED_PRODUCT_OFFERS.md). |
-| Buyer order history                                   | Server pagination of 10 rows; URL-owned page/search, page reset on search changes, and filtered server totals                                                                                                                             |
-| Buyer spending and latest order                       | Six Sri Lankan calendar months of uncapped qualifying order value; latest actual order status with no unsupported ETA                                                                                                                     |
-| Buyer mobile catalog                                  | Below 640px, banners and breadcrumbs are hidden, controls use compact spacing and a non-sticky toolbar, filters/sort share a row, and product cards use two columns from 360px; desktop presentation and 44px touch targets are preserved |
-| Buyer navigation and Saved recovery                   | Genuine destination links retain browser tab actions; Saved lookup failures expose retry                                                                                                                                                  |
-| Admin upload and Super Admin feedback save protection | Keyboard-operable upload selection; review drafts survive background refresh; saving disables review fields and blocks dismissal                                                                                                          |
-| Dialog feedback and screenshot dimensions             | Review success and errors appear inside the detail dialog; screenshot previews use positive attachment dimensions when available                                                                                                          |
-| Accessibility qualification                           | Targeted control improvements; WCAG 2.2 AA remains a target pending broader verification                                                                                                                                                  |
+| UI correction                                         | Implemented behavior                                                                                                                                                                                                                       |
+| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Scheduled product offers                              | Implemented; local verification passed, deployment separate; One UTC window per product, Colombo editor, SQL effective pricing/facets, boundary refresh, locked checkout snapshots; see [scheduled offers](./SCHEDULED_PRODUCT_OFFERS.md). |
+| Buyer order history                                   | Server pagination of 10 rows; URL-owned page/search, page reset on search changes, and filtered server totals                                                                                                                              |
+| Buyer spending and latest order                       | Six Sri Lankan calendar months of uncapped qualifying order value; latest actual order status with no unsupported ETA                                                                                                                      |
+| Buyer mobile catalog                                  | Below 640px, banners and breadcrumbs are hidden, controls use compact spacing and a non-sticky toolbar, filters/sort share a row, and product cards use two columns from 360px; desktop presentation and 44px touch targets are preserved  |
+| Buyer navigation and Saved recovery                   | Genuine destination links retain browser tab actions; Saved lookup failures expose retry                                                                                                                                                   |
+| Admin upload and Super Admin feedback save protection | Keyboard-operable upload selection; review drafts survive background refresh; saving disables review fields and blocks dismissal                                                                                                           |
+| Dialog feedback and screenshot dimensions             | Review success and errors appear inside the detail dialog; screenshot previews use positive attachment dimensions when available                                                                                                           |
+| Accessibility qualification                           | Targeted control improvements; WCAG 2.2 AA remains a target pending broader verification                                                                                                                                                   |
 
 **Favourites and filters.** Buyer favourites use the visible search, price sort, stock and offer filters,
 with matching counts, clear-filter recovery, and retry for failed saved-product
@@ -1127,11 +1258,11 @@ intentionally bounded previews.
 | Super Admin OTP elevation flow                                          | Implemented                                 | 6-digit email OTP, HMAC-SHA256 hashed, 5-min challenge expiry, 5 attempts, 60s cooldown, and seven-day session elevation for reads; privileged mutations additionally require a fresh 15-minute step-up timestamp; JWT includes elevation start/end. The responsive verification card provides explicit delivery state, masked destination, associated numeric input, auto-focus, inline recovery, localized loading/error feedback, 44px actions, expiry guidance, and session-security context.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Super Admin backend endpoints                                           | Implemented                                 | Complete user lifecycle/bulk operations, eligible-order listing and transactional override, allowlisted database inspection, redacted Loki query/export, settings, filtered formula-safe audit export, independent health probes, and locked outbox retry; mutations use `RecentSuperAdmin`, reason and typed confirmation; migration `010_super_admin_history_role` permits the full role name in order history                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | AI product-image enhancement                                            | Implemented                                 | Existing product-image workflow plus Media Gallery queue in `backend/app/modules/media/media_enhancement.py`: manual queueing, server-side Gemini editing, bounded input, discounted asynchronous Gemini Batch API where supported, durable provider-job polling across worker restarts, candidate storage, approved-only catalog activation, retry behavior, Admin review APIs, and Super Admin bulk reprocessing/settings/health controls. Super Admin selects the default from the credential-safe provider registry; newly queued jobs persist that model. Microsoft Foundry `mai-image-2-5-flash` uses PNG normalization and a durable one-request-per-minute throttle. API keys remain deployment-only, optional Entra ID authentication uses `DefaultAzureCredential`, and future providers are added through the registry plus a bounded transport adapter.                                                                                                                                                     |
-| Super Admin AI enhancement usage reporting                              | Implemented                                 | `GET /api/v1/super-admin/image-enhancements/usage` combines product-image and Media Gallery queue history with bounded inclusive date filters and audit logging                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | `super-admin-frontend/src/components/ImageEnhancementUsagePanel.tsx` provides month/date-range filters, totals, provider-attempt counts, status metrics, and an accessible daily activity chart                                                                                                                                            |
-| Super Admin image enhancement provenance audit                          | Implemented                                 | Product and Media Gallery jobs persist the selected model/provider before execution; provider adapters record request-boundary evidence and bounded response model echoes; contradictory provider/model evidence is rejected and shown as mismatch; legacy rows remain unverified. `GET /api/v1/super-admin/image-enhancements/audit` is bounded, audited, and metadata-only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | `super-admin-frontend/src/components/ImageEnhancementAuditPanel.tsx` provides per-image original/candidate previews, requested/executed/provider model fields, verification status, evidence methods, filters, and pagination                                                                                                              |
-| Super Admin Communication usage reporting                               | Implemented                                 | `GET /api/v1/super-admin/communications/usage` is compatibility-backed by the provider-accepted `communication_delivery_events` ledger; custom inclusive date range or month filtering remains supported                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | `super-admin-frontend/src/components/CommunicationUsagePanel.tsx` provides date range and month filters, Emails Sent, SMS Sent, Total Messages Sent cards, and responsive layout                                                                                                                                                           |
-| Super Admin mail transaction log                                        | Implemented                                 | Signed useSend events are stored idempotently in `mail_transaction_events`; sensitive bodies, OTPs, attachments, secrets, tracking IPs, user agents, and click-query parameters are excluded; exact/prefix correlation search is available and retention cleanup is worker-owned with one transaction per bounded batch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | `super-admin-frontend/src/components/MailTransactionsPanel.tsx` provides event counters, search, event filtering, pagination, and failure/bounce detail                                                                                                                                                                                    |
-| Super Admin cockpit overview                                            | Implemented                                 | `GET /api/v1/super-admin/cockpit/summary` is a protected, bounded reporting read model with strict UTC periods, commercial-order exclusions, period-scoped order average, authoritative buyer registration timestamps, inventory-flag awareness, queue/health/security signals, bounded Loki observations, merged business/auth activity, and sanitized activity; reporting depends on feature public facades only                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | `super-admin-frontend/src/components/cockpit/` provides localized period presets with explicit Apply behavior, needs-attention links, dedicated business/order/inventory/communication panels, recent buyer registrations, operations queues, security signals, health states, and recent activity while preserving existing sections/URLs |
+| Super Admin AI enhancement usage reporting                              | Implemented                                 | `GET /api/v1/super-admin/image-enhancements/usage` combines product-image and Media Gallery queue history with bounded inclusive date filters and audit logging; `super-admin-frontend/src/components/ImageEnhancementUsagePanel.tsx` provides month/date-range filters, totals, provider-attempt counts, status metrics, and an accessible daily activity chart                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Super Admin image enhancement provenance audit                          | Implemented                                 | Product and Media Gallery jobs persist the selected model/provider before execution; provider adapters record request-boundary evidence and bounded response model echoes; contradictory provider/model evidence is rejected and shown as mismatch; legacy rows remain unverified. `GET /api/v1/super-admin/image-enhancements/audit` is bounded, audited, and metadata-only; `super-admin-frontend/src/components/ImageEnhancementAuditPanel.tsx` provides per-image original/candidate previews, requested/executed/provider model fields, verification status, evidence methods, filters, and pagination                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Super Admin Communication usage reporting                               | Implemented                                 | `GET /api/v1/super-admin/communications/usage` is compatibility-backed by the provider-accepted `communication_delivery_events` ledger; custom inclusive date range or month filtering remains supported; `super-admin-frontend/src/components/CommunicationUsagePanel.tsx` provides date range and month filters, Emails Sent, SMS Sent, Total Messages Sent cards, and responsive layout                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Super Admin mail transaction log                                        | Implemented                                 | Signed useSend events are stored idempotently in `mail_transaction_events`; sensitive bodies, OTPs, attachments, secrets, tracking IPs, user agents, and click-query parameters are excluded; exact/prefix correlation search is available and retention cleanup is worker-owned with one transaction per bounded batch; `super-admin-frontend/src/components/MailTransactionsPanel.tsx` provides event counters, search, event filtering, pagination, and failure/bounce detail                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Super Admin cockpit overview                                            | Implemented                                 | `GET /api/v1/super-admin/cockpit/summary` is a protected, bounded reporting read model with strict UTC periods, commercial-order exclusions, period-scoped order average, authoritative buyer registration timestamps, inventory-flag awareness, queue/health/security signals, bounded Loki observations, merged business/auth activity, and sanitized activity; reporting depends on feature public facades only; `super-admin-frontend/src/components/cockpit/` provides localized period presets with explicit Apply behavior, needs-attention links, dedicated business/order/inventory/communication panels, recent buyer registrations, operations queues, security signals, health states, and recent activity while preserving existing sections/URLs                                                                                                                                                                                                                                                          |
 | Super Admin frontend (dedicated SPA)                                    | Implemented                                 | English-only operator UI; login/recovery → role check → automatic email OTP elevation without showing the destination → cockpit sections for Overview, Users, Orders, Database, Logs, Audit, Image enhancement, Communications, Settings, Health, and Backup & Recovery; curated record inspection, live-log monitoring, role/status filters, lifecycle controls, staged recovery-point validation, impact confirmation, exports, and diagnostics                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Scoped storage maintenance and alerts                                   | Implemented                                 | Per-job CI Compose isolation and always-run teardown now fully prune the job's isolated Docker daemon when idle; concurrent work is fenced. Successful Production CD runs best-effort post-health cleanup for the VPS's dedicated CI daemon, five-release source-backup retention, exited `ckc` one-shot helpers, and unreferenced dangling `ckc` images. The daily fallback retains stale-workload recovery, 24-hour aging, and a 10 GiB BuildKit floor; 15-minute root-disk/CI-cache health metadata and transition/recovery email alerts remain visible in Backup & Recovery. No global host Docker prune or L4L access.                                                                                                                                                                                                                                                                                                                                                                                             |
 | Super Admin nginx routing                                               | Implemented                                 | `superadmin.<BASE_DOMAIN>` server blocks generated from `nginx/nginx.conf` (HTTP + HTTPS), `snippets/super-admin-static.conf` serving `/usr/share/nginx/super-admin/`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
@@ -1210,7 +1341,9 @@ main.py (FastAPI app, router registration, health endpoints, notification LISTEN
                                012 pg_stat_statements; 020 media library)
 ```
 
-Configuration is centralized in `platform/settings/config.py` (feature flags: `enable_inventory`, `idempotency_ttl_hours`, `reservation_expiry_days`, `outbox_flush_*`) and runtime-editable values in `modules/administration/runtime_settings.py` (`SETTING_DEFAULTS`).
+Configuration is centralized in `platform/settings/config.py` (feature flags:
+`enable_inventory`, `idempotency_ttl_hours`, `reservation_expiry_days`, `outbox_flush_*`) and
+runtime-editable values in `modules/administration/runtime_settings.py` (`SETTING_DEFAULTS`).
 
 ### 23.3 Authenticated request flow
 
@@ -1325,7 +1458,9 @@ claim evidence cleanup by `backend/app/modules/orders/claim_artifacts.py`. Campa
 counts/snapshots remain in `backend/app/modules/administration/campaigns.py`. Buyer recovery
 controls live in `CartContext`; existing order, claim and product-detail components own their UI.
 
-List screens share the accessible pagination pattern: localized previous/next and numbered controls, disabled boundary states, live “showing X–Y of Z” feedback, and responsive wrapping for narrow screens.
+List screens share the accessible pagination pattern: localized previous/next and numbered
+controls, disabled boundary states, live “showing X–Y of Z” feedback, and responsive wrapping
+for narrow screens.
 
 Locate any feature by domain. Paths are relative to the repository root. When a feature changes, update this table in the same merge (see §1 maintenance rule).
 
@@ -1483,7 +1618,7 @@ Compact OTP email rendering and localized copy belong to
 | Portal feedback and private artifacts                                                                | §10.3, §11        | `backend/app/modules/feedback/` owns authenticated submissions, canonical diagnostics/screenshot artifacts, private storage access, 14-day expiry, and paginated orphan cleanup; migrations `035_portal_feedback.py`, `036_feedback_artifacts.py`, and `037_feedback_artifact_retention.py`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `packages/shared/src/components/common/FeedbackDialog.tsx` and `packages/shared/src/diagnostics/screenshot.ts` provide the shared modern-CSS-compatible Buyer/Admin capture flow; `super-admin-frontend/src/components/FeedbackPanel.tsx` provides protected review; see `docs/PORTAL_FEEDBACK.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | Database schema & migrations                                                                         | §14               | Feature-owned SQLAlchemy models under `backend/app/modules/`, head `055_configurable_selling_units`; bounded engine configuration in `backend/app/platform/database/database.py`; new revisions require literal compatibility/recovery metadata and existing revisions are immutable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | PostgreSQL 18.4 runtime/CI; `scripts/check_migration_safety.py` validates the graph and metadata in `check:phase`, while production compares the staged tree with deployed source and blocks changed historical or high-risk migrations before build/activation; migrations 048–051 add Catalog Staff onboarding, category-name uniqueness, category hierarchy, and optional product-category assignments; migration 053 defaults existing products to Each without repricing and leaves historical order units unknown; migration 054 widens the checks without rewriting rows; migration 055 adds configurable product compositions and immutable order snapshots under recovery control; migrations 031–047 retain the current communication, catalog, feedback, performance, campaign, responsive-image, cost-control, provenance, queue-hardening, Buyer-feature, and reservation-invariant history |
 | Tests                                                                                                | §20               | Fast backend tests in `backend/tests/`; real PostgreSQL cases in `backend/tests/integration/`; `pytest.ini`; `backend/requirements-test.txt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Hosted `.github/workflows/ci.yml` runs fast checks; `.github/workflows/release-gate.yml` runs coverage, integration, and blocking E2E; restore drills remain manual, with `pnpm run test:ci` as the complete local release gate                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Deployment & operations                                                                              | §18, §19          | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Deployment & operations                                                                              | §18, §19          | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `docker-compose.prod.yml`, `nginx/` (`nginx.conf`, `snippets/static.conf`, `snippets/admin-static.conf`, `snippets/super-admin-static.conf`), `scripts/issue-cert.sh` (`CERT_EXTRA_DOMAINS`), `scripts/renew-cert.sh`, `docs/PRODUCTION_DEPLOYMENT.md`, `docs/VPS_INFRASTRUCTURE.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | Reliability and debugging                                                                            | §17–§20           | `backend/app/platform/http/`, `database/`, `observability/`, `storage/`; durable feature jobs under `backend/app/modules/*`; `scripts/diagnose.py`; `infra/github-runners/deploy-commit`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | Shared `ErrorBoundary`, request-ID-aware `RequestError`, `docs/RELIABILITY.md`, `docs/DEBUGGING.md`, and AI maps in `AGENTS.md`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Sanitized production incident bridge                                                                 | §18, §20          | `infra/aws/incident-bridge/handler.mjs`, `infra/aws/deploy-monitoring.sh`, `infra/aws/deploy-incident-bridge.sh`, and `scripts/diagnose.py` incident mode                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | `.github/workflows/incident-remediation.yml` performs hosted trust validation before bounded read-only collection on `alphatrade-prod`; `docs/AWS_MONITORING.md` owns GitHub App, SSM, smoke-test, recovery, and removal operations                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Daily production maintenance loop                                                                    | §19               | —                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | `docs/MAINTAINER_LOG_OPERATIONS.md`: non-interactive credential policy, loopback Loki/Grafana observation, authenticated redacted API fallback, correlation tracing, validation/deployment gates, and post-deployment checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -1491,16 +1626,40 @@ Compact OTP email rendering and localized copy belong to
 
 ### 24.3 Conventions for navigating
 
-- **Routers** are thin: validation via the owning module's `schemas`, business rules in the module's services, persistence via the module's models. Search router files for endpoint paths (`@router.get/post/patch/put`); `backend/app/platform/` holds cross-cutting infrastructure (auth, http, database, email, sms, storage, observability, settings).
-- **Cross-cutting effects** of order transitions (history, stock, audit, notification, email, invoice issuance/revocation) are centralized: pure policy in `backend/app/modules/orders/state_machine.py`, side effects in `backend/app/modules/orders/lifecycle.py`; routes and workers delegate to that lifecycle service.
-- **Feature flags** live in `backend/app/platform/settings/config.py`; new reservation behavior uses the effective runtime `enable_inventory` value, while existing order-owned reservation effects follow `inventory_reservation_active` so later flag changes cannot strand stock. Runtime-editable settings live in `backend/app/modules/administration/runtime_settings.py`.
-- **Tests mirror endpoints**: fast unit tests use `conftest.py`'s queued `FakeSession`; `backend/tests/integration/` uses migrated PostgreSQL for concurrency and transaction behavior; `e2e/` owns cross-service and browser journeys without public test routes.
-- **Invoice and edge authorization**: `backend/app/modules/orders/router.py` applies live-profile, ownership/support, Admin OTP, and Super Admin elevation checks before invoice rendering; `backend/app/platform/auth/access.py` owns the shared gates. Preference initialization and PATCH locking live in `backend/app/modules/buyers/features_router.py`; canonical and legacy edge selectors live in `nginx/snippets/api.conf` and `nginx/nginx.dev.conf`.
+-**Routers** are thin: validation via the owning module's `schemas`, business rules in the
+module's services, persistence via the module's models. Search router files for endpoint paths
+(`@router.get/post/patch/put`); `backend/app/platform/` holds cross-cutting infrastructure
+(auth, http, database, email, sms, storage, observability, settings).
+
+- **Cross-cutting effects** of order transitions (history, stock, audit, notification, email,
+  invoice issuance/revocation) are centralized: pure policy in
+  `backend/app/modules/orders/state_machine.py`, side effects in
+  `backend/app/modules/orders/lifecycle.py`; routes and workers delegate to that lifecycle
+  service.
+- **Feature flags** live in `backend/app/platform/settings/config.py`; new reservation behavior
+  uses the effective runtime `enable_inventory` value, while existing order-owned reservation
+  effects follow `inventory_reservation_active` so later flag changes cannot strand stock.
+  Runtime-editable settings live in `backend/app/modules/administration/runtime_settings.py`.
+- **Tests mirror endpoints**: fast unit tests use `conftest.py`'s queued `FakeSession`;
+  `backend/tests/integration/` uses migrated PostgreSQL for concurrency and transaction behavior;
+  `e2e/` owns cross-service and browser journeys without public test routes.
+- **Invoice and edge authorization**: `backend/app/modules/orders/router.py` applies live-profile,
+  ownership/support, Admin OTP, and Super Admin elevation checks before invoice rendering;
+  `backend/app/platform/auth/access.py` owns the shared gates. Preference initialization and PATCH
+  locking live in `backend/app/modules/buyers/features_router.py`; canonical and legacy edge
+  selectors live in `nginx/snippets/api.conf` and `nginx/nginx.dev.conf`.
+
 - **Status vocabulary**: order statuses appear only in `backend/app/modules/orders/state_machine.py` (`ORDER_STATUSES`); UI rendering of delivery progress is in `BuyerDashboard.tsx`.
 
 ### 24.4 Operational pointers
 
-Catalog Staff onboarding sends `catalog-staff-welcome` to the account email with a temporary password and Admin portal link. Staff must verify email OTP and replace the temporary password through `/api/auth/catalog-staff/complete-password` before catalog access. Admins can resend through `POST /api/v1/admin/staff/{staff_id}/invitation`; this rotates credentials and revokes sessions. Creation reports `invitation_sent`; a failed email is never presented as a successful invitation. Migration 048 adds `portal_users.password_change_required` without changing existing accounts.
+Catalog Staff onboarding sends `catalog-staff-welcome` to the account email with a temporary
+password and Admin portal link. Staff must verify email OTP and replace the temporary password
+through `/api/auth/catalog-staff/complete-password` before catalog access. Admins can resend
+through `POST /api/v1/admin/staff/{staff_id}/invitation`; this rotates credentials and revokes
+sessions. Creation reports `invitation_sent`; a failed email is never presented as a successful
+invitation. Migration 048 adds `portal_users.password_change_required` without changing existing
+accounts.
 
 Backup verification is owned by `scripts/backup-postgres-archive.sh`,
 `scripts/backup-rustfs-to-sharepoint.sh`, `scripts/verify-rustfs-backup.sh` and

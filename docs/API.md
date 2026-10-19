@@ -154,7 +154,10 @@ All AI coding agents and operators should use these endpoints for reproducible l
 
 - `GET /api/v1/super-admin/logs` — query Loki by optional `service`, `level`, `q` (full-text filter), and optional `from`/`to` timestamps.
 - `GET /api/v1/super-admin/logs/sources` — discover available `service` labels currently indexed by Loki.
-- `GET /api/v1/super-admin/logs/export` — download a bounded, redacted INFO-level log slice as JSON. Loki stores the matching label as lowercase `info`; a no-match response is `{"rows":[]}`, which the Super Admin UI reports without downloading an empty file. Service, text, and time filters apply; the selected level filter does not change the INFO-only export policy.
+- `GET /api/v1/super-admin/logs/export` — download a bounded, redacted INFO-level log slice as
+  JSON. Loki stores the matching label as lowercase `info`; a no-match response is `{"rows":[]}`,
+  which the Super Admin UI reports without downloading an empty file. Service, text, and time
+  filters apply; the selected level filter does not change the INFO-only export policy.
 - `GET /api/v1/system/logs/{correlation_id}` — direct single-request trace for a specific correlation/request id.
 
 All four endpoints are limited to Super Admin operators with valid elevated sessions and return request IDs in response headers (`x-correlation-id`, `x-request-id`).
@@ -166,7 +169,10 @@ For direct Loki investigations outside the app stack:
 curl "http://127.0.0.1:3100/loki/api/v1/query_range?query=<urlencoded-loki-query>&limit=200"
 ```
 
-Grafana is available on `http://127.0.0.1:3001` when run with `--profile observability`; Loki listens on `127.0.0.1:3100`. Production keeps both loopback-only and requires an explicit `GRAFANA_ADMIN_PASSWORD`; use SSH tunnelling or authenticated Super Admin APIs for remote access.
+Grafana is available on `http://127.0.0.1:3001` when run with `--profile observability`; Loki
+listens on `127.0.0.1:3100`. Production keeps both loopback-only and requires an explicit
+`GRAFANA_ADMIN_PASSWORD`; use SSH tunnelling or authenticated Super Admin APIs for remote
+access.
 
 ### System (public)
 
@@ -338,11 +344,15 @@ explicit null clears nullable fields only. Validation responses retain existing
 keys and add `errors` entries with safe `field`, `message` and `code` values.
 Bulk domain errors include zero-based `products.N.field` paths in `data.errors`.
 
-Legacy catalog PUT updates only fields actually supplied by its schema. Legacy bulk rows follow the same `sku` rules: an omitted or blank `sku` generates a unique value, and an explicit `null` returns `422`. Empty
+Legacy catalog PUT updates only fields actually supplied by its schema. Legacy bulk rows follow
+the same `sku` rules: an omitted or blank `sku` generates a unique value, and an explicit `null`
+returns `422`. Empty
 legacy descriptions, translations and image lists preserve stored content.
 Canonical bulk upsert is authoritative, preserves existing archival state and
 accepts at most 5000 rows; the legacy feed retains its 1000-row limit. Duplicate
-input SKUs return 422, explicit SKU collisions return 409 `SKU_ALREADY_EXISTS` without retry, generated SKU collisions are retried internally (5 attempts; exhaustion returns 409 `SKU_ALREADY_EXISTS`), and the entire
+input SKUs return 422, explicit SKU collisions return 409 `SKU_ALREADY_EXISTS` without retry,
+generated SKU collisions are retried internally (5 attempts; exhaustion returns 409
+`SKU_ALREADY_EXISTS`), and the entire
 batch rolls back on failure. Admin listing has the literal page limit 10 and
 uses effective inventory availability (`stock > reserved_stock`) when enabled.
 Generated SKU audit targets retain the generated value. Explicit SKUs longer
@@ -486,7 +496,7 @@ the seven-day session elevation expires.
 | GET    | `/api/v1/super-admin/logs`                                               | Query redacted Loki entries by service, level, text, time window, and incremental cursor                                                                                                                                                                                                                                                                             |
 | GET    | `/api/v1/super-admin/logs/export`                                        | Download a bounded redacted INFO-only log query as JSON (`{"rows":[]}` when no INFO entries match); the UI reports no matches without downloading an empty file                                                                                                                                                                                                      |
 | GET    | `/api/v1/super-admin/audit-logs`                                         | Combined audit logs filtered by source, event, actor, target, and date                                                                                                                                                                                                                                                                                               |
-| GET    | `/api/v1/super-admin/audit-logs/export`                                  | Download the same filtered audit logs as formula-safe CSV or JSON with a 50,000-row cap (`format=csv                                                                                                                                                                                                                                                                 | json`; CSV is the default) |
+| GET    | `/api/v1/super-admin/audit-logs/export`                                  | Download the same filtered audit logs as formula-safe CSV or JSON with a 50,000-row cap (`format=csv\|json`; CSV is the default)                                                                                                                                                                                                                                     |
 | GET    | `/api/v1/super-admin/system/health`                                      | Independent database, auth-service, object-storage, outbox, and image-worker diagnostics                                                                                                                                                                                                                                                                             |
 | GET    | `/api/v1/super-admin/image-enhancements/usage`                           | View bounded AI enhancement job/provider-attempt totals and daily activity for the current month or a supplied UTC date range (maximum 367 days)                                                                                                                                                                                                                     |
 | GET    | `/api/v1/super-admin/image-enhancements/audit`                           | Review per-image original/output URLs, requested/executed/provider model metadata, verification status, and bounded job history                                                                                                                                                                                                                                      |
@@ -702,7 +712,13 @@ for this role, with the existing audited reason requirement. Broadcast endpoints
 orders, buyer administration, reports, settings and staff management remain closed.
 The `/portal` staff bootstrap contains no orders, customer metrics or retention data.
 
-Catalog Staff onboarding sends `catalog-staff-welcome` to the account email with a temporary password and Admin portal link. Staff must verify email OTP and replace the temporary password through `/api/auth/catalog-staff/complete-password` before catalog access. Admins can resend through `POST /api/v1/admin/staff/{staff_id}/invitation`; this rotates credentials and revokes sessions. Creation reports `invitation_sent`; a failed email is never presented as a successful invitation. Migration 048 adds `portal_users.password_change_required` without changing existing accounts.
+Catalog Staff onboarding sends `catalog-staff-welcome` to the account email with a temporary
+password and Admin portal link. Staff must verify email OTP and replace the temporary password
+through `/api/auth/catalog-staff/complete-password` before catalog access. Admins can resend
+through `POST /api/v1/admin/staff/{staff_id}/invitation`; this rotates credentials and revokes
+sessions. Creation reports `invitation_sent`; a failed email is never presented as a successful
+invitation. Migration 048 adds `portal_users.password_change_required` without changing existing
+accounts.
 
 `POST /api/v1/admin/feedback` accepts Catalog Staff with completed password setup,
 email OTP and a live verified session. Their submission source is `admin` and

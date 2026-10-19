@@ -1,11 +1,15 @@
 # AI-agent modernization
 
-> **Status:** Local implementation and final qualification complete 2026-08-30; exact-SHA release promotion follows the repository's normal Release Gate and Production CD path. Prior modernization phases are retained below as historical evidence.
+> **Status:** Local implementation and final qualification complete 2026-08-30; exact-SHA
+> release promotion follows the repository's normal Release Gate and Production CD path. Prior
+> modernization phases are retained below as historical evidence.
 > **Audit date:** 2026-08-30
 > **Baseline source SHA:** `912d8b40fca8f5b40f39575289497e9b55fd3f96` (`origin/main` at continuation start; historical reference)
 > **Current source:** `main` release candidate; the exact SHA is recorded by the commit and Release Gate
 > **Working branch:** `main`
-> **Scope:** zero-debt TypeScript/Pyright ratchet enforcement, admin image-enhancement notification deep links, and release qualification; production release evidence remains in the exact-SHA CI/CD records
+> **Scope:** zero-debt TypeScript/Pyright ratchet enforcement, admin image-enhancement
+> notification deep links, and release qualification; production release evidence remains in the
+> exact-SHA CI/CD records
 
 This document records the current continuation of the AI-agent modernization
 program. The continuation is implementing only recommendations that were still

@@ -173,7 +173,9 @@ Authoritative sources:
 
 Focused source coverage exists in:
 
-- [`auth-service/test/buyer-auth.integration.test.ts`](../auth-service/test/buyer-auth.integration.test.ts) for registration, duplicate identities, delivery failures, OTP attempts, email behavior, and Super Admin seven-day claims;
+- [`auth-service/test/buyer-auth.integration.test.ts`](../auth-service/test/buyer-auth.integration.test.ts)
+  for registration, duplicate identities, delivery failures, OTP attempts, email behavior, and
+  Super Admin seven-day claims;
 - [`auth-service/test/phone.test.ts`](../auth-service/test/phone.test.ts) for phone normalization;
 - [`buyers-frontend/src/test/LoginScreen.test.tsx`](../buyers-frontend/src/test/LoginScreen.test.tsx) for duplicate-registration and explicit sign-in behavior;
 - [`backend/tests/test_onboarding_rules.py`](../backend/tests/test_onboarding_rules.py) and PostgreSQL integration tests for onboarding identity and persistence behavior.
