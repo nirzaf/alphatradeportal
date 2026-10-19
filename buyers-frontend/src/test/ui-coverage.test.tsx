@@ -110,12 +110,168 @@ describe("buyer UI release coverage", () => {
           onCloseMobile={vi.fn()}
           collapsed
           onToggleCollapsed={vi.fn()}
-          businessContent={{} as never}
         />
       </LanguageProvider>,
     );
     expect(screen.getByRole("button", { name: /All products/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Favourites/i })).toBeTruthy();
+  });
+
+  it("searches collapsed category branches across locales and keeps the delivery link outside the list", () => {
+    const onSelectCategory = vi.fn();
+    const categoryHierarchy = [
+      {
+        id: 10,
+        name: "STATIONARY",
+        localized: { en: "Stationery", ta: "எழுதுபொருட்கள்", si: "ලිපිද්‍රව්‍ය" },
+        parentId: null,
+        depth: 1,
+        path: ["STATIONARY"],
+        ancestorIds: [],
+      },
+      {
+        id: 11,
+        name: "HIGHLIGHTER",
+        localized: { en: "Highlighter", ta: "வண்ணக் குறியிடி", si: "හයිලයිටර්" },
+        parentId: 10,
+        depth: 2,
+        path: ["STATIONARY", "HIGHLIGHTER"],
+        ancestorIds: [10],
+      },
+    ];
+    render(
+      <LanguageProvider>
+        <CatalogSidebar
+          categories={["STATIONARY", "HIGHLIGHTER"]}
+          categoryHierarchy={categoryHierarchy}
+          categoryCounts={{ STATIONARY: 6, HIGHLIGHTER: 6 }}
+          selectedCategory="All products"
+          totalCount={6}
+          onSelectCategory={onSelectCategory}
+          inStockOnly={false}
+          onToggleInStockOnly={vi.fn()}
+          inStockCount={5}
+          specialOffersOnly={false}
+          onToggleSpecialOffersOnly={vi.fn()}
+          offerCount={2}
+          onDeliveryPolicy={vi.fn()}
+          mobileOpen={false}
+          onCloseMobile={vi.fn()}
+          collapsed={false}
+          onToggleCollapsed={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    const navigation = screen.getByRole("navigation", { name: "Categories" });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search categories" }), {
+      target: { value: "හයිලයිටර්" },
+    });
+    const result = within(navigation).getByRole("button", { name: /Highlighter/ });
+    expect(result.textContent).toContain("Stationery › Highlighter");
+    expect(onSelectCategory).not.toHaveBeenCalled();
+    expect(within(navigation).queryByText("No matching categories.")).toBeNull();
+    expect(within(navigation).queryByRole("button", { name: /View delivery policy/i })).toBeNull();
+    expect(screen.getByRole("button", { name: /View delivery policy/i })).toBeTruthy();
+
+    fireEvent.click(result);
+    expect(onSelectCategory).toHaveBeenCalledWith("HIGHLIGHTER");
+    expect(
+      screen
+        .getByRole("button", { name: "Expand or collapse Stationery" })
+        .getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
+
+  it("keeps category expansion separate from selection and reports empty category searches", () => {
+    const onSelectCategory = vi.fn();
+    const categoryHierarchy = [
+      {
+        id: 20,
+        name: "STATIONARY",
+        localized: { en: "Stationery" },
+        parentId: null,
+        depth: 1,
+        path: ["STATIONARY"],
+        ancestorIds: [],
+      },
+      {
+        id: 21,
+        name: "HIGHLIGHTER",
+        localized: { en: "Highlighter" },
+        parentId: 20,
+        depth: 2,
+        path: ["STATIONARY", "HIGHLIGHTER"],
+        ancestorIds: [20],
+      },
+    ];
+    const view = render(
+      <LanguageProvider>
+        <CatalogSidebar
+          categories={["STATIONARY", "HIGHLIGHTER"]}
+          categoryHierarchy={categoryHierarchy}
+          categoryCounts={{ STATIONARY: 1, HIGHLIGHTER: 1 }}
+          selectedCategory="All products"
+          totalCount={1}
+          onSelectCategory={onSelectCategory}
+          inStockOnly={false}
+          onToggleInStockOnly={vi.fn()}
+          inStockCount={1}
+          specialOffersOnly={false}
+          onToggleSpecialOffersOnly={vi.fn()}
+          offerCount={0}
+          onDeliveryPolicy={vi.fn()}
+          mobileOpen={false}
+          onCloseMobile={vi.fn()}
+          collapsed={false}
+          onToggleCollapsed={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    const search = screen.getByRole("searchbox", { name: "Search categories" });
+    fireEvent.change(search, { target: { value: "does not exist" } });
+    const navigation = screen.getByRole("navigation", { name: "Categories" });
+    expect(within(navigation).getByRole("status").textContent).toBe("No matching categories.");
+    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+    fireEvent.click(screen.getByRole("button", { name: "Expand or collapse Stationery" }));
+    expect(screen.getByRole("button", { name: /Highlighter/ })).toBeTruthy();
+    expect(onSelectCategory).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Expand or collapse Stationery" }));
+    expect(
+      screen
+        .getByRole("button", { name: "Expand or collapse Stationery" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
+
+    view.rerender(
+      <LanguageProvider>
+        <CatalogSidebar
+          categories={["STATIONARY", "HIGHLIGHTER"]}
+          categoryHierarchy={categoryHierarchy.map((node) => ({ ...node }))}
+          categoryCounts={{ STATIONARY: 1, HIGHLIGHTER: 1 }}
+          selectedCategory="All products"
+          totalCount={1}
+          onSelectCategory={onSelectCategory}
+          inStockOnly={false}
+          onToggleInStockOnly={vi.fn()}
+          inStockCount={1}
+          specialOffersOnly={false}
+          onToggleSpecialOffersOnly={vi.fn()}
+          offerCount={0}
+          onDeliveryPolicy={vi.fn()}
+          mobileOpen={false}
+          onCloseMobile={vi.fn()}
+          collapsed={false}
+          onToggleCollapsed={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+    expect(
+      screen
+        .getByRole("button", { name: "Expand or collapse Stationery" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
   });
 
   it("keeps mobile filters expanded and restores focus through a nested policy dialog and Escape", async () => {
@@ -147,7 +303,6 @@ describe("buyer UI release coverage", () => {
             onCloseMobile={() => setOpen(false)}
             collapsed
             onToggleCollapsed={vi.fn()}
-            businessContent={{ delivery_free_threshold: 100000 } as BusinessContent}
           />
           {policyOpen && (
             <DeliveryPolicyModal

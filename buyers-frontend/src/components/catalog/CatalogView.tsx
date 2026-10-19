@@ -597,7 +597,6 @@ function CatalogViewContent({
               return next;
             });
           }}
-          businessContent={businessContent}
         />
 
         {/* Results Column */}
