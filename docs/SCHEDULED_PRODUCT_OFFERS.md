@@ -1,6 +1,6 @@
 # Scheduled product offers
 
-**Last code audit:** 2026-10-15
+> **Last code audit:** 2026-10-15
 
 ## Scope
 

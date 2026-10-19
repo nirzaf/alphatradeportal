@@ -15,11 +15,15 @@ The configured endpoint is the US data center. If the Zoho Notebook account is i
 4. Do not enable note creation, update, sharing, or trash tools for a secrets-only connection.
 5. In VS Code, open this repository and approve the OAuth prompt for `zoho-notebook` when it appears.
 
-The same hosted MCP URL can be added to ChatGPT through Settings → Apps → Advanced settings → Create App, using OAuth authentication, as described in [Zoho's ChatGPT setup guide](https://www.zoho.com/notebook/help/mcp/connect-notebook-mcp-with-chatgpt.html).
+The same hosted MCP URL can be added to ChatGPT through Settings → Apps → Advanced settings →
+Create App, using OAuth authentication, as described in
+[Zoho's ChatGPT setup guide](https://www.zoho.com/notebook/help/mcp/connect-notebook-mcp-with-chatgpt.html).
 
 ## Recommended note layout
 
-Use a dedicated, access-controlled notebook such as `AlphaTrade Development Secrets`. Give notes stable titles or tags such as `alphatrade-dev`, `staging`, and `local-only`, and request only the specific note needed for the current task.
+Use a dedicated, access-controlled notebook such as `AlphaTrade Development Secrets`. Give notes
+stable titles or tags such as `alphatrade-dev`, `staging`, and `local-only`, and request only
+the specific note needed for the current task.
 
 Never commit credentials to this repository, paste them into source files, or include them in logs, screenshots, tickets, or chat transcripts. Rotate any credential that is accidentally exposed.
 
@@ -29,4 +33,6 @@ After OAuth completes, test with a metadata-only request first:
 
 > Search Zoho Notebook for notes tagged `alphatrade-dev` and return only matching note titles.
 
-Then retrieve a specific note only when its secret is required for the current development task. The MCP connection is read-only by tool selection, but access still depends on the Zoho account and OAuth permissions granted during setup.
+Then retrieve a specific note only when its secret is required for the current development task.
+The MCP connection is read-only by tool selection, but access still depends on the Zoho account
+and OAuth permissions granted during setup.
