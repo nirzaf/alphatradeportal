@@ -41,12 +41,12 @@ export function CatalogToolbar({
   const { t, language, formatNumber } = useLanguage();
 
   return (
-    <div className="sm:sticky sm:top-[69px] z-30 -mx-2 mb-3 sm:mb-4 flex flex-col gap-2 sm:gap-4 rounded-2xl bg-surface-subtle/95 px-2 py-2 sm:py-3 backdrop-blur-md">
-      <div className="flex items-baseline justify-between gap-2 sm:block">
+    <div className="sm:sticky sm:top-[69px] z-30 -mx-2 mb-3 flex min-w-0 flex-col gap-2 rounded-2xl bg-surface-subtle/95 px-2 py-2 backdrop-blur-md sm:mb-4 sm:gap-4 sm:py-3">
+      <div className="flex min-w-0 flex-col items-start gap-1 sm:block">
         <span className="hidden sm:inline text-[11px] font-extrabold uppercase tracking-wider text-brand">
           {t("tradeCatalog")}
         </span>
-        <h2 className="font-display font-extrabold text-xl sm:text-3xl text-slate-900 tracking-tight mt-0.5">
+        <h2 className="mt-0.5 min-w-0 max-w-full whitespace-normal break-words font-display text-xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
           {categoryPathLabel(category, language, categoryHierarchy)}
         </h2>
         <p className="text-xs text-slate-500 font-medium mt-0.5">

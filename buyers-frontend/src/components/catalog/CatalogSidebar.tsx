@@ -114,9 +114,9 @@ export function CatalogSidebar({
 
         {/* Sidebar Body */}
         {!showCollapsedShortcuts && (
-          <div className="flex flex-col gap-5">
+          <div className="flex min-w-0 flex-col gap-5">
             {/* Category Navigation */}
-            <div className="flex flex-col gap-0.5">
+            <div className="flex min-w-0 flex-col gap-0.5">
               {uniqueCategories.map((category) => {
                 const isAll = category === "All products";
                 const isFavourites = category === "Favourites";
@@ -137,8 +137,8 @@ export function CatalogSidebar({
                 return (
                   <div
                     key={category}
-                    className="flex items-center"
-                    style={{ marginLeft: ((node?.depth ?? 1) - 1) * 12 }}
+                    className="flex min-w-0 items-center gap-1"
+                    style={{ marginInlineStart: ((node?.depth ?? 1) - 1) * 8 }}
                   >
                     {hasChildren && (
                       <IconButton
@@ -170,13 +170,13 @@ export function CatalogSidebar({
                         if (isMobile) onCloseMobile();
                       }}
                       className={cn(
-                        "flex min-h-11 items-center justify-between w-full px-3 py-2 text-xs font-sans rounded-xl transition-[background-color,color,border-color] text-left cursor-pointer group",
+                        "group flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2 rounded-xl px-3 py-2 text-left font-sans text-xs transition-[background-color,color,border-color] cursor-pointer",
                         isSelected
                           ? "bg-brand-soft text-brand-dark font-bold border-l-3 border-brand"
                           : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
                       )}
                     >
-                      <span className="truncate pr-2 flex items-center gap-2">
+                      <span className="flex min-w-0 flex-1 items-center gap-2">
                         {isFavourites && (
                           <Heart
                             size={13}
@@ -189,11 +189,16 @@ export function CatalogSidebar({
                             aria-hidden="true"
                           />
                         )}
-                        <span>{localizeCategory(category, language, node?.localized)}</span>
+                        <span
+                          className="min-w-0 flex-1 truncate"
+                          title={localizeCategory(category, language, node?.localized)}
+                        >
+                          {localizeCategory(category, language, node?.localized)}
+                        </span>
                       </span>
                       <span
                         className={cn(
-                          "text-[11px] tabular-nums font-semibold shrink-0",
+                          "shrink-0 pl-1 text-[11px] tabular-nums font-semibold",
                           isSelected ? "text-brand font-bold" : "text-slate-400",
                         )}
                       >

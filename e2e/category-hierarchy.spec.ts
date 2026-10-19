@@ -1,5 +1,43 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { ADMIN_URL, BUYER_URL, browserAdminSignIn, browserSignIn } from "./helpers";
+
+async function expectCategoryLabelContained(container: Locator, categoryName: string) {
+  const label = container.getByTitle(categoryName, { exact: true });
+  await expect(label).toBeVisible();
+  const layout = await label.evaluate((element) => {
+    const button = element.closest("button");
+    const row = button?.parentElement;
+    const sidebar = button?.closest("aside, [role='dialog']");
+    const count = button?.lastElementChild;
+    if (!button || !row || !sidebar || !count) throw new Error("Category row layout is incomplete");
+
+    const labelRect = element.getBoundingClientRect();
+    const countRect = count.getBoundingClientRect();
+    const rowRect = row.getBoundingClientRect();
+    const sidebarRect = sidebar.getBoundingClientRect();
+    const sidebarStyle = getComputedStyle(sidebar);
+    return {
+      labelRight: labelRect.right,
+      countLeft: countRect.left,
+      rowRight: rowRect.right,
+      sidebarContentRight: sidebarRect.right - Number.parseFloat(sidebarStyle.paddingRight),
+      sidebarScrollWidth: sidebar.scrollWidth,
+      sidebarClientWidth: sidebar.clientWidth,
+    };
+  });
+
+  expect(layout.labelRight).toBeLessThanOrEqual(layout.countLeft);
+  expect(layout.rowRight).toBeLessThanOrEqual(layout.sidebarContentRight + 1);
+  expect(layout.sidebarScrollWidth).toBeLessThanOrEqual(layout.sidebarClientWidth + 1);
+}
+
+async function expectNoHorizontalPageOverflow(page: Page) {
+  const layout = await page.evaluate(() => ({
+    scrollWidth: document.documentElement.scrollWidth,
+    clientWidth: document.documentElement.clientWidth,
+  }));
+  expect(layout.scrollWidth).toBeLessThanOrEqual(layout.clientWidth + 1);
+}
 
 test("@regression three-level category creation and Buyer deep-link navigation", async ({
   page,
@@ -11,10 +49,10 @@ test("@regression three-level category creation and Buyer deep-link navigation",
   await page.getByRole("button", { name: "Manage categories", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Manage categories", exact: true });
   const names = [
-    `Tree root ${suffix}`,
-    `Tree child ${suffix}`,
-    `Tree sibling ${suffix}`,
-    `Tree leaf ${suffix}`,
+    `Personal Care and Hygiene Essentials ${suffix}`,
+    `Napkins and Serviettes Sanitary Towels ${suffix}`,
+    `Power Accessories Portable Lighting ${suffix}`,
+    `Sanitary Pads and Liners Everyday Use ${suffix}`,
   ];
   const categoryIds: number[] = [];
 
@@ -160,8 +198,17 @@ test("@regression three-level category creation and Buyer deep-link navigation",
     const buyer = await context.newPage();
     await browserSignIn(buyer, BUYER_URL, "buyer@e2e.example.com");
     await expect(buyer.getByRole("heading", { name: "All products", exact: true })).toBeVisible();
+    await buyer.setViewportSize({ width: 1024, height: 900 });
     await buyer.goto(`${BUYER_URL}/?category=${encodeURIComponent(names[3])}`);
     await expect(buyer.getByText(productName, { exact: true })).toHaveCount(1);
+    const desktopSidebar = buyer.locator("aside[aria-label='Categories']");
+    await expectCategoryLabelContained(desktopSidebar, names[0]);
+    await expectCategoryLabelContained(desktopSidebar, names[1]);
+    await expectCategoryLabelContained(desktopSidebar, names[3]);
+    const categoryHeading = buyer.locator("h2").filter({ hasText: names[3] }).last();
+    await expect(categoryHeading).toBeVisible();
+    await expectNoHorizontalPageOverflow(buyer);
+
     await buyer.goto(`${BUYER_URL}/?category=${encodeURIComponent(names[0])}`);
     await expect(buyer.getByText(productName, { exact: true })).toHaveCount(1);
     await buyer.goto(`${BUYER_URL}/?category=${encodeURIComponent(secondaryCategory)}`);
@@ -192,6 +239,12 @@ test("@regression three-level category creation and Buyer deep-link navigation",
         .getByRole("button", { name: new RegExp(names[2]) })
         .last(),
     ).toBeVisible();
+    await expectCategoryLabelContained(buyer.getByRole("dialog"), names[1]);
+
+    await buyer.goto(`${BUYER_URL}/?category=${encodeURIComponent(names[3])}`);
+    await expect(buyer.getByText(productName, { exact: true })).toHaveCount(1);
+    await expect(buyer.locator("h2").filter({ hasText: names[3] }).last()).toBeVisible();
+    await expectNoHorizontalPageOverflow(buyer);
   } finally {
     await context.close();
   }
