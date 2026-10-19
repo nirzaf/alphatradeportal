@@ -268,6 +268,18 @@ reference reports are successful. A full media reconcile also writes a
 deterministic RustFS manifest checksum. Missing checksums produce an incomplete
 point that cannot be staged.
 
+Every successful Production CD run also creates a checkpoint for the exact
+deployed release after the health gates pass. The checkpoint serializes
+Recovery Point writers so intermediate job reports cannot publish mixed
+release records. It archives PostgreSQL, refreshes
+the recent append-preserving media copy and its deterministic manifest, runs
+backup and live media-reference verification, then records the Recovery Point
+with the deployed commit SHA. After that verified record is written, only the
+three newest verified Recovery Point metadata files are retained; incomplete
+and older metadata files are pruned. This retention never deletes database
+archives or SharePoint media objects. When fewer than three verified points
+exist, all available verified points remain.
+
 Storage accumulation prevention uses two additional root-owned timers:
 
 | Unit                                   | Cadence                                  | Scope                                                                                                                       |

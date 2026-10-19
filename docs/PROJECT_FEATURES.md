@@ -1,14 +1,17 @@
 # ALPHA TRADE CENTRE – Buyers Portal: Production Specification
 
-A B2B wholesale ordering platform for the Sri Lankan market, built on a **React frontend**, **FastAPI backend**, **Better Auth service**, and **PostgreSQL database**.
-
-> Documentation map: [README](./README.md). FastAPI paths in current sections
-> use the canonical `/api/v1` boundary. See [API.md](./API.md) for routing and
-> authentication exceptions.
+A B2B wholesale ordering platform for the Sri Lankan market, built on a
+**React frontend**, **FastAPI backend**, **Better Auth service**, and
+**PostgreSQL database**.
 
 > **Backend migration head:** `055_configurable_selling_units`
+>
+> Documentation map: [README](./README.md). FastAPI paths in current sections use
+> the canonical `/api/v1` boundary. See [API.md](./API.md) for routing and
+> authentication exceptions.
 
-This document is the authoritative specification for implementation, testing, and deployment. Every capability is marked with its current status:
+This document is the authoritative specification for implementation, testing,
+and deployment. Every capability is marked with its current status:
 
 | Status           | Meaning                                                               |
 | ---------------- | --------------------------------------------------------------------- |
@@ -17,6 +20,35 @@ This document is the authoritative specification for implementation, testing, an
 | **Planned**      | Specified here, scheduled for a named phase                           |
 | **Deferred**     | Specified but not scheduled for the current release                   |
 | **Out of scope** | Explicitly excluded from this product                                 |
+
+**Contents** — section numbers are cited by `AGENTS.md`, the root [README](../README.md),
+[docs/README.md](./README.md), and [CODE_REVIEW.md](./CODE_REVIEW.md), so they are stable
+identifiers: never renumber or repurpose a section number.
+
+1. [Document Control & Revision History](#1-document-control--revision-history) — dated revision ledger, owner, and maintenance rules
+2. [Product Goals](#2-product-goals) — intended outcomes and explicit non-goals
+3. [Scope & Out-of-Scope Items](#3-scope--out-of-scope-items) — current release boundary
+4. [User Roles & Permissions](#4-user-roles--permissions) — role capabilities and enforcement layers
+5. [Authentication Trust Model](#5-authentication-trust-model) — JWT chain, token handling, cookies, Admin email OTP
+6. [Account & Onboarding Lifecycle](#6-account--onboarding-lifecycle) — identity/status separation and application states
+7. [Product & Inventory Model](#7-product--inventory-model) — product fields, reservation-based stock, concurrency guarantees
+8. [Cart & Ordering Workflows](#8-cart--ordering-workflows) — cart, submission, reorder and claims, immutable snapshots
+9. [Order State Machine](#9-order-state-machine) — transitions, actors, and side effects
+10. [Administrative Operations](#10-administrative-operations) — staff management and the order processing suite
+11. [Notifications & Email Ownership](#11-notifications--email-ownership) — outbox, template ownership, in-app delivery
+12. [Localization & Accessibility](#12-localization--accessibility) — trilingual dictionaries and accessibility status
+13. [API Contracts](#13-api-contracts) — endpoint inventory, list semantics, bulk import
+14. [Database Ownership & Entities](#14-database-ownership--entities) — table ownership boundaries
+15. [Security Requirements](#15-security-requirements) — implemented controls and residual gaps
+16. [Audit Requirements](#16-audit-requirements) — audit event coverage
+17. [Non-Functional Requirements](#17-non-functional-requirements) — reliability, capacity, and observability targets
+18. [Deployment & Operations](#18-deployment--operations) — production topology and release entry points
+19. [Backup & Disaster Recovery](#19-backup--disaster-recovery) — recovery points and verification
+20. [Testing Strategy](#20-testing-strategy) — gate tiers and what each proves
+21. [Acceptance Criteria](#21-acceptance-criteria) — release definition of done
+22. [Implementation-Status Matrix](#22-implementation-status-matrix) — behavior notes, UI-correction ledger, and the feature status matrix
+23. [System Architecture](#23-system-architecture) — components, backend structure, and key request flows
+24. [Codebase Navigation Guide](#24-codebase-navigation-guide) — entry points, feature-to-file map, and conventions
 
 ---
 
@@ -64,7 +96,7 @@ Individual revisions 0.1 through 5.13 are preserved in git history:
 
 ## 3. Scope & Out-of-Scope Items
 
-### In scope (current release)
+### 3.1 In scope (current release)
 
 - Email/password authentication with email verification and password reset; phone-only buyers can add a verified email from Profile; Admin and Super Admin portals use session-bound email OTP verification
 - Buyer onboarding with business profile submission and admin approval
@@ -80,7 +112,7 @@ A single scheduled discounted price per product is in scope as simple offer pric
 The owner requested implementation on 2026-10-15; scope is limited to the
 non-recurring window described in [Scheduled product offers](./SCHEDULED_PRODUCT_OFFERS.md).
 
-### Out of scope
+### 3.2 Out of scope
 
 - Online payment collection (orders use negotiated/offline payment terms)
 - Multi-warehouse / multi-location inventory
@@ -124,7 +156,7 @@ Role changes are admin-only and audited (§16). Super Admin can promote active a
 
 ## 5. Authentication Trust Model
 
-### 5.1 Trust flow (Implemented, documented here for the first time)
+### 5.1 Trust flow (Implemented)
 
 1. React signs the user in through Better Auth (`/api/auth/*`).
 2. Better Auth creates an **HttpOnly session cookie** (7-day expiry, refreshed if idle >1 day — `expiresIn: 7d`, `updateAge: 1d`).
@@ -372,6 +404,18 @@ Contract:
 
 If a product's price or price unit changed while items sit in a client-side cart, submission uses the **current server price and unit**; the response surfaces `PRICE_CHANGED` line-level warnings with expected/current unit details so the buyer can review the refreshed line prices and confirm again. Checkout sends `expected_unit_price` and `expected_price_unit`. Checkout details are validated server-side and may be prefixed from the authenticated profile.
 
+### 8.3 Immutable order snapshots (Implemented)
+
+An order must not depend on live product/buyer records for historical display.
+Each order line snapshots: sku, product name, pack size, price unit (nullable for
+older orders), unit price, original price, ordered quantity, fulfilled quantity,
+and line total. The order header snapshots: business name, contact person,
+telephone, billing address, delivery address, currency, buyer PO reference,
+payment terms, requested delivery date, and buyer notes. Original snapshot
+columns were introduced in migration `003_phase2_ordering.py`; price unit is
+added by migration `053_product_price_unit`. Description/discount/tax fields
+remain out of scope until pricing promotions exist.
+
 ### 8.4 Buyer reorder and claims
 
 Buyer Overview reserves the notification-preferences controls while loading so
@@ -380,10 +424,6 @@ account-scoped values arrive; failed loads expose an explicit retry action.
 
 - `GET /api/v1/orders/{order_number}/reorder` is delivered-only and previews every line against current product rules, price, unit, and availability. Unit changes are called out even when the numeric price is unchanged. Adjusted and unavailable lines remain visible; only explicitly accepted available lines enter the cart.
 - Delivered orders can create replacement or damaged-item claims through a separate lifecycle (`submitted → under_review → approved/rejected/cancelled`). The API locks fulfilled quantities and active claims, enforces Buyer ownership, records audit/notification/outbox effects, and accepts sanitized private evidence images.
-
-### 8.3 Immutable order snapshots (Implemented)
-
-An order must not depend on live product/buyer records for historical display. Each order line snapshots: sku, product name, pack size, price unit (nullable for older orders), unit price, original price, ordered quantity, fulfilled quantity, and line total. The order header snapshots: business name, contact person, telephone, billing address, delivery address, currency, buyer PO reference, payment terms, requested delivery date, and buyer notes. Original snapshot columns were introduced in migration `003_phase2_ordering.py`; price unit is added by migration `053_product_price_unit`. Description/discount/tax fields remain out of scope until pricing promotions exist.
 
 ---
 
@@ -826,7 +866,16 @@ The release is production-ready when:
 
 ## 22. Implementation-Status Matrix
 
-Categories support three levels through nullable parent IDs. Products retain
+This section is the implementation ledger for the current checkout. It has four
+parts: behavior notes recorded while features landed (§22.1), the targeted
+UI-correction ledger (§22.2), support-access evidence (§22.3), and the feature
+status matrix (§22.4) that `AGENTS.md` requires updating in the same merge as any
+feature change. Behavior notes describe implemented code; they are not
+production-release evidence.
+
+### 22.1 Current-release behavior notes
+
+**Category hierarchy.** Categories support three levels through nullable parent IDs. Products retain
 one required primary category and may also have optional ID-based category
 assignments. Existing products keep their primary category and receive no
 additional links during migration. Admin and Catalog Staff manage the tree;
@@ -843,28 +892,36 @@ block deletion. The shared Add/Edit product form progressively selects a
 required main category and optional direct-child subcategory levels; the deepest
 choice remains the existing primary category name. The editor derives saved
 ancestry without mutating drafts, displays localized paths and category-state
-warnings, and lets the Admin retry a failed category fetch. Separate optional
+warnings, and lets the Admin retry a failed category fetch. Numbered vertical
+steps distinguish the required main category from optional descendant choices;
+the selected primary path is summarized below them. Separate optional
 cross-listings retain their stable IDs and selected chips independently of the
 hierarchy controls.
 See [Category hierarchy](./CATEGORY_HIERARCHY.md) for transaction and rollout rules.
 
-Buyer catalog uses a fixed 24-product visible page with localized Previous/Next
+**Catalog paging.** Buyer catalog uses a fixed 24-product visible page with localized Previous/Next
 controls and a total range. Cursor batches remain cached; `catalogPage` owns
 page history in the URL, and filter changes reset the page. Favourites use the
 same visible page size without changing cart quantities.
 
-Catalog Staff (`catalog_staff`) is a restricted Admin-console role. Staff can submit
+**Catalog Staff role.** Catalog Staff (`catalog_staff`) is a restricted Admin-console role. Staff can submit
 feedback through the Admin header and `/api/v1/admin/feedback` after password setup
 and email OTP, with a live session; feedback review remains Super Admin-only.
-Buyer product details use the saved base description when no localized description
+
+**Buyer product details.** Buyer product details use the saved base description when no localized description
 is available, preserve line breaks, and show a missing-description message when empty.
-Buyer packaging descriptions are optional display metadata: `ProductCard.tsx`,
+
+**Packaging display.** Buyer packaging descriptions are optional display metadata: `ProductCard.tsx`,
 `ProductDetailDrawer.tsx`, and `CartDrawer.tsx` render the resolved localized `pack`
 only when it contains non-whitespace text. `priceUnit` remains independently visible;
 empty pack text does not change purchasing or historical order snapshots.
-Sellable price units preserve `each`, `10pc`, `12pc`, `24pc`, `40pc`, and `60pc`, and add `pcs`, `card`, `case`, `box`, `bottle`, `pack`, `bundle`, and `custom` with a piece count. Admin/Buyer labels, checkout confirmation, reorder preview, order snapshots, and invoices use that same basis without converting price or inventory quantities. Migration 055 remains under the Recovery-Point-controlled release gate.
+**Sellable price units.** Sellable price units preserve `each`, `10pc`, `12pc`, `24pc`, `40pc`, and `60pc`,
+and add `pcs`, `card`, `case`, `box`, `bottle`, `pack`, `bundle`, and `custom` with a piece count.
+Admin/Buyer labels, checkout confirmation, reorder preview, order snapshots, and invoices use that same
+basis without converting price or inventory quantities. Migration 055 remains under the
+Recovery-Point-controlled release gate.
 
-Active Admins and elevated Super Admins can create fixed-role staff accounts, edit staff names,
+**Staff account management.** Active Admins and elevated Super Admins can create fixed-role staff accounts, edit staff names,
 disable/reactivate accounts, resend welcome invitations and request password-reset mail.
 Creation emails the temporary password and dashboard link to the supplied address;
 new staff must verify email OTP and choose their own password before catalog access.
@@ -877,7 +934,7 @@ remain Admin-only. Disabling a staff account blocks API access immediately and
 attempts session revocation after commit. Auth identity, credential, portal profile
 and creation audit are inserted atomically; names/status changes are audited.
 
-Buyer-feature hardening adds server-enforced draft concurrency, stock-private valid reorder
+**Buyer feature hardening.** Buyer-feature hardening adds server-enforced draft concurrency, stock-private valid reorder
 quantities, a delivered-order Reorders view with Merge/Replace, and one-time account-scoped
 saved-product import decisions. Campaign confirmation requires a current count and every new
 job snapshots recipients. Stock subscriptions are one-shot and can be cancelled or explicitly
@@ -885,7 +942,7 @@ rearmed; they do not automatically repeat on subsequent availability cycles. Cla
 cursor-filtered lists, concurrent replay handling, private evidence backups and orphan cleanup.
 These implementation statements are not production-release evidence; release gates remain mandatory.
 
-Invoice bearer downloads check the live portal profile and require an active
+**Invoice, preference, and edge-routing hardening.** Invoice bearer downloads check the live portal profile and require an active
 owner Buyer, an email-OTP Admin, or an elevated Super Admin. Catalog Staff and
 Buyer support-session bearers are denied; signed invoice tokens retain their
 existing version and revocation checks. Notification-preference initialization
@@ -893,6 +950,8 @@ uses a conflict-safe insert and database reload, while partial updates lock and
 refresh the row. Production and development Nginx apply the existing specialized
 zones to canonical and supported legacy order, Super Admin, and Admin upload
 paths.
+
+### 22.2 Targeted UI corrections and interface behavior
 
 The targeted UI corrections are recorded below. Their automated and browser
 checks must pass before release; documentation alone is not release or
@@ -909,7 +968,7 @@ accessibility evidence.
 | Dialog feedback and screenshot dimensions             | Review success and errors appear inside the detail dialog; screenshot previews use positive attachment dimensions when available                                                                                                          |
 | Accessibility qualification                           | Targeted control improvements; WCAG 2.2 AA remains a target pending broader verification                                                                                                                                                  |
 
-Buyer favourites use the visible search, price sort, stock and offer filters,
+**Favourites and filters.** Buyer favourites use the visible search, price sort, stock and offer filters,
 with matching counts, clear-filter recovery, and retry for failed saved-product
 lookups (including partial failures). Checkout failures remain in the review
 dialog with localized error-code guidance or a safe request reference; failed
@@ -927,7 +986,7 @@ persisting OTPs. Shared primary/async buttons use an accessible dark-red action
 token; the brand artwork token is unchanged. Buyer login is an on-demand chunk
 with a localized loading state, within the unchanged bundle budget.
 
-Super Admin operational filter state is URL-backed across cockpit periods,
+**URL-backed operational state.** Super Admin operational filter state is URL-backed across cockpit periods,
 database entity/search/sort/page, logs and trace selection, feedback filters/page,
 mail events/search/page, image usage dates, image audit filters/page, and
 communication reporting periods. Native sidebar links preserve these parameters;
@@ -936,7 +995,7 @@ Report-form drafts remain transient until Apply/Run, and history restores the
 applied controls. Dirty settings refresh requires discard confirmation, and
 privileged-action failures remain visible inside their confirmation dialog.
 
-Admin campaign draft protection covers Dashboard section navigation, header
+**Campaign draft protection.** Admin campaign draft protection covers Dashboard section navigation, header
 notification destinations, logout, browser Back/Forward, and browser unload.
 React Router's data-router blocker owns in-app transitions; cancelling preserves
 the editor and URL, discarding follows the original history destination, and
@@ -951,11 +1010,11 @@ and share dialog focus handling, including nested-preview Escape and
 returning focus to the initiating asset. Focus and draft behavior are covered by
 Admin component regressions; these checks are not production-browser evidence.
 
-OTP email presentation is implemented as a compact branded layout across Buyer,
+**OTP email presentation.** OTP email presentation is implemented as a compact branded layout across Buyer,
 Admin, and Super Admin templates in English, Tamil, and Sinhala: code, expiry,
 and a brief security reminder. See [Email templates](./EMAIL_TEMPLATES.md).
 
-Offset-paginated buyer order and Admin catalog/order/buyer screens use a fixed
+**Offset pagination defaults.** Offset-paginated buyer order and Admin catalog/order/buyer screens use a fixed
 10-row page size. Super Admin users, orders, and audit UI requests use 10 rows;
 the allowlisted database record browser defaults to 25 and Loki logs use a
 bounded cursor window. Catalog V2 remains cursor based (default 24, maximum 100) and returns `nextCursor`/`hasMore`. Offset responses expose `page`,
@@ -963,9 +1022,13 @@ bounded cursor window. Catalog V2 remains cursor based (default 24, maximum 100)
 filters and page state in the URL. Dashboard summary widgets remain
 intentionally bounded previews.
 
+### 22.3 Support-access evidence
+
 | Support feature                           | Status      | Evidence                                                                                                                                                                                                                                                                                                                                                                |
 | ----------------------------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Open as existing Buyer/Admin in a new tab | Implemented | User selection plus Open in new tab, with no reason field or typed confirmation; server-generated audit reason. `auth-service/src/support-sessions.ts`; tab-scoped shared auth and visible banner; live operator/target checks in `backend/app/platform/auth/support.py`; `e2e/support-access.spec.ts` covers retained Super Admin session and restricted Buyer states. |
+
+### 22.4 Feature status matrix
 
 | Feature                                                                 | Status                                      | Evidence / Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1224,10 +1287,10 @@ Category hierarchy validation/projection and transaction fencing live in
 `backend/app/modules/catalog/hierarchy.py`; migration 050 adds parent links and
 migration 051 adds `product_additional_categories`. The catalog service owns
 additional-assignment validation, synchronization, duplicate-safe subtree
-filters and distinct facets. `ProductFormFields.tsx` derives the progressive
-main/subcategory/specific-subcategory picker from the single saved primary
-category and separately edits optional ID-based cross-listings; Buyer filtering
-stays in the existing catalog query.
+filters and distinct facets. `ProductFormFields.tsx` derives a numbered,
+progressive main/subcategory/specific-subcategory picker from the single saved
+primary category, summarizes its selected path, and separately edits optional
+ID-based cross-listings; Buyer filtering stays in the existing catalog query.
 `CategoryManagerDialog` owns Admin parent selection: it retains the chosen parent
 after successful child creation and expands selected parents and ancestors.
 It also offers confirmed deletion for leaf subcategories, with the API checking
@@ -1434,6 +1497,8 @@ Compact OTP email rendering and localized copy belong to
 - **Tests mirror endpoints**: fast unit tests use `conftest.py`'s queued `FakeSession`; `backend/tests/integration/` uses migrated PostgreSQL for concurrency and transaction behavior; `e2e/` owns cross-service and browser journeys without public test routes.
 - **Invoice and edge authorization**: `backend/app/modules/orders/router.py` applies live-profile, ownership/support, Admin OTP, and Super Admin elevation checks before invoice rendering; `backend/app/platform/auth/access.py` owns the shared gates. Preference initialization and PATCH locking live in `backend/app/modules/buyers/features_router.py`; canonical and legacy edge selectors live in `nginx/snippets/api.conf` and `nginx/nginx.dev.conf`.
 - **Status vocabulary**: order statuses appear only in `backend/app/modules/orders/state_machine.py` (`ORDER_STATUSES`); UI rendering of delivery progress is in `BuyerDashboard.tsx`.
+
+### 24.4 Operational pointers
 
 Catalog Staff onboarding sends `catalog-staff-welcome` to the account email with a temporary password and Admin portal link. Staff must verify email OTP and replace the temporary password through `/api/auth/catalog-staff/complete-password` before catalog access. Admins can resend through `POST /api/v1/admin/staff/{staff_id}/invitation`; this rotates credentials and revokes sessions. Creation reports `invitation_sent`; a failed email is never presented as a successful invitation. Migration 048 adds `portal_users.password_change_required` without changing existing accounts.
 

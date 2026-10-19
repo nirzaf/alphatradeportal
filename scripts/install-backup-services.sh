@@ -44,6 +44,7 @@ chmod 0755 \
   "$app_dir/scripts/verify-rustfs-backup.sh" \
   "$app_dir/scripts/verify-media-references.py" \
   "$app_dir/scripts/record-recovery-point.py" \
+  "$app_dir/scripts/create-release-recovery-point.sh" \
   "$app_dir/scripts/verify-production-media-references.sh" \
   "$app_dir/scripts/install-backup-services.sh"
 
