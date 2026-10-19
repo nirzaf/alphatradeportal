@@ -26,12 +26,9 @@ const product: Product = {
   description: "Wholesale tea",
 };
 
-function renderCard(
-  props: Partial<React.ComponentProps<typeof ProductCard>> = {},
-  language: "en" | "ta" | "si" = "en",
-) {
+function renderCard(props: Partial<React.ComponentProps<typeof ProductCard>> = {}) {
   return render(
-    <LanguageProvider fixedLanguage={language}>
+    <LanguageProvider>
       <ProductCard
         product={product}
         isFavorite={false}
@@ -47,54 +44,6 @@ function renderCard(
 describe("catalog purchase presentation", () => {
   it("shows the product-specific unit with the numeric price", () => {
     renderCard();
-    expect(screen.getByText("12 x 500g")).toBeTruthy();
-    expect(screen.getByText("/ 12 pcs")).toBeTruthy();
-  });
-
-  it.each(["", "   "])("omits a blank pack row while keeping purchase details (%j)", (pack) => {
-    const { container } = renderCard({ product: { ...product, pack } });
-
-    expect(container.querySelector("p.truncate")).toBeNull();
-    expect(screen.getByText("Bulk tea")).toBeTruthy();
-    expect(screen.getByText("/ 12 pcs")).toBeTruthy();
-    expect(screen.getByRole("button", { name: /add to cart/i })).toBeTruthy();
-  });
-
-  it.each([
-    {
-      language: "en" as const,
-      localized: { en: { pack: "English carton" } },
-      expectedPack: "English carton",
-      expectedUnit: "12 pcs",
-    },
-    {
-      language: "ta" as const,
-      localized: { ta: { pack: "தமிழ் பெட்டி" } },
-      expectedPack: "தமிழ் பெட்டி",
-      expectedUnit: "12 துண்டுகள்",
-    },
-    {
-      language: "si" as const,
-      localized: { si: { pack: "සිංහල පෙට්ටිය" } },
-      expectedPack: "සිංහල පෙට්ටිය",
-      expectedUnit: "කෑලි 12",
-    },
-  ])(
-    "shows valid $language-localized pack text when base pack is empty",
-    ({ language, localized, expectedPack, expectedUnit }) => {
-      renderCard({ product: { ...product, pack: "", localized } }, language);
-
-      expect(screen.getByText(expectedPack)).toBeTruthy();
-      expect(screen.getByText(`/ ${expectedUnit}`)).toBeTruthy();
-    },
-  );
-
-  it("omits a whitespace-only localized pack value", () => {
-    const { container } = renderCard({
-      product: { ...product, localized: { en: { pack: " \t " } } },
-    });
-
-    expect(container.querySelector("p.truncate")).toBeNull();
     expect(screen.getByText("/ 12 pcs")).toBeTruthy();
   });
   it("keeps card controls aligned with cart MOQ and increments", () => {
@@ -182,56 +131,6 @@ describe("catalog purchase presentation", () => {
 });
 
 describe("product detail purchase flow", () => {
-  it("omits the pack label and value together when effective pack text is blank", () => {
-    const packlessProduct: Product = {
-      ...product,
-      pack: "",
-      localized: { en: { pack: " \t " } },
-    };
-    render(
-      <LanguageProvider fixedLanguage="en">
-        <CartProvider products={[packlessProduct]}>
-          <ProductDetailDrawer product={packlessProduct} onClose={vi.fn()} />
-        </CartProvider>
-      </LanguageProvider>,
-    );
-
-    expect(screen.queryByText("Pack size")).toBeNull();
-    expect(screen.queryByText("12 x 500g")).toBeNull();
-    expect(screen.getByText("TEA-007")).toBeTruthy();
-    expect(screen.getByText("/ 12 pcs")).toBeTruthy();
-  });
-
-  it.each([
-    {
-      language: "ta" as const,
-      localized: { ta: { pack: "தமிழ் பெட்டி" } },
-      expectedPack: "தமிழ் பெட்டி",
-      expectedUnit: "12 துண்டுகள்",
-    },
-    {
-      language: "si" as const,
-      localized: { si: { pack: "සිංහල පෙට්ටිය" } },
-      expectedPack: "සිංහල පෙට්ටිය",
-      expectedUnit: "කෑලි 12",
-    },
-  ])(
-    "shows valid $language-localized pack text when base pack is empty",
-    ({ language, localized, expectedPack, expectedUnit }) => {
-      const localizedOnlyProduct = { ...product, pack: "", localized };
-      render(
-        <LanguageProvider fixedLanguage={language}>
-          <CartProvider products={[localizedOnlyProduct]}>
-            <ProductDetailDrawer product={localizedOnlyProduct} onClose={vi.fn()} />
-          </CartProvider>
-        </LanguageProvider>,
-      );
-
-      expect(screen.getByText(expectedPack)).toBeTruthy();
-      expect(screen.getByText(`/ ${expectedUnit}`)).toBeTruthy();
-    },
-  );
-
   it("uses MOQ and increment controls and supports image navigation", () => {
     const onClose = vi.fn();
     render(

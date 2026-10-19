@@ -32,12 +32,25 @@ claiming a measured reduction; local validation alone is not timing evidence.
 
 ## Database budget and indexes
 
-The production API pool is capped at `5 + 3` overflow connections per process.
-The notification, media, and maintenance workers each use `2 + 1`, and
-auth-service is capped at 8. Engine connections use LIFO reuse, pre-ping, and a
-30-minute recycle interval. Four API processes plus the three workers and auth
-produce a configured steady-state ceiling of 49 connections, leaving PostgreSQL
-capacity for migrations and operations.
+Budgets are stated as persistent plus overflow, matching SQLAlchemy semantics:
+`DATABASE_POOL_SIZE` is the kept-alive connection count and
+`DATABASE_MAX_OVERFLOW` is additional temporary capacity above it. The production
+API runs four uvicorn processes at `5 + 3` each, the notification, media, and
+maintenance workers each use `2 + 1`, and auth-service caps its `pg` pool at a
+single `max` of 8 through `AUTH_DATABASE_POOL_MAX`.
+
+| Consumer             | Persistent |   Peak |
+| -------------------- | ---------: | -----: |
+| API — 4 processes    |         20 |     32 |
+| Workers — 3 services |          6 |      9 |
+| auth-service         |          8 |      8 |
+| **Configured total** |         34 | **49** |
+
+The 49 figure is the configured peak that only appears under load, not typical
+usage; the persistent steady state is 34. Engine connections use LIFO reuse
+(`pool_use_lifo`), `pool_pre_ping`, and `pool_recycle=1800`, so an idle
+connection is recycled after 30 minutes instead of being dropped by the server.
+The peak leaves PostgreSQL headroom for migrations and operator sessions.
 
 Migration `038_performance_hot_path_indexes` adds concurrent composite and
 partial indexes for order pagination, buyer/status filters, reservation expiry,

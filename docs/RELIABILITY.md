@@ -297,12 +297,28 @@ production; it does not expose live cutover.
 Any future cutover must first create and verify a fresh pre-cutover recovery
 point, fence FastAPI/auth-service/worker/PostgreSQL writers and RustFS mutation
 paths, keep Nginx serving recovery maintenance state, and continue independently
-of browser or FastAPI availability. After recovery, outbound queues remain in
-`RECOVERY_QUARANTINE` until reconciled. Sessions and restored ephemeral auth
+of browser or FastAPI availability. Sessions and restored ephemeral auth
 artifacts must be invalidated, and invoice links must be invalidated through a
-restore security epoch or signing-key rotation. The configured
-`RECOVERY_OPERATOR_EMAIL` is a single operator allowlist, not a dual-approval
-claim.
+restore security epoch or signing-key rotation.
+
+Recovery quarantine is a host status flag, not a queue state. The controller
+reads `recovery-quarantine.json` under `BACKUP_STATUS_DIR`
+(`/var/lib/ckc-backup`) and reports `recoveryQuarantine` as a boolean, which the
+Super Admin status model exposes as `recovery_quarantine`. No outbound queue
+parks messages in a quarantine state today, so after a restore operators must
+reconcile notification, email, and SMS delivery before re-enabling senders;
+that gap remains a residual risk rather than an implemented control.
+
+Authorization is an operating-system trust boundary, not an identity allowlist.
+A request is accepted only when the Unix-socket peer credentials match: the peer
+UID equals `RECOVERY_CONTROLLER_CLIENT_UID`, the peer runs as root, or the peer
+GID equals `RECOVERY_CONTROLLER_GROUP_GID`. `infra/systemd/alphatrade-recovery-controller.service`
+runs the controller as `root` and pins both values to `999`, the backend service
+account, through `RECOVERY_CONTROLLER_SOCKET`
+(`/run/alphatrade/recovery-controller.sock`). No operator email variable exists
+and there is no dual-approval step: the peer-credential check is the only
+authorization boundary, so a compromised process running as the service account
+can already reach the controller.
 
 ## Release safety
 
