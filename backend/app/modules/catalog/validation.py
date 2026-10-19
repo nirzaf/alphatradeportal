@@ -11,9 +11,9 @@ from sqlalchemy.exc import IntegrityError
 PG_INTEGER_MAX = 2_147_483_647
 # A 5000-row gallery can exceed asyncpg's 32767 bind limit.
 CATALOG_LOCK_BATCH_SIZE = 10_000
-PRICE_UNITS = ("each", "10pc", "12pc", "24pc")
-PriceUnit = Literal["each", "10pc", "12pc", "24pc"]
-PRICE_UNIT_CHECK = "price_unit IN ('each', '10pc', '12pc', '24pc')"
+PRICE_UNITS = ("each", "10pc", "12pc", "24pc", "40pc", "60pc")
+PriceUnit = Literal["each", "10pc", "12pc", "24pc", "40pc", "60pc"]
+PRICE_UNIT_CHECK = "price_unit IN ('each', '10pc', '12pc', '24pc', '40pc', '60pc')"
 
 
 class LocalizedProductInput(BaseModel):

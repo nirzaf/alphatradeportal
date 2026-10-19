@@ -21,7 +21,7 @@ test("@regression complete product fields survive save/reopen and stale editor r
     .getByRole("combobox", { name: "Primary category (required)", exact: true })
     .selectOption("GENERAL HOUSEHOLDS");
   await create.getByRole("spinbutton", { name: "Price (Rs.)", exact: true }).fill("19.99");
-  await create.getByRole("combobox", { name: "Price unit", exact: true }).selectOption("12pc");
+  await create.getByRole("combobox", { name: "Price unit", exact: true }).selectOption("60pc");
   await create.getByRole("spinbutton", { name: "Previous price (Rs.)", exact: true }).fill("20.00");
   await create.getByRole("spinbutton", { name: /^Stock/ }).fill("20");
   await create.getByRole("textbox", { name: "Badge", exact: true }).fill("Wholesale");
@@ -50,7 +50,7 @@ test("@regression complete product fields survive save/reopen and stale editor r
   const product = (await saved.json()).product;
   expect(product).toMatchObject({
     price: 19.99,
-    priceUnit: "12pc",
+    priceUnit: "60pc",
     oldPrice: 20,
     discountPercent: 1,
     min: 2,
@@ -74,7 +74,7 @@ test("@regression complete product fields survive save/reopen and stale editor r
     editor.getByRole("spinbutton", { name: "Maximum quantity", exact: true }),
   ).toHaveValue("8");
   await expect(editor.getByRole("combobox", { name: "Price unit", exact: true })).toHaveValue(
-    "12pc",
+    "60pc",
   );
   const second = await context.newPage();
   try {
@@ -134,10 +134,61 @@ test("@regression complete product fields survive save/reopen and stale editor r
     await buyer.goto(`${BUYER_URL}/?product=${product.id}`);
     const drawer = buyer.getByRole("dialog", { name: "Preserved stale draft", exact: true });
     await expect(drawer).toBeVisible();
-    await expect(drawer.getByText("/ 12 pcs", { exact: true })).toBeVisible();
+    await expect(drawer.getByText("/ 60 pcs", { exact: true })).toBeVisible();
     await expect(
       drawer.getByText("A real wholesale description.\nSecond line & details.", { exact: true }),
     ).toBeVisible();
+
+    await drawer.getByRole("button", { name: "Close", exact: true }).click();
+    await buyer.goto(`${BUYER_URL}/?q=${encodeURIComponent(sku)}`);
+    const card = buyer.getByRole("article").filter({ hasText: "Preserved stale draft" });
+    await expect(card).toContainText("/ 60 pcs");
+    await card.getByRole("button", { name: "Add to cart", exact: true }).click();
+    await buyer.getByRole("button", { name: "Shopping cart", exact: true }).click();
+    const cart = buyer.getByRole("dialog", { name: "Shopping cart", exact: true });
+    await expect(cart.getByText("Rs. 19.99 / 60 pcs", { exact: true })).toBeVisible();
+    await cart.getByRole("button", { name: /Submit order/i }).click();
+    const confirmOrder = cart.getByRole("button", {
+      name: "Confirm and submit order",
+      exact: true,
+    });
+    await expect(confirmOrder).toBeEnabled();
+    const orderResponsePromise = buyer.waitForResponse(
+      (response) =>
+        response.url().endsWith("/api/v1/orders") && response.request().method() === "POST",
+    );
+    await confirmOrder.click();
+    const orderResponse = await orderResponsePromise;
+    expect(orderResponse.status()).toBe(200);
+    const order = (await orderResponse.json()) as { order_number: string; total: string };
+    expect(Number(order.total)).toBeCloseTo(39.98, 2);
+
+    const buyerToken = await buyer.evaluate(
+      async () => (await (await fetch("/api/auth/token")).json()).token as string,
+    );
+    const orderDetailResponse = await buyer.request.get(
+      `${API_URL}/api/v1/orders/${order.order_number}`,
+      { headers: { Authorization: `Bearer ${buyerToken}` } },
+    );
+    expect(orderDetailResponse.status()).toBe(200);
+    const orderDetail = (await orderDetailResponse.json()) as {
+      items: Array<{ price_unit: string | null; quantity: number; unit_price: string }>;
+    };
+    expect(orderDetail.items).toHaveLength(1);
+    expect(orderDetail.items[0]).toMatchObject({
+      price_unit: "60pc",
+      quantity: 2,
+      unit_price: "19.99",
+    });
+
+    const cancelled = await buyer.request.post(
+      `${API_URL}/api/v1/orders/${order.order_number}/cancel`,
+      {
+        headers: { Authorization: `Bearer ${buyerToken}` },
+        data: { reason: "Disposable robustness fixture completed" },
+      },
+    );
+    expect(cancelled.status()).toBe(200);
   } finally {
     await buyerContext.close();
   }

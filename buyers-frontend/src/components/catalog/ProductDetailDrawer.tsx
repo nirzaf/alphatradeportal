@@ -44,6 +44,7 @@ export default function ProductDetailDrawer({
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const displayName = resolveLocalizedProductField(p.localized, language, "name", p.name);
   const displayPack = resolveLocalizedProductField(p.localized, language, "pack", p.pack);
+  const hasDisplayPack = displayPack.trim().length > 0;
   const displayDescription = resolveLocalizedProductField(
     p.localized,
     language,
@@ -260,12 +261,14 @@ export default function ProductDetailDrawer({
                 <dt className="font-bold uppercase tracking-wide text-slate-400">{t("sku")}</dt>
                 <dd className="mt-0.5 font-semibold text-slate-700">{p.sku}</dd>
               </div>
-              <div>
-                <dt className="font-bold uppercase tracking-wide text-slate-400">
-                  {t("packSize")}
-                </dt>
-                <dd className="mt-0.5 font-semibold text-slate-700">{displayPack}</dd>
-              </div>
+              {hasDisplayPack && (
+                <div>
+                  <dt className="font-bold uppercase tracking-wide text-slate-400">
+                    {t("packSize")}
+                  </dt>
+                  <dd className="mt-0.5 font-semibold text-slate-700">{displayPack}</dd>
+                </div>
+              )}
             </dl>
           </div>
           <div

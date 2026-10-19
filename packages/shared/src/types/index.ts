@@ -1,9 +1,14 @@
 import type { Language } from "../i18n";
 
-export const PRICE_UNITS = ["each", "10pc", "12pc", "24pc"] as const;
+export const PRICE_UNITS = ["each", "10pc", "12pc", "24pc", "40pc", "60pc"] as const;
 export type PriceUnit = (typeof PRICE_UNITS)[number];
 export type PriceUnitLabelKey =
-  "priceUnitEach" | "priceUnit10Pc" | "priceUnit12Pc" | "priceUnit24Pc";
+  | "priceUnitEach"
+  | "priceUnit10Pc"
+  | "priceUnit12Pc"
+  | "priceUnit24Pc"
+  | "priceUnit40Pc"
+  | "priceUnit60Pc";
 
 export function isPriceUnit(value: unknown): value is PriceUnit {
   return PRICE_UNITS.some((unit) => unit === value);
@@ -26,6 +31,10 @@ export function priceUnitLabelKey(unit: PriceUnit): PriceUnitLabelKey {
       return "priceUnit12Pc";
     case "24pc":
       return "priceUnit24Pc";
+    case "40pc":
+      return "priceUnit40Pc";
+    case "60pc":
+      return "priceUnit60Pc";
   }
 }
 

@@ -366,7 +366,7 @@ rollout requirements and the separate security companion.
 
 ### Product price units
 
-Products expose `priceUnit` with exactly `each`, `10pc`, `12pc`, or `24pc`.
+Products expose `priceUnit` with exactly `each`, `10pc`, `12pc`, `24pc`, `40pc`, or `60pc`.
 The price is for one selected sellable unit; `pack` remains independent
 descriptive text. Product catalog and Admin writes accept `price_unit`; omitted
 values default to `each` on create and are preserved on existing products in
@@ -608,7 +608,7 @@ image URLs, and records access in the Super Admin audit trail.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `053_product_price_unit`. Migration 013 adds
+- The backend schema head is `054_expand_price_units`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;

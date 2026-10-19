@@ -305,6 +305,7 @@ export default function CartDrawer({
             if (!p) return null;
             const displayName = resolveLocalizedProductField(p.localized, language, "name", p.name);
             const displayPack = resolveLocalizedProductField(p.localized, language, "pack", p.pack);
+            const hasDisplayPack = displayPack.trim().length > 0;
             return (
               <div className="py-3.5 flex gap-3.5 items-start" key={id}>
                 <img
@@ -334,7 +335,9 @@ export default function CartDrawer({
                       }}
                     />
                   </div>
-                  <small className="block text-[11px] text-slate-500">{displayPack}</small>
+                  {hasDisplayPack && (
+                    <small className="block text-[11px] text-slate-500">{displayPack}</small>
+                  )}
                   <small className="block text-[11px] font-medium text-slate-600">
                     {formatCurrency(p.price)} / {t(priceUnitLabelKey(p.priceUnit))}
                   </small>

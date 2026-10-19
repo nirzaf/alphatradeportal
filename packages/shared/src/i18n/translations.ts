@@ -389,6 +389,8 @@ export const translations = {
     priceUnit10Pc: "10 pcs",
     priceUnit12Pc: "12 pcs",
     priceUnit24Pc: "24 pcs",
+    priceUnit40Pc: "40 pcs",
+    priceUnit60Pc: "60 pcs",
     priceUnitHelp:
       "The entered price is for one selected selling unit. Pack description stays separate.",
     priceUnitChangeWarning: "Changing the price unit requires reviewing the price and stock.",
@@ -2120,6 +2122,8 @@ export const translations = {
     priceUnit10Pc: "10 துண்டுகள்",
     priceUnit12Pc: "12 துண்டுகள்",
     priceUnit24Pc: "24 துண்டுகள்",
+    priceUnit40Pc: "40 துண்டுகள்",
+    priceUnit60Pc: "60 துண்டுகள்",
     priceUnitHelp:
       "உள்ளிடும் விலை தேர்ந்தெடுத்த விற்பனை அலகு ஒன்றுக்கானது. பொதி விளக்கம் தனியாகும்.",
     priceUnitChangeWarning:
@@ -3887,6 +3891,8 @@ export const translations = {
     priceUnit10Pc: "කෑලි 10",
     priceUnit12Pc: "කෑලි 12",
     priceUnit24Pc: "කෑලි 24",
+    priceUnit40Pc: "කෑලි 40",
+    priceUnit60Pc: "කෑලි 60",
     priceUnitHelp: "ඇතුළත් කරන මිල තෝරාගත් විකිණුම් ඒකකයක් සඳහාය. පැකේජ විස්තරය වෙනම පවතී.",
     priceUnitChangeWarning: "මිල ඒකකය වෙනස් කිරීමේදී මිල සහ තොගය නැවත සමාලෝචනය කළ යුතුය.",
     priceUnitReservedStock: "මිල ඒකකය වෙනස් කිරීමට පෙර ඇණවුම් සඳහා වෙන් කළ තොගය නිදහස් කරන්න.",
