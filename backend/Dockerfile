@@ -34,8 +34,8 @@ COPY scripts/init-rustfs-bucket.py ./scripts/init-rustfs-bucket.py
 RUN python -m pip check && python -m app.runtime_smoke
 
 # Create non-root user
-RUN addgroup --system appgroup && \
-    adduser --system --ingroup appgroup appuser && \
+RUN addgroup --system --gid 101 appgroup && \
+    adduser --system --uid 100 --ingroup appgroup appuser && \
     chown -R appuser:appgroup /code
 
 USER appuser

@@ -11,8 +11,8 @@ test "$app_dir" = "/opt/ckc" || {
   echo "Expected the deployed AlphaTrade checkout at /opt/ckc." >&2
   exit 2
 }
-test -x "$app_dir/scripts/verify-media-references.py"
-test -x "$app_dir/scripts/record-recovery-point.py"
+test -r "$app_dir/scripts/verify-media-references.py"
+test -r "$app_dir/scripts/record-recovery-point.py"
 install -d -o root -g root -m 0700 "$status_dir" "$(dirname "$lock_file")"
 exec 9>"$lock_file"
 flock -n 9 || {

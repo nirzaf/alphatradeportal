@@ -83,7 +83,7 @@ for timer in "${active_timers[@]}"; do
   "$systemctl_bin" stop "$timer"
 done
 
-deadline=$((SECONDS + 7_200))
+deadline=$((SECONDS + 7200))
 while :; do
   running=false
   for unit in "${service_units[@]}"; do
@@ -106,10 +106,10 @@ while (( $(date -u +%s) < checkpoint_not_before_epoch )); do
   sleep 0.1
 done
 "$systemctl_bin" start alphatrade-postgres-archive.service
-"$systemctl_bin" start alphatrade-media-backup.service
+"$systemctl_bin" start alphatrade-media-reconcile.service
 
-# The frequent media copy is append-preserving. Refresh its manifest after the
-# copy so the checkpoint identifies the complete off-host media state.
+# Reconcile all source objects, including those older than the recent-copy
+# window, before recording the complete off-host media state.
 (
   # shellcheck disable=SC1090
   source "$backup_env_file"

@@ -12,6 +12,7 @@ import json
 import os
 import re
 import socket
+import struct
 import subprocess
 import threading
 import time
@@ -340,13 +341,16 @@ def authorized_peer(connection: socket.socket) -> bool:
     if not isinstance(peer_credentials_option, int):
         return False
     try:
-        _pid, uid, gid = connection.getsockopt(
-            socket.SOL_SOCKET, peer_credentials_option, 12
+        _pid, uid, gid = struct.unpack(
+            "3i",
+            connection.getsockopt(
+                socket.SOL_SOCKET, peer_credentials_option, struct.calcsize("3i")
+            ),
         )
         allowed_uid = int(os.getenv("RECOVERY_CONTROLLER_CLIENT_UID", str(os.getuid())))
         allowed_gid = int(os.getenv("RECOVERY_CONTROLLER_GROUP_GID", "999"))
         return uid == allowed_uid or uid == 0 or gid == allowed_gid
-    except (OSError, ValueError):
+    except (OSError, ValueError, struct.error):
         return False
 
 

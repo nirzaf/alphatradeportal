@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import struct
 from datetime import datetime, timezone
 from pathlib import Path
 from types import SimpleNamespace
@@ -26,6 +27,19 @@ def write_status(root: Path, name: str, **extra: object) -> None:
     completed_at = datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
     payload = {"status": "success", "completedAt": completed_at, **extra}
     (root / name).write_text(json.dumps(payload), encoding="utf-8")
+
+
+@pytest.mark.parametrize(
+    ("uid", "gid", "expected"),
+    [(0, 0, True), (100, 101, True), (1000, 999, True), (1000, 1000, False)],
+)
+def test_controller_checks_binary_linux_peer_credentials(monkeypatch, uid, gid, expected):
+    controller = load_controller()
+    monkeypatch.setattr(controller.socket, "SO_PEERCRED", 17, raising=False)
+    monkeypatch.setenv("RECOVERY_CONTROLLER_CLIENT_UID", "100")
+    monkeypatch.setenv("RECOVERY_CONTROLLER_GROUP_GID", "999")
+    connection = SimpleNamespace(getsockopt=lambda *_args: struct.pack("3i", 123, uid, gid))
+    assert controller.authorized_peer(connection) is expected
 
 
 def test_controller_exposes_sanitized_summary_and_fixed_operations(tmp_path, monkeypatch):
