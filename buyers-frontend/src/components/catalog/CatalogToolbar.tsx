@@ -6,7 +6,8 @@ import { sortCategoriesByProductCount } from "./categoryOrdering";
 
 export interface CatalogToolbarProps {
   category: string;
-  totalCount: number;
+  totalCount: number | null;
+  isLoading?: boolean;
   itemsCount: number;
   searchQuery: string;
   onSearchChange: (query: string) => void;
@@ -17,14 +18,16 @@ export interface CatalogToolbarProps {
   categories?: string[];
   categoryHierarchy?: CategoryHierarchyNode[];
   categoryCounts?: Record<string, number>;
-  favouritesCount?: number;
+  favouritesCount?: number | null;
   onSelectCategory?: (category: string) => void;
   compactCategoryVisible?: boolean;
+  resultsHeadingRef?: React.RefObject<HTMLHeadingElement | null>;
 }
 
 export function CatalogToolbar({
   category,
   totalCount,
+  isLoading = false,
   itemsCount,
   searchQuery,
   onSearchChange,
@@ -35,9 +38,10 @@ export function CatalogToolbar({
   categories = [],
   categoryHierarchy,
   categoryCounts = {},
-  favouritesCount = 0,
+  favouritesCount,
   onSelectCategory,
   compactCategoryVisible = false,
+  resultsHeadingRef,
 }: CatalogToolbarProps) {
   const { t, language, formatNumber } = useLanguage();
   const sortedCategories = sortCategoriesByProductCount(
@@ -54,13 +58,19 @@ export function CatalogToolbar({
         <span className="hidden sm:inline text-[11px] font-extrabold uppercase tracking-wider text-brand">
           {t("tradeCatalog")}
         </span>
-        <h2 className="mt-0.5 min-w-0 max-w-full whitespace-normal break-words font-display text-xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+        <h2
+          ref={resultsHeadingRef}
+          tabIndex={-1}
+          className="mt-0.5 min-w-0 max-w-full whitespace-normal break-words font-display text-xl font-extrabold tracking-tight text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:text-3xl"
+        >
           {categoryPathLabel(category, language, categoryHierarchy)}
         </h2>
         <p className="text-xs text-slate-500 font-medium mt-0.5">
-          {totalCount === itemsCount
-            ? t("availableProducts", { count: formatNumber(totalCount) })
-            : t("matchingProducts", { count: formatNumber(totalCount) })}
+          {totalCount === null
+            ? t(isLoading ? "loadingPortal" : "productCountUnavailable")
+            : totalCount === itemsCount
+              ? t("availableProducts", { count: formatNumber(totalCount) })
+              : t("matchingProducts", { count: formatNumber(totalCount) })}
         </p>
       </div>
 
@@ -71,12 +81,7 @@ export function CatalogToolbar({
         >
           {["All products", "Favourites", ...sortedCategories].map((value) => {
             const selected = category === value;
-            const count =
-              value === "All products"
-                ? totalCount
-                : value === "Favourites"
-                  ? favouritesCount
-                  : (categoryCounts[value] ?? 0);
+            const count = value === "Favourites" ? favouritesCount : categoryCounts[value];
             return (
               <button
                 key={value}
@@ -90,7 +95,9 @@ export function CatalogToolbar({
                   : value === "Favourites"
                     ? t("favourites")
                     : categoryPathLabel(value, language, categoryHierarchy)}
-                <span className="ml-1.5 tabular-nums opacity-75">{formatNumber(count)}</span>
+                {count !== undefined && count !== null && (
+                  <span className="ml-1.5 tabular-nums opacity-75">{formatNumber(count)}</span>
+                )}
               </button>
             );
           })}

@@ -137,6 +137,18 @@ describe("buyer catalog and cart", () => {
     return render(<CatalogHarness />, { wrapper: Providers });
   };
 
+  const getNextPageButton = () => screen.getAllByRole("button", { name: /^Next$/i })[0]!;
+  const getPreviousPageButton = () => screen.getAllByRole("button", { name: /^Previous$/i })[0]!;
+
+  it("shows the exact product total in the heading without duplicating it on All products chips", async () => {
+    mockedGetCatalogPage.mockResolvedValueOnce(catalogResponse(products));
+    renderCatalog();
+
+    expect(await screen.findByText("2 products available")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /All products\s+2/ })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "All products" }).length).toBeGreaterThan(0);
+  });
+
   it("shows eight product skeleton cards while the first catalog page loads", () => {
     mockedGetCatalogPage.mockReturnValue(new Promise(() => {}));
     renderCatalog();
@@ -342,7 +354,7 @@ describe("buyer catalog and cart", () => {
       );
 
     renderCatalog();
-    const loadMore = await screen.findByRole("button", { name: /^Next$/i });
+    const loadMore = (await screen.findAllByRole("button", { name: /^Next$/i }))[0]!;
     fireEvent.click(loadMore);
     fireEvent.click(loadMore);
     expect(mockedGetCatalogPage).toHaveBeenCalledTimes(2);
@@ -350,7 +362,7 @@ describe("buyer catalog and cart", () => {
     resolveMore(catalogResponse([products[1]]));
     expect(await screen.findByText("Basmati Rice")).toBeTruthy();
     expect(screen.queryByText("Ceylon Tea")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    fireEvent.click(getPreviousPageButton());
     expect(await screen.findByText("Ceylon Tea")).toBeTruthy();
     expect(screen.queryByText("Basmati Rice")).toBeNull();
     expect(mockedGetCatalogPage).toHaveBeenCalledTimes(2);
@@ -363,11 +375,11 @@ describe("buyer catalog and cart", () => {
       .mockResolvedValueOnce(catalogResponse([products[1]]));
     renderCatalog();
     await screen.findByText("Ceylon Tea");
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(getNextPageButton());
     await screen.findByText(/Unable to load/i);
     expect(screen.getByText("Ceylon Tea")).toBeTruthy();
     expect(new URLSearchParams(window.location.search).get("catalogPage")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(getNextPageButton());
     expect(await screen.findByText("Basmati Rice")).toBeTruthy();
   });
 
@@ -378,7 +390,7 @@ describe("buyer catalog and cart", () => {
       .mockResolvedValue(catalogResponse(products));
     renderCatalog();
     await screen.findByText("Ceylon Tea");
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(getNextPageButton());
     await screen.findByText("Basmati Rice");
     expect(new URLSearchParams(window.location.search).get("catalogPage")).toBe("2");
     fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
@@ -405,11 +417,11 @@ describe("buyer catalog and cart", () => {
       favoriteProducts: favorites,
     });
     expect(document.querySelectorAll(".productCard")).toHaveLength(24);
-    fireEvent.click(screen.getByRole("button", { name: "Next" }));
+    fireEvent.click(getNextPageButton());
     await screen.findByText("Favourite 25");
     expect(document.querySelectorAll(".productCard")).toHaveLength(1);
-    expect((screen.getByRole("button", { name: "Next" }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(screen.getByRole("button", { name: "Previous" }));
+    expect((getNextPageButton() as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(getPreviousPageButton());
     await screen.findByText("Favourite 1");
     expect(document.querySelectorAll(".productCard")).toHaveLength(24);
   });
@@ -657,14 +669,17 @@ describe("buyer catalog and cart", () => {
 
     await waitFor(() =>
       expect(submitOrder).toHaveBeenCalledWith(
-        [
-          {
-            product_id: 1,
-            quantity: 1,
-            expected_unit_price: "100.00",
-            expected_price_unit: "each",
-          },
-        ],
+        {
+          items: [
+            {
+              product_id: 1,
+              quantity: 1,
+              expected_unit_price: "100.00",
+              expected_price_unit: "each",
+              expected_pieces_per_unit: undefined,
+            },
+          ],
+        },
         expect.stringMatching(/^buyer-order-/),
       ),
     );
@@ -734,14 +749,17 @@ describe("buyer catalog and cart", () => {
 
     await waitFor(() =>
       expect(submitOrder).toHaveBeenCalledWith(
-        [
-          {
-            product_id: unitProduct.id,
-            quantity: 2,
-            expected_unit_price: "100.00",
-            expected_price_unit: priceUnit,
-          },
-        ],
+        {
+          items: [
+            {
+              product_id: unitProduct.id,
+              quantity: 2,
+              expected_unit_price: "100.00",
+              expected_price_unit: priceUnit,
+              expected_pieces_per_unit: undefined,
+            },
+          ],
+        },
         expect.stringMatching(/^buyer-order-/),
       ),
     );
@@ -834,14 +852,17 @@ describe("buyer catalog and cart", () => {
       fireEvent.click(screen.getByRole("button", { name: copy.confirmSubmitOrder }));
       await waitFor(() =>
         expect(submitOrder).toHaveBeenCalledWith(
-          [
-            {
-              product_id: localizedProduct.id,
-              quantity: 1,
-              expected_unit_price: localizedProduct.price.toFixed(2),
-              expected_price_unit: localizedProduct.priceUnit,
-            },
-          ],
+          {
+            items: [
+              {
+                product_id: localizedProduct.id,
+                quantity: 1,
+                expected_unit_price: localizedProduct.price.toFixed(2),
+                expected_price_unit: localizedProduct.priceUnit,
+                expected_pieces_per_unit: undefined,
+              },
+            ],
+          },
           expect.stringMatching(/^buyer-order-/),
         ),
       );
@@ -885,15 +906,16 @@ describe("buyer catalog and cart", () => {
     expect(firstKey).toMatch(/^buyer-order-/);
 
     rejectSubmission?.(new Error("network timeout"));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/failed to submit/i));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toMatch(/Order status unknown/i),
+    );
     expect(showToast).not.toHaveBeenCalled();
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
-          .disabled,
+        (screen.getByRole("button", { name: /Retry same order/i }) as HTMLButtonElement).disabled,
       ).toBe(false),
     );
-    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Retry same order/i }));
     await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
     expect(vi.mocked(submitOrder).mock.calls[1]?.[1]).toBe(firstKey);
   });
@@ -964,9 +986,10 @@ describe("buyer catalog and cart", () => {
     })) {
       expect((button as HTMLButtonElement).disabled).toBe(true);
     }
-    expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(
-      true,
-    );
+    const reviewCloseButtons = within(
+      screen.getByRole("dialog", { name: "Review your order" }),
+    ).getAllByRole("button", { name: "Close" });
+    expect((reviewCloseButtons.at(-1) as HTMLButtonElement).disabled).toBe(true);
 
     const dialogs = screen.getAllByRole("dialog");
     const reviewDialog = dialogs[dialogs.length - 1]!;
@@ -986,11 +1009,10 @@ describe("buyer catalog and cart", () => {
 
     await waitFor(() =>
       expect(
-        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
-          .disabled,
+        (screen.getByRole("button", { name: /Retry same order/i }) as HTMLButtonElement).disabled,
       ).toBe(false),
     );
-    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Retry same order/i }));
     await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
     expect(vi.mocked(submitOrder).mock.calls[1]?.[1]).toBe(firstKey);
     resolveSubmission?.({
@@ -1000,9 +1022,96 @@ describe("buyer catalog and cart", () => {
       items: 2,
       priceWarnings: [],
     });
-    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(onClose).not.toHaveBeenCalled();
+    expect(await screen.findByText("Order #AT-PENDING submitted successfully!")).toBeTruthy();
     expect(showToast).toHaveBeenCalledWith(expect.stringContaining("AT-PENDING"));
     expect(screen.queryByText("2 products · 2 selling units total")).toBeNull();
+  });
+
+  it("retains the exact unresolved checkout payload and key after closing and reopening the drawer", async () => {
+    vi.mocked(submitOrder).mockRejectedValueOnce(new Error("timeout")).mockResolvedValueOnce({
+      ok: true,
+      order_number: "AT-REMOUNT",
+      total: "100.00",
+      items: 1,
+      priceWarnings: [],
+    });
+    const showToast = vi.fn();
+
+    function RemountHarness() {
+      const cart = useCart();
+      const [open, setOpen] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => cart.add(1)}>
+            Seed tea
+          </button>
+          <button type="button" onClick={() => cart.add(2)}>
+            Try cart mutation
+          </button>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open cart
+          </button>
+          <output data-testid="rice-quantity">{cart.getProductQty(2)}</output>
+          {open && (
+            <CartDrawer
+              products={products}
+              user={{
+                street_address: "1 Main Street",
+                city: "Kandy",
+                district: "Kandy",
+                province: "Central",
+              }}
+              onClose={() => setOpen(false)}
+              showToast={showToast}
+            />
+          )}
+        </>
+      );
+    }
+
+    render(<RemountHarness />, { wrapper: Providers });
+    fireEvent.click(screen.getByRole("button", { name: "Seed tea" }));
+    fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("button", { name: /Confirm and submit order/i }) as HTMLButtonElement)
+          .disabled,
+      ).toBe(false),
+    );
+    fireEvent.change(screen.getByLabelText("Delivery address"), {
+      target: { value: "Deliver to the rear entrance" },
+    });
+    fireEvent.change(screen.getByRole("textbox", { name: /Order notes/i }), {
+      target: { value: "Leave with the receiver" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
+    await screen.findByRole("alert");
+    const [firstPayload, firstKey] = vi.mocked(submitOrder).mock.calls[0]!;
+    expect(firstKey).toMatch(/^buyer-order-/);
+
+    const reviewDialog = screen.getByRole("dialog", { name: "Review your order" });
+    fireEvent.click(within(reviewDialog).getAllByRole("button", { name: "Close" }).at(-1)!);
+    const cartDialog = screen.getByRole("dialog", { name: /Shopping cart/i });
+    fireEvent.click(within(cartDialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Try cart mutation" }));
+    expect(screen.getByTestId("rice-quantity").textContent).toBe("0");
+
+    fireEvent.click(screen.getByRole("button", { name: "Open cart" }));
+    const reopenedReview = await screen.findByRole("dialog", { name: "Review your order" });
+    expect(
+      (within(reopenedReview).getByRole("textbox", { name: /Order notes/i }) as HTMLTextAreaElement)
+        .value,
+    ).toBe("Leave with the receiver");
+    fireEvent.click(within(reopenedReview).getByRole("button", { name: "Retry same order" }));
+
+    await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(submitOrder).mock.calls[1]?.[0]).toEqual(firstPayload);
+    expect(vi.mocked(submitOrder).mock.calls[1]?.[1]).toBe(firstKey);
+    expect(await screen.findByText("Order #AT-REMOUNT submitted successfully!")).toBeTruthy();
+    expect(screen.getByText("Awaiting review")).toBeTruthy();
+    expect(showToast).toHaveBeenCalledWith(expect.stringContaining("AT-REMOUNT"));
   });
 
   it("reports order submission failures and keeps the cart", async () => {
@@ -1029,7 +1138,9 @@ describe("buyer catalog and cart", () => {
       ).toBe(false),
     );
     fireEvent.click(screen.getByRole("button", { name: /Confirm and submit order/i }));
-    await waitFor(() => expect(screen.getByRole("alert").textContent).toMatch(/failed to submit/i));
+    await waitFor(() =>
+      expect(screen.getByRole("alert").textContent).toMatch(/Order status unknown/i),
+    );
     expect(showToast).not.toHaveBeenCalled();
     expect(within(screen.getAllByRole("dialog").at(-1)!).getByText("Ceylon Tea")).toBeTruthy();
   });

@@ -59,7 +59,8 @@ describe("catalog purchase presentation", () => {
       onAddToCart,
       onSetCartQty,
       onDecreaseCart,
-      inCartQty: 2,
+      inCartQty: 4,
+      favoritesAvailable: true,
     });
 
     fireEvent.click(screen.getByRole("button", { name: /favorite/i }));
@@ -72,9 +73,12 @@ describe("catalog purchase presentation", () => {
 
     expect(onToggleFavorite).toHaveBeenCalledWith(product.id);
     expect(onProductClick).toHaveBeenCalledWith(product);
-    expect(onDecreaseCart).toHaveBeenCalledWith(product);
+    expect(onDecreaseCart).not.toHaveBeenCalled();
+    expect(onSetCartQty).toHaveBeenNthCalledWith(1, product, 2);
     expect(onSetCartQty).toHaveBeenCalledWith(product, 6);
-    expect(screen.getByText(/2 in cart/i)).toBeTruthy();
+    expect(screen.getByText(/4 in cart/i)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /4 in cart/i })).toBeNull();
+    expect(screen.getByRole("status", { name: /4 selling units/i })).toBeTruthy();
   });
 
   it("does not change a valid quantity or cart value on an untouched blur", () => {

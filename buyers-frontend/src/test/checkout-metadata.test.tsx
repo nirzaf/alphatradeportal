@@ -50,7 +50,10 @@ function View({
   return (
     <LanguageProvider>
       <QueryProvider>
-        <CartProvider products={catalog}>
+        <CartProvider
+          products={catalog}
+          checkoutDefaults={{ deliveryAddress: street, billingAddress: street }}
+        >
           <Checkout street={street} catalog={catalog} />
         </CartProvider>
       </QueryProvider>
@@ -66,7 +69,12 @@ afterEach(() => {
 });
 
 it("preserves metadata through profile refresh and failure, with payload-aware retry keys", async () => {
-  vi.mocked(submitOrder).mockRejectedValue(new Error("network timeout"));
+  vi.mocked(submitOrder)
+    .mockRejectedValueOnce(new Error("network timeout"))
+    .mockRejectedValueOnce(
+      new RequestError("invalid order", 422, "INVALID_ORDER", null, "known-rejection"),
+    )
+    .mockRejectedValueOnce(new Error("network timeout"));
   const view = render(<View />);
   fireEvent.click(screen.getByText("Seed"));
   fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
@@ -109,11 +117,10 @@ it("preserves metadata through profile refresh and failure, with payload-aware r
   const key = vi.mocked(submitOrder).mock.calls[0][1];
   await waitFor(() =>
     expect(
-      (screen.getByRole("button", { name: "Confirm and submit order" }) as HTMLButtonElement)
-        .disabled,
+      (screen.getByRole("button", { name: "Retry same order" }) as HTMLButtonElement).disabled,
     ).toBe(false),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retry same order" }));
   await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
   expect(vi.mocked(submitOrder).mock.calls[1][1]).toBe(key);
   await waitFor(() =>
@@ -132,6 +139,7 @@ it("preserves metadata through profile refresh and failure, with payload-aware r
   fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
   await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(3));
   expect(vi.mocked(submitOrder).mock.calls[2][1]).not.toBe(key);
+  expect(vi.mocked(submitOrder).mock.calls[2][0]).toMatchObject({ po_reference: "PO-43" });
 });
 
 it("rejects a new checkout with a past date before sending the API request", async () => {

@@ -54,8 +54,8 @@ export default function Header({
   businessContent,
   view = "catalog",
 }: Props) {
-  const { cartCount } = useCart();
-  const { t, formatCurrency } = useLanguage();
+  const { cartCount, productCount, cartTotal } = useCart();
+  const { t, formatCurrency, formatNumber } = useLanguage();
   const location = useLocation();
   const buyerSection = new URLSearchParams(location.search).get("buyerSection") ?? "overview";
   function destination(nextView: "catalog" | "buyer", section = "overview") {
@@ -410,16 +410,25 @@ export default function Header({
             <span className="hidden sm:flex flex-col text-left leading-tight">
               <span className="text-xs font-bold font-display">{t("shoppingCart")}</span>
               <small className="text-[10px] text-red-100/90 font-medium">
-                {cartCount} {cartCount === 1 ? t("item") : t("items")}
+                {t("cartItemsSummary", {
+                  products: formatNumber(productCount),
+                  units: formatNumber(cartCount),
+                })}
+              </small>
+              <small className="text-[10px] text-red-100/90 font-medium">
+                {t("cartSubtotalSummary", { amount: formatCurrency(cartTotal) })}
               </small>
             </span>
-            {cartCount > 0 && (
+            {productCount > 0 && (
               <span className="sm:hidden absolute -top-1.5 -right-1.5 size-5 rounded-full bg-white text-brand font-bold text-[11px] flex items-center justify-center shadow-xs border-2 border-brand">
-                {cartCount}
+                {productCount}
               </span>
             )}
             <span className="sr-only" aria-live="polite" aria-atomic="true">
-              {t("cartItemsSummary", { products: cartCount, units: cartCount })}
+              {t("cartItemsSummary", {
+                products: formatNumber(productCount),
+                units: formatNumber(cartCount),
+              })}
             </span>
           </button>
         </nav>

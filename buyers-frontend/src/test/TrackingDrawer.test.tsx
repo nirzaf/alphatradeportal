@@ -29,14 +29,35 @@ describe("TrackingDrawer", () => {
   it("renders safely when opened from a notification before order details load", () => {
     getOrderDetail.mockReturnValue(new Promise(() => undefined));
 
-    render(<TrackingDrawer order={{ id: "AT-213B5049BC" }} onClose={vi.fn()} />, {
-      wrapper: Providers,
-    });
+    render(
+      <TrackingDrawer order={{ id: "AT-213B5049BC", status: "submitted" }} onClose={vi.fn()} />,
+      {
+        wrapper: Providers,
+      },
+    );
 
     expect(screen.getByRole("dialog")).toBeTruthy();
     expect(screen.getByText("Tracking #AT-213B5049BC")).toBeTruthy();
-    expect(screen.getByRole("status")).toBeTruthy();
+    expect(screen.getByText("Loading orders…")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancel Order" })).toBeNull();
     expect(getOrderDetail).toHaveBeenCalledWith("AT-213B5049BC", expect.any(AbortSignal));
+  });
+
+  it("does not offer cancellation when the current order detail request fails", async () => {
+    getOrderDetail.mockRejectedValueOnce(new Error("offline"));
+
+    render(
+      <TrackingDrawer order={{ id: "AT-213B5049BC", status: "submitted" }} onClose={vi.fn()} />,
+      {
+        wrapper: Providers,
+      },
+    );
+
+    expect(
+      await screen.findByText("Unable to load portal data. Check your connection and try again."),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Cancel Order" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
   });
 
   it("shows the cancellation reason field for cancellable orders", async () => {

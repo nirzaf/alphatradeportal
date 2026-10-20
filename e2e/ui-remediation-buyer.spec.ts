@@ -207,6 +207,14 @@ for (const language of ["en", "ta", "si"] as const) {
     page,
   }, testInfo) => {
     const copy = translations[language];
+    let draft = { items: [] as Array<{ productId: number; quantity: number }>, version: 0 };
+    await page.route(/\/api\/v1\/buyer\/draft-cart$/, async (route) => {
+      if (route.request().method() === "PUT") {
+        const body = route.request().postDataJSON() as typeof draft & { expectedVersion: number };
+        draft = { items: body.items, version: body.expectedVersion + 1 };
+      }
+      await route.fulfill({ json: draft });
+    });
     // Suppress persistence of the seeded account's language preference, while
     // returning its actual profile shape to the caller.
     await page.route(/\/api\/v1\/users\/me\/profile$/, async (route) => {
@@ -258,6 +266,8 @@ for (const language of ["en", "ta", "si"] as const) {
     const toast = page.getByRole("status").filter({ hasText: "UI-TOAST-001" });
     await expect(toast).toBeVisible();
     await expect(toast).toHaveText(copy.orderSubmitted.replace("{id}", "UI-TOAST-001"));
+    const receipt = page.getByRole("dialog", { name: copy.shoppingCart, exact: true });
+    await receipt.getByRole("button", { name: copy.browseCatalog, exact: true }).click();
     await expect
       .poll(async () => {
         const toastBox = await toast.boundingBox();
@@ -330,8 +340,11 @@ test("@regression buyer secondary destinations use native links and preserve que
     });
   });
   await page.goto(`${overviewUrl}&q=tea&category=Tea`);
+  await page.getByText("Notification preferences", { exact: true }).click();
 
-  const viewAllOrders = page.getByRole("link", { name: "View all orders", exact: true });
+  const viewAllOrders = page
+    .getByLabel("Order actions")
+    .getByRole("link", { name: "View all orders", exact: true });
   await expect(viewAllOrders).toBeVisible();
   await page.evaluate(async () => {
     await document.fonts.ready;
@@ -374,7 +387,9 @@ test("@regression buyer secondary destinations use native links and preserve que
   await viewAllOrders.click();
   await expect(page.getByRole("heading", { name: "My orders", exact: true })).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole("link", { name: "View all orders", exact: true })).toBeVisible();
+  await expect(
+    page.getByLabel("Order actions").getByRole("link", { name: "View all orders", exact: true }),
+  ).toBeVisible();
   await page.goForward();
   await expect(page.getByRole("heading", { name: "My orders", exact: true })).toBeVisible();
 });

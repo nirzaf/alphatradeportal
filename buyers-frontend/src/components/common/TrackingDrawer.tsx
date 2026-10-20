@@ -37,7 +37,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
   const [cancelError, setCancelError] = useState<string | null>(null);
   const [cancelledMessage, setCancelledMessage] = useState<string | null>(null);
   const detail = detailOverride ?? detailQuery.data ?? null;
-  const loading = detailQuery.isPending;
+  const loading = detailQuery.isPending && !detail;
   const error = Boolean(detailQuery.error);
 
   useEffect(() => {
@@ -47,11 +47,16 @@ export default function TrackingDrawer({ order, onClose }: Props) {
   // Notifications open the drawer with only an order number. Keep the first
   // render safe while the authenticated detail request is in flight; the
   // resolved order status replaces this placeholder as soon as it arrives.
-  const status = detail?.status ?? order.status ?? "submitted";
+  const status = detail?.status ?? order.status ?? null;
   const shipment = [detail?.carrier, detail?.tracking_reference].filter(Boolean).join(" · ");
   const invoiceAvailable = Boolean(detail?.invoice_url && detail?.invoice_generated_at);
-  const isCancellable = ["submitted", "approved", "processing"].includes(status);
-  const isDispatchedOrBeyond = ["dispatched", "delivered"].includes(status);
+  const currentDetailLoaded = Boolean(detail && !error && !detailQuery.isFetching);
+  const isCancellable = Boolean(
+    currentDetailLoaded && ["submitted", "approved", "processing"].includes(detail!.status),
+  );
+  const isDispatchedOrBeyond = Boolean(
+    currentDetailLoaded && ["dispatched", "delivered"].includes(detail!.status),
+  );
 
   async function handleCancelOrder() {
     const orderNum = detail?.order_number || order.id;
@@ -59,19 +64,18 @@ export default function TrackingDrawer({ order, onClose }: Props) {
     setCancelling(true);
     setCancelError(null);
     try {
-      await cancelMyOrder(orderNum, cancelReason.trim() || undefined);
+      const cancellation = await cancelMyOrder(orderNum, cancelReason.trim() || undefined);
       void queryClient.invalidateQueries({ queryKey: queryKeys.buyerOrders() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.portalData("buyer") });
       setCancelledMessage(t("orderCancelledSuccess", { id: orderNum }));
       setConfirmingCancel(false);
       const refreshed = await detailQuery.refetch();
       if (refreshed.error || !refreshed.data) {
-        // Fallback status update if detail refetch fails
         setDetailOverride(
           previousDetail
             ? {
                 ...previousDetail,
-                status: "cancelled",
+                status: cancellation.status,
                 cancel_reason: cancelReason.trim() || t("cancelledByBuyer"),
               }
             : null,
@@ -89,6 +93,8 @@ export default function TrackingDrawer({ order, onClose }: Props) {
             ? `${t("generalError")} (${err.requestId})`
             : fallbackMessage),
       );
+      const refreshed = await detailQuery.refetch();
+      if (refreshed.data) setDetailOverride(refreshed.data);
     } finally {
       setCancelling(false);
     }
@@ -118,9 +124,26 @@ export default function TrackingDrawer({ order, onClose }: Props) {
             {t("currentStatus")}
           </span>
           <h3 className="font-display font-extrabold text-lg text-ink">
-            {localizeStatus(status, language)}
+            {status ? localizeStatus(status, language) : t("loadingPortal")}
           </h3>
           <p className="text-xs text-slate-500">{shipment || t("trackingUnavailable")}</p>
+          {loading && (
+            <p role="status" className="text-xs text-slate-600">
+              {t("loadingPortal")}
+            </p>
+          )}
+          {error && (
+            <div role="alert" className="space-y-2 pt-2">
+              <p className="text-xs text-red-700">{t("unableLoad")}</p>
+              <button
+                type="button"
+                className="min-h-11 rounded-lg border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                onClick={() => void detailQuery.refetch()}
+              >
+                {t("retry")}
+              </button>
+            </div>
+          )}
           {detail?.rejection_reason && (
             <div className="mt-2 pt-2 border-t border-slate-200 text-xs text-red-700">
               <span className="font-bold">{t("rejectReason")}:</span> {detail.rejection_reason}

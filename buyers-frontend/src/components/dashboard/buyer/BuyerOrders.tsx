@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
   localizeStatus,
   Pagination,
@@ -14,8 +15,15 @@ import { createClaim, getReorderPreview, uploadClaimAttachment } from "@/api/buy
 import { getMyOrders } from "@/api/orders";
 import { useCart } from "@/contexts/CartContext";
 import InvoiceActions from "@/components/common/InvoiceActions";
+import { normalizeManualPurchaseQuantity } from "@/components/catalog/productRules";
 
-export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?: boolean }) {
+export default function BuyerOrders({
+  deliveredOnly = false,
+  onOpenCart,
+}: {
+  deliveredOnly?: boolean;
+  onOpenCart?: () => void;
+}) {
   const { t, language, formatDate, formatCurrency, formatNumber } = useLanguage();
   const [params, setParams] = useSearchParams();
   const rawPage = Number(params.get("buyerOrderPage") ?? 1);
@@ -27,9 +35,19 @@ export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?:
       getMyOrders({ page, search, signal, ...(deliveredOnly ? { deliveredOnly: true } : {}) }),
     retry: 0,
   });
-  const { addProduct, replaceItems, cartCount } = useCart();
+  const { addProduct, replaceItems, cartCount, getProductQty, checkoutLocked } = useCart();
   const [reorderMode, setReorderMode] = useState<"merge" | "replace">("merge");
   const [reorderSaving, setReorderSaving] = useState(false);
+  const [reorderResult, setReorderResult] = useState<{
+    added: number;
+    skipped: number;
+    adjusted: number;
+    finalQuantities: Array<{ name: string; quantity: number }>;
+  } | null>(null);
+  const [reorderPreviewVersion, setReorderPreviewVersion] = useState(0);
+  const [reorderAppliedPreviewVersion, setReorderAppliedPreviewVersion] = useState<number | null>(
+    null,
+  );
   const [reorderOrder, setReorderOrder] = useState<string | null>(null);
   const [claimOrder, setClaimOrder] = useState<string | null>(null);
   const [claimItemId, setClaimItemId] = useState<number | null>(null);
@@ -60,6 +78,13 @@ export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?:
     );
   }
   const count = query.data?.totalCount ?? 0;
+  function orderDestination(orderNumber: string) {
+    const next = new URLSearchParams(params);
+    next.set("view", "buyer");
+    next.set("buyerSection", "orders");
+    next.set("buyerOrder", orderNumber);
+    return `?${next.toString()}`;
+  }
   const claimItems = (reorderQuery.data?.items ?? []).filter((item) => item.requested_quantity > 0);
   const availableReorderItems = claimItems.filter(
     (item) => item.state !== "unavailable" && item.suggested_quantity,
@@ -72,6 +97,9 @@ export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?:
     setReorderOrder(orderNumber);
     setClaimOrder(null);
     setClaimMessage("");
+    setReorderResult(null);
+    setReorderPreviewVersion(0);
+    setReorderAppliedPreviewVersion(null);
   }
 
   function openClaim(orderNumber: string) {
@@ -85,8 +113,9 @@ export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?:
   }
 
   async function addAvailableItems() {
-    if (!reorderQuery.data || reorderSaving) return;
+    if (!reorderQuery.data || reorderSaving || checkoutLocked) return;
     setReorderSaving(true);
+    setClaimMessage("");
     const available = reorderQuery.data.items.filter(
       (item) => item.state !== "unavailable" && item.suggested_quantity,
     );
@@ -101,19 +130,50 @@ export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?:
       setClaimMessage(t("reorderUnavailable"));
       return;
     }
+    const finalByProduct = new Map<
+      number,
+      { product: NonNullable<(typeof loaded)[number]["product"]>; quantity: number }
+    >();
+    let added = 0;
+    let adjusted = 0;
+    for (const { item, product } of loaded) {
+      if (!product || !item.suggested_quantity) continue;
+      const existingQuantity = reorderMode === "replace" ? 0 : getProductQty(product.id);
+      const intendedQuantity = existingQuantity + item.suggested_quantity;
+      const normalizedQuantity = normalizeManualPurchaseQuantity(product, intendedQuantity);
+      if (reorderMode === "merge" && existingQuantity === 0) added += 1;
+      if (item.state === "adjusted" || normalizedQuantity !== intendedQuantity) adjusted += 1;
+      finalByProduct.set(product.id, { product, quantity: normalizedQuantity });
+    }
     if (reorderMode === "replace") {
       replaceItems(
-        loaded.flatMap(({ item, product }) =>
-          product && item.suggested_quantity
-            ? [{ product, quantity: item.suggested_quantity }]
-            : [],
-        ),
+        [...finalByProduct.values()].map(({ product, quantity }) => ({ product, quantity })),
       );
-      return;
+      added = finalByProduct.size;
+    } else {
+      for (const { item, product } of loaded) {
+        if (product && item.suggested_quantity) addProduct(product, item.suggested_quantity);
+      }
     }
-    for (const { item, product } of loaded) {
-      if (product && item.suggested_quantity) addProduct(product, item.suggested_quantity);
-    }
+    setReorderResult({
+      added,
+      skipped: reorderQuery.data.items.length - available.length,
+      adjusted,
+      finalQuantities: [...finalByProduct.values()].map(({ product, quantity }) => ({
+        name: product.name,
+        quantity,
+      })),
+    });
+    setReorderAppliedPreviewVersion(reorderPreviewVersion);
+    setReorderSaving(false);
+  }
+
+  async function refreshReorderPreview() {
+    const refreshed = await reorderQuery.refetch();
+    if (!refreshed.isSuccess) return;
+    setReorderPreviewVersion((version) => version + 1);
+    setReorderAppliedPreviewVersion(null);
+    setReorderResult(null);
   }
 
   async function submitClaim(event: React.FormEvent<HTMLFormElement>) {
@@ -201,7 +261,19 @@ export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?:
             getRowKey={(order) => order.id}
             empty={<p>{search.trim() ? t("buyerOrdersNoMatches") : t("noOrders")}</p>}
             columns={[
-              { key: "id", label: t("order"), render: (order) => `#${order.id}` },
+              {
+                key: "id",
+                label: t("order"),
+                render: (order) => (
+                  <Link
+                    to={orderDestination(order.id)}
+                    aria-label={`${t("viewOrder")} #${order.id}`}
+                    className="font-bold text-brand hover:text-brand-dark underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    #{order.id}
+                  </Link>
+                ),
+              },
               { key: "date", label: t("date"), render: (order) => formatDate(order.date) },
               {
                 key: "items",
@@ -386,13 +458,59 @@ export default function BuyerOrders({ deliveredOnly = false }: { deliveredOnly?:
                       )}
                       <button
                         type="button"
-                        disabled={reorderSaving}
+                        disabled={
+                          reorderSaving ||
+                          checkoutLocked ||
+                          reorderAppliedPreviewVersion === reorderPreviewVersion
+                        }
                         className="min-h-11 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
                         onClick={() => void addAvailableItems()}
                       >
-                        {t("addAvailableToCart")}
+                        {reorderAppliedPreviewVersion === reorderPreviewVersion
+                          ? t("reorderAlreadyAdded")
+                          : t("addAvailableToCart")}
                       </button>
+                      {reorderAppliedPreviewVersion === reorderPreviewVersion && (
+                        <button
+                          type="button"
+                          disabled={reorderQuery.isFetching}
+                          className="ml-2 min-h-11 rounded-xl border border-slate-300 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          onClick={() => void refreshReorderPreview()}
+                        >
+                          {reorderQuery.isFetching ? t("loadingPortal") : t("refreshPreview")}
+                        </button>
+                      )}
                     </div>
+                  )}
+                  {reorderResult && (
+                    <section
+                      className="mt-3 space-y-3 rounded-xl border border-emerald-200 bg-emerald-50 p-3"
+                      aria-live="polite"
+                    >
+                      <p className="text-xs font-semibold text-emerald-950">
+                        {t("reorderResultSummary", {
+                          added: reorderResult.added,
+                          skipped: reorderResult.skipped,
+                          adjusted: reorderResult.adjusted,
+                        })}
+                      </p>
+                      <ul className="space-y-1 text-xs text-emerald-900">
+                        {reorderResult.finalQuantities.map((line) => (
+                          <li key={line.name}>
+                            {line.name}: {formatNumber(line.quantity)} {t("sellingUnits")}
+                          </li>
+                        ))}
+                      </ul>
+                      {onOpenCart && (
+                        <button
+                          type="button"
+                          className="min-h-11 rounded-xl bg-emerald-800 px-4 text-xs font-bold text-white hover:bg-emerald-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-700"
+                          onClick={onOpenCart}
+                        >
+                          {t("openCart")}
+                        </button>
+                      )}
+                    </section>
                   )}
                   {claimOrder && claimItems.length > 0 && (
                     <form

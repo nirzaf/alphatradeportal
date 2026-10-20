@@ -109,12 +109,18 @@ vi.mock("@/components/catalog/CatalogView", () => {
     searchQuery,
     setSearchQuery,
     favoriteIds,
+    favoriteIdsAvailable,
+    favoriteProductsError,
+    favoriteProductsRefetch,
     onToggleFavorite,
   }: {
     onProductClick: (product: Product) => void;
     searchQuery: string;
     setSearchQuery: (query: string) => void;
     favoriteIds: number[];
+    favoriteIdsAvailable: boolean;
+    favoriteProductsError: boolean;
+    favoriteProductsRefetch: () => Promise<unknown[]>;
     onToggleFavorite: (id: number) => void;
   }) {
     const [searchParams, setSearchParams] = useSearchParams();
@@ -136,9 +142,18 @@ vi.mock("@/components/catalog/CatalogView", () => {
     return (
       <div data-testid="catalog-view">
         <h2>All products</h2>
-        <button aria-pressed={favoriteIds.includes(7)} onClick={() => onToggleFavorite(7)}>
+        <button
+          aria-pressed={favoriteIds.includes(7)}
+          disabled={!favoriteIdsAvailable}
+          onClick={() => onToggleFavorite(7)}
+        >
           Favorite item
         </button>
+        {favoriteProductsError && (
+          <button type="button" onClick={() => void favoriteProductsRefetch()}>
+            Retry favorites
+          </button>
+        )}
         <button
           type="button"
           onClick={() => onProductClick({ id: 7, name: "Catalog item" } as Product)}
@@ -269,6 +284,7 @@ vi.mock("@alphatrade/shared", () => ({
     products: [],
     isPending: false,
     error: null,
+    refetch: vi.fn().mockResolvedValue([]),
   }),
 }));
 
@@ -300,6 +316,22 @@ beforeEach(() => {
 });
 
 describe("Buyer app workflow navigation", () => {
+  it("keeps favorite controls unavailable after a failed saved-ID load and retries it", async () => {
+    window.history.replaceState({}, "", "/");
+    vi.mocked(getSavedProductIds)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce([7]);
+    render(<App />);
+
+    const favorite = await screen.findByRole("button", { name: "Favorite item" });
+    await waitFor(() => expect(getSavedProductIds).toHaveBeenCalledOnce());
+    await waitFor(() => expect(favorite).toHaveProperty("disabled", true));
+    fireEvent.click(screen.getByRole("button", { name: "Retry favorites" }));
+    await waitFor(() => expect(getSavedProductIds).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(favorite).toHaveProperty("disabled", false));
+    expect(favorite.getAttribute("aria-pressed")).toBe("true");
+  });
+
   it("remembers an account-scoped legacy import decision and cleans up only after success", async () => {
     window.history.replaceState({}, "", "/");
     localStorage.setItem("atc.buyer.favorites", "[7]");
