@@ -42,6 +42,14 @@ QUEUE_PENDING_WARNING_SECONDS = 900
 QUEUE_PENDING_CRITICAL_SECONDS = 3600
 WORKER_HEARTBEAT_WARNING_SECONDS = 120
 WORKER_HEARTBEAT_CRITICAL_SECONDS = 600
+ROUTINE_SUPER_ADMIN_READ_EVENTS = (
+    "super_admin_cockpit_viewed",
+    "super_admin_database_entities_viewed",
+    "super_admin_database_records_viewed",
+    "super_admin_log_sources_viewed",
+    "super_admin_logs_query",
+    "super_admin_log_trace_query",
+)
 
 # Reporting uses a fixed, read-only table projection for the optional Media
 # Gallery queue. Keeping it here avoids coupling the reporting feature to the
@@ -408,6 +416,22 @@ async def _buyers(db: AsyncSession, period: ResolvedPeriod) -> dict[str, Any]:
         .join(Order, Order.buyer_id == User.id)
         .where(buyer_filter, Order.created_at >= period.start, Order.created_at < period.end),
     )
+    active_without_period_order = await _count(
+        db,
+        select(func.count())
+        .select_from(User)
+        .where(
+            buyer_filter,
+            User.status == "active",
+            ~select(Order.id)
+            .where(
+                Order.buyer_id == User.id,
+                Order.created_at >= period.start,
+                Order.created_at < period.end,
+            )
+            .exists(),
+        ),
+    )
     recent_rows = (
         await db.execute(
             select(User.business_name, User.status, User.created_at)
@@ -424,7 +448,7 @@ async def _buyers(db: AsyncSession, period: ResolvedPeriod) -> dict[str, Any]:
         "disabled": disabled,
         "newDuringPeriod": new_during_period,
         "withOrdersDuringPeriod": with_orders,
-        "withoutRecentOrder": max(active - with_orders, 0),
+        "withoutRecentOrder": active_without_period_order,
         "recent": [
             {"business": row[0], "status": row[1], "createdAt": row[2]} for row in recent_rows
         ],
@@ -926,6 +950,104 @@ def _activity_section(event_type: str) -> str:
     return "audit"
 
 
+def _fallback_activity_query():
+    meaningful_activity = or_(
+        AuditEvent.event_type.ilike("%buyer%"),
+        AuditEvent.event_type.ilike("%user%"),
+        AuditEvent.event_type.ilike("%order%"),
+        AuditEvent.event_type.ilike("super_admin_%"),
+        AuditEvent.event_type.ilike("%setting%"),
+        AuditEvent.event_type.ilike("%bulk%"),
+        AuditEvent.event_type.ilike("%image%"),
+        AuditEvent.event_type.ilike("%media%"),
+        AuditEvent.event_type.ilike("%communication%"),
+    )
+    return (
+        select(AuditEvent.event_type, AuditEvent.created_at)
+        .where(
+            meaningful_activity,
+            AuditEvent.event_type.not_in(ROUTINE_SUPER_ADMIN_READ_EVENTS),
+        )
+        .order_by(AuditEvent.created_at.desc())
+        .limit(20)
+    )
+
+
+def _queue_attention_candidates(
+    queue_items: dict[str, dict[str, Any]], pending_threshold: int
+) -> list[dict[str, Any]]:
+    """Return no more than one actionable attention category per operational queue."""
+    definitions = (
+        ("email", "failed_email", "email_queue_health", "email_backlog", "communications", "Email"),
+        ("sms", "failed_sms", "sms_queue_health", "sms_backlog", "communications", "SMS"),
+        (
+            "imageEnhancement",
+            "image_failures",
+            "image_queue_health",
+            None,
+            "enhancement",
+            "Image enhancement",
+        ),
+        (
+            "mediaProcessing",
+            "media_failures",
+            "media_queue_health",
+            None,
+            "communications",
+            "Media processing",
+        ),
+        (
+            "productUpload",
+            "product_upload_failures",
+            "product_upload_queue_health",
+            None,
+            "catalog",
+            "Product upload",
+        ),
+    )
+    candidates: list[dict[str, Any]] = []
+    for key, failure_code, status_code, backlog_code, section, label in definitions:
+        queue = queue_items[key]
+        failed = int(queue.get("failed", 0))
+        status = str(queue.get("status", "unknown"))
+        if failed:
+            if failure_code in {"failed_email", "failed_sms"}:
+                severity = "critical"
+            elif failure_code == "image_failures":
+                severity = "warning"
+            else:
+                severity = "critical" if status == "critical" else "warning"
+            item_label = f"{label} failed job records/attempts"
+            code = failure_code
+            count = failed
+        elif status in {"critical", "degraded", "unknown"}:
+            severity = "critical" if status == "critical" else "warning"
+            item_label = f"{label} queue status: {status}"
+            code = status_code
+            count = 1
+        elif (
+            backlog_code
+            and int(queue.get("pending", 0)) > 0
+            and int(queue.get("pending", 0)) >= pending_threshold
+        ):
+            severity = "warning"
+            item_label = f"Large {label.lower()} backlog"
+            code = backlog_code
+            count = int(queue["pending"])
+        else:
+            continue
+        candidates.append(
+            {
+                "code": code,
+                "severity": severity,
+                "count": count,
+                "section": section,
+                "label": item_label,
+            }
+        )
+    return candidates
+
+
 async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dict[str, Any]:
     runtime = await get_runtime_values(db)
     # A single AsyncSession owns one transaction/connection; aggregate in
@@ -987,7 +1109,9 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
         )
     )
 
-    attention_items: list[dict[str, Any]] = []
+    attention_items = _queue_attention_candidates(
+        queue_items, settings.outbox_pending_warning_threshold
+    )
     candidates = [
         ("pending_buyers", "warning", buyers["pending"], "users", "Pending buyers"),
         (
@@ -997,39 +1121,6 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
             "orders",
             "Orders requiring review",
         ),
-        (
-            "failed_email",
-            "critical",
-            queues["email"]["failed"],
-            "communications",
-            "Failed email deliveries",
-        ),
-        (
-            "failed_sms",
-            "critical",
-            queues["sms"]["failed"],
-            "communications",
-            "Failed SMS deliveries",
-        ),
-        (
-            "email_backlog",
-            "warning",
-            queues["email"]["pending"]
-            if queues["email"]["pending"] >= settings.outbox_pending_warning_threshold
-            else 0,
-            "communications",
-            "Large email backlog",
-        ),
-        (
-            "sms_backlog",
-            "warning",
-            queues["sms"]["pending"]
-            if queues["sms"]["pending"] >= settings.outbox_pending_warning_threshold
-            else 0,
-            "communications",
-            "Large SMS backlog",
-        ),
-        ("image_failures", "warning", images["failed"], "enhancement", "Failed image jobs"),
         ("out_of_stock", "info", catalog["outOfStock"], "catalog", "Active products out of stock"),
         ("recent_errors", "critical", observability["recentErrors"], "logs", "Recent error events"),
         (
@@ -1055,6 +1146,8 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
                     "label": label,
                 }
             )
+    severity_order = {"critical": 0, "warning": 1, "info": 2}
+    attention_items.sort(key=lambda item: severity_order.get(item["severity"], 3))
     attention = {
         "total": len(attention_items),
         "critical": sum(item["severity"] == "critical" for item in attention_items),
@@ -1076,15 +1169,25 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
                              WHEN event_type ILIKE '%image%' OR event_type ILIKE '%media%' THEN 'enhancement'
                              ELSE 'audit' END AS section
                     FROM audit_events
-                    WHERE event_type ILIKE '%buyer%'
-                       OR event_type ILIKE '%user%'
-                       OR event_type ILIKE '%order%'
-                       OR event_type ILIKE 'super_admin_%'
-                       OR event_type ILIKE '%setting%'
-                       OR event_type ILIKE '%bulk%'
-                       OR event_type ILIKE '%image%'
-                       OR event_type ILIKE '%media%'
-                       OR event_type ILIKE '%communication%'
+                    WHERE (
+                           event_type ILIKE '%buyer%'
+                        OR event_type ILIKE '%user%'
+                        OR event_type ILIKE '%order%'
+                        OR event_type ILIKE 'super_admin_%'
+                        OR event_type ILIKE '%setting%'
+                        OR event_type ILIKE '%bulk%'
+                        OR event_type ILIKE '%image%'
+                        OR event_type ILIKE '%media%'
+                        OR event_type ILIKE '%communication%'
+                    )
+                      AND event_type NOT IN (
+                        'super_admin_cockpit_viewed',
+                        'super_admin_database_entities_viewed',
+                        'super_admin_database_records_viewed',
+                        'super_admin_log_sources_viewed',
+                        'super_admin_logs_query',
+                        'super_admin_log_trace_query'
+                    )
                     UNION ALL
                     SELECT 'auth' AS source, event_type, outcome, created_at,
                         CASE WHEN event_type ILIKE '%login%' OR event_type ILIKE '%otp%' OR event_type ILIKE '%password%' THEN 'audit' ELSE 'users' END AS section
@@ -1110,25 +1213,7 @@ async def build_cockpit_summary(db: AsyncSession, period: ResolvedPeriod) -> dic
                 for row in activity_rows
             ]
     except Exception:
-        meaningful_activity = or_(
-            AuditEvent.event_type.ilike("%buyer%"),
-            AuditEvent.event_type.ilike("%user%"),
-            AuditEvent.event_type.ilike("%order%"),
-            AuditEvent.event_type.ilike("super_admin_%"),
-            AuditEvent.event_type.ilike("%setting%"),
-            AuditEvent.event_type.ilike("%bulk%"),
-            AuditEvent.event_type.ilike("%image%"),
-            AuditEvent.event_type.ilike("%media%"),
-            AuditEvent.event_type.ilike("%communication%"),
-        )
-        activity_rows = (
-            await db.execute(
-                select(AuditEvent.event_type, AuditEvent.created_at)
-                .where(meaningful_activity)
-                .order_by(AuditEvent.created_at.desc())
-                .limit(20)
-            )
-        ).all()
+        activity_rows = (await db.execute(_fallback_activity_query())).all()
         activity = [
             {
                 "source": "audit",

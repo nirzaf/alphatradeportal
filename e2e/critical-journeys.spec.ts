@@ -628,9 +628,16 @@ test("@regression super admin completes the hardened control-plane and password-
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
   await expect(page.getByRole("heading", { name: "Needs attention" })).toBeVisible();
-  await expect(page.getByText("Active buyers")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Order flow" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Communications" })).toBeVisible();
+  await expect(page.getByText("No attention categories in the available summary.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Business summary" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Services & queues" })).toBeVisible();
+  for (const queue of ["Email", "SMS", "Image enhancement", "Media processing", "Product upload"])
+    await expect(page.getByText(queue, { exact: true })).toBeVisible();
+  await expect(page.getByText("New buyer registrations")).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Communications accepted", exact: true }),
+  ).toBeVisible();
+  await expect(page.locator("#cockpit-disclosure-communications")).toBeVisible();
 
   const navigation = page.getByRole("navigation", { name: "Super Admin navigation" });
   await navigation.getByRole("link", { name: "Communication Usage" }).click();

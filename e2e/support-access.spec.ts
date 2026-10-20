@@ -7,6 +7,7 @@ async function openAs(
   email: string,
   targetRole: "admin" | "buyer" | "catalog_staff" = portal,
 ) {
+  await page.getByRole("button", { name: "Support access" }).click();
   await page
     .getByRole("button", {
       name:

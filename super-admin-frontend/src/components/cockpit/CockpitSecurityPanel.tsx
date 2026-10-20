@@ -1,79 +1,56 @@
-import { ShieldCheck } from "lucide-react";
-import { useLanguage } from "@alphatrade/shared";
+import { ArrowRight, ShieldCheck } from "lucide-react";
 import type { CockpitSummary } from "@/api/superAdmin";
+import { CockpitLink, cockpitDestination, type CockpitDestination } from "./navigation";
 
 export default function CockpitSecurityPanel({
   summary,
   onNavigate,
 }: {
   summary: CockpitSummary;
-  onNavigate: (section: string) => void;
+  onNavigate: (destination: CockpitDestination, href: string) => void;
 }) {
-  const { t, formatDate } = useLanguage();
   const security = summary.security;
-  const securityActivity = summary.recentActivity
-    .filter((event) => event.source === "auth")
-    .slice(0, 5);
+  const values = [
+    ["Failed logins · selected period", security.failedLogins],
+    ["Failed OTP attempts · selected period", security.otpFailures],
+    ["Password reset activity · selected period", security.passwordResetActivity],
+    ["Active sessions · current", security.activeSessions],
+    ["Super Admin audit events · selected period", security.privilegedActions],
+  ] as const;
   return (
-    <section
-      className="rounded-xl border border-border bg-white p-5 shadow-sm"
-      aria-labelledby="cockpit-security-title"
-    >
-      <div className="mb-4 flex items-center gap-2">
+    <section aria-labelledby="cockpit-security-title" className="grid gap-4">
+      <div className="flex items-center gap-2">
         <ShieldCheck size={18} aria-hidden="true" className="text-brand-dark" />
-        <h2 id="cockpit-security-title" className="m-0 font-display text-lg font-extrabold">
-          {t("cockpitSecurityTitle")}
-        </h2>
-      </div>
-      <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
         <div>
-          <span className="block text-xs text-ink-muted">{t("cockpitFailedLogins")}</span>
-          <strong>{security.failedLogins}</strong>
-        </div>
-        <div>
-          <span className="block text-xs text-ink-muted">{t("cockpitOtpFailures")}</span>
-          <strong>{security.otpFailures}</strong>
-        </div>
-        <div>
-          <span className="block text-xs text-ink-muted">{t("cockpitActiveSessions")}</span>
-          <strong>{security.activeSessions}</strong>
-        </div>
-        <div>
-          <span className="block text-xs text-ink-muted">{t("cockpitPrivilegedActions")}</span>
-          <strong>{security.privilegedActions}</strong>
-        </div>
-      </div>
-      {securityActivity.length > 0 && (
-        <div className="mt-4 border-t border-border pt-4">
-          <p className="m-0 mb-2 text-xs font-extrabold text-ink-muted">
-            {t("cockpitRecentSecurityActivity")}
+          <h3 id="cockpit-security-title" className="m-0 font-display text-base font-extrabold">
+            Security
+          </h3>
+          <p className="m-0 mt-1 text-xs text-ink-muted">
+            Period counts use {summary.period.dateFrom} – {summary.period.dateTo} UTC where marked.
           </p>
-          <ul className="m-0 list-none space-y-2 p-0">
-            {securityActivity.map((event, index) => (
-              <li
-                key={`${event.createdAt}-${index}`}
-                className="flex items-center justify-between gap-2 text-[11px]"
-              >
-                <span className="truncate text-ink">
-                  {event.outcome === "failure"
-                    ? t("failedBadge")
-                    : event.outcome === "success"
-                      ? t("cockpitSuccessful")
-                      : t("cockpitRecordedEvent")}
-                </span>
-                <time className="shrink-0 text-ink-subtle">{formatDate(event.createdAt)}</time>
-              </li>
-            ))}
-          </ul>
         </div>
-      )}
-      <button
-        type="button"
-        onClick={() => onNavigate("audit")}
-        className="mt-4 min-h-11 rounded-lg border border-border px-3 text-xs font-extrabold hover:border-brand cursor-pointer"
+      </div>
+      <dl className="m-0 grid gap-x-5 gap-y-3 sm:grid-cols-2">
+        {values.map(([label, value]) => (
+          <div key={label} className="border-b border-border-subtle pb-2">
+            <dt className="text-xs text-ink-muted">{label}</dt>
+            <dd className="m-0 mt-1 text-lg font-extrabold tabular-nums text-ink">
+              {value.toLocaleString("en-LK")}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <p className="m-0 text-xs leading-5 text-ink-muted">
+        Super Admin audit events include read events and should not be interpreted as privileged
+        writes.
+      </p>
+      <CockpitLink
+        destination={cockpitDestination.allAudit()}
+        onNavigate={onNavigate}
+        className="inline-flex min-h-11 w-fit items-center gap-2 rounded-lg border border-border px-3 text-xs font-extrabold text-ink no-underline hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
       >
-        {t("cockpitViewAudit")}
-      </button>
+        View all audit events <ArrowRight size={14} aria-hidden="true" />
+      </CockpitLink>
     </section>
   );
 }

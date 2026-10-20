@@ -769,7 +769,6 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     null,
   );
   const [pending, setPending] = useState(false);
-  const [cockpitRefreshKey, setCockpitRefreshKey] = useState(0);
   const [error, setError] = useState("");
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
@@ -872,10 +871,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
 
   const load = useCallback(async () => {
     setError("");
-    if (section === "overview") {
-      setCockpitRefreshKey((current) => current + 1);
-      return;
-    }
+    if (section === "overview") return;
     if (section === "users") {
       setSelected([]);
       await queryClient.invalidateQueries({
@@ -1080,7 +1076,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
       >
         {t("skipToContent")}
       </a>
-      <header className="relative h-[76px] px-[clamp(20px,3vw,44px)] flex items-center justify-between gap-3 border-b border-border bg-white sticky top-0 z-25">
+      <header className="relative h-[76px] px-[clamp(12px,3vw,44px)] flex items-center justify-between gap-2 sm:gap-3 border-b border-border bg-white sticky top-0 z-25">
         <SuperAdminNavTrigger
           mobileNavOpen={mobileNavOpen}
           triggerRef={navTriggerRef}
@@ -1091,7 +1087,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           aria-label={t("superAdminPortal")}
           className="flex min-w-0 items-center gap-3 text-ink no-underline"
         >
-          <span className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-white p-1.5 shadow-xs">
+          <span className="grid size-9 shrink-0 place-items-center rounded-xl border border-border bg-white p-1.5 shadow-xs">
             <BrandLogo />
           </span>
           <span className="hidden min-w-0 sm:grid">
@@ -1102,11 +1098,15 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
               {t("superAdminPortal")}
             </small>
           </span>
+          <span className="max-w-[58px] text-[10px] font-extrabold leading-tight text-ink sm:hidden">
+            Super Admin
+          </span>
         </a>
-        <div className="flex items-center gap-[18px] ml-auto">
-          <span className="hidden md:flex items-center gap-[7px] px-2.5 py-[7px] rounded-full bg-success-soft text-success-text text-[11px] font-extrabold">
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-[18px]">
+          <span className="flex min-h-8 items-center gap-1 rounded-full bg-success-soft px-1.5 py-1 text-[9px] font-extrabold text-success-text sm:gap-[7px] sm:px-2.5 sm:text-[11px]">
             <ShieldCheck size={15} aria-hidden="true" />
-            {t("elevatedSession")}
+            <span className="sm:hidden">Elevated</span>
+            <span className="hidden sm:inline">{t("elevatedSession")}</span>
           </span>
           <button
             ref={notificationTriggerRef}
@@ -1176,7 +1176,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
         />
         <main
           id="super-admin-main"
-          className="min-w-0 w-full max-w-[1600px] justify-self-center overflow-x-clip px-[clamp(16px,4vw,64px)] py-[clamp(28px,4vw,42px)] pb-[72px]"
+          className="min-w-0 w-full max-w-[1600px] justify-self-center px-[clamp(16px,4vw,64px)] py-[clamp(28px,4vw,42px)] pb-[72px]"
           tabIndex={-1}
         >
           <Suspense
@@ -1191,24 +1191,26 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
               </div>
             }
           >
-            <div className="flex items-end justify-between gap-4 mb-[26px]">
-              <div>
-                <span className="block mb-2.5 text-brand-dark font-extrabold text-[11px] tracking-[0.14em] uppercase">
-                  {t("superAdminPortal")}
-                </span>
-                <h1 className="mt-[7px] mb-[5px] font-display font-extrabold text-[clamp(28px,3vw,38px)] leading-[1.1] tracking-[-0.03em]">
-                  {navigation.find((item) => item[0] === section)?.[2]}
-                </h1>
-                <p className="m-0 text-ink-muted text-[13px]">{t("secureOpsDesc")}</p>
+            {section !== "overview" && (
+              <div className="mb-[26px] flex items-end justify-between gap-4">
+                <div>
+                  <span className="mb-2.5 block text-[11px] font-extrabold uppercase tracking-[0.14em] text-brand-dark">
+                    {t("superAdminPortal")}
+                  </span>
+                  <h1 className="mt-[7px] mb-[5px] font-display text-[clamp(28px,3vw,38px)] font-extrabold leading-[1.1] tracking-[-0.03em]">
+                    {navigation.find((item) => item[0] === section)?.[2]}
+                  </h1>
+                  <p className="m-0 text-[13px] text-ink-muted">{t("secureOpsDesc")}</p>
+                </div>
+                <IconButton
+                  pending={loading}
+                  pendingLabel={t("refreshing")}
+                  label={t("refreshData")}
+                  icon={<RefreshCw size={18} />}
+                  onClick={requestRefresh}
+                />
               </div>
-              <IconButton
-                pending={loading}
-                pendingLabel={t("refreshing")}
-                label={t("refreshData")}
-                icon={<RefreshCw size={18} />}
-                onClick={requestRefresh}
-              />
-            </div>
+            )}
             {(error || queryError) && (
               <div
                 className="m-0 mb-5 px-4 py-3.5 rounded-xl border border-error/20 bg-error-soft text-error-text flex items-center justify-between gap-4"
@@ -1219,10 +1221,10 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
             )}
             {section === "overview" && (
               <CockpitOverview
-                refreshKey={cockpitRefreshKey}
-                onNavigate={(value) => {
-                  const target = value === "catalog" ? "database" : value;
-                  if (isSection(target)) navigate(target);
+                onStepUpRequired={onStepUpRequired}
+                onNavigate={(_destination, href) => {
+                  const target = new URL(href, window.location.origin);
+                  requestNavigation(new URLSearchParams(target.search), false);
                 }}
               />
             )}

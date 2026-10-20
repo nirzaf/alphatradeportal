@@ -21,14 +21,18 @@ identity and leave that cookie unchanged.
 
 ## Super Admin support access
 
-The Super Admin rail's Buyer Portal and Admin Console actions open a searchable,
-paginated **Open as** picker backed by the existing user-management API. Select
-an existing Buyer, Admin, or Catalog Staff and choose **Open in new tab**; no
-reason entry or typed confirmation is required. Catalog Staff opens in the Admin
-portal, with the Catalog Staff role kept distinct from the destination portal.
-The original dashboard, URL, and login remain open. Fresh Super Admin email-OTP
-verification within 15 minutes is required; stale verification returns the
-operator to the existing step-up flow.
+The navigation rail keeps **Support access** reachable independently of its
+scrolling destinations. Its launcher separates direct **Buyer Portal** and
+**Admin Console** links, which open the selected portal in a new tab using the
+current account, from **Start an audited support session**. The latter offers
+the existing searchable, paginated **Open as Buyer**, **Open as Admin**, and
+**Open as Catalog Staff** choices backed by the existing user-management API.
+Select an existing account and choose **Open in new tab**; no reason entry or
+typed confirmation is required. Catalog Staff opens in the Admin portal, with
+the Catalog Staff role kept distinct from the destination portal. The original
+dashboard, URL, and login remain open. Fresh Super Admin email-OTP verification
+within 15 minutes is required; stale verification returns the operator to the
+existing step-up flow.
 
 The new tab uses the selected user's live role, profile, language preference,
 account status, and ownership checks. Business actions affect that real account;

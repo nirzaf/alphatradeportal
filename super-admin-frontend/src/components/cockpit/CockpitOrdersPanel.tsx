@@ -1,101 +1,114 @@
 import { ArrowRight, ShoppingCart } from "lucide-react";
-import { useLanguage } from "@alphatrade/shared";
 import type { CockpitSummary } from "@/api/superAdmin";
+import { CockpitLink, cockpitDestination, type CockpitDestination } from "./navigation";
 
-type Props = { summary: CockpitSummary; onNavigate: (section: string) => void };
-const statusKeys: Record<string, string> = {
-  submitted: "cockpitStatusSubmitted",
-  approved: "cockpitStatusApproved",
-  rejected: "cockpitStatusRejected",
-  processing: "cockpitStatusProcessing",
-  dispatched: "cockpitStatusDispatched",
-  delivered: "cockpitStatusDelivered",
-  cancelled: "cockpitStatusCancelled",
+const lkr = new Intl.NumberFormat("en-LK", {
+  style: "currency",
+  currency: "LKR",
+  currencyDisplay: "code",
+  maximumFractionDigits: 2,
+});
+const statusLabels: Record<string, string> = {
+  submitted: "Submitted",
+  approved: "Approved",
+  rejected: "Rejected",
+  processing: "Processing",
+  dispatched: "Dispatched",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
 };
-const amountFormatter = new Intl.NumberFormat("en-LK", { maximumFractionDigits: 2 });
-const amount = (value: string | number) => amountFormatter.format(Number(value || 0));
 
-export default function CockpitOrdersPanel({ summary, onNavigate }: Props) {
-  const { t, formatDate } = useLanguage();
+export default function CockpitOrdersPanel({
+  summary,
+  onNavigate,
+}: {
+  summary: CockpitSummary;
+  onNavigate: (destination: CockpitDestination, href: string) => void;
+}) {
   return (
-    <section
-      className="rounded-xl border border-border bg-white p-5 shadow-sm"
-      aria-labelledby="cockpit-orders-title"
-    >
-      <div className="mb-4 flex items-center justify-between gap-3">
+    <section aria-labelledby="cockpit-orders-title" className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <ShoppingCart size={18} aria-hidden="true" className="text-brand-dark" />
-          <h2 id="cockpit-orders-title" className="m-0 font-display text-lg font-extrabold">
-            {t("cockpitOrdersTitle")}
-          </h2>
+          <div>
+            <h3 id="cockpit-orders-title" className="m-0 font-display text-base font-extrabold">
+              Order details
+            </h3>
+            <p className="m-0 mt-1 text-xs text-ink-muted">
+              Totals and status breakdown are retained all time.
+            </p>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate("orders")}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-xs font-extrabold hover:border-brand"
+        <CockpitLink
+          destination={cockpitDestination.orders()}
+          onNavigate={onNavigate}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-xs font-extrabold text-ink no-underline hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
-          {t("cockpitViewOrders")}
-          <ArrowRight size={14} aria-hidden="true" />
-        </button>
+          View all orders <ArrowRight size={14} aria-hidden="true" />
+        </CockpitLink>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric label={t("cockpitTotalOrders")} value={summary.orders.total} />
-        <Metric label={t("cockpitOrdersPeriod")} value={summary.orders.duringPeriod} />
-        <Metric label={t("cockpitOrdersToday")} value={summary.orders.createdToday} />
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Metric label="All-time orders" value={summary.orders.total} />
+        <Metric label="Orders created today · UTC" value={summary.orders.createdToday} />
         <Metric
-          label={t("cockpitOrdersRequiringActionShort")}
-          value={summary.orders.requiringAction}
+          label={`Average order value · ${summary.period.dateFrom}–${summary.period.dateTo} UTC`}
+          value={lkr.format(Number(summary.orders.averageOrderValue || 0))}
         />
       </div>
-      <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Metric
-          label={t("cockpitGrossOrderValue")}
-          value={amount(summary.orders.grossOrderValue)}
-        />
-        <Metric
-          label={t("cockpitPeriodGross")}
-          value={amount(summary.orders.periodGrossOrderValue)}
-        />
-        <Metric label={t("cockpitAverageOrder")} value={amount(summary.orders.averageOrderValue)} />
-      </div>
-      <div className="mt-4 flex flex-wrap gap-2">
-        {Object.entries(summary.orders.statusBreakdown).map(([status, count]) => (
-          <span
-            key={status}
-            className="rounded-full bg-surface-subtle px-3 py-1.5 text-xs font-bold text-ink-muted"
-          >
-            {statusKeys[status] ? t(statusKeys[status] as never) : status}:{" "}
-            <strong className="text-ink">{count}</strong>
-          </span>
-        ))}
+      <div>
+        <h4 className="m-0 mb-2 text-sm font-bold text-ink">All-time status counts</h4>
+        <div className="flex flex-wrap gap-2">
+          {Object.entries(summary.orders.statusBreakdown).map(([status, count]) => (
+            <span
+              key={status}
+              className="rounded-full bg-surface-subtle px-3 py-1.5 text-xs font-medium text-ink"
+            >
+              {statusLabels[status] ?? status}: <strong>{count}</strong>
+            </span>
+          ))}
+        </div>
       </div>
       {summary.orders.recent.length > 0 && (
-        <ul className="mt-4 space-y-2 border-t border-border pt-4">
-          {summary.orders.recent.slice(0, 10).map((order) => (
-            <li
-              key={order.orderNumber}
-              className="flex flex-wrap items-center justify-between gap-2 text-xs"
-            >
-              <span className="font-extrabold text-ink">{order.orderNumber}</span>
-              <span className="text-ink-muted">{order.business || t("unknownBuyer")}</span>
-              <span className="text-ink-muted">
-                {statusKeys[order.status] ? t(statusKeys[order.status] as never) : order.status}
-              </span>
-              <strong className="tabular-nums">{amount(order.total)}</strong>
-              <time className="text-ink-subtle">{formatDate(order.createdAt)}</time>
-            </li>
-          ))}
-        </ul>
+        <div className="border-t border-border pt-3">
+          <h4 className="m-0 mb-2 text-sm font-bold text-ink">Latest orders · all time</h4>
+          <ul className="m-0 list-none divide-y divide-border p-0">
+            {summary.orders.recent.slice(0, 5).map((order) => (
+              <li key={order.orderNumber}>
+                <CockpitLink
+                  destination={cockpitDestination.orderSearch(order.orderNumber)}
+                  onNavigate={onNavigate}
+                  className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2 text-xs text-ink no-underline hover:text-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  ariaLabel={`Search orders for ${order.orderNumber}; this search may return related records.`}
+                >
+                  <strong>{order.orderNumber}</strong>
+                  <span>{order.business || "Unknown buyer"}</span>
+                  <span>{statusLabels[order.status] ?? order.status}</span>
+                  <span className="font-bold tabular-nums">
+                    {lkr.format(Number(order.total || 0))}
+                  </span>
+                  <time dateTime={order.createdAt} className="text-ink-muted">
+                    {new Intl.DateTimeFormat("en-GB", {
+                      dateStyle: "medium",
+                      timeZone: "UTC",
+                    }).format(new Date(order.createdAt))}{" "}
+                    UTC
+                  </time>
+                </CockpitLink>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );
 }
+
 function Metric({ label, value }: { label: string; value: string | number }) {
   return (
     <div className="rounded-lg border border-border bg-surface-subtle p-3">
-      <span className="block text-[11px] font-bold text-ink-muted">{label}</span>
-      <strong className="mt-2 block font-display text-xl font-extrabold tabular-nums">
-        {value}
+      <span className="block text-xs font-bold text-ink-muted">{label}</span>
+      <strong className="mt-2 block break-words font-display text-xl font-extrabold tabular-nums">
+        {typeof value === "number" ? value.toLocaleString("en-LK") : value}
       </strong>
     </div>
   );

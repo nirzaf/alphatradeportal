@@ -39,6 +39,20 @@ exact `main` push SHA. All blocking jobs must pass; the repository still require
 the workflow checks as required; workflow files alone cannot enable that
 setting.
 
+## Super Admin cockpit implementation verification — 2026-10-20
+
+The following checks passed on the local `main` candidate on 2026-10-20. The
+GitHub Release Gate and production deployment are separate SHA-bound checks and
+are reported by their workflow runs after the push.
+
+| Check                                 | Result                                                                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm run check:phase`                | Passed: migration/agent, formatting, lint/quality, type, documentation, API contract, and localization gates.                  |
+| `pnpm run test:ci`                    | Passed: documentation/API checks, all portal builds, coverage, disposable PostgreSQL integration, and 201 Playwright journeys. |
+| `pnpm run test:e2e:blocking`          | Passed: 201 Playwright journeys, including the Super Admin cockpit journey and responsive checks.                              |
+| `pnpm run check:migrations`           | Passed: no migrations added or modified; repository head remains `055_configurable_selling_units`.                             |
+| Prettier check and `git diff --check` | Passed for the changed files.                                                                                                  |
+
 ## Modernization tooling gates
 
 `pnpm run check:agent` is the fast, deterministic preflight. It first asserts

@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { LucideIcon } from "lucide-react";
-import { ArrowUpRight, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
-import { IconButton, resolvePortalUrl, useLanguage, useModalFocus } from "@alphatrade/shared";
+import { ArrowUpRight, Headphones, Menu, PanelLeftClose, PanelLeftOpen, X } from "lucide-react";
+import {
+  Dialog,
+  IconButton,
+  resolvePortalUrl,
+  Tooltip,
+  useLanguage,
+  useModalFocus,
+} from "@alphatrade/shared";
 import { useLocation } from "react-router-dom";
 
 export type SuperAdminNavigationItem = [string, LucideIcon, string];
@@ -72,6 +79,8 @@ export default function SuperAdminNavigation({
     return `${location.pathname}${params.size ? `?${params}` : ""}`;
   }
   const [mobileViewport, setMobileViewport] = useState(isMobileViewport);
+  const [supportOpen, setSupportOpen] = useState(false);
+  const supportTriggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
@@ -89,6 +98,31 @@ export default function SuperAdminNavigation({
   const mobileDrawerClosed = mobileViewport && !mobileNavOpen;
   const mobileDrawerOpen = mobileViewport && mobileNavOpen;
   useModalFocus(asideRef, mobileDrawerOpen, handleDismiss);
+  const groups: Array<{ label: string; keys: string[] }> = [
+    { label: "Workspace", keys: ["overview", "users", "orders", "feedback"] },
+    {
+      label: "Operations",
+      keys: ["health", "logs", "enhancement", "communications"],
+    },
+    {
+      label: "Administration",
+      keys: ["audit", "database", "settings", "recovery"],
+    },
+  ];
+
+  function openSupport() {
+    if (mobileViewport) triggerRef?.current?.focus();
+    else supportTriggerRef.current?.focus();
+    setSupportOpen(true);
+    if (mobileViewport) onClose();
+  }
+
+  function openAs(targetRole: "admin" | "buyer" | "catalog_staff") {
+    if (mobileViewport) triggerRef?.current?.focus();
+    else supportTriggerRef.current?.focus();
+    setSupportOpen(false);
+    onOpenAs?.(targetRole);
+  }
 
   return (
     <>
@@ -110,7 +144,7 @@ export default function SuperAdminNavigation({
         aria-modal={mobileDrawerOpen ? true : undefined}
         role={mobileDrawerOpen ? "dialog" : undefined}
         inert={mobileDrawerClosed ? true : undefined}
-        className={`flex min-w-0 flex-col overflow-x-hidden overscroll-contain bg-white border-r border-border px-[18px] py-[30px] pb-6 md:static md:transform-none fixed inset-y-0 left-0 w-[min(320px,88vw)] md:w-full z-[60] transition-transform duration-300 ease-out shadow-2xl md:shadow-none ${mobileNavOpen ? "translate-x-0" : "-translate-x-[105%] md:translate-x-0"} ${collapsed ? "md:px-2" : "md:px-[18px]"} md:overflow-y-auto overflow-auto`}
+        className={`flex min-h-0 min-w-0 flex-col overflow-x-hidden overscroll-contain bg-white border-r border-border px-[18px] py-4 md:sticky md:top-[76px] md:self-start md:h-[calc(100dvh-76px)] md:max-h-[calc(100dvh-76px)] md:overflow-hidden fixed inset-y-0 left-0 w-[min(320px,88vw)] md:w-full z-[60] transition-transform duration-300 ease-out shadow-2xl md:shadow-none ${mobileNavOpen ? "translate-x-0" : "-translate-x-[105%] md:translate-x-0"} ${collapsed ? "md:px-2" : "md:px-[18px]"} overflow-y-auto`}
       >
         <div
           className={`flex items-center justify-between min-h-[45px] mb-2.5 ${collapsed ? "md:justify-center" : ""}`}
@@ -136,133 +170,146 @@ export default function SuperAdminNavigation({
             onClick={handleDismiss}
           />
         </div>
-        <nav className="grid gap-[5px] min-w-0" aria-label={t("superAdminMenu")}>
-          {navigation.map(([key, Icon, label]) => (
-            <a
-              href={sectionHref(key)}
-              key={key}
-              className={`flex min-w-0 items-center gap-[11px] min-h-12 overflow-hidden px-3 rounded-lg border-0 bg-transparent text-left text-[13px] font-bold md:min-h-[45px] md:text-left cursor-pointer transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""} ${section === key ? "bg-brand-soft text-brand-dark shadow-[inset_3px_0_0_var(--color-brand)]" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}
-              aria-label={collapsed ? label : undefined}
-              title={collapsed ? label : undefined}
-              aria-current={section === key ? "page" : undefined}
-              onClick={(event) => {
-                if (
-                  event.defaultPrevented ||
-                  (typeof event.button === "number" && event.button !== 0) ||
-                  event.metaKey ||
-                  event.ctrlKey ||
-                  event.shiftKey ||
-                  event.altKey
-                )
-                  return;
-                event.preventDefault();
-                onNavigate(key);
-              }}
-              onMouseEnter={() => onPrefetch(key)}
-              onFocus={() => onPrefetch(key)}
+        <nav
+          className="grid min-h-0 min-w-0 flex-1 content-start gap-3 overflow-y-auto overscroll-contain pb-3"
+          aria-label={t("superAdminMenu")}
+        >
+          {groups.map((group, groupIndex) => (
+            <section
+              key={group.label}
+              className={`grid min-w-0 gap-1 ${groupIndex > 0 ? "border-t border-border-subtle pt-2" : ""}`}
             >
-              <Icon size={18} aria-hidden="true" className="flex-none" />
-              <span
-                className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
+              <h2
+                className={`m-0 px-3 pt-1 text-[10px] font-extrabold uppercase tracking-[0.12em] text-ink-muted ${collapsed ? "md:sr-only" : ""}`}
               >
-                {label}
-              </span>
-            </a>
+                {group.label}
+              </h2>
+              {navigation
+                .filter(([key]) => group.keys.includes(key))
+                .map(([key, Icon, label]) => (
+                  <div key={key} className="min-w-0">
+                    <Tooltip label={label} disabled={!collapsed || mobileViewport}>
+                      <a
+                        href={sectionHref(key)}
+                        className={`flex min-h-12 w-full min-w-0 items-center gap-[11px] overflow-hidden rounded-lg border-0 bg-transparent px-3 text-left text-[13px] font-bold transition-[color,background-color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 md:min-h-[45px] ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""} ${section === key ? "bg-brand-soft text-brand-dark shadow-[inset_3px_0_0_var(--color-brand)]" : "text-ink-muted hover:bg-surface-muted hover:text-ink"}`}
+                        aria-label={collapsed ? label : undefined}
+                        aria-current={section === key ? "page" : undefined}
+                        onClick={(event) => {
+                          if (
+                            event.defaultPrevented ||
+                            (typeof event.button === "number" && event.button !== 0) ||
+                            event.metaKey ||
+                            event.ctrlKey ||
+                            event.shiftKey ||
+                            event.altKey
+                          )
+                            return;
+                          event.preventDefault();
+                          onNavigate(key);
+                        }}
+                        onMouseEnter={() => onPrefetch(key)}
+                        onFocus={() => onPrefetch(key)}
+                      >
+                        <Icon size={18} aria-hidden="true" className="flex-none" />
+                        <span
+                          className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
+                        >
+                          {label}
+                        </span>
+                      </a>
+                    </Tooltip>
+                  </div>
+                ))}
+            </section>
           ))}
         </nav>
-        <div className="mt-auto grid min-w-0 gap-2">
-          <a
-            className={`flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline transition-[color,background-color] duration-200 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 rounded-lg ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
-            href={resolvePortalUrl("buyer", baseDomain)}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={t("buyerPortal")}
-            title={collapsed ? t("buyerPortal") : undefined}
-            onClick={(event) => {
-              if (
-                event.defaultPrevented ||
-                (typeof event.button === "number" && event.button !== 0) ||
-                event.metaKey ||
-                event.ctrlKey ||
-                event.shiftKey ||
-                event.altKey
-              )
-                return;
-              onClose();
-            }}
-          >
-            <span
-              className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
-            >
-              {t("buyerPortal")}
-            </span>
-            <ArrowUpRight size={16} aria-hidden="true" />
-          </a>
-          {onOpenAs && (
+        <div className="mt-auto grid min-w-0 shrink-0 gap-2 border-t border-border-subtle bg-white pt-3">
+          <Tooltip label="Support access" disabled={mobileViewport || !collapsed}>
             <button
+              ref={supportTriggerRef}
               type="button"
-              className="min-h-11 w-full rounded-lg border border-border-subtle bg-white px-3 text-left text-xs font-bold text-ink-muted transition-[color,background-color,border-color] hover:border-brand hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-              onClick={() => {
-                onOpenAs("buyer");
-                onClose();
-              }}
+              aria-label="Support access"
+              className={`flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-3 text-left text-xs font-extrabold text-brand-dark transition-colors hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${collapsed ? "md:justify-center md:px-0" : ""}`}
+              onClick={openSupport}
             >
-              Open as Buyer
+              <Headphones size={18} aria-hidden="true" className="shrink-0" />
+              <span className={collapsed ? "md:hidden" : ""}>Support access</span>
             </button>
-          )}
-          <a
-            className={`flex min-w-0 items-center justify-between gap-3 overflow-hidden px-3 py-3.5 border-t border-border-subtle text-brand-dark text-xs font-extrabold no-underline transition-[color,background-color] duration-200 hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 rounded-lg ${collapsed ? "md:justify-center md:gap-0 md:px-0" : ""}`}
-            href={resolvePortalUrl("admin", baseDomain)}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={t("adminConsole")}
-            title={collapsed ? t("adminConsole") : undefined}
-            onClick={(event) => {
-              if (
-                event.defaultPrevented ||
-                (typeof event.button === "number" && event.button !== 0) ||
-                event.metaKey ||
-                event.ctrlKey ||
-                event.shiftKey ||
-                event.altKey
-              )
-                return;
-              onClose();
-            }}
-          >
-            <span
-              className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
-            >
-              {t("adminConsole")}
-            </span>
-            <ArrowUpRight size={16} aria-hidden="true" />
-          </a>
-          {onOpenAs && (
-            <button
-              type="button"
-              className="min-h-11 w-full rounded-lg border border-border-subtle bg-white px-3 text-left text-xs font-bold text-ink-muted transition-[color,background-color,border-color] hover:border-brand hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-              onClick={() => {
-                onOpenAs("admin");
-                onClose();
-              }}
-            >
-              Open as Admin
-            </button>
-          )}
-          {onOpenAs && (
-            <button
-              type="button"
-              className="min-h-11 w-full rounded-lg border border-border-subtle bg-white px-3 text-left text-xs font-bold text-ink-muted transition-[color,background-color,border-color] hover:border-brand hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-              onClick={() => {
-                onOpenAs("catalog_staff");
-                onClose();
-              }}
-            >
-              Open as Catalog Staff
-            </button>
-          )}
+          </Tooltip>
         </div>
       </aside>
+      {supportOpen && (
+        <Dialog
+          title="Support access"
+          kicker="Super Admin tools"
+          closeLabel={t("close")}
+          onClose={() => setSupportOpen(false)}
+          className="z-[71]"
+          overlayClassName="z-[70]"
+        >
+          <div className="grid gap-5">
+            <section className="grid gap-2" aria-labelledby="support-direct-links">
+              <h3 id="support-direct-links" className="m-0 text-sm font-extrabold text-ink">
+                Open portal using your current account
+              </h3>
+              <p className="m-0 text-sm text-ink-muted">
+                These links open the portal directly in a new tab.
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {(
+                  [
+                    ["buyer", t("buyerPortal")],
+                    ["admin", t("adminConsole")],
+                  ] as const
+                ).map(([portal, label]) => (
+                  <a
+                    key={portal}
+                    href={resolvePortalUrl(portal, baseDomain)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex min-h-11 items-center justify-between gap-3 rounded-lg border border-border px-3 text-sm font-bold text-ink no-underline hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    {label}
+                    <ArrowUpRight size={16} aria-hidden="true" />
+                  </a>
+                ))}
+              </div>
+            </section>
+            <section
+              className="grid gap-2 border-t border-border pt-4"
+              aria-labelledby="support-session-actions"
+            >
+              <h3 id="support-session-actions" className="m-0 text-sm font-extrabold text-ink">
+                Start an audited support session
+              </h3>
+              <p className="m-0 text-sm text-ink-muted">
+                Choose a role, then select an existing account. The real account is affected and
+                your Super Admin session remains open.
+              </p>
+              {onOpenAs && (
+                <div className="grid gap-2 sm:grid-cols-3">
+                  {(
+                    [
+                      ["buyer", "Open as Buyer"],
+                      ["admin", "Open as Admin"],
+                      ["catalog_staff", "Open as Catalog Staff"],
+                    ] as const
+                  ).map(([role, label]) => (
+                    <button
+                      key={role}
+                      type="button"
+                      className="min-h-11 rounded-lg border border-border bg-white px-3 text-sm font-bold text-ink hover:border-brand hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      onClick={() => openAs(role)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </section>
+          </div>
+        </Dialog>
+      )}
     </>
   );
 }
