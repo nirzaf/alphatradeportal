@@ -289,6 +289,114 @@ test("@navigation @regression [NAV-SUPER-001 NAV-SUPER-005] Super Admin URL stat
   expect(new URL(page.url()).searchParams.get("orderPage")).toBe("3");
 });
 
+test("@navigation @regression Super Admin collapsed rail icons stay centered with usable targets", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await browserSuperAdminSignIn(page, SUPER_ADMIN_EMAIL);
+
+  const navigation = page.locator("#super-admin-navigation");
+  const toggle = navigation.locator("button[aria-expanded]");
+  await expect(toggle).toHaveCount(1);
+  if ((await toggle.getAttribute("aria-expanded")) === "true") await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+
+  const readNavigationGeometry = () =>
+    navigation.evaluate((rail) => {
+      const railRect = rail.getBoundingClientRect();
+      const railCenter = railRect.left + railRect.width / 2;
+      return Array.from(rail.querySelectorAll("nav a")).map((link) => {
+        const icon = link.querySelector("svg");
+        const iconRect = icon?.getBoundingClientRect();
+        const linkRect = link.getBoundingClientRect();
+        const tooltipRect = link.parentElement?.getBoundingClientRect();
+        return {
+          isCurrent: link.getAttribute("aria-current") === "page",
+          centerOffset: iconRect
+            ? Math.abs(iconRect.left + iconRect.width / 2 - railCenter)
+            : Number.POSITIVE_INFINITY,
+          linkWidth: linkRect.width,
+          linkHeight: linkRect.height,
+          tooltipWidth: tooltipRect?.width ?? 0,
+          iconWidth: iconRect?.width ?? 0,
+          iconHeight: iconRect?.height ?? 0,
+          strokeWidth: icon?.getAttribute("stroke-width") ?? null,
+        };
+      });
+    });
+
+  const readUtilityGeometry = () =>
+    navigation.evaluate((rail) => {
+      const railRect = rail.getBoundingClientRect();
+      const railCenter = railRect.left + railRect.width / 2;
+      return Array.from(
+        rail.querySelectorAll('button[aria-expanded] svg, button[aria-label="Support access"] svg'),
+      ).map((icon) => {
+        const rect = icon.getBoundingClientRect();
+        const buttonRect = icon.closest("button")?.getBoundingClientRect();
+        return {
+          centerOffset: Math.abs(rect.left + rect.width / 2 - railCenter),
+          buttonWidth: buttonRect?.width ?? 0,
+          buttonHeight: buttonRect?.height ?? 0,
+          iconWidth: rect.width,
+          iconHeight: rect.height,
+          strokeWidth: icon.getAttribute("stroke-width"),
+        };
+      });
+    });
+
+  for (const viewport of [
+    { width: 1440, height: 900 },
+    { width: 1024, height: 768 },
+    { width: 768, height: 768 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await expect.poll(async () => (await navigation.boundingBox())?.width ?? 0).toBe(76);
+    await expect
+      .poll(async () => {
+        const items = await readNavigationGeometry();
+        return (
+          items.length > 0 &&
+          items.every(
+            (item) =>
+              item.centerOffset <= 2 &&
+              item.linkWidth >= 44 &&
+              item.linkHeight >= 44 &&
+              Math.abs(item.tooltipWidth - item.linkWidth) <= 1,
+          )
+        );
+      })
+      .toBe(true);
+
+    const items = await readNavigationGeometry();
+    expect(items.some((item) => item.isCurrent)).toBe(true);
+    expect(
+      items.every(
+        (item) => item.iconWidth === 20 && item.iconHeight === 20 && item.strokeWidth === "2.25",
+      ),
+    ).toBe(true);
+
+    const utilityIcons = await readUtilityGeometry();
+    expect(utilityIcons).toHaveLength(2);
+    expect(
+      utilityIcons.every(
+        (item) =>
+          item.centerOffset <= 2 &&
+          item.buttonWidth >= 44 &&
+          item.buttonHeight >= 44 &&
+          item.iconWidth === 20 &&
+          item.iconHeight === 20 &&
+          item.strokeWidth === "2.25",
+      ),
+    ).toBe(true);
+  }
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(navigation.getByRole("link", { name: "Overview", exact: true })).toBeVisible();
+  await expect.poll(async () => (await navigation.boundingBox())?.width ?? 0).toBe(252);
+});
+
 test("@navigation @regression Super Admin queue detail follows URL history and preserves reporting filters", async ({
   page,
 }) => {

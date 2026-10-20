@@ -159,7 +159,13 @@ export default function SuperAdminNavigation({
             label={collapsed ? t("expandSidebar") : t("collapseSidebar")}
             aria-controls="super-admin-navigation"
             aria-expanded={!collapsed}
-            icon={collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+            icon={
+              collapsed ? (
+                <PanelLeftOpen size={20} strokeWidth={2.25} />
+              ) : (
+                <PanelLeftClose size={20} strokeWidth={2.25} />
+              )
+            }
             onClick={onToggleCollapsed}
           />
           <IconButton
@@ -187,7 +193,7 @@ export default function SuperAdminNavigation({
               {navigation
                 .filter(([key]) => group.keys.includes(key))
                 .map(([key, Icon, label]) => (
-                  <div key={key} className="min-w-0">
+                  <div key={key} className="min-w-0 [&>span]:w-full">
                     <Tooltip label={label} disabled={!collapsed || mobileViewport}>
                       <a
                         href={sectionHref(key)}
@@ -210,7 +216,12 @@ export default function SuperAdminNavigation({
                         onMouseEnter={() => onPrefetch(key)}
                         onFocus={() => onPrefetch(key)}
                       >
-                        <Icon size={18} aria-hidden="true" className="flex-none" />
+                        <Icon
+                          size={20}
+                          strokeWidth={2.25}
+                          aria-hidden="true"
+                          className="flex-none"
+                        />
                         <span
                           className={`min-w-0 overflow-hidden whitespace-nowrap transition-opacity duration-200 ${collapsed ? "md:hidden" : "md:opacity-100"}`}
                         >
@@ -232,7 +243,7 @@ export default function SuperAdminNavigation({
               className={`flex min-h-11 w-full min-w-0 items-center gap-3 rounded-lg px-3 text-left text-xs font-extrabold text-brand-dark transition-colors hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 ${collapsed ? "md:justify-center md:px-0" : ""}`}
               onClick={openSupport}
             >
-              <Headphones size={18} aria-hidden="true" className="shrink-0" />
+              <Headphones size={20} strokeWidth={2.25} aria-hidden="true" className="shrink-0" />
               <span className={collapsed ? "md:hidden" : ""}>Support access</span>
             </button>
           </Tooltip>

@@ -1187,6 +1187,7 @@ accessibility evidence.
 | Buyer navigation and Saved recovery                   | Genuine destination links retain browser tab actions; Saved lookup failures expose retry                                                                                                                                                                                 |
 | Admin upload and Super Admin feedback save protection | Keyboard-operable upload selection; review drafts survive background refresh; saving disables review fields and blocks dismissal                                                                                                                                         |
 | Super Admin cockpit and support shell                 | Severity-first triage with five queue states; four scoped business metrics; five closed reporting detail disclosures; same-period refresh retains successful data; native filter-aware links; `cockpitQueue` detail/history; bounded rail and reachable support launcher |
+| Super Admin collapsed navigation                      | Collapsed desktop links span their navigation rows with centered 20px, 2.25-stroke icons and at least 44px targets; expanded labels, active styling, tooltips, route behavior, and mobile drawer remain intact                                                           |
 | Dialog feedback and screenshot dimensions             | Review success and errors appear inside the detail dialog; screenshot previews use positive attachment dimensions when available                                                                                                                                         |
 | Accessibility qualification                           | Targeted control improvements; WCAG 2.2 AA remains a target pending broader verification                                                                                                                                                                                 |
 
@@ -1635,7 +1636,8 @@ Regressions live in Buyer `catalog.test.tsx`, `HeaderSearch.test.tsx`,
 Super Admin operational query ownership lives in
 `super-admin-frontend/src/hooks/useOperationalQuery.ts` and the consuming
 `components/*Panel.tsx` / `components/cockpit/CockpitOverview.tsx` files.
-`components/SuperAdminNavigation.tsx` supplies native sidebar destinations;
+`components/SuperAdminNavigation.tsx` supplies native sidebar destinations,
+centers full-width collapsed navigation targets, and owns their icon sizing;
 `App.tsx` owns guarded section transitions. Regression coverage lives in
 `super-admin-frontend/src/test/operational-url.test.tsx`,
 `navigation-regressions.test.tsx`, and `App.test.tsx`.
