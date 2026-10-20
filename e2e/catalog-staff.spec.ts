@@ -18,6 +18,10 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
   const email = `catalog-${Date.now()}@e2e.example.com`;
   await browserAdminSignIn(page, "admin@e2e.example.com");
   await page.getByRole("button", { name: "Catalog Staff", exact: true }).click();
+  await expect(
+    page.getByRole("link", { name: "Manage existing users", exact: true }),
+  ).toHaveAttribute("aria-current", "page");
+  await page.getByRole("link", { name: "Add Catalog Staff", exact: true }).click();
   await page.getByLabel("Staff name", { exact: true }).fill("Catalog permission fixture");
   await page.getByLabel("Email address", { exact: true }).fill(email);
   await page.getByLabel("Initial password", { exact: true }).fill(E2E_PASSWORD);
@@ -33,7 +37,10 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
     ),
   ).toBe(true);
-  await expect(page.getByLabel("Staff name", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Manage existing users", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("article").filter({ hasText: email })).toBeVisible();
   await page.setViewportSize({ width: 1280, height: 720 });
   const createdBody = await created.json();
   expect(createdBody.invitation_sent).toBe(true);
@@ -249,10 +256,14 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
     expect(published.status()).toBe(200);
     const staffCard = page.getByRole("article").filter({ hasText: email });
     await staffCard.getByRole("button", { name: "Disable account", exact: true }).click();
+    const disableDialog = page.getByRole("dialog", { name: "Disable Catalog Staff account?" });
+    await disableDialog.getByRole("button", { name: "Disable account", exact: true }).click();
     await expect(staffCard).toContainText("Disabled");
     const revoked = await staffContext.request.get(`${API_URL}/api/v1/admin/products`, { headers });
     expect(revoked.status()).toBe(403);
     await staffCard.getByRole("button", { name: "Reactivate account", exact: true }).click();
+    const activateDialog = page.getByRole("dialog", { name: "Reactivate Catalog Staff account?" });
+    await activateDialog.getByRole("button", { name: "Reactivate account", exact: true }).click();
     await expect(staffCard).toContainText("Active");
     // A staff account-management attempt cannot change its own role or status.
     const escalation = await staffContext.request.patch(
@@ -264,6 +275,10 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
       response.url().endsWith(`/admin/staff/${staffId}/invitation`),
     );
     await staffCard.getByRole("button", { name: "Resend invitation", exact: true }).click();
+    const invitationDialog = page.getByRole("dialog", { name: "Resend invitation?" });
+    await invitationDialog
+      .getByRole("button", { name: "Rotate password and resend", exact: true })
+      .click();
     expect((await resent).status()).toBe(200);
     await expect(
       page.getByText(

@@ -53,6 +53,19 @@ are reported by their workflow runs after the push.
 | `pnpm run check:migrations`           | Passed: no migrations added or modified; repository head remains `055_configurable_selling_units`.                             |
 | Prettier check and `git diff --check` | Passed for the changed files.                                                                                                  |
 
+## Catalog Staff management implementation verification — 2026-10-21
+
+The following checks passed on the local `main` release candidate on 2026-10-21.
+The GitHub Release Gate and Production CD remain separate SHA-bound checks and
+must pass after the main push.
+
+| Check                                                                                                                  | Result                                                                                                                                   |
+| ---------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm --filter alpha-trade-admin exec vitest run src/test/StaffSection.test.tsx src/test/AdminDashboard.query.test.ts` | Passed: 11 focused tests for tab history, query preservation, search/status filters, confirmed actions, and partial invitation failures. |
+| `pnpm run check:phase`                                                                                                 | Passed: agent/migration safety, formatting, lint/quality, Python and workspace types, docs, API contract, and localization gates.        |
+| `pnpm run test:ci`                                                                                                     | Passed: all builds and coverage gates, 138 PostgreSQL integration tests, and 203 Playwright journeys including Catalog Staff management. |
+| `pnpm run check:bundle-size`                                                                                           | Passed: all three portal entry bundles remain within the existing budgets.                                                               |
+
 ## Modernization tooling gates
 
 `pnpm run check:agent` is the fast, deterministic preflight. It first asserts
