@@ -383,6 +383,11 @@ updates that preserve existing parameters use functional search-parameter
 setters, and router-owned code never calls native History APIs or dispatches
 synthetic `PopStateEvent` instances.
 
+The Admin Console's existing `section=staff` route opens the Catalog Staff
+Manage view by default. The allowlisted `staffTab=create` query selects account
+creation; native tab links preserve unrelated query state, and Back/Forward
+restores the selected view.
+
 The pre-React support bootstrap has one narrowly checked exception: removing
 the one-time handoff fragment with `replaceState`, preserving the exact current
 pathname/query and history length. Blocked tab storage retains only a fixed,

@@ -55,6 +55,51 @@ export const translations = {
     reactivateStaff: "Reactivate account",
     editStaff: "Edit staff account",
     staffResetSent: "Password reset email requested.",
+    staffManageTab: "Manage existing users",
+    staffAddTab: "Add Catalog Staff",
+    staffSearchLabel: "Search by name or email",
+    staffNoMatches: "No Catalog Staff accounts match these filters.",
+    staffListLoadFailed:
+      "Unable to load Catalog Staff accounts. Retry to check the latest account list.",
+    staffListStale: "Could not refresh the list. Showing the last successfully loaded accounts.",
+    staffSetupRequired: "First-login password setup required",
+    staffSetupComplete: "First-login password setup complete",
+    staffSetupUnknown: "Password setup status unavailable",
+    staffNameTooShort: "Enter a name with at least 2 non-space characters.",
+    staffCreatedInvitationFailed:
+      "Account created; invitation failed. Resend below; do not create it again.",
+    staffCreatedDeliveryUnknown:
+      "Account created, but delivery is unconfirmed. Check Manage before creating again.",
+    staffActionOutcomeUnknown:
+      "Result unknown. Reload the list before retrying; the request may have succeeded.",
+    staffTargetChanged: "Account not found. Refresh the list and verify before retrying.",
+    staffAuthUnavailable: "Account service unavailable. Check the list before retrying.",
+    staffInvitationRotationPartial:
+      "Delivery failed after the request. The temporary password may have rotated and sessions may be revoked. Retrying rotates it again.",
+    staffSupportRestricted: "Staff-account security actions are unavailable in a support session.",
+    staffStepUpRequired:
+      "Admin verification is required or expired. Complete it, then verify before retrying.",
+    staffAccessDenied: "You are not authorized to manage Catalog Staff accounts.",
+    staffSavedButRefreshFailed:
+      "Action succeeded, but list refresh failed. Reload to verify the account.",
+    staffAccountDisabled:
+      "Account disabled. Protected access is blocked; session revocation was attempted.",
+    staffAccountActivated:
+      "Account activated. Previous sessions were not restored; first-login setup may still be required.",
+    staffConfirmDisableTitle: "Disable Catalog Staff account?",
+    staffConfirmDisableHelp:
+      "Protected access will be blocked. Session revocation is attempted but not guaranteed.",
+    staffConfirmActivateTitle: "Reactivate Catalog Staff account?",
+    staffConfirmActivateHelp:
+      "Access reopens; old sessions stay revoked and required first-login setup remains.",
+    staffConfirmResetTitle: "Send password-reset email?",
+    staffConfirmResetHelp:
+      "Requests a recovery link for this email. On success, existing sessions are revoked; no password is shown or set here.",
+    staffResetDisabledNote: "This account is disabled. A password reset does not reactivate it.",
+    staffConfirmResendTitle: "Resend invitation?",
+    staffConfirmResendHelp:
+      "Rotates the temporary password, requires setup again, and attempts session revocation before email delivery. Delivery may fail after rotation; retrying rotates it again.",
+    staffConfirmResendButton: "Rotate password and resend",
     staffCampaignType: "Campaign type",
     staffChangeReason: "Reason for change (at least 10 characters)",
     staffBannerSaved: "Banner changes published.",
@@ -1883,6 +1928,55 @@ export const translations = {
     reactivateStaff: "கணக்கை மீண்டும் இயக்கு",
     editStaff: "பணியாளர் கணக்கைத் திருத்து",
     staffResetSent: "கடவுச்சொல் மீட்டமைப்பு மின்னஞ்சல் கோரப்பட்டது.",
+    staffManageTab: "ஏற்கனவே உள்ள பயனர்களை நிர்வகி",
+    staffAddTab: "பட்டியல் பணியாளரைச் சேர்",
+    staffSearchLabel: "பெயர் அல்லது மின்னஞ்சல் மூலம் தேடவும்",
+    staffNoMatches: "இந்த வடிகட்டிகளுக்கு Catalog Staff கணக்குகள் எதுவும் பொருந்தவில்லை.",
+    staffListLoadFailed:
+      "Catalog Staff கணக்குகளை ஏற்ற முடியவில்லை. சமீபத்திய கணக்குப் பட்டியலைப் பார்க்க மீண்டும் முயற்சிக்கவும்.",
+    staffListStale:
+      "பட்டியலைப் புதுப்பிக்க முடியவில்லை. கடைசியாக வெற்றிகரமாக ஏற்றப்பட்ட கணக்குகள் காட்டப்படுகின்றன.",
+    staffSetupRequired: "முதல் உள்நுழைவு கடவுச்சொல் அமைப்பு தேவை",
+    staffSetupComplete: "முதல் உள்நுழைவு கடவுச்சொல் அமைப்பு முடிந்தது",
+    staffSetupUnknown: "கடவுச்சொல் அமைப்பு நிலை கிடைக்கவில்லை",
+    staffNameTooShort: "குறைந்தது 2 இடைவெளியல்லாத எழுத்துகள் கொண்ட பெயரை உள்ளிடவும்.",
+    staffCreatedInvitationFailed:
+      "கணக்கு உருவாக்கப்பட்டது; அழைப்பு தோல்வி. கீழே மீண்டும் அனுப்பவும்; கணக்கை மீண்டும் உருவாக்க வேண்டாம்.",
+    staffCreatedDeliveryUnknown:
+      "கணக்கு உருவாக்கப்பட்டது; மின்னஞ்சல் சென்றது உறுதி இல்லை. மீண்டும் உருவாக்கும் முன் Manage-இல் சரிபார்க்கவும்.",
+    staffActionOutcomeUnknown:
+      "முடிவு தெரியவில்லை. மீண்டும் முயற்சிக்கும் முன் பட்டியலைப் புதுப்பிக்கவும்; கோரிக்கை வெற்றியடைந்திருக்கலாம்.",
+    staffTargetChanged:
+      "கணக்கு இல்லை. பட்டியலைப் புதுப்பித்து மீண்டும் முயல்வதற்கு முன் சரிபார்க்கவும்.",
+    staffAuthUnavailable: "கணக்கு சேவை இல்லை. மீண்டும் முயல்வதற்கு முன் பட்டியலைச் சரிபார்க்கவும்.",
+    staffInvitationRotationPartial:
+      "கோரிக்கைக்குப் பின் மின்னஞ்சல் தோல்வி. தற்காலிகக் கடவுச்சொல் மாறியிருக்கலாம்; அமர்வுகள் ரத்தாகியிருக்கலாம். மீண்டும் முயன்றால் கடவுச்சொல் மாறும்.",
+    staffSupportRestricted:
+      "உதவி அமர்வில் பணியாளர் கணக்குப் பாதுகாப்புச் செயல்களைச் செய்ய முடியாது.",
+    staffStepUpRequired:
+      "Admin சரிபார்ப்பு தேவை அல்லது காலாவதியானது. சரிபார்த்து, மீண்டும் முயல்வதற்கு முன் கணக்கை உறுதிப்படுத்தவும்.",
+    staffAccessDenied: "Catalog Staff கணக்குகளை நிர்வகிக்க உங்களுக்கு அனுமதி இல்லை.",
+    staffSavedButRefreshFailed:
+      "செயல் வெற்றி; பட்டியல் புதுப்பிப்பு தோல்வி. நிலையை உறுதிப்படுத்த மீண்டும் ஏற்றவும்.",
+    staffAccountDisabled:
+      "கணக்கு முடக்கப்பட்டது. பாதுகாக்கப்பட்ட அணுகல் தடுக்கப்பட்டுள்ளது; அமர்வுகளை ரத்து செய்ய முயற்சிக்கப்பட்டது.",
+    staffAccountActivated:
+      "கணக்கு மீண்டும் செயல்படுத்தப்பட்டது. முந்தைய அமர்வுகள் மீட்டமைக்கப்படவில்லை; முதல் உள்நுழைவு அமைப்பு இன்னும் தேவைப்படலாம்.",
+    staffConfirmDisableTitle: "Catalog Staff கணக்கை முடக்கவா?",
+    staffConfirmDisableHelp:
+      "பாதுகாப்பான அணுகல் தடுக்கப்படும். அமர்வு ரத்துக்கு முயற்சிக்கப்படும்; உறுதி இல்லை.",
+    staffConfirmActivateTitle: "Catalog Staff கணக்கை மீண்டும் செயல்படுத்தவா?",
+    staffConfirmActivateHelp:
+      "அணுகல் மீண்டும் திறக்கும்; பழைய அமர்வுகள் திரும்பாது, தேவையான முதல் கடவுச்சொல் அமைப்பும் நீங்காது.",
+    staffConfirmResetTitle: "கடவுச்சொல் மீட்டமைப்பு மின்னஞ்சலை அனுப்பவா?",
+    staffConfirmResetHelp:
+      "இந்த மின்னஞ்சலுக்கு மீட்பு இணைப்பு கோரப்படும். வெற்றியடைந்தால் அமர்வுகள் ரத்து; கடவுச்சொல் இங்கே காட்டப்படவோ அமைக்கப்படவோ மாட்டாது.",
+    staffResetDisabledNote:
+      "இந்தக் கணக்கு முடக்கப்பட்டுள்ளது. கடவுச்சொல் மீட்டமைப்பு அதை மீண்டும் செயல்படுத்தாது.",
+    staffConfirmResendTitle: "அழைப்பை மீண்டும் அனுப்பவா?",
+    staffConfirmResendHelp:
+      "தற்காலிகக் கடவுச்சொல் மாறி, முதல் அமைப்பு மீண்டும் தேவைப்படும்; மின்னஞ்சலுக்கு முன் அமர்வு ரத்துக்கு முயற்சிக்கப்படும். தோல்விக்குப் பின் சான்று மாறியிருக்கலாம்; மீண்டும் முயன்றால் மறுபடியும் மாறும்.",
+    staffConfirmResendButton: "கடவுச்சொல்லை மாற்றி மீண்டும் அனுப்பு",
     staffCampaignType: "பிரசார வகை",
     staffChangeReason: "மாற்றத்திற்கான காரணம் (குறைந்தது 10 எழுத்துகள்)",
     staffBannerSaved: "பதாகை மாற்றங்கள் வெளியிடப்பட்டன.",
@@ -3787,6 +3881,52 @@ export const translations = {
     reactivateStaff: "ගිණුම නැවත සක්‍රිය කරන්න",
     editStaff: "කාර්ය මණ්ඩල ගිණුම සංස්කරණය කරන්න",
     staffResetSent: "මුරපදය යළි සැකසීමේ ඊමේල් ඉල්ලා ඇත.",
+    staffManageTab: "දැනට ඇති පරිශීලකයන් කළමනාකරණය",
+    staffAddTab: "නාමාවලි කාර්ය මණ්ඩලය එක් කරන්න",
+    staffSearchLabel: "නම හෝ ඊමේල් මඟින් සොයන්න",
+    staffNoMatches: "මෙම පෙරහන්වලට ගැළපෙන Catalog Staff ගිණුම් නැත.",
+    staffListLoadFailed:
+      "Catalog Staff ගිණුම් පූරණය කළ නොහැක. නවතම ගිණුම් ලැයිස්තුව බැලීමට නැවත උත්සාහ කරන්න.",
+    staffListStale: "ලැයිස්තුව යාවත්කාලීන කළ නොහැක. අවසන් වරට සාර්ථකව පූරණය කළ ගිණුම් පෙන්වයි.",
+    staffSetupRequired: "පළමු පිවිසුමේ මුරපද සැකසුම අවශ්‍යයි",
+    staffSetupComplete: "පළමු පිවිසුමේ මුරපද සැකසුම සම්පූර්ණයි",
+    staffSetupUnknown: "මුරපද සැකසුම් තත්ත්වය ලබාගත නොහැක",
+    staffNameTooShort: "අවම වශයෙන් හිස්තැන් නොවන අක්ෂර 2ක් සහිත නමක් ඇතුළත් කරන්න.",
+    staffCreatedInvitationFailed:
+      "ගිණුම සාදා ඇත; ආරාධනය යැවීම අසාර්ථකයි. පහතින් නැවත යවන්න; ගිණුම නැවත සාදන්න එපා.",
+    staffCreatedDeliveryUnknown:
+      "ගිණුම සාදා ඇත; ඊමේල් ලැබීම තහවුරු නැත. නැවත සාදන්න පෙර Manage තුළ පරීක්ෂා කරන්න.",
+    staffActionOutcomeUnknown:
+      "ප්‍රතිඵලය නොදනී. නැවත උත්සාහ කිරීමට පෙර ලැයිස්තුව පූරණය කරන්න; ඉල්ලීම සාර්ථක විය හැක.",
+    staffTargetChanged:
+      "ගිණුම හමු නොවේ. ලැයිස්තුව යාවත්කාලීන කර, නැවත උත්සාහ කිරීමට පෙර පරීක්ෂා කරන්න.",
+    staffAuthUnavailable: "ගිණුම් සේවාව නොමැත. නැවත උත්සාහයට පෙර ලැයිස්තුව පරීක්ෂා කරන්න.",
+    staffInvitationRotationPartial:
+      "ඉල්ලීමෙන් පසු ඊමේල් යැවීම අසාර්ථක විය. තාවකාලික මුරපදය වෙනස් වී, සැසි අවලංගු වී තිබිය හැක. නැවත උත්සාහ කළහොත් මුරපදය යළි වෙනස් වේ.",
+    staffSupportRestricted: "සහාය සැසියකදී කාර්ය මණ්ඩල ගිණුම් ආරක්ෂක ක්‍රියා කළ නොහැක.",
+    staffStepUpRequired:
+      "Admin සත්‍යාපනය අවශ්‍යයි හෝ කල් ඉකුත් වී ඇත. නැවත උත්සාහයට පෙර සත්‍යාපනය කර ගිණුම පරීක්ෂා කරන්න.",
+    staffAccessDenied: "Catalog Staff ගිණුම් කළමනාකරණය කිරීමට ඔබට අවසර නැත.",
+    staffSavedButRefreshFailed:
+      "ක්‍රියාව සාර්ථකයි; ලැයිස්තුව යාවත්කාලීන කළ නොහැක. තත්ත්වය තහවුරු කිරීමට නැවත පූරණය කරන්න.",
+    staffAccountDisabled:
+      "ගිණුම අක්‍රිය කරන ලදී. ආරක්ෂිත ප්‍රවේශය අවහිරයි; සැසි අවලංගු කිරීමට උත්සාහ කරන ලදී.",
+    staffAccountActivated:
+      "ගිණුම සක්‍රිය කරන ලදී. පෙර සැසි නැවත ලබා දී නැත; පළමු පිවිසුම් සැකසුම තවමත් අවශ්‍ය විය හැක.",
+    staffConfirmDisableTitle: "Catalog Staff ගිණුම අක්‍රිය කරන්නද?",
+    staffConfirmDisableHelp:
+      "ආරක්ෂිත ප්‍රවේශය අවහිර වේ. සැසි අවලංගු කිරීමට උත්සාහ කරයි; සහතික නැත.",
+    staffConfirmActivateTitle: "Catalog Staff ගිණුම නැවත සක්‍රිය කරන්නද?",
+    staffConfirmActivateHelp:
+      "ප්‍රවේශය නැවත විවෘත වේ; පැරණි සැසි නොඑන අතර අවශ්‍ය මුල් මුරපද සැකසුම ඉවත් නොවේ.",
+    staffConfirmResetTitle: "මුරපද යළි සැකසීමේ ඊමේල් යවන්නද?",
+    staffConfirmResetHelp:
+      "මෙම ඊමේල් ලිපිනයට ප්‍රතිසාධන සබැඳියක් ඉල්ලයි. සාර්ථක වුවහොත් සැසි අවලංගු වේ; මුරපදයක් මෙහි නොපෙන්වයි හෝ සකසන්නේ නැත.",
+    staffResetDisabledNote: "මෙම ගිණුම අක්‍රියයි. මුරපද යළි සැකසීමෙන් එය නැවත සක්‍රිය නොවේ.",
+    staffConfirmResendTitle: "ආරාධනය නැවත යවන්නද?",
+    staffConfirmResendHelp:
+      "තාවකාලික මුරපදය වෙනස් කර, මුල් සැකසුම යළි අවශ්‍ය කර, ඊමේල්ට පෙර සැසි අවලංගු කිරීමට උත්සාහ කරයි. යැවීම අසාර්ථක වුවත් මුරපදය මාරු වී තිබිය හැක; නැවත උත්සාහයෙන් එය යළි වෙනස් වේ.",
+    staffConfirmResendButton: "මුරපදය වෙනස් කර නැවත යවන්න",
     staffCampaignType: "ප්‍රචාරණ වර්ගය",
     staffChangeReason: "වෙනස සඳහා හේතුව (අවම අක්ෂර 10)",
     staffBannerSaved: "බැනර් වෙනස්කම් ප්‍රකාශයට පත් කරන ලදී.",
