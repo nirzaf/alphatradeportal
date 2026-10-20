@@ -24,6 +24,16 @@ function formatDate(value: string | null) {
       );
 }
 
+function formatDiagnosticDate(value: string) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return "Unknown time";
+  return `${new Intl.DateTimeFormat(undefined, {
+    dateStyle: "medium",
+    timeStyle: "short",
+    timeZone: "UTC",
+  }).format(parsed)} UTC`;
+}
+
 function modelLabel(value: string | null) {
   if (!value) return "Not recorded";
   if (value.startsWith("mai-")) return "Microsoft MAI";
@@ -359,6 +369,73 @@ export default function ImageEnhancementAuditPanel() {
                   >
                     {item.lastError}
                   </p>
+                )}
+                {item.lastError && item.attemptDiagnostics.length === 0 && (
+                  <p className="m-0 mt-2 text-xs text-ink-muted">
+                    No per-attempt diagnostics were retained. This failure may predate diagnostic
+                    capture or have occurred before provider processing.
+                  </p>
+                )}
+                {item.attemptDiagnostics.length > 0 && (
+                  <details className="mt-3 rounded-lg border border-border bg-surface-subtle px-3 py-2">
+                    <summary className="cursor-pointer py-1 text-xs font-bold text-ink">
+                      Recent attempt diagnostics ({item.attemptDiagnostics.length})
+                    </summary>
+                    <p className="m-0 mt-1 text-xs text-ink-muted">
+                      Up to 10 recent failures. Provider messages, prompts, credentials, and image
+                      data are not retained here.
+                    </p>
+                    <ol className="m-0 mt-2 list-decimal space-y-2 pl-5 text-xs text-ink">
+                      {item.attemptDiagnostics.map((diagnostic, index) => (
+                        <li key={`${diagnostic.attempt}-${diagnostic.occurredAt}-${index}`}>
+                          <span className="font-bold">
+                            Attempt {diagnostic.attempt}: {diagnostic.errorCode}
+                          </span>
+                          <span className="text-ink-muted">
+                            {` · ${diagnostic.stage} · ${diagnostic.attemptDurationMs} ms · ${formatDiagnosticDate(diagnostic.occurredAt)}`}
+                          </span>
+                          {(diagnostic.providerHttpStatus !== null ||
+                            diagnostic.providerErrorCode ||
+                            diagnostic.providerRequestId) && (
+                            <dl className="mt-1 grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-2">
+                              {diagnostic.providerHttpStatus !== null && (
+                                <div>
+                                  <dt className="inline text-ink-muted">HTTP status: </dt>
+                                  <dd className="m-0 inline font-semibold">
+                                    {diagnostic.providerHttpStatus}
+                                  </dd>
+                                </div>
+                              )}
+                              {diagnostic.providerErrorCode && (
+                                <div>
+                                  <dt className="inline text-ink-muted">Provider code: </dt>
+                                  <dd className="m-0 inline font-semibold">
+                                    {diagnostic.providerErrorCode}
+                                  </dd>
+                                </div>
+                              )}
+                              {diagnostic.providerRequestId && (
+                                <div className="sm:col-span-2">
+                                  <dt className="inline text-ink-muted">Provider request ID: </dt>
+                                  <dd className="m-0 inline break-all font-mono">
+                                    {diagnostic.providerRequestId}
+                                  </dd>
+                                </div>
+                              )}
+                              {diagnostic.providerDurationMs !== null && (
+                                <div>
+                                  <dt className="inline text-ink-muted">Provider duration: </dt>
+                                  <dd className="m-0 inline font-semibold">
+                                    {diagnostic.providerDurationMs} ms
+                                  </dd>
+                                </div>
+                              )}
+                            </dl>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
                 )}
               </article>
             ))}

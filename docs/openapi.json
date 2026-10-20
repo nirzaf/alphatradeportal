@@ -12302,6 +12302,121 @@
         ],
         "title": "HealthSummary"
       },
+      "ImageEnhancementAttemptDiagnosticOut": {
+        "properties": {
+          "attempt": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Attempt"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Occurredat"
+          },
+          "stage": {
+            "type": "string",
+            "enum": [
+              "provider_request",
+              "source_validation",
+              "output_validation",
+              "processing_pipeline"
+            ],
+            "title": "Stage"
+          },
+          "errorCode": {
+            "type": "string",
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._:-]+$",
+            "title": "Errorcode"
+          },
+          "attemptDurationMs": {
+            "type": "integer",
+            "maximum": 600000.0,
+            "minimum": 0.0,
+            "title": "Attemptdurationms"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "azure-mai",
+                  "google-gemini"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "providerHttpStatus": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 599.0,
+                "minimum": 100.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providerhttpstatus",
+            "description": "HTTP status returned by the image provider, when available."
+          },
+          "providerRequestId": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9._:-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providerrequestid",
+            "description": "Allowlisted MAI request ID when supplied by the provider."
+          },
+          "providerErrorCode": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9._:-]+$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providererrorcode",
+            "description": "Token-shaped provider error/status code; provider messages are excluded."
+          },
+          "providerDurationMs": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 600000.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Providerdurationms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "attempt",
+          "occurredAt",
+          "stage",
+          "errorCode",
+          "attemptDurationMs"
+        ],
+        "title": "ImageEnhancementAttemptDiagnosticOut"
+      },
       "ImageEnhancementAuditItemOut": {
         "properties": {
           "sourceType": {
@@ -12447,6 +12562,14 @@
               }
             ],
             "title": "Lasterror"
+          },
+          "attemptDiagnostics": {
+            "items": {
+              "$ref": "#/components/schemas/ImageEnhancementAttemptDiagnosticOut"
+            },
+            "type": "array",
+            "maxItems": 10,
+            "title": "Attemptdiagnostics"
           },
           "createdAt": {
             "anyOf": [

@@ -200,6 +200,7 @@ async def test_provider_transport_failures_are_classified(monkeypatch):
         def generate_content(self, **_kwargs):
             error = RuntimeError("secret provider response")
             error.status_code = 429
+            error.status = "RESOURCE_EXHAUSTED"
             raise error
 
     client = type("Client", (), {"models": Models()})()
@@ -209,8 +210,13 @@ async def test_provider_transport_failures_are_classified(monkeypatch):
         return function(**kwargs)
 
     monkeypatch.setattr(gemini_image.asyncio, "to_thread", direct_thread)
-    with pytest.raises(GeminiImageProviderError, match="GEMINI_RATE_LIMITED"):
-        await gemini_image.generate_image(b"image", "image/png", "model", "key", "prompt")
+    with pytest.raises(GeminiImageProviderError, match="GEMINI_RATE_LIMITED") as caught:
+        await gemini_image.generate_image_with_evidence(
+            b"image", "image/png", "model", "key", "prompt"
+        )
+    assert caught.value.diagnostics["provider_http_status"] == 429
+    assert caught.value.diagnostics["provider_error_code"] == "RESOURCE_EXHAUSTED"
+    assert "secret provider response" not in repr(caught.value.diagnostics)
 
 
 @pytest.mark.asyncio

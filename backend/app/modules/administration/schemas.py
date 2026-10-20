@@ -87,6 +87,41 @@ class ImageEnhancementUsageOut(BaseModel):
     daily: list[ImageEnhancementUsageDay]
 
 
+class ImageEnhancementAttemptDiagnosticOut(BaseModel):
+    attempt: int = Field(ge=1)
+    occurred_at: datetime = Field(alias="occurredAt")
+    stage: Literal[
+        "provider_request", "source_validation", "output_validation", "processing_pipeline"
+    ]
+    error_code: str = Field(alias="errorCode", max_length=128, pattern=r"^[A-Za-z0-9._:-]+$")
+    attempt_duration_ms: int = Field(alias="attemptDurationMs", ge=0, le=600_000)
+    provider: Literal["azure-mai", "google-gemini"] | None = None
+    provider_http_status: int | None = Field(
+        default=None,
+        alias="providerHttpStatus",
+        ge=100,
+        le=599,
+        description="HTTP status returned by the image provider, when available.",
+    )
+    provider_request_id: str | None = Field(
+        default=None,
+        alias="providerRequestId",
+        max_length=128,
+        pattern=r"^[A-Za-z0-9._:-]+$",
+        description="Allowlisted MAI request ID when supplied by the provider.",
+    )
+    provider_error_code: str | None = Field(
+        default=None,
+        alias="providerErrorCode",
+        max_length=128,
+        pattern=r"^[A-Za-z0-9._:-]+$",
+        description="Token-shaped provider error/status code; provider messages are excluded.",
+    )
+    provider_duration_ms: int | None = Field(
+        default=None, alias="providerDurationMs", ge=0, le=600_000
+    )
+
+
 class ImageEnhancementAuditItemOut(BaseModel):
     source_type: Literal["product", "media"] = Field(alias="sourceType")
     image_id: int = Field(alias="imageId")
@@ -109,6 +144,9 @@ class ImageEnhancementAuditItemOut(BaseModel):
     status: str
     attempts: int
     last_error: str | None = Field(default=None, alias="lastError")
+    attempt_diagnostics: list[ImageEnhancementAttemptDiagnosticOut] = Field(
+        default_factory=list, alias="attemptDiagnostics", max_length=10
+    )
     created_at: datetime | None = Field(default=None, alias="createdAt")
     processed_at: datetime | None = Field(default=None, alias="processedAt")
     reviewed_at: datetime | None = Field(default=None, alias="reviewedAt")

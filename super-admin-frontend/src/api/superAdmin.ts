@@ -70,6 +70,7 @@ type ImageEnhancementAuditNullableKey =
   | "providerModel"
   | "provider"
   | "lastError"
+  | "attemptDiagnostics"
   | "createdAt"
   | "processedAt"
   | "reviewedAt"
@@ -90,6 +91,7 @@ export type ImageEnhancementAuditItem = Omit<
   provider: string | null;
   modelVerificationMethods: string[];
   lastError: string | null;
+  attemptDiagnostics: NonNullable<ImageEnhancementAuditItemWire["attemptDiagnostics"]>;
   createdAt: string | null;
   processedAt: string | null;
   reviewedAt: string | null;
@@ -237,6 +239,7 @@ function mapImageEnhancementAudit(
       provider: item.provider ?? null,
       modelVerificationMethods: item.modelVerificationMethods ?? [],
       lastError: item.lastError ?? null,
+      attemptDiagnostics: item.attemptDiagnostics ?? [],
       createdAt: item.createdAt ?? null,
       processedAt: item.processedAt ?? null,
       reviewedAt: item.reviewedAt ?? null,

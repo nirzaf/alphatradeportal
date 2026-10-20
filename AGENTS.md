@@ -63,7 +63,7 @@ Buyer dashboard through its dedicated support access dependency; Buyer-only owne
 routes remain Buyer-only. Endpoint reference: [docs/API.md](docs/API.md) and
 [docs/PORTAL_ACCESS.md](docs/PORTAL_ACCESS.md).
 -Backend schema migrations live in `backend/app/migrations` (Alembic, repository head
-`055_configurable_selling_units`, config `backend/alembic.ini`); migration 033 replaces legacy
+`056_image_attempt_diagnostics`, config `backend/alembic.ini`); migration 033 replaces legacy
 catalog categories and reassigns existing products; migration 044 persists image-provider
 provenance; migration 045 hardens image-queue claims, immutable source identity, candidate
 cleanup, and worker heartbeat metadata; migration 046 adds Buyer saved products, draft carts,
@@ -73,7 +73,9 @@ adds optional product-category assignments; migration 052 adds scheduled product
 migration 053 adds sellable price units and backfills existing products to each without changing
 numeric prices; migration 054 expands the allowed price units to 40pc and 60pc without rewriting
 rows; migration 055 adds configurable selling-unit types and immutable order composition
-snapshots, backfills only product piece counts, and remains high-risk/recovery-controlled.
+snapshots, backfills only product piece counts, and remains high-risk/recovery-controlled;
+migration 056 adds bounded image-enhancement diagnostics without retaining provider messages,
+prompts, credentials, or image content.
 `auth:migrate` first performs the fail-closed Better Auth 1.7 credential-account issuer
 backfill, then runs the version-matched `auth` CLI schema migration and the repository auth
 helpers.

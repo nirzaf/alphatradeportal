@@ -64,12 +64,15 @@ from app.platform.settings.runtime_values import (
 from app.platform.storage.image_processing import (
     NON_RETRYABLE_ERROR_CODES,
     ImageEnhancementError,
+    append_image_failure_diagnostic,
+    build_image_failure_diagnostic,
     clear_image_generation_evidence,
     derived_object_key,
     enqueue_derived_asset_cleanup,
     fetch_image_source,
     generate_gemini_image,
     get_image_generation_evidence,
+    image_failure_diagnostic_log_fields,
     is_safe_derived_object_key,
     mark_derived_asset_attached,
     poll_gemini_batch,
@@ -643,6 +646,7 @@ async def _persist_claimed_product_failure(
     claim: ProductImageJobClaim,
     error_code: str,
     max_attempts: int,
+    diagnostic: dict[str, object] | None = None,
 ) -> bool:
     current = await _load_claimed_product_job(
         db, job_id=claim.job_id, claim_token=claim.claim_token, generation=claim.generation
@@ -669,6 +673,8 @@ async def _persist_claimed_product_failure(
         return True
     attempts = int(current.attempts or 0)
     current.last_error = error_code
+    if diagnostic is not None:
+        current.diagnostics = append_image_failure_diagnostic(current.diagnostics, diagnostic)
     if current.dispatch_status == DISPATCHING:
         current.dispatch_status = (
             DISPATCH_NOT_SENT
@@ -707,6 +713,21 @@ async def _persist_claimed_product_failure(
         record_job_terminal(current, _utcnow())
     elif current.status == JOB_FAILED:
         record_job_failure(current, _utcnow(), terminal=True)
+    diagnostic_fields = image_failure_diagnostic_log_fields(diagnostic or {})
+    log_event(
+        action="product.image.enhancement.failed",
+        status=500,
+        level="ERROR" if current.status == JOB_FAILED else "WARN",
+        status_code=500,
+        outcome="failure",
+        message="Product image enhancement job failed",
+        component="image_enhancement",
+        job_id=str(current.id),
+        job_type="product_image_enhancement",
+        attempt=attempts,
+        error_code=error_code,
+        **diagnostic_fields,
+    )
     await db.commit()
     return True
 
@@ -1510,15 +1531,22 @@ async def _process_job(
             await delete_derived_asset(uploaded_url)
         if claim:
             safe_error = (
-                str(exc)[:240]
+                exc.code[:240]
                 if isinstance(exc, ImageEnhancementError)
                 else "IMAGE_ENHANCEMENT_FAILED"
+            )
+            diagnostic = build_image_failure_diagnostic(
+                exc,
+                error_code=safe_error,
+                attempt=attempt,
+                attempt_duration_ms=(time.perf_counter() - started) * 1000,
             )
             await _persist_claimed_product_failure(
                 db,
                 claim=claim,
                 error_code=safe_error,
                 max_attempts=int(values["image_enhancement_max_attempts"]),
+                diagnostic=diagnostic,
             )
             return
         try:
@@ -1547,9 +1575,15 @@ async def _process_job(
             attempts = job.attempts if job else 0
             max_attempts = int(values["image_enhancement_max_attempts"])
             safe_error = (
-                str(exc)[:240]
+                exc.code[:240]
                 if isinstance(exc, ImageEnhancementError)
                 else "IMAGE_ENHANCEMENT_FAILED"
+            )
+            diagnostic = build_image_failure_diagnostic(
+                exc,
+                error_code=safe_error,
+                attempt=max(1, int(attempts)),
+                attempt_duration_ms=(time.perf_counter() - started) * 1000,
             )
             if job and enhancement:
                 job.locked_until = None
@@ -1557,6 +1591,7 @@ async def _process_job(
                 if source_sha256:
                     enhancement.source_sha256 = source_sha256
                 job.last_error = safe_error
+                job.diagnostics = append_image_failure_diagnostic(job.diagnostics, diagnostic)
                 if job.dispatch_status == DISPATCHING:
                     job.dispatch_status = (
                         DISPATCH_NOT_SENT
@@ -1616,6 +1651,7 @@ async def _process_job(
                     error_type=type(exc).__name__,
                     error_code=safe_error,
                     max_attempts=max_attempts,
+                    **image_failure_diagnostic_log_fields(diagnostic),
                 )
                 try:
                     await db.commit()

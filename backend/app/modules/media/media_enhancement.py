@@ -47,10 +47,13 @@ from app.platform.storage.image_processing import (
     _generate_image,
     _prepare_web_image,
     _upload_optimized,
+    append_image_failure_diagnostic,
+    build_image_failure_diagnostic,
     clear_image_generation_evidence,
     delete_derived_asset,
     enqueue_derived_asset_cleanup,
     get_image_generation_evidence,
+    image_failure_diagnostic_log_fields,
     mark_derived_asset_attached,
     poll_gemini_batch,
     prepare_gemini_input,
@@ -709,6 +712,7 @@ async def _persist_claimed_media_failure(
     claim: MediaAssetJobClaim,
     error_code: str,
     max_attempts: int,
+    diagnostic: dict[str, object] | None = None,
 ) -> bool:
     current = await _load_claimed_media_job(
         db, job_id=claim.job_id, claim_token=claim.claim_token, generation=claim.generation
@@ -728,6 +732,8 @@ async def _persist_claimed_media_failure(
         await db.commit()
         return True
     current.last_error = error_code
+    if diagnostic is not None:
+        current.diagnostics = append_image_failure_diagnostic(current.diagnostics, diagnostic)
     if current.dispatch_status == DISPATCHING:
         current.dispatch_status = (
             DISPATCH_NOT_SENT
@@ -993,15 +999,22 @@ async def _process_media_job_hardened(
             else:
                 await delete_derived_asset(uploaded_url)
         safe_error = (
-            str(error)[:240]
+            error.code[:240]
             if isinstance(error, ImageEnhancementError)
             else "MEDIA_ENHANCEMENT_FAILED"
+        )
+        diagnostic = build_image_failure_diagnostic(
+            error,
+            error_code=safe_error,
+            attempt=max(1, int(job.attempts)),
+            attempt_duration_ms=(time.perf_counter() - started) * 1000,
         )
         await _persist_claimed_media_failure(
             db,
             claim=claim,
             error_code=safe_error,
             max_attempts=int(values["image_enhancement_max_attempts"]),
+            diagnostic=diagnostic,
         )
         log_event(
             action="media.asset.enhancement.failed",
@@ -1014,6 +1027,8 @@ async def _process_media_job_hardened(
             job_type="media_asset_enhancement",
             media_asset_id=asset_id,
             error_code=safe_error,
+            attempt=max(1, int(job.attempts)),
+            **image_failure_diagnostic_log_fields(diagnostic),
         )
 
 
@@ -1237,13 +1252,20 @@ async def _process_media_job_legacy(db: AsyncSession, job_id: int) -> None:
         if job is None or asset is None:
             return
         safe_error = (
-            str(error)[:240]
+            error.code[:240]
             if isinstance(error, ImageEnhancementError)
             else "MEDIA_ENHANCEMENT_FAILED"
+        )
+        diagnostic = build_image_failure_diagnostic(
+            error,
+            error_code=safe_error,
+            attempt=max(1, int(job.attempts)),
+            attempt_duration_ms=(time.perf_counter() - started) * 1000,
         )
         max_attempts = int(values["image_enhancement_max_attempts"])
         job.locked_until = None
         job.last_error = safe_error
+        job.diagnostics = append_image_failure_diagnostic(job.diagnostics, diagnostic)
         if job.dispatch_status == DISPATCHING:
             job.dispatch_status = (
                 DISPATCH_NOT_SENT
@@ -1306,6 +1328,8 @@ async def _process_media_job_legacy(db: AsyncSession, job_id: int) -> None:
             job_type="media_asset_enhancement",
             media_asset_id=asset_id,
             error_code=safe_error,
+            attempt=max(1, int(job.attempts)),
+            **image_failure_diagnostic_log_fields(diagnostic),
         )
 
 

@@ -10,7 +10,7 @@ refresh or check this model lives in
 >
 > **Last code audit:** 2026-09-03 on current `main`
 >
-> **Backend migration head:** `055_configurable_selling_units`
+> **Backend migration head:** `056_image_attempt_diagnostics`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -239,7 +239,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`055_configurable_selling_units`**. Migration 025 adds
+The current Alembic head is **`056_image_attempt_diagnostics`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;
