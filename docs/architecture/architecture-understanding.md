@@ -364,11 +364,18 @@ card reports status without inventing a delivery ETA. See
 
 Super Admin operational panels use `useOperationalQuery` namespaces (`cockpit`,
 `database`, `log`, `feedback`, `mail`, `imageAudit`, `imageUsage`, and
-`communication`). Applied values come directly from React Router search params;
-form drafts are temporary until submission and reset on history navigation.
-Filter changes reset their own page atomically and retain other namespaces.
-Native sidebar links support browser tab actions; ordinary navigation preserves
-parameters and pushes history through the App's unsaved-settings guard.
+`communication`). Overview owns its UTC reporting presets and applied interval;
+custom-date/month drafts remain unapplied until Apply, while same-period refresh
+retains the last successful summary. The allowlisted `cockpitQueue` value selects
+read-only inline queue diagnostics and participates in browser Back/Forward
+history without discarding an unrelated period draft. Cockpit-specific typed
+destinations reset only the target section's filters and preserve other query
+namespaces. All destination controls retain a real native `href`; ordinary
+same-tab navigation passes through the App's unsaved-settings guard. The
+Super Admin rail uses a bounded desktop scroll region and a separate Support
+access launcher for direct portal links and the existing Buyer/Admin/Catalog
+Staff support picker; authorization and support-session behavior remain owned
+by the existing backend and shared flow.
 
 All three SPAs use `react-router-dom` and treat the **URL as the single
 authoritative navigation state**. Component state must not mirror URL state;

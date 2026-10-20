@@ -1,98 +1,81 @@
-import { Mail, MessagesSquare, ArrowRight } from "lucide-react";
-import { useLanguage } from "@alphatrade/shared";
+import { ArrowRight, Mail, MessagesSquare } from "lucide-react";
 import type { ReactNode } from "react";
 import type { CockpitSummary } from "@/api/superAdmin";
+import { CockpitLink, cockpitDestination, type CockpitDestination } from "./navigation";
 
 export default function CockpitCommunicationsPanel({
   summary,
   onNavigate,
 }: {
   summary: CockpitSummary;
-  onNavigate: (section: string) => void;
+  onNavigate: (destination: CockpitDestination, href: string) => void;
 }) {
-  const { t, formatDate } = useLanguage();
   const communications = summary.operations.communications;
   return (
-    <section
-      className="rounded-xl border border-border bg-white p-5 shadow-sm"
-      aria-labelledby="cockpit-communications-title"
-    >
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <Mail size={18} aria-hidden="true" className="text-brand-dark" />
-          <h2 id="cockpit-communications-title" className="m-0 font-display text-lg font-extrabold">
-            {t("cockpitCommunicationsTitle")}
-          </h2>
+    <section aria-labelledby="cockpit-communications-title" className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h3
+            id="cockpit-communications-title"
+            className="m-0 font-display text-base font-extrabold"
+          >
+            Communications accepted for sending
+          </h3>
+          <p className="m-0 mt-1 text-xs text-ink-muted">
+            Selected period: {summary.period.dateFrom} – {summary.period.dateTo} UTC
+          </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate("communications")}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-xs font-extrabold hover:border-brand cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+        <CockpitLink
+          destination={cockpitDestination.communications(
+            summary.period.dateFrom,
+            summary.period.dateTo,
+          )}
+          onNavigate={onNavigate}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border px-3 text-xs font-extrabold text-ink no-underline hover:border-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
         >
-          {t("cockpitViewCommunications")}
-          <ArrowRight size={14} aria-hidden="true" />
-        </button>
+          View this period <ArrowRight size={14} aria-hidden="true" />
+        </CockpitLink>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         <Metric
           icon={<Mail size={15} aria-hidden="true" />}
-          label={t("cockpitEmailSent")}
+          label="Email accepted"
           value={communications.emailSent}
         />
         <Metric
           icon={<MessagesSquare size={15} aria-hidden="true" />}
-          label={t("cockpitSmsSent")}
+          label="SMS accepted"
           value={communications.smsSent}
         />
-        <Metric label={t("cockpitTotalSent")} value={communications.totalSent} />
+        <Metric label="Total accepted" value={communications.totalSent} />
       </div>
-      <div className="mt-4 grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
-        <Queue label={t("cockpitEmailQueue")} queue={communications.email} />
-        <Queue label={t("cockpitSmsQueue")} queue={communications.sms} />
-      </div>
-      {communications.dataAvailableFrom && (
-        <p className="m-0 mt-4 text-[11px] text-ink-muted">
-          {t("cockpitCommunicationDataFrom")}: {formatDate(communications.dataAvailableFrom)}
-        </p>
-      )}
+      <p className="m-0 text-xs leading-5 text-ink-muted">
+        Accepted by the application delivery ledger for sending; acceptance does not confirm
+        provider delivery. The ledger may not cover events before its recorded availability date.
+        {communications.dataAvailableFrom && (
+          <>
+            {" "}
+            Ledger data available from{" "}
+            <time dateTime={communications.dataAvailableFrom} className="font-bold text-ink">
+              {communications.dataAvailableFrom} UTC.
+            </time>
+          </>
+        )}
+      </p>
     </section>
   );
 }
+
 function Metric({ icon, label, value }: { icon?: ReactNode; label: string; value: number }) {
   return (
-    <div className="rounded-lg border border-border bg-surface-subtle p-3">
-      <span className="flex items-center gap-1.5 text-[11px] font-bold text-ink-muted">
+    <div className="rounded-lg border border-border bg-white p-3">
+      <span className="flex items-center gap-1.5 text-xs font-bold text-ink-muted">
         {icon}
         {label}
       </span>
       <strong className="mt-2 block font-display text-xl font-extrabold tabular-nums">
-        {value}
+        {value.toLocaleString("en-LK")}
       </strong>
-    </div>
-  );
-}
-function Queue({
-  label,
-  queue,
-}: {
-  label: string;
-  queue: { pending: number; processing: number; failed: number };
-}) {
-  const { t } = useLanguage();
-  return (
-    <div className="rounded-lg border border-border p-3">
-      <span className="text-xs font-extrabold">{label}</span>
-      <div className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-ink-muted">
-        <span>
-          {t("pending")} <strong className="text-ink">{queue.pending}</strong>
-        </span>
-        <span>
-          {t("processingBadge")} <strong className="text-ink">{queue.processing}</strong>
-        </span>
-        <span>
-          {t("failedBadge")} <strong className="text-ink">{queue.failed}</strong>
-        </span>
-      </div>
     </div>
   );
 }

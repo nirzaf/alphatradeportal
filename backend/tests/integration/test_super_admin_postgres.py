@@ -8,6 +8,7 @@ from app.modules.administration.schemas import LogEntryOut
 from app.modules.notifications import outbox as outbox_service
 from app.modules.notifications import worker as notifications_worker
 from app.modules.orders.invoice_tokens import generate_invoice_token
+from app.modules.reporting.cockpit_service import _fallback_activity_query
 from app.platform.database.database import async_session, engine
 from sqlalchemy import text
 
@@ -382,6 +383,112 @@ async def test_cockpit_aggregates_period_orders_and_provider_accepted_communicat
         headers={"Authorization": "Bearer admin-token"},
     )
     assert admin_denied.status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_cockpit_buyer_engagement_uses_active_population_and_period_orders(api_client):
+    period_query = "?date_from=2026-08-19&date_to=2026-08-19"
+    before = await api_client.get(
+        f"/api/v1/super-admin/cockpit/summary{period_query}", headers=AUTH
+    )
+    assert before.status_code == 200
+    baseline = before.json()["buyers"]
+
+    async with engine.begin() as connection:
+        buyer_rows = (
+            (
+                await connection.execute(
+                    text("""
+                INSERT INTO portal_users
+                    (business_name,contact_name,email,auth_user_id,role,status,language_preference)
+                VALUES
+                    ('Active ordered','A','active-ordered@example.test','cockpit-active-ordered','buyer','active','en'),
+                    ('Active without period order','B','active-no-order@example.test','cockpit-active-no-order','buyer','active','en'),
+                    ('Suspended ordered','C','suspended-ordered@example.test','cockpit-suspended-ordered','buyer','suspended','en'),
+                    ('Active ordered before period','D','active-old-order@example.test','cockpit-active-old-order','buyer','active','en'),
+                    ('Active ordered at exclusive end','E','active-end-order@example.test','cockpit-active-end-order','buyer','active','en')
+                RETURNING id, auth_user_id
+                """)
+                )
+            )
+            .mappings()
+            .all()
+        )
+        ids = {row["auth_user_id"]: row["id"] for row in buyer_rows}
+        await connection.execute(
+            text("""
+                INSERT INTO orders
+                    (order_number,buyer_id,total_amount,status,item_count,business_name,contact_name,currency,created_at)
+                VALUES
+                    ('AT-COCKPIT-ACTIVE-CANCELLED',:active_ordered,100,'cancelled',1,'Active ordered','A','LKR','2026-08-19T00:00:00Z'),
+                    ('AT-COCKPIT-SUSPENDED-APPROVED',:suspended_ordered,100,'approved',1,'Suspended ordered','C','LKR','2026-08-19T13:00:00Z'),
+                    ('AT-COCKPIT-ACTIVE-OLD',:active_old_order,100,'delivered',1,'Active old order','D','LKR','2026-08-18T23:59:59Z'),
+                    ('AT-COCKPIT-ACTIVE-END',:active_end_order,100,'delivered',1,'Active order at exclusive end','E','LKR','2026-08-20T00:00:00Z')
+            """),
+            {
+                "active_ordered": ids["cockpit-active-ordered"],
+                "suspended_ordered": ids["cockpit-suspended-ordered"],
+                "active_old_order": ids["cockpit-active-old-order"],
+                "active_end_order": ids["cockpit-active-end-order"],
+            },
+        )
+
+    after = await api_client.get(f"/api/v1/super-admin/cockpit/summary{period_query}", headers=AUTH)
+    assert after.status_code == 200
+    buyers = after.json()["buyers"]
+    assert buyers["withOrdersDuringPeriod"] == baseline["withOrdersDuringPeriod"] + 2
+    assert buyers["withoutRecentOrder"] == baseline["withoutRecentOrder"] + 3
+
+
+@pytest.mark.asyncio
+async def test_cockpit_activity_filters_routine_reads_before_the_twenty_event_limit(api_client):
+    now = datetime(2099, 1, 1, tzinfo=timezone.utc)
+    request_marker = str(uuid4())
+    routine_reads = (
+        "super_admin_cockpit_viewed",
+        "super_admin_database_entities_viewed",
+        "super_admin_database_records_viewed",
+        "super_admin_log_sources_viewed",
+        "super_admin_logs_query",
+        "super_admin_log_trace_query",
+    )
+    async with engine.begin() as connection:
+        await connection.execute(
+            text("""
+                INSERT INTO audit_events (event_type,created_at,request_id)
+                VALUES ('order_status_changed',:material_at,:request_id)
+            """),
+            {"material_at": now - timedelta(minutes=2), "request_id": request_marker},
+        )
+        for index in range(30):
+            await connection.execute(
+                text("""
+                    INSERT INTO audit_events (event_type,created_at,request_id)
+                    VALUES (:event_type,:created_at,:request_id)
+                """),
+                {
+                    "event_type": routine_reads[index % len(routine_reads)],
+                    "created_at": now - timedelta(minutes=1) + timedelta(seconds=index),
+                    "request_id": request_marker,
+                },
+            )
+
+    response = await api_client.get("/api/v1/super-admin/cockpit/summary", headers=AUTH)
+    assert response.status_code == 200
+    events = response.json()["recentActivity"]
+    assert any(event["eventType"] == "order_status_changed" for event in events)
+    assert not any(event["eventType"] in routine_reads for event in events)
+    async with engine.connect() as connection:
+        assert (
+            await connection.scalar(
+                text("SELECT count(*) FROM audit_events WHERE request_id=:request_id"),
+                {"request_id": request_marker},
+            )
+            == 31
+        )
+        fallback_rows = (await connection.execute(_fallback_activity_query())).all()
+    assert fallback_rows[0][0] == "order_status_changed"
+    assert not any(row[0] in routine_reads for row in fallback_rows)
 
 
 @pytest.mark.asyncio

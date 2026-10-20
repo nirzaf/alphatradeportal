@@ -289,6 +289,74 @@ test("@navigation @regression [NAV-SUPER-001 NAV-SUPER-005] Super Admin URL stat
   expect(new URL(page.url()).searchParams.get("orderPage")).toBe("3");
 });
 
+test("@navigation @regression Super Admin queue detail follows URL history and preserves reporting filters", async ({
+  page,
+}) => {
+  await browserSuperAdminSignIn(page, SUPER_ADMIN_EMAIL);
+  await page.goto(
+    `${SUPER_ADMIN_URL}/?section=overview&cockpitPreset=month&cockpitMonth=2026-07&keep=1`,
+  );
+  await expect(page.getByRole("heading", { name: "Services & queues" })).toBeVisible();
+
+  await page.locator("#cockpit-queue-email").click();
+  await expect(page.getByRole("heading", { name: "Email diagnostics" })).toBeVisible();
+  let params = new URL(page.url()).searchParams;
+  expect(params.get("cockpitQueue")).toBe("email");
+  expect(params.get("cockpitMonth")).toBe("2026-07");
+  expect(params.get("keep")).toBe("1");
+
+  await page.getByRole("button", { name: "Close queue diagnostics" }).click();
+  await expect(page.getByRole("heading", { name: "Email diagnostics" })).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "Email diagnostics" })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole("heading", { name: "Email diagnostics" })).toHaveCount(0);
+  params = new URL(page.url()).searchParams;
+  expect(params.get("cockpitMonth")).toBe("2026-07");
+  expect(params.get("keep")).toBe("1");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(page.locator("#cockpit-attention-title")).toBeInViewport();
+  for (const queue of ["email", "sms", "imageEnhancement", "mediaProcessing", "productUpload"]) {
+    await expect(page.locator(`#cockpit-queue-${queue}`)).toBeInViewport();
+  }
+  const reportingPeriod = page.getByRole("region", { name: "Reporting period" });
+  await expect(reportingPeriod).toBeInViewport();
+  await expect(reportingPeriod.getByLabel("Reporting period")).toBeInViewport();
+  await expect(page.getByRole("heading", { name: "Business summary" })).toBeInViewport();
+
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(page.getByRole("button", { name: "Support access" })).toBeInViewport();
+  const railBounds = await page.locator("#super-admin-navigation").boundingBox();
+  expect(railBounds).not.toBeNull();
+  expect(railBounds!.y).toBeGreaterThanOrEqual(0);
+  expect(railBounds!.y + railBounds!.height).toBeLessThanOrEqual(900);
+
+  for (const viewport of [
+    { width: 1366, height: 768 },
+    { width: 1024, height: 768 },
+    { width: 390, height: 844 },
+    { width: 375, height: 812 },
+    { width: 320, height: 640 },
+  ]) {
+    await page.setViewportSize(viewport);
+    const widths = await page.evaluate(() => ({
+      document: document.documentElement.scrollWidth,
+      viewport: document.documentElement.clientWidth,
+    }));
+    expect(widths.document, `horizontal overflow at ${viewport.width}px`).toBeLessThanOrEqual(
+      widths.viewport,
+    );
+  }
+
+  await page.getByRole("button", { name: "Open menu" }).click();
+  await page.getByRole("button", { name: "Support access" }).click();
+  await expect(page.getByRole("dialog", { name: "Support access" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Open menu" })).toBeFocused();
+});
+
 test("@navigation @regression [NAV-ADMIN-001] Admin section navigation covers Buyers, Orders, Catalog, and Media", async ({
   page,
 }) => {

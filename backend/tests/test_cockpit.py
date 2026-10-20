@@ -4,7 +4,11 @@ from types import SimpleNamespace
 import pytest
 from app.modules.catalog.models import ProductImageJob
 from app.modules.notifications.email_outbox import EmailOutbox
-from app.modules.reporting.cockpit_service import _queue_summary, resolve_period
+from app.modules.reporting.cockpit_service import (
+    _queue_attention_candidates,
+    _queue_summary,
+    resolve_period,
+)
 
 from .conftest import FakeResult, FakeRow, FakeSession
 
@@ -40,6 +44,44 @@ def test_cockpit_month_is_inclusive_and_capped_at_today():
 def test_cockpit_rejects_future_month():
     with pytest.raises(ValueError, match="PERIOD_MONTH_IN_FUTURE"):
         resolve_period(None, None, "2026-09", now=datetime(2026, 8, 19, tzinfo=timezone.utc))
+
+
+def test_queue_attention_uses_one_precedence_ordered_category_per_queue():
+    queues = {
+        "email": {"failed": 2, "pending": 30, "status": "critical"},
+        "sms": {"failed": 0, "pending": 30, "status": "healthy"},
+        "imageEnhancement": {"failed": 1, "pending": 0, "status": "critical"},
+        "mediaProcessing": {"failed": 4, "pending": 0, "status": "degraded"},
+        "productUpload": {"failed": 0, "pending": 0, "status": "unknown"},
+    }
+
+    items = _queue_attention_candidates(queues, pending_threshold=25)
+
+    assert [(item["code"], item["count"], item["severity"]) for item in items] == [
+        ("failed_email", 2, "critical"),
+        ("sms_backlog", 30, "warning"),
+        ("image_failures", 1, "warning"),
+        ("media_failures", 4, "warning"),
+        ("product_upload_queue_health", 1, "warning"),
+    ]
+    assert len({item["code"].split("_")[0] for item in items}) == len(items)
+
+
+def test_new_queue_failure_is_critical_only_when_reported_status_is_critical():
+    queues = {
+        "email": {"failed": 0, "pending": 0, "status": "healthy"},
+        "sms": {"failed": 0, "pending": 0, "status": "healthy"},
+        "imageEnhancement": {"failed": 0, "pending": 0, "status": "healthy"},
+        "mediaProcessing": {"failed": 1, "pending": 0, "status": "critical"},
+        "productUpload": {"failed": 1, "pending": 0, "status": "healthy"},
+    }
+
+    items = _queue_attention_candidates(queues, pending_threshold=25)
+
+    assert [(item["code"], item["severity"]) for item in items] == [
+        ("media_failures", "critical"),
+        ("product_upload_failures", "warning"),
+    ]
 
 
 class QueueSession(FakeSession):

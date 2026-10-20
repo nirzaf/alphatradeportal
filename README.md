@@ -348,6 +348,13 @@ The Super Admin **Open as** support flow, its 15-minute session boundary, and th
 authenticated browser-debugging procedure are owned by
 [`docs/PORTAL_ACCESS.md`](docs/PORTAL_ACCESS.md).
 
+The Super Admin Overview prioritizes attention categories and five current
+queue snapshots, then shows four selected-period business metrics and expandable
+reporting detail. It displays cockpit dates and activity times in UTC, keeps
+period drafts separate from applied URL state, and opens queue diagnostics
+through a read-only `cockpitQueue` link. See [Project features](docs/PROJECT_FEATURES.md)
+§10.3 and [API](docs/API.md) for data scopes and reporting semantics.
+
 All auth and business mail is centralized in the auth service. Production selects
 the UseSend HTTPS gateway with `MAIL_PROVIDER=usesend` and retries through
 Resend when `MAIL_FALLBACK_PROVIDER=resend`; SMTP remains a configurable

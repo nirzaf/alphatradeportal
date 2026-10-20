@@ -423,7 +423,7 @@ describe("super-admin portal", () => {
     expect(screen.queryByRole("combobox", { name: "Language" })).toBeNull();
     await screen.findByRole("heading", { name: "Overview", level: 1 });
     expect(await screen.findByRole("heading", { name: "Needs attention", level: 2 })).toBeTruthy();
-    expect(screen.getByText("Active buyers")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Business summary" })).toBeTruthy();
 
     for (const section of [
       "All users",
@@ -450,6 +450,53 @@ describe("super-admin portal", () => {
     expect(api.logSources).toHaveBeenCalled();
     expect(api.communicationUsage).toHaveBeenCalled();
     expect(api.cockpitSummary).toHaveBeenCalled();
+  });
+
+  it("opens and closes queue diagnostics through URL state while retaining other parameters", async () => {
+    window.history.replaceState(null, "", "/?section=overview&retain=1");
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    await screen.findByRole("heading", { name: "Business summary" });
+
+    fireEvent.click(screen.getByRole("link", { name: /Email unknown/ }));
+    const detailHeading = await screen.findByRole("heading", {
+      name: "Email diagnostics",
+    });
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("cockpitQueue")).toBe("email");
+      expect(params.get("retain")).toBe("1");
+    });
+    expect(document.activeElement).toBe(detailHeading);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close queue diagnostics" }));
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.has("cockpitQueue")).toBe(false);
+      expect(params.get("retain")).toBe("1");
+    });
+    expect(document.activeElement).toBe(screen.getByRole("link", { name: /Email unknown/ }));
+    expect(screen.queryByRole("heading", { name: "Email diagnostics" })).toBeNull();
+  });
+
+  it("uses native cockpit links to navigate with their supported buyer filters", async () => {
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    await screen.findByRole("heading", { name: "Business summary" });
+    fireEvent.click(screen.getByRole("link", { name: /View buyer accounts/ }));
+
+    await screen.findByRole("heading", { name: "All users", level: 1 });
+    const params = new URLSearchParams(window.location.search);
+    expect(params.get("section")).toBe("users");
+    expect(params.get("userRole")).toBe("buyer");
+    expect(params.has("userSearch")).toBe(false);
+    expect(params.has("userPage")).toBe(false);
   });
 
   it("supports an accessible persistent collapsed sidebar", async () => {
@@ -496,6 +543,7 @@ describe("super-admin portal", () => {
       </LanguageProvider>,
     );
     await screen.findByRole("heading", { name: "Overview", level: 1 });
+    fireEvent.click(screen.getByRole("button", { name: "Support access" }));
     fireEvent.click(screen.getByRole("button", { name: "Open as Buyer" }));
     expect(await screen.findByRole("dialog", { name: "Open as Buyer" })).toBeTruthy();
   });
@@ -607,19 +655,61 @@ describe("super-admin portal", () => {
     expect(await screen.findByText("Selected feedback: 72")).toBeTruthy();
   });
 
-  it("supports date-range reporting controls in the overview", async () => {
+  it("applies custom UTC reporting dates and keeps the applied interval visible", async () => {
     render(
       <LanguageProvider fixedLanguage="en">
         <App />
       </LanguageProvider>,
     );
     await screen.findByRole("heading", { name: "Overview", level: 1 });
-    fireEvent.click(screen.getByRole("button", { name: "Last 7 days" }));
-    expect(screen.getByLabelText("From date")).toBeTruthy();
-    expect(screen.getByLabelText("To date")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Custom" }));
+    fireEvent.change(screen.getByRole("combobox", { name: "Reporting period" }), {
+      target: { value: "custom" },
+    });
+    fireEvent.change(screen.getByLabelText("Start date · UTC"), {
+      target: { value: "2026-08-01" },
+    });
+    fireEvent.change(screen.getByLabelText("End date · UTC"), {
+      target: { value: "2026-08-17" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Apply period" }));
-    await waitFor(() => expect(api.cockpitSummary).toHaveBeenCalled());
+    await waitFor(() =>
+      expect(api.cockpitSummary).toHaveBeenLastCalledWith(
+        { date_from: "2026-08-01", date_to: "2026-08-17" },
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      ),
+    );
+    expect(screen.getByText(/Showing 01 Aug 2026 – 19 Aug 2026 UTC/)).toBeTruthy();
+  });
+
+  it("keeps the successful overview visible and its refresh control focused during a same-period refresh", async () => {
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    await screen.findByRole("heading", { name: "Business summary" });
+    let resolveRefresh!: (value: Awaited<ReturnType<typeof api.cockpitSummary>>) => void;
+    vi.mocked(api.cockpitSummary).mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRefresh = resolve;
+      }),
+    );
+
+    const refresh = screen.getByRole("button", { name: "Refresh overview" });
+    refresh.focus();
+    fireEvent.click(refresh);
+
+    expect(screen.getByRole("heading", { name: "Business summary" })).toBeTruthy();
+    await waitFor(() => expect(refresh.getAttribute("aria-disabled")).toBe("true"));
+    expect(document.activeElement).toBe(refresh);
+    expect(screen.getByRole("button", { name: "Refreshing…" })).toBe(refresh);
+
+    resolveRefresh(await vi.mocked(api.cockpitSummary).mock.results[0]!.value);
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: "Refresh overview" }).getAttribute("aria-disabled"),
+      ).toBe("false"),
+    );
   });
 
   it("filters communication usage by date range and month and renders metric cards", async () => {

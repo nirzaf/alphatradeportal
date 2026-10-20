@@ -118,7 +118,7 @@ const cases = [
   {
     name: "cockpit",
     query: "cockpitPreset=month&cockpitMonth=2026-07",
-    element: <CockpitOverview onNavigate={vi.fn()} />,
+    element: <CockpitOverview onNavigate={vi.fn()} onStepUpRequired={vi.fn()} />,
     probe: hooks.useSuperAdminCockpit,
     expected: { month: "2026-07" },
     input: "cockpit-month",

@@ -137,16 +137,22 @@ describe("Super Admin mobile navigation", () => {
     expect(scrim).toBeTruthy();
     const activeSection = container.querySelector<HTMLAnchorElement>('a[aria-current="page"]');
     expect(activeSection?.textContent).toContain("All users");
-    expect(container.querySelector('a[href="https://admin.example.test"]')?.textContent).toContain(
-      "ADMIN CONSOLE",
+    fireEvent.click(
+      container.querySelector<HTMLButtonElement>('button[aria-label="Support access"]')!,
     );
-    expect(container.querySelector('a[href="https://example.test"]')?.textContent).toContain(
+    expect(screen.getByRole("heading", { name: "Support access" })).toBeTruthy();
+    const portalLinks = screen.getAllByRole("link", {
+      name: /portal|console/i,
+    }) as HTMLAnchorElement[];
+    expect(portalLinks.map((link) => link.textContent?.trim())).toEqual([
       "BUYER PORTAL",
-    );
-    for (const link of container.querySelectorAll('a[target="_blank"]')) {
+      "ADMIN CONSOLE",
+    ]);
+    for (const link of portalLinks) {
+      expect(link.target).toBe("_blank");
       expect(link.getAttribute("rel")).toBe("noopener noreferrer");
     }
-    expect(container.querySelectorAll('a[target="_blank"]')).toHaveLength(2);
+    expect(portalLinks).toHaveLength(2);
   });
 
   it("sends navigation and close actions through semantic controls", async () => {
@@ -206,8 +212,9 @@ describe("Super Admin mobile navigation", () => {
         </BrowserRouter>,
       ),
     );
-    const buyerLink = container.querySelector<HTMLAnchorElement>('a[aria-label="BUYER PORTAL"]')!;
-    const adminLink = container.querySelector<HTMLAnchorElement>('a[aria-label="ADMIN CONSOLE"]')!;
+    fireEvent.click(screen.getByRole("button", { name: "Support access" }));
+    const buyerLink = screen.getByRole("link", { name: /buyer portal/i }) as HTMLAnchorElement;
+    const adminLink = screen.getByRole("link", { name: /admin console/i }) as HTMLAnchorElement;
     expect(buyerLink.target).toBe("_blank");
     expect(adminLink.target).toBe("_blank");
     expect(buyerLink.rel).toBe("noopener noreferrer");
@@ -225,7 +232,9 @@ describe("Super Admin mobile navigation", () => {
     expect(onClose).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("button", { name: "Open as Buyer" }));
+    fireEvent.click(screen.getByRole("button", { name: "Support access" }));
     fireEvent.click(screen.getByRole("button", { name: "Open as Admin" }));
+    fireEvent.click(screen.getByRole("button", { name: "Support access" }));
     fireEvent.click(screen.getByRole("button", { name: "Open as Catalog Staff" }));
     expect(onOpenAs).toHaveBeenNthCalledWith(1, "buyer");
     expect(onOpenAs).toHaveBeenNthCalledWith(2, "admin");

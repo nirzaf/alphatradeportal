@@ -539,7 +539,13 @@ from gross and average value.
 
 The cockpit order average is the selected-period average of commercial orders;
 `grossOrderValue` remains the all-time commercial total, while
-`periodGrossOrderValue`, `duringPeriod`, and `createdToday` are period-scoped.
+`periodGrossOrderValue`, `duringPeriod`, and `averageOrderValue` are
+selected-period values. `createdToday` is the UTC calendar-day count and does
+not follow a historical reporting-period selection. `buyers.withOrdersDuringPeriod`
+counts buyers of any status with any order status in the selected period;
+`buyers.withoutRecentOrder` counts active buyers with no order in that period.
+These are different populations and must not be subtracted from one another.
+
 The operations read model includes email/SMS, image-enhancement, media, and
 staged product-upload queues where those persisted queues exist. `queueHealth`
 and `queueHealthDetail` report bounded backlog, retry, failure, stale-claim,
@@ -547,9 +553,28 @@ cleanup, latency, and durable worker-heartbeat signals. Status values are
 `healthy`, `degraded`, `critical`, or `unknown`; provider latency is `null`
 until a provider start/end pair is persisted. Queue entries also expose the
 oldest pending/provider-pending ages, cleanup age, and worker-heartbeat age in
-seconds when those timestamps are available. Health exposes `healthy`,
-`degraded`, or `critical` based on dependency state, queue failures, queue
-status, and bounded recent Loki error/warning counts.
+seconds when those timestamps are available. Email, SMS, image enhancement,
+media processing, and product upload completed counts have different scopes:
+email/SMS/product-upload are retained queue records across time; image/media
+are selected-period aggregates. Their latency aggregates are not necessarily
+period-scoped. The `attention.total` field counts categories, not incidents or
+the sum of heterogeneous queue and business counts. Each queue contributes at
+most one category: recorded failures take precedence, then critical/degraded/
+unknown status, then the existing email/SMS backlog threshold. Email/SMS
+failure categories remain critical; image failure records remain warning;
+media/upload failures are critical only when their reported queue status is
+critical. Failure totals describe retained records/attempts, not open customer
+incidents, and retries do not imply that historical failure records disappear.
+
+`health.status` is the current Services & queues snapshot based on dependency
+probe/configuration state, persisted queue failures/status, and Loki sample
+availability. The bounded Loki sample is a separate projection of up to 100
+entries from the preceding 24 hours; its sampled error/warning counts do not
+directly determine the overall health status. A missing sample or worker heartbeat is unavailable telemetry,
+not proof of a zero count or empty queue. Recent activity is an all-time,
+bounded projection of up to 20 qualifying business/auth events; six routine
+Super Admin read events are excluded before limiting, while their audit records
+remain persisted. The dashboard displays at most five events from this result.
 
 The cockpit intentionally does not claim aged-image SLAs, retention/churn
 analytics, recipient-level communication history, or pre-ledger communication
