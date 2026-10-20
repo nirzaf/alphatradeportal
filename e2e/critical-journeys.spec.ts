@@ -132,6 +132,14 @@ test("@regression buyer verifies a mandatory SMS OTP before mobile-number login"
 test("@smoke @agent-critical buyer completes a keyboard-operable order journey", async ({
   page,
 }) => {
+  let draft = { items: [] as Array<{ productId: number; quantity: number }>, version: 0 };
+  await page.route(/\/api\/v1\/buyer\/draft-cart$/, async (route) => {
+    if (route.request().method() === "PUT") {
+      const body = route.request().postDataJSON() as typeof draft & { expectedVersion: number };
+      draft = { items: body.items, version: body.expectedVersion + 1 };
+    }
+    await route.fulfill({ json: draft });
+  });
   await page.goto(BUYER_URL);
   await page.locator('a[href="/?auth=login"]:visible').first().click();
   const identifier = page.getByLabel(/Email or mobile number/i);
@@ -186,8 +194,11 @@ test("@smoke @agent-critical buyer completes a keyboard-operable order journey",
     await expect(submissionNotice).toBeVisible();
   }
 
-  await page.getByRole("link", { name: "My orders", exact: true }).click();
-  await expect(page.getByText(/AT-[A-F0-9]{10}/).first()).toBeVisible();
+  const receipt = page.getByRole("dialog", { name: "Shopping cart" });
+  await expect(receipt.getByText(criticalJourneyOrderNumber!, { exact: false })).toBeVisible();
+  await receipt.getByRole("button", { name: "View order", exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`buyerOrder=${criticalJourneyOrderNumber}`));
+  await expect(page.getByRole("dialog")).toContainText(criticalJourneyOrderNumber!);
 });
 
 test("@regression @agent-critical admin completes OTP, rejects a buyer with a reason, and advances an order", async ({

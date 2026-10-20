@@ -140,7 +140,7 @@ test("@regression two Buyer tabs preserve local edits and offer explicit draft c
       (response) =>
         response.request().method() === "PUT" && response.url().endsWith("/buyer/draft-cart"),
     );
-    await page.getByRole("button", { name: "Add to cart", exact: true }).first().click();
+    await page.getByRole("button", { name: "Increase E2E Ceylon Tea", exact: true }).click();
     const first = await saved;
     expect(first.status()).toBe(200);
     const version = (await first.json()).version;
@@ -148,10 +148,10 @@ test("@regression two Buyer tabs preserve local edits and offer explicit draft c
       (response) =>
         response.request().method() === "PUT" && response.url().endsWith("/buyer/draft-cart"),
     );
-    await other.getByRole("button", { name: "Add to cart", exact: true }).first().click();
+    await other.getByRole("button", { name: "Increase E2E Ceylon Tea", exact: true }).click();
     expect((await conflict).status()).toBe(409);
     await expect(other.getByRole("alert")).toContainText("another session");
-    await other.getByRole("button", { name: "Add to cart", exact: true }).first().click();
+    await other.getByRole("button", { name: "Increase E2E Ceylon Tea", exact: true }).click();
     const recovered = other.waitForResponse(
       (response) =>
         response.request().method() === "PUT" && response.url().endsWith("/buyer/draft-cart"),
@@ -165,7 +165,7 @@ test("@regression two Buyer tabs preserve local edits and offer explicit draft c
       (response) =>
         response.request().method() === "PUT" && response.url().endsWith("/buyer/draft-cart"),
     );
-    await page.getByRole("button", { name: "Add to cart", exact: true }).first().click();
+    await page.getByRole("button", { name: "Increase E2E Ceylon Tea", exact: true }).click();
     expect((await stale).status()).toBe(409);
     await page.getByRole("button", { name: "Reload saved cart", exact: true }).click();
     await expect(page.getByRole("alert")).toHaveCount(0);

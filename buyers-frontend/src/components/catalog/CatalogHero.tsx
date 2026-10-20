@@ -3,16 +3,15 @@ import { useLanguage } from "@alphatrade/shared";
 import { PackageCheck } from "lucide-react";
 
 export interface CatalogHeroProps {
-  totalCount: number;
-  inStockCount: number;
+  totalCount: number | null;
   onSupplierAssurance: () => void;
 }
 
-export function CatalogHero({ totalCount, inStockCount, onSupplierAssurance }: CatalogHeroProps) {
+export function CatalogHero({ totalCount, onSupplierAssurance }: CatalogHeroProps) {
   const { t, formatNumber } = useLanguage();
 
   return (
-    <section className="hidden sm:block relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-black via-brand-dark to-brand text-white p-5 sm:p-6 mb-5 shadow-md">
+    <section className="hidden sm:block relative overflow-hidden rounded-2xl bg-gradient-to-br from-brand-black via-brand-dark to-brand text-white px-5 py-4 sm:px-6 mb-4 shadow-md">
       {/* Background Decorative Rings */}
       <div
         className="absolute -right-20 -top-28 size-80 rounded-full border border-white/10 pointer-events-none"
@@ -23,12 +22,12 @@ export function CatalogHero({ totalCount, inStockCount, onSupplierAssurance }: C
         aria-hidden="true"
       />
 
-      <div className="relative z-10 max-w-3xl flex flex-col gap-4">
+      <div className="relative z-10 max-w-4xl flex flex-col gap-3">
         <div>
           <span className="text-[11px] font-extrabold uppercase tracking-widest text-red-200">
             {t("wholesaleMarketplace")}
           </span>
-          <h1 className="font-display font-extrabold text-2xl sm:text-3xl lg:text-4xl text-white tracking-tight mt-1 text-balance">
+          <h1 className="font-display font-extrabold text-xl sm:text-2xl text-white tracking-tight mt-1 text-balance">
             {t("stockBusiness")} <em className="not-italic text-red-200">{t("growConfidence")}</em>
           </h1>
         </div>
@@ -36,22 +35,16 @@ export function CatalogHero({ totalCount, inStockCount, onSupplierAssurance }: C
         {/* Bottom Bar: Stats + Verified Action */}
         <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-white/15">
           <div className="flex items-center divide-x divide-white/20">
-            <div className="pr-4 sm:pr-6">
-              <b className="font-display font-extrabold text-base sm:text-lg tabular-nums">
-                {formatNumber(totalCount)}
-              </b>
-              <small className="block text-[11px] text-red-100/80 font-medium">
-                {t("products")}
-              </small>
-            </div>
-            <div className="px-4 sm:px-6">
-              <b className="font-display font-extrabold text-base sm:text-lg tabular-nums">
-                {formatNumber(inStockCount)}
-              </b>
-              <small className="block text-[11px] text-red-100/80 font-medium">
-                {t("inStock")}
-              </small>
-            </div>
+            {totalCount !== null && (
+              <div className="pr-4 sm:pr-6">
+                <b className="font-display font-extrabold text-base sm:text-lg tabular-nums">
+                  {formatNumber(totalCount)}
+                </b>
+                <small className="block text-[11px] text-red-100/80 font-medium">
+                  {t("products")}
+                </small>
+              </div>
+            )}
           </div>
 
           <div>

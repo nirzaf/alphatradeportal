@@ -92,6 +92,10 @@ function AppContent() {
   const { content: businessContent } = useBusinessContent(!!user);
   const [catalogProductCache, setCatalogProductCache] = useState<Product[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
+  const [favoriteIdsLoading, setFavoriteIdsLoading] = useState(false);
+  const [favoriteIdsError, setFavoriteIdsError] = useState(false);
+  const [favoriteIdsLoadedFor, setFavoriteIdsLoadedFor] = useState<number | null>(null);
+  const [favoriteIdsLoadAttempt, setFavoriteIdsLoadAttempt] = useState(0);
   const favoriteState = useRef<number[]>([]);
   const favoriteGeneration = useRef(0);
   const favoritesReady = useRef(false);
@@ -127,6 +131,19 @@ function AppContent() {
     canLoadBuyerPortal && user?.status === "active" && user.role === "buyer";
   const favoriteProductsQuery = useCatalogProductsByIds(favoriteIds, canLoadFavoriteProducts);
   const favoriteProducts = favoriteProductsQuery.products;
+  const favoriteIdsAvailable =
+    canLoadFavoriteProducts &&
+    user?.id != null &&
+    favoriteIdsLoadedFor === user.id &&
+    !favoriteIdsLoading &&
+    !favoriteIdsError;
+  const favoriteProductsLoading =
+    canLoadFavoriteProducts &&
+    !favoriteIdsError &&
+    (!favoriteIdsAvailable || favoriteProductsQuery.isPending);
+  const favoriteProductsError =
+    canLoadFavoriteProducts &&
+    (favoriteIdsError || (favoriteIdsAvailable && Boolean(favoriteProductsQuery.error)));
   const favoriteProductIdsKey = favoriteProducts.map((product) => product.id).join(",");
   const activeProduct =
     productId === null
@@ -226,6 +243,18 @@ function AppContent() {
     setCartOpen(true);
     trackCatalogEvent("cart_opened");
   }, []);
+  const onViewOrderFromReceipt = useCallback(
+    (orderNumber: string) => {
+      setCartOpen(false);
+      setSelectedTrackingOrder({ id: orderNumber });
+      updateQuery({ view: "buyer", buyerSection: "orders", buyerOrder: orderNumber }, false);
+    },
+    [updateQuery],
+  );
+  const retryFavoriteLoad = () => {
+    setFavoriteIdsLoadAttempt((attempt) => attempt + 1);
+    return favoriteProductsQuery.refetch();
+  };
 
   const appendCatalogProducts = useCallback((nextProducts: Product[]) => {
     setCatalogProductCache((current) => {
@@ -256,6 +285,9 @@ function AppContent() {
   useEffect(() => {
     const generation = ++favoriteGeneration.current;
     favoritesReady.current = false;
+    setFavoriteIdsLoadedFor(null);
+    setFavoriteIdsLoading(canLoadFavoriteProducts);
+    setFavoriteIdsError(false);
     favoriteState.current = [];
     setFavoriteIds([]);
     favoriteQueues.current.clear();
@@ -289,7 +321,12 @@ function AppContent() {
           }
           return;
         }
-        const imported = await importLegacyFavorites(legacyIds);
+        let imported: Awaited<ReturnType<typeof importLegacyFavorites>>;
+        try {
+          imported = await importLegacyFavorites(legacyIds);
+        } catch {
+          return;
+        }
         try {
           window.localStorage.setItem(decisionKey, "imported");
           window.localStorage.removeItem(FAVORITES_STORAGE_KEY);
@@ -302,15 +339,24 @@ function AppContent() {
           setFavoriteIds(favoriteState.current);
         }
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (generation === favoriteGeneration.current) favoritesReady.current = true;
+      .then(() => {
+        if (disposed || generation !== favoriteGeneration.current) return;
+        favoritesReady.current = true;
+        setFavoriteIdsLoadedFor(user?.id ?? null);
+        setFavoriteIdsLoading(false);
+        setFavoriteIdsError(false);
+      })
+      .catch(() => {
+        if (disposed || generation !== favoriteGeneration.current) return;
+        favoritesReady.current = false;
+        setFavoriteIdsLoading(false);
+        setFavoriteIdsError(true);
       });
     return () => {
       disposed = true;
       favoriteGeneration.current = generation + 1;
     };
-  }, [canLoadFavoriteProducts, t, user?.id]);
+  }, [canLoadFavoriteProducts, favoriteIdsLoadAttempt, t, user?.id]);
 
   useEffect(() => {
     if (favoriteProducts.length === 0) return;
@@ -395,11 +441,12 @@ function AppContent() {
             ? [...new Set([...favoriteState.current, productId])]
             : favoriteState.current.filter((id) => id !== productId);
           setFavoriteIds(favoriteState.current);
+          showToast(t("unableSave"));
         }
       });
       favoriteQueues.current.set(productId, queued);
     },
-    [canLoadFavoriteProducts],
+    [canLoadFavoriteProducts, showToast, t],
   );
 
   if (location.pathname === "/reset-password")
@@ -467,8 +514,19 @@ function AppContent() {
 
   return (
     <CartProvider
+      key={`${user.role}:${user.id ?? "unknown"}`}
       products={catalogProductCache}
       buyerId={user.role === "buyer" ? user.id : undefined}
+      checkoutDefaults={{
+        deliveryAddress: [user.street_address, user.city, user.district, user.province]
+          .filter((part): part is string => Boolean(part?.trim()))
+          .map((part) => part.trim())
+          .join(", "),
+        billingAddress: [user.street_address, user.city, user.district, user.province]
+          .filter((part): part is string => Boolean(part?.trim()))
+          .map((part) => part.trim())
+          .join(", "),
+      }}
     >
       <div className="min-h-dvh bg-surface-subtle text-ink">
         <a
@@ -516,9 +574,10 @@ function AppContent() {
                 onProductClick={openProduct}
                 favoriteIds={favoriteIds}
                 favoriteProducts={favoriteProducts}
-                favoriteProductsLoading={favoriteProductsQuery.isPending}
-                favoriteProductsError={Boolean(favoriteProductsQuery.error)}
-                favoriteProductsRefetch={favoriteProductsQuery.refetch}
+                favoriteProductsLoading={favoriteProductsLoading}
+                favoriteProductsError={favoriteProductsError}
+                favoriteIdsAvailable={favoriteIdsAvailable}
+                favoriteProductsRefetch={retryFavoriteLoad}
                 onToggleFavorite={toggleFavorite}
                 onDeliveryPolicy={() => setShowDeliveryPolicy(true)}
                 onSupplierAssurance={() => setShowSupplierAssurance(true)}
@@ -532,12 +591,13 @@ function AppContent() {
                 portalData={portalData}
                 isFetching={isFetching}
                 setTrackingOrder={openTrackingOrder}
+                onOpenCart={openCart}
                 favoriteIds={favoriteIds}
                 favoriteProducts={favoriteProducts}
-                favoriteProductsLoading={favoriteProductsQuery.isPending}
-                favoriteProductsError={Boolean(favoriteProductsQuery.error)}
+                favoriteProductsLoading={favoriteProductsLoading}
+                favoriteProductsError={favoriteProductsError}
                 onOpenProduct={openProduct}
-                favoriteProductsRefetch={favoriteProductsQuery.refetch}
+                favoriteProductsRefetch={retryFavoriteLoad}
                 businessContent={businessContent}
               />
             )}
@@ -556,6 +616,7 @@ function AppContent() {
                 user={user}
                 onClose={() => setCartOpen(false)}
                 showToast={showToast}
+                onViewOrder={onViewOrderFromReceipt}
                 paymentDisclaimer={resolveLocalizedText(
                   businessContent.localized?.payment_disclaimer ??
                     businessContent.payment_disclaimer,

@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MemoryRouter } from "react-router-dom";
+import { within } from "@testing-library/react";
 import { LanguageProvider, QueryProvider, type PortalData } from "@alphatrade/shared";
 import { CartProvider } from "@/contexts/CartContext";
 import BuyerDashboard from "@/components/dashboard/buyer/BuyerDashboard";
@@ -55,6 +56,37 @@ const portalData: PortalData = {
 afterEach(cleanup);
 
 describe("buyer dashboard invoice availability", () => {
+  it("links recent order numbers to owned order detail and labels the bounded preview", () => {
+    render(
+      <MemoryRouter initialEntries={["/?retain=1"]}>
+        <LanguageProvider>
+          <QueryProvider>
+            <CartProvider products={portalData.products}>
+              <BuyerDashboard
+                user={{ name: "Buyer" }}
+                portalData={portalData}
+                isFetching={false}
+                setTrackingOrder={vi.fn()}
+                businessContent={{ finance_contact_message: "Finance support" } as never}
+              />
+            </CartProvider>
+          </QueryProvider>
+        </LanguageProvider>
+      </MemoryRouter>,
+    );
+
+    const orderLink = screen.getByRole("link", { name: "View order #AT-CANCELLED" });
+    expect(orderLink.getAttribute("href")).toContain("retain=1");
+    expect(orderLink.getAttribute("href")).toContain("view=buyer");
+    expect(orderLink.getAttribute("href")).toContain("buyerSection=orders");
+    expect(orderLink.getAttribute("href")).toContain("buyerOrder=AT-CANCELLED");
+    expect(screen.getByText("Up to 5 of the latest 100 orders.")).toBeTruthy();
+    const orderCountMetric = screen
+      .getByText("Orders on record", { selector: "p" })
+      .closest(".bg-white") as HTMLElement;
+    expect(within(orderCountMetric!).getByText("Unavailable")).toBeTruthy();
+  });
+
   it("shows valid approved invoices and hides revoked or never-issued invoices", async () => {
     render(
       <MemoryRouter>

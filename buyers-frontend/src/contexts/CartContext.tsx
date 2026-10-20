@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import type { Product } from "@alphatrade/shared";
+import type { BuyerOrderPayload } from "@/api/orders";
 import { useLanguage } from "@alphatrade/shared";
 import { getCatalogProduct, RequestError } from "@alphatrade/shared/api";
 import { getDraftCart, saveDraftCart } from "@/api/buyerFeatures";
@@ -21,7 +22,16 @@ import {
 type CartContextType = {
   items: Record<number, number>;
   cartCount: number;
+  productCount: number;
   cartTotal: number;
+  checkoutDraft: CheckoutDraft;
+  pendingSubmission: PendingBuyerSubmission | null;
+  checkoutLocked: boolean;
+  orderReceipt: string | null;
+  updateCheckoutDraft: (patch: Partial<CheckoutDraft>) => void;
+  setPendingSubmission: (submission: PendingBuyerSubmission | null) => void;
+  setCheckoutLocked: (locked: boolean) => void;
+  setOrderReceipt: (orderNumber: string | null) => void;
   add: (id: number, amount?: number) => void;
   addProduct: (product: Product, amount?: number) => void;
   decrease: (id: number, amount?: number) => void;
@@ -34,6 +44,22 @@ type CartContextType = {
   refreshProductDetails: (products: Product[]) => void;
 };
 
+export type CheckoutDraft = {
+  deliveryAddress: string;
+  billingAddress: string;
+  sameAddress: boolean;
+  poReference: string;
+  paymentTerms: string;
+  requestedDeliveryDate: string;
+  notes: string;
+};
+
+export type PendingBuyerSubmission = {
+  fingerprint: string;
+  key: string;
+  payload: BuyerOrderPayload;
+};
+
 const CartContext = createContext<CartContextType | null>(null);
 const DRAFT_LOAD_RETRY_DELAYS_MS = [150, 400] as const;
 
@@ -41,12 +67,30 @@ export function CartProvider({
   products,
   children,
   buyerId,
+  checkoutDefaults,
 }: {
   products: Product[];
   children: React.ReactNode;
   buyerId?: number;
+  checkoutDefaults?: Pick<CheckoutDraft, "deliveryAddress" | "billingAddress">;
 }) {
   const [cart, setCart] = useState<Record<number, number>>({});
+  const [checkoutDraft, setCheckoutDraft] = useState<CheckoutDraft>(() => ({
+    deliveryAddress: checkoutDefaults?.deliveryAddress ?? "",
+    billingAddress: checkoutDefaults?.billingAddress ?? "",
+    sameAddress: true,
+    poReference: "",
+    paymentTerms: "",
+    requestedDeliveryDate: "",
+    notes: "",
+  }));
+  const [pendingSubmission, setPendingSubmissionState] = useState<PendingBuyerSubmission | null>(
+    null,
+  );
+  const [checkoutLocked, setCheckoutLockedState] = useState(false);
+  const [orderReceipt, setOrderReceipt] = useState<string | null>(null);
+  const checkoutLockedRef = useRef(false);
+  const checkoutIdentity = useRef(buyerId);
   const [draftLoaded, setDraftLoaded] = useState(!buyerId);
   const [draftProducts, setDraftProducts] = useState<Product[]>([]);
   const [quotedProducts, setQuotedProducts] = useState<Product[]>([]);
@@ -79,6 +123,24 @@ export function CartProvider({
     }
     return result;
   }, [draftProducts, products, quotedProducts]);
+
+  useEffect(() => {
+    if (checkoutIdentity.current === buyerId) return;
+    checkoutIdentity.current = buyerId;
+    setCheckoutDraft({
+      deliveryAddress: checkoutDefaults?.deliveryAddress ?? "",
+      billingAddress: checkoutDefaults?.billingAddress ?? "",
+      sameAddress: true,
+      poReference: "",
+      paymentTerms: "",
+      requestedDeliveryDate: "",
+      notes: "",
+    });
+    setPendingSubmissionState(null);
+    checkoutLockedRef.current = false;
+    setCheckoutLockedState(false);
+    setOrderReceipt(null);
+  }, [buyerId, checkoutDefaults?.billingAddress, checkoutDefaults?.deliveryAddress]);
 
   useEffect(() => {
     const generation = ++identityGeneration.current;
@@ -138,6 +200,20 @@ export function CartProvider({
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
   }, [buyerId, reload]);
+
+  const updateCheckoutDraft = useCallback((patch: Partial<CheckoutDraft>) => {
+    if (checkoutLockedRef.current) return;
+    setCheckoutDraft((current) => ({ ...current, ...patch }));
+  }, []);
+
+  const setPendingSubmission = useCallback((submission: PendingBuyerSubmission | null) => {
+    setPendingSubmissionState(submission);
+  }, []);
+
+  const setCheckoutLocked = useCallback((locked: boolean) => {
+    checkoutLockedRef.current = locked;
+    setCheckoutLockedState(locked);
+  }, []);
 
   const markLocalCartEdited = useCallback(() => {
     localCartEdited.current = true;
@@ -216,6 +292,7 @@ export function CartProvider({
 
   const add = useCallback(
     (id: number, amount?: number) => {
+      if (checkoutLockedRef.current) return;
       markLocalCartEdited();
       setCart((c) => {
         const product = productsById.get(id);
@@ -235,6 +312,7 @@ export function CartProvider({
 
   const addProduct = useCallback(
     (product: Product, amount?: number) => {
+      if (checkoutLockedRef.current) return;
       markLocalCartEdited();
       setDraftProducts((current) => [...current.filter((item) => item.id !== product.id), product]);
       setCart((current) => {
@@ -252,6 +330,7 @@ export function CartProvider({
 
   const decrease = useCallback(
     (id: number, amount?: number) => {
+      if (checkoutLockedRef.current) return;
       markLocalCartEdited();
       setCart((c) => {
         const next = { ...c };
@@ -277,6 +356,7 @@ export function CartProvider({
 
   const setProductQty = useCallback(
     (id: number, qty: number) => {
+      if (checkoutLockedRef.current) return;
       markLocalCartEdited();
       setCart((c) => {
         const product = productsById.get(id);
@@ -313,6 +393,7 @@ export function CartProvider({
   }, [productsById]);
 
   const clear = useCallback(() => {
+    if (checkoutLockedRef.current) return;
     ++identityGeneration.current;
     ++saveSequence.current;
     saveBlocked.current = true;
@@ -352,6 +433,7 @@ export function CartProvider({
 
   const remove = useCallback(
     (id: number) => {
+      if (checkoutLockedRef.current) return;
       markLocalCartEdited();
       setCart((current) => {
         if (!(id in current)) return current;
@@ -365,6 +447,7 @@ export function CartProvider({
 
   const replaceItems = useCallback(
     (items: Array<{ product: Product; quantity: number }>) => {
+      if (checkoutLockedRef.current) return;
       markLocalCartEdited();
       setDraftProducts(items.map(({ product }) => product));
       setCart(
@@ -384,20 +467,30 @@ export function CartProvider({
   const getProductQty = useCallback((id: number) => cart[id] || 0, [cart]);
   const getProduct = useCallback((id: number) => productsById.get(id), [productsById]);
 
-  const { cartCount, cartTotal } = useMemo(() => {
+  const { cartCount, productCount, cartTotal } = useMemo(() => {
     const count = Object.values(cart).reduce((a, b) => a + b, 0);
+    const productsCount = Object.values(cart).filter((quantity) => quantity > 0).length;
     const total = Object.entries(cart).reduce(
       (sum, [id, qty]) => sum + (productsById.get(+id)?.price || 0) * qty,
       0,
     );
-    return { cartCount: count, cartTotal: total };
+    return { cartCount: count, productCount: productsCount, cartTotal: total };
   }, [cart, productsById]);
 
   const value = useMemo(
     () => ({
       items: cart,
       cartCount,
+      productCount,
       cartTotal,
+      checkoutDraft,
+      pendingSubmission,
+      checkoutLocked,
+      orderReceipt,
+      updateCheckoutDraft,
+      setPendingSubmission,
+      setCheckoutLocked,
+      setOrderReceipt,
       add,
       addProduct,
       decrease,
@@ -412,7 +505,16 @@ export function CartProvider({
     [
       cart,
       cartCount,
+      productCount,
       cartTotal,
+      checkoutDraft,
+      pendingSubmission,
+      checkoutLocked,
+      orderReceipt,
+      updateCheckoutDraft,
+      setPendingSubmission,
+      setCheckoutLocked,
+      setOrderReceipt,
       add,
       addProduct,
       decrease,

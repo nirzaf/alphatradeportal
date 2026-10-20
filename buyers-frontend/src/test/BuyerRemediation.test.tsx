@@ -65,9 +65,13 @@ describe("buyer UI remediation", () => {
         stockAlertSms: false,
       });
     mount(portal, { user: { id: 1, name: "Buyer", role: "buyer" } });
-    const preferences = screen
-      .getByRole("heading", { name: "Notification preferences" })
-      .closest("section")!;
+    const preferencesSummary = screen.getByText("Notification preferences", {
+      selector: "summary",
+    });
+    const preferences = preferencesSummary.closest("details")!;
+    expect(preferences.open).toBe(false);
+    fireEvent.click(preferencesSummary);
+    expect(preferences.open).toBe(true);
     expect(within(preferences).getAllByRole("checkbox")).toHaveLength(6);
     expect(
       within(preferences)
@@ -122,7 +126,8 @@ describe("buyer UI remediation", () => {
     );
     mount();
 
-    const ordersLink = screen.getByRole("link", { name: /^View all orders$/ });
+    const orderActions = screen.getByRole("navigation", { name: "Order actions" });
+    const ordersLink = within(orderActions).getByRole("link", { name: "View all orders" });
     const ordersSearch = new URL(ordersLink.getAttribute("href")!, window.location.href)
       .searchParams;
     expect(ordersLink.tagName).toBe("A");

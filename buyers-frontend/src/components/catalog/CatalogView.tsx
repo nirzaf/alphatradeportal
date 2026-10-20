@@ -19,14 +19,18 @@ import {
 } from "@alphatrade/shared";
 import { DEFAULT_BUSINESS_CONTENT } from "@alphatrade/shared/api";
 import { useCart } from "@/contexts/CartContext";
-import { ChevronRight, Heart, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Heart, Search } from "lucide-react";
 import { ProductCard } from "./ProductCard";
 import { CatalogSidebar } from "./CatalogSidebar";
 import { CatalogHero } from "./CatalogHero";
 import { CatalogToolbar } from "./CatalogToolbar";
 import { PromoBanner } from "./PromoBanner";
 import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
-import { canPurchaseProduct, hasProductDiscount } from "./productRules";
+import {
+  canPurchaseProduct,
+  getPreviousPurchaseQuantity,
+  hasProductDiscount,
+} from "./productRules";
 
 type Props = {
   categories: string[];
@@ -42,6 +46,7 @@ type Props = {
   favoriteProducts: Product[];
   favoriteProductsLoading: boolean;
   favoriteProductsError: boolean;
+  favoriteIdsAvailable?: boolean;
   favoriteProductsRefetch?: () => Promise<unknown[]>;
   onToggleFavorite: (productId: number) => void;
 };
@@ -100,10 +105,11 @@ function CatalogViewContent({
   favoriteProducts,
   favoriteProductsLoading,
   favoriteProductsError,
+  favoriteIdsAvailable = true,
   favoriteProductsRefetch = async () => [],
   onToggleFavorite,
 }: Props) {
-  const { add, decrease, getProductQty, setProductQty } = useCart();
+  const { add, getProductQty, setProductQty, checkoutLocked } = useCart();
   const [searchParams, setSearchParams] = useSearchParams();
   const { t, language, formatNumber } = useLanguage();
   const navigationType = useNavigationType();
@@ -122,7 +128,7 @@ function CatalogViewContent({
   const loadedCatalogQueryKeyRef = useRef<string | null>(null);
   const loadedCatalogPageCountRef = useRef(0);
   const loadMoreInFlightRef = useRef(false);
-  const gridRef = useRef<HTMLDivElement>(null);
+  const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
   const requestedPage = Math.max(1, Math.floor(Number(searchParams.get("catalogPage")) || 1));
   const clearingFiltersRef = useRef(false);
 
@@ -250,9 +256,9 @@ function CatalogViewContent({
     return page?.products ?? page?.items ?? [];
   }, [catalogPages, pageIndex]);
   const facets = firstCatalogPage?.facets;
-  const totalCatalogCount = firstCatalogPage?.totalCount ?? facets?.totalCount ?? items.length;
-  const inStockCatalogCount = facets?.inStockCount ?? 0;
-  const offerCatalogCount = facets?.offerCount ?? 0;
+  const totalCatalogCount = firstCatalogPage?.totalCount ?? facets?.totalCount ?? null;
+  const inStockCatalogCount = facets?.inStockCount ?? null;
+  const offerCatalogCount = facets?.offerCount ?? null;
   const categoryCounts = facets?.categoryCounts ?? {};
   const loading =
     filters.category === "Favourites" ? favoriteProductsLoading : catalogQuery.isPending;
@@ -287,7 +293,8 @@ function CatalogViewContent({
           else params.set("catalogPage", String(next));
           return params;
         });
-        gridRef.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
+        resultsHeadingRef.current?.focus();
+        resultsHeadingRef.current?.scrollIntoView?.({ block: "start", behavior: "instant" });
       } finally {
         loadMoreInFlightRef.current = false;
       }
@@ -345,15 +352,17 @@ function CatalogViewContent({
       });
     }
     if (searchDebounced.trim()) {
-      const resultCount = firstCatalogPage.totalCount ?? facets?.totalCount ?? items.length;
-      const searchKey = `${searchDebounced.trim()}::${resultCount}`;
-      if (lastSearchEventRef.current !== searchKey) {
-        lastSearchEventRef.current = searchKey;
-        trackCatalogEvent("catalog_search", {
-          searchTerm: searchDebounced,
-          resultCount,
-          metadata: { zeroResult: resultCount === 0 },
-        });
+      const resultCount = firstCatalogPage.totalCount ?? facets?.totalCount;
+      if (resultCount != null) {
+        const searchKey = `${searchDebounced.trim()}::${resultCount}`;
+        if (lastSearchEventRef.current !== searchKey) {
+          lastSearchEventRef.current = searchKey;
+          trackCatalogEvent("catalog_search", {
+            searchTerm: searchDebounced,
+            resultCount,
+            metadata: { zeroResult: resultCount === 0 },
+          });
+        }
       }
     }
   }, [facets, filters, firstCatalogPage, items.length, searchDebounced]);
@@ -431,17 +440,21 @@ function CatalogViewContent({
       : items;
   const totalCount =
     filters.category === "Favourites"
-      ? favoriteProductsLoading
-        ? favoriteIds.length
+      ? favoriteProductsLoading || favoriteProductsError || !favoriteIdsAvailable
+        ? null
         : favoriteItems.length
       : totalCatalogCount;
   const inStockCount =
     filters.category === "Favourites"
-      ? favoriteProducts.filter(canPurchaseProduct).length
+      ? favoriteProductsLoading || favoriteProductsError || !favoriteIdsAvailable
+        ? null
+        : favoriteProducts.filter(canPurchaseProduct).length
       : inStockCatalogCount;
   const offerCount =
     filters.category === "Favourites"
-      ? favoriteProducts.filter(hasProductDiscount).length
+      ? favoriteProductsLoading || favoriteProductsError || !favoriteIdsAvailable
+        ? null
+        : favoriteProducts.filter(hasProductDiscount).length
       : offerCatalogCount;
 
   const activeFilters = useMemo(() => {
@@ -516,9 +529,9 @@ function CatalogViewContent({
 
   const handleDecreaseCart = useCallback(
     (product: Product) => {
-      decrease(product.id);
+      setProductQty(product.id, getPreviousPurchaseQuantity(product, getProductQty(product.id)));
     },
-    [decrease],
+    [getProductQty, setProductQty],
   );
 
   const overviewParams = new URLSearchParams(searchParams);
@@ -526,6 +539,55 @@ function CatalogViewContent({
   overviewParams.delete("buyerSection");
   overviewParams.delete("buyerOrder");
   overviewParams.delete("product");
+
+  function renderPagination(announce: boolean) {
+    const start = formatNumber((visiblePage - 1) * PAGE_SIZE + 1);
+    const end = formatNumber((visiblePage - 1) * PAGE_SIZE + displayedItems.length);
+    const canGoNext =
+      filters.category === "Favourites" ? visiblePage * PAGE_SIZE < favoriteItems.length : hasMore;
+    return (
+      <nav
+        aria-label={t("pagination")}
+        className="my-2 flex min-w-0 flex-nowrap items-center justify-between gap-2 sm:my-3 sm:gap-3"
+      >
+        <p
+          aria-live={announce ? "polite" : undefined}
+          className="min-w-0 whitespace-nowrap text-xs text-slate-600 sm:text-sm"
+        >
+          {totalCount === null
+            ? t("paginationShowingUnknown", { start, end })
+            : t("paginationShowing", { start, end, total: formatNumber(totalCount) })}
+        </p>
+        <div className="flex shrink-0 gap-1 sm:gap-3">
+          <Button
+            variant="secondary"
+            aria-label={t("paginationPrevious")}
+            disabled={loadingMore || visiblePage === 1}
+            onClick={() => void navigatePage(visiblePage - 1)}
+            className="size-11 min-h-11 px-0 sm:size-auto sm:px-4"
+          >
+            <ChevronLeft className="size-4 sm:hidden" aria-hidden="true" />
+            <span className="sr-only sm:not-sr-only">{t("paginationPrevious")}</span>
+          </Button>
+          <Button
+            variant="secondary"
+            aria-label={loadingMore ? t("loadingPortal") : t("paginationNext")}
+            loading={loadingMore}
+            disabled={loadingMore || !canGoNext}
+            onClick={() => void navigatePage(visiblePage + 1)}
+            className="size-11 min-h-11 px-0 sm:size-auto sm:px-4"
+          >
+            {!loadingMore ? (
+              <>
+                <ChevronRight className="size-4 sm:hidden" aria-hidden="true" />
+                <span className="sr-only sm:not-sr-only">{t("paginationNext")}</span>
+              </>
+            ) : null}
+          </Button>
+        </div>
+      </nav>
+    );
+  }
 
   return (
     <div className="mx-auto w-full max-w-[1440px] px-3 sm:px-6 lg:px-8 pb-20">
@@ -553,11 +615,7 @@ function CatalogViewContent({
       </nav>
 
       {/* Hero Header */}
-      <CatalogHero
-        totalCount={totalCount}
-        inStockCount={inStockCount}
-        onSupplierAssurance={onSupplierAssurance}
-      />
+      <CatalogHero totalCount={totalCount} onSupplierAssurance={onSupplierAssurance} />
 
       {/* Promotional Hero Banner — only shown when admin has enabled it */}
       {Boolean(businessContent?.promo_banner_active) &&
@@ -578,7 +636,7 @@ function CatalogViewContent({
           categoryCounts={categoryCounts}
           selectedCategory={filters.category}
           totalCount={totalCount}
-          favoritesCount={favoriteIds.length}
+          favoritesCount={favoriteIdsAvailable ? favoriteIds.length : null}
           onSelectCategory={setCategory}
           inStockOnly={filters.inStockOnly}
           onToggleInStockOnly={setInStockOnly}
@@ -606,7 +664,9 @@ function CatalogViewContent({
             categoryHierarchy={categoryHierarchy}
             category={filters.category}
             totalCount={totalCount}
+            isLoading={loading}
             itemsCount={displayedItems.length}
+            resultsHeadingRef={resultsHeadingRef}
             searchQuery={searchQuery}
             onSearchChange={setSearchQuery}
             sort={filters.sort}
@@ -615,10 +675,12 @@ function CatalogViewContent({
             activeFilterCount={activeFilters.length}
             categories={categories}
             categoryCounts={categoryCounts}
-            favouritesCount={favoriteIds.length}
+            favouritesCount={favoriteIdsAvailable ? favoriteIds.length : null}
             onSelectCategory={setCategory}
             compactCategoryVisible={filtersCollapsed}
           />
+
+          {displayedItems.length > 0 && renderPagination(false)}
 
           {/* Active Filter Chips */}
           {activeFilters.length > 0 && (
@@ -645,7 +707,7 @@ function CatalogViewContent({
           {/* Skeletons on Initial Load */}
           {loading && displayedItems.length === 0 ? (
             <div
-              className="productGrid grid auto-rows-fr grid-cols-1 min-[360px]:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-4 w-full"
+              className="productGrid grid auto-rows-fr grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2 sm:gap-4 w-full"
               aria-busy="true"
               aria-label={t("loadingPortal")}
             >
@@ -692,10 +754,7 @@ function CatalogViewContent({
 
           {/* Product Grid */}
           {!loading && displayedItems.length > 0 ? (
-            <div
-              ref={gridRef}
-              className="scroll-mt-6 productGrid grid auto-rows-fr grid-cols-1 min-[360px]:grid-cols-2 xl:grid-cols-4 gap-2 sm:gap-4 w-full"
-            >
+            <div className="scroll-mt-6 productGrid grid auto-rows-fr grid-cols-1 min-[360px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-2 sm:gap-4 w-full">
               {displayedItems.map((product) => (
                 <div
                   key={product.id}
@@ -705,12 +764,14 @@ function CatalogViewContent({
                     product={product}
                     categoryHierarchy={categoryHierarchy}
                     isFavorite={favoriteIdSet.has(product.id)}
+                    favoritesAvailable={favoriteIdsAvailable}
                     onToggleFavorite={toggleFavorite}
                     onProductClick={onProductClick}
                     onAddToCart={handleAddToCart}
                     onSetCartQty={handleSetCartQty}
                     onDecreaseCart={handleDecreaseCart}
                     inCartQty={getProductQty(product.id)}
+                    cartLocked={checkoutLocked}
                   />
                 </div>
               ))}
@@ -754,41 +815,7 @@ function CatalogViewContent({
             )
           ) : null}
 
-          {displayedItems.length > 0 && (
-            <nav
-              aria-label={t("pagination")}
-              className="mt-8 flex flex-wrap items-center justify-between gap-4"
-            >
-              <p aria-live="polite" className="text-sm text-slate-600">
-                {t("paginationShowing", {
-                  start: formatNumber((visiblePage - 1) * PAGE_SIZE + 1),
-                  end: formatNumber((visiblePage - 1) * PAGE_SIZE + displayedItems.length),
-                  total: formatNumber(totalCount),
-                })}
-              </p>
-              <div className="flex gap-3">
-                <Button
-                  variant="secondary"
-                  disabled={loadingMore || visiblePage === 1}
-                  onClick={() => void navigatePage(visiblePage - 1)}
-                >
-                  {t("paginationPrevious")}
-                </Button>
-                <Button
-                  variant="secondary"
-                  disabled={
-                    loadingMore ||
-                    (filters.category === "Favourites"
-                      ? visiblePage * PAGE_SIZE >= favoriteItems.length
-                      : !hasMore)
-                  }
-                  onClick={() => void navigatePage(visiblePage + 1)}
-                >
-                  {loadingMore ? t("loadingPortal") : t("paginationNext")}
-                </Button>
-              </div>
-            </nav>
-          )}
+          {displayedItems.length > 0 && renderPagination(true)}
         </div>
       </section>
     </div>

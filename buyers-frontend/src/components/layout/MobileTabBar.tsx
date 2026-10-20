@@ -28,8 +28,8 @@ export default function MobileTabBar({ view, setCartOpen }: Props) {
     }
     return { pathname: location.pathname, search: next.toString() };
   }
-  const { cartCount } = useCart();
-  const { t } = useLanguage();
+  const { cartCount, productCount } = useCart();
+  const { t, formatNumber } = useLanguage();
 
   return (
     <nav
@@ -63,17 +63,17 @@ export default function MobileTabBar({ view, setCartOpen }: Props) {
       <button
         type="button"
         onClick={() => setCartOpen(true)}
-        aria-label={`${t("cart")}${cartCount > 0 ? ` (${cartCount})` : ""}`}
+        aria-label={`${t("cart")}${productCount > 0 ? ` (${t("cartItemsSummary", { products: formatNumber(productCount), units: formatNumber(cartCount) })})` : ""}`}
         className="relative flex min-h-11 min-w-16 flex-col items-center justify-center gap-0.5 rounded-xl px-3 py-1 text-[11px] font-bold font-sans text-slate-500 transition-[background-color,color,box-shadow] cursor-pointer select-none hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
       >
         <span className="relative flex items-center justify-center">
           <ShoppingCart size={20} aria-hidden="true" />
-          {cartCount > 0 && (
+          {productCount > 0 && (
             <em
               className="not-italic absolute -top-1.5 -right-2 size-4.5 rounded-full bg-brand text-white text-[10px] font-extrabold flex items-center justify-center ring-2 ring-white"
               aria-hidden="true"
             >
-              {cartCount}
+              {formatNumber(productCount)}
             </em>
           )}
         </span>

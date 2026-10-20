@@ -25,15 +25,15 @@ export interface CatalogSidebarProps {
   categoryHierarchy?: CategoryHierarchyNode[];
   categoryCounts: Record<string, number>;
   selectedCategory: string;
-  totalCount: number;
-  favoritesCount?: number;
+  totalCount: number | null;
+  favoritesCount?: number | null;
   onSelectCategory: (cat: string) => void;
   inStockOnly: boolean;
   onToggleInStockOnly: (val: boolean) => void;
-  inStockCount: number;
+  inStockCount: number | null;
   specialOffersOnly: boolean;
   onToggleSpecialOffersOnly: (val: boolean) => void;
-  offerCount: number;
+  offerCount: number | null;
   onDeliveryPolicy: () => void;
   mobileOpen: boolean;
   onCloseMobile: () => void;
@@ -46,8 +46,7 @@ export function CatalogSidebar({
   categoryHierarchy = [],
   categoryCounts,
   selectedCategory,
-  totalCount,
-  favoritesCount = 0,
+  favoritesCount,
   onSelectCategory,
   inStockOnly,
   onToggleInStockOnly,
@@ -130,13 +129,6 @@ export function CatalogSidebar({
     allCategoryNames.filter(matchesCategorySearch),
     (name) => name,
   );
-  const totalCategoriesCount =
-    categoryHierarchy.length && Object.keys(categoryCounts).length
-      ? categoryHierarchy
-          .filter((node) => (node.depth ?? 1) === 1)
-          .reduce((sum, node) => sum + (categoryCounts[node.name] ?? 0), 0)
-      : totalCount;
-
   function selectCategory(category: string, isMobile: boolean, fromSearch = false) {
     if (fromSearch) {
       const ancestors = hierarchyByName.get(category)?.ancestorIds ?? [];
@@ -261,7 +253,9 @@ export function CatalogSidebar({
             onClick={() => selectCategory("All products", false)}
           />
           <IconButton
-            label={`${t("favourites")} (${favoritesCount})`}
+            label={
+              favoritesCount == null ? t("favourites") : `${t("favourites")} (${favoritesCount})`
+            }
             icon={
               <Heart
                 size={18}
@@ -357,7 +351,6 @@ export function CatalogSidebar({
                 <Store size={15} className="shrink-0" aria-hidden="true" />
                 <span className="min-w-0 whitespace-normal">{t("allProducts")}</span>
               </span>
-              <span className="shrink-0 tabular-nums">{formatNumber(totalCategoriesCount)}</span>
             </button>
             <button
               type="button"
@@ -377,7 +370,9 @@ export function CatalogSidebar({
                 />
                 <span className="min-w-0 whitespace-normal">{t("favourites")}</span>
               </span>
-              <span className="shrink-0 tabular-nums">{formatNumber(favoritesCount)}</span>
+              {favoritesCount != null && (
+                <span className="shrink-0 tabular-nums">{formatNumber(favoritesCount)}</span>
+              )}
             </button>
           </div>
         </div>
@@ -411,9 +406,11 @@ export function CatalogSidebar({
                 />
                 <span>{t("inStock")}</span>
               </span>
-              <span className="text-[11px] tabular-nums text-slate-400">
-                {formatNumber(inStockCount)}
-              </span>
+              {inStockCount !== null && (
+                <span className="text-[11px] tabular-nums text-slate-400">
+                  {formatNumber(inStockCount)}
+                </span>
+              )}
             </label>
             <label className="flex min-h-11 cursor-pointer select-none items-center justify-between gap-2 text-xs font-medium text-slate-700 hover:text-slate-900">
               <span className="flex items-center gap-2">
@@ -425,9 +422,11 @@ export function CatalogSidebar({
                 />
                 <span>{t("specialOffers")}</span>
               </span>
-              <span className="text-[11px] tabular-nums text-slate-400">
-                {formatNumber(offerCount)}
-              </span>
+              {offerCount !== null && (
+                <span className="text-[11px] tabular-nums text-slate-400">
+                  {formatNumber(offerCount)}
+                </span>
+              )}
             </label>
             <button
               type="button"

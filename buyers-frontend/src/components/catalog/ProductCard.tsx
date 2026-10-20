@@ -32,6 +32,8 @@ export interface ProductCardProps {
   onSetCartQty?: (p: Product, qty: number) => void;
   onDecreaseCart?: (p: Product) => void;
   inCartQty?: number;
+  cartLocked?: boolean;
+  favoritesAvailable?: boolean;
 }
 
 function ProductCardComponent({
@@ -44,6 +46,8 @@ function ProductCardComponent({
   onSetCartQty,
   onDecreaseCart,
   inCartQty = 0,
+  cartLocked = false,
+  favoritesAvailable = true,
 }: ProductCardProps) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const displayName = resolveLocalizedProductField(
@@ -97,6 +101,10 @@ function ProductCardComponent({
 
   const handleDecrease = (e: React.MouseEvent) => {
     e.stopPropagation();
+    if (inCartQty > 0 && onSetCartQty) {
+      onSetCartQty(product, getPreviousPurchaseQuantity(product, inCartQty));
+      return;
+    }
     if (inCartQty > 0 && onDecreaseCart) {
       onDecreaseCart(product);
       return;
@@ -152,13 +160,15 @@ function ProductCardComponent({
     stockState === "out_of_stock" ? "empty" : stockState === "low_stock" ? "low" : "ok";
 
   const stockStatusLabel =
-    stockState === "out_of_stock"
-      ? t("outOfStock")
-      : stockState === "low_stock"
-        ? showsExactStock(product) && product.stock != null
-          ? t("lowStockWarning", { count: formatNumber(product.stock) })
-          : t("lowStock")
-        : t("inStock");
+    product.inventoryEnabled === false
+      ? t("availableToOrder")
+      : stockState === "out_of_stock"
+        ? t("outOfStock")
+        : stockState === "low_stock"
+          ? showsExactStock(product) && product.stock != null
+            ? t("lowStockWarning", { count: formatNumber(product.stock) })
+            : t("lowStock")
+          : t("inStock");
 
   return (
     <article
@@ -274,6 +284,7 @@ function ProductCardComponent({
               />
             }
             aria-pressed={isFavorite}
+            disabled={!favoritesAvailable}
             className="size-11 bg-white/90 hover:bg-white backdrop-blur-xs rounded-full shadow-xs border-0 flex items-center justify-center"
             onClick={() => onToggleFavorite(product.id)}
           />
@@ -365,7 +376,7 @@ function ProductCardComponent({
             >
               <button
                 type="button"
-                disabled={!canPurchase || (inCartQty === 0 && quantity <= minQty)}
+                disabled={cartLocked || !canPurchase || (inCartQty === 0 && quantity <= minQty)}
                 onClick={handleDecrease}
                 aria-label={t("decreaseProductAction", { name: displayName })}
                 className="size-11 shrink-0 flex items-center justify-center bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
@@ -378,7 +389,7 @@ function ProductCardComponent({
                 name={`quantity-${product.id}`}
                 inputMode="numeric"
                 pattern="[0-9]*"
-                disabled={!canPurchase}
+                disabled={cartLocked || !canPurchase}
                 aria-label={`${t("quantityLabel")}: ${displayName}`}
                 value={typedQty}
                 onChange={handleInputChange}
@@ -388,7 +399,7 @@ function ProductCardComponent({
 
               <button
                 type="button"
-                disabled={!canPurchase || quantity >= maxQty}
+                disabled={cartLocked || !canPurchase || quantity >= maxQty}
                 onClick={handleIncrease}
                 aria-label={t("increaseProductAction", { name: displayName })}
                 className="size-11 shrink-0 flex items-center justify-center bg-slate-50 hover:bg-slate-100 active:bg-slate-200 text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:z-10"
@@ -399,42 +410,48 @@ function ProductCardComponent({
           </div>
 
           {/* Add to Cart Button */}
-          <button
-            type="button"
-            disabled={!canPurchase}
-            onClick={handleAdd}
-            aria-label={t("addToCart")}
-            className={cn(
-              "w-full min-h-[44px] px-2 sm:px-4 py-2 text-xs sm:text-sm font-display font-bold tracking-tight text-white rounded-xl select-none",
-              "inline-flex items-center justify-center gap-2 transition-[background-color,color,box-shadow,transform] duration-200 cursor-pointer shadow-xs active:scale-[0.98]",
-              "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
-              justAdded
-                ? "bg-emerald-600 hover:bg-emerald-700"
-                : "bg-brand hover:bg-brand-dark active:bg-brand-dark",
-              isOutOfStock && "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none",
-            )}
-          >
-            {justAdded ? (
-              <>
-                <Check className="size-4 shrink-0" aria-hidden="true" />
-                <span>{t("added")}</span>
-              </>
-            ) : isOutOfStock ? (
-              <span>{t("outOfStock")}</span>
-            ) : inCartQty > 0 ? (
-              <>
-                <Check className="size-4 shrink-0" aria-hidden="true" />
-                <span>
-                  {formatNumber(inCartQty)} {t("inCart")}
-                </span>
-              </>
-            ) : (
-              <>
-                <Plus className="size-4 shrink-0" aria-hidden="true" />
-                <span>{t("addToCart")}</span>
-              </>
-            )}
-          </button>
+          {inCartQty > 0 ? (
+            <p
+              className="w-full min-h-[44px] px-2 sm:px-4 py-2 text-xs sm:text-sm font-display font-bold tracking-tight text-emerald-800 rounded-xl bg-emerald-50 border border-emerald-200 inline-flex items-center justify-center gap-2"
+              role="status"
+              aria-label={`${t("inCart")}: ${formatNumber(inCartQty)} ${t("sellingUnits")}`}
+            >
+              <Check className="size-4 shrink-0" aria-hidden="true" />
+              <span>
+                {isOutOfStock ? t("outOfStock") : `${formatNumber(inCartQty)} ${t("inCart")}`}
+              </span>
+            </p>
+          ) : (
+            <button
+              type="button"
+              disabled={cartLocked || !canPurchase}
+              onClick={handleAdd}
+              aria-label={t("addToCart")}
+              className={cn(
+                "w-full min-h-[44px] px-2 sm:px-4 py-2 text-xs sm:text-sm font-display font-bold tracking-tight text-white rounded-xl select-none",
+                "inline-flex items-center justify-center gap-2 transition-[background-color,color,box-shadow,transform] duration-200 cursor-pointer shadow-xs active:scale-[0.98]",
+                "focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand focus-visible:ring-offset-2",
+                justAdded
+                  ? "bg-emerald-600 hover:bg-emerald-700"
+                  : "bg-brand hover:bg-brand-dark active:bg-brand-dark",
+                isOutOfStock && "bg-slate-200 text-slate-400 cursor-not-allowed shadow-none",
+              )}
+            >
+              {justAdded ? (
+                <>
+                  <Check className="size-4 shrink-0" aria-hidden="true" />
+                  <span>{t("added")}</span>
+                </>
+              ) : isOutOfStock ? (
+                <span>{t("outOfStock")}</span>
+              ) : (
+                <>
+                  <Plus className="size-4 shrink-0" aria-hidden="true" />
+                  <span>{t("addToCart")}</span>
+                </>
+              )}
+            </button>
+          )}
           <p className="sr-only" role="status" aria-live="polite">
             {justAdded ? t("addedToCart", { name: displayName }) : ""}
           </p>

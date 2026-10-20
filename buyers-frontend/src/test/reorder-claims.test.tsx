@@ -105,9 +105,24 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-it("defaults to Merge, caps merged quantities to a valid increment and supports Replace", async () => {
-  mount();
+it("defaults to Merge, reports final quantities, and requires a fresh preview before another reorder", async () => {
+  const onOpenCart = vi.fn();
+  render(
+    <BrowserRouter>
+      <LanguageProvider>
+        <QueryProvider>
+          <CartProvider products={[product]}>
+            <CartState />
+            <BuyerOrders deliveredOnly onOpenCart={onOpenCart} />
+          </CartProvider>
+        </QueryProvider>
+      </LanguageProvider>
+    </BrowserRouter>,
+  );
   fireEvent.click(screen.getByText("Seed cart"));
+  const orderLink = await screen.findByRole("link", { name: "View order #AT-1" });
+  expect(orderLink.getAttribute("href")).toContain("buyerSection=orders");
+  expect(orderLink.getAttribute("href")).toContain("buyerOrder=AT-1");
   fireEvent.click(await screen.findByRole("button", { name: "Buy again" }));
   expect(await screen.findByText("Removed product")).toBeTruthy();
   expect(screen.getByLabelText("Existing cart")).toHaveProperty("value", "merge");
@@ -116,9 +131,25 @@ it("defaults to Merge, caps merged quantities to a valid increment and supports 
   fireEvent.click(screen.getByRole("button", { name: "Add available items to cart" }));
   await waitFor(() => expect(screen.getByTestId("cart-quantity").textContent).toBe("16"));
   expect(getCatalogProduct).toHaveBeenCalledTimes(1);
+  expect(screen.getByText(/Added 0; skipped 1; adjusted 1/i)).toBeTruthy();
+  expect(screen.getByText("Tea: 16 selling units")).toBeTruthy();
+  expect(
+    (screen.getByRole("button", { name: /Added\. Refresh preview/i }) as HTMLButtonElement)
+      .disabled,
+  ).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Refresh preview" }));
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "Add available items to cart" })).toHaveProperty(
+      "disabled",
+      false,
+    ),
+  );
   fireEvent.change(screen.getByLabelText("Existing cart"), { target: { value: "replace" } });
   fireEvent.click(screen.getByRole("button", { name: "Add available items to cart" }));
   await waitFor(() => expect(screen.getByTestId("cart-quantity").textContent).toBe("10"));
+  expect(screen.getByRole("button", { name: "Open cart" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Open cart" }));
+  expect(onOpenCart).toHaveBeenCalledOnce();
 });
 
 it("reports product load failures without partially replacing a cart", async () => {

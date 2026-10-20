@@ -20,6 +20,7 @@ type Props = {
   onClose: () => void;
   showToast: (msg: string) => void;
   paymentDisclaimer?: string;
+  onViewOrder?: (orderNumber: string) => void;
 };
 
 function createSubmissionKey(): string {
@@ -30,28 +31,31 @@ function createSubmissionKey(): string {
   return `buyer-order-${randomUuid}`;
 }
 
-function profileAddress(user?: Props["user"]): string {
-  if (!user) return "";
-  return [user.street_address, user.city, user.district, user.province]
-    .filter((part): part is string => Boolean(part?.trim()))
-    .map((part) => part.trim())
-    .join(", ");
-}
-
 export default function CartDrawer({
   products: _products,
   user,
   onClose,
   showToast,
   paymentDisclaimer,
+  onViewOrder = () => undefined,
 }: Props) {
   const queryClient = useQueryClient();
   const {
     items: cart,
     cartCount,
+    productCount,
     cartTotal,
+    checkoutDraft,
+    pendingSubmission,
+    checkoutLocked,
+    orderReceipt,
+    updateCheckoutDraft,
+    setPendingSubmission,
+    setCheckoutLocked,
+    setOrderReceipt,
     add,
     decrease,
+    setProductQty,
     remove,
     clear,
     getProduct,
@@ -79,21 +83,45 @@ export default function CartDrawer({
   const quoteController = useRef<AbortController | null>(null);
   const quoteInFlight = useRef(false);
   useEffect(() => () => quoteController.current?.abort(), []);
+  useEffect(() => {
+    if (pendingSubmission) setReviewOpen(true);
+  }, [pendingSubmission]);
   const [orderError, setOrderError] = useState("");
   const [removalProduct, setRemovalProduct] = useState<Product | null>(null);
-  const [deliveryAddress, setDeliveryAddress] = useState(() => profileAddress(user));
-  const [billingAddress, setBillingAddress] = useState(() => profileAddress(user));
-  const [sameAddress, setSameAddress] = useState(true);
-  const [poReference, setPoReference] = useState("");
-  const [paymentTerms, setPaymentTerms] = useState("");
-  const [requestedDeliveryDate, setRequestedDeliveryDate] = useState("");
-  const [notes, setNotes] = useState("");
-  const submissionRef = useRef<{ fingerprint: string; key: string } | null>(null);
+  const [quantityDrafts, setQuantityDrafts] = useState<Record<number, string>>({});
+  const {
+    deliveryAddress,
+    billingAddress,
+    sameAddress,
+    poReference,
+    paymentTerms,
+    requestedDeliveryDate,
+    notes,
+  } = checkoutDraft;
 
-  const productCount = Object.keys(cart).length;
   const removalProductName = removalProduct
     ? resolveLocalizedProductField(removalProduct.localized, language, "name", removalProduct.name)
     : "";
+
+  function commitQuantityDraft(productId: number, currentQuantity: number) {
+    const raw = quantityDrafts[productId];
+    if (raw === undefined) return;
+    if (!raw.trim()) {
+      setQuantityDrafts((current) => ({ ...current, [productId]: String(currentQuantity) }));
+      return;
+    }
+    const parsed = Number(raw);
+    if (Number.isSafeInteger(parsed) && parsed >= 0) {
+      setProductQty(productId, parsed);
+      setQuantityDrafts((current) => {
+        const next = { ...current };
+        delete next[productId];
+        return next;
+      });
+    } else {
+      setQuantityDrafts((current) => ({ ...current, [productId]: String(currentQuantity) }));
+    }
+  }
 
   function cancelQuote() {
     quoteController.current?.abort();
@@ -128,7 +156,12 @@ export default function CartDrawer({
   }).format(new Date());
 
   async function handleSubmitOrder() {
-    if (cartCount === 0 || submitAction.isPending || quoteInFlight.current) return;
+    if (submitAction.isPending || quoteInFlight.current) return;
+    if (pendingSubmission) {
+      await submitStoredSubmission(pendingSubmission);
+      return;
+    }
+    if (cartCount === 0) return;
     if (!quote || Object.keys(cart).some((id) => !quote.some((p) => p.id === Number(id)))) {
       setOrderError(t("checkoutQuoteFailed"));
       return;
@@ -156,40 +189,42 @@ export default function CartDrawer({
       notes: notes.trim() || undefined,
     };
     const fingerprint = JSON.stringify(payload);
-    if (
-      requestedDeliveryDate &&
-      requestedDeliveryDate < today &&
-      submissionRef.current?.fingerprint !== fingerprint
-    ) {
+    if (requestedDeliveryDate && requestedDeliveryDate < today) {
       setOrderError(t("deliveryDateInPast"));
       return;
     }
-    if (submissionRef.current?.fingerprint !== fingerprint) {
-      submissionRef.current = {
-        fingerprint,
-        key: createSubmissionKey(),
-      };
-    }
+    const submission = {
+      fingerprint,
+      key: createSubmissionKey(),
+      payload: user ? payload : { items: orderItems },
+    };
+    setPendingSubmission(submission);
+    setCheckoutLocked(true);
+    await submitStoredSubmission(submission);
+  }
+
+  async function submitStoredSubmission(submission = pendingSubmission) {
+    if (!submission || submitAction.isPending) return;
     try {
       setOrderError("");
-      const res = await submitAction.run(() =>
-        submitOrder(user ? payload : orderItems, submissionRef.current?.key),
-      );
+      const res = await submitAction.run(() => submitOrder(submission.payload, submission.key));
       if (!res) return;
       void queryClient.invalidateQueries({ queryKey: queryKeys.buyerOrders() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.portalData("buyer") });
-      submissionRef.current = null;
+      setPendingSubmission(null);
+      setCheckoutLocked(false);
+      setOrderReceipt(res.order_number);
       setReviewOpen(false);
       setRemovalProduct(null);
       clear();
-      onClose();
       showToast(t("orderSubmitted", { id: res.order_number }));
     } catch (cause) {
       if (
         cause instanceof RequestError &&
         ["PRICE_CHANGED", "SELLING_UNIT_CONFIRMATION_REQUIRED"].includes(cause.code ?? "")
       ) {
-        submissionRef.current = null;
+        setPendingSubmission(null);
+        setCheckoutLocked(false);
         setQuote(null);
         void queryClient.invalidateQueries({ queryKey: ["catalog"] });
         await refreshQuote(true, cause.requestId);
@@ -205,6 +240,18 @@ export default function CartDrawer({
             ? t("orderFailedWithReference", { requestId: cause.requestId })
             : t("orderFailed")),
       );
+      const outcomeMayBeUnknown =
+        !(cause instanceof RequestError) ||
+        cause.status === 0 ||
+        cause.status >= 500 ||
+        cause.status === 408 ||
+        cause.status === 429;
+      if (outcomeMayBeUnknown) {
+        setOrderError(t("orderOutcomeUnknown"));
+      } else {
+        setPendingSubmission(null);
+        setCheckoutLocked(false);
+      }
     }
   }
 
@@ -296,6 +343,11 @@ export default function CartDrawer({
   }
 
   function openReview() {
+    if (pendingSubmission && !submitAction.isPending) {
+      setOrderError("");
+      setReviewOpen(true);
+      return;
+    }
     if (cartCount > 0 && !submitAction.isPending && !quoteInFlight.current) {
       setOrderError("");
       setReviewOpen(true);
@@ -325,7 +377,36 @@ export default function CartDrawer({
         className="flex-1 overflow-y-auto p-4 sm:p-6 divide-y divide-slate-100"
         aria-busy={submitAction.isPending}
       >
-        {cartCount === 0 ? (
+        {orderReceipt ? (
+          <section className="my-8 space-y-4 rounded-2xl border border-emerald-200 bg-emerald-50 p-5 text-center">
+            <h3 className="font-display text-lg font-extrabold text-emerald-950">
+              {t("orderSubmitted", { id: orderReceipt })}
+            </h3>
+            <p className="text-sm font-semibold text-emerald-800">{t("awaitingReview")}</p>
+            <div className="flex flex-col justify-center gap-2 sm:flex-row">
+              <button
+                type="button"
+                className="min-h-11 rounded-xl bg-brand px-4 text-sm font-bold text-white hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                onClick={() => {
+                  setOrderReceipt(null);
+                  onViewOrder(orderReceipt);
+                }}
+              >
+                {t("viewOrder")}
+              </button>
+              <button
+                type="button"
+                className="min-h-11 rounded-xl border border-slate-300 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                onClick={() => {
+                  setOrderReceipt(null);
+                  onClose();
+                }}
+              >
+                {t("browseCatalog")}
+              </button>
+            </div>
+          </section>
+        ) : cartCount === 0 ? (
           <div className="py-16 text-center space-y-3">
             <ShoppingCart size={48} className="mx-auto text-slate-300" aria-hidden="true" />
             <h3 className="font-display font-bold text-base text-ink">{t("cartEmpty")}</h3>
@@ -361,9 +442,9 @@ export default function CartDrawer({
                       variant="danger"
                       label={t("removeCartItemAction", { name: displayName })}
                       icon={<Trash2 size={14} />}
-                      disabled={submitAction.isPending}
+                      disabled={submitAction.isPending || checkoutLocked}
                       onClick={() => {
-                        if (!submitAction.isPending) setRemovalProduct(p);
+                        if (!submitAction.isPending && !checkoutLocked) setRemovalProduct(p);
                       }}
                     />
                   </div>
@@ -399,21 +480,41 @@ export default function CartDrawer({
                         className="size-11 rounded-none bg-transparent hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors"
                         label={t("decreaseProductAction", { name: displayName })}
                         icon={<Minus size={12} />}
-                        disabled={submitAction.isPending}
+                        disabled={submitAction.isPending || checkoutLocked}
                         onClick={() => {
-                          if (!submitAction.isPending) decrease(p.id);
+                          if (!submitAction.isPending && !checkoutLocked) decrease(p.id);
                         }}
                       />
-                      <b className="px-2 font-display font-extrabold text-xs text-ink tabular-nums">
-                        {formatNumber(qty)}
-                      </b>
+                      <input
+                        type="number"
+                        min={0}
+                        step={1}
+                        inputMode="numeric"
+                        aria-label={t("quantityForProduct", { name: displayName })}
+                        value={quantityDrafts[p.id] ?? String(qty)}
+                        disabled={submitAction.isPending || checkoutLocked}
+                        onChange={(event) =>
+                          setQuantityDrafts((current) => ({
+                            ...current,
+                            [p.id]: event.target.value,
+                          }))
+                        }
+                        onBlur={() => commitQuantityDraft(p.id, qty)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter") {
+                            event.preventDefault();
+                            event.currentTarget.blur();
+                          }
+                        }}
+                        className="h-11 w-16 border-x border-slate-200 bg-white px-1 text-center text-xs font-bold text-ink tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:bg-slate-100"
+                      />
                       <IconButton
                         className="size-11 rounded-none bg-transparent hover:bg-slate-200 text-slate-700 grid place-items-center cursor-pointer transition-colors"
                         label={t("increaseProductAction", { name: displayName })}
                         icon={<Plus size={12} />}
-                        disabled={submitAction.isPending}
+                        disabled={submitAction.isPending || checkoutLocked}
                         onClick={() => {
-                          if (!submitAction.isPending) add(p.id);
+                          if (!submitAction.isPending && !checkoutLocked) add(p.id);
                         }}
                       />
                     </div>
@@ -424,7 +525,7 @@ export default function CartDrawer({
           })
         )}
       </div>
-      {cartCount > 0 && (
+      {!orderReceipt && cartCount > 0 && (
         <div className="p-4 sm:p-6 border-t border-slate-200 bg-white space-y-3">
           <p className="text-xs font-semibold text-slate-500">
             {t("cartItemsSummary", {
@@ -450,7 +551,7 @@ export default function CartDrawer({
           </AsyncButton>
         </div>
       )}
-      {reviewOpen && (
+      {reviewOpen && !orderReceipt && (
         <Dialog
           title={t("reviewOrder")}
           kicker={t("yourOrder")}
@@ -573,10 +674,13 @@ export default function CartDrawer({
                 <textarea
                   className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   value={deliveryAddress}
-                  onChange={(event) => {
-                    setDeliveryAddress(event.target.value);
-                    if (sameAddress) setBillingAddress(event.target.value);
-                  }}
+                  disabled={checkoutLocked || submitAction.isPending}
+                  onChange={(event) =>
+                    updateCheckoutDraft({
+                      deliveryAddress: event.target.value,
+                      ...(sameAddress ? { billingAddress: event.target.value } : {}),
+                    })
+                  }
                   aria-label={t("deliveryAddress")}
                 />
               </label>
@@ -584,9 +688,12 @@ export default function CartDrawer({
                 <input
                   type="checkbox"
                   checked={sameAddress}
+                  disabled={checkoutLocked || submitAction.isPending}
                   onChange={(event) => {
-                    setSameAddress(event.target.checked);
-                    if (event.target.checked) setBillingAddress(deliveryAddress);
+                    updateCheckoutDraft({
+                      sameAddress: event.target.checked,
+                      ...(event.target.checked ? { billingAddress: deliveryAddress } : {}),
+                    });
                   }}
                   className="size-4 accent-brand"
                 />
@@ -598,7 +705,10 @@ export default function CartDrawer({
                   <textarea
                     className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     value={billingAddress}
-                    onChange={(event) => setBillingAddress(event.target.value)}
+                    disabled={checkoutLocked || submitAction.isPending}
+                    onChange={(event) =>
+                      updateCheckoutDraft({ billingAddress: event.target.value })
+                    }
                     aria-label={t("billingAddress")}
                   />
                 </label>
@@ -610,7 +720,8 @@ export default function CartDrawer({
                   <input
                     className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     value={poReference}
-                    onChange={(event) => setPoReference(event.target.value)}
+                    disabled={checkoutLocked || submitAction.isPending}
+                    onChange={(event) => updateCheckoutDraft({ poReference: event.target.value })}
                   />
                 </label>
                 <label className="block text-xs font-bold text-slate-700">
@@ -621,7 +732,10 @@ export default function CartDrawer({
                     min={today}
                     className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                     value={requestedDeliveryDate}
-                    onChange={(event) => setRequestedDeliveryDate(event.target.value)}
+                    disabled={checkoutLocked || submitAction.isPending}
+                    onChange={(event) =>
+                      updateCheckoutDraft({ requestedDeliveryDate: event.target.value })
+                    }
                   />
                 </label>
               </div>
@@ -631,7 +745,8 @@ export default function CartDrawer({
                 <input
                   className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   value={paymentTerms}
-                  onChange={(event) => setPaymentTerms(event.target.value)}
+                  disabled={checkoutLocked || submitAction.isPending}
+                  onChange={(event) => updateCheckoutDraft({ paymentTerms: event.target.value })}
                 />
               </label>
               <label className="block text-xs font-bold text-slate-700">
@@ -640,7 +755,8 @@ export default function CartDrawer({
                 <textarea
                   className="mt-1 block min-h-20 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-normal text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
                   value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
+                  disabled={checkoutLocked || submitAction.isPending}
+                  onChange={(event) => updateCheckoutDraft({ notes: event.target.value })}
                 />
               </label>
             </div>
@@ -661,7 +777,7 @@ export default function CartDrawer({
                 onClick={requestReviewClose}
                 disabled={submitAction.isPending}
               >
-                {t("cancel")}
+                {pendingSubmission ? t("close") : t("cancel")}
               </button>
               <AsyncButton
                 type="button"
@@ -669,11 +785,12 @@ export default function CartDrawer({
                 pending={submitAction.isPending || quotePending}
                 pendingLabel={t("submitting")}
                 onClick={() => {
-                  if (!quote) void refreshQuote();
+                  if (pendingSubmission) void submitStoredSubmission(pendingSubmission);
+                  else if (!quote) void refreshQuote();
                   else void handleSubmitOrder();
                 }}
               >
-                {t("confirmSubmitOrder")}
+                {pendingSubmission ? t("retryExactOrder") : t("confirmSubmitOrder")}
               </AsyncButton>
             </div>
           </div>

@@ -106,6 +106,7 @@ type Props = {
   favoriteProductsError?: boolean;
   favoriteProductsRefetch?: () => unknown;
   onOpenProduct?: (product: Product) => void;
+  onOpenCart?: () => void;
 };
 
 type BuyerSection = "overview" | "orders" | "saved" | "reorders" | "claims";
@@ -122,6 +123,7 @@ export default function BuyerDashboard({
   favoriteProductsError = false,
   favoriteProductsRefetch = () => undefined,
   onOpenProduct = () => undefined,
+  onOpenCart,
 }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const isSuperAdminSupport = user.role === "super_admin";
@@ -199,6 +201,13 @@ export default function BuyerDashboard({
     params.delete("view");
     params.delete("buyerSection");
     params.delete("buyerOrder");
+    return { search: params.toString() };
+  }
+  function orderDestination(orderNumber: string) {
+    const params = new URLSearchParams(searchParams);
+    params.set("view", "buyer");
+    params.set("buyerSection", "orders");
+    params.set("buyerOrder", orderNumber);
     return { search: params.toString() };
   }
   const maxMonthlySpend = Math.max(...monthBuckets.map((month) => month.total), 1);
@@ -293,6 +302,30 @@ export default function BuyerDashboard({
               </Link>
             </div>
 
+            <nav aria-label={t("orderActions")} className="flex flex-wrap gap-2">
+              <Link
+                to={sectionDestination("orders")}
+                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                {t("viewAllOrders")}
+              </Link>
+              <Link
+                to={sectionDestination("reorders")}
+                className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                {t("buyAgain")}
+              </Link>
+              {onOpenCart && (
+                <button
+                  type="button"
+                  onClick={onOpenCart}
+                  className="inline-flex min-h-11 items-center justify-center rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  {t("openCart")}
+                </button>
+              )}
+            </nav>
+
             {isFetching ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {Array(4)
@@ -315,8 +348,12 @@ export default function BuyerDashboard({
                 <Metric
                   icon={<ShoppingBag size={20} />}
                   label={t("ordersOnRecord")}
-                  value={formatNumber(portalData.stats?.totalOrders ?? liveOrders.length)}
-                  foot={t("submittedOrders")}
+                  value={
+                    portalData.stats?.totalOrders == null
+                      ? t("unavailable")
+                      : formatNumber(portalData.stats.totalOrders)
+                  }
+                  foot={t("ordersAllStatuses")}
                 />
                 <Metric
                   icon={<Truck size={20} />}
@@ -324,7 +361,7 @@ export default function BuyerDashboard({
                   value={formatNumber(
                     liveOrders.filter((o) => o.raw_status === "dispatched").length,
                   )}
-                  foot={localizeStatus("dispatched", language)}
+                  foot={t("inTransitRecentPreview")}
                 />
                 <Metric
                   icon={<Clock3 size={20} />}
@@ -340,89 +377,93 @@ export default function BuyerDashboard({
             )}
 
             {!!user.id && user.role === "buyer" && !isSuperAdminSupport && (
-              <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
-                <PanelHead kicker={t("account")} title={t("notificationPreferences")} />
-                <div className="grid gap-5 md:grid-cols-2">
-                  <fieldset className="space-y-2" disabled={!preferences || preferencesSaving}>
-                    <legend className="text-xs font-extrabold text-ink">
-                      {t("promotionalNotifications")}
-                    </legend>
-                    {(
-                      [
-                        ["promotionalInApp", t("inAppNotifications")],
-                        ["promotionalEmail", t("emailNotifications")],
-                        ["promotionalSms", t("smsNotifications")],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <label
-                        key={key}
-                        className="flex min-h-11 items-center gap-2 text-xs font-semibold text-slate-700"
-                      >
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-brand"
-                          checked={preferences?.[key] ?? false}
-                          onChange={(event) =>
-                            preferences &&
-                            setPreferences({ ...preferences, [key]: event.target.checked })
-                          }
-                        />
-                        {label}
-                      </label>
-                    ))}
-                  </fieldset>
-                  <fieldset className="space-y-2" disabled={!preferences || preferencesSaving}>
-                    <legend className="text-xs font-extrabold text-ink">
-                      {t("stockNotifications")}
-                    </legend>
-                    {(
-                      [
-                        ["stockAlertInApp", t("inAppNotifications")],
-                        ["stockAlertEmail", t("emailNotifications")],
-                        ["stockAlertSms", t("smsNotifications")],
-                      ] as const
-                    ).map(([key, label]) => (
-                      <label
-                        key={key}
-                        className="flex min-h-11 items-center gap-2 text-xs font-semibold text-slate-700"
-                      >
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-brand"
-                          checked={preferences?.[key] ?? false}
-                          onChange={(event) =>
-                            preferences &&
-                            setPreferences({ ...preferences, [key]: event.target.checked })
-                          }
-                        />
-                        {label}
-                      </label>
-                    ))}
-                  </fieldset>
+              <details className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs">
+                <summary className="min-h-11 cursor-pointer font-display font-extrabold text-base text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand">
+                  {t("notificationPreferences")}
+                </summary>
+                <div className="pt-4">
+                  <div className="grid gap-5 md:grid-cols-2">
+                    <fieldset className="space-y-2" disabled={!preferences || preferencesSaving}>
+                      <legend className="text-xs font-extrabold text-ink">
+                        {t("promotionalNotifications")}
+                      </legend>
+                      {(
+                        [
+                          ["promotionalInApp", t("inAppNotifications")],
+                          ["promotionalEmail", t("emailNotifications")],
+                          ["promotionalSms", t("smsNotifications")],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <label
+                          key={key}
+                          className="flex min-h-11 items-center gap-2 text-xs font-semibold text-slate-700"
+                        >
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-brand"
+                            checked={preferences?.[key] ?? false}
+                            onChange={(event) =>
+                              preferences &&
+                              setPreferences({ ...preferences, [key]: event.target.checked })
+                            }
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </fieldset>
+                    <fieldset className="space-y-2" disabled={!preferences || preferencesSaving}>
+                      <legend className="text-xs font-extrabold text-ink">
+                        {t("stockNotifications")}
+                      </legend>
+                      {(
+                        [
+                          ["stockAlertInApp", t("inAppNotifications")],
+                          ["stockAlertEmail", t("emailNotifications")],
+                          ["stockAlertSms", t("smsNotifications")],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <label
+                          key={key}
+                          className="flex min-h-11 items-center gap-2 text-xs font-semibold text-slate-700"
+                        >
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-brand"
+                            checked={preferences?.[key] ?? false}
+                            onChange={(event) =>
+                              preferences &&
+                              setPreferences({ ...preferences, [key]: event.target.checked })
+                            }
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </fieldset>
+                  </div>
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      className="min-h-11 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                      disabled={preferencesSaving || (!preferences && !preferencesLoadError)}
+                      onClick={() => {
+                        if (preferences) void savePreferences();
+                        else setPreferencesLoadAttempt((attempt) => attempt + 1);
+                      }}
+                    >
+                      {!preferences && preferencesLoadError
+                        ? t("retry")
+                        : preferencesSaving
+                          ? t("submitting")
+                          : t("savePreferences")}
+                    </button>
+                    {(preferencesMessage || preferencesLoadError) && (
+                      <span className="text-xs font-semibold text-slate-600" role="status">
+                        {preferencesLoadError ? t("preferencesFailed") : preferencesMessage}
+                      </span>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <button
-                    type="button"
-                    className="min-h-11 rounded-xl bg-brand px-4 text-xs font-bold text-white hover:bg-brand-dark disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                    disabled={preferencesSaving || (!preferences && !preferencesLoadError)}
-                    onClick={() => {
-                      if (preferences) void savePreferences();
-                      else setPreferencesLoadAttempt((attempt) => attempt + 1);
-                    }}
-                  >
-                    {!preferences && preferencesLoadError
-                      ? t("retry")
-                      : preferencesSaving
-                        ? t("submitting")
-                        : t("savePreferences")}
-                  </button>
-                  {(preferencesMessage || preferencesLoadError) && (
-                    <span className="text-xs font-semibold text-slate-600" role="status">
-                      {preferencesLoadError ? t("preferencesFailed") : preferencesMessage}
-                    </span>
-                  )}
-                </div>
-              </section>
+              </details>
             )}
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
@@ -534,6 +575,7 @@ export default function BuyerDashboard({
                   </Link>
                 }
               />
+              <p className="-mt-2 mb-3 text-xs text-slate-600">{t("recentOrdersPreviewScope")}</p>
               <ResponsiveTable
                 caption={t("recentOrders")}
                 rows={liveOrders.slice(0, 5)}
@@ -545,7 +587,19 @@ export default function BuyerDashboard({
                   </>
                 }
                 columns={[
-                  { key: "order", label: t("order"), render: (order) => <b>#{order.id}</b> },
+                  {
+                    key: "order",
+                    label: t("order"),
+                    render: (order) => (
+                      <Link
+                        to={orderDestination(order.id)}
+                        aria-label={`${t("viewOrder")} #${order.id}`}
+                        className="font-bold text-brand underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                      >
+                        #{order.id}
+                      </Link>
+                    ),
+                  },
                   { key: "date", label: t("date"), render: (order) => order.date },
                   {
                     key: "items",
@@ -609,7 +663,7 @@ export default function BuyerDashboard({
               (isSuperAdminSupport ? (
                 <p role="status">{t("superAdminSupportViewDesc")}</p>
               ) : (
-                <BuyerOrders />
+                <BuyerOrders onOpenCart={onOpenCart} />
               ))}
             {section === "claims" &&
               (isSuperAdminSupport ? (
@@ -711,7 +765,7 @@ export default function BuyerDashboard({
               (isSuperAdminSupport ? (
                 <p role="status">{t("superAdminSupportViewDesc")}</p>
               ) : (
-                <BuyerOrders deliveredOnly />
+                <BuyerOrders deliveredOnly onOpenCart={onOpenCart} />
               ))}
           </div>
         )}
