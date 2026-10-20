@@ -32,6 +32,22 @@ import { readAdminQuery, updateAdminQuery } from "@/components/dashboard/adminDa
 
 const FeedbackDialog = lazy(() => import("@alphatrade/shared/components/common/FeedbackDialog"));
 
+function readAdminNavCollapsed() {
+  try {
+    return window.localStorage?.getItem("atc.admin.navCollapsed") === "1";
+  } catch {
+    return false;
+  }
+}
+
+function persistAdminNavCollapsed(collapsed: boolean) {
+  try {
+    window.localStorage?.setItem("atc.admin.navCollapsed", collapsed ? "1" : "0");
+  } catch {
+    return;
+  }
+}
+
 function AccessDeniedScreen({ onLogout }: { onLogout: () => void }) {
   const { t } = useLanguage();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -71,14 +87,18 @@ function AppContent() {
     claims.super_admin_elevated === true &&
     Number(claims.super_admin_elevated_until || 0) > Date.now() / 1000;
   const canLoadAdminPortal = Boolean(user) && (user?.role !== "super_admin" || superAdminElevated);
-  const { portalData, isFetching, error, refetch } = usePortalData(
-    canLoadAdminPortal,
-    true,
-    user?.role === "catalog_staff",
-  );
+  const {
+    portalData,
+    isFetching,
+    isInitialLoading: portalInitialLoading,
+    lastSuccessfulFetchAt: portalLastSuccessfulFetchAt,
+    error,
+    refetch,
+  } = usePortalData(canLoadAdminPortal, true, user?.role === "catalog_staff");
   const { toast, showToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
+  const currentSection = readAdminQuery(new URLSearchParams(location.search)).section;
   const [businessContentDirty, setBusinessContentDirty] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -114,9 +134,7 @@ function AppContent() {
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
   const [adminNavOpen, setAdminNavOpen] = useState(false);
   const adminNavTriggerRef = useRef<HTMLButtonElement>(null);
-  const [adminNavCollapsed, setAdminNavCollapsed] = useState(
-    () => window.localStorage.getItem("atc.admin.navCollapsed") === "1",
-  );
+  const [adminNavCollapsed, setAdminNavCollapsed] = useState(readAdminNavCollapsed);
   const handleNotificationNavigate = useCallback(
     (destination: NotificationDestination) => {
       let updates: Record<string, string | number | boolean | undefined>;
@@ -223,6 +241,9 @@ function AppContent() {
           onBusinessContentDirtyChange={setBusinessContentDirty}
           portalData={portalData}
           isFetching={isFetching}
+          portalInitialLoading={portalInitialLoading}
+          portalError={Boolean(error)}
+          portalLastSuccessfulFetchAt={portalLastSuccessfulFetchAt}
           onPortalRefresh={refetch}
           navOpen={adminNavOpen}
           onCloseNav={() => setAdminNavOpen(false)}
@@ -230,7 +251,7 @@ function AppContent() {
           onToggleNavCollapsed={() =>
             setAdminNavCollapsed((value) => {
               const next = !value;
-              window.localStorage.setItem("atc.admin.navCollapsed", next ? "1" : "0");
+              persistAdminNavCollapsed(next);
               return next;
             })
           }
@@ -291,7 +312,7 @@ function AppContent() {
         </Suspense>
       )}
       {toast && <Toast message={toast} />}
-      {error && (
+      {error && (user.role === "catalog_staff" || currentSection !== "overview") && (
         <div
           className="m-4 p-4 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-semibold"
           role="alert"

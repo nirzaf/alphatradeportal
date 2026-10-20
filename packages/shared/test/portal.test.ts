@@ -4,7 +4,7 @@ const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 
 vi.mock("../src/api/client", () => ({ request }));
 
-import { getBuyerDashboard, getPortalData } from "../src/api/portal";
+import { getAdminRetention, getBuyerDashboard, getPortalData } from "../src/api/portal";
 
 describe("portal API", () => {
   beforeEach(() => request.mockReset());
@@ -71,8 +71,48 @@ describe("portal API", () => {
       },
       retention: [{ rate: 42.5 }],
       orders: [{ amount: 1250.5, invoice_available: false, invoice_generated_at: null }],
-      stats: { grossOrderValue: 9000.75 },
+      stats: {
+        grossOrderValue: 9000.75,
+        submittedOrders: null,
+        inventoryEnabled: null,
+      },
       unreadNotifications: 0,
     });
+  });
+
+  it("maps observed buyer order activity and preserves unknown legacy additions", async () => {
+    request.mockResolvedValueOnce({
+      retention: [],
+      users: [
+        {
+          id: 7,
+          business: "Sample Shop",
+          contact: "Buyer",
+          status: "active",
+          lastActive: null,
+          lastActiveAt: null,
+          lastOrderAt: "2026-10-19T12:00:00Z",
+          orders: 1,
+          retention7: 0,
+          retention30: 0,
+          retention90: 0,
+        },
+      ],
+      activitySummary: {
+        asOfUtc: "2026-10-20T12:00:00Z",
+        buyersOrdered7: 1,
+        buyersOrdered30: 1,
+        buyersOrdered90: 1,
+      },
+      page: 1,
+      limit: 20,
+      totalCount: 1,
+    });
+
+    await expect(getAdminRetention()).resolves.toMatchObject({
+      users: [{ orders7: null, orders30: null, orders90: null, lastActiveAt: null }],
+      activitySummary: { buyersOrdered7: 1 },
+    });
+    expect(request).toHaveBeenCalledWith("/admin/reporting/retention?limit=20");
   });
 });

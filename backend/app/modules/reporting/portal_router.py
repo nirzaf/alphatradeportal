@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -20,6 +20,7 @@ from app.modules.reporting.models import RetentionSnapshot
 from app.modules.reporting.schemas import (
     AdminRetentionResponse,
     BuyerDashboardResponse,
+    BuyerOrderingActivitySummary,
     OrderRow,
     PortalResponse,
     PortalStats,
@@ -196,8 +197,10 @@ async def _build_portal_data(
                 (SELECT COUNT(*) FROM portal_users WHERE role='buyer' AND status='active') AS "activeBuyers",
                 (SELECT COUNT(*) FROM portal_users WHERE role='buyer' AND status IN ('email_unverified', 'pending', 'pending_approval')) AS "pendingBuyers",
                 (SELECT COUNT(*) FROM orders) AS "totalOrders",
-                (SELECT COALESCE(SUM(total_amount), 0) FROM orders) AS "grossOrderValue",
+                (SELECT COALESCE(SUM(total_amount), 0) FROM orders
+                  WHERE status IN ('submitted', 'approved', 'processing', 'dispatched', 'delivered')) AS "grossOrderValue",
                 (SELECT COUNT(*) FROM products WHERE active=true) AS "totalProducts",
+                (SELECT COUNT(*) FROM orders WHERE status='submitted') AS "submittedOrders",
                 (SELECT COUNT(*) FROM products
                   WHERE active=true
                     AND CASE WHEN :enable_inventory
@@ -216,6 +219,8 @@ async def _build_portal_data(
                 grossOrderValue=row.grossOrderValue,
                 totalProducts=row.totalProducts,
                 inStockProducts=row.inStockProducts,
+                submittedOrders=row.submittedOrders,
+                inventoryEnabled=enable_inventory,
             )
 
     return PortalResponse(
@@ -271,7 +276,34 @@ async def get_admin_retention(
     page: int = Query(1, ge=1),
     limit: int = Query(20, ge=1, le=100),
 ) -> AdminRetentionResponse:
-    """Return retention snapshots plus a page-scoped buyer activity matrix."""
+    """Return legacy retention snapshots and bounded, observed buyer-order activity."""
+
+    as_of_utc = datetime.now(timezone.utc)
+    start_7_days = as_of_utc - timedelta(days=7)
+    start_30_days = as_of_utc - timedelta(days=30)
+    start_90_days = as_of_utc - timedelta(days=90)
+
+    activity_summary_row = (
+        await db.execute(
+            text(
+                """
+                SELECT
+                    COUNT(DISTINCT o.buyer_id) FILTER (WHERE o.created_at >= :start_7_days) AS "buyersOrdered7",
+                    COUNT(DISTINCT o.buyer_id) FILTER (WHERE o.created_at >= :start_30_days) AS "buyersOrdered30",
+                    COUNT(DISTINCT o.buyer_id) FILTER (WHERE o.created_at >= :start_90_days) AS "buyersOrdered90"
+                FROM orders o
+                JOIN portal_users buyer ON buyer.id = o.buyer_id AND buyer.role = 'buyer'
+                WHERE o.created_at >= :start_90_days AND o.created_at < :as_of_utc
+                """
+            ),
+            {
+                "start_7_days": start_7_days,
+                "start_30_days": start_30_days,
+                "start_90_days": start_90_days,
+                "as_of_utc": as_of_utc,
+            },
+        )
+    ).first()
 
     total = int(
         (
@@ -294,27 +326,49 @@ async def get_admin_retention(
                            COUNT(*) AS orders,
                            MAX(o.created_at) AS latest_order_at,
                            COUNT(DISTINCT DATE(o.created_at))
-                               FILTER (WHERE o.created_at >= NOW() - INTERVAL '7 days') AS active_days_7,
+                               FILTER (WHERE o.created_at >= :start_7_days
+                                         AND o.created_at < :as_of_utc) AS active_days_7,
                            COUNT(DISTINCT DATE(o.created_at))
-                               FILTER (WHERE o.created_at >= NOW() - INTERVAL '30 days') AS active_days_30,
+                               FILTER (WHERE o.created_at >= :start_30_days
+                                         AND o.created_at < :as_of_utc) AS active_days_30,
                            COUNT(DISTINCT DATE(o.created_at))
-                               FILTER (WHERE o.created_at >= NOW() - INTERVAL '90 days') AS active_days_90
+                               FILTER (WHERE o.created_at >= :start_90_days
+                                         AND o.created_at < :as_of_utc) AS active_days_90,
+                           COUNT(*) FILTER (WHERE o.created_at >= :start_7_days
+                                               AND o.created_at < :as_of_utc) AS orders_7,
+                           COUNT(*) FILTER (WHERE o.created_at >= :start_30_days
+                                               AND o.created_at < :as_of_utc) AS orders_30,
+                           COUNT(*) FILTER (WHERE o.created_at >= :start_90_days
+                                               AND o.created_at < :as_of_utc) AS orders_90
                     FROM orders o
                     JOIN buyer_page p ON p.id = o.buyer_id
+                    WHERE o.created_at < :as_of_utc
                     GROUP BY o.buyer_id
                 )
                 SELECT p.id, p.business_name AS business, p.contact_name AS contact, p.status,
-                       TO_CHAR(COALESCE(p.last_active_at, a.latest_order_at, p.created_at), 'DD Mon YYYY') AS "lastActive",
+                       TO_CHAR(p.last_active_at, 'DD Mon YYYY') AS "lastActive",
+                       p.last_active_at AS "lastActiveAt",
+                       a.latest_order_at AS "lastOrderAt",
                        COALESCE(a.orders, 0) AS orders,
                        LEAST(100, COALESCE(a.active_days_7, 0) * 20) AS "retention7",
                        LEAST(100, COALESCE(a.active_days_30, 0) * 20) AS "retention30",
-                       LEAST(100, COALESCE(a.active_days_90, 0) * 12) AS "retention90"
+                       LEAST(100, COALESCE(a.active_days_90, 0) * 12) AS "retention90",
+                       COALESCE(a.orders_7, 0) AS "orders7",
+                       COALESCE(a.orders_30, 0) AS "orders30",
+                       COALESCE(a.orders_90, 0) AS "orders90"
                 FROM buyer_page p
                 LEFT JOIN order_aggregate a ON a.buyer_id = p.id
                 ORDER BY p.created_at DESC, p.id DESC
                 """
             ),
-            {"offset": (page - 1) * limit, "limit": limit},
+            {
+                "offset": (page - 1) * limit,
+                "limit": limit,
+                "start_7_days": start_7_days,
+                "start_30_days": start_30_days,
+                "start_90_days": start_90_days,
+                "as_of_utc": as_of_utc,
+            },
         )
     ).all()
     snapshot_rows = (
@@ -348,6 +402,12 @@ async def get_admin_retention(
     return AdminRetentionResponse(
         retention=retention,
         users=users,
+        activitySummary=BuyerOrderingActivitySummary(
+            asOfUtc=as_of_utc,
+            buyersOrdered7=activity_summary_row.buyersOrdered7 if activity_summary_row else 0,
+            buyersOrdered30=activity_summary_row.buyersOrdered30 if activity_summary_row else 0,
+            buyersOrdered90=activity_summary_row.buyersOrdered90 if activity_summary_row else 0,
+        ),
         page=page,
         limit=limit,
         totalCount=total,

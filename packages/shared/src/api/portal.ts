@@ -2,6 +2,7 @@ import { request } from "./client";
 import type { components } from "./generated";
 import { readPiecesPerUnit, readPriceUnit } from "../types";
 import type {
+  AdminRetentionData,
   LocalizedCategoryValues,
   LocalizedProductValues,
   OrderRow,
@@ -94,11 +95,27 @@ function mapOrder(order: OrderRowWire): OrderRow {
 }
 
 function mapUserRetention(row: UserRetentionRowWire): UserRetentionRow {
-  return { ...row, lastActive: row.lastActive ?? null };
+  return {
+    ...row,
+    lastActive: row.lastActive ?? null,
+    orders7: row.orders7 ?? null,
+    orders30: row.orders30 ?? null,
+    orders90: row.orders90 ?? null,
+    lastOrderAt: row.lastOrderAt ?? null,
+    lastActiveAt: row.lastActiveAt ?? null,
+  };
 }
 
 function mapStats(stats: PortalStatsWire | null | undefined): PortalStats | null {
-  return stats ? { ...stats, grossOrderValue: Number(stats.grossOrderValue) } : null;
+  return stats
+    ? {
+        ...stats,
+        grossOrderValue: Number(stats.grossOrderValue),
+        submittedOrders: typeof stats.submittedOrders === "number" ? stats.submittedOrders : null,
+        inventoryEnabled:
+          typeof stats.inventoryEnabled === "boolean" ? stats.inventoryEnabled : null,
+      }
+    : null;
 }
 
 function mapCategoryLocalized(
@@ -168,7 +185,7 @@ export function getBuyerDashboard(signal?: AbortSignal) {
   return response.then(mapBuyerDashboard);
 }
 
-export function getAdminRetention(signal?: AbortSignal) {
+export function getAdminRetention(signal?: AbortSignal): Promise<AdminRetentionData> {
   const response = signal
     ? request<AdminRetentionWire>("/admin/reporting/retention?limit=20", { signal })
     : request<AdminRetentionWire>("/admin/reporting/retention?limit=20");
@@ -176,5 +193,6 @@ export function getAdminRetention(signal?: AbortSignal) {
     ...data,
     retention: (data.retention ?? []).map(mapRetention),
     users: (data.users ?? []).map(mapUserRetention),
+    activitySummary: data.activitySummary ?? null,
   }));
 }

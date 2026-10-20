@@ -22,6 +22,7 @@ type Props = {
   error: string;
   page: number;
   totalCount: number;
+  submittedOrders: number | null;
   search: string;
   status: string;
   onSearch: (value: string) => void;
@@ -36,6 +37,7 @@ export default function OrdersSection({
   error,
   page,
   totalCount,
+  submittedOrders,
   search,
   status,
   onSearch,
@@ -177,13 +179,18 @@ export default function OrdersSection({
           <b className="font-display font-extrabold text-2xl text-ink block tabular-nums">
             {formatNumber(totalCount)}
           </b>
-          <small className="text-xs font-semibold text-slate-500">{t("totalOrders")}</small>
+          <small className="text-xs font-semibold text-slate-500">{t("matchingOrders")}</small>
         </div>
         <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50/40 shadow-xs">
           <b className="font-display font-extrabold text-2xl text-amber-800 block tabular-nums">
-            {formatNumber(safeOrders.filter((order) => order.status === "submitted").length)}
+            {submittedOrders === null ? "—" : formatNumber(submittedOrders)}
           </b>
-          <small className="text-xs font-semibold text-amber-700">{t("pending")}</small>
+          <small className="text-xs font-semibold text-amber-700">
+            {t("submittedOrdersAwaitingReview")}
+          </small>
+          <small className="mt-1 block text-[11px] text-amber-700">
+            {t("globalCountIndependentOfFilters")}
+          </small>
         </div>
       </div>
 

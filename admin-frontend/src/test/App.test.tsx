@@ -26,7 +26,7 @@ import {
 
 function LanguageProvider({ children }: { children: ReactNode }) {
   return (
-    <BaseLanguageProvider>
+    <BaseLanguageProvider fixedLanguage="en">
       <QueryProvider>{children}</QueryProvider>
     </BaseLanguageProvider>
   );
@@ -51,6 +51,7 @@ const adminTransitionSequences: ReadonlyArray<{
 const authState = vi.hoisted(() => ({ role: "admin", mfaEnabled: true }));
 const logout = vi.fn();
 const refetch = vi.fn();
+const { getAdminRetention } = vi.hoisted(() => ({ getAdminRetention: vi.fn() }));
 const mediaMocks = vi.hoisted(() => ({
   listMediaAssets: vi.fn(),
   getMediaAsset: vi.fn(),
@@ -87,6 +88,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
 
 vi.mock("@alphatrade/shared/api", () => ({
   submitAdminFeedback: vi.fn(),
+  getAdminRetention,
   notificationMenuId: (userId: number) => `notification-menu-${userId}`,
   RequestError: class RequestError extends Error {
     status: number;
@@ -133,6 +135,8 @@ vi.mock("@alphatrade/shared/api", () => ({
         grossOrderValue: 100,
         totalProducts: 1,
         inStockProducts: 1,
+        submittedOrders: 1,
+        inventoryEnabled: true,
       },
       retention: [{ periodDays: 30, rate: 75, snapshotDate: "2026-08-01" }],
       userRetention: [
@@ -153,6 +157,9 @@ vi.mock("@alphatrade/shared/api", () => ({
       categories: ["Beverages"],
     },
     isFetching: false,
+    isInitialLoading: false,
+    hasSuccessfulFetch: true,
+    lastSuccessfulFetchAt: Date.parse("2026-10-20T12:00:00Z"),
     error: null,
     refetch,
   }),
@@ -332,6 +339,33 @@ describe("admin application workflows", () => {
     authState.mfaEnabled = true;
     cleanup();
     vi.clearAllMocks();
+    const storage = new Map<string, string>();
+    Object.defineProperty(window, "localStorage", {
+      configurable: true,
+      value: {
+        getItem: (key: string) => storage.get(key) ?? null,
+        setItem: (key: string, value: string) => storage.set(key, value),
+        removeItem: (key: string) => storage.delete(key),
+        clear: () => storage.clear(),
+        key: (index: number) => [...storage.keys()][index] ?? null,
+        get length() {
+          return storage.size;
+        },
+      },
+    });
+    getAdminRetention.mockResolvedValue({
+      retention: [],
+      users: [],
+      activitySummary: {
+        asOfUtc: "2026-10-20T12:00:00Z",
+        buyersOrdered7: 0,
+        buyersOrdered30: 0,
+        buyersOrdered90: 0,
+      },
+      page: 1,
+      limit: 20,
+      totalCount: 0,
+    });
     vi.mocked(listCategories).mockResolvedValue([
       { id: 1, name: "Beverages", sortOrder: 1, active: true },
     ]);
@@ -539,6 +573,52 @@ describe("admin application workflows", () => {
     await screen.findByRole("table", { name: "Order management" });
     fireEvent.click(screen.getAllByRole("button", { name: "Catalog" })[0]);
     await screen.findByRole("table", { name: "Catalog management" });
+  });
+
+  it("opens exact submitted orders and the unfiltered Buyers view from Overview", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/?section=overview&other=keep&buyerPage=3&buyerSearch=old&buyerStatus=active&orderPage=2&orderSearch=old&orderStatus=cancelled",
+    );
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    await screen.findByRole("heading", { name: "Platform overview" });
+    fireEvent.click(screen.getByRole("button", { name: "View submitted orders" }));
+    await screen.findByRole("table", { name: "Order management" });
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("section")).toBe("orders");
+      expect(params.get("orderStatus")).toBe("submitted");
+      expect(params.has("orderPage")).toBe(false);
+      expect(params.has("orderSearch")).toBe(false);
+      expect(params.get("other")).toBe("keep");
+      expect(params.get("buyerPage")).toBe("3");
+      expect(params.get("buyerSearch")).toBe("old");
+      expect(params.get("buyerStatus")).toBe("active");
+    });
+    await waitFor(() =>
+      expect(listAdminOrders).toHaveBeenCalledWith(
+        { page: 1, limit: 10, search: "", status: "submitted" },
+        expect.any(AbortSignal),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Overview" }));
+    await screen.findByRole("heading", { name: "Platform overview" });
+    fireEvent.click(screen.getByRole("button", { name: "Review buyer accounts" }));
+    await screen.findByRole("table", { name: "Buyer management" });
+    const buyerParams = new URLSearchParams(window.location.search);
+    expect(buyerParams.get("section")).toBe("buyers");
+    expect(buyerParams.has("buyerPage")).toBe(false);
+    expect(buyerParams.has("buyerSearch")).toBe(false);
+    expect(buyerParams.has("buyerStatus")).toBe(false);
+    expect(buyerParams.get("orderStatus")).toBe("submitted");
+    expect(buyerParams.get("other")).toBe("keep");
   });
 
   it("[NAV-ADMIN-002] opens the user manual from a deep link and returns to a live section", async () => {

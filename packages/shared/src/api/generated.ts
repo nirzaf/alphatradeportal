@@ -753,7 +753,7 @@ export interface paths {
         };
         /**
          * Get Admin Retention
-         * @description Return retention snapshots plus a page-scoped buyer activity matrix.
+         * @description Return legacy retention snapshots and bounded, observed buyer-order activity.
          *
          *     **Requires admin role and MFA.**
          */
@@ -2466,6 +2466,7 @@ export interface components {
             retention?: components["schemas"]["RetentionRow"][];
             /** Users */
             users?: components["schemas"]["UserRetentionRow"][];
+            activitySummary: components["schemas"]["BuyerOrderingActivitySummary"];
             /** Page */
             page: number;
             /** Limit */
@@ -2768,6 +2769,20 @@ export interface components {
             stockAlertEmail?: boolean | null;
             /** Stockalertsms */
             stockAlertSms?: boolean | null;
+        };
+        /** BuyerOrderingActivitySummary */
+        BuyerOrderingActivitySummary: {
+            /**
+             * Asofutc
+             * Format: date-time
+             */
+            asOfUtc: string;
+            /** Buyersordered7 */
+            buyersOrdered7: number;
+            /** Buyersordered30 */
+            buyersOrdered30: number;
+            /** Buyersordered90 */
+            buyersOrdered90: number;
         };
         /** BuyerOut */
         BuyerOut: {
@@ -4425,6 +4440,10 @@ export interface components {
             totalProducts: number;
             /** Instockproducts */
             inStockProducts: number;
+            /** Submittedorders */
+            submittedOrders: number;
+            /** Inventoryenabled */
+            inventoryEnabled: boolean;
         };
         /** PriceWarning */
         PriceWarning: {
@@ -5342,6 +5361,25 @@ export interface components {
             retention30: number;
             /** Retention90 */
             retention90: number;
+            /**
+             * Orders7
+             * @default 0
+             */
+            orders7: number;
+            /**
+             * Orders30
+             * @default 0
+             */
+            orders30: number;
+            /**
+             * Orders90
+             * @default 0
+             */
+            orders90: number;
+            /** Lastorderat */
+            lastOrderAt?: string | null;
+            /** Lastactiveat */
+            lastActiveAt?: string | null;
         };
         /** ValidationError */
         ValidationError: {

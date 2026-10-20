@@ -82,6 +82,28 @@ describe("usePortalData", () => {
     await waitFor(() => expect(result.current.error).toBe(""));
   });
 
+  it("retains the successful timestamp and portal data after a failed refresh", async () => {
+    getPortalData.mockResolvedValueOnce({ categories: ["Glasswares"] });
+    const { result } = renderHook(() => usePortalData(true, true), {
+      wrapper: createQueryWrapper(),
+    });
+    await waitFor(() => {
+      expect(result.current.hasSuccessfulFetch).toBe(true);
+      expect(result.current.isFetching).toBe(false);
+    });
+    const successfulAt = result.current.lastSuccessfulFetchAt;
+
+    getPortalData.mockRejectedValueOnce(new Error("offline"));
+    await act(async () => {
+      await result.current.refetch();
+    });
+
+    expect(getPortalData).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(result.current.error).toBe("unableLoad"));
+    expect(result.current.lastSuccessfulFetchAt).toBe(successfulAt);
+    expect(result.current.portalData.categories).toEqual(["Glasswares"]);
+  });
+
   it("loads Catalog Staff without issuing a forbidden retention request", async () => {
     getPortalData.mockResolvedValue({ categories: [], orders: [], stats: null });
     const { result } = renderHook(() => usePortalData(true, true, true), {
@@ -94,12 +116,9 @@ describe("usePortalData", () => {
     expect(result.current.error).toBe("");
   });
 
-  it("keeps the staff bootstrap fan-out and reporting merge intact", async () => {
+  it("loads Admin portal data independently from the Overview-only activity report", async () => {
     getPortalData.mockResolvedValue({ categories: ["Glasswares"], stats: { orders: 4 } });
-    getAdminRetention.mockResolvedValue({
-      retention: [{ month: "Aug" }],
-      users: [{ month: "Aug", active: 2 }],
-    });
+    getAdminRetention.mockImplementation(() => new Promise(() => undefined));
 
     const { result } = renderHook(() => usePortalData(true, true), {
       wrapper: createQueryWrapper(),
@@ -107,11 +126,11 @@ describe("usePortalData", () => {
     await waitFor(() => expect(result.current.isFetching).toBe(false));
 
     expect(getPortalData).toHaveBeenCalledOnce();
-    expect(getAdminRetention).toHaveBeenCalledOnce();
+    expect(getAdminRetention).not.toHaveBeenCalled();
     expect(result.current.portalData).toMatchObject({
       categories: ["Glasswares"],
-      retention: [{ month: "Aug" }],
-      userRetention: [{ month: "Aug", active: 2 }],
     });
+    expect(result.current.lastSuccessfulFetchAt).toEqual(expect.any(Number));
+    expect(result.current.hasSuccessfulFetch).toBe(true);
   });
 });

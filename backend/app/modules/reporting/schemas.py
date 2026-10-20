@@ -1,3 +1,4 @@
+from datetime import datetime
 from decimal import Decimal
 
 from pydantic import BaseModel, Field
@@ -46,11 +47,24 @@ class UserRetentionRow(BaseModel):
     retention7: int
     retention30: int
     retention90: int
+    orders7: int = 0
+    orders30: int = 0
+    orders90: int = 0
+    lastOrderAt: datetime | None = None
+    lastActiveAt: datetime | None = None
+
+
+class BuyerOrderingActivitySummary(BaseModel):
+    asOfUtc: datetime
+    buyersOrdered7: int
+    buyersOrdered30: int
+    buyersOrdered90: int
 
 
 class AdminRetentionResponse(BaseModel):
     retention: list[RetentionRow] = Field(default_factory=list)
     users: list[UserRetentionRow] = Field(default_factory=list)
+    activitySummary: BuyerOrderingActivitySummary
     page: int
     limit: int
     totalCount: int
@@ -74,6 +88,8 @@ class PortalStats(BaseModel):
     grossOrderValue: Decimal
     totalProducts: int
     inStockProducts: int
+    submittedOrders: int
+    inventoryEnabled: bool
 
 
 class PortalResponse(BaseModel):

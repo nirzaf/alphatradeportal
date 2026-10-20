@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   queryKeys,
+  type AdminRetentionData,
   type AdminOrderListResponse,
   type MediaAssetItem,
   type MediaListResponse,
   type ProductImageAsset,
 } from "@alphatrade/shared";
+import { getAdminRetention } from "@alphatrade/shared/api";
 import { getBuyers, type AdminBuyerFilters, type AdminBuyerListResponse } from "@/api/buyers";
 import { listAdminOrders, type AdminOrderFilters } from "@/api/adminOrders";
 import {
@@ -20,6 +22,16 @@ import {
 } from "@/api/catalog";
 import { getMediaAsset, listMediaAssets, type ListMediaParams } from "@/api/media";
 import { getBusinessContent, type BusinessContentValues } from "@/api/businessContent";
+
+export function useAdminBuyerOrderingActivity(enabled: boolean) {
+  return useQuery<AdminRetentionData, Error>({
+    queryKey: queryKeys.adminBuyerOrderingActivity(),
+    enabled,
+    staleTime: 15_000,
+    retry: 0,
+    queryFn: ({ signal }) => getAdminRetention(signal),
+  });
+}
 
 export function useAdminBuyers(filters: AdminBuyerFilters, enabled: boolean) {
   const queryFilters = {

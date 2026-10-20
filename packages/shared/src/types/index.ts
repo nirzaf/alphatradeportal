@@ -313,6 +313,8 @@ export type PortalStats = {
   grossOrderValue: number;
   totalProducts: number;
   inStockProducts: number;
+  submittedOrders: number | null;
+  inventoryEnabled: boolean | null;
 };
 
 export type RetentionRow = {
@@ -342,6 +344,27 @@ export type UserRetentionRow = {
   retention7: number;
   retention30: number;
   retention90: number;
+  orders7?: number | null;
+  orders30?: number | null;
+  orders90?: number | null;
+  lastOrderAt?: string | null;
+  lastActiveAt?: string | null;
+};
+
+export type BuyerOrderingActivitySummary = {
+  asOfUtc: string;
+  buyersOrdered7: number;
+  buyersOrdered30: number;
+  buyersOrdered90: number;
+};
+
+export type AdminRetentionData = {
+  retention: RetentionRow[];
+  users: UserRetentionRow[];
+  activitySummary: BuyerOrderingActivitySummary | null;
+  page: number;
+  limit: number;
+  totalCount: number;
 };
 
 export type PortalData = {
