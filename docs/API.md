@@ -209,19 +209,46 @@ access.
 
 ### Portal & catalog
 
-| Method | Path                           | Purpose                                                                                                                                                                                       |
-| ------ | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/v1/portal`               | Aggregated payload (products with safe stock fields, `images[]`, active `categories`, orders, retention, stats, unread notification count); admin-only sections populated for admins          |
-| GET    | `/api/v1/catalog`              | Active product list (paginated); each product includes ordered `images[]`, legacy `image`, and buyer-safe stock visibility                                                                    |
-| GET    | `/api/v1/catalog/v2`           | Cursor-paginated catalog (default 24, max 100) with `sku`, facets, pg_trgm substring search, stable ordered preferred images, approved enhancements when available, and legacy-image fallback |
-| GET    | `/api/v1/catalog/categories`   | Active configurable product categories                                                                                                                                                        |
-| GET    | `/api/v1/catalog/{product_id}` | Single product with ordered `images[]`, legacy `image`, and buyer-safe stock visibility                                                                                                       |
-| POST   | `/api/v1/analytics/events`     | Buyer-only bounded batch of allowlisted catalog analytics events; buyer identity is derived from the authenticated session                                                                    |
+| Method | Path                                | Purpose                                                                                                                                                                                       |
+| ------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/v1/portal`                    | Aggregated payload (products with safe stock fields, `images[]`, active `categories`, orders, retention, stats, unread notification count); admin-only sections populated for admins          |
+| GET    | `/api/v1/admin/reporting/retention` | Admin-only bounded legacy snapshots and buyer-order activity; supports `page` (default 1) and `limit` (default 20, max 100); Catalog Staff is forbidden                                       |
+| GET    | `/api/v1/catalog`                   | Active product list (paginated); each product includes ordered `images[]`, legacy `image`, and buyer-safe stock visibility                                                                    |
+| GET    | `/api/v1/catalog/v2`                | Cursor-paginated catalog (default 24, max 100) with `sku`, facets, pg_trgm substring search, stable ordered preferred images, approved enhancements when available, and legacy-image fallback |
+| GET    | `/api/v1/catalog/categories`        | Active configurable product categories                                                                                                                                                        |
+| GET    | `/api/v1/catalog/{product_id}`      | Single product with ordered `images[]`, legacy `image`, and buyer-safe stock visibility                                                                                                       |
+| POST   | `/api/v1/analytics/events`          | Buyer-only bounded batch of allowlisted catalog analytics events; buyer identity is derived from the authenticated session                                                                    |
 
 Buyer category filters match the primary or an additional product assignment
 at the selected node and its effectively active descendants. A correlated
 existence check keeps each product unique in result pages, totals, and category
 facets. Inactive additional categories are not included in buyer results.
+
+For Admin and elevated Super Admin portal statistics, `totalOrders` counts all
+orders and statuses. `grossOrderValue` is the all-time commercial order-request
+sum for `submitted`, `approved`, `processing`, `dispatched`, and `delivered`;
+`rejected` and `cancelled` are excluded. This value is not recognized revenue,
+paid value, or cash collection. `submittedOrders` is the global count of orders
+currently awaiting review, independent of list filters/pages. `inventoryEnabled`
+reports the runtime inventory setting. `inStockProducts` retains its legacy
+numeric response for compatibility; when inventory checks are disabled, clients
+must not present that count as enforced buyer availability.
+
+`GET /api/v1/admin/reporting/retention` requires the existing Admin role (or an
+elevated Super Admin); Catalog Staff receives `403`. Existing `retention`,
+`retention7`, `retention30`, `retention90`, and `lastActive` compatibility
+properties remain in the response and are not a claim that a true retention
+cohort has been measured. The additive `activitySummary` contains one UTC
+`asOfUtc` instant and the number of distinct Buyer accounts with an order
+request created in the rolling 7/30/90 days ending at that instant. Requests of
+any order status, including later rejected or cancelled requests, count as
+activity. Each bounded `users` row has `orders7`, `orders30`, and `orders90`
+request counts, `lastOrderAt`, and nullable `lastActiveAt` sourced only from
+recorded account activity; no registration/order timestamp is substituted when
+actual last-active data is absent. The Admin Overview shows these as order
+activity, not retention cohorts, and requests the report only while an
+authorized Admin is on Overview. A missing or failed report is distinct from a
+successful zero.
 
 ### Buyer self-service features
 

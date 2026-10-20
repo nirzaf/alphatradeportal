@@ -489,6 +489,23 @@ test("@navigation @regression [NAV-ADMIN-001] Admin section navigation covers Bu
   expect(new URL(page.url()).searchParams.get("section")).toBe("media");
 });
 
+test("@navigation @regression Admin overview keeps its action and activity sections usable on mobile", async ({
+  page,
+}) => {
+  await browserAdminSignIn(page, ADMIN_EMAIL);
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await expect(page.getByRole("heading", { name: "Action needed" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Buyer ordering activity" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent buyers" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Platform overview" })).toBeVisible();
+  await expect(page.getByText("All systems operational", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Refresh overview" })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
+});
+
 test("@navigation @regression [NAV-SUPER-002] typed Super Admin notifications map to the feedback workspace", async ({
   page,
 }) => {

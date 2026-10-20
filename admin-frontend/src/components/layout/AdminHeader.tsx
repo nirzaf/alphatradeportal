@@ -12,16 +12,7 @@ import {
 import type { PortalData, User } from "@alphatrade/shared";
 import { notificationMenuId } from "@alphatrade/shared/api/notification-menu";
 import type { NotificationDestination } from "@alphatrade/shared/api";
-import {
-  Activity,
-  Bell,
-  ExternalLink,
-  LogOut,
-  Menu,
-  MessageSquare,
-  ShieldCheck,
-  X,
-} from "lucide-react";
+import { Bell, ExternalLink, LogOut, Menu, MessageSquare, ShieldCheck, X } from "lucide-react";
 
 const NotificationMenu = lazy(
   () => import("@alphatrade/shared/components/common/NotificationMenu"),
@@ -80,16 +71,9 @@ export default function AdminHeader({
 
   return (
     <>
-      <div
-        className="flex items-center justify-between px-4 sm:px-6 py-1.5 bg-slate-900 text-slate-300 text-xs font-semibold"
-        role="status"
-      >
+      <div className="flex items-center justify-between px-4 sm:px-6 py-1.5 bg-slate-900 text-slate-300 text-xs font-semibold">
         <span className="flex items-center gap-1.5">
           <ShieldCheck size={14} className="text-brand" aria-hidden="true" /> {t("adminConsole")}
-        </span>
-        <span className="hidden sm:flex items-center gap-1.5 text-slate-400">
-          <Activity size={14} className="text-emerald-400" aria-hidden="true" />{" "}
-          {t("allSystemsOperational")}
         </span>
       </div>
 
@@ -147,10 +131,6 @@ export default function AdminHeader({
           </span>
         </div>
         <div className="ml-auto flex shrink-0 items-center justify-end gap-px sm:gap-2.5">
-          <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200/60">
-            <i className="size-2 rounded-full bg-emerald-500" aria-hidden="true" />
-            {t("allSystemsOperational")}
-          </span>
           <span className="hidden md:inline-flex shrink-0">
             <LanguageSwitcher compact />
           </span>

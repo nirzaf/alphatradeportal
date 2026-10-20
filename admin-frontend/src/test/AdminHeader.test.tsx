@@ -61,7 +61,7 @@ beforeEach(() => {
 describe("AdminHeader notifications", () => {
   it("uses realtime notifications and shows the live unread count while the menu is closed", () => {
     render(
-      <LanguageProvider>
+      <LanguageProvider fixedLanguage="en">
         <AdminHeader
           user={user}
           portalData={portalData}

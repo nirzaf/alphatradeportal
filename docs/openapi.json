@@ -2613,7 +2613,7 @@
           "portal"
         ],
         "summary": "Get Admin Retention",
-        "description": "Return retention snapshots plus a page-scoped buyer activity matrix.\n\n**Requires admin role and MFA.**",
+        "description": "Return legacy retention snapshots and bounded, observed buyer-order activity.\n\n**Requires admin role and MFA.**",
         "operationId": "get_admin_retention_api_v1_admin_reporting_retention_get",
         "security": [
           {
@@ -8910,6 +8910,9 @@
             "type": "array",
             "title": "Users"
           },
+          "activitySummary": {
+            "$ref": "#/components/schemas/BuyerOrderingActivitySummary"
+          },
           "page": {
             "type": "integer",
             "title": "Page"
@@ -8925,6 +8928,7 @@
         },
         "type": "object",
         "required": [
+          "activitySummary",
           "page",
           "limit",
           "totalCount"
@@ -9853,6 +9857,35 @@
         "additionalProperties": false,
         "type": "object",
         "title": "BuyerNotificationPreferencesPatch"
+      },
+      "BuyerOrderingActivitySummary": {
+        "properties": {
+          "asOfUtc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Asofutc"
+          },
+          "buyersOrdered7": {
+            "type": "integer",
+            "title": "Buyersordered7"
+          },
+          "buyersOrdered30": {
+            "type": "integer",
+            "title": "Buyersordered30"
+          },
+          "buyersOrdered90": {
+            "type": "integer",
+            "title": "Buyersordered90"
+          }
+        },
+        "type": "object",
+        "required": [
+          "asOfUtc",
+          "buyersOrdered7",
+          "buyersOrdered30",
+          "buyersOrdered90"
+        ],
+        "title": "BuyerOrderingActivitySummary"
       },
       "BuyerOut": {
         "properties": {
@@ -15127,6 +15160,14 @@
           "inStockProducts": {
             "type": "integer",
             "title": "Instockproducts"
+          },
+          "submittedOrders": {
+            "type": "integer",
+            "title": "Submittedorders"
+          },
+          "inventoryEnabled": {
+            "type": "boolean",
+            "title": "Inventoryenabled"
           }
         },
         "type": "object",
@@ -15136,7 +15177,9 @@
           "totalOrders",
           "grossOrderValue",
           "totalProducts",
-          "inStockProducts"
+          "inStockProducts",
+          "submittedOrders",
+          "inventoryEnabled"
         ],
         "title": "PortalStats"
       },
@@ -18214,6 +18257,45 @@
           "retention90": {
             "type": "integer",
             "title": "Retention90"
+          },
+          "orders7": {
+            "type": "integer",
+            "title": "Orders7",
+            "default": 0
+          },
+          "orders30": {
+            "type": "integer",
+            "title": "Orders30",
+            "default": 0
+          },
+          "orders90": {
+            "type": "integer",
+            "title": "Orders90",
+            "default": 0
+          },
+          "lastOrderAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastorderat"
+          },
+          "lastActiveAt": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lastactiveat"
           }
         },
         "type": "object",

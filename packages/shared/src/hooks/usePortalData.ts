@@ -1,7 +1,7 @@
 import { useCallback, useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { PortalData } from "../types";
-import { getAdminRetention, getBuyerDashboard, getPortalData } from "../api/portal";
+import { getBuyerDashboard, getPortalData } from "../api/portal";
 import type { TranslationKey } from "../i18n";
 import { queryKeys } from "../query/keys";
 
@@ -37,17 +37,8 @@ export function usePortalData(authenticated: boolean, staff = false, catalogStaf
     staleTime: 5_000,
     retry: 0,
     queryFn: async ({ signal }) => {
-      if (catalogStaff) return getPortalData(signal);
-      if (!staff) return getBuyerDashboard(signal);
-      const [portal, reporting] = await Promise.all([
-        getPortalData(signal),
-        getAdminRetention(signal),
-      ]);
-      return {
-        ...portal,
-        retention: reporting.retention,
-        userRetention: reporting.users,
-      };
+      if (staff || catalogStaff) return getPortalData(signal);
+      return getBuyerDashboard(signal);
     },
   });
   const { refetch: refetchQuery } = query;
@@ -71,6 +62,9 @@ export function usePortalData(authenticated: boolean, staff = false, catalogStaf
   return {
     portalData,
     isFetching: query.isFetching,
+    isInitialLoading: query.isPending,
+    hasSuccessfulFetch: query.dataUpdatedAt > 0,
+    lastSuccessfulFetchAt: query.dataUpdatedAt > 0 ? query.dataUpdatedAt : null,
     error,
     refetch,
   };

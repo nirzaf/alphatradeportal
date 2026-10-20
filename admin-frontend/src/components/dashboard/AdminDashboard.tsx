@@ -90,6 +90,9 @@ const BannerSection = lazy(() => import("./BannerSection"));
 type Props = {
   portalData: PortalData;
   isFetching: boolean;
+  portalInitialLoading: boolean;
+  portalError: boolean;
+  portalLastSuccessfulFetchAt: number | null;
   onPortalRefresh: () => void | Promise<void>;
   navOpen: boolean;
   onCloseNav: () => void;
@@ -247,6 +250,9 @@ function imageSelectionForReview(
 function AdminDashboardContent({
   portalData,
   isFetching,
+  portalInitialLoading,
+  portalError,
+  portalLastSuccessfulFetchAt,
   onPortalRefresh,
   navOpen,
   onCloseNav,
@@ -586,6 +592,26 @@ function AdminDashboardContent({
       mediaAssetId: next === "media" ? (mediaAssetId ?? undefined) : undefined,
       orderPage: next === "orders" ? 1 : undefined,
     });
+  }
+
+  function openOverviewBuyerReview() {
+    const query = updateAdminQuery(location.search, {
+      section: "buyers",
+      buyerSearch: "",
+      buyerStatus: "",
+      buyerPage: undefined,
+    });
+    navigate(`${location.pathname}${query ? `?${query}` : ""}`, { replace: false });
+  }
+
+  function openSubmittedOrders() {
+    const query = updateAdminQuery(location.search, {
+      section: "orders",
+      orderSearch: "",
+      orderStatus: "submitted",
+      orderPage: undefined,
+    });
+    navigate(`${location.pathname}${query ? `?${query}` : ""}`, { replace: false });
   }
 
   function openProductDetails(product: AdminProductDetail) {
@@ -2024,11 +2050,14 @@ function AdminDashboardContent({
           {section === "overview" && (
             <OverviewSection
               portalData={portalData}
-              isFetching={isFetching}
-              buyerActionPending={buyerActionId !== null}
+              initialLoading={portalInitialLoading}
+              refreshing={isFetching && portalLastSuccessfulFetchAt !== null}
+              summaryError={portalError}
+              lastSuccessfulFetchAt={portalLastSuccessfulFetchAt}
+              buyerActivityEnabled={!isCatalogStaff}
               onRefresh={onPortalRefresh}
-              onBuyerStatus={requestBuyerStatus}
-              onOpenBuyers={() => setSection("buyers")}
+              onOpenBuyers={openOverviewBuyerReview}
+              onOpenSubmittedOrders={openSubmittedOrders}
             />
           )}
 
@@ -2039,6 +2068,7 @@ function AdminDashboardContent({
               error={orderListError}
               page={orderPage}
               totalCount={orderTotalCount}
+              submittedOrders={portalData.stats?.submittedOrders ?? null}
               search={orderSearch}
               status={orderStatusFilter}
               onSearch={setOrderSearch}

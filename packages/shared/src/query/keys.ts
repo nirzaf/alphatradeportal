@@ -29,6 +29,7 @@ export const queryKeys = {
   }) => ["admin", "catalog", filters] as const,
   adminCategories: () => ["admin", "categories"] as const,
   adminBusinessContent: () => ["admin", "business-content"] as const,
+  adminBuyerOrderingActivity: () => ["admin", "buyer-ordering-activity"] as const,
   adminProduct: (productId: number) => ["admin", "product", productId] as const,
   adminImageEnhancements: (productId: number) =>
     ["admin", "image-enhancements", productId] as const,
