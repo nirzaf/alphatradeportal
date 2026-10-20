@@ -221,7 +221,15 @@ async def test_media_batch_transient_poll_failure_keeps_provider_reference(monke
     monkeypatch.setattr(media_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
 
     async def provider_unavailable(*_args):
-        raise ImageEnhancementError("GEMINI_PROVIDER_UNAVAILABLE")
+        raise ImageEnhancementError(
+            "GEMINI_PROVIDER_UNAVAILABLE",
+            {
+                "stage": "provider_request",
+                "provider": "google-gemini",
+                "provider_http_status": 503,
+                "provider_duration_ms": 88,
+            },
+        )
 
     monkeypatch.setattr(media_enhancement, "poll_gemini_batch", provider_unavailable)
 
@@ -232,6 +240,8 @@ async def test_media_batch_transient_poll_failure_keeps_provider_reference(monke
     assert job.provider_batch_name == "batches/media-8"
     assert asset.enhancement_status == "processing"
     assert asset.enhancement_error == "GEMINI_PROVIDER_UNAVAILABLE"
+    assert job.diagnostics[-1]["providerHttpStatus"] == 503
+    assert job.diagnostics[-1]["providerDurationMs"] == 88
 
 
 @pytest.mark.asyncio

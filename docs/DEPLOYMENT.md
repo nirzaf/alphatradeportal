@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `055_configurable_selling_units`
+> **Backend migration head:** `056_image_attempt_diagnostics`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -193,7 +193,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 pnpm run check:migrations
 ```
 
-The head must be `055_configurable_selling_units`, and the migration-safety command
+The head must be `056_image_attempt_diagnostics`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -406,7 +406,7 @@ done
 "${COMPOSE[@]}" logs --no-color --tail=100 worker worker-media worker-maintenance
 ```
 
-The migration query must return `055_configurable_selling_units`.
+The migration query must return `056_image_attempt_diagnostics`.
 
 The backend image build runs `pip check` and `python -m app.runtime_smoke` after
 installing production dependencies. The smoke imports the worker composition

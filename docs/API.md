@@ -514,7 +514,7 @@ the seven-day session elevation expires.
 | GET    | `/api/v1/super-admin/audit-logs/export`                                  | Download the same filtered audit logs as formula-safe CSV or JSON with a 50,000-row cap (`format=csv\|json`; CSV is the default)                                                                                                                                                                                                                                     |
 | GET    | `/api/v1/super-admin/system/health`                                      | Independent database, auth-service, object-storage, outbox, and image-worker diagnostics                                                                                                                                                                                                                                                                             |
 | GET    | `/api/v1/super-admin/image-enhancements/usage`                           | View bounded AI enhancement job/provider-attempt totals and daily activity for the current month or a supplied UTC date range (maximum 367 days)                                                                                                                                                                                                                     |
-| GET    | `/api/v1/super-admin/image-enhancements/audit`                           | Review per-image original/output URLs, requested/executed/provider model metadata, verification status, and bounded job history                                                                                                                                                                                                                                      |
+| GET    | `/api/v1/super-admin/image-enhancements/audit`                           | Review per-image original/output URLs, requested/executed/provider model metadata, verification status, and up to 10 sanitized failed-attempt diagnostics per job                                                                                                                                                                                                    |
 | GET    | `/api/v1/super-admin/communications/usage`                               | View successful provider-accepted Email and SMS delivery totals for a custom date range or month filter                                                                                                                                                                                                                                                              |
 | GET    | `/api/v1/super-admin/communications/transactions`                        | View paginated verified useSend mail lifecycle events with event/search/date filters; search supports recipient/sender/subject/template prefixes and exact provider email/call, delivery-key, and correlation IDs; elevated Super Admin only                                                                                                                         |
 | GET    | `/api/v1/super-admin/cockpit/summary`                                    | Read the protected Super Admin cockpit summary: period-scoped buyer, commercial-order, catalog/inventory, communication-ledger, queue, health, security, and bounded activity metrics                                                                                                                                                                                |
@@ -652,7 +652,13 @@ still be verified from the durable queue selection and request-boundary model.
 Jobs created before migration `044_image_model_provenance` are shown as
 `unverified` unless a new execution records fresh evidence. The endpoint is
 read-only, bounded to 50 rows per page, returns only metadata and existing
-image URLs, and records access in the Super Admin audit trail.
+image URLs, and records access in the Super Admin audit trail. Each product or
+Media Gallery job retains at most its 10 latest failed-attempt diagnostics:
+stage, safe application/provider error codes, HTTP status, an allowlisted MAI
+request ID when supplied, and provider/attempt durations. Provider response messages and
+bodies, prompts, credentials, and image bytes are never retained in this record.
+Older jobs without these records remain without historical diagnostics; they
+cannot be reconstructed from the stored error code alone.
 
 ## Notes
 
@@ -663,7 +669,7 @@ image URLs, and records access in the Super Admin audit trail.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `055_configurable_selling_units`. Migration 013 adds
+- The backend schema head is `056_image_attempt_diagnostics`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;

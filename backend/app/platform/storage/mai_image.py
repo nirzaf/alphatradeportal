@@ -5,6 +5,9 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import json
+import re
+import time
 from typing import Any
 
 import httpx
@@ -27,9 +30,10 @@ _entra_credential: Any = None
 class MaiImageProviderError(RuntimeError):
     """Safe provider classification without credentials or response payloads."""
 
-    def __init__(self, code: str):
+    def __init__(self, code: str, diagnostics: dict[str, object] | None = None):
         super().__init__(code)
         self.code = code
+        self.diagnostics = diagnostics or {}
 
 
 def is_mai_image_model(model: str) -> bool:
@@ -51,13 +55,22 @@ async def _auth_headers(api_key: str) -> dict[str, str]:
         try:
             token = await asyncio.to_thread(_entra_credential.get_token, ENTRA_SCOPE)
         except Exception as error:  # noqa: BLE001 - never expose credential-chain diagnostics
-            raise MaiImageProviderError("MAI_AUTH_FAILED") from error
+            raise MaiImageProviderError(
+                "MAI_AUTH_FAILED",
+                {"stage": "provider_request", "provider": "azure-mai"},
+            ) from error
         if not token.token:
-            raise MaiImageProviderError("MAI_AUTH_FAILED")
+            raise MaiImageProviderError(
+                "MAI_AUTH_FAILED",
+                {"stage": "provider_request", "provider": "azure-mai"},
+            )
         return {"Authorization": f"Bearer {token.token}"}
     if api_key:
         return {"api-key": api_key}
-    raise MaiImageProviderError("MAI_NOT_CONFIGURED")
+    raise MaiImageProviderError(
+        "MAI_NOT_CONFIGURED",
+        {"stage": "provider_request", "provider": "azure-mai"},
+    )
 
 
 def _provider_error_code(status_code: int) -> str:
@@ -68,6 +81,39 @@ def _provider_error_code(status_code: int) -> str:
     if status_code >= 500:
         return "MAI_PROVIDER_UNAVAILABLE"
     return "MAI_REQUEST_REJECTED"
+
+
+_SAFE_DIAGNOSTIC_TOKEN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+
+
+def _safe_diagnostic_token(value: Any) -> str | None:
+    if not isinstance(value, str):
+        return None
+    normalized = value.strip()
+    return normalized if _SAFE_DIAGNOSTIC_TOKEN.fullmatch(normalized) else None
+
+
+def _provider_request_id(response: httpx.Response) -> str | None:
+    for header_name in ("apim-request-id", "x-ms-request-id"):
+        request_id = _safe_diagnostic_token(response.headers.get(header_name))
+        if request_id:
+            return request_id
+    return None
+
+
+def _provider_error_detail(response: httpx.Response) -> str | None:
+    """Retain only a token-shaped provider error code, never its message/body."""
+    content = response.content
+    if len(content) > 4096:
+        return None
+    try:
+        payload = json.loads(content)
+    except (UnicodeDecodeError, ValueError, TypeError):
+        return None
+    error = payload.get("error") if isinstance(payload, dict) else None
+    if not isinstance(error, dict):
+        return None
+    return _safe_diagnostic_token(error.get("code")) or _safe_diagnostic_token(error.get("type"))
 
 
 def _extract_image(payload: Any) -> bytes:
@@ -122,6 +168,7 @@ async def edit_image_with_evidence(
         follow_redirects=False,
     )
     endpoint = settings.azure_mai_endpoint.rstrip("/")
+    provider_started = time.perf_counter()
     try:
         response = await client.post(
             f"{endpoint}/mai/v1/images/edits",
@@ -136,20 +183,71 @@ async def edit_image_with_evidence(
             },
         )
     except httpx.TimeoutException as error:
-        raise MaiImageProviderError("MAI_PROVIDER_UNAVAILABLE") from error
+        raise MaiImageProviderError(
+            "MAI_PROVIDER_UNAVAILABLE",
+            {
+                "stage": "provider_request",
+                "provider": "azure-mai",
+                "provider_duration_ms": round((time.perf_counter() - provider_started) * 1000),
+            },
+        ) from error
     except httpx.HTTPError as error:
-        raise MaiImageProviderError("MAI_PROVIDER_UNAVAILABLE") from error
+        raise MaiImageProviderError(
+            "MAI_PROVIDER_UNAVAILABLE",
+            {
+                "stage": "provider_request",
+                "provider": "azure-mai",
+                "provider_duration_ms": round((time.perf_counter() - provider_started) * 1000),
+            },
+        ) from error
     if response.status_code < 200 or response.status_code >= 300:
-        raise MaiImageProviderError(_provider_error_code(response.status_code))
+        raise MaiImageProviderError(
+            _provider_error_code(response.status_code),
+            {
+                "stage": "provider_request",
+                "provider": "azure-mai",
+                "provider_http_status": response.status_code,
+                "provider_request_id": _provider_request_id(response),
+                "provider_error_code": _provider_error_detail(response),
+                "provider_duration_ms": round((time.perf_counter() - provider_started) * 1000),
+            },
+        )
     if len(response.content) > MAX_PROVIDER_RESPONSE_BYTES:
-        raise MaiImageProviderError("MODEL_RETURNED_INVALID_IMAGE")
+        raise MaiImageProviderError(
+            "MODEL_RETURNED_INVALID_IMAGE",
+            {
+                "stage": "output_validation",
+                "provider": "azure-mai",
+                "provider_http_status": response.status_code,
+                "provider_request_id": _provider_request_id(response),
+                "provider_duration_ms": round((time.perf_counter() - provider_started) * 1000),
+            },
+        )
     try:
         payload = response.json()
     except ValueError as error:
-        raise MaiImageProviderError("MODEL_RETURNED_INVALID_IMAGE") from error
-    return ImageProviderResult(
-        image=_extract_image(payload), provider_model=_response_model(payload)
-    )
+        raise MaiImageProviderError(
+            "MODEL_RETURNED_INVALID_IMAGE",
+            {
+                "stage": "output_validation",
+                "provider": "azure-mai",
+                "provider_http_status": response.status_code,
+                "provider_request_id": _provider_request_id(response),
+                "provider_duration_ms": round((time.perf_counter() - provider_started) * 1000),
+            },
+        ) from error
+    try:
+        image = _extract_image(payload)
+    except MaiImageProviderError as error:
+        error.diagnostics = {
+            "stage": "output_validation",
+            "provider": "azure-mai",
+            "provider_http_status": response.status_code,
+            "provider_request_id": _provider_request_id(response),
+            "provider_duration_ms": round((time.perf_counter() - provider_started) * 1000),
+        }
+        raise
+    return ImageProviderResult(image=image, provider_model=_response_model(payload))
 
 
 __all__ = [

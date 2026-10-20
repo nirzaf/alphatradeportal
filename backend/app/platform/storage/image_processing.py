@@ -8,13 +8,15 @@ import binascii
 import inspect
 import io
 import ipaddress
+import math
+import re
 import socket
 import uuid
 import warnings
 from collections.abc import Mapping
 from contextvars import ContextVar
 from datetime import datetime, timezone
-from typing import Any, AsyncContextManager, Literal, cast
+from typing import Any, AsyncContextManager, Literal, TypedDict, cast
 from urllib.parse import unquote, urlparse
 
 import httpx
@@ -74,6 +76,122 @@ NON_RETRYABLE_ERROR_CODES = {
 
 class ImageEnhancementError(RuntimeError):
     """A safe, user-facing processing failure without provider details."""
+
+    def __init__(self, code: str, diagnostics: dict[str, object] | None = None):
+        super().__init__(code)
+        self.code = code
+        self.diagnostics = diagnostics or {}
+
+
+MAX_RETAINED_IMAGE_FAILURE_DIAGNOSTICS = 10
+_SAFE_DIAGNOSTIC_TOKEN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
+_IMAGE_FAILURE_STAGES = {
+    "provider_request",
+    "source_validation",
+    "output_validation",
+    "processing_pipeline",
+}
+
+
+class ImageFailureDiagnosticLogFields(TypedDict, total=False):
+    failure_stage: str
+    provider: str
+    provider_http_status: int
+    provider_request_id: str
+    provider_error_code: str
+    provider_duration_ms: int
+    attempt_duration_ms: int
+
+
+def build_image_failure_diagnostic(
+    error: Exception,
+    *,
+    error_code: str,
+    attempt: int,
+    attempt_duration_ms: float,
+) -> dict[str, object]:
+    """Create a bounded, non-content diagnostic safe to retain with a queue job."""
+    provider_details = getattr(error, "diagnostics", None)
+    if not isinstance(provider_details, dict):
+        provider_details = {}
+
+    def safe_token(value: object) -> str | None:
+        if not isinstance(value, str):
+            return None
+        normalized = value.strip()
+        return normalized if _SAFE_DIAGNOSTIC_TOKEN.fullmatch(normalized) else None
+
+    stage = provider_details.get("stage")
+    if not isinstance(stage, str) or stage not in _IMAGE_FAILURE_STAGES:
+        if error_code.startswith(("SOURCE_IMAGE_", "SOURCE_")):
+            stage = "source_validation"
+        elif error_code.startswith("MODEL_RETURNED_"):
+            stage = "output_validation"
+        else:
+            stage = "processing_pipeline"
+
+    http_status = provider_details.get("provider_http_status")
+    if type(http_status) is not int or not 100 <= http_status <= 599:
+        http_status = None
+    provider_duration = provider_details.get("provider_duration_ms")
+    provider_duration_ms: int | None = None
+    if isinstance(provider_duration, (int, float)) and not isinstance(provider_duration, bool):
+        if math.isfinite(provider_duration) and 0 <= provider_duration <= 600_000:
+            provider_duration_ms = round(provider_duration)
+    provider_name = safe_token(provider_details.get("provider"))
+    if provider_name not in {"azure-mai", "google-gemini"}:
+        provider_name = None
+
+    return {
+        "attempt": max(1, int(attempt)),
+        "occurredAt": datetime.now(timezone.utc).isoformat(),
+        "stage": stage,
+        "errorCode": safe_token(error_code) or "IMAGE_ENHANCEMENT_FAILED",
+        "attemptDurationMs": min(600_000, max(0, round(attempt_duration_ms))),
+        "provider": provider_name,
+        "providerHttpStatus": http_status,
+        "providerRequestId": safe_token(provider_details.get("provider_request_id")),
+        "providerErrorCode": safe_token(provider_details.get("provider_error_code")),
+        "providerDurationMs": provider_duration_ms,
+    }
+
+
+def append_image_failure_diagnostic(
+    history: object, diagnostic: dict[str, object]
+) -> list[dict[str, object]]:
+    """Retain only the latest bounded set of sanitized failed attempts."""
+    previous = history if isinstance(history, list) else []
+    valid_previous = [item for item in previous if isinstance(item, dict)]
+    return [*valid_previous[-(MAX_RETAINED_IMAGE_FAILURE_DIAGNOSTICS - 1) :], diagnostic]
+
+
+def image_failure_diagnostic_log_fields(
+    diagnostic: dict[str, object],
+) -> ImageFailureDiagnosticLogFields:
+    """Project the retained safe fields into structured worker logs."""
+    fields: ImageFailureDiagnosticLogFields = {}
+    stage = diagnostic.get("stage")
+    if isinstance(stage, str):
+        fields["failure_stage"] = stage
+    provider = diagnostic.get("provider")
+    if isinstance(provider, str):
+        fields["provider"] = provider
+    http_status = diagnostic.get("providerHttpStatus")
+    if isinstance(http_status, int) and not isinstance(http_status, bool):
+        fields["provider_http_status"] = http_status
+    request_id = diagnostic.get("providerRequestId")
+    if isinstance(request_id, str):
+        fields["provider_request_id"] = request_id
+    error_code = diagnostic.get("providerErrorCode")
+    if isinstance(error_code, str):
+        fields["provider_error_code"] = error_code
+    provider_duration = diagnostic.get("providerDurationMs")
+    if isinstance(provider_duration, int) and not isinstance(provider_duration, bool):
+        fields["provider_duration_ms"] = provider_duration
+    attempt_duration = diagnostic.get("attemptDurationMs")
+    if isinstance(attempt_duration, int) and not isinstance(attempt_duration, bool):
+        fields["attempt_duration_ms"] = attempt_duration
+    return fields
 
 
 _get_s3_client = get_s3_client
@@ -805,7 +923,7 @@ async def generate_gemini_image(
         )
         return result.image
     except (GeminiImageProviderError, MaiImageProviderError) as error:
-        raise ImageEnhancementError(error.code) from error
+        raise ImageEnhancementError(error.code, getattr(error, "diagnostics", None)) from error
 
 
 _generate_image = generate_gemini_image
@@ -815,7 +933,7 @@ def prepare_gemini_input(data: bytes, max_dimension: int) -> tuple[bytes, str]:
     try:
         return prepare_model_input(data, max_dimension)
     except GeminiImageProviderError as error:
-        raise ImageEnhancementError(error.code) from error
+        raise ImageEnhancementError(error.code, getattr(error, "diagnostics", None)) from error
 
 
 def prepare_image_provider_input(data: bytes, max_dimension: int, model: str) -> tuple[bytes, str]:
@@ -855,11 +973,11 @@ async def submit_gemini_batch(
             display_name=display_name,
         )
     except GeminiImageProviderError as error:
-        raise ImageEnhancementError(error.code) from error
+        raise ImageEnhancementError(error.code, getattr(error, "diagnostics", None)) from error
 
 
 async def poll_gemini_batch(batch_name: str, api_key: str) -> BatchImagePoll:
     try:
         return await poll_batch_image(batch_name, api_key)
     except GeminiImageProviderError as error:
-        raise ImageEnhancementError(error.code) from error
+        raise ImageEnhancementError(error.code, getattr(error, "diagnostics", None)) from error

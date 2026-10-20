@@ -1,5 +1,6 @@
 import base64
 import io
+import json
 
 import httpx
 import pytest
@@ -10,14 +11,15 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"generated"
 
 
 class FakeResponse:
-    def __init__(self, status_code: int = 200, payload=None):
+    def __init__(self, status_code: int = 200, payload=None, headers=None):
         self.status_code = status_code
         self._payload = (
             payload
             if payload is not None
             else {"data": [{"b64_json": base64.b64encode(PNG).decode("ascii")}]}
         )
-        self.content = b"response"
+        self.content = json.dumps(self._payload).encode("utf-8")
+        self.headers = httpx.Headers(headers or {})
 
     def json(self):
         return self._payload
@@ -184,6 +186,72 @@ async def test_mai_rejects_bounded_malformed_provider_responses(monkeypatch, res
     monkeypatch.setattr(mai_image.settings, "azure_mai_use_entra_id", False)
     with pytest.raises(mai_image.MaiImageProviderError, match=error_code):
         await mai_image.edit_image(b"source", "image/jpeg", "mai-image-2-5-flash", "key", "prompt")
+
+
+@pytest.mark.asyncio
+async def test_mai_failure_retains_only_safe_provider_diagnostics(monkeypatch):
+    response = FakeResponse(
+        status_code=400,
+        payload={"error": {"code": "InvalidImage", "message": "private provider response"}},
+        headers={"apim-request-id": "request-1234"},
+    )
+
+    async def fake_client(*_args, **_kwargs):
+        return FakeClient(response)
+
+    monkeypatch.setattr(mai_image, "get_http_client", fake_client)
+    monkeypatch.setattr(mai_image.settings, "azure_mai_use_entra_id", False)
+    with pytest.raises(mai_image.MaiImageProviderError) as caught:
+        await mai_image.edit_image(
+            b"private image", "image/png", "mai-image-2-5-flash", "key", "private prompt"
+        )
+
+    assert caught.value.code == "MAI_REQUEST_REJECTED"
+    assert caught.value.diagnostics["provider_http_status"] == 400
+    assert caught.value.diagnostics["provider_request_id"] == "request-1234"
+    assert caught.value.diagnostics["provider_error_code"] == "InvalidImage"
+    assert "private provider response" not in repr(caught.value.diagnostics)
+    assert "private prompt" not in repr(caught.value.diagnostics)
+    assert "private image" not in repr(caught.value.diagnostics)
+
+
+def test_image_failure_diagnostic_is_bounded_and_sanitized():
+    from app.platform.storage.image_processing import (
+        append_image_failure_diagnostic,
+        build_image_failure_diagnostic,
+    )
+
+    error = image_processing.ImageEnhancementError(
+        "MAI_REQUEST_REJECTED",
+        {
+            "stage": "provider_request",
+            "provider": "azure-mai",
+            "provider_http_status": 400,
+            "provider_request_id": "request-1234",
+            "provider_error_code": "InvalidImage",
+            "provider_duration_ms": 18,
+            "provider_message": "must not be retained",
+        },
+    )
+    diagnostic = build_image_failure_diagnostic(
+        error, error_code=error.code, attempt=2, attempt_duration_ms=42.6
+    )
+    assert diagnostic["providerHttpStatus"] == 400
+    assert diagnostic["providerRequestId"] == "request-1234"
+    assert diagnostic["attemptDurationMs"] == 43
+    assert "provider_message" not in diagnostic
+
+    retained = append_image_failure_diagnostic(
+        [{"attempt": attempt} for attempt in range(1, 12)], diagnostic
+    )
+    assert len(retained) == 10
+    assert retained[0] == {"attempt": 3}
+    assert retained[-1] == diagnostic
+
+    long_attempt = build_image_failure_diagnostic(
+        error, error_code=error.code, attempt=2, attempt_duration_ms=900_000
+    )
+    assert long_attempt["attemptDurationMs"] == 600_000
 
 
 @pytest.mark.asyncio

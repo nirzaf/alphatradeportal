@@ -7,7 +7,7 @@ triage guide ([Debugging](./DEBUGGING.md)).
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `055_configurable_selling_units`
+> **Backend migration head:** `056_image_attempt_diagnostics`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -100,7 +100,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `055_configurable_selling_units`.
+The expected result is `056_image_attempt_diagnostics`.
 
 Product price-unit checks admit legacy `each`, `10pc`, `12pc`, `24pc`, `40pc`,
 `60pc` and configurable `pcs`, `card`, `case`, `box`, `bottle`, `pack`,

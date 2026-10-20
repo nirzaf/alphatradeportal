@@ -11,7 +11,7 @@ A B2B wholesale ordering platform for the Sri Lankan market, built on a
 **React frontend**, **FastAPI backend**, **Better Auth service**, and
 **PostgreSQL database**.
 
-> **Backend migration head:** `055_configurable_selling_units`
+> **Backend migration head:** `056_image_attempt_diagnostics`
 >
 > Documentation map: [README](./README.md). FastAPI paths in current sections use
 > the canonical `/api/v1` boundary. See [API.md](./API.md) for routing and
@@ -605,6 +605,10 @@ backed `/logs` with sources and export, `/audit-logs` with export,
 `/system/health`, image-enhancement usage, audit and reprocess, and
 `/maintenance/outbox/retry`.
 
+The image-enhancement audit includes up to 10 privacy-bounded failed-attempt
+diagnostics per product or Media Gallery job; it never returns provider messages
+or payloads.
+
 Authorization is a two-condition gate in `backend/app/platform/auth/access.py`:
 `require_super_admin` plus an elevation granted by email OTP. Elevation reads use
 `SUPER_ADMIN_ELEVATION_TTL_SECONDS` (seven days) and fail closed with typed
@@ -1080,6 +1084,13 @@ period dates and operational timestamps in UTC; shared Buyer/Admin formatters
 are unchanged. `cockpitQueue` is an allowlisted, history-aware URL value for
 read-only inline queue diagnostics.
 
+**Image enhancement diagnostics.** Product-image and Media Gallery jobs retain
+their 10 latest failed-attempt records with stage, safe error classification,
+provider HTTP status, allowlisted provider request ID/error code, and provider
+and total-attempt durations. The Super Admin audit view exposes these records.
+Provider response text, prompts, credentials, and image content are excluded;
+older failures cannot be reconstructed from the previously stored error code.
+
 **Category hierarchy.** Categories support three levels through nullable parent IDs. Products retain
 one required primary category and may also have optional ID-based category
 assignments. Existing products keep their primary category and receive no
@@ -1410,7 +1421,7 @@ main.py (FastAPI app, router registration, health endpoints, notification LISTEN
   │     ├── google_genai.py    Gemini SDK re-export boundary
   │     ├── notification_hooks.py  registered in-app notification writer/notifier hooks
   │     └── queueing.py        shared queue-claim helpers
-  └── migrations/              Alembic head 055_configurable_selling_units
+  └── migrations/              Alembic head 056_image_attempt_diagnostics
                               (050 three-level category hierarchy; 051 optional product-category assignments; 033 canonical catalog categories and product reassignment; 031 useSend mail transaction event ledger; 030 Buyer status context/check + invoice version/revocation; 025 core catalog/order/outbox checks; 024 provider-accepted communication ledger; 023 stock visibility, order-item adjustments, and pg_trgm search; 022 buyer billing address;
                                021 invoices + SMS outbox;
                                014 optimistic locking; 013 staged uploads;
@@ -1485,12 +1496,18 @@ provider outages do not break ordering.
   `audit_events`, `retention_snapshots`, `stock_adjustments`, and
   `system_settings`, `mail_transaction_events`, `derived_asset_cleanup_jobs`,
   and `worker_heartbeats` (managed by Alembic; current head
-  `055_configurable_selling_units`).
+  `056_image_attempt_diagnostics`).
 - Cross-service joins are by `portal_users.auth_user_id → user.id`; the FastAPI app never writes to Better Auth tables.
 
 ---
 
 ## 24. Codebase Navigation Guide
+
+Image enhancement attempt diagnostics are implemented in
+`backend/app/platform/storage/mai_image.py` and `image_processing.py`, retained
+on product/media job rows by migration `056_image_attempt_diagnostics`, and
+returned through the Super Admin administration audit route/schema to
+`super-admin-frontend/src/components/ImageEnhancementAuditPanel.tsx`.
 
 Category hierarchy validation/projection and transaction fencing live in
 `backend/app/modules/catalog/hierarchy.py`; migration 050 adds parent links and

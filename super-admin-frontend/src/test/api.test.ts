@@ -107,6 +107,7 @@ describe("Super Admin API client", () => {
           candidateUrl: null,
           modelVerificationMethods: [],
           lastError: null,
+          attemptDiagnostics: [],
         },
       ],
     });

@@ -9,7 +9,7 @@ mapping by [system model evidence](./system-model.evidence.md).
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `055_configurable_selling_units`
+> **Backend migration head:** `056_image_attempt_diagnostics`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -36,7 +36,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 pnpm run check:docs
-test "$(python3 scripts/migration_head.py)" = "055_configurable_selling_units"
+test "$(python3 scripts/migration_head.py)" = "056_image_attempt_diagnostics"
 ```
 
 The migration helper derives the single head from revision/down-revision

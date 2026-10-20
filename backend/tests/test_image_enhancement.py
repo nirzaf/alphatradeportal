@@ -763,7 +763,15 @@ async def test_process_job_rolls_back_and_retries_or_exhausts(
     )
 
     async def fail_generation(*_args):
-        raise ImageEnhancementError("MODEL_UNAVAILABLE")
+        raise ImageEnhancementError(
+            "MODEL_UNAVAILABLE",
+            {
+                "stage": "provider_request",
+                "provider": "google-gemini",
+                "provider_http_status": 503,
+                "provider_duration_ms": 45,
+            },
+        )
 
     monkeypatch.setattr(image_enhancement, "_generate_image", fail_generation)
     monkeypatch.setattr(image_enhancement, "get_gemini_api_key", lambda _db: async_value("key"))
@@ -775,6 +783,9 @@ async def test_process_job_rolls_back_and_retries_or_exhausts(
     assert enhancement.status == expected_status
     assert enhancement.source_sha256
     assert enhancement.last_error == "MODEL_UNAVAILABLE"
+    assert job.diagnostics[-1]["errorCode"] == "MODEL_UNAVAILABLE"
+    assert job.diagnostics[-1]["providerHttpStatus"] == 503
+    assert job.diagnostics[-1]["providerDurationMs"] == 45
 
 
 @pytest.mark.asyncio

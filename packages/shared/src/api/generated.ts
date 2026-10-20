@@ -3583,6 +3583,44 @@ export interface components {
             };
             observability?: components["schemas"]["ObservabilitySummary"] | null;
         };
+        /** ImageEnhancementAttemptDiagnosticOut */
+        ImageEnhancementAttemptDiagnosticOut: {
+            /** Attempt */
+            attempt: number;
+            /**
+             * Occurredat
+             * Format: date-time
+             */
+            occurredAt: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "provider_request" | "source_validation" | "output_validation" | "processing_pipeline";
+            /** Errorcode */
+            errorCode: string;
+            /** Attemptdurationms */
+            attemptDurationMs: number;
+            /** Provider */
+            provider?: ("azure-mai" | "google-gemini") | null;
+            /**
+             * Providerhttpstatus
+             * @description HTTP status returned by the image provider, when available.
+             */
+            providerHttpStatus?: number | null;
+            /**
+             * Providerrequestid
+             * @description Allowlisted MAI request ID when supplied by the provider.
+             */
+            providerRequestId?: string | null;
+            /**
+             * Providererrorcode
+             * @description Token-shaped provider error/status code; provider messages are excluded.
+             */
+            providerErrorCode?: string | null;
+            /** Providerdurationms */
+            providerDurationMs?: number | null;
+        };
         /** ImageEnhancementAuditItemOut */
         ImageEnhancementAuditItemOut: {
             /**
@@ -3625,6 +3663,8 @@ export interface components {
             attempts: number;
             /** Lasterror */
             lastError?: string | null;
+            /** Attemptdiagnostics */
+            attemptDiagnostics?: components["schemas"]["ImageEnhancementAttemptDiagnosticOut"][];
             /** Createdat */
             createdAt?: string | null;
             /** Processedat */

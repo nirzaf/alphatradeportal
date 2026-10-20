@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import io
+import re
+import time
 import warnings
 from dataclasses import dataclass
 from typing import Any
@@ -26,14 +28,16 @@ TERMINAL_FAILURE_STATES = {
     "JOB_STATE_FAILED",
 }
 SUCCESS_STATES = {"JOB_STATE_SUCCEEDED", "JOB_STATE_PARTIALLY_SUCCEEDED"}
+_SAFE_PROVIDER_ERROR_CODE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 
 class GeminiImageProviderError(RuntimeError):
     """Safe provider classification without provider payloads."""
 
-    def __init__(self, code: str):
+    def __init__(self, code: str, diagnostics: dict[str, object] | None = None):
         super().__init__(code)
         self.code = code
+        self.diagnostics = diagnostics or {}
 
 
 @dataclass(frozen=True)
@@ -58,9 +62,25 @@ def _provider_error_code(error: Exception) -> str:
     return "GEMINI_REQUEST_REJECTED"
 
 
+def _provider_http_status(error: Exception) -> int | None:
+    status = getattr(error, "code", None) or getattr(error, "status_code", None)
+    return status if isinstance(status, int) and 100 <= status <= 599 else None
+
+
+def _provider_error_detail(error: Exception) -> str | None:
+    """Keep only the provider's token-like status, never exception text/details."""
+    status = getattr(error, "status", None)
+    if isinstance(status, str) and _SAFE_PROVIDER_ERROR_CODE.fullmatch(status):
+        return status
+    return None
+
+
 def _client(api_key: str):
     if not api_key:
-        raise GeminiImageProviderError("GEMINI_NOT_CONFIGURED")
+        raise GeminiImageProviderError(
+            "GEMINI_NOT_CONFIGURED",
+            {"stage": "provider_request", "provider": "google-gemini"},
+        )
     return genai.Client(
         api_key=api_key,
         http_options=types.HttpOptions(timeout=settings.gemini_request_timeout_seconds * 1000),
@@ -150,6 +170,7 @@ async def generate_image_with_evidence(
     prompt: str,
 ) -> ImageProviderResult:
     client = _client(api_key)
+    provider_started = time.perf_counter()
     try:
         response = await asyncio.to_thread(
             client.models.generate_content,
@@ -160,10 +181,26 @@ async def generate_image_with_evidence(
     except GeminiImageProviderError:
         raise
     except Exception as error:  # noqa: BLE001 - map provider SDK failures to safe codes
-        raise GeminiImageProviderError(_provider_error_code(error)) from error
-    return ImageProviderResult(
-        image=_extract_image(response), provider_model=_response_model(response)
-    )
+        raise GeminiImageProviderError(
+            _provider_error_code(error),
+            {
+                "stage": "provider_request",
+                "provider": "google-gemini",
+                "provider_http_status": _provider_http_status(error),
+                "provider_error_code": _provider_error_detail(error),
+                "provider_duration_ms": round((time.perf_counter() - provider_started) * 1000),
+            },
+        ) from error
+    try:
+        image = _extract_image(response)
+    except GeminiImageProviderError as error:
+        error.diagnostics = {
+            "stage": "output_validation",
+            "provider": "google-gemini",
+            "provider_duration_ms": round((time.perf_counter() - provider_started) * 1000),
+        }
+        raise
+    return ImageProviderResult(image=image, provider_model=_response_model(response))
 
 
 async def submit_batch_image(
@@ -188,6 +225,7 @@ async def submit_batch_image(
         ],
         config=_generation_config(),
     )
+    provider_started = time.perf_counter()
     try:
         batch_job = await asyncio.to_thread(
             client.batches.create,
@@ -196,7 +234,16 @@ async def submit_batch_image(
             config=types.CreateBatchJobConfig(display_name=display_name[:128]),
         )
     except Exception as error:  # noqa: BLE001 - map provider SDK failures to safe codes
-        raise GeminiImageProviderError(_provider_error_code(error)) from error
+        raise GeminiImageProviderError(
+            _provider_error_code(error),
+            {
+                "stage": "provider_request",
+                "provider": "google-gemini",
+                "provider_http_status": _provider_http_status(error),
+                "provider_error_code": _provider_error_detail(error),
+                "provider_duration_ms": round((time.perf_counter() - provider_started) * 1000),
+            },
+        ) from error
     batch_name = getattr(batch_job, "name", None)
     if not isinstance(batch_name, str) or not batch_name.startswith("batches/"):
         raise GeminiImageProviderError("GEMINI_BATCH_SUBMISSION_FAILED")
@@ -217,32 +264,78 @@ async def poll_batch_image(batch_name: str, api_key: str) -> BatchImagePoll:
     if not batch_name.startswith("batches/") or len(batch_name) > 255:
         raise GeminiImageProviderError("GEMINI_BATCH_REFERENCE_INVALID")
     client = _client(api_key)
+    provider_started = time.perf_counter()
     try:
         batch_job = await asyncio.to_thread(client.batches.get, name=batch_name)
     except Exception as error:  # noqa: BLE001 - map provider SDK failures to safe codes
-        raise GeminiImageProviderError(_provider_error_code(error)) from error
+        raise GeminiImageProviderError(
+            _provider_error_code(error),
+            {
+                "stage": "provider_request",
+                "provider": "google-gemini",
+                "provider_http_status": _provider_http_status(error),
+                "provider_error_code": _provider_error_detail(error),
+                "provider_duration_ms": round((time.perf_counter() - provider_started) * 1000),
+            },
+        ) from error
 
     state = _state_name(getattr(batch_job, "state", None))
+    provider_duration_ms = round((time.perf_counter() - provider_started) * 1000)
     if state in TERMINAL_FAILURE_STATES:
-        raise GeminiImageProviderError("GEMINI_BATCH_FAILED")
+        raise GeminiImageProviderError(
+            "GEMINI_BATCH_FAILED",
+            {
+                "stage": "provider_request",
+                "provider": "google-gemini",
+                "provider_duration_ms": provider_duration_ms,
+            },
+        )
     if state not in SUCCESS_STATES:
         if state == "JOB_STATE_UNSPECIFIED":
-            raise GeminiImageProviderError("GEMINI_PROVIDER_UNAVAILABLE")
+            raise GeminiImageProviderError(
+                "GEMINI_PROVIDER_UNAVAILABLE",
+                {
+                    "stage": "provider_request",
+                    "provider": "google-gemini",
+                    "provider_duration_ms": provider_duration_ms,
+                },
+            )
         return BatchImagePoll(state=state)
 
     destination = getattr(batch_job, "dest", None)
     responses = getattr(destination, "inlined_responses", None) or []
     if len(responses) != 1 or getattr(responses[0], "error", None):
-        raise GeminiImageProviderError("GEMINI_BATCH_FAILED")
+        raise GeminiImageProviderError(
+            "GEMINI_BATCH_FAILED",
+            {
+                "stage": "provider_request",
+                "provider": "google-gemini",
+                "provider_duration_ms": provider_duration_ms,
+            },
+        )
     response = getattr(responses[0], "response", None)
     if response is None:
-        raise GeminiImageProviderError("MODEL_RETURNED_NO_IMAGE")
+        raise GeminiImageProviderError(
+            "MODEL_RETURNED_NO_IMAGE",
+            {
+                "stage": "output_validation",
+                "provider": "google-gemini",
+                "provider_duration_ms": provider_duration_ms,
+            },
+        )
     provider_model = _response_model(response) or safe_provider_model(
         getattr(batch_job, "model", None)
     )
-    return BatchImagePoll(
-        state=state, image=_extract_image(response), provider_model=provider_model
-    )
+    try:
+        image = _extract_image(response)
+    except GeminiImageProviderError as error:
+        error.diagnostics = {
+            "stage": "output_validation",
+            "provider": "google-gemini",
+            "provider_duration_ms": provider_duration_ms,
+        }
+        raise
+    return BatchImagePoll(state=state, image=image, provider_model=provider_model)
 
 
 __all__ = [

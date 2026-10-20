@@ -322,6 +322,20 @@ async def test_super_admin_image_enhancement_audit_exposes_verified_model_eviden
         provider_model="mai-image-2-5-flash",
         model_verification_status="verified",
         model_verified_at=created_at,
+        diagnostics=[
+            {
+                "attempt": 1,
+                "occurredAt": "2026-08-28T08:29:00+00:00",
+                "stage": "provider_request",
+                "errorCode": "MAI_REQUEST_REJECTED",
+                "attemptDurationMs": 321,
+                "provider": "azure-mai",
+                "providerHttpStatus": 400,
+                "providerRequestId": "request-1234",
+                "providerErrorCode": "InvalidImage",
+                "providerDurationMs": 298,
+            }
+        ],
         created_at=created_at,
         updated_at=created_at,
     )
@@ -352,6 +366,7 @@ async def test_super_admin_image_enhancement_audit_exposes_verified_model_eviden
         "provider_request",
         "provider_response",
     ]
+    assert item["attemptDiagnostics"][0]["providerRequestId"] == "request-1234"
 
 
 def _request() -> Request:
