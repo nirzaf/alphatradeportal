@@ -278,7 +278,7 @@ async def test_batch_read_is_owner_scoped_and_returns_global_unread_count(client
         [
             FakeResult(buyer),
             FakeResult(rows=[7, 8]),
-            FakeResult(),
+            FakeResult(rows=[7, 8]),
             FakeResult(value=3),
         ]
     )
@@ -299,4 +299,5 @@ async def test_batch_read_is_owner_scoped_and_returns_global_unread_count(client
     )
     compiled = update_statement.compile()
     assert "user_id" in str(update_statement)
+    assert "RETURNING notifications.id" in str(update_statement)
     assert 1 in compiled.params.values()
