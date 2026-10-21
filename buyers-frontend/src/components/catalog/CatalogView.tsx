@@ -66,6 +66,13 @@ type UrlFilterState = {
   search: string;
 };
 
+type NavigationFacetSnapshot = {
+  contextKey: string;
+  categoryCounts: Record<string, number>;
+  inStockCount: number | null;
+  offerCount: number | null;
+};
+
 const DEFAULT_CATEGORY = "All products";
 const PAGE_SIZE = 24;
 
@@ -257,9 +264,39 @@ function CatalogViewContent({
   }, [catalogPages, pageIndex]);
   const facets = firstCatalogPage?.facets;
   const totalCatalogCount = firstCatalogPage?.totalCount ?? facets?.totalCount ?? null;
-  const inStockCatalogCount = facets?.inStockCount ?? null;
-  const offerCatalogCount = facets?.offerCount ?? null;
-  const categoryCounts = facets?.categoryCounts ?? {};
+  const navigationFacetContextKey = JSON.stringify({
+    search: catalogReadFilters.search.trim(),
+    inStockOnly: catalogReadFilters.inStockOnly,
+    specialOffersOnly: catalogReadFilters.specialOffersOnly,
+  });
+  const [navigationFacetSnapshot, setNavigationFacetSnapshot] =
+    useState<NavigationFacetSnapshot | null>(null);
+  const hasCurrentCategoryCounts = facets?.categoryCounts != null;
+  const categoryCounts = facets?.categoryCounts ?? navigationFacetSnapshot?.categoryCounts ?? {};
+  const navigationFacetsMatchContext =
+    navigationFacetSnapshot?.contextKey === navigationFacetContextKey;
+  const navigationFacetCountsVisible = hasCurrentCategoryCounts || navigationFacetsMatchContext;
+  const inStockCatalogCount =
+    facets?.inStockCount ??
+    (navigationFacetsMatchContext ? navigationFacetSnapshot?.inStockCount : null) ??
+    null;
+  const offerCatalogCount =
+    facets?.offerCount ??
+    (navigationFacetsMatchContext ? navigationFacetSnapshot?.offerCount : null) ??
+    null;
+
+  useEffect(() => {
+    if (filters.category === "Favourites" || facets?.categoryCounts == null) return;
+    setNavigationFacetSnapshot((current) => {
+      const sameContext = current?.contextKey === navigationFacetContextKey;
+      return {
+        contextKey: navigationFacetContextKey,
+        categoryCounts: facets.categoryCounts!,
+        inStockCount: facets.inStockCount ?? (sameContext ? current.inStockCount : null),
+        offerCount: facets.offerCount ?? (sameContext ? current.offerCount : null),
+      };
+    });
+  }, [facets, filters.category, navigationFacetContextKey]);
   const loading =
     filters.category === "Favourites" ? favoriteProductsLoading : catalogQuery.isPending;
   const loadingMore = filters.category === "Favourites" ? false : catalogQuery.isFetchingNextPage;
@@ -634,6 +671,7 @@ function CatalogViewContent({
           categories={categories}
           categoryHierarchy={categoryHierarchy}
           categoryCounts={categoryCounts}
+          categoryCountsVisible={navigationFacetCountsVisible}
           selectedCategory={filters.category}
           totalCount={totalCount}
           favoritesCount={favoriteIdsAvailable ? favoriteIds.length : null}
@@ -675,6 +713,7 @@ function CatalogViewContent({
             activeFilterCount={activeFilters.length}
             categories={categories}
             categoryCounts={categoryCounts}
+            categoryCountsVisible={navigationFacetCountsVisible}
             favouritesCount={favoriteIdsAvailable ? favoriteIds.length : null}
             onSelectCategory={setCategory}
             compactCategoryVisible={filtersCollapsed}

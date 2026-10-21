@@ -35,16 +35,14 @@ export function CatalogHero({ totalCount, onSupplierAssurance }: CatalogHeroProp
         {/* Bottom Bar: Stats + Verified Action */}
         <div className="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-white/15">
           <div className="flex items-center divide-x divide-white/20">
-            {totalCount !== null && (
-              <div className="pr-4 sm:pr-6">
-                <b className="font-display font-extrabold text-base sm:text-lg tabular-nums">
-                  {formatNumber(totalCount)}
-                </b>
-                <small className="block text-[11px] text-red-100/80 font-medium">
-                  {t("products")}
-                </small>
-              </div>
-            )}
+            <div className="pr-4 sm:pr-6">
+              <b className="font-display font-extrabold text-base sm:text-lg tabular-nums">
+                {totalCount === null ? "—" : formatNumber(totalCount)}
+              </b>
+              <small className="block text-[11px] text-red-100/80 font-medium">
+                {t("products")}
+              </small>
+            </div>
           </div>
 
           <div>

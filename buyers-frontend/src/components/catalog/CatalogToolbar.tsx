@@ -18,6 +18,7 @@ export interface CatalogToolbarProps {
   categories?: string[];
   categoryHierarchy?: CategoryHierarchyNode[];
   categoryCounts?: Record<string, number>;
+  categoryCountsVisible?: boolean;
   favouritesCount?: number | null;
   onSelectCategory?: (category: string) => void;
   compactCategoryVisible?: boolean;
@@ -38,6 +39,7 @@ export function CatalogToolbar({
   categories = [],
   categoryHierarchy,
   categoryCounts = {},
+  categoryCountsVisible = true,
   favouritesCount,
   onSelectCategory,
   compactCategoryVisible = false,
@@ -82,6 +84,7 @@ export function CatalogToolbar({
           {["All products", "Favourites", ...sortedCategories].map((value) => {
             const selected = category === value;
             const count = value === "Favourites" ? favouritesCount : categoryCounts[value];
+            const showCount = value === "Favourites" ? count != null : categoryCountsVisible;
             return (
               <button
                 key={value}
@@ -95,8 +98,14 @@ export function CatalogToolbar({
                   : value === "Favourites"
                     ? t("favourites")
                     : categoryPathLabel(value, language, categoryHierarchy)}
-                {count !== undefined && count !== null && (
-                  <span className="ml-1.5 tabular-nums opacity-75">{formatNumber(count)}</span>
+                {showCount && value !== "All products" && (
+                  <span className="ml-1.5 inline-block min-w-6 text-right tabular-nums opacity-75">
+                    {count != null
+                      ? formatNumber(count)
+                      : categoryCountsVisible
+                        ? formatNumber(0)
+                        : "—"}
+                  </span>
                 )}
               </button>
             );

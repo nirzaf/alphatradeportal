@@ -1229,6 +1229,7 @@ accessibility evidence.
 | Buyer mobile catalog                                  | Below 640px, banners and breadcrumbs are hidden, controls use compact spacing and a non-sticky toolbar, filters/sort share a row, product cards use one column at 320px and two from 360px, with responsive wider grids; desktop layout and 44px targets remain          |
 | Buyer navigation and Saved recovery                   | Native destinations retain browser tab actions; favorite loading, empty, and failed states are distinct, with retry after lookup failure                                                                                                                                 |
 | Buyer checkout and Buy Again                          | Cart/product counts are explicit; exact retry stays in Buyer-scoped memory; Buy Again preloads before mutation, reports adjusted final quantities, and prevents duplicate application until its preview is refreshed                                                     |
+| Buyer category-filter stability                       | Sidebar and compact chips share bounded in-memory navigation facets; category changes retain ordering through pending requests, changed filter scopes hide old counts until refreshed, missing values stay unknown, and visible selection does not scroll the document   |
 | Admin upload and Super Admin feedback save protection | Keyboard-operable upload selection; review drafts survive background refresh; saving disables review fields and blocks dismissal                                                                                                                                         |
 | Super Admin cockpit and support shell                 | Severity-first triage with five queue states; four scoped business metrics; five closed reporting detail disclosures; same-period refresh retains successful data; native filter-aware links; `cockpitQueue` detail/history; bounded rail and reachable support launcher |
 | Super Admin collapsed navigation                      | Collapsed desktop links span their navigation rows with centered 20px, 2.25-stroke icons and at least 44px targets; expanded labels, active styling, tooltips, route behavior, and mobile drawer remain intact                                                           |
@@ -1671,6 +1672,13 @@ viewport capture sizing belongs to `packages/shared/src/diagnostics/screenshot.t
 Buyer catalog totals, paging, and favourite loading/error states live in
 `buyers-frontend/src/components/catalog/CatalogView.tsx`; saved-product lookup
 ordering/refetch is owned by `packages/shared/src/hooks/useCatalogData.ts`.
+Buyer category-navigation facet retention and result-query separation also live
+in `CatalogView.tsx`; `CatalogSidebar.tsx` owns unknown-count presentation and
+conditional list-local reveal, while `CatalogToolbar.tsx` shares the same
+count/order projection for compact category chips. Focused regressions live in
+`buyers-frontend/src/test/catalog.test.tsx` and
+`buyers-frontend/src/test/ui-coverage.test.tsx`; the browser stability case is
+in `e2e/category-hierarchy.spec.ts`.
 `CartContext.tsx` owns Buyer-scoped checkout draft, unresolved exact submission,
 cart lock, and in-session receipt state; `CartDrawer.tsx` owns checkout review,
 quantity entry, and errors. `BuyerOrders.tsx` owns order-detail links, current-detail

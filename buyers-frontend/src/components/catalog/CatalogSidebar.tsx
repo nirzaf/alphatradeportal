@@ -24,6 +24,7 @@ export interface CatalogSidebarProps {
   categories: string[];
   categoryHierarchy?: CategoryHierarchyNode[];
   categoryCounts: Record<string, number>;
+  categoryCountsVisible?: boolean;
   selectedCategory: string;
   totalCount: number | null;
   favoritesCount?: number | null;
@@ -45,6 +46,7 @@ export function CatalogSidebar({
   categories,
   categoryHierarchy = [],
   categoryCounts,
+  categoryCountsVisible = true,
   selectedCategory,
   favoritesCount,
   onSelectCategory,
@@ -66,6 +68,7 @@ export function CatalogSidebar({
   const categoryListRef = useRef<HTMLElement>(null);
   const selectedCategoryRef = useRef<HTMLButtonElement>(null);
   const autoExpandedSelection = useRef("");
+  const userSelectedCategory = useRef("");
 
   const hierarchyByName = new Map(categoryHierarchy.map((node) => [node.name, node]));
   const hierarchyById = new Map(categoryHierarchy.map((node) => [node.id, node]));
@@ -96,8 +99,22 @@ export function CatalogSidebar({
 
   useEffect(() => {
     if (categorySearch.trim()) return;
-    if (categoryListRef.current?.contains(selectedCategoryRef.current)) {
-      selectedCategoryRef.current?.scrollIntoView?.({ block: "nearest" });
+    if (userSelectedCategory.current === selectedCategory) {
+      userSelectedCategory.current = "";
+      return;
+    }
+    const list = categoryListRef.current;
+    const selected = selectedCategoryRef.current;
+    if (!list || !selected || !list.contains(selected)) return;
+
+    const listRect = list.getBoundingClientRect();
+    const selectedRect = selected.getBoundingClientRect();
+    const scrollable = list.scrollHeight > list.clientHeight;
+    if (!scrollable) return;
+    if (selectedRect.top < listRect.top) {
+      list.scrollTop -= listRect.top - selectedRect.top;
+    } else if (selectedRect.bottom > listRect.bottom) {
+      list.scrollTop += selectedRect.bottom - listRect.bottom;
     }
   }, [selectedCategory, expanded, categorySearch]);
 
@@ -130,6 +147,7 @@ export function CatalogSidebar({
     (name) => name,
   );
   function selectCategory(category: string, isMobile: boolean, fromSearch = false) {
+    if (!fromSearch) userSelectedCategory.current = category;
     if (fromSearch) {
       const ancestors = hierarchyByName.get(category)?.ancestorIds ?? [];
       if (ancestors.length) {
@@ -153,7 +171,7 @@ export function CatalogSidebar({
       ? sortCategories(childrenByParentId.get(node.id) ?? [], (child) => child.name)
       : [];
     const hasChildren = childCategories.length > 0;
-    const count = categoryCounts[category] ?? 0;
+    const count = categoryCounts[category];
 
     return (
       <li key={node?.id ?? category} className="min-w-0">
@@ -184,12 +202,13 @@ export function CatalogSidebar({
           <button
             ref={isSelected ? selectedCategoryRef : undefined}
             type="button"
+            aria-pressed={isSelected}
             onClick={() => selectCategory(category, isMobile, searchResult)}
             className={cn(
-              "group flex min-h-11 min-w-0 flex-1 items-start justify-between gap-2 rounded-xl px-3 py-2 text-left font-sans text-xs transition-[background-color,color,border-color] cursor-pointer",
+              "group flex min-h-11 min-w-0 flex-1 items-start justify-between gap-2 rounded-xl border-l-3 px-3 py-2 text-left font-sans text-xs font-semibold transition-[background-color,color,border-color] cursor-pointer",
               isSelected
-                ? "bg-brand-soft text-brand-dark font-bold border-l-3 border-brand"
-                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
+                ? "border-brand bg-brand-soft text-brand-dark"
+                : "border-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900",
             )}
           >
             <span className="flex min-w-0 flex-1 items-start gap-2">
@@ -217,11 +236,11 @@ export function CatalogSidebar({
             </span>
             <span
               className={cn(
-                "shrink-0 pt-0.5 pl-1 text-[11px] tabular-nums font-semibold",
+                "min-w-8 shrink-0 pt-0.5 pl-1 text-right text-[11px] tabular-nums font-semibold",
                 isSelected ? "text-brand font-bold" : "text-slate-400",
               )}
             >
-              {formatNumber(count)}
+              {categoryCountsVisible ? formatNumber(count ?? 0) : "—"}
             </span>
           </button>
         </div>
