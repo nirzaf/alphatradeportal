@@ -245,14 +245,14 @@ The following checks passed locally on the `main` release candidate. GitHub
 Release Gate and Production CD are SHA-bound checks that run after the candidate
 is pushed; they are not represented by these local results.
 
-| Check | Result |
-| ----- | ------ |
-| `pnpm run check:phase` | Passed: agent/migration safety, formatting, lint/quality, Python and workspace types, documentation, API contract, and localization. |
-| `pnpm run test:ci` | Passed: builds, bundle budgets, backend/frontend/auth coverage, changed-source coverage, 138 PostgreSQL integration tests, and 204 Playwright journeys. |
-| `pnpm run test:e2e:blocking` | Passed: 204 Playwright journeys with no retries, including notification destinations and responsive projects. |
-| Focused notification browser journeys | Passed: 4 Buyer/Admin/Super Admin destination and dirty-settings scenarios. |
-| Changed-line coverage | Passed: 93%, above the required 80%; every changed executable source appeared in coverage reports. |
-| `git diff --check` | Passed after the final documentation update. |
+| Check                                 | Result                                                                                                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm run check:phase`                | Passed: agent/migration safety, formatting, lint/quality, Python and workspace types, documentation, API contract, and localization.                    |
+| `pnpm run test:ci`                    | Passed: builds, bundle budgets, backend/frontend/auth coverage, changed-source coverage, 138 PostgreSQL integration tests, and 204 Playwright journeys. |
+| `pnpm run test:e2e:blocking`          | Passed: 204 Playwright journeys with no retries, including notification destinations and responsive projects.                                           |
+| Focused notification browser journeys | Passed: 4 Buyer/Admin/Super Admin destination and dirty-settings scenarios.                                                                             |
+| Changed-line coverage                 | Passed: 93%, above the required 80%; every changed executable source appeared in coverage reports.                                                      |
+| `git diff --check`                    | Passed after the final documentation update.                                                                                                            |
 
 No database migration was added or modified. The deployed Release Gate and
 Production CD outcomes must be recorded against the exact pushed commit SHA.
