@@ -26,11 +26,11 @@ import LoginScreen from "@/components/auth/LoginScreen";
 import AdminEmailOtpScreen from "@/components/auth/AdminEmailOtpScreen";
 import ResetPasswordScreen from "@/components/auth/ResetPasswordScreen";
 import AdminHeader from "@/components/layout/AdminHeader";
-import AdminDashboard from "@/components/dashboard/AdminDashboard";
 import AdminAuthShell from "@/components/auth/AdminAuthShell";
 import { readAdminQuery, updateAdminQuery } from "@/components/dashboard/adminDashboardQuery";
 
 const FeedbackDialog = lazy(() => import("@alphatrade/shared/components/common/FeedbackDialog"));
+const AdminDashboard = lazy(() => import("@/components/dashboard/AdminDashboard"));
 
 function readAdminNavCollapsed() {
   try {
@@ -137,28 +137,31 @@ function AppContent() {
   const [adminNavCollapsed, setAdminNavCollapsed] = useState(readAdminNavCollapsed);
   const handleNotificationNavigate = useCallback(
     (destination: NotificationDestination) => {
-      let updates: Record<string, string | number | boolean | undefined>;
+      let updates: Record<string, string | number | boolean | undefined> = {};
       switch (destination.kind) {
         case "order":
           updates = {
             section: "orders",
-            orderSearch: destination.orderNumber,
+            orderNumber: destination.orderNumber,
+            orderSearch: undefined,
+            orderStatus: undefined,
             orderPage: undefined,
           };
           break;
         case "buyer":
           updates = {
             section: "buyers",
+            buyerId: destination.buyerId,
+            buyerSearch: undefined,
+            buyerStatus: undefined,
             buyerPage: undefined,
-            ...(destination.search !== undefined ? { buyerSearch: destination.search } : {}),
-            ...(destination.status !== undefined ? { buyerStatus: destination.status } : {}),
           };
           break;
         case "productImage":
           updates = {
             section: "catalog",
             productId: destination.productId,
-            reviewImageId: undefined,
+            reviewImageId: destination.imageId,
             reviewIntent: undefined,
           };
           break;
@@ -174,12 +177,39 @@ function AppContent() {
           };
           break;
         case "claim":
-          updates = { section: "orders" };
+          updates = { section: "orders", claimId: destination.claimId };
+          break;
+        case "orders":
+          updates = {
+            section: "orders",
+            orderNumber: undefined,
+            orderSearch: undefined,
+            orderStatus: undefined,
+            orderPage: undefined,
+          };
+          break;
+        case "buyers":
+          updates = {
+            section: "buyers",
+            buyerId: undefined,
+            buyerSearch: undefined,
+            buyerStatus: undefined,
+            buyerPage: undefined,
+          };
           break;
         case "feedback":
           return;
       }
-      const query = updateAdminQuery(location.search, updates);
+      const query = updateAdminQuery(location.search, {
+        orderNumber: undefined,
+        buyerId: undefined,
+        claimId: undefined,
+        productId: undefined,
+        reviewImageId: undefined,
+        reviewIntent: undefined,
+        mediaAssetId: undefined,
+        ...updates,
+      });
       navigate(`${location.pathname}${query ? `?${query}` : ""}`, { replace: false });
     },
     [location.pathname, location.search, navigate],
@@ -236,26 +266,34 @@ function AppContent() {
         data-feedback-capture-root
         className="min-h-[calc(100dvh-73px)] bg-slate-100/60"
       >
-        <AdminDashboard
-          user={user}
-          onBusinessContentDirtyChange={setBusinessContentDirty}
-          portalData={portalData}
-          isFetching={isFetching}
-          portalInitialLoading={portalInitialLoading}
-          portalError={Boolean(error)}
-          portalLastSuccessfulFetchAt={portalLastSuccessfulFetchAt}
-          onPortalRefresh={refetch}
-          navOpen={adminNavOpen}
-          onCloseNav={() => setAdminNavOpen(false)}
-          navCollapsed={adminNavCollapsed}
-          onToggleNavCollapsed={() =>
-            setAdminNavCollapsed((value) => {
-              const next = !value;
-              persistAdminNavCollapsed(next);
-              return next;
-            })
+        <Suspense
+          fallback={
+            <div className="p-6 text-sm text-slate-600" role="status">
+              {t("loadingPortal")}
+            </div>
           }
-        />
+        >
+          <AdminDashboard
+            user={user}
+            onBusinessContentDirtyChange={setBusinessContentDirty}
+            portalData={portalData}
+            isFetching={isFetching}
+            portalInitialLoading={portalInitialLoading}
+            portalError={Boolean(error)}
+            portalLastSuccessfulFetchAt={portalLastSuccessfulFetchAt}
+            onPortalRefresh={refetch}
+            navOpen={adminNavOpen}
+            onCloseNav={() => setAdminNavOpen(false)}
+            navCollapsed={adminNavCollapsed}
+            onToggleNavCollapsed={() =>
+              setAdminNavCollapsed((value) => {
+                const next = !value;
+                persistAdminNavCollapsed(next);
+                return next;
+              })
+            }
+          />
+        </Suspense>
       </main>
 
       {(blocker.state === "blocked" || confirmLogout) && (

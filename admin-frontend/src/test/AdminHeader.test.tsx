@@ -76,6 +76,8 @@ describe("AdminHeader notifications", () => {
 
     expect(notificationMocks.useNotifications).toHaveBeenCalledWith(user.id, 20, {
       realtime: true,
+      surface: "admin",
+      role: "admin",
     });
 
     const notificationButton = screen.getByRole("button", { name: "Notifications (1)" });

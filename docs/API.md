@@ -451,11 +451,24 @@ authenticated, scoped to the active user from the bearer identity, sends a
 client can reconnect with a fresh token. It is intentionally excluded from
 the generated JSON OpenAPI client contract because it returns an event stream.
 
-| Method | Path                                           | Purpose                                                                                     |
-| ------ | ---------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| GET    | `/api/v1/notifications`                        | Notifications for the current user, including unread count                                  |
-| PATCH  | `/api/v1/notifications/{notification_id}/read` | Mark one as read                                                                            |
-| GET    | `/api/v1/notifications/stream`                 | Authenticated SSE `notification.changed` wake-up; `/api/notifications/stream` is compatible |
+| Method | Path                                           | Purpose                                                                                                                                      |
+| ------ | ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/v1/notifications`                        | Current-user inbox; `unreadOnly=true` filters server-side, and `cursor` pages older rows while `unreadCount` remains the global unread total |
+| PATCH  | `/api/v1/notifications/{notification_id}/read` | Mark one owned notification as read                                                                                                          |
+| PATCH  | `/api/v1/notifications/read`                   | Acknowledge up to 100 IDs in one owner-scoped request; returns acknowledged/unavailable IDs and the current global unread count              |
+| GET    | `/api/v1/notifications/stream`                 | Authenticated SSE `notification.changed` wake-up; `/api/notifications/stream` is compatible                                                  |
+
+Notification rows include additive `readAt` and a versioned semantic `target`
+projection where the stored entity can be resolved safely. Targets contain
+entity identifiers only; they never contain a URL, permission, or action. The
+shared client continues to read older rows through `entity_type` and
+`entity_id`. Optional variable metadata is bounded and malformed optional row
+content degrades to safe fallback text. Bodies longer than 4,000 characters are
+truncated for this response and marked with `bodyTruncated`; stored business
+records are not rewritten. List ordering is `created_at DESC NULLS LAST, id
+DESC`; cursors are scoped to the unread filter and the current authenticated
+owner. `totalCount` describes the selected All/Unread query, while `unreadCount`
+always describes the whole current-user inbox.
 
 ### Auth — Super Admin OTP (auth-service)
 

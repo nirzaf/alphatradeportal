@@ -21,6 +21,7 @@ async def list_buyers(
     limit: int = Query(10, ge=10, le=10),
     search: str | None = None,
     status_filter: str | None = Query(None, alias="status"),
+    buyer_id: int | None = Query(None, alias="buyerId", gt=0),
 ) -> BuyerListResponse:
     """Read-model report for admin buyer management with aggregate spend and order statistics."""
     filters = ["u.role = 'buyer'"]
@@ -30,6 +31,9 @@ async def list_buyers(
             "(u.business_name ILIKE :search OR u.contact_name ILIKE :search OR u.email ILIKE :search)"
         )
         params["search"] = f"%{search}%"
+    if buyer_id is not None:
+        filters.append("u.id = :buyer_id")
+        params["buyer_id"] = buyer_id
     if status_filter:
         filters.append("u.status = :status")
         params["status"] = status_filter

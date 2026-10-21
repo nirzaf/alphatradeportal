@@ -144,6 +144,7 @@ async def list_orders_admin(
     limit: int = Query(10, ge=1, le=10),
     status: str | None = None,
     buyer_id: int | None = None,
+    order_number: str | None = Query(None, alias="orderNumber", max_length=80),
     search: str | None = None,
     date_from: date | None = None,
     date_to: date | None = None,
@@ -155,6 +156,8 @@ async def list_orders_admin(
         query = query.where(Order.status == status)
     if buyer_id:
         query = query.where(Order.buyer_id == buyer_id)
+    if order_number:
+        query = query.where(Order.order_number == order_number)
     if search:
         like = f"%{search}%"
         query = query.where(_admin_search_document().ilike(like))

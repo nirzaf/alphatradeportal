@@ -34,9 +34,11 @@ export function readAdminQuery(params = new URLSearchParams(window.location.sear
     buyerSearch: params.get("buyerSearch") ?? "",
     buyerStatus: params.get("buyerStatus") ?? "",
     buyerPage: parsePage(params.get("buyerPage")),
+    buyerId: parsePositiveInteger(params.get("buyerId")),
     orderSearch: params.get("orderSearch") ?? "",
     orderStatus: params.get("orderStatus") ?? "",
     orderPage: parsePage(params.get("orderPage")),
+    orderNumber: params.get("orderNumber") ?? "",
     catalogSearch: params.get("catalogSearch") ?? "",
     catalogCategory: params.get("catalogCategory") ?? "",
     catalogStock: params.get("catalogStock") === "in",
@@ -46,6 +48,7 @@ export function readAdminQuery(params = new URLSearchParams(window.location.sear
     catalogPage: parsePage(params.get("catalogPage")),
     productId: parsePositiveInteger(params.get("productId")),
     mediaAssetId: parsePositiveInteger(params.get("mediaAssetId")),
+    claimId: parsePositiveInteger(params.get("claimId")),
     reviewImageId: parsePositiveInteger(params.get("reviewImageId")),
     reviewIntent:
       params.get("reviewIntent") === "approve" || params.get("reviewIntent") === "reject"

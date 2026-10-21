@@ -12,6 +12,7 @@ import { Eye, Search } from "lucide-react";
 import {
   downloadAdminClaimAttachment,
   listAdminClaims,
+  getAdminClaim,
   updateAdminClaim,
   type AdminClaim,
 } from "@/api/adminClaims";
@@ -29,6 +30,8 @@ type Props = {
   onStatus: (value: string) => void;
   onOpenOrder: (id: number) => void;
   onPage: (page: number) => void;
+  selectedClaimId?: number | null;
+  onClearSelectedClaim?: () => void;
 };
 
 export default function OrdersSection({
@@ -44,12 +47,15 @@ export default function OrdersSection({
   onStatus,
   onOpenOrder,
   onPage,
+  selectedClaimId,
+  onClearSelectedClaim,
 }: Props) {
   const { t, language, formatCurrency, formatDate, formatNumber } = useLanguage();
   const safeOrders = orders || [];
   const [claims, setClaims] = useState<AdminClaim[]>([]);
   const [claimsLoading, setClaimsLoading] = useState(true);
   const [claimsError, setClaimsError] = useState("");
+  const [claimsRefreshVersion, setClaimsRefreshVersion] = useState(0);
   const [claimAction, setClaimAction] = useState<string | null>(null);
   const [attachmentAction, setAttachmentAction] = useState<string | null>(null);
   const [params, setParams] = useSearchParams();
@@ -59,6 +65,11 @@ export default function OrdersSection({
     if (value) claimFilters.set(key, value);
   }
   const claimFilterQuery = claimFilters.toString();
+  useEffect(() => {
+    const refreshClaims = () => setClaimsRefreshVersion((version) => version + 1);
+    window.addEventListener("alpha:notification-claims-changed", refreshClaims);
+    return () => window.removeEventListener("alpha:notification-claims-changed", refreshClaims);
+  }, []);
   function updateClaimFilter(key: string, value: string) {
     setParams(
       (current) => {
@@ -75,7 +86,10 @@ export default function OrdersSection({
   useEffect(() => {
     const controller = new AbortController();
     setClaimsLoading(true);
-    void listAdminClaims(controller.signal, claimFilterQuery)
+    const result = selectedClaimId
+      ? getAdminClaim(selectedClaimId, controller.signal).then((claim) => [claim])
+      : listAdminClaims(controller.signal, claimFilterQuery);
+    void result
       .then((rows) => {
         if (!controller.signal.aborted) {
           setClaims(rows);
@@ -91,7 +105,7 @@ export default function OrdersSection({
         if (!controller.signal.aborted) setClaimsLoading(false);
       });
     return () => controller.abort();
-  }, [t, claimFilterQuery]);
+  }, [t, claimFilterQuery, selectedClaimId, claimsRefreshVersion]);
 
   async function transitionClaim(
     claimId: number,
@@ -313,7 +327,21 @@ export default function OrdersSection({
               {t("claims")}
             </h2>
             <p className="mt-1 text-xs text-slate-600">{t("claimsDesc")}</p>
+            {selectedClaimId && (
+              <p className="mt-2 text-xs font-semibold text-brand">
+                {t("notificationSelectedClaim", { id: selectedClaimId })}
+              </p>
+            )}
           </div>
+          {selectedClaimId && onClearSelectedClaim && (
+            <button
+              type="button"
+              onClick={onClearSelectedClaim}
+              className="min-h-11 rounded-lg px-3 text-xs font-bold text-slate-700 underline"
+            >
+              {t("notificationClearSelection")}
+            </button>
+          )}
         </div>
         {claimsError && (
           <p
@@ -323,21 +351,23 @@ export default function OrdersSection({
             {claimsError}
           </p>
         )}
-        <label>
-          {t("claimStatus")}
-          <select
-            className="min-h-11 px-3"
-            value={claimFilters.get("status") ?? ""}
-            onChange={(event) => updateClaimFilter("status", event.target.value)}
-          >
-            <option value="">{t("allStatuses")}</option>
-            {["submitted", "under_review", "approved", "rejected", "cancelled"].map((status) => (
-              <option key={status} value={status}>
-                {localizeStatus(status, language)}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!selectedClaimId && (
+          <label>
+            {t("claimStatus")}
+            <select
+              className="min-h-11 px-3"
+              value={claimFilters.get("status") ?? ""}
+              onChange={(event) => updateClaimFilter("status", event.target.value)}
+            >
+              <option value="">{t("allStatuses")}</option>
+              {["submitted", "under_review", "approved", "rejected", "cancelled"].map((status) => (
+                <option key={status} value={status}>
+                  {localizeStatus(status, language)}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <label>
           {t("searchOrders")}
           <input

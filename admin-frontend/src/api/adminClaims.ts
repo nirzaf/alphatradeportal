@@ -22,6 +22,10 @@ export function listAdminClaims(signal?: AbortSignal, filters = "") {
   return request<AdminClaim[]>(`/admin/claims?${filters}`, signal ? { signal } : undefined);
 }
 
+export function getAdminClaim(claimId: number, signal?: AbortSignal) {
+  return request<AdminClaim>(`/admin/claims/${claimId}`, signal ? { signal } : undefined);
+}
+
 export function updateAdminClaim(
   claimId: number,
   status: "under_review" | "approved" | "rejected" | "cancelled",

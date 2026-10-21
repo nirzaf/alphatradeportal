@@ -59,6 +59,13 @@ async function mockNotification(page: Page, notification: NavigationNotification
   await mockNotifications(page, [notification]);
 }
 
+function notificationTargetLink(page: Page, title: string, name = "Open target") {
+  const notification = page
+    .locator("[data-notification-id]")
+    .filter({ has: page.getByRole("heading", { name: title, exact: true }) });
+  return notification.getByRole("link", { name, exact: true });
+}
+
 test("@navigation @regression [NAV-BUYER-001 NAV-BUYER-002 NAV-BUYER-003] product deep links stay synchronized through Back, Forward, and close", async ({
   page,
 }) => {
@@ -175,7 +182,7 @@ test("@navigation @regression [NAV-BUYER-012] buyer order notifications open the
 
   await page.getByRole("button", { name: "Notifications" }).click();
   await page.getByRole("tab", { name: "All" }).click();
-  await page.getByRole("button", { name: "Navigation order update" }).click();
+  await notificationTargetLink(page, "Navigation order update").click();
 
   await expect
     .poll(() => new URL(page.url()).searchParams.get("buyerOrder"))
@@ -261,11 +268,11 @@ test("@navigation @regression [NAV-ADMIN-003] typed Admin notifications open the
   await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
 
   await page.getByRole("button", { name: "Notifications" }).click();
-  await page.getByRole("tab", { name: "Activity" }).click();
-  await page.getByRole("button", { name: "Navigation order ready" }).click();
+  await page.getByRole("tab", { name: "All" }).click();
+  await notificationTargetLink(page, "Navigation order ready").click();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("orders");
   const params = new URL(page.url()).searchParams;
-  expect(params.get("orderSearch")).toBe("E2E-OVERRIDE-001");
+  expect(params.get("orderNumber")).toBe("E2E-OVERRIDE-001");
 });
 
 test("@navigation @regression [NAV-SUPER-001 NAV-SUPER-005] Super Admin URL state follows two-step Back and Forward history", async ({
@@ -533,18 +540,28 @@ test("@navigation @regression [NAV-SUPER-002] typed Super Admin notifications ma
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
 
   await page.getByRole("button", { name: "Notifications" }).click();
-  await page.getByRole("tab", { name: "Activity" }).click();
-  await page.getByRole("button", { name: "Navigation feedback ready" }).click();
+  await page.getByRole("tab", { name: "All" }).click();
+  await notificationTargetLink(page, "Navigation feedback ready").click();
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("feedback");
   expect(new URL(page.url()).searchParams.get("feedbackId")).toBe("72");
 
   for (const title of ["Navigation product image ready", "Navigation media asset ready"]) {
     await page.getByRole("button", { name: "Notifications" }).click();
-    await page.getByRole("tab", { name: "Activity" }).click();
-    await page.getByRole("button", { name: title }).click();
-    await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("enhancement");
-    expect(new URL(page.url()).searchParams.get("productId")).toBeNull();
-    expect(new URL(page.url()).searchParams.get("mediaAssetId")).toBeNull();
+    await page.getByRole("tab", { name: "All" }).click();
+    const popupPromise = page.waitForEvent("popup");
+    await notificationTargetLink(page, title, "Open in Admin Console").click();
+    const adminPage = await popupPromise;
+    const expectedSection = title.includes("media asset") ? "media" : "catalog";
+    await expect
+      .poll(() => new URL(adminPage.url()).searchParams.get("section"))
+      .toBe(expectedSection);
+    const adminParams = new URL(adminPage.url()).searchParams;
+    if (title.includes("media asset")) {
+      expect(adminParams.get("mediaAssetId")).toBe("23");
+      expect(adminParams.get("productId")).toBeNull();
+    } else {
+      expect(adminParams.get("productId")).toBe("19");
+    }
   }
 });
 
@@ -574,8 +591,8 @@ test("@navigation @regression [NAV-SUPER-003 NAV-SUPER-004] dirty Settings guard
 
   const openNotification = async (title: string) => {
     await page.getByRole("button", { name: "Notifications" }).click();
-    await page.getByRole("tab", { name: "Activity" }).click();
-    await page.getByRole("button", { name: title }).click();
+    await page.getByRole("tab", { name: "All" }).click();
+    await notificationTargetLink(page, title).click();
   };
 
   await openNotification("Guarded feedback ready");
@@ -586,11 +603,13 @@ test("@navigation @regression [NAV-SUPER-003 NAV-SUPER-004] dirty Settings guard
   await expect(page.getByRole("heading", { name: "System settings" })).toBeVisible();
   await expect(setting).toHaveJSProperty("checked", toggledSettingValue);
 
-  await openNotification("Guarded order ready");
-  await expect(page.getByRole("button", { name: "Cancel" })).toBeVisible();
-  expect(new URL(page.url()).searchParams.get("section")).toBe("settings");
-  expect(new URL(page.url()).searchParams.get("orderSearch")).toBeNull();
-  await page.getByRole("button", { name: "Cancel" }).click();
+  await page.getByRole("button", { name: "Notifications" }).click();
+  await page.getByRole("tab", { name: "All" }).click();
+  const orderPopupPromise = page.waitForEvent("popup");
+  await notificationTargetLink(page, "Guarded order ready", "Open in Admin Console").click();
+  const orderPage = await orderPopupPromise;
+  await expect.poll(() => new URL(orderPage.url()).searchParams.get("section")).toBe("orders");
+  expect(new URL(orderPage.url()).searchParams.get("orderNumber")).toBe("E2E-GUARDED-001");
   await expect(page.getByRole("heading", { name: "System settings" })).toBeVisible();
   await expect(setting).toHaveJSProperty("checked", toggledSettingValue);
 

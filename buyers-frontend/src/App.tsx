@@ -194,24 +194,68 @@ function AppContent() {
     (destination: NotificationDestination) => {
       if (destination.kind === "product") {
         updateQuery(
-          { view: undefined, buyerSection: undefined, product: String(destination.productId) },
+          {
+            view: undefined,
+            buyerSection: undefined,
+            buyerOrder: undefined,
+            claimId: undefined,
+            product: String(destination.productId),
+          },
           false,
         );
         return;
       }
       if (destination.kind === "claim") {
-        updateQuery({ view: "buyer", buyerSection: "claims", buyerOrder: undefined }, false);
+        updateQuery(
+          {
+            view: "buyer",
+            buyerSection: "claims",
+            buyerOrder: undefined,
+            product: undefined,
+            claimId: String(destination.claimId),
+          },
+          false,
+        );
         return;
       }
-      if (destination.kind !== "order") return;
-      updateQuery(
-        {
-          view: "buyer",
-          buyerSection: "orders",
-          buyerOrder: destination.orderNumber,
-        },
-        false,
-      );
+      if (destination.kind === "buyer") {
+        updateQuery(
+          {
+            view: "buyer",
+            buyerSection: undefined,
+            buyerOrder: undefined,
+            product: undefined,
+            claimId: undefined,
+          },
+          false,
+        );
+        return;
+      }
+      if (destination.kind === "orders") {
+        updateQuery(
+          {
+            view: "buyer",
+            buyerSection: "orders",
+            buyerOrder: undefined,
+            product: undefined,
+            claimId: undefined,
+          },
+          false,
+        );
+        return;
+      }
+      if (destination.kind === "order") {
+        updateQuery(
+          {
+            view: "buyer",
+            buyerSection: "orders",
+            buyerOrder: destination.orderNumber,
+            product: undefined,
+            claimId: undefined,
+          },
+          false,
+        );
+      }
     },
     [updateQuery],
   );

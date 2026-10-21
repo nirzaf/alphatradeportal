@@ -274,9 +274,12 @@ function AdminDashboardContent({
     buyerSearch,
     buyerStatus,
     buyerPage,
+    buyerId,
     orderSearch,
     orderStatus: orderStatusFilter,
     orderPage,
+    orderNumber,
+    claimId,
     catalogSearch,
     catalogCategory,
     catalogStock,
@@ -395,11 +398,22 @@ function AdminDashboardContent({
   }
 
   const buyerQuery = useAdminBuyers(
-    { page: buyerPage, search: buyerSearch.trim(), status: buyerStatus },
+    {
+      page: buyerId ? 1 : buyerPage,
+      search: buyerId ? "" : buyerSearch.trim(),
+      status: buyerId ? "" : buyerStatus,
+      buyerId,
+    },
     section === "buyers",
   );
   const orderQuery = useAdminOrders(
-    { page: orderPage, limit: 10, status: orderStatusFilter, search: orderSearch.trim() },
+    {
+      page: orderNumber ? 1 : orderPage,
+      limit: 10,
+      status: orderNumber ? "" : orderStatusFilter,
+      search: orderNumber ? "" : orderSearch.trim(),
+      orderNumber: orderNumber || undefined,
+    },
     section === "orders",
   );
   const catalogQuery = useAdminCatalog(
@@ -421,7 +435,12 @@ function AdminDashboardContent({
   const buyers = buyerQuery.data?.buyers ?? [];
   const buyersLoading = buyerQuery.isFetching;
   const buyerTotalCount = buyerQuery.data?.totalCount ?? 0;
-  const orders = orderQuery.data?.items ?? [];
+  const orders = useMemo(() => orderQuery.data?.items ?? [], [orderQuery.data?.items]);
+  useEffect(() => {
+    if (!orderNumber || orderQuery.isPending || orderQuery.isError) return;
+    const exactOrder = orders.find((order) => order.order_number === orderNumber);
+    if (exactOrder) setSelectedOrderId(exactOrder.id);
+  }, [orderNumber, orderQuery.isError, orderQuery.isPending, orders]);
   const ordersLoading = orderQuery.isFetching;
   const orderTotalCount = orderQuery.data?.totalCount ?? 0;
   const buyerListError = buyerQuery.error
@@ -632,16 +651,16 @@ function AdminDashboardContent({
   }
 
   function setBuyerSearch(value: string) {
-    updateQuery({ buyerSearch: value, buyerPage: 1 });
+    updateQuery({ buyerId: undefined, buyerSearch: value, buyerPage: 1 });
   }
   function setBuyerStatus(value: string) {
-    updateQuery({ buyerStatus: value, buyerPage: 1 });
+    updateQuery({ buyerId: undefined, buyerStatus: value, buyerPage: 1 });
   }
   function setOrderSearch(value: string) {
-    updateQuery({ orderSearch: value, orderPage: 1 });
+    updateQuery({ orderNumber: undefined, orderSearch: value, orderPage: 1 });
   }
-  function setOrderStatusFilter(value: string) {
-    updateQuery({ orderStatus: value, orderPage: 1 });
+  function setOrderStatus(value: string) {
+    updateQuery({ orderNumber: undefined, orderStatus: value, orderPage: 1 });
   }
   function setCatalogSearch(value: string) {
     updateQuery({ catalogSearch: value, catalogPage: 1 });
@@ -2072,8 +2091,10 @@ function AdminDashboardContent({
               search={orderSearch}
               status={orderStatusFilter}
               onSearch={setOrderSearch}
-              onStatus={setOrderStatusFilter}
+              onStatus={setOrderStatus}
               onOpenOrder={setSelectedOrderId}
+              selectedClaimId={claimId}
+              onClearSelectedClaim={() => updateQuery({ claimId: undefined })}
               onPage={(page) => {
                 updateQuery({ orderPage: page });
               }}
@@ -2081,23 +2102,37 @@ function AdminDashboardContent({
           )}
 
           {section === "buyers" && (
-            <BuyersSection
-              buyers={buyers}
-              portalData={portalData}
-              loading={buyersLoading}
-              error={buyerListError}
-              page={buyerPage}
-              totalCount={buyerTotalCount}
-              search={buyerSearch}
-              status={buyerStatus}
-              actionId={buyerActionId}
-              onSearch={setBuyerSearch}
-              onStatus={setBuyerStatus}
-              onPage={(page) => {
-                updateQuery({ buyerPage: page });
-              }}
-              onBuyerStatus={requestBuyerStatus}
-            />
+            <>
+              {buyerId !== null && (
+                <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-brand/20 bg-brand/5 p-3 text-sm font-semibold text-slate-800">
+                  <span>{t("notificationSelectedBuyer", { id: buyerId })}</span>
+                  <button
+                    type="button"
+                    className="min-h-11 px-2 text-xs font-bold underline"
+                    onClick={() => updateQuery({ buyerId: undefined })}
+                  >
+                    {t("notificationClearSelection")}
+                  </button>
+                </div>
+              )}
+              <BuyersSection
+                buyers={buyers}
+                portalData={portalData}
+                loading={buyersLoading}
+                error={buyerListError}
+                page={buyerPage}
+                totalCount={buyerTotalCount}
+                search={buyerSearch}
+                status={buyerStatus}
+                actionId={buyerActionId}
+                onSearch={setBuyerSearch}
+                onStatus={setBuyerStatus}
+                onPage={(page) => {
+                  updateQuery({ buyerPage: page });
+                }}
+                onBuyerStatus={requestBuyerStatus}
+              />
+            </>
           )}
 
           {section === "media" && (
@@ -2165,8 +2200,11 @@ function AdminDashboardContent({
                 <ProductDetailModal
                   productId={selectedProductId}
                   review={
-                    reviewImageId !== null && reviewIntent
-                      ? { imageId: reviewImageId, intent: reviewIntent }
+                    reviewImageId !== null
+                      ? {
+                          imageId: reviewImageId,
+                          ...(reviewIntent ? { intent: reviewIntent } : {}),
+                        }
                       : null
                   }
                   onClose={closeProductDetails}
@@ -2546,7 +2584,10 @@ function AdminDashboardContent({
           {selectedOrderId !== null && (
             <AdminOrderDetailModal
               orderId={selectedOrderId}
-              onClose={() => setSelectedOrderId(null)}
+              onClose={() => {
+                setSelectedOrderId(null);
+                updateQuery({ orderNumber: undefined });
+              }}
               onMutated={() => {
                 void orderQuery.refetch();
                 onPortalRefresh();

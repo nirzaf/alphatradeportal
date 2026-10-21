@@ -44,6 +44,7 @@ export type AdminOrderFilters = {
   dateFrom?: string;
   dateTo?: string;
   sort?: string;
+  orderNumber?: string;
 };
 
 export function listAdminOrders(
@@ -58,6 +59,7 @@ export function listAdminOrders(
   if (filters.dateFrom) params.set("date_from", filters.dateFrom);
   if (filters.dateTo) params.set("date_to", filters.dateTo);
   if (filters.sort) params.set("sort", filters.sort);
+  if (filters.orderNumber) params.set("orderNumber", filters.orderNumber);
   const query = params.toString();
   const path = `/admin/orders${query ? `?${query}` : ""}`;
   const responsePromise = signal

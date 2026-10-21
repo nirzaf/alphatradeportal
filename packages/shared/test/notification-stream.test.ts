@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   consumeNotificationStream,
+  NOTIFICATION_STREAM_MAX_BUFFER_CHARS,
   NOTIFICATION_CHANGED_EVENT,
   SseParser,
 } from "../src/api/notification-stream";
@@ -49,7 +50,11 @@ describe("notification SSE parser", () => {
       },
     });
 
-    await consumeNotificationStream(new Response(stream), new AbortController().signal, changed);
+    await consumeNotificationStream(
+      new Response(stream, { headers: { "content-type": "text/event-stream" } }),
+      new AbortController().signal,
+      changed,
+    );
 
     expect(changed).toHaveBeenCalledOnce();
   });
@@ -62,11 +67,29 @@ describe("notification SSE parser", () => {
       },
     });
     const controller = new AbortController();
-    const consuming = consumeNotificationStream(new Response(stream), controller.signal, vi.fn());
+    const consuming = consumeNotificationStream(
+      new Response(stream, { headers: { "content-type": "text/event-stream" } }),
+      controller.signal,
+      vi.fn(),
+    );
 
     controller.abort();
 
     await expect(consuming).rejects.toMatchObject({ name: "AbortError" });
     expect(cancelled).toBe(true);
+  });
+
+  it("rejects unexpected content types and oversized unterminated frames", async () => {
+    await expect(
+      consumeNotificationStream(
+        new Response("not an event stream", { headers: { "content-type": "text/html" } }),
+        new AbortController().signal,
+        vi.fn(),
+      ),
+    ).rejects.toThrow(/content type/i);
+    const parser = new SseParser(vi.fn());
+    expect(() => parser.push("data: " + "x".repeat(NOTIFICATION_STREAM_MAX_BUFFER_CHARS))).toThrow(
+      /size limit/i,
+    );
   });
 });

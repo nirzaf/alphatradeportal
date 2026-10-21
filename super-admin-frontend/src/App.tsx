@@ -35,19 +35,21 @@ import {
   BrandLogo,
   Dialog,
   IconButton,
+  NotificationIntentPrompt,
   Pagination,
   PasswordField,
   ResponsiveTable,
   Toast,
   localizeErrorCode,
   localizeStatus,
+  resolvePortalUrl,
   useLanguage,
   useNotifications,
   useToast,
 } from "@alphatrade/shared";
-import { NotificationMenu, RequestError } from "@alphatrade/shared/api";
+import { RequestError } from "@alphatrade/shared/api";
 import { notificationMenuId } from "@alphatrade/shared/api/notification-menu";
-import type { PortalData, User } from "@alphatrade/shared";
+import type { User } from "@alphatrade/shared";
 import type { NotificationDestination } from "@alphatrade/shared/api";
 import {
   authClient,
@@ -72,6 +74,9 @@ import {
   useSuperAdminUsers,
 } from "@/hooks/useSuperAdminData";
 
+const NotificationMenu = lazy(
+  () => import("@alphatrade/shared/components/common/NotificationMenu"),
+);
 const loadDatabasePanel = () => import("@/components/DatabasePanel");
 const loadLogsPanel = () => import("@/components/LogsPanel");
 const loadImageEnhancementUsagePanel = () => import("@/components/ImageEnhancementUsagePanel");
@@ -773,7 +778,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const notificationTriggerRef = useRef<HTMLButtonElement>(null);
-  const notificationQuery = useNotifications(user.id, 20, { pollIntervalMs: 60_000 });
+  const notificationQuery = useNotifications(user.id, 20, {
+    realtime: true,
+    surface: "super_admin",
+    role: user.role,
+  });
   const notificationUnreadCount = notificationQuery.data?.unreadCount;
   const usersQuery = useSuperAdminUsers({ page: userPage, ...userFilters }, section === "users");
   const ordersQuery = useSuperAdminOrders(
@@ -1018,40 +1027,52 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
     requestNavigation(params, false);
   };
   const handleNotificationNavigate = (destination: NotificationDestination) => {
-    const params = new URLSearchParams(searchParams);
+    if (destination.kind === "feedback") {
+      const params = new URLSearchParams(searchParams);
+      params.set("section", "feedback");
+      params.set("feedbackId", String(destination.feedbackId));
+      requestNavigation(params, false);
+      return;
+    }
+
+    const target = new URL(resolvePortalUrl("admin"));
+    const params = new URLSearchParams();
     switch (destination.kind) {
       case "order":
         params.set("section", "orders");
-        params.set("orderSearch", destination.orderNumber);
-        params.delete("orderPage");
+        params.set("orderNumber", destination.orderNumber);
         break;
       case "buyer":
-        params.set("section", "users");
-        params.delete("userPage");
-        if (destination.search !== undefined) params.set("userSearch", destination.search);
-        if (destination.status !== undefined) params.set("userStatus", destination.status);
+        params.set("section", "buyers");
+        params.set("buyerId", String(destination.buyerId));
         break;
-      case "feedback":
-        params.set("section", "feedback");
-        params.set("feedbackId", String(destination.feedbackId));
+      case "claim":
+        params.set("section", "orders");
+        params.set("claimId", String(destination.claimId));
+        break;
+      case "product":
+        params.set("section", "catalog");
+        params.set("productId", String(destination.productId));
         break;
       case "productImage":
-        params.set("section", "enhancement");
+        params.set("section", "catalog");
+        params.set("productId", String(destination.productId));
+        if (destination.imageId) params.set("reviewImageId", String(destination.imageId));
         break;
       case "mediaAsset":
-        params.set("section", "enhancement");
+        params.set("section", "media");
+        params.set("mediaAssetId", String(destination.assetId));
+        break;
+      case "orders":
+        params.set("section", "orders");
+        break;
+      case "buyers":
+        params.set("section", "buyers");
         break;
     }
-    requestNavigation(params, false);
-  };
-  const notificationPortalData: PortalData = {
-    products: [],
-    categories: [],
-    retention: [],
-    userRetention: [],
-    orders: [],
-    stats: null,
-    unreadNotifications: notificationUnreadCount ?? 0,
+    const query = params.toString();
+    const url = `${target.origin}${target.pathname}${query ? `?${query}` : ""}`;
+    window.open(url, "_blank", "noopener,noreferrer");
   };
   const navigation: Array<[Section, typeof Activity, string]> = [
     ["overview", Activity, t("overview")],
@@ -1141,15 +1162,22 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           </button>
         </div>
         {notificationsOpen && (
-          <NotificationMenu
-            user={user}
-            portalData={notificationPortalData}
-            onClose={() => setNotificationsOpen(false)}
-            onNavigate={handleNotificationNavigate}
-            triggerRef={notificationTriggerRef}
-          />
+          <Suspense fallback={null}>
+            <NotificationMenu
+              user={user}
+              onClose={() => setNotificationsOpen(false)}
+              onNavigate={handleNotificationNavigate}
+              triggerRef={notificationTriggerRef}
+              surface="super_admin"
+            />
+          </Suspense>
         )}
       </header>
+      <NotificationIntentPrompt
+        user={user}
+        surface="super_admin"
+        onContinue={handleNotificationNavigate}
+      />
       <div
         className={`min-h-[calc(100dvh-76px)] grid transition-[grid-template-columns] duration-220 ease-out grid-cols-1 ${sidebarCollapsed ? "md:grid-cols-[76px_minmax(0,1fr)]" : "md:grid-cols-[252px_minmax(0,1fr)]"}`}
       >

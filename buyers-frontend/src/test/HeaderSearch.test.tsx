@@ -5,8 +5,15 @@ import { LanguageProvider, type PortalData, type User } from "@alphatrade/shared
 import { CartProvider } from "@/contexts/CartContext";
 import Header from "@/components/layout/Header";
 
-vi.mock("@alphatrade/shared/api", () => ({
-  NotificationMenu: ({ triggerRef }: { triggerRef?: { current: HTMLButtonElement | null } }) => (
+const useNotificationsMock = vi.hoisted(() => vi.fn(() => ({ data: { unreadCount: 0 } })));
+
+vi.mock("@alphatrade/shared", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@alphatrade/shared")>();
+  return { ...actual, useNotifications: useNotificationsMock };
+});
+
+vi.mock("@alphatrade/shared/components/common/NotificationMenu", () => ({
+  default: ({ triggerRef }: { triggerRef?: { current: HTMLButtonElement | null } }) => (
     <div
       data-testid="notification-menu"
       data-trigger-attached={triggerRef?.current ? "true" : "false"}
@@ -42,6 +49,7 @@ const portalData: PortalData = {
 
 afterEach(() => {
   cleanup();
+  useNotificationsMock.mockReturnValue({ data: { unreadCount: 0 } });
   window.history.replaceState(null, "", "/");
 });
 
@@ -164,7 +172,8 @@ describe("Buyer header", () => {
     ).toBe("http://localhost:5175");
   });
 
-  it("exposes the unread count and restores account focus on Escape", () => {
+  it("exposes the unread count and restores account focus on Escape", async () => {
+    useNotificationsMock.mockReturnValue({ data: { unreadCount: 12 } });
     render(
       <LanguageProvider>
         <CartProvider products={[]}>
@@ -194,9 +203,8 @@ describe("Buyer header", () => {
     expect(document.activeElement).toBe(accountTrigger);
 
     fireEvent.click(notifications);
-    expect(screen.getByTestId("notification-menu").getAttribute("data-trigger-attached")).toBe(
-      "true",
-    );
+    const panel = await screen.findByTestId("notification-menu");
+    expect(panel.getAttribute("data-trigger-attached")).toBe("true");
   });
 
   it("pushes navigation history and preserves catalog filters when returning through the brand link", async () => {

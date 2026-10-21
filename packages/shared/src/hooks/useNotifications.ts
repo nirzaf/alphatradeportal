@@ -1,25 +1,40 @@
 import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getNotifications } from "../api/notifications";
+import { getNotificationPage } from "../api/notifications";
 import { queryKeys } from "../query/keys";
 import type { NotificationListResponse } from "../types";
 
 export type UseNotificationsOptions = {
   pollIntervalMs?: number;
   realtime?: boolean;
+  unreadOnly?: boolean;
+  cursor?: string | null;
+  surface?: "buyer" | "admin" | "super_admin";
+  role?: string;
 };
 
 const NOTIFICATION_SAFETY_REFRESH_MS = 60_000;
 const RECONNECT_INITIAL_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
 
-function useNotificationRealtime(userId: number, limit: number, enabled: boolean): void {
+function useNotificationRealtime(
+  userId: number,
+  limit: number,
+  enabled: boolean,
+  unreadOnly = false,
+  surface: "buyer" | "admin" | "super_admin" = "buyer",
+  role = "buyer",
+): void {
   const queryClient = useQueryClient();
 
   useEffect(() => {
     if (!enabled || userId <= 0) return;
 
-    const notificationQueryKey = queryKeys.notifications(userId, limit);
+    const notificationQueryKey = queryKeys.notifications(
+      userId,
+      limit,
+      unreadOnly ? { unreadOnly: true } : {},
+    );
     let disposed = false;
     let stopRealtime: (() => void) | null = null;
 
@@ -29,6 +44,8 @@ function useNotificationRealtime(userId: number, limit: number, enabled: boolean
         stopRealtime = startNotificationRealtime({
           notificationQueryKey,
           queryClient,
+          surface,
+          role,
         });
       })
       .catch(() => {
@@ -40,7 +57,7 @@ function useNotificationRealtime(userId: number, limit: number, enabled: boolean
       disposed = true;
       stopRealtime?.();
     };
-  }, [enabled, limit, queryClient, userId]);
+  }, [enabled, limit, queryClient, role, surface, unreadOnly, userId]);
 }
 
 export function useNotifications(
@@ -48,7 +65,6 @@ export function useNotifications(
   limit = 20,
   options: UseNotificationsOptions = {},
 ) {
-  const queryClient = useQueryClient();
   const realtime = options.realtime === true;
   const pollIntervalMs = realtime
     ? NOTIFICATION_SAFETY_REFRESH_MS
@@ -56,27 +72,28 @@ export function useNotifications(
       ? options.pollIntervalMs
       : false;
 
-  useNotificationRealtime(userId, limit, realtime);
+  const listOptions = {
+    ...(options.unreadOnly ? { unreadOnly: true } : {}),
+    ...(options.cursor ? { cursor: options.cursor } : {}),
+  };
+  const notificationQueryKey = queryKeys.notifications(userId, limit, listOptions);
+  useNotificationRealtime(
+    userId,
+    limit,
+    realtime,
+    options.unreadOnly,
+    options.surface,
+    options.role,
+  );
 
   return useQuery<NotificationListResponse, Error>({
-    queryKey: queryKeys.notifications(userId, limit),
+    queryKey: notificationQueryKey,
     enabled: userId > 0,
     staleTime: 5_000,
     refetchInterval: pollIntervalMs,
     retry: 0,
     queryFn: async ({ signal }) => {
-      const previous = queryClient.getQueryData<NotificationListResponse>(
-        queryKeys.notifications(userId, limit),
-      );
-      const next = await getNotifications(limit, signal);
-      const signature = (data: NotificationListResponse) =>
-        JSON.stringify(data.notifications.map(({ read: _read, ...notification }) => notification));
-      if (previous && signature(previous) !== signature(next)) {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.buyerOrders() });
-        void queryClient.invalidateQueries({ queryKey: ["buyer", "order"] });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.portalData("buyer") });
-      }
-      return next;
+      return getNotificationPage(limit, listOptions, signal);
     },
   });
 }

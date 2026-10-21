@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { localizeStatus, queryKeys, useLanguage } from "@alphatrade/shared";
-import { downloadClaimAttachment, listClaims } from "@/api/buyerFeatures";
+import { downloadClaimAttachment, getClaim, listClaims } from "@/api/buyerFeatures";
 
 export default function BuyerClaims() {
   const { t, language, formatDate, formatNumber } = useLanguage();
@@ -15,6 +15,20 @@ export default function BuyerClaims() {
     if (value) filters.set(key, value);
   }
   const filterQuery = filters.toString();
+  const rawFocusedClaimId = params.get("claimId");
+  const focusedClaimId =
+    rawFocusedClaimId &&
+    /^\d+$/.test(rawFocusedClaimId) &&
+    Number.isSafeInteger(Number(rawFocusedClaimId)) &&
+    Number(rawFocusedClaimId) > 0
+      ? Number(rawFocusedClaimId)
+      : null;
+  const focusedClaimQuery = useQuery({
+    queryKey: [...queryKeys.buyerClaims(), "detail", focusedClaimId],
+    enabled: focusedClaimId !== null,
+    queryFn: ({ signal }) => getClaim(focusedClaimId!, signal),
+    retry: 0,
+  });
   function updateFilter(key: string, value: string) {
     setParams(
       (current) => {
@@ -91,6 +105,69 @@ export default function BuyerClaims() {
   return (
     <section className="space-y-3" aria-label={t("claims")}>
       {attachmentError && <p role="alert">{t("unableLoad")}</p>}
+      {focusedClaimId !== null && (
+        <section
+          className="rounded-xl border border-brand/30 bg-brand/5 p-4"
+          aria-labelledby="focused-claim-heading"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 id="focused-claim-heading" tabIndex={-1} className="font-bold text-ink">
+                {t("claims")} #{focusedClaimId}
+              </h2>
+              {focusedClaimQuery.isPending && (
+                <p role="status" className="mt-2 text-sm text-slate-600">
+                  {t("loadingPortal")}
+                </p>
+              )}
+              {focusedClaimQuery.isError && (
+                <div className="mt-2" role="alert">
+                  <p className="text-sm text-red-700">{t("unableLoad")}</p>
+                  <button
+                    type="button"
+                    onClick={() => void focusedClaimQuery.refetch()}
+                    className="mt-2 min-h-11 rounded-lg px-3 font-bold underline"
+                  >
+                    {t("retry")}
+                  </button>
+                </div>
+              )}
+              {focusedClaimQuery.data && (
+                <div className="mt-2 space-y-1 text-sm text-slate-700">
+                  <p>
+                    {t("order")} #{focusedClaimQuery.data.order_number}
+                  </p>
+                  <p>
+                    {t("claimStatus")}: {localizeStatus(focusedClaimQuery.data.status, language)}
+                  </p>
+                  <p>
+                    {t("claimReason")}: {reasonLabel(focusedClaimQuery.data.reason)}
+                  </p>
+                  {focusedClaimQuery.data.notes && (
+                    <p className="whitespace-pre-wrap">{focusedClaimQuery.data.notes}</p>
+                  )}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className="min-h-11 rounded-lg px-3 text-sm font-bold text-slate-700 hover:bg-white"
+              onClick={() =>
+                setParams(
+                  (current) => {
+                    const next = new URLSearchParams(current);
+                    next.delete("claimId");
+                    return next;
+                  },
+                  { replace: false },
+                )
+              }
+            >
+              {t("close")}
+            </button>
+          </div>
+        </section>
+      )}
       <label>
         {t("claimStatus")}
         <select

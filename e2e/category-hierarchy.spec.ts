@@ -337,6 +337,7 @@ test("@regression Buyer category selection keeps the visible sidebar stable whil
     .filter({ has: page.getByTitle(categoryName!, { exact: true }) })
     .first();
   await expect(categoryButton).toHaveAttribute("aria-pressed", "false");
+  await categoryButton.scrollIntoViewIfNeeded();
   const originalButtons = await categoryButtons.all();
   const originalLayout = await categoryNavigation.evaluate((navigation) => ({
     navigationY: navigation.getBoundingClientRect().y,

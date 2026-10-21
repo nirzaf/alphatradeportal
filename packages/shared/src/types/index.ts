@@ -410,12 +410,15 @@ export type NotificationItem = {
   type: string;
   title: string;
   body: string | null;
+  bodyTruncated?: boolean;
   title_key?: string | null;
   body_key?: string | null;
   variables?: Record<string, string | number | null> | null;
   entity_type: string | null;
   entity_id: string | null;
   read: boolean;
+  readAt?: string | null;
+  target?: Record<string, string | number | null> | null;
   created_at: string;
 };
 
@@ -424,6 +427,9 @@ export type NotificationListResponse = {
   unreadCount: number;
   totalCount: number | null;
   nextPage: number | null;
+  nextCursor?: string | null;
+  asOfUtc?: string;
+  partialData?: boolean;
 };
 
 export type AdminOrderRow = {

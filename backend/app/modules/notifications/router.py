@@ -1,10 +1,15 @@
 """In-app notification HTTP boundary."""
 
 import asyncio
+import base64
+import binascii
+import json
+import math
+from datetime import datetime, timezone
 from typing import Annotated, AsyncIterator
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.notifications.models import Notification
@@ -14,7 +19,12 @@ from app.modules.notifications.realtime import (
     notification_broker,
     stream_lifetime_seconds,
 )
-from app.modules.notifications.schemas import NotificationListResponse, NotificationOut
+from app.modules.notifications.schemas import (
+    NotificationListResponse,
+    NotificationOut,
+    NotificationReadBatch,
+    NotificationReadBatchResponse,
+)
 from app.platform.auth.access import require_active_stream_user, require_active_user
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
@@ -88,12 +98,59 @@ async def list_notifications(
     user: Annotated[AuthenticatedUser, Depends(require_active_user)],
     page: int = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
+    unreadOnly: bool = False,
+    cursor: str | None = None,
 ) -> NotificationListResponse:
-    offset, limit = page_params(page, limit)
+    if cursor and page != 1:
+        raise HTTPException(status_code=422, detail="Use either page or cursor pagination")
+    cursor_created_at: datetime | None = None
+    cursor_id: int | None = None
+    if cursor:
+        if len(cursor) > 512:
+            raise HTTPException(status_code=422, detail="Invalid notification cursor")
+        try:
+            payload = json.loads(base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4)))
+            if (
+                not isinstance(payload, dict)
+                or payload.get("v") != 1
+                or isinstance(payload.get("v"), bool)
+                or not isinstance(payload.get("v"), int)
+                or payload.get("u") is not bool(unreadOnly)
+                or isinstance(payload.get("id"), bool)
+                or not isinstance(payload.get("id"), int)
+                or payload["id"] <= 0
+            ):
+                raise ValueError
+            cursor_id = payload["id"]
+            stamp = payload.get("at")
+            if stamp is not None:
+                if not isinstance(stamp, str):
+                    raise ValueError
+                cursor_created_at = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+                if cursor_created_at.tzinfo is None:
+                    raise ValueError
+        except (ValueError, TypeError, KeyError, binascii.Error, json.JSONDecodeError):
+            raise HTTPException(status_code=422, detail="Invalid notification cursor") from None
+
+    matching_predicates = [Notification.user_id == user.id]
+    if unreadOnly:
+        matching_predicates.append(Notification.read_at.is_(None))
+    predicates = list(matching_predicates)
+    if cursor_id is not None:
+        if cursor_created_at is None:
+            predicates.append(and_(Notification.created_at.is_(None), Notification.id < cursor_id))
+        else:
+            predicates.append(
+                or_(
+                    Notification.created_at < cursor_created_at,
+                    and_(Notification.created_at == cursor_created_at, Notification.id < cursor_id),
+                    Notification.created_at.is_(None),
+                )
+            )
+
+    offset, limit = page_params(page, limit) if cursor is None else (0, limit)
     total = (
-        await db.execute(
-            select(func.count()).select_from(Notification).where(Notification.user_id == user.id)
-        )
+        await db.execute(select(func.count()).select_from(Notification).where(*matching_predicates))
     ).scalar_one()
     unread = (
         await db.execute(
@@ -104,33 +161,183 @@ async def list_notifications(
     ).scalar_one()
     result = await db.execute(
         select(Notification)
-        .where(Notification.user_id == user.id)
-        .order_by(Notification.created_at.desc())
+        .where(*predicates)
+        .order_by(Notification.created_at.desc().nullslast(), Notification.id.desc())
         .offset(offset)
-        .limit(limit)
+        .limit(limit + (1 if cursor else 0))
     )
+    rows = list(result.scalars().all())
+    has_cursor_more = bool(cursor and len(rows) > limit)
+    if cursor and has_cursor_more:
+        rows = rows[:limit]
     notifications = [
         NotificationOut(
             id=item.id,
             type=item.type,
-            title=item.title,
-            body=item.body,
+            title=item.title if isinstance(item.title, str) else "Notification",
+            body=(item.body[:4000] if isinstance(item.body, str) else None),
+            bodyTruncated=isinstance(item.body, str) and len(item.body) > 4000,
             title_key=item.title_key,
             body_key=item.body_key,
-            variables=item.variables_json,
+            variables=_safe_notification_variables(item.variables_json),
             entity_type=item.entity_type,
             entity_id=item.entity_id,
             read=item.read_at is not None,
+            readAt=item.read_at.isoformat() if item.read_at else None,
+            target=_notification_target(item),
             created_at=item.created_at.isoformat() if item.created_at else "",
         )
-        for item in result.scalars().all()
+        for item in rows
     ]
-    has_more = page * limit < total
+    has_more = len(rows) > 0 and (has_cursor_more if cursor else page * limit < total)
+    next_cursor = None
+    if has_more and rows and cursor is not None:
+        last = rows[-1]
+        payload = {
+            "v": 1,
+            "u": bool(unreadOnly),
+            "at": last.created_at.isoformat() if last.created_at else None,
+            "id": last.id,
+        }
+        next_cursor = (
+            base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+            .decode("ascii")
+            .rstrip("=")
+        )
+    elif has_more and rows:
+        last = rows[-1]
+        payload = {
+            "v": 1,
+            "u": bool(unreadOnly),
+            "at": last.created_at.isoformat() if last.created_at else None,
+            "id": last.id,
+        }
+        next_cursor = (
+            base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+            .decode("ascii")
+            .rstrip("=")
+        )
     return NotificationListResponse(
         notifications=notifications,
         unreadCount=unread,
         totalCount=total,
-        nextPage=page + 1 if has_more else None,
+        nextPage=page + 1 if has_more and cursor is None else None,
+        nextCursor=next_cursor,
+        asOfUtc=datetime.now(timezone.utc).isoformat(),
+    )
+
+
+def _notification_target(item: Notification) -> dict[str, str | int | None] | None:
+    entity_id = (item.entity_id or "").strip()
+    if item.entity_type == "order" and entity_id:
+        return {"version": 1, "kind": "order", "orderNumber": entity_id}
+    if item.entity_type in {
+        "buyer",
+        "feedback",
+        "product",
+        "claim",
+        "product_image",
+        "media_asset",
+    }:
+        try:
+            entity_number = int(entity_id)
+        except (ValueError, TypeError):
+            return None
+        if entity_number <= 0:
+            return None
+        kind = {
+            "buyer": "buyer",
+            "feedback": "feedback",
+            "product": "product",
+            "claim": "claim",
+            "product_image": "productImage",
+            "media_asset": "mediaAsset",
+        }[item.entity_type]
+        target: dict[str, str | int | None] = {
+            "version": 1,
+            "kind": kind,
+            "id": entity_number,
+        }
+        if kind == "productImage":
+            image_id = (
+                item.variables_json.get("imageId")
+                if isinstance(item.variables_json, dict)
+                else None
+            )
+            if isinstance(image_id, int) and not isinstance(image_id, bool) and image_id > 0:
+                target["imageId"] = image_id
+            target["productId"] = entity_number
+            target.pop("id", None)
+        return target
+    return None
+
+
+def _safe_notification_variables(value: object) -> dict[str, str | int | float | None] | None:
+    """Bound optional JSON metadata so one legacy/corrupt row cannot break the inbox."""
+    if not isinstance(value, dict):
+        return None
+    safe: dict[str, str | int | float | None] = {}
+    for key, item in list(value.items())[:32]:
+        if not isinstance(key, str) or not key or len(key) > 80:
+            continue
+        if isinstance(item, bool):
+            continue
+        elif isinstance(item, int) and abs(item) <= 9_007_199_254_740_991:
+            safe[key] = item
+        elif isinstance(item, float) and math.isfinite(item):
+            safe[key] = item
+        elif isinstance(item, str):
+            safe[key] = item[:500]
+        elif item is None:
+            safe[key] = None
+    return safe
+
+
+@router.patch("/read", response_model=NotificationReadBatchResponse)
+async def mark_notifications_read(
+    body: NotificationReadBatch,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[AuthenticatedUser, Depends(require_active_user)],
+) -> NotificationReadBatchResponse:
+    requested_ids = list(dict.fromkeys(body.ids))
+    owned_ids = list(
+        (
+            await db.execute(
+                select(Notification.id).where(
+                    Notification.user_id == user.id,
+                    Notification.id.in_(requested_ids),
+                )
+            )
+        ).scalars()
+    )
+    if owned_ids:
+        changed = await db.execute(
+            update(Notification)
+            .where(
+                Notification.user_id == user.id,
+                Notification.id.in_(owned_ids),
+                Notification.read_at.is_(None),
+            )
+            .values(read_at=datetime.now(timezone.utc))
+        )
+        if changed.rowcount:
+            from app.modules.notifications.realtime import publish_notification_changed
+
+            await publish_notification_changed(db, user.id)
+    unread_count = (
+        await db.execute(
+            select(func.count())
+            .select_from(Notification)
+            .where(
+                Notification.user_id == user.id,
+                Notification.read_at.is_(None),
+            )
+        )
+    ).scalar_one()
+    return NotificationReadBatchResponse(
+        acknowledged=sorted(owned_ids),
+        unavailable=sorted(set(requested_ids) - set(owned_ids)),
+        unreadCount=unread_count,
     )
 
 
@@ -141,16 +348,14 @@ async def mark_read(
     user: Annotated[AuthenticatedUser, Depends(require_active_user)],
 ) -> dict[str, bool]:
     result = await db.execute(
-        select(Notification).where(
-            Notification.id == notification_id, Notification.user_id == user.id
-        )
+        select(Notification)
+        .where(Notification.id == notification_id, Notification.user_id == user.id)
+        .with_for_update()
     )
     notification = result.scalar_one_or_none()
     if notification is None:
         raise HTTPException(status_code=404, detail="Notification not found")
     if notification.read_at is None:
-        from datetime import datetime, timezone
-
         notification.read_at = datetime.now(timezone.utc)
         from app.modules.notifications.realtime import publish_notification_changed
 

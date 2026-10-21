@@ -668,13 +668,14 @@ describe("admin application workflows", () => {
     await waitFor(() => {
       const params = new URLSearchParams(window.location.search);
       expect(params.get("section")).toBe("orders");
-      expect(params.get("orderSearch")).toBe("AT-NOTIFY-7");
+      expect(params.get("orderNumber")).toBe("AT-NOTIFY-7");
+      expect(params.get("orderSearch")).toBeNull();
       expect(params.get("catalogSearch")).toBe("keep");
       expect(params.get("orderPage")).toBeNull();
     });
     await waitFor(() =>
       expect(listAdminOrders).toHaveBeenCalledWith(
-        expect.objectContaining({ search: "AT-NOTIFY-7" }),
+        expect.objectContaining({ page: 1, orderNumber: "AT-NOTIFY-7", search: "", status: "" }),
         expect.any(AbortSignal),
       ),
     );
@@ -684,10 +685,17 @@ describe("admin application workflows", () => {
     await waitFor(() => {
       const params = new URLSearchParams(window.location.search);
       expect(params.get("section")).toBe("buyers");
-      expect(params.get("buyerSearch")).toBe("Pending Shop");
-      expect(params.get("buyerStatus")).toBe("pending");
+      expect(params.get("buyerId")).toBe("2");
+      expect(params.get("buyerSearch")).toBeNull();
+      expect(params.get("buyerStatus")).toBeNull();
       expect(params.get("catalogSearch")).toBe("keep");
     });
+    await waitFor(() =>
+      expect(getBuyers).toHaveBeenCalledWith(
+        expect.objectContaining({ page: 1, buyerId: 2, search: "", status: "" }),
+        expect.any(AbortSignal),
+      ),
+    );
   });
 
   it("[NAV-ADMIN-004] routes typed product-image notifications to the catalog detail", async () => {

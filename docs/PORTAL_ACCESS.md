@@ -61,6 +61,21 @@ Direct portal URLs still support the existing Super Admin role superset and
 Buyer-shaped dashboard for the operator's own account. That direct-URL mode
 does not impersonate another Buyer. A navigation link never grants permission.
 
+In-app notification destinations are resolved for the current portal and role
+before navigation. Buyer targets remain owner-scoped, Catalog Staff receives
+only catalog/media actions, and Super Admin business targets open the existing
+Admin Console in a separate tab. These links carry entity identifiers only;
+they do not carry support grants or credentials. Notification acknowledgement
+is recorded independently from navigation and does not approve or complete the
+underlying business task.
+
+If an exact target read is interrupted by a terminal normal-session expiry,
+the portal can retain a validated semantic target for ten minutes in guarded
+tab-scoped storage and offer an explicit Continue action after sign-in. It is
+available only to the same user and role, contains no message or credential,
+and is cleared on logout or dismissal. Support-session expiry never falls back
+to this continuation or to the operator's normal cookie.
+
 ## Handoff, validation, and audit
 
 - `POST /api/auth/support/start` requires a live, active, recently elevated

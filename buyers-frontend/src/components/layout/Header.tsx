@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   AsyncButton,
@@ -6,9 +6,10 @@ import {
   LanguageSwitcher,
   Tooltip,
   resolvePortalUrl,
+  useNotifications,
+  NotificationIntentPrompt,
   useLanguage,
 } from "@alphatrade/shared";
-import { NotificationMenu } from "@alphatrade/shared/api";
 import { notificationMenuId } from "@alphatrade/shared/api/notification-menu";
 import type { NotificationDestination } from "@alphatrade/shared/api";
 import type { BusinessContent, PortalData, User } from "@alphatrade/shared";
@@ -29,6 +30,10 @@ import {
   ExternalLink,
 } from "lucide-react";
 
+const NotificationMenu = lazy(
+  () => import("@alphatrade/shared/components/common/NotificationMenu"),
+);
+
 type Props = {
   user: User;
   portalData: PortalData;
@@ -45,7 +50,6 @@ type Props = {
 
 export default function Header({
   user,
-  portalData,
   setCartOpen,
   onLogout,
   onProfile,
@@ -56,6 +60,11 @@ export default function Header({
 }: Props) {
   const { cartCount, productCount, cartTotal } = useCart();
   const { t, formatCurrency, formatNumber } = useLanguage();
+  const notificationQuery = useNotifications(user.id, 20, {
+    realtime: true,
+    surface: "buyer",
+    role: user.role,
+  });
   const location = useLocation();
   const buyerSection = new URLSearchParams(location.search).get("buyerSection") ?? "overview";
   function destination(nextView: "catalog" | "buyer", section = "overview") {
@@ -79,7 +88,7 @@ export default function Header({
   const accountMenuItemsRef = useRef<HTMLDivElement>(null);
   const accountMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const notificationTriggerRef = useRef<HTMLButtonElement>(null);
-  const unreadNotificationCount = Math.max(0, portalData.unreadNotifications ?? 0);
+  const unreadNotificationCount = Math.max(0, notificationQuery.data?.unreadCount ?? 0);
   const notificationLabel =
     unreadNotificationCount > 0
       ? t("notificationsWithCount", { count: unreadNotificationCount })
@@ -224,7 +233,7 @@ export default function Header({
               onClick={() => setNotificationsOpen((v) => !v)}
             >
               <Bell size={19} aria-hidden="true" />
-              {unreadNotificationCount > 0 && !notificationsOpen && (
+              {unreadNotificationCount > 0 && (
                 <span
                   className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in duration-200"
                   aria-hidden="true"
@@ -438,15 +447,18 @@ export default function Header({
 
         {/* Notification Flyout Menu */}
         {notificationsOpen && (
-          <NotificationMenu
-            user={user}
-            portalData={portalData}
-            onClose={() => setNotificationsOpen(false)}
-            onNavigate={onNotificationNavigate}
-            triggerRef={notificationTriggerRef}
-          />
+          <Suspense fallback={null}>
+            <NotificationMenu
+              user={user}
+              onClose={() => setNotificationsOpen(false)}
+              onNavigate={onNotificationNavigate}
+              surface="buyer"
+              triggerRef={notificationTriggerRef}
+            />
+          </Suspense>
         )}
       </header>
+      <NotificationIntentPrompt user={user} surface="buyer" onContinue={onNotificationNavigate} />
     </>
   );
 }
