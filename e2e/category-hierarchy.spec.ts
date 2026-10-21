@@ -270,3 +270,138 @@ test("@regression three-level category creation and Buyer deep-link navigation",
     await context.close();
   }
 });
+
+test("@regression Buyer category selection keeps the visible sidebar stable while results load", async ({
+  page,
+}) => {
+  await browserSignIn(page, BUYER_URL, "buyer@e2e.example.com");
+  await expect(page.getByRole("heading", { name: "All products", exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 700 });
+
+  let releaseResponse!: () => void;
+  let notifyPending!: () => void;
+  let requestCount = 0;
+  const pendingResponse = new Promise<void>((resolve) => {
+    releaseResponse = resolve;
+  });
+  const requestIsPending = new Promise<void>((resolve) => {
+    notifyPending = resolve;
+  });
+  await page.route("**/api/v1/catalog/v2*", async (route) => {
+    requestCount += 1;
+    const response = await route.fetch();
+    if (requestCount === 1) {
+      const payload = await response.json();
+      const categoryCounts = payload.facets?.categoryCounts;
+      if (categoryCounts) {
+        const categoryNames = Object.keys(categoryCounts).sort();
+        payload.facets.categoryCounts = Object.fromEntries(
+          categoryNames.map((name, index) => [name, categoryNames.length - index]),
+        );
+      }
+      await route.fulfill({ response, json: payload });
+      return;
+    }
+    notifyPending();
+    await pendingResponse;
+    const payload = await response.json();
+    await route.fulfill({
+      response,
+      json: {
+        ...payload,
+        products: [],
+        items: [],
+        nextCursor: null,
+        hasMore: false,
+        totalCount: 0,
+      },
+    });
+  });
+  await page.goto(`${BUYER_URL}/?category=TOYS`);
+
+  const categoryNavigation = page.getByRole("navigation", { name: "Categories" });
+  await expect(categoryNavigation.locator("button.group").first()).toBeVisible();
+  await expect(page.getByText(/products available|matching products/i).first()).toBeVisible();
+  await expect.poll(() => requestCount).toBe(1);
+  await expect
+    .poll(() =>
+      categoryNavigation.evaluate(
+        (navigation) => navigation.scrollHeight > navigation.clientHeight,
+      ),
+    )
+    .toBe(true);
+
+  const categoryButtons = categoryNavigation.locator("button.group");
+  const categoryName = "MELAMINEWARES";
+  const categoryButton = categoryButtons
+    .filter({ has: page.getByTitle(categoryName!, { exact: true }) })
+    .first();
+  await expect(categoryButton).toHaveAttribute("aria-pressed", "false");
+  const originalButtons = await categoryButtons.all();
+  const originalLayout = await categoryNavigation.evaluate((navigation) => ({
+    navigationY: navigation.getBoundingClientRect().y,
+    documentScrollY: window.scrollY,
+    rows: Array.from(navigation.querySelectorAll("button.group")).map((button) => {
+      const rect = button.getBoundingClientRect();
+      return {
+        label: button.querySelector("[title]")?.getAttribute("title"),
+        x: rect.x,
+        y: rect.y,
+        width: rect.width,
+        height: rect.height,
+      };
+    }),
+    scrollTop: navigation.scrollTop,
+  }));
+  const documentTimeOrigin = await page.evaluate(() => performance.timeOrigin);
+
+  try {
+    await categoryButton.focus();
+    await page.keyboard.press("Enter");
+    await requestIsPending;
+
+    for (const button of originalButtons) await expect(button).toBeAttached();
+    await expect(categoryButton).toHaveAttribute("aria-pressed", "true");
+    const pendingLayout = await categoryNavigation.evaluate((navigation) => ({
+      navigationY: navigation.getBoundingClientRect().y,
+      documentScrollY: window.scrollY,
+      rows: Array.from(navigation.querySelectorAll("button.group")).map((button) => {
+        const rect = button.getBoundingClientRect();
+        return {
+          label: button.querySelector("[title]")?.getAttribute("title"),
+          x: rect.x,
+          y: rect.y,
+          width: rect.width,
+          height: rect.height,
+        };
+      }),
+      scrollTop: navigation.scrollTop,
+    }));
+    expect(pendingLayout.rows).toHaveLength(originalLayout.rows.length);
+    expect(pendingLayout.documentScrollY).toBe(originalLayout.documentScrollY);
+    for (const [index, row] of pendingLayout.rows.entries()) {
+      const initialRow = originalLayout.rows[index];
+      expect(row.label).toBe(initialRow.label);
+      expect(row.width).toBe(initialRow.width);
+      expect(row.height).toBe(initialRow.height);
+      expect(Math.abs(row.x - initialRow.x)).toBeLessThanOrEqual(1);
+      expect(
+        Math.abs(row.y - initialRow.y),
+        JSON.stringify({ row, initialRow, originalLayout, pendingLayout }),
+      ).toBeLessThanOrEqual(1);
+    }
+    expect(pendingLayout.scrollTop).toBe(originalLayout.scrollTop);
+    await expect(page.locator('[aria-busy="true"]')).toBeVisible();
+    await expect.poll(() => new URL(page.url()).searchParams.get("category")).toBe(categoryName);
+    await expect
+      .poll(() => categoryButton.evaluate((button) => document.activeElement === button))
+      .toBe(true);
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentTimeOrigin);
+  } finally {
+    releaseResponse();
+  }
+
+  await expect(page.getByRole("heading", { name: new RegExp(categoryName!, "i") })).toBeVisible();
+  await expect(page.getByText("0 products available", { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentTimeOrigin);
+});

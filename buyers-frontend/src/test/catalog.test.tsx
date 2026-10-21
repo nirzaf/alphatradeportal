@@ -149,6 +149,130 @@ describe("buyer catalog and cart", () => {
     expect(screen.getAllByRole("button", { name: "All products" }).length).toBeGreaterThan(0);
   });
 
+  it("keeps category navigation counts and ordering stable while a category result is pending", async () => {
+    let resolveCategory!: (value: Awaited<ReturnType<typeof getCatalogPage>>) => void;
+    let resolveStockFilter!: (value: Awaited<ReturnType<typeof getCatalogPage>>) => void;
+    const allProducts = catalogResponse(products);
+    allProducts.facets = {
+      ...allProducts.facets!,
+      categoryCounts: { Beverages: 8, Rice: 3 },
+    };
+    const riceProducts = catalogResponse([products[1]]);
+    riceProducts.facets = {
+      ...riceProducts.facets!,
+      categoryCounts: { Beverages: 8, Rice: 3 },
+    };
+    const stockFilteredProducts = catalogResponse([products[1]]);
+    stockFilteredProducts.facets = {
+      ...stockFilteredProducts.facets!,
+      categoryCounts: { Rice: 5, Beverages: 1 },
+    };
+    mockedGetCatalogPage
+      .mockResolvedValueOnce(allProducts)
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveCategory = resolve;
+        }),
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveStockFilter = resolve;
+        }),
+      );
+
+    renderCatalog();
+    await screen.findByText("Ceylon Tea");
+
+    const categoryNavigation = screen.getByRole("navigation", { name: "Categories" });
+    const labels = () =>
+      Array.from(categoryNavigation.querySelector(":scope > ul")?.children ?? []).map((item) =>
+        item.querySelector("button.group [title]")?.getAttribute("title"),
+      );
+    const riceButton = within(categoryNavigation).getByRole("button", { name: /Rice/ });
+    expect(labels()).toEqual(["Beverages", "Rice"]);
+    expect(riceButton.getAttribute("aria-pressed")).toBe("false");
+
+    fireEvent.click(riceButton);
+    await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalledTimes(2));
+
+    expect(labels()).toEqual(["Beverages", "Rice"]);
+    expect(categoryNavigation.textContent).toContain("8");
+    expect(categoryNavigation.textContent).toContain("3");
+    expect(
+      within(categoryNavigation).getByRole("button", { name: /Rice/ }).getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.queryByText("Ceylon Tea")).toBeNull();
+    expect(document.querySelectorAll(".buyerProductSkeleton").length).toBeGreaterThan(0);
+
+    resolveCategory(riceProducts);
+    expect(await screen.findByText("Basmati Rice")).toBeTruthy();
+    expect(labels()).toEqual(["Beverages", "Rice"]);
+    expect(categoryNavigation.textContent).toContain("8");
+    expect(categoryNavigation.textContent).toContain("3");
+
+    fireEvent.click(screen.getAllByRole("checkbox")[0]!);
+    await waitFor(() => expect(mockedGetCatalogPage).toHaveBeenCalledTimes(3));
+    expect(labels()).toEqual(["Beverages", "Rice"]);
+    for (const categoryName of ["Beverages", "Rice"]) {
+      expect(
+        within(categoryNavigation).getByRole("button", { name: new RegExp(categoryName) })
+          .textContent,
+      ).toContain("—");
+    }
+
+    resolveStockFilter(stockFilteredProducts);
+    await waitFor(() => expect(labels()).toEqual(["Rice", "Beverages"]));
+    expect(within(categoryNavigation).getByRole("button", { name: /Rice/ }).textContent).toContain(
+      "5",
+    );
+  });
+
+  it("does not turn unavailable first-load category counts into zero", () => {
+    mockedGetCatalogPage.mockReturnValue(new Promise(() => {}));
+    renderCatalog();
+
+    const categoryNavigation = screen.getByRole("navigation", { name: "Categories" });
+    expect(
+      within(categoryNavigation).getByRole("button", { name: /Beverages/ }).textContent,
+    ).toContain("—");
+    expect(within(categoryNavigation).getByRole("button", { name: /Rice/ }).textContent).toContain(
+      "—",
+    );
+  });
+
+  it("retains same-scope navigation counts through a failed request and a retry without facets", async () => {
+    const initial = catalogResponse(products);
+    initial.facets = {
+      ...initial.facets!,
+      categoryCounts: { Beverages: 8, Rice: 3 },
+    };
+    const retryResult = catalogResponse([products[1]]);
+    retryResult.facets = undefined;
+    mockedGetCatalogPage
+      .mockResolvedValueOnce(initial)
+      .mockRejectedValueOnce(new Error("Network unavailable"))
+      .mockResolvedValueOnce(retryResult);
+
+    renderCatalog();
+    await screen.findByText("Ceylon Tea");
+    const categoryNavigation = screen.getByRole("navigation", { name: "Categories" });
+    fireEvent.click(within(categoryNavigation).getByRole("button", { name: /Rice/ }));
+
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(categoryNavigation.textContent).toContain("8");
+    expect(categoryNavigation.textContent).toContain("3");
+    expect(
+      Array.from(categoryNavigation.querySelector(":scope > ul")?.children ?? []).map((item) =>
+        item.querySelector("button.group [title]")?.getAttribute("title"),
+      ),
+    ).toEqual(["Beverages", "Rice"]);
+
+    fireEvent.click(screen.getByRole("alert").querySelector("button")!);
+    expect(await screen.findByText("Basmati Rice")).toBeTruthy();
+    expect(categoryNavigation.textContent).toContain("8");
+    expect(categoryNavigation.textContent).toContain("3");
+  });
+
   it("shows eight product skeleton cards while the first catalog page loads", () => {
     mockedGetCatalogPage.mockReturnValue(new Promise(() => {}));
     renderCatalog();

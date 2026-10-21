@@ -117,7 +117,17 @@ the list is flat, matches inside collapsed branches are reachable without expand
 anything; a result row shows its path context instead of a chevron. Expansion state
 is component state that is only ever unioned with an ancestor path, so clearing the
 query returns the tree with prior expansion intact, and the selected category is
-scrolled back into view when no query is active.
+kept in view without scrolling the document when no query is active. Selecting a visible
+category does not issue a scroll; deep links, history restoration, and category-search
+selection may reveal an offscreen row by adjusting only the category list's own scroll
+position. Category counts and availability facets are retained as a bounded, in-memory
+navigation snapshot while product results load. Missing facet metadata remains unknown
+rather than displaying zero; when search, stock, or offer scope changes, prior counts are
+hidden until matching facets arrive while the existing category order is held stable.
+The desktop catalog hero keeps its product-total slot in place during result-query
+transitions and displays an em dash while the active result total is unavailable, preventing
+the category tree from moving vertically.
+Product cards, result totals, and pagination always use the current product query.
 
 `.catalog-sidebar-panel` in `buyers-frontend/src/index.css` is a sticky
 `calc(100dvh - 7rem)` shell with `overflow: hidden`, and only
