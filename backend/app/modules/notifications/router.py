@@ -319,8 +319,10 @@ async def mark_notifications_read(
                 Notification.read_at.is_(None),
             )
             .values(read_at=datetime.now(timezone.utc))
+            .returning(Notification.id)
         )
-        if changed.rowcount:
+        changed_ids = changed.scalars().all()
+        if changed_ids:
             from app.modules.notifications.realtime import publish_notification_changed
 
             await publish_notification_changed(db, user.id)
