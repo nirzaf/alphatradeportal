@@ -59,7 +59,7 @@ async def notify_image_enhancement_ready(
         body=f"{label} is ready. Review the original and enhanced image before approving or rejecting it.",
         title_key="notificationImageEnhancementReadyTitle",
         body_key="notificationImageEnhancementReadyBody",
-        variables={"label": label},
+        variables={"label": label, **({"imageId": image_id} if image_id is not None else {})},
         entity_type=entity_type,
         entity_id=str(product_id if product_id is not None else entity_id),
     )

@@ -395,8 +395,8 @@ describe("Dashboard campaign navigation", () => {
   }
 
   it.each([
-    ["order", "orders", "orderSearch", "AT-7"],
-    ["buyer", "buyers", "buyerSearch", "Buyer"],
+    ["order", "orders", "orderNumber", "AT-7"],
+    ["buyer", "buyers", "buyerId", "2"],
     ["product", "catalog", "productId", "3"],
     ["media", "media", "mediaAssetId", "4"],
   ])(

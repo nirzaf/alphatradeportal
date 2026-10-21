@@ -1,5 +1,7 @@
 export const NOTIFICATION_STREAM_PATH = "/notifications/stream";
 export const NOTIFICATION_CHANGED_EVENT = "notification.changed";
+export const NOTIFICATION_STREAM_MAX_BUFFER_CHARS = 64 * 1024;
+export const NOTIFICATION_STREAM_IDLE_TIMEOUT_MS = 90_000;
 
 export type SseEvent = {
   event: string;
@@ -18,6 +20,12 @@ export class SseParser {
 
   push(chunk: string): void {
     this.buffer += chunk;
+    if (
+      this.buffer.length + this.dataLines.reduce((length, line) => length + line.length, 0) >
+      NOTIFICATION_STREAM_MAX_BUFFER_CHARS
+    ) {
+      throw new Error("Notification stream frame exceeds the size limit");
+    }
     this.consumeLines(false);
   }
 
@@ -68,6 +76,12 @@ export class SseParser {
       this.eventName = value;
     } else if (field === "data") {
       this.dataLines.push(value);
+      if (
+        this.dataLines.reduce((length, line) => length + line.length, 0) >
+        NOTIFICATION_STREAM_MAX_BUFFER_CHARS
+      ) {
+        throw new Error("Notification stream event exceeds the size limit");
+      }
     }
     // id/retry and unknown fields are intentionally ignored.  They are valid
     // SSE input but have no role in this transient invalidation stream.
@@ -90,6 +104,9 @@ export async function consumeNotificationStream(
   signal: AbortSignal,
   onChanged: () => void,
 ): Promise<void> {
+  const contentType = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
+  if (contentType !== "text/event-stream")
+    throw new Error("Notification stream returned an unexpected content type");
   if (!response.body) throw new Error("Notification stream has no response body");
 
   const reader = response.body.getReader();
@@ -108,7 +125,22 @@ export async function consumeNotificationStream(
       if (signal.aborted) {
         throw new DOMException("The user aborted a request.", "AbortError");
       }
-      const { done, value } = await reader.read();
+      let idleTimer: ReturnType<typeof setTimeout> | undefined;
+      let result: ReadableStreamReadResult<Uint8Array>;
+      try {
+        result = await Promise.race([
+          reader.read(),
+          new Promise<never>((_, reject) => {
+            idleTimer = setTimeout(
+              () => reject(new Error("Notification stream idle timeout")),
+              NOTIFICATION_STREAM_IDLE_TIMEOUT_MS,
+            );
+          }),
+        ]);
+      } finally {
+        if (idleTimer !== undefined) clearTimeout(idleTimer);
+      }
+      const { done, value } = result;
       if (signal.aborted) {
         throw new DOMException("The user aborted a request.", "AbortError");
       }

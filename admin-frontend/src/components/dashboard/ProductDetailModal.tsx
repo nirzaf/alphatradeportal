@@ -31,7 +31,7 @@ export type ImageReviewIntent = "approve" | "reject";
 
 export type ImageReviewContext = {
   imageId: number;
-  intent: ImageReviewIntent;
+  intent?: ImageReviewIntent;
 };
 
 type Props = {
@@ -57,16 +57,6 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
   const error = productQuery.error instanceof Error ? productQuery.error.message : "";
   const reviewOpened = useRef<string | null>(null);
 
-  useEffect(() => {
-    if (!review || !product) return;
-    const reviewKey = `${productId}:${review.imageId}:${review.intent}`;
-    if (reviewOpened.current === reviewKey) return;
-    reviewOpened.current = reviewKey;
-    onEdit(product, review);
-  }, [onEdit, product, productId, review]);
-
-  useEffect(() => setSelectedImage(0), [productId]);
-
   const images = useMemo(() => {
     if (!product) return [];
     const assets = [...(product.imageAssets ?? [])].sort(
@@ -82,8 +72,29 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
     );
   }, [product]);
 
+  useEffect(() => setSelectedImage(0), [productId]);
+
+  useEffect(() => {
+    if (!review || !product) return;
+    if (review.intent) {
+      const reviewKey = `${productId}:${review.imageId}:${review.intent}`;
+      if (reviewOpened.current === reviewKey) return;
+      reviewOpened.current = reviewKey;
+      onEdit(product, review as ImageReviewContext & { intent: ImageReviewIntent });
+      return;
+    }
+    const requested = product.imageAssets?.find((asset) => asset.imageId === review.imageId);
+    if (!requested) return;
+    const requestedUrl = imageUrlForAsset(requested);
+    const requestedIndex = images.indexOf(requestedUrl);
+    if (requestedIndex >= 0) setSelectedImage(requestedIndex);
+  }, [images, onEdit, product, productId, review]);
+
   const safeImageIndex = images.length ? Math.min(selectedImage, images.length - 1) : 0;
   const currentImage = images[safeImageIndex];
+  const requestedImageUnavailable = Boolean(
+    review && product && !product.imageAssets?.some((asset) => asset.imageId === review.imageId),
+  );
   const reservedStock = product?.reservedStock ?? 0;
   const availableStock = product ? Math.max(0, product.stock - reservedStock) : 0;
 
@@ -213,6 +224,14 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
 
         {!loading && !error && product && (
           <div className="space-y-6">
+            {requestedImageUnavailable && (
+              <p
+                className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+                role="status"
+              >
+                {t("notificationImageUnavailable", { id: review?.imageId ?? "" })}
+              </p>
+            )}
             {/* Top Metadata Badges Strip */}
             <div className="flex flex-wrap items-center justify-between gap-2.5 pb-3 border-b border-slate-100">
               <div className="flex flex-wrap items-center gap-2">

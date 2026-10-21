@@ -4,6 +4,7 @@ import { expireSupportSession, isSupportSession } from "../auth/support-session"
 import { resetSessionQueryCache } from "../query/session-cache";
 import { API_BASE_URL } from "./base-url";
 import { recordApiFailure } from "../diagnostics/clientDiagnostics";
+import { persistActiveNotificationIntent } from "../auth/notification-intent";
 
 export type RequestFieldError = { field: string; message?: string; code?: string; row?: number };
 
@@ -190,6 +191,7 @@ async function executeRequest(
       name: "RequestError",
     });
     if (!(policy.allowUnauthorizedSuppression && suppressUnauthorizedRedirect)) {
+      persistActiveNotificationIntent(path);
       await resetSessionQueryCache();
       clearAccessToken();
       await authClient.signOut().catch(() => undefined);

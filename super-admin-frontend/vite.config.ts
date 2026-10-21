@@ -10,6 +10,9 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
+          if (id.includes("packages/shared/src/i18n/translations/en.ts")) return "i18n-en";
+          if (id.includes("packages/shared/src/i18n/translations/ta.ts")) return "i18n-ta";
+          if (id.includes("packages/shared/src/i18n/translations/si.ts")) return "i18n-si";
           if (id.includes("packages/shared/src/i18n")) return "i18n";
           if (id.includes("packages/shared/src/diagnostics")) return "feedback-tools";
           if (id.includes("lucide-react")) return "icons";

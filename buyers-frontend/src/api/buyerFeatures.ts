@@ -152,6 +152,13 @@ export function listClaims(signal?: AbortSignal, filters = "") {
   return request<Claim[]>(`/claims?${filters}`, signal ? { signal } : undefined);
 }
 
+export function getClaim(claimId: number, signal?: AbortSignal) {
+  return request<Claim>(
+    `/claims/${encodeURIComponent(String(claimId))}`,
+    signal ? { signal } : undefined,
+  );
+}
+
 export function createClaim(
   orderNumber: string,
   body: {

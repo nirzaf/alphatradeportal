@@ -38,6 +38,7 @@ export function useAdminBuyers(filters: AdminBuyerFilters, enabled: boolean) {
     page: filters.page ?? 1,
     search: filters.search ?? "",
     status: filters.status ?? "",
+    ...(filters.buyerId ? { buyerId: filters.buyerId } : {}),
   };
   return useQuery<AdminBuyerListResponse, Error>({
     queryKey: queryKeys.adminBuyers(queryFilters),
@@ -54,6 +55,7 @@ export function useAdminOrders(filters: AdminOrderFilters, enabled: boolean) {
     limit: filters.limit ?? 10,
     search: filters.search ?? "",
     status: filters.status ?? "",
+    ...(filters.orderNumber ? { orderNumber: filters.orderNumber } : {}),
   };
   return useQuery<AdminOrderListResponse, Error>({
     queryKey: queryKeys.adminOrders(queryFilters),

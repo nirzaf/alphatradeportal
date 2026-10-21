@@ -44,7 +44,7 @@ export const navigationRequirements = [
   },
   {
     id: "NAV-NOTIFY-003",
-    description: "A mark-read failure restores unread state and prevents navigation",
+    description: "Read-receipt failure does not block an allowed notification destination",
     tiers: ["unit"],
   },
   {

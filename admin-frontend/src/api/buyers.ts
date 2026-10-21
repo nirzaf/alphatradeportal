@@ -2,7 +2,12 @@ import { request } from "@alphatrade/shared/api";
 import type { BuyerRow } from "@alphatrade/shared";
 import type { components, operations } from "@alphatrade/shared/api/generated";
 
-export type AdminBuyerFilters = { page?: number; search?: string; status?: string };
+export type AdminBuyerFilters = {
+  page?: number;
+  search?: string;
+  status?: string;
+  buyerId?: number | null;
+};
 
 type AdminBuyerListWire = components["schemas"]["BuyerListResponse"];
 type BuyerStatusUpdate = components["schemas"]["BuyerStatusUpdate"];
@@ -40,6 +45,7 @@ export async function getBuyers(
   const params = new URLSearchParams({ page: String(filters.page ?? 1), limit: "10" });
   if (filters.search) params.set("search", filters.search);
   if (filters.status) params.set("status", filters.status);
+  if (filters.buyerId) params.set("buyerId", String(filters.buyerId));
   const path = `/admin/buyers?${params}`;
   const response = signal
     ? await request<AdminBuyerListWire>(path, { signal })

@@ -1,16 +1,13 @@
-import { act, cleanup, render, waitFor } from "@testing-library/react";
+import { cleanup, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const apiMocks = vi.hoisted(() => ({
-  getNotifications: vi.fn(),
+  getNotificationPage: vi.fn(),
   requestStream: vi.fn(),
   consumeNotificationStream: vi.fn(),
 }));
-
-vi.mock("../src/api/notifications", () => ({
-  getNotifications: apiMocks.getNotifications,
-}));
+vi.mock("../src/api/notifications", () => ({ getNotificationPage: apiMocks.getNotificationPage }));
 vi.mock("../src/api/client", () => ({
   RequestError: class RequestError extends Error {
     status = 0;
@@ -29,9 +26,8 @@ import { queryKeys } from "../src/query/keys";
 let queryClient: QueryClient;
 let onChanged: (() => void) | undefined;
 let finishStream: (() => void) | undefined;
-
 function Harness() {
-  useNotifications(12, 20, { realtime: true });
+  useNotifications(12, 20, { realtime: true, surface: "super_admin", role: "super_admin" });
   queryClient = useQueryClient();
   return null;
 }
@@ -43,11 +39,13 @@ describe("realtime notification query integration", () => {
     });
     onChanged = undefined;
     finishStream = undefined;
-    apiMocks.getNotifications.mockReset().mockResolvedValue({
+    apiMocks.getNotificationPage.mockReset().mockResolvedValue({
       notifications: [],
       unreadCount: 0,
       totalCount: 0,
       nextPage: null,
+      nextCursor: null,
+      asOfUtc: "2026-10-21T00:00:00Z",
     });
     apiMocks.requestStream.mockReset().mockResolvedValue(new Response("", { status: 200 }));
     apiMocks.consumeNotificationStream
@@ -59,20 +57,18 @@ describe("realtime notification query integration", () => {
         });
       });
   });
-
   afterEach(() => {
     finishStream?.();
     cleanup();
     queryClient.clear();
   });
 
-  it("invalidates the keyed REST query on notification.changed", async () => {
+  it("coalesces stream events into an active notification query refresh only", async () => {
     render(
       <QueryClientProvider client={queryClient}>
         <Harness />
       </QueryClientProvider>,
     );
-
     await waitFor(() => expect(onChanged).toBeDefined());
     expect(apiMocks.requestStream).toHaveBeenCalledWith(
       "/notifications/stream",
@@ -81,25 +77,34 @@ describe("realtime notification query integration", () => {
         suppressUnauthorizedRedirect: true,
       }),
     );
-    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
-    await act(async () => onChanged?.());
-
-    expect(invalidate).toHaveBeenCalledWith({
-      queryKey: queryKeys.notifications(12, 20),
-    });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.buyerOrders() });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.portalData("buyer") });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["buyer", "order"] });
+    const refetch = vi.spyOn(queryClient, "refetchQueries");
+    onChanged?.();
+    onChanged?.();
+    await waitFor(
+      () =>
+        expect(refetch).toHaveBeenCalledWith({
+          queryKey: queryKeys.notifications(12, 20),
+          exact: true,
+          type: "active",
+        }),
+      { timeout: 1000 },
+    );
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryCache().find({ queryKey: queryKeys.buyerOrders() })).toBeUndefined();
+    expect(
+      queryClient.getQueryCache().find({ queryKey: queryKeys.portalData("buyer") }),
+    ).toBeUndefined();
   });
 
-  it("keeps the low-frequency safety refresh at one minute", async () => {
+  it("keeps one-minute REST safety refresh and the current keyed query", async () => {
     render(
       <QueryClientProvider client={queryClient}>
         <Harness />
       </QueryClientProvider>,
     );
-
-    await waitFor(() => expect(queryClient.getQueryCache().find()).toBeDefined());
+    await waitFor(() =>
+      expect(queryClient.getQueryCache().find(queryKeys.notifications(12, 20))).toBeDefined(),
+    );
     expect(
       queryClient.getQueryCache().find(queryKeys.notifications(12, 20))?.observers[0],
     ).toBeDefined();
@@ -108,30 +113,23 @@ describe("realtime notification query integration", () => {
     ).toBe(60_000);
   });
 
-  it("refetches the authoritative query after reconnecting", async () => {
-    const streamResolvers: Array<() => void> = [];
-    apiMocks.consumeNotificationStream.mockImplementation(
-      (_response: Response, _signal: AbortSignal, _changed: () => void) =>
-        new Promise<void>((resolve) => streamResolvers.push(resolve)),
-    );
-    const refetch = vi.spyOn(queryClient, "refetchQueries");
-    const { unmount } = render(
+  it("reconciles once after the first successful stream connection", async () => {
+    render(
       <QueryClientProvider client={queryClient}>
         <Harness />
       </QueryClientProvider>,
     );
-
-    await waitFor(() => expect(streamResolvers).toHaveLength(1));
-    streamResolvers.shift()?.();
-    await new Promise((resolve) => setTimeout(resolve, 1_200));
-    await waitFor(() => expect(streamResolvers).toHaveLength(1));
-
-    expect(refetch).toHaveBeenCalledWith({
-      queryKey: queryKeys.notifications(12, 20),
-      type: "active",
-    });
-    unmount();
-    streamResolvers.forEach((resolve) => resolve());
+    const refetch = vi.spyOn(queryClient, "refetchQueries");
+    await waitFor(
+      () =>
+        expect(refetch).toHaveBeenCalledWith({
+          queryKey: queryKeys.notifications(12, 20),
+          exact: true,
+          type: "active",
+        }),
+      { timeout: 1000 },
+    );
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 
   it("aborts the stream when the consumer unmounts", async () => {
@@ -140,11 +138,9 @@ describe("realtime notification query integration", () => {
         <Harness />
       </QueryClientProvider>,
     );
-
     await waitFor(() => expect(onChanged).toBeDefined());
     const signal = apiMocks.consumeNotificationStream.mock.calls[0]?.[1] as AbortSignal;
     unmount();
-
     expect(signal.aborted).toBe(true);
   });
 });

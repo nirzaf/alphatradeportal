@@ -10,16 +10,29 @@ export const queryKeys = {
     favourites: boolean;
   }) => ["catalog", filters] as const,
   catalogProduct: (productId: number) => ["catalog", "product", productId] as const,
-  notifications: (userId: number, limit: number) => ["notifications", userId, { limit }] as const,
+  notifications: (
+    userId: number,
+    limit: number,
+    options: { unreadOnly?: boolean; cursor?: string | null } = {},
+  ) => ["notifications", userId, { limit, ...options }] as const,
   buyerOrderDetail: (orderNumber: string) => ["buyer", "order", orderNumber] as const,
   buyerOrders: (filters?: { page: number; search: string }) =>
     filters ? (["buyer", "orders", filters] as const) : (["buyer", "orders"] as const),
   buyerReorder: (orderNumber: string) => ["buyer", "reorder", orderNumber] as const,
   buyerClaims: () => ["buyer", "claims"] as const,
-  adminBuyers: (filters: { page: number; search: string; status: string }) =>
-    ["admin", "buyers", filters] as const,
-  adminOrders: (filters: { page: number; search: string; status: string; limit: number }) =>
-    ["admin", "orders", filters] as const,
+  adminBuyers: (filters: {
+    page: number;
+    search: string;
+    status: string;
+    buyerId?: number | null;
+  }) => ["admin", "buyers", filters] as const,
+  adminOrders: (filters: {
+    page: number;
+    search: string;
+    status: string;
+    limit: number;
+    orderNumber?: string;
+  }) => ["admin", "orders", filters] as const,
   adminCatalog: (filters: {
     page: number;
     search: string;

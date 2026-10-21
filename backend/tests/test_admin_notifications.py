@@ -11,11 +11,20 @@ from decimal import Decimal
 import pytest
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import Notification
+from app.modules.notifications.schemas import NotificationReadBatch
 from app.modules.orders.models import IdempotencyKey, Order
 from app.modules.orders.router import _notify_admins_cancelled_order, _notify_admins_new_order
 from app.modules.orders.schemas import OrderCreateResponse
 
 from .conftest import FakeResult, FakeSession, make_user
+
+
+@pytest.mark.parametrize("ids", [[], [0], [-1], [1.5], [True], [9_007_199_254_740_992]])
+def test_notification_batch_read_rejects_invalid_or_unsafe_ids(ids):
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        NotificationReadBatch.model_validate({"ids": ids})
 
 
 @pytest.fixture
@@ -219,3 +228,75 @@ async def test_unread_count_and_mark_read(client, buyer_identity):
     )
     assert mark_response.status_code == 200
     assert notification.read_at is not None
+
+
+async def test_notification_cursor_uses_exact_stable_boundary_and_global_unread(
+    client, buyer_identity
+):
+    buyer = make_user()
+    first = Notification(
+        id=12,
+        user_id=buyer.id,
+        type="new_order",
+        title="New order",
+        entity_type="order",
+        entity_id="AT-0000000012",
+        created_at=datetime(2026, 10, 21, tzinfo=timezone.utc),
+    )
+    client.sessions.append(
+        FakeSession(
+            [
+                FakeResult(buyer),
+                FakeResult(value=2),
+                FakeResult(value=2),
+                FakeResult(rows=[first]),
+            ]
+        )
+    )
+
+    response = client.get(
+        "/api/v1/notifications?limit=1&unreadOnly=true",
+        headers={"Authorization": "Bearer valid-token"},
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["unreadCount"] == 2
+    assert body["totalCount"] == 2
+    assert body["notifications"][0]["target"] == {
+        "version": 1,
+        "kind": "order",
+        "orderNumber": "AT-0000000012",
+    }
+    assert body["nextCursor"]
+    assert body["asOfUtc"].endswith("+00:00")
+
+
+async def test_batch_read_is_owner_scoped_and_returns_global_unread_count(client, buyer_identity):
+    buyer = make_user()
+    session = FakeSession(
+        [
+            FakeResult(buyer),
+            FakeResult(rows=[7, 8]),
+            FakeResult(),
+            FakeResult(value=3),
+        ]
+    )
+    client.sessions.append(session)
+
+    response = client.patch(
+        "/api/v1/notifications/read",
+        headers={"Authorization": "Bearer valid-token"},
+        json={"ids": [7, 8, 99]},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"acknowledged": [7, 8], "unavailable": [99], "unreadCount": 3}
+    update_statement = next(
+        statement
+        for statement in session.statements
+        if str(statement).startswith("UPDATE notifications")
+    )
+    compiled = update_statement.compile()
+    assert "user_id" in str(update_statement)
+    assert 1 in compiled.params.values()

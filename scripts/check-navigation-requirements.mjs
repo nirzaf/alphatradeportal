@@ -10,6 +10,7 @@ export const evidenceFilesByTier = Object.freeze({
   static: ["scripts/check-navigation-architecture.test.mjs"],
   unit: [
     "packages/shared/test/NotificationMenu.test.tsx",
+    "packages/shared/test/notification-destinations.test.ts",
     "packages/shared/test/useCatalogData.test.tsx",
     "buyers-frontend/src/test/App.test.tsx",
     "buyers-frontend/src/test/catalog.test.tsx",

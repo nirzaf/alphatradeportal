@@ -8,6 +8,7 @@ import {
   resolvePortalUrl,
   useLanguage,
   useNotifications,
+  NotificationIntentPrompt,
 } from "@alphatrade/shared";
 import type { PortalData, User } from "@alphatrade/shared";
 import { notificationMenuId } from "@alphatrade/shared/api/notification-menu";
@@ -39,12 +40,15 @@ export default function AdminHeader({
   onMenu,
   navOpen,
   navTriggerRef,
-  onPortalRefresh,
   onFeedback,
   onNotificationNavigate,
 }: Props) {
   const { t } = useLanguage();
-  const notificationQuery = useNotifications(user.id, 20, { realtime: true });
+  const notificationQuery = useNotifications(user.id, 20, {
+    realtime: true,
+    surface: "admin",
+    role: user.role,
+  });
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const notificationTriggerRef = useRef<HTMLButtonElement>(null);
@@ -145,7 +149,7 @@ export default function AdminHeader({
               onClick={() => setNotificationsOpen((v) => !v)}
             >
               <Bell size={18} aria-hidden="true" />
-              {unreadCount > 0 && !notificationsOpen && (
+              {unreadCount > 0 && (
                 <span
                   aria-hidden="true"
                   className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-brand text-white text-[10px] font-extrabold rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in duration-200"
@@ -195,15 +199,15 @@ export default function AdminHeader({
           <Suspense fallback={null}>
             <NotificationMenu
               user={user}
-              portalData={portalData}
               onClose={() => setNotificationsOpen(false)}
               onNavigate={onNotificationNavigate}
-              onRefresh={onPortalRefresh}
               triggerRef={notificationTriggerRef}
+              surface="admin"
             />
           </Suspense>
         )}
       </header>
+      <NotificationIntentPrompt user={user} surface="admin" onContinue={onNotificationNavigate} />
     </>
   );
 }

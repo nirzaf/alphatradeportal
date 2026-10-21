@@ -570,6 +570,20 @@ async def list_admin_claims(
     return await _claims_out(db, claims)
 
 
+@router.get("/admin/claims/{claim_id}", response_model=ClaimOut)
+async def get_admin_claim(
+    claim_id: int,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
+) -> ClaimOut:
+    claim = (
+        await db.execute(select(OrderClaim).where(OrderClaim.id == claim_id))
+    ).scalar_one_or_none()
+    if claim is None:
+        raise HTTPException(status_code=404, detail="CLAIM_NOT_FOUND")
+    return await _claim_out(db, claim)
+
+
 @router.patch("/admin/claims/{claim_id}", response_model=ClaimOut)
 async def update_admin_claim(
     claim_id: int,

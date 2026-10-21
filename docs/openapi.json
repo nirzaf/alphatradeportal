@@ -330,6 +330,23 @@
               ],
               "title": "Status"
             }
+          },
+          {
+            "name": "buyerId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Buyerid"
+            }
           }
         ],
         "responses": {
@@ -803,6 +820,52 @@
       }
     },
     "/api/v1/admin/claims/{claim_id}": {
+      "get": {
+        "tags": [
+          "order-claims"
+        ],
+        "summary": "Get Admin Claim",
+        "operationId": "get_admin_claim_api_v1_admin_claims__claim_id__get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "claim_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Claim Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaimOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      },
       "patch": {
         "tags": [
           "order-claims"
@@ -1463,6 +1526,23 @@
                 }
               ],
               "title": "Buyer Id"
+            }
+          },
+          {
+            "name": "orderNumber",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 80
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Ordernumber"
             }
           },
           {
@@ -4352,6 +4432,32 @@
               "default": 25,
               "title": "Limit"
             }
+          },
+          {
+            "name": "unreadOnly",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Unreadonly"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
           }
         ],
         "responses": {
@@ -4376,6 +4482,52 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/notifications/read": {
+      "patch": {
+        "tags": [
+          "notifications"
+        ],
+        "summary": "Mark Notifications Read",
+        "operationId": "mark_notifications_read_api_v1_notifications_read_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationReadBatch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationReadBatchResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
       }
     },
     "/api/v1/notifications/stock-alerts": {
@@ -13658,11 +13810,27 @@
               }
             ],
             "title": "Nextpage"
+          },
+          "nextCursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextcursor"
+          },
+          "asOfUtc": {
+            "type": "string",
+            "title": "Asofutc"
           }
         },
         "type": "object",
         "required": [
-          "notifications"
+          "notifications",
+          "asOfUtc"
         ],
         "title": "NotificationListResponse"
       },
@@ -13690,6 +13858,11 @@
               }
             ],
             "title": "Body"
+          },
+          "bodyTruncated": {
+            "type": "boolean",
+            "title": "Bodytruncated",
+            "default": false
           },
           "title_key": {
             "anyOf": [
@@ -13767,6 +13940,41 @@
             "title": "Read",
             "default": false
           },
+          "readAt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Readat"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
           "created_at": {
             "type": "string",
             "title": "Created At"
@@ -13780,6 +13988,55 @@
           "created_at"
         ],
         "title": "NotificationOut"
+      },
+      "NotificationReadBatch": {
+        "properties": {
+          "ids": {
+            "items": {
+              "type": "integer",
+              "maximum": 9007199254740991.0,
+              "exclusiveMinimum": 0.0
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 1,
+            "title": "Ids"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "title": "NotificationReadBatch"
+      },
+      "NotificationReadBatchResponse": {
+        "properties": {
+          "acknowledged": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Acknowledged"
+          },
+          "unavailable": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Unavailable"
+          },
+          "unreadCount": {
+            "type": "integer",
+            "title": "Unreadcount"
+          }
+        },
+        "type": "object",
+        "required": [
+          "acknowledged",
+          "unavailable",
+          "unreadCount"
+        ],
+        "title": "NotificationReadBatchResponse"
       },
       "ObservabilitySummary": {
         "properties": {

@@ -1,377 +1,375 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type RefObject,
-} from "react";
-import type { NotificationItem, NotificationListResponse, PortalData, User } from "../../types";
-import { isTranslationKey, useLanguage } from "../../i18n";
-import { markNotificationRead } from "../../api/notifications";
-import { notificationMenuId } from "../../api/notification-menu";
-import { useNotifications } from "../../hooks/useNotifications";
-import { queryKeys } from "../../query/keys";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
-  Activity,
   AlertCircle,
   Bell,
   BellOff,
   CheckCheck,
+  ChevronLeft,
   ChevronRight,
   Clock,
-  Package,
-  PackageCheck,
-  ShieldAlert,
-  ShieldCheck,
-  Truck,
-  UserCheck,
+  RefreshCw,
   X,
 } from "lucide-react";
+import type { NotificationItem, NotificationListResponse, User } from "../../types";
+import { isTranslationKey, useLanguage } from "../../i18n";
+import { markNotificationsRead } from "../../api/notifications";
+import { setActiveNotificationIntent } from "../../auth/notification-intent";
+import { notificationMenuId } from "../../api/notification-menu";
+import {
+  notificationDestinationHref,
+  resolveNotificationAction,
+  type NotificationSurface,
+} from "../../api/notification-destinations";
+import { useNotifications } from "../../hooks/useNotifications";
+import { useNotificationText } from "../../i18n/notification-translations";
 
 export type NotificationDestination =
-  | { kind: "order"; orderNumber: string }
-  | {
-      kind: "buyer";
-      buyerId: number;
-      search?: string;
-      status?: string;
-    }
-  | { kind: "feedback"; feedbackId: number }
-  | { kind: "product"; productId: number }
-  | { kind: "claim"; claimId: number }
-  | { kind: "productImage"; productId: number }
-  | { kind: "mediaAsset"; assetId: number };
+  import("../../api/notification-destinations").NotificationDestination;
 
 type Props = {
   user: User;
-  portalData: PortalData;
   onClose: () => void;
   onNavigate: (destination: NotificationDestination) => void;
-  onRefresh?: () => void | Promise<void>;
   triggerRef?: RefObject<HTMLButtonElement | null>;
+  surface?: NotificationSurface;
 };
 
-type AdminTab = "approvals" | "activity";
-type BuyerTab = "all" | "unread";
+type InboxTab = "all" | "unread";
 
 export default function NotificationMenu({
   user,
-  portalData,
   onClose,
   onNavigate,
-  onRefresh,
   triggerRef,
+  surface = user.role === "buyer" ? "buyer" : user.role === "super_admin" ? "super_admin" : "admin",
 }: Props) {
-  const { t, formatDate, formatCurrency } = useLanguage();
+  const { t, formatDateTime } = useLanguage();
+  const notificationText = useNotificationText();
+  const queryClient = useQueryClient();
   const menuRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
-  const isStaff =
-    user.role === "admin" || user.role === "super_admin" || user.role === "catalog_staff";
-  const queryClient = useQueryClient();
-  const notificationQuery = useNotifications(user.id, 20);
-  const notificationQueryKey = queryKeys.notifications(user.id, 20);
-
-  const [adminTab, setAdminTab] = useState<AdminTab>("approvals");
-  const [buyerTab, setBuyerTab] = useState<BuyerTab>("all");
-
-  const [markingId, setMarkingId] = useState<number | null>(null);
-  const [markingAll, setMarkingAll] = useState(false);
-  const notifications = notificationQuery.data?.notifications ?? null;
-  const serverUnreadCount = notificationQuery.data?.unreadCount ?? 0;
-  const notificationError = Boolean(notificationQuery.error);
+  const pendingRef = useRef<Set<string>>(new Set());
+  const identityGeneration = useRef(0);
+  const currentIdentity = useRef(user.id);
+  const receiptFocusId = useRef<number | null>(null);
+  const [tab, setTab] = useState<InboxTab>("all");
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [cursorHistory, setCursorHistory] = useState<Array<string | null>>([]);
+  const [pendingIds, setPendingIds] = useState<Set<number>>(() => new Set());
+  const [failedIds, setFailedIds] = useState<Set<number>>(() => new Set());
+  const [targetMessage, setTargetMessage] = useState<string | null>(null);
   const menuId = notificationMenuId(user.id);
   const headingId = `${menuId}-heading`;
-  const activeTab = isStaff ? adminTab : buyerTab;
-  const activeTabId = `${menuId}-tab-${activeTab}`;
-  const activePanelId = `${menuId}-panel-${activeTab}`;
+  const unreadOnly = tab === "unread";
+  const query = useNotifications(user.id, 20, { unreadOnly, cursor });
+  const notifications = useMemo(() => query.data?.notifications ?? [], [query.data?.notifications]);
+  const unreadCount = query.data?.unreadCount ?? 0;
+
+  if (currentIdentity.current !== user.id) {
+    currentIdentity.current = user.id;
+    identityGeneration.current += 1;
+    pendingRef.current.clear();
+    receiptFocusId.current = null;
+  }
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
-
-  function updateNotificationData(
-    updater: (current: NotificationListResponse) => NotificationListResponse,
-  ) {
-    queryClient.setQueryData(
-      notificationQueryKey,
-      (current: NotificationListResponse | undefined) => (current ? updater(current) : current),
-    );
-  }
-
-  function localizedNotificationText(notification: NotificationItem, field: "title" | "body") {
-    const key = field === "title" ? notification.title_key : notification.body_key;
-    const fallback = field === "title" ? notification.title : (notification.body ?? "");
-    if (!key || !isTranslationKey(key)) return fallback;
-    if (field === "title" && key === "notificationCampaignTitle") {
-      const campaignKey =
-        notification.variables?.campaignType === "new_products"
-          ? "notificationCampaignNewProductsTitle"
-          : notification.variables?.campaignType === "promotional_offers"
-            ? "notificationCampaignOffersTitle"
-            : null;
-      if (campaignKey) return t(campaignKey);
-    }
-    const values = notification.variables
-      ? Object.fromEntries(
-          Object.entries(notification.variables).map(([name, value]) => [name, value ?? ""]),
-        )
-      : undefined;
-    return t(key, values);
-  }
-
-  function handleTabKeyDown(
-    event: ReactKeyboardEvent<HTMLButtonElement>,
-    tabIds: string[],
-    selectTab: (tabId: string) => void,
-  ) {
-    const currentIndex = tabIds.indexOf(event.currentTarget.id);
-    if (currentIndex < 0) return;
-    let nextIndex: number | null = null;
-    if (event.key === "ArrowRight") nextIndex = (currentIndex + 1) % tabIds.length;
-    if (event.key === "ArrowLeft") nextIndex = (currentIndex - 1 + tabIds.length) % tabIds.length;
-    if (event.key === "Home") nextIndex = 0;
-    if (event.key === "End") nextIndex = tabIds.length - 1;
-    if (nextIndex === null) return;
-
-    event.preventDefault();
-    const nextTabId = tabIds[nextIndex];
-    selectTab(nextTabId.replace(`${menuId}-tab-`, ""));
-    window.requestAnimationFrame(() => {
-      document.getElementById(nextTabId)?.focus();
-    });
-  }
+  useEffect(() => {
+    if (currentIdentity.current === user.id) return;
+    setPendingIds(new Set());
+    setFailedIds(new Set());
+    setTab("all");
+    setCursor(null);
+    setCursorHistory([]);
+  }, [user.id]);
 
   const closeAndRestoreFocus = useCallback(() => {
     triggerRef?.current?.focus();
     onCloseRef.current();
   }, [triggerRef]);
 
-  function handleMenuBlur(event: React.FocusEvent<HTMLDivElement>) {
-    const nextTarget = event.relatedTarget as Node | null;
-    if (
-      !nextTarget ||
-      (!menuRef.current?.contains(nextTarget) && !triggerRef?.current?.contains(nextTarget))
-    )
-      onCloseRef.current();
-  }
-
-  // Keep this flyout non-modal: outside interaction and keyboard departure close
-  // it without moving focus away from the user's destination.
   useEffect(() => {
     const frame = window.requestAnimationFrame(() => {
-      if (menuRef.current?.contains(document.activeElement)) return;
-      menuRef.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+      if (!menuRef.current?.contains(document.activeElement)) {
+        menuRef.current?.querySelector<HTMLElement>("[data-notification-first-action]")?.focus();
+      }
     });
-    function handleClickOutside(event: MouseEvent | TouchEvent) {
+    const outside = (event: MouseEvent | TouchEvent) => {
       const target = event.target as Node | null;
-      if (!target || menuRef.current?.contains(target) || triggerRef?.current?.contains(target))
+      if (target && (menuRef.current?.contains(target) || triggerRef?.current?.contains(target)))
         return;
       onCloseRef.current();
-    }
-    function handleKeyDown(event: globalThis.KeyboardEvent) {
+    };
+    const escape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
         closeAndRestoreFocus();
       }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("touchstart", handleClickOutside);
-    window.addEventListener("keydown", handleKeyDown);
+    };
+    document.addEventListener("mousedown", outside);
+    document.addEventListener("touchstart", outside);
+    window.addEventListener("keydown", escape);
     return () => {
       window.cancelAnimationFrame(frame);
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("touchstart", handleClickOutside);
-      window.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", outside);
+      document.removeEventListener("touchstart", outside);
+      window.removeEventListener("keydown", escape);
     };
   }, [closeAndRestoreFocus, triggerRef]);
 
-  function handleNavigate(destination: NotificationDestination) {
-    onNavigate(destination);
-    onCloseRef.current();
-  }
+  const setInboxTab = (next: InboxTab) => {
+    setTab(next);
+    setCursor(null);
+    setCursorHistory([]);
+    setTargetMessage(null);
+  };
 
-  async function markRead(notification: NotificationItem): Promise<boolean> {
-    if (notification.read) return true;
-    if (markingId !== null) return false;
-    setMarkingId(notification.id);
-    updateNotificationData((current) => ({
-      ...current,
-      notifications: current.notifications.map((n) =>
-        n.id === notification.id ? { ...n, read: true } : n,
-      ),
-      unreadCount: Math.max(0, current.unreadCount - 1),
-    }));
+  const localizedText = (notification: NotificationItem, field: "title" | "body") => {
+    const key = field === "title" ? notification.title_key : notification.body_key;
+    const fallback = field === "title" ? notification.title : (notification.body ?? "");
+    if (!key || !isTranslationKey(key)) return fallback;
+    const vars = notification.variables
+      ? Object.fromEntries(
+          Object.entries(notification.variables).map(([name, value]) => [name, value ?? ""]),
+        )
+      : undefined;
+    const translated = t(key, vars);
+    return translated && translated !== key ? translated : fallback;
+  };
+
+  const safeDate = (value: string) => {
+    if (!value || !Number.isFinite(Date.parse(value))) return notificationText("dateUnavailable");
     try {
-      await markNotificationRead(notification.id);
-      void onRefresh?.();
-      return true;
+      const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "local time";
+      return `${formatDateTime(value)} (${timezone})`;
     } catch {
-      updateNotificationData((current) => ({
-        ...current,
-        notifications: current.notifications.map((n) =>
-          n.id === notification.id ? { ...n, read: false } : n,
-        ),
-        unreadCount: current.unreadCount + 1,
-      }));
-      return false;
-    } finally {
-      setMarkingId(null);
+      return notificationText("dateUnavailable");
     }
-  }
+  };
 
-  function positiveInteger(value: string | null): number | null {
-    if (!value || !/^\d+$/.test(value)) return null;
-    const parsed = Number(value);
-    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
-  }
-
-  function destinationForNotification(
-    notification: NotificationItem,
-  ): NotificationDestination | null {
-    const entityId = notification.entity_id?.trim() || "";
-    if (notification.entity_type === "order" && entityId) {
-      return { kind: "order", orderNumber: entityId };
-    }
-    if (notification.entity_type === "buyer") {
-      const buyerId = positiveInteger(entityId);
-      return buyerId === null ? null : { kind: "buyer", buyerId };
-    }
-    if (notification.entity_type === "feedback") {
-      const feedbackId = positiveInteger(entityId);
-      return feedbackId === null ? null : { kind: "feedback", feedbackId };
-    }
-    if (notification.entity_type === "product") {
-      const productId = positiveInteger(entityId);
-      return productId === null ? null : { kind: "product", productId };
-    }
-    if (notification.entity_type === "claim") {
-      const claimId = positiveInteger(entityId);
-      return claimId === null ? null : { kind: "claim", claimId };
-    }
-    if (notification.entity_type === "product_image") {
-      const productId = positiveInteger(entityId);
-      return productId === null ? null : { kind: "productImage", productId };
-    }
-    if (notification.entity_type === "media_asset") {
-      const assetId = positiveInteger(entityId);
-      return assetId === null ? null : { kind: "mediaAsset", assetId };
-    }
-    return null;
-  }
-
-  async function handleMarkAllAsRead() {
-    if (!notifications || markingAll) return;
-    const unread = notifications.filter((n) => !n.read);
-    if (!unread.length) return;
-    setMarkingAll(true);
-    updateNotificationData((current) => ({
-      ...current,
-      notifications: current.notifications.map((n) => ({ ...n, read: true })),
-      unreadCount: Math.max(0, current.unreadCount - unread.length),
-    }));
+  async function acknowledge(ids: number[]) {
+    const uniqueIds = [...new Set(ids)].filter((id) => Number.isSafeInteger(id) && id > 0);
+    const ownerId = user.id;
+    const operationGeneration = identityGeneration.current;
+    const eligible = uniqueIds.filter((id) => !pendingRef.current.has(`${ownerId}:${id}`));
+    if (!eligible.length) return;
+    const focusedRow = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(
+      "[data-notification-id]",
+    );
+    const focusedId = Number(focusedRow?.dataset.notificationId);
+    if (Number.isSafeInteger(focusedId) && eligible.includes(focusedId))
+      receiptFocusId.current = focusedId;
+    eligible.forEach((id) => pendingRef.current.add(`${ownerId}:${id}`));
+    setPendingIds((current) => new Set([...current, ...eligible]));
+    setFailedIds((current) => new Set([...current].filter((id) => !eligible.includes(id))));
     try {
-      const results = await Promise.allSettled(unread.map((n) => markNotificationRead(n.id)));
-      const failedIds = new Set(
-        results.flatMap((result, index) =>
-          result.status === "rejected" ? [unread[index].id] : [],
-        ),
-      );
-      if (failedIds.size > 0) {
-        updateNotificationData((current) => ({
+      const receipt = await markNotificationsRead(eligible);
+      const acknowledged = new Set(receipt.acknowledged);
+      for (const [queryKey, current] of queryClient.getQueriesData<NotificationListResponse>({
+        queryKey: ["notifications", ownerId],
+      })) {
+        if (!current) continue;
+        const unreadOnly =
+          (queryKey[2] as { unreadOnly?: boolean } | undefined)?.unreadOnly === true;
+        const newlyReadOnPage = current.notifications.filter(
+          (item) => acknowledged.has(item.id) && !item.read,
+        ).length;
+        const notifications = unreadOnly
+          ? current.notifications.filter((item) => !acknowledged.has(item.id))
+          : current.notifications.map((item) =>
+              acknowledged.has(item.id)
+                ? { ...item, read: true, readAt: new Date().toISOString() }
+                : item,
+            );
+        queryClient.setQueryData(queryKey, {
           ...current,
-          notifications: current.notifications.map((n) =>
-            failedIds.has(n.id) ? { ...n, read: false } : n,
-          ),
-          unreadCount: current.unreadCount + failedIds.size,
-        }));
+          notifications,
+          unreadCount: receipt.unreadCount,
+          ...(unreadOnly && current.totalCount !== null
+            ? { totalCount: Math.max(0, current.totalCount - newlyReadOnPage) }
+            : {}),
+        });
       }
-      void onRefresh?.();
+    } catch {
+      if (
+        currentIdentity.current === ownerId &&
+        identityGeneration.current === operationGeneration
+      ) {
+        setFailedIds((current) => new Set([...current, ...eligible]));
+      }
     } finally {
-      setMarkingAll(false);
+      eligible.forEach((id) => pendingRef.current.delete(`${ownerId}:${id}`));
+      if (
+        currentIdentity.current === ownerId &&
+        identityGeneration.current === operationGeneration
+      ) {
+        setPendingIds((current) => new Set([...current].filter((id) => !eligible.includes(id))));
+      }
     }
   }
 
-  async function handleStaffNotificationClick(notification: NotificationItem) {
-    if (!(await markRead(notification))) return;
-    const destination = destinationForNotification(notification);
-    if (destination) handleNavigate(destination);
+  useEffect(() => {
+    const focusedId = receiptFocusId.current;
+    if (focusedId === null || notifications.some((item) => item.id === focusedId)) return;
+    receiptFocusId.current = null;
+    window.requestAnimationFrame(() => {
+      const nextAction = menuRef.current?.querySelector<HTMLElement>(
+        "[data-notification-first-action]",
+      );
+      (nextAction ?? document.getElementById(`${menuId}-tab-${tab}`) ?? menuRef.current)?.focus();
+    });
+  }, [menuId, notifications, tab]);
+
+  function activate(notification: NotificationItem) {
+    const result = resolveNotificationAction(notification, {
+      surface,
+      role: user.role,
+      userId: user.id,
+    });
+    if (result.kind === "action") {
+      setActiveNotificationIntent(result.destination, surface, user);
+      onNavigate(result.destination);
+      void acknowledge([notification.id]);
+      onCloseRef.current();
+      return;
+    }
+    setTargetMessage(
+      result.kind === "informational"
+        ? notificationText("informational")
+        : notificationText("targetUnavailable"),
+    );
   }
 
-  async function handleBuyerNotificationClick(notification: NotificationItem) {
-    if (!(await markRead(notification))) return;
-    const destination = destinationForNotification(notification);
-    if (destination) handleNavigate(destination);
+  function showOlder() {
+    if (!query.data?.nextCursor) return;
+    setCursorHistory((history) => [...history, cursor]);
+    setCursor(query.data.nextCursor);
   }
 
-  function renderStaffNotification(notification: NotificationItem) {
+  function showPrevious() {
+    setCursorHistory((history) => {
+      if (!history.length) return history;
+      setCursor(history[history.length - 1]);
+      return history.slice(0, -1);
+    });
+  }
+
+  const displayedIds = useMemo(
+    () => notifications.filter((item) => !item.read).map((item) => item.id),
+    [notifications],
+  );
+  const canManageBusiness = user.role === "admin" || user.role === "super_admin";
+
+  function renderNotification(notification: NotificationItem, index: number) {
+    const action = resolveNotificationAction(notification, {
+      surface,
+      role: user.role,
+      userId: user.id,
+    });
+    const title = localizedText(notification, "title") || t("notifications");
+    const body = localizedText(notification, "body");
+    const pending = pendingIds.has(notification.id);
+    const failed = failedIds.has(notification.id);
+    const date = safeDate(notification.created_at);
     return (
-      <button
-        type="button"
+      <article
         key={notification.id}
-        onClick={() => void handleStaffNotificationClick(notification)}
-        className={`w-full p-3 px-4 text-left transition-colors flex items-start gap-3 group cursor-pointer ${
-          notification.read ? "hover:bg-slate-50" : "bg-brand/5 hover:bg-brand/10"
-        }`}
+        data-notification-id={notification.id}
+        className={`mx-2 my-1 rounded-xl border p-3 ${notification.read ? "border-transparent bg-white" : "border-brand/15 bg-brand/5"}`}
       >
-        <span className="size-8 rounded-xl bg-slate-100 text-slate-700 grid place-items-center shrink-0 group-hover:bg-brand-soft group-hover:text-brand transition-colors">
-          <Bell size={15} aria-hidden="true" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center justify-between gap-2">
-            <b className="text-xs font-bold text-slate-900 truncate">
-              {localizedNotificationText(notification, "title")}
-            </b>
-            {!notification.read && (
-              <span className="size-2 rounded-full bg-brand shrink-0" aria-hidden="true" />
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-xl border border-slate-200 bg-slate-50 text-slate-600">
+            <Bell size={16} aria-hidden="true" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <h4 className="break-words text-sm font-bold text-slate-900">{title}</h4>
+              {!notification.read && <span className="sr-only">{t("unreadNotifications")}</span>}
+              {!notification.read && (
+                <span className="mt-1 size-2 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+              )}
+            </div>
+            {body && (
+              <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-5 text-slate-600">
+                {body}
+              </p>
             )}
-          </span>
-          <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5">
-            {localizedNotificationText(notification, "body")}
-          </span>
-          <span className="block text-[10px] text-slate-400 mt-1">
-            {formatDate(notification.created_at)}
-          </span>
-        </span>
-        {notification.entity_type && (
-          <ChevronRight
-            size={13}
-            className="text-slate-300 group-hover:text-brand shrink-0 mt-2"
-            aria-hidden="true"
-          />
-        )}
-      </button>
+            {notification.bodyTruncated && (
+              <p className="mt-1 text-xs text-slate-600">{notificationText("bodyTruncated")}</p>
+            )}
+            <p className="mt-2 flex items-center gap-1 text-xs text-slate-500">
+              <Clock size={12} aria-hidden="true" />
+              {date}
+            </p>
+            {action.kind === "action" ? (
+              <a
+                href={notificationDestinationHref(action.destination, surface)}
+                target={
+                  surface === "super_admin" && action.destination.kind !== "feedback"
+                    ? "_blank"
+                    : undefined
+                }
+                rel={
+                  surface === "super_admin" && action.destination.kind !== "feedback"
+                    ? "noopener noreferrer"
+                    : undefined
+                }
+                data-notification-first-action={index === 0 ? "true" : undefined}
+                onClick={(event) => {
+                  if (
+                    event.button !== 0 ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  activate(notification);
+                }}
+                className="mt-2 inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm font-bold text-brand hover:bg-brand/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                {surface === "super_admin" && action.destination.kind !== "feedback"
+                  ? notificationText("openAdmin")
+                  : notificationText("openTarget")}{" "}
+                <ChevronRight size={14} aria-hidden="true" />
+              </a>
+            ) : (
+              <p className="mt-2 text-xs text-slate-600">
+                {action.kind === "informational"
+                  ? notificationText("informational")
+                  : notificationText("targetUnavailable")}
+              </p>
+            )}
+            {!notification.read && (
+              <div className="mt-1 flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => void acknowledge([notification.id])}
+                  className="min-h-11 rounded-lg px-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                >
+                  {pending ? notificationText("receiptPending") : t("markAsRead")}
+                </button>
+                {failed && (
+                  <button
+                    type="button"
+                    onClick={() => void acknowledge([notification.id])}
+                    className="min-h-11 rounded-lg px-2 text-xs font-bold text-red-700 underline"
+                  >
+                    {notificationText("receiptFailed")}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </article>
     );
   }
-
-  const pendingApprovals = useMemo(() => {
-    if (!isStaff) return [];
-    return portalData.userRetention.filter(
-      (b) =>
-        b.status === "email_unverified" ||
-        b.status === "pending" ||
-        b.status === "pending_approval",
-    );
-  }, [isStaff, portalData.userRetention]);
-
-  const recentOrders = useMemo(() => {
-    return portalData.orders || [];
-  }, [portalData.orders]);
-
-  const unreadCount = useMemo(() => {
-    return notifications ? notifications.filter((n) => !n.read).length : 0;
-  }, [notifications]);
-
-  const displayedNotifications = useMemo(() => {
-    if (!notifications) return [];
-    if (buyerTab === "unread") return notifications.filter((n) => !n.read);
-    return notifications;
-  }, [notifications, buyerTab]);
-
-  const displayedStaffNotifications = useMemo(() => notifications ?? [], [notifications]);
 
   return (
     <div
@@ -380,498 +378,246 @@ export default function NotificationMenu({
       role="region"
       aria-labelledby={headingId}
       tabIndex={-1}
-      className="absolute right-4 sm:right-6 top-[62px] sm:top-[68px] w-[min(410px,calc(100vw-32px))] bg-white/95 backdrop-blur-xl border border-slate-200/80 rounded-2xl shadow-[0_25px_60px_-15px_rgba(15,23,42,0.22)] z-50 overflow-hidden text-ink animate-in fade-in zoom-in-95 duration-150 flex flex-col"
-      onBlur={handleMenuBlur}
+      className="absolute right-2 top-[62px] z-50 flex max-h-[min(680px,calc(100dvh-76px))] w-[min(430px,calc(100vw-16px))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_25px_60px_-15px_rgba(15,23,42,0.22)] text-ink sm:right-6 sm:top-[68px]"
+      onBlur={(event) => {
+        const next = event.relatedTarget as Node | null;
+        if (next && !menuRef.current?.contains(next) && !triggerRef?.current?.contains(next))
+          onCloseRef.current();
+      }}
     >
-      {/* Header */}
-      <div className="p-4 pb-3 border-b border-slate-100/90 bg-gradient-to-b from-slate-50/80 to-white/90">
+      <header className="shrink-0 border-b border-slate-100 bg-slate-50/80 p-4">
         <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <span className="size-8 rounded-xl bg-brand/10 text-brand grid place-items-center shrink-0">
-              {isStaff ? (
-                <ShieldAlert size={16} aria-hidden="true" />
-              ) : (
-                <Bell size={16} aria-hidden="true" />
-              )}
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-brand/10 text-brand">
+              <Bell size={17} aria-hidden="true" />
             </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3
-                  id={headingId}
-                  className="font-display font-extrabold text-sm text-slate-900 leading-tight"
-                >
-                  {isStaff ? t("adminAlerts") : t("notifications")}
-                </h3>
-                {isStaff && pendingApprovals.length > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-amber-100 text-amber-900 border border-amber-200/60"
-                  >
-                    {pendingApprovals.length}
-                  </span>
-                )}
-                {isStaff && serverUnreadCount > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-brand text-white shadow-xs"
-                  >
-                    {serverUnreadCount > 9 ? "9+" : serverUnreadCount}
-                  </span>
-                )}
-                {!isStaff && unreadCount > 0 && (
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-extrabold bg-brand text-white shadow-xs"
-                  >
-                    {unreadCount}
-                  </span>
-                )}
-              </div>
-              <p className="text-[11px] text-slate-500 font-medium leading-tight mt-0.5">
-                {isStaff ? t("newApprovalRequests") : t("yourUpdates")}
+            <div className="min-w-0">
+              <h3 id={headingId} className="font-display text-sm font-extrabold text-slate-900">
+                {t("notifications")}
+              </h3>
+              <p className="text-xs text-slate-600" aria-live="polite">
+                {t("notificationsWithCount", { count: unreadCount })}
               </p>
             </div>
           </div>
-
-          <div className="flex items-center gap-1">
-            {unreadCount > 0 && (
+          <div className="flex shrink-0 items-center gap-1">
+            {displayedIds.length > 0 && (
               <button
                 type="button"
-                onClick={() => void handleMarkAllAsRead()}
-                disabled={markingAll}
-                className="inline-flex min-h-11 items-center gap-1.5 text-[11px] font-bold text-slate-600 hover:text-brand px-2.5 py-1.5 rounded-lg hover:bg-slate-100/80 transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                aria-label={t("markAllAsRead")}
-                title={t("markAllAsRead")}
+                disabled={pendingIds.size > 0}
+                onClick={() => void acknowledge(displayedIds)}
+                className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                aria-label={notificationText("markDisplayedRead")}
               >
-                <CheckCheck
-                  size={14}
-                  aria-hidden="true"
-                  className={markingAll ? "animate-spin text-brand" : "text-slate-400"}
-                />
-                <span className="hidden sm:inline">{t("markAllAsRead")}</span>
+                <CheckCheck size={15} aria-hidden="true" />
+                <span className="hidden sm:inline">{notificationText("markDisplayedRead")}</span>
               </button>
             )}
             <button
               type="button"
-              className="size-11 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              className="grid size-11 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               aria-label={t("close")}
               onClick={closeAndRestoreFocus}
             >
-              <X size={16} aria-hidden="true" />
+              <X size={17} aria-hidden="true" />
             </button>
           </div>
         </div>
-
-        {/* Tab Segmented Control */}
         <div
           role="tablist"
-          aria-label={isStaff ? t("adminAlerts") : t("notifications")}
-          className="mt-3 grid grid-cols-2 p-0.5 rounded-xl bg-slate-100 border border-slate-200/60 text-xs font-bold select-none"
+          aria-label={t("notifications")}
+          className="mt-3 grid grid-cols-2 rounded-xl border border-slate-200 bg-slate-100 p-0.5"
         >
-          {isStaff ? (
-            <>
-              <button
-                type="button"
-                role="tab"
-                id={`${menuId}-tab-approvals`}
-                aria-selected={adminTab === "approvals"}
-                aria-controls={`${menuId}-panel-approvals`}
-                tabIndex={adminTab === "approvals" ? 0 : -1}
-                onClick={() => setAdminTab("approvals")}
-                onKeyDown={(event) =>
-                  handleTabKeyDown(
-                    event,
-                    [`${menuId}-tab-approvals`, `${menuId}-tab-activity`],
-                    (tab) => setAdminTab(tab as AdminTab),
-                  )
-                }
-                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                  adminTab === "approvals"
-                    ? "bg-white text-slate-900 shadow-2xs font-extrabold"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <UserCheck size={13} aria-hidden="true" />
-                <span>{t("pendingApprovalsTab")}</span>
-                {pendingApprovals.length > 0 && (
-                  <span
-                    className={`px-1 py-0.2 rounded-full text-[9px] font-black ${adminTab === "approvals" ? "bg-amber-100 text-amber-800" : "bg-slate-200 text-slate-700"}`}
-                  >
-                    {pendingApprovals.length}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id={`${menuId}-tab-activity`}
-                aria-selected={adminTab === "activity"}
-                aria-controls={`${menuId}-panel-activity`}
-                tabIndex={adminTab === "activity" ? 0 : -1}
-                onClick={() => setAdminTab("activity")}
-                onKeyDown={(event) =>
-                  handleTabKeyDown(
-                    event,
-                    [`${menuId}-tab-approvals`, `${menuId}-tab-activity`],
-                    (tab) => setAdminTab(tab as AdminTab),
-                  )
-                }
-                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                  adminTab === "activity"
-                    ? "bg-white text-slate-900 shadow-2xs font-extrabold"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <Activity size={13} aria-hidden="true" />
-                <span>{t("recentActivity")}</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                role="tab"
-                id={`${menuId}-tab-all`}
-                aria-selected={buyerTab === "all"}
-                aria-controls={`${menuId}-panel-all`}
-                tabIndex={buyerTab === "all" ? 0 : -1}
-                onClick={() => setBuyerTab("all")}
-                onKeyDown={(event) =>
-                  handleTabKeyDown(event, [`${menuId}-tab-all`, `${menuId}-tab-unread`], (tab) =>
-                    setBuyerTab(tab as BuyerTab),
-                  )
-                }
-                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                  buyerTab === "all"
-                    ? "bg-white text-slate-900 shadow-2xs font-extrabold"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <span>{t("allNotifications")}</span>
-                {notifications && notifications.length > 0 && (
-                  <span className="px-1 py-0.2 rounded-full text-[9px] font-black bg-slate-200 text-slate-700">
-                    {notifications.length}
-                  </span>
-                )}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id={`${menuId}-tab-unread`}
-                aria-selected={buyerTab === "unread"}
-                aria-controls={`${menuId}-panel-unread`}
-                tabIndex={buyerTab === "unread" ? 0 : -1}
-                onClick={() => setBuyerTab("unread")}
-                onKeyDown={(event) =>
-                  handleTabKeyDown(event, [`${menuId}-tab-all`, `${menuId}-tab-unread`], (tab) =>
-                    setBuyerTab(tab as BuyerTab),
-                  )
-                }
-                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                  buyerTab === "unread"
-                    ? "bg-white text-slate-900 shadow-2xs font-extrabold"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <span>{t("unreadNotifications")}</span>
-                {unreadCount > 0 && (
-                  <span className="px-1 py-0.2 rounded-full text-[9px] font-black bg-brand text-white">
-                    {unreadCount}
-                  </span>
-                )}
-              </button>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* Body List View */}
-      <div
-        id={activePanelId}
-        role="tabpanel"
-        aria-labelledby={activeTabId}
-        className="max-h-[340px] overflow-y-auto overscroll-contain divide-y divide-slate-100 py-1"
-      >
-        {isStaff ? (
-          adminTab === "approvals" ? (
-            pendingApprovals.length > 0 ? (
-              pendingApprovals.map((buyer) => {
-                const initials =
-                  buyer.business
-                    .split(/\s+/)
-                    .map((word) => word[0])
-                    .join("")
-                    .slice(0, 2)
-                    .toUpperCase() || "BY";
-
-                return (
-                  <div
-                    key={buyer.id}
-                    className="p-3 mx-2 my-1 rounded-xl bg-white hover:bg-slate-50 border border-transparent hover:border-slate-200/60 transition-[background-color,border-color,box-shadow] flex items-start gap-3 group"
-                  >
-                    <span className="size-10 rounded-xl bg-gradient-to-br from-brand to-rose-600 text-white font-display font-extrabold text-xs grid place-items-center shrink-0 shadow-xs group-hover:scale-105 transition-transform">
-                      {initials}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-1">
-                        <b className="text-xs font-bold text-slate-900 truncate group-hover:text-brand transition-colors">
-                          {buyer.business}
-                        </b>
-                        <span className="px-1.5 py-0.5 rounded-md text-[9px] font-extrabold bg-amber-50 text-amber-800 border border-amber-200/80 uppercase shrink-0">
-                          {t("pendingReview")}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-600 truncate mt-0.5">{buyer.contact}</p>
-                      <div className="flex items-center justify-between mt-2 pt-1 border-t border-slate-100/80">
-                        <span className="flex items-center gap-1 text-[10px] text-slate-400 font-medium">
-                          <Clock size={10} aria-hidden="true" />
-                          {buyer.lastActive ? formatDate(buyer.lastActive) : t("requestedAccess")}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleNavigate({
-                              kind: "buyer",
-                              buyerId: buyer.id,
-                              search: buyer.business,
-                              status: "pending",
-                            })
-                          }
-                          className="inline-flex items-center gap-1 text-[11px] font-extrabold text-brand hover:text-brand-dark cursor-pointer transition-colors"
-                        >
-                          <span>{t("reviewNow")}</span>
-                          <ChevronRight
-                            size={12}
-                            aria-hidden="true"
-                            className="group-hover:translate-x-0.5 transition-transform"
-                          />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+          {(["all", "unread"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="tab"
+              id={`${menuId}-tab-${value}`}
+              aria-selected={tab === value}
+              aria-controls={`${menuId}-panel`}
+              tabIndex={tab === value ? 0 : -1}
+              onClick={() => setInboxTab(value)}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                event.preventDefault();
+                const next = value === "all" ? "unread" : "all";
+                setInboxTab(next);
+                window.requestAnimationFrame(() =>
+                  document.getElementById(`${menuId}-tab-${next}`)?.focus(),
                 );
-              })
+              }}
+              className={`min-h-11 rounded-lg px-3 text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${tab === value ? "bg-white text-slate-900 shadow-sm" : "text-slate-600"}`}
+            >
+              {value === "all" ? t("allNotifications") : t("unreadNotifications")}
+              {value === "unread" && unreadCount > 0 ? ` (${unreadCount})` : ""}
+            </button>
+          ))}
+        </div>
+      </header>
+
+      <div
+        id={`${menuId}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${menuId}-tab-${tab}`}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain py-1"
+      >
+        {targetMessage && (
+          <p
+            className="m-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900"
+            role="status"
+          >
+            {targetMessage}
+          </p>
+        )}
+        {query.data?.partialData && (
+          <p
+            className="mx-3 my-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900"
+            role="status"
+          >
+            {notificationText("partialData")}
+          </p>
+        )}
+        {query.isPending ? (
+          <div className="p-5 text-sm text-slate-600" role="status">
+            {t("loadingPortal")}
+          </div>
+        ) : query.isError && !query.data ? (
+          <div
+            className="m-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+            role="alert"
+          >
+            <p className="flex items-center gap-2">
+              <AlertCircle size={16} />
+              {notificationText("loadFailed")}
+            </p>
+            <button
+              type="button"
+              onClick={() => void query.refetch()}
+              className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg px-3 font-bold underline"
+            >
+              <RefreshCw size={14} />
+              {t("retry")}
+            </button>
+          </div>
+        ) : (
+          <>
+            {query.isError && (
+              <p
+                className="mx-3 my-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900"
+                role="status"
+              >
+                {notificationText("loadFailed")}{" "}
+                <button
+                  type="button"
+                  onClick={() => void query.refetch()}
+                  className="min-h-11 px-2 font-bold underline"
+                >
+                  {t("retry")}
+                </button>
+              </p>
+            )}
+            {query.isFetching && !query.isPending && (
+              <p className="px-4 py-1 text-xs text-slate-500" role="status">
+                {notificationText("refreshing")}
+              </p>
+            )}
+            {notifications.length ? (
+              notifications.map(renderNotification)
             ) : (
-              <div className="flex flex-col items-center justify-center py-10 px-6 text-center">
-                <div className="size-14 rounded-2xl bg-gradient-to-br from-emerald-50 to-teal-50 text-emerald-600 flex items-center justify-center border border-emerald-200/60 shadow-inner mb-3">
-                  <ShieldCheck size={26} aria-hidden="true" />
-                </div>
-                <h4 className="font-display font-extrabold text-sm text-slate-900 mb-1">
-                  {t("allCaughtUp")}
-                </h4>
-                <p className="text-xs text-slate-500 max-w-[240px] leading-relaxed">
-                  {t("noPendingApprovalsDesc")}
+              <div className="flex min-h-40 flex-col items-center justify-center px-6 py-8 text-center">
+                <span className="mb-3 grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-500">
+                  <BellOff size={22} aria-hidden="true" />
+                </span>
+                <p className="text-sm font-bold text-slate-800">
+                  {tab === "unread" ? t("noUnreadNotifications") : t("allCaughtUp")}
+                </p>
+                <p className="mt-1 text-xs text-slate-600">
+                  {notificationText("noItemsDescription")}
                 </p>
               </div>
-            )
-          ) : displayedStaffNotifications.length > 0 ? (
-            displayedStaffNotifications.slice(0, 20).map(renderStaffNotification)
-          ) : recentOrders.length > 0 ? (
-            recentOrders.slice(0, 6).map((order) => (
+            )}
+          </>
+        )}
+      </div>
+
+      <footer className="shrink-0 border-t border-slate-100 bg-slate-50/80 p-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex gap-1">
+            {cursorHistory.length > 0 && (
               <button
                 type="button"
-                key={order.id}
-                onClick={() => handleNavigate({ kind: "order", orderNumber: order.id })}
-                className="w-full p-3 px-4 text-left hover:bg-slate-50/90 transition-colors flex items-center gap-3 group cursor-pointer"
+                onClick={showPrevious}
+                className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-bold text-slate-700 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               >
-                <span className="size-8 rounded-xl bg-slate-100 text-slate-700 grid place-items-center shrink-0 group-hover:bg-brand-soft group-hover:text-brand transition-colors">
-                  <Package size={15} aria-hidden="true" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <b className="block text-xs font-bold text-slate-900 truncate">
-                    {t("order")} #{order.id}
-                  </b>
-                  <span className="block text-[11px] text-slate-500 mt-0.5">
-                    {order.items} {t("items")} ·{" "}
-                    {typeof order.amount === "number" ? formatCurrency(order.amount) : order.amount}
-                  </span>
-                  <span className="block text-[10px] font-bold text-slate-700 mt-0.5">
-                    {order.status}
-                  </span>
-                </span>
-                <ChevronRight
-                  size={13}
-                  className="text-slate-300 group-hover:text-brand shrink-0"
-                  aria-hidden="true"
-                />
+                <ChevronLeft size={14} />
+                {notificationText("previous")}
               </button>
-            ))
-          ) : (
-            <div className="flex flex-col items-center justify-center py-10 px-6 text-center">
-              <div className="size-14 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center border border-slate-200/60 shadow-inner mb-3">
-                <BellOff size={24} aria-hidden="true" />
-              </div>
-              <h4 className="font-display font-extrabold text-sm text-slate-900 mb-1">
-                {t("allCaughtUp")}
-              </h4>
-              <p className="text-xs text-slate-500 max-w-[240px] leading-relaxed">
-                {t("noOrderUpdatesDesc")}
-              </p>
-            </div>
-          )
-        ) : notifications === null ? (
-          <div
-            className="p-4 space-y-3 animate-pulse"
-            role="status"
-            aria-label={t("loadingOrders")}
-          >
-            {[1, 2, 3].map((i) => (
-              <div key={i} className="flex gap-3 items-center">
-                <div className="size-9 rounded-xl bg-slate-200" />
-                <div className="flex-1 space-y-1.5">
-                  <div className="h-3.5 bg-slate-200 rounded-md w-3/4" />
-                  <div className="h-2.5 bg-slate-100 rounded-md w-1/2" />
-                </div>
-              </div>
-            ))}
-          </div>
-        ) : displayedNotifications.length > 0 ? (
-          <>
-            {notificationError && (
-              <div
-                className="bg-red-50 text-red-700 border border-red-200/80 rounded-xl p-2.5 text-xs m-3 font-semibold flex items-center gap-2"
-                role="alert"
-              >
-                <AlertCircle size={14} className="shrink-0" />
-                <span>{t("unableLoad")}</span>
-              </div>
             )}
-            {displayedNotifications.map((notification) => {
-              const isDelivered =
-                notification.type === "order_status" &&
-                String(notification.variables?.status ?? "").toLowerCase() === "delivered";
-
-              return (
-                <article
-                  key={notification.id}
-                  className={`mx-2 my-1 rounded-xl transition-[background-color,border-color,box-shadow] overflow-hidden group ${
-                    notification.read
-                      ? "bg-white hover:bg-slate-50 border border-transparent hover:border-slate-200/60"
-                      : "bg-brand/5 hover:bg-brand/10 border border-brand/15 shadow-2xs"
-                  }`}
+            {cursor && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCursor(null);
+                  setCursorHistory([]);
+                }}
+                className="min-h-11 rounded-lg px-2 text-xs font-bold text-slate-700 hover:bg-white"
+              >
+                {notificationText("backToLatest")}
+              </button>
+            )}
+          </div>
+          {query.data?.nextCursor && (
+            <button
+              type="button"
+              onClick={showOlder}
+              className="inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-xs font-bold text-brand hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            >
+              {notificationText("older")}
+              <ChevronRight size={14} />
+            </button>
+          )}
+        </div>
+        {(user.role === "buyer" || canManageBusiness) && (
+          <div className="mt-1 flex gap-2 border-t border-slate-200 pt-2">
+            {user.role === "buyer" ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onNavigate({ kind: "orders" });
+                  onCloseRef.current();
+                }}
+                className="min-h-11 flex-1 rounded-lg bg-white px-3 text-xs font-bold text-slate-800"
+              >
+                {notificationText("ordersCollection")}
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigate({ kind: "buyers" });
+                    onCloseRef.current();
+                  }}
+                  className="min-h-11 flex-1 rounded-lg bg-white px-3 text-xs font-bold text-slate-800"
                 >
-                  <button
-                    type="button"
-                    onClick={() => void handleBuyerNotificationClick(notification)}
-                    aria-label={localizedNotificationText(notification, "title")}
-                    className="flex w-full items-start gap-3 p-3 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand"
-                  >
-                    <span
-                      className={`size-9 rounded-xl grid place-items-center shrink-0 shadow-2xs transition-transform group-hover:scale-105 ${
-                        isDelivered
-                          ? "bg-emerald-50 text-emerald-600 border border-emerald-200/50"
-                          : "bg-brand-soft text-brand border border-brand/20"
-                      }`}
-                    >
-                      {isDelivered ? (
-                        <PackageCheck size={16} aria-hidden="true" />
-                      ) : (
-                        <Truck size={16} aria-hidden="true" />
-                      )}
-                    </span>
-
-                    <span className="min-w-0 flex-1">
-                      <span className="flex items-center justify-between gap-1.5">
-                        <b
-                          className={`text-xs truncate transition-colors ${
-                            notification.read
-                              ? "text-slate-800 group-hover:text-brand"
-                              : "text-slate-950 font-extrabold text-brand-dark"
-                          }`}
-                        >
-                          {localizedNotificationText(notification, "title")}
-                        </b>
-                        {!notification.read && (
-                          <span
-                            className="size-2 rounded-full bg-brand ring-2 ring-white shrink-0"
-                            aria-hidden="true"
-                          ></span>
-                        )}
-                      </span>
-                      <span className="block text-[11px] text-slate-500 line-clamp-2 mt-0.5 leading-snug">
-                        {localizedNotificationText(notification, "body") ||
-                          formatDate(notification.created_at)}
-                      </span>
-                      <span className="flex items-center gap-1 text-[10px] text-slate-400 font-medium mt-1.5 pt-1 border-t border-slate-100/60">
-                        <Clock size={10} aria-hidden="true" />
-                        {formatDate(notification.created_at)}
-                      </span>
-                    </span>
-                    {notification.entity_type === "order" && notification.entity_id && (
-                      <ChevronRight
-                        size={13}
-                        className="text-slate-300 group-hover:text-brand shrink-0 mt-2"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                  {!notification.read && (
-                    <div className="flex justify-end px-3 pb-2">
-                      <button
-                        type="button"
-                        onClick={() => void markRead(notification)}
-                        className="min-h-11 px-2 text-[10px] font-bold text-brand hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand rounded-md cursor-pointer"
-                      >
-                        {t("markAsRead")}
-                      </button>
-                    </div>
-                  )}
-                </article>
-              );
-            })}
-          </>
-        ) : (
-          <div className="flex flex-col items-center justify-center py-10 px-6 text-center">
-            <div className="size-14 rounded-2xl bg-gradient-to-br from-slate-100 to-slate-200/60 text-slate-400 flex items-center justify-center border border-slate-200/60 shadow-inner mb-3">
-              <BellOff size={24} aria-hidden="true" />
-            </div>
-            <h4 className="font-display font-extrabold text-sm text-slate-900 mb-1">
-              {buyerTab === "unread" ? t("noUnreadNotifications") : t("allCaughtUp")}
-            </h4>
-            <p className="text-xs text-slate-500 max-w-[240px] leading-relaxed">
-              {buyerTab === "unread" ? t("allCaughtUpDesc") : t("noOrderUpdatesDesc")}
-            </p>
+                  {notificationText("manageBuyers")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onNavigate({ kind: "orders" });
+                    onCloseRef.current();
+                  }}
+                  className="min-h-11 flex-1 rounded-lg bg-white px-3 text-xs font-bold text-slate-800"
+                >
+                  {notificationText("ordersCollection")}
+                </button>
+              </>
+            )}
           </div>
         )}
-      </div>
-
-      {/* Footer CTA */}
-      <div className="p-2.5 border-t border-slate-100/90 bg-slate-50/80">
-        {isStaff ? (
-          <button
-            type="button"
-            className="w-full min-h-11 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-            onClick={() => {
-              const buyer = pendingApprovals[0];
-              if (!buyer) return;
-              handleNavigate({
-                kind: "buyer",
-                buyerId: buyer.id,
-                search: buyer.business,
-                status: "pending",
-              });
-            }}
-          >
-            <UserCheck size={14} aria-hidden="true" />
-            <span>{t("reviewApprovals")}</span>
-            <ChevronRight size={13} aria-hidden="true" />
-          </button>
-        ) : (
-          <button
-            type="button"
-            className="w-full min-h-11 rounded-xl bg-white hover:bg-slate-100/80 text-slate-800 border border-slate-200/80 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-            onClick={() => {
-              const order = recentOrders[0];
-              if (!order) return;
-              handleNavigate({ kind: "order", orderNumber: order.id });
-            }}
-          >
-            <PackageCheck size={14} aria-hidden="true" />
-            <span>{t("viewAllOrders")}</span>
-            <ChevronRight size={13} aria-hidden="true" />
-          </button>
-        )}
-      </div>
+      </footer>
     </div>
   );
 }

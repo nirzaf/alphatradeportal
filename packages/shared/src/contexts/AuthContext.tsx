@@ -20,6 +20,7 @@ import {
 } from "../auth/token-manager";
 import { resetSessionQueryCache } from "../query/session-cache";
 import { endSupportSession, isSupportSession } from "../auth/support-session";
+import { clearPendingNotificationIntent } from "../auth/notification-intent";
 
 type AuthContextType = {
   user: User | null;
@@ -252,6 +253,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const logout = useCallback(async () => {
+    clearPendingNotificationIntent();
     if (isSupportSession()) {
       await endSupportSession();
       await resetSessionState();

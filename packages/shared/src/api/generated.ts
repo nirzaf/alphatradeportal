@@ -235,7 +235,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get Admin Claim
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["get_admin_claim_api_v1_admin_claims__claim_id__get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1304,6 +1308,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Mark Notifications Read */
+        patch: operations["mark_notifications_read_api_v1_notifications_read_patch"];
         trace?: never;
     };
     "/api/v1/notifications/stock-alerts": {
@@ -4013,6 +4034,10 @@ export interface components {
             totalCount?: number | null;
             /** Nextpage */
             nextPage?: number | null;
+            /** Nextcursor */
+            nextCursor?: string | null;
+            /** Asofutc */
+            asOfUtc: string;
         };
         /** NotificationOut */
         NotificationOut: {
@@ -4024,6 +4049,11 @@ export interface components {
             title: string;
             /** Body */
             body?: string | null;
+            /**
+             * Bodytruncated
+             * @default false
+             */
+            bodyTruncated: boolean;
             /** Title Key */
             title_key?: string | null;
             /** Body Key */
@@ -4041,8 +4071,28 @@ export interface components {
              * @default false
              */
             read: boolean;
+            /** Readat */
+            readAt?: string | null;
+            /** Target */
+            target?: {
+                [key: string]: string | number | null;
+            } | null;
             /** Created At */
             created_at: string;
+        };
+        /** NotificationReadBatch */
+        NotificationReadBatch: {
+            /** Ids */
+            ids: number[];
+        };
+        /** NotificationReadBatchResponse */
+        NotificationReadBatchResponse: {
+            /** Acknowledged */
+            acknowledged: number[];
+            /** Unavailable */
+            unavailable: number[];
+            /** Unreadcount */
+            unreadCount: number;
         };
         /** ObservabilitySummary */
         ObservabilitySummary: {
@@ -5728,6 +5778,7 @@ export interface operations {
                 limit?: number;
                 search?: string | null;
                 status?: string | null;
+                buyerId?: number | null;
             };
             header?: never;
             path?: never;
@@ -5998,6 +6049,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ClaimOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_claim_api_v1_admin_claims__claim_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                claim_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClaimOut"];
                 };
             };
             /** @description Validation Error */
@@ -6371,6 +6453,7 @@ export interface operations {
                 limit?: number;
                 status?: string | null;
                 buyer_id?: number | null;
+                orderNumber?: string | null;
                 search?: string | null;
                 date_from?: string | null;
                 date_to?: string | null;
@@ -8040,6 +8123,8 @@ export interface operations {
             query?: {
                 page?: number;
                 limit?: number;
+                unreadOnly?: boolean;
+                cursor?: string | null;
             };
             header?: never;
             path?: never;
@@ -8054,6 +8139,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_notifications_read_api_v1_notifications_read_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationReadBatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationReadBatchResponse"];
                 };
             };
             /** @description Validation Error */

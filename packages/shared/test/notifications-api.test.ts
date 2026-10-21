@@ -4,10 +4,24 @@ const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 
 vi.mock("../src/api/client", () => ({ request }));
 
-import { getNotifications, markNotificationRead } from "../src/api/notifications";
+import {
+  getNotificationPage,
+  getNotifications,
+  markNotificationRead,
+  markNotificationsRead,
+} from "../src/api/notifications";
 
 describe("notifications API", () => {
-  beforeEach(() => request.mockReset().mockResolvedValue({ notifications: [], unreadCount: 0 }));
+  beforeEach(() =>
+    request.mockReset().mockResolvedValue({
+      notifications: [],
+      unreadCount: 0,
+      totalCount: 0,
+      nextPage: null,
+      nextCursor: null,
+      asOfUtc: "2026-10-21T00:00:00Z",
+    }),
+  );
 
   it("keeps the compatibility request shape when no signal is provided", async () => {
     await getNotifications(20);
@@ -42,24 +56,69 @@ describe("notifications API", () => {
           type: "image_enhancement_completed",
           title: "Enhancement complete",
           body: null,
+          bodyTruncated: false,
           title_key: null,
           body_key: null,
           variables: null,
           entity_type: null,
           entity_id: null,
           read: false,
+          readAt: null,
+          target: null,
           created_at: "2026-08-31T00:00:00Z",
         },
       ],
       unreadCount: 0,
       totalCount: null,
       nextPage: null,
+      nextCursor: null,
+      asOfUtc: undefined,
+      partialData: false,
     });
+  });
+
+  it("skips malformed row identities while preserving valid rows and the global unread count", async () => {
+    request.mockResolvedValue({
+      notifications: [
+        { id: "bad", title: "Broken" },
+        {
+          id: 9,
+          type: "update",
+          title: null,
+          body: null,
+          entity_type: "future",
+          entity_id: "x",
+          read: false,
+          created_at: "",
+        },
+      ],
+      unreadCount: 11,
+      totalCount: 20,
+      nextCursor: null,
+      asOfUtc: "2026-10-21T00:00:00Z",
+    });
+    const result = await getNotificationPage(20);
+    expect(result.notifications).toHaveLength(1);
+    expect(result.notifications[0]).toMatchObject({
+      id: 9,
+      title: "Notification",
+      entity_type: "future",
+    });
+    expect(result.unreadCount).toBe(11);
+    expect(result.partialData).toBe(true);
   });
 
   it("marks a notification read through the shared client", async () => {
     await markNotificationRead(42);
 
     expect(request).toHaveBeenCalledWith("/notifications/42/read", { method: "PATCH" });
+  });
+
+  it("sends one bounded, deduplicated batch acknowledgement", async () => {
+    await markNotificationsRead([7, 7, -2, 8, 1.5]);
+    expect(request).toHaveBeenCalledWith("/notifications/read", {
+      method: "PATCH",
+      body: JSON.stringify({ ids: [7, 8] }),
+    });
   });
 });

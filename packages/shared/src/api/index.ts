@@ -20,6 +20,7 @@ export * from "./auth";
 export * from "./portal";
 export * from "./catalog";
 export * from "./notifications";
+export * from "./notification-destinations";
 export { notificationMenuId } from "./notification-menu";
 export * from "./businessContent";
 export * from "./analytics";

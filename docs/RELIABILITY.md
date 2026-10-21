@@ -153,13 +153,28 @@ outside the SQLAlchemy request pool and is owned by the FastAPI lifespan.
 
 The listener fans out a bounded, coalescing in-process wake-up to the active
 user's SSE stream. The browser event contains only `notification.changed` with
-an empty data object. React Query invalidates the existing notification query,
-which refetches the REST endpoint for authoritative rows and unread state. A
-60-second REST refresh, reconnect refresh, and browser-online recovery preserve
-correctness across lost `NOTIFY` events, PostgreSQL/FastAPI restarts, proxy
-disconnects, browser sleep, and multiple tabs. The stream uses a 25-second
-heartbeat and is bounded below the verified JWT expiry; no token is placed in a
-query string.
+an empty data object. The shared clients coalesce notification-query refreshes,
+reconcile once on stream connection/reconnect, and retain a 60-second REST
+safety refresh. SSE parsing enforces an event-stream content type, a 64 KiB
+buffer/frame bound, and a 90-second idle timeout; reconnect backoff is jittered
+and pauses while offline. REST remains authoritative across lost `NOTIFY`
+events, PostgreSQL/FastAPI restarts, proxy disconnects, browser sleep, and
+multiple tabs. The stream uses a 25-second heartbeat and is bounded below the
+verified JWT expiry; no token is placed in a query string.
+
+After REST reconciliation, clients compare bounded notification identity and
+target metadata before refreshing only the current role's related data. Read
+receipts refresh inbox state only. Admin claim lists use their actual local
+reader refresh signal; Catalog Staff never triggers Buyer/order management
+reads. A reconnect also refreshes the currently authorized workspace to cover
+an unknown event gap.
+
+When an exact notification target request receives a terminal normal-session
+401, the shared client may retain one validated semantic destination in guarded
+tab-scoped storage for up to ten minutes. After authentication, the same user
+and role receive an explicit Continue action; a different identity can only
+dismiss it. The record contains no message, URL, token, OTP, or support grant.
+Explicit logout clears it, and support-session failures never create it.
 
 If PostgreSQL `LISTEN` is unavailable, the HTTP API remains available while the
 listener retries with bounded exponential backoff. Listener connection changes

@@ -341,63 +341,66 @@ vi.mock("@alphatrade/shared/api", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@alphatrade/shared/api")>();
   return {
     ...actual,
-    NotificationMenu: ({
-      onNavigate,
-      onClose,
-    }: {
-      onNavigate: (destination: NotificationDestination) => void;
-      onClose: () => void;
-    }) => (
-      <div role="dialog" aria-label="Mock notifications">
-        <button
-          type="button"
-          onClick={() => {
-            onNavigate({ kind: "order", orderNumber: "AT-SUPER-7" });
-            onClose();
-          }}
-        >
-          Notify order
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onNavigate({ kind: "buyer", buyerId: 7 });
-            onClose();
-          }}
-        >
-          Notify buyer
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onNavigate({ kind: "feedback", feedbackId: 72 });
-            onClose();
-          }}
-        >
-          Notify feedback
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onNavigate({ kind: "productImage", productId: 19 });
-            onClose();
-          }}
-        >
-          Notify product image
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onNavigate({ kind: "mediaAsset", assetId: 23 });
-            onClose();
-          }}
-        >
-          Notify media asset
-        </button>
-      </div>
-    ),
   };
 });
+
+vi.mock("@alphatrade/shared/components/common/NotificationMenu", () => ({
+  default: ({
+    onNavigate,
+    onClose,
+  }: {
+    onNavigate: (destination: NotificationDestination) => void;
+    onClose: () => void;
+  }) => (
+    <div role="dialog" aria-label="Mock notifications">
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate({ kind: "order", orderNumber: "AT-SUPER-7" });
+          onClose();
+        }}
+      >
+        Notify order
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate({ kind: "buyer", buyerId: 7 });
+          onClose();
+        }}
+      >
+        Notify buyer
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate({ kind: "feedback", feedbackId: 72 });
+          onClose();
+        }}
+      >
+        Notify feedback
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate({ kind: "productImage", productId: 19 });
+          onClose();
+        }}
+      >
+        Notify product image
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate({ kind: "mediaAsset", assetId: 23 });
+          onClose();
+        }}
+      >
+        Notify media asset
+      </button>
+    </div>
+  ),
+}));
 
 vi.mock("@/components/FeedbackPanel", () => ({
   default: ({ selectedFeedbackId }: { selectedFeedbackId: number | null }) => (
@@ -533,7 +536,7 @@ describe("super-admin portal", () => {
     expect(screen.getByText("9+").getAttribute("aria-hidden")).toBe("true");
 
     fireEvent.click(trigger);
-    expect(screen.getByRole("dialog", { name: "Mock notifications" })).toBeTruthy();
+    expect(await screen.findByRole("dialog", { name: "Mock notifications" })).toBeTruthy();
   });
 
   it("opens the user picker from the explicit Open as Buyer action", async () => {
@@ -584,6 +587,7 @@ describe("super-admin portal", () => {
   });
 
   it("[NAV-SUPER-002] routes typed notifications to the supported Super Admin workspaces", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
     render(
       <LanguageProvider fixedLanguage="en">
         <App />
@@ -591,21 +595,22 @@ describe("super-admin portal", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
-    fireEvent.click(screen.getByRole("button", { name: "Notify order" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notify order" }));
     await waitFor(() => {
-      const params = new URLSearchParams(window.location.search);
-      expect(params.get("section")).toBe("orders");
-      expect(params.get("orderSearch")).toBe("AT-SUPER-7");
+      expect(open).toHaveBeenCalledTimes(1);
     });
-
-    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
-    fireEvent.click(screen.getByRole("button", { name: "Notify buyer" }));
-    await waitFor(() =>
-      expect(new URLSearchParams(window.location.search).get("section")).toBe("users"),
+    expect(new URL(open.mock.calls[0][0] as string).searchParams.get("orderNumber")).toBe(
+      "AT-SUPER-7",
     );
+    expect(open.mock.calls[0][1]).toBe("_blank");
 
     fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
-    fireEvent.click(screen.getByRole("button", { name: "Notify feedback" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notify buyer" }));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(2));
+    expect(new URL(open.mock.calls[1][0] as string).searchParams.get("buyerId")).toBe("7");
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notify feedback" }));
     await waitFor(() => {
       const params = new URLSearchParams(window.location.search);
       expect(params.get("section")).toBe("feedback");
@@ -614,16 +619,14 @@ describe("super-admin portal", () => {
     expect(await screen.findByText("Selected feedback: 72")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
-    fireEvent.click(screen.getByRole("button", { name: "Notify product image" }));
-    await waitFor(() =>
-      expect(new URLSearchParams(window.location.search).get("section")).toBe("enhancement"),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Notify product image" }));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(3));
+    expect(new URL(open.mock.calls[2][0] as string).searchParams.get("productId")).toBe("19");
 
     fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
-    fireEvent.click(screen.getByRole("button", { name: "Notify media asset" }));
-    await waitFor(() =>
-      expect(new URLSearchParams(window.location.search).get("section")).toBe("enhancement"),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Notify media asset" }));
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(4));
+    expect(new URL(open.mock.calls[3][0] as string).searchParams.get("mediaAssetId")).toBe("23");
   });
 
   it("[NAV-SUPER-003 NAV-SUPER-004] keeps a complete notification destination behind the dirty settings guard", async () => {
@@ -637,7 +640,7 @@ describe("super-admin portal", () => {
     fireEvent.click(screen.getAllByRole("checkbox")[0]);
 
     fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
-    fireEvent.click(screen.getByRole("button", { name: "Notify feedback" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notify feedback" }));
 
     await waitFor(() => {
       const params = new URLSearchParams(window.location.search);
@@ -1161,7 +1164,7 @@ describe("super-admin portal", () => {
             break;
           case "feedback":
             fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
-            fireEvent.click(screen.getByRole("button", { name: "Notify feedback" }));
+            fireEvent.click(await screen.findByRole("button", { name: "Notify feedback" }));
             break;
           case "back":
             {
