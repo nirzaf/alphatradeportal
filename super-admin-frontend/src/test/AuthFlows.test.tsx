@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@alphatrade/shared/auth", () => ({
   useAuth: () => ({
     loading: mocks.loading,
+    authReadState: "ready",
     user: mocks.user,
     login: mocks.login,
     logout: mocks.logout,

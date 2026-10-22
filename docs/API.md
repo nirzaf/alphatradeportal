@@ -136,6 +136,20 @@ Admin session verification is likewise email based:
 1. `POST /api/auth/admin/request-otp` — sends a 6-digit code to the active Admin
 2. `POST /api/auth/admin/verify-otp` — consumes the code and stamps the current session
 
+Admin/Catalog Staff and Super Admin codes are bound to distinct purposes and
+the issuing session; they cannot satisfy each other's verification routes.
+Successful verification consumes the challenge and records the corresponding
+session verification plus success audit atomically. Verification also checks
+the current active portal role and session. Wrong-code attempts are counted on
+the purpose-matched challenge, and a consumed challenge cannot be reused.
+
+`POST /api/v1/onboarding/profile` may attach an existing legacy Buyer profile
+only when the auth identity has a verified real email matching an unlinked
+Buyer profile. Unverified email, another role, or an already-linked profile
+returns `409 PROFILE_IDENTITY_CONFLICT`; no role, status, or credentials are
+changed by this self-service attachment. The current subject's existing profile
+remains idempotent.
+
 ## Endpoint inventory
 
 ### Buyer bootstrap and catalog

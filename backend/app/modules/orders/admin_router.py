@@ -30,7 +30,7 @@ from app.modules.orders.schemas import (
     ShipmentInfo,
 )
 from app.platform.auth.access import require_role
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.pagination import page_params
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
@@ -268,7 +268,7 @@ async def _apply_status_update(
 async def approve_order(
     order_id: int,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Approve a submitted order (`submitted` → `approved`)."""
@@ -284,7 +284,7 @@ async def reject_order(
     order_id: int,
     body: OrderRejectRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Reject a submitted order; the reason is mandatory and visible to the buyer."""
@@ -310,7 +310,7 @@ async def alter_order(
     order_id: int,
     body: OrderAlterationRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Modify submitted order items (partial quantity reduction / complete removal)."""
@@ -619,7 +619,7 @@ async def update_order_status(
     order_id: int,
     body: AdminOrderStatusUpdate,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Update the fulfilment status of an approved order (processing/dispatched/delivered/cancelled)."""
@@ -637,7 +637,7 @@ async def update_fulfillment(
     order_id: int,
     body: FulfillmentUpdate,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Edit fulfillment quantities before dispatch (spec §10.2)."""
@@ -712,7 +712,7 @@ async def record_shipment(
     order_id: int,
     body: ShipmentInfo,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     result = await db.execute(select(Order).where(Order.id == order_id).with_for_update())

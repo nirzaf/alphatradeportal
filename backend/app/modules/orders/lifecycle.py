@@ -231,6 +231,12 @@ async def transition_order_lifecycle(
         .scalars()
         .all()
     )
+    if to_status == "dispatched":
+        # Fulfilled quantity is a commercial record used by delivered-order
+        # claims. Finalize it even when this order never owned stock reserves.
+        for item in items:
+            if item.fulfilled_quantity <= 0:
+                item.fulfilled_quantity = item.quantity
     try:
         if allow_override and previous_status == "rejected" and to_status == "approved":
             await adjust_stock_for_decision_override(

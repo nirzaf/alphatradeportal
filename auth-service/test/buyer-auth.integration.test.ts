@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { Client, Pool } from "pg";
 import { createAuthApp } from "../src/app.js";
 import {
   assertAuthJwtCapability,
@@ -31,6 +33,7 @@ type HarnessOptions = {
   failStaffInvitation?: boolean;
   failSms?: boolean;
   failEmailOtp?: boolean;
+  adminOtpDelivery?: (deliveryNumber: number) => Promise<void>;
   failVerificationMail?: boolean;
   rateLimitMax?: number;
   secureCookies?: boolean;
@@ -41,6 +44,7 @@ type HarnessOptions = {
   missingReadinessJwt?: boolean;
   hangReadinessDatabase?: boolean;
   readinessTimeoutMs?: number;
+  portalRole?: string;
 };
 
 async function createHarness(options: HarnessOptions = {}) {
@@ -53,9 +57,22 @@ async function createHarness(options: HarnessOptions = {}) {
   const mailCalls: Array<{ template: string; to: string; data: unknown; context: unknown }> = [];
   const auditEvents: string[] = [];
   const auditPayloads: unknown[] = [];
+  const otpSuccessEvents: string[] = [];
+  const otpChallengeDeletions: string[] = [];
+  const otpChallenges: Array<{
+    id: string;
+    userId: string;
+    sessionId: string;
+    codeHash: string;
+    attempts: number;
+    consumed: boolean;
+  }> = [];
+  let portalRole = options.portalRole ?? "super_admin";
+  let portalStatus = "active";
   let staffPasswordPending = true;
   let failSms = options.failSms ?? false;
   let failEmailOtp = options.failEmailOtp ?? false;
+  let adminOtpDeliveryCount = 0;
 
   const smsGateway: SmsGateway = {
     available: true,
@@ -109,7 +126,65 @@ async function createHarness(options: HarnessOptions = {}) {
       if (sql.startsWith("SELECT role, status, contact_name FROM portal_users")) {
         return {
           rows: [
-            { role: "super_admin", status: "active", contact_name: "Super Administrator" },
+            { role: portalRole, status: portalStatus, contact_name: "Portal Operator" },
+          ] as T[],
+          rowCount: 1,
+        };
+      }
+      if (sql.startsWith("INSERT INTO auth_super_admin_challenges")) {
+        const [id, userId, sessionId, codeHash] = values.map(String);
+        otpChallenges.push({
+          id,
+          userId,
+          sessionId,
+          codeHash,
+          attempts: 0,
+          consumed: false,
+        });
+        return { rows: [] as T[], rowCount: 1 };
+      }
+      if (sql.startsWith("DELETE FROM auth_super_admin_challenges")) {
+        otpChallengeDeletions.push(String(values[0]));
+        const index = otpChallenges.findIndex((challenge) => challenge.id === values[0]);
+        if (index >= 0) otpChallenges.splice(index, 1);
+        return { rows: [] as T[], rowCount: index >= 0 ? 1 : 0 };
+      }
+      if (sql.startsWith("WITH candidate AS MATERIALIZED")) {
+        const [userId, sessionId, suppliedHash, purposePattern, allowedRoles, eventType] = values;
+        const purposePrefix = String(purposePattern).slice(0, -1);
+        const challenge = [...otpChallenges]
+          .reverse()
+          .find(
+            (candidate) =>
+              candidate.userId === userId &&
+              candidate.sessionId === sessionId &&
+              candidate.codeHash.startsWith(purposePrefix) &&
+              !candidate.consumed,
+          );
+        if (
+          !challenge ||
+          portalStatus !== "active" ||
+          !Array.isArray(allowedRoles) ||
+          !allowedRoles.includes(portalRole) ||
+          challenge.attempts >= 5
+        ) {
+          return { rows: [] as T[], rowCount: 0 };
+        }
+        const codeValid = challenge.codeHash === suppliedHash;
+        if (codeValid) {
+          challenge.consumed = true;
+          auditEvents.push(String(eventType));
+          otpSuccessEvents.push(String(eventType));
+        } else {
+          challenge.attempts += 1;
+        }
+        return {
+          rows: [
+            {
+              code_valid: codeValid,
+              session_updated: codeValid,
+              audit_recorded: codeValid,
+            },
           ] as T[],
           rowCount: 1,
         };
@@ -229,6 +304,10 @@ async function createHarness(options: HarnessOptions = {}) {
     },
     sendTemplateMail: async (template, to, data, context) => {
       mailCalls.push({ template, to, data, context });
+      if (template === "admin-otp" && options.adminOtpDelivery) {
+        adminOtpDeliveryCount += 1;
+        await options.adminOtpDelivery(adminOtpDeliveryCount);
+      }
       if (template === "catalog-staff-welcome" && options.failStaffInvitation)
         throw new Error("MAIL_PROVIDER_FAILED");
     },
@@ -308,12 +387,17 @@ async function createHarness(options: HarnessOptions = {}) {
     auth,
     auditEvents,
     auditPayloads,
+    otpSuccessEvents,
     database,
     emailOtpDeliveries,
     get,
     passwordChangedRecipients,
     passwordResetDeliveries,
     mailCalls,
+    getOtpChallenges() {
+      return otpChallenges.map((challenge) => ({ ...challenge }));
+    },
+    otpChallengeDeletions,
     post,
     postWithHeaders,
     register,
@@ -322,6 +406,10 @@ async function createHarness(options: HarnessOptions = {}) {
     },
     setFailSms(value: boolean) {
       failSms = value;
+    },
+    setPortalRole(role: string, status = "active") {
+      portalRole = role;
+      portalStatus = status;
     },
     smsDeliveries,
     verificationLinks,
@@ -1088,6 +1176,441 @@ test("Super Admin OTP uses the server security mailbox instead of the signed-in 
   assert.equal(harness.mailCalls.at(-1)?.template, "super-admin-otp");
   assert.equal(harness.mailCalls.at(-1)?.to, "quadrate.lk@gmail.com");
   assert.notEqual(harness.mailCalls.at(-1)?.to, signedInEmail);
+
+  const mailData = asJsonObject(harness.mailCalls.at(-1)?.data);
+  const verified = await harness.post(
+    "/api/auth/super-admin/verify-otp",
+    { code: mailData?.code },
+    signIn.cookie,
+  );
+  assert.equal(verified.response.status, 200);
+  const replay = await harness.post(
+    "/api/auth/super-admin/verify-otp",
+    { code: mailData?.code },
+    signIn.cookie,
+  );
+  assert.equal(replay.response.status, 403);
+});
+
+test("Admin email OTP is purpose-bound and single-use", async (t) => {
+  const harness = await createHarness({ portalRole: "admin" });
+  t.after(() => harness.database.close());
+  const email = "admin-otp@example.com";
+  const password = "StrongPassword12!";
+
+  const registration = await harness.post(
+    "/api/auth/sign-up/email",
+    {
+      name: "Administrator",
+      email,
+      password,
+    },
+    undefined,
+    "127.0.0.51",
+  );
+  assert.equal(registration.response.status, 200);
+  harness.database.prepare("UPDATE auth_users SET email_verified = 1 WHERE email = ?").run(email);
+  const signIn = await harness.post(
+    "/api/auth/sign-in/email",
+    { email, password },
+    undefined,
+    "127.0.0.51",
+  );
+  assert.equal(signIn.response.status, 200);
+
+  const issued = await harness.post("/api/auth/admin/request-otp", {}, signIn.cookie);
+  assert.equal(issued.response.status, 200);
+  const mailData = asJsonObject(harness.mailCalls.at(-1)?.data);
+  const code = mailData?.code;
+
+  const crossPurpose = await harness.post(
+    "/api/auth/super-admin/verify-otp",
+    { code },
+    signIn.cookie,
+  );
+  assert.equal(crossPurpose.response.status, 403);
+
+  const wrongCode = code === "000000" ? "000001" : "000000";
+  const wrongAttempt = await harness.post(
+    "/api/auth/admin/verify-otp",
+    { code: wrongCode },
+    signIn.cookie,
+  );
+  assert.equal(wrongAttempt.response.status, 403);
+
+  const concurrent = await Promise.all([
+    harness.post("/api/auth/admin/verify-otp", { code }, signIn.cookie),
+    harness.post("/api/auth/admin/verify-otp", { code }, signIn.cookie),
+  ]);
+  assert.deepEqual(concurrent.map((result) => result.response.status).sort(), [200, 403]);
+});
+
+test("failed Admin OTP delivery deletes only its own challenge during a parallel resend", async (t) => {
+  let releaseFirstDelivery!: () => void;
+  let notifyFirstDeliveryStarted!: () => void;
+  const firstDeliveryStarted = new Promise<void>((resolve) => {
+    notifyFirstDeliveryStarted = resolve;
+  });
+  const firstDeliveryGate = new Promise<void>((resolve) => {
+    releaseFirstDelivery = resolve;
+  });
+  const harness = await createHarness({
+    portalRole: "admin",
+    adminOtpDelivery: async (deliveryNumber) => {
+      if (deliveryNumber === 1) {
+        notifyFirstDeliveryStarted();
+        await firstDeliveryGate;
+        throw new Error("MAIL_PROVIDER_FAILED");
+      }
+    },
+  });
+  t.after(() => harness.database.close());
+  const email = "parallel-admin-otp@example.com";
+  const password = "StrongPassword12!";
+  const registration = await harness.post(
+    "/api/auth/sign-up/email",
+    { name: "Administrator", email, password },
+    undefined,
+    "127.0.0.53",
+  );
+  assert.equal(registration.response.status, 200);
+  harness.database.prepare("UPDATE auth_users SET email_verified = 1 WHERE email = ?").run(email);
+  const signIn = await harness.post(
+    "/api/auth/sign-in/email",
+    { email, password },
+    undefined,
+    "127.0.0.53",
+  );
+  assert.equal(signIn.response.status, 200);
+
+  const failedDelivery = harness.post("/api/auth/admin/request-otp", {}, signIn.cookie);
+  await firstDeliveryStarted;
+  const successfulDelivery = await harness.post("/api/auth/admin/request-otp", {}, signIn.cookie);
+  assert.equal(successfulDelivery.response.status, 200);
+  const [failedChallenge, retainedChallenge] = harness.getOtpChallenges();
+  assert.ok(failedChallenge);
+  assert.ok(retainedChallenge);
+
+  releaseFirstDelivery();
+  const failedResponse = await failedDelivery;
+  assert.equal(failedResponse.response.status, 503);
+  assert.equal(requireJsonObject(failedResponse.payload).error, "OTP_DELIVERY_UNAVAILABLE");
+  assert.deepEqual(harness.otpChallengeDeletions, [failedChallenge.id]);
+  assert.deepEqual(
+    harness.getOtpChallenges().map((challenge) => challenge.id),
+    [retainedChallenge.id],
+  );
+});
+
+test(
+  "PostgreSQL Admin OTP verification serializes consumes and rolls back an unaudited elevation",
+  { skip: !process.env.AUTH_OTP_TEST_DATABASE_URL },
+  async () => {
+    const connectionString = process.env.AUTH_OTP_TEST_DATABASE_URL;
+    assert.ok(connectionString);
+    const schema = `auth_otp_${randomUUID().replaceAll("-", "")}`;
+    const setup = new Client({ connectionString });
+    await setup.connect();
+    try {
+      await setup.query(`CREATE SCHEMA ${schema}`);
+      await setup.query(`
+        CREATE TABLE ${schema}.portal_users (
+          auth_user_id text PRIMARY KEY,
+          role text NOT NULL,
+          status text NOT NULL,
+          contact_name text,
+          email text,
+          phone text
+        );
+        CREATE TABLE ${schema}.auth_sessions (
+          id text PRIMARY KEY,
+          user_id text NOT NULL,
+          expires_at timestamptz NOT NULL,
+          "mfaVerifiedAt" timestamptz,
+          "superAdminVerifiedAt" timestamptz
+        );
+        CREATE TABLE ${schema}.auth_super_admin_challenges (
+          id varchar(64) PRIMARY KEY,
+          user_id varchar(64) NOT NULL,
+          session_id varchar(64) NOT NULL,
+          code_hash varchar(128) NOT NULL,
+          expires_at timestamptz NOT NULL,
+          attempts integer NOT NULL DEFAULT 0,
+          last_sent_at timestamptz NOT NULL DEFAULT NOW(),
+          consumed_at timestamptz,
+          created_at timestamptz NOT NULL DEFAULT NOW()
+        );
+        CREATE TABLE ${schema}.auth_audit_logs (
+          auth_user_id text,
+          event_type text NOT NULL,
+          outcome text NOT NULL,
+          metadata jsonb NOT NULL DEFAULT '{}'::jsonb,
+          created_at timestamptz NOT NULL DEFAULT NOW()
+        );
+      `);
+    } catch (error) {
+      await setup.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`).catch(() => undefined);
+      throw error;
+    } finally {
+      await setup.end();
+    }
+
+    const pool = new Pool({
+      connectionString,
+      max: 4,
+      options: `-c search_path=${schema}`,
+    });
+    try {
+      const userId = randomUUID();
+      const sessionId = randomUUID();
+      const email = "otp-admin@example.test";
+      const deliveredCodes: string[] = [];
+      await pool.query(
+        "INSERT INTO portal_users (auth_user_id, role, status, contact_name, email) VALUES ($1, 'admin', 'active', 'OTP Admin', $2)",
+        [userId, email],
+      );
+      await pool.query(
+        `INSERT INTO auth_sessions (id, user_id, expires_at)
+         VALUES ($1, $2, NOW() + INTERVAL '1 hour')`,
+        [sessionId, userId],
+      );
+
+      let activeBarrier:
+        { remaining: number; promise: Promise<void>; release: () => void } | undefined;
+      const database = {
+        async query<T = unknown>(sql: string, values: readonly unknown[] = []) {
+          if (sql.startsWith("WITH candidate AS MATERIALIZED") && activeBarrier) {
+            const barrier = activeBarrier;
+            barrier.remaining -= 1;
+            if (barrier.remaining === 0) {
+              activeBarrier = undefined;
+              barrier.release();
+            }
+            await barrier.promise;
+          }
+          const result = await pool.query(sql, [...values] as never[]);
+          return { rows: result.rows as T[], rowCount: result.rowCount };
+        },
+      };
+      const auth = {
+        api: {
+          async getSession() {
+            return {
+              session: { id: sessionId },
+              user: { id: userId, email, name: "OTP Admin", emailVerified: true },
+            };
+          },
+        },
+      } as unknown as AuthService;
+      const app = createAuthApp({
+        auth,
+        database,
+        config: {
+          environment: "test",
+          port: 3000,
+          databaseUrl: connectionString,
+          secret: "isolated-postgres-otp-test-secret-32-chars",
+          baseUrl: "http://localhost:3000",
+          baseDomain: "localhost",
+          buyerBaseUrl: "http://localhost:5173",
+          adminBaseUrl: "http://localhost:5174",
+          superAdminBaseUrl: "http://localhost:5175",
+          jwtIssuer: "integration-test",
+          jwtAudience: "integration-test",
+          internalMailToken: "mail-token",
+          internalAuthAdminToken: "admin-token",
+          sms: { provider: "test" },
+          trustedProxies: [],
+          smtp: { host: "", port: 0, user: "", password: "", from: "", displayName: "" },
+          trustedOrigins: ["http://localhost:5174"],
+          secureCookies: false,
+          superAdminOtpEmail: "security@example.test",
+        } as Parameters<typeof createAuthApp>[0]["config"],
+        sendTemplateMail: async (template, _to, data) => {
+          const payload = asJsonObject(data);
+          if (template === "admin-otp" && typeof payload?.code === "string") {
+            deliveredCodes.push(payload.code);
+          }
+        },
+        smsGateway: {
+          available: false,
+          async sendOtp() {},
+          async sendMessage() {},
+        },
+      });
+
+      async function post(path: string, body: Record<string, unknown> = {}) {
+        return app.request(`http://localhost:3000${path}`, {
+          method: "POST",
+          headers: {
+            origin: "http://localhost:5174",
+            "content-type": "application/json",
+          },
+          body: JSON.stringify(body),
+        });
+      }
+
+      async function issueOtp() {
+        await pool.query(
+          "UPDATE auth_super_admin_challenges SET created_at = NOW() - INTERVAL '1 hour', last_sent_at = NOW() - INTERVAL '2 minutes'",
+        );
+        const previousCodeCount = deliveredCodes.length;
+        const response = await post("/api/auth/admin/request-otp");
+        assert.equal(response.status, 200, await response.clone().text());
+        assert.equal(deliveredCodes.length, previousCodeCount + 1);
+        const challenge = await pool.query<{ id: string }>(
+          "SELECT id FROM auth_super_admin_challenges ORDER BY created_at DESC LIMIT 1",
+        );
+        assert.ok(challenge.rows[0]);
+        return { id: challenge.rows[0].id, code: deliveredCodes.at(-1)! };
+      }
+
+      function armVerificationBarrier(parties: number) {
+        let release!: () => void;
+        const promise = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        activeBarrier = { remaining: parties, promise, release };
+      }
+
+      const first = await issueOtp();
+      const crossPurpose = await post("/api/auth/super-admin/verify-otp", { code: first.code });
+      assert.equal(crossPurpose.status, 403);
+
+      armVerificationBarrier(2);
+      const correctRacers = await Promise.all([
+        post("/api/auth/admin/verify-otp", { code: first.code }),
+        post("/api/auth/admin/verify-otp", { code: first.code }),
+      ]);
+      assert.deepEqual(correctRacers.map((response) => response.status).sort(), [200, 403]);
+      const consumed = await pool.query<{
+        attempts: number;
+        is_consumed: boolean;
+        verification_recorded: boolean;
+        success_audits: string;
+      }>(
+        `SELECT challenge.attempts,
+                challenge.consumed_at IS NOT NULL AS is_consumed,
+                session."mfaVerifiedAt" IS NOT NULL AS verification_recorded,
+                (SELECT count(*)::text FROM auth_audit_logs
+                 WHERE event_type = 'admin_email_otp_verified' AND outcome = 'success') AS success_audits
+         FROM auth_super_admin_challenges AS challenge
+         JOIN auth_sessions AS session ON session.id = challenge.session_id
+         WHERE challenge.id = $1`,
+        [first.id],
+      );
+      assert.deepEqual(consumed.rows[0], {
+        attempts: 0,
+        is_consumed: true,
+        verification_recorded: true,
+        success_audits: "1",
+      });
+
+      const second = await issueOtp();
+      const wrongCodes = [
+        second.code === "000000" ? "000001" : "000000",
+        second.code === "999999" ? "999998" : "999999",
+      ];
+      assert.notEqual(wrongCodes[0], second.code);
+      assert.notEqual(wrongCodes[1], second.code);
+      armVerificationBarrier(2);
+      const wrongRacers = await Promise.all(
+        wrongCodes.map((code) => post("/api/auth/admin/verify-otp", { code })),
+      );
+      assert.deepEqual(
+        wrongRacers.map((response) => response.status),
+        [403, 403],
+      );
+      const wrongAttempts = await pool.query<{ attempts: number; is_consumed: boolean }>(
+        `SELECT attempts, consumed_at IS NOT NULL AS is_consumed
+         FROM auth_super_admin_challenges WHERE id = $1`,
+        [second.id],
+      );
+      assert.deepEqual(wrongAttempts.rows[0], { attempts: 2, is_consumed: false });
+      assert.equal((await post("/api/auth/admin/verify-otp", { code: second.code })).status, 200);
+
+      const demoted = await issueOtp();
+      await pool.query("UPDATE portal_users SET role = 'buyer' WHERE auth_user_id = $1", [userId]);
+      assert.equal((await post("/api/auth/admin/verify-otp", { code: demoted.code })).status, 403);
+      const demotedChallenge = await pool.query<{ is_consumed: boolean }>(
+        "SELECT consumed_at IS NOT NULL AS is_consumed FROM auth_super_admin_challenges WHERE id = $1",
+        [demoted.id],
+      );
+      assert.deepEqual(demotedChallenge.rows[0], { is_consumed: false });
+
+      await pool.query("UPDATE portal_users SET role = 'admin' WHERE auth_user_id = $1", [userId]);
+      await pool.query('UPDATE auth_sessions SET "mfaVerifiedAt" = NULL WHERE id = $1', [
+        sessionId,
+      ]);
+      const unaudited = await issueOtp();
+      await pool.query(
+        `ALTER TABLE auth_audit_logs ADD CONSTRAINT reject_otp_success_audit
+         CHECK (event_type <> 'admin_email_otp_verified') NOT VALID`,
+      );
+      assert.equal(
+        (await post("/api/auth/admin/verify-otp", { code: unaudited.code })).status,
+        500,
+      );
+      const rollback = await pool.query<{
+        is_consumed: boolean;
+        verification_recorded: boolean;
+      }>(
+        `SELECT challenge.consumed_at IS NOT NULL AS is_consumed,
+                session."mfaVerifiedAt" IS NOT NULL AS verification_recorded
+         FROM auth_super_admin_challenges AS challenge
+         JOIN auth_sessions AS session ON session.id = challenge.session_id
+         WHERE challenge.id = $1`,
+        [unaudited.id],
+      );
+      assert.deepEqual(rollback.rows[0], {
+        is_consumed: false,
+        verification_recorded: false,
+      });
+    } finally {
+      await pool.end();
+      const cleanup = new Client({ connectionString });
+      await cleanup.connect();
+      try {
+        await cleanup.query(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+      } finally {
+        await cleanup.end();
+      }
+    }
+  },
+);
+
+test("Super Admin OTP cannot authorize a session after its portal role is demoted", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+  const email = "demoted-super-admin@example.com";
+  const password = "StrongPassword12!";
+  const registration = await harness.post(
+    "/api/auth/sign-up/email",
+    {
+      name: "Super Administrator",
+      email,
+      password,
+    },
+    undefined,
+    "127.0.0.52",
+  );
+  assert.equal(registration.response.status, 200);
+  harness.database.prepare("UPDATE auth_users SET email_verified = 1 WHERE email = ?").run(email);
+  const signIn = await harness.post(
+    "/api/auth/sign-in/email",
+    { email, password },
+    undefined,
+    "127.0.0.52",
+  );
+  assert.equal(signIn.response.status, 200);
+  const issued = await harness.post("/api/auth/super-admin/request-otp", {}, signIn.cookie);
+  assert.equal(issued.response.status, 200);
+
+  const code = asJsonObject(harness.mailCalls.at(-1)?.data)?.code;
+  harness.setPortalRole("buyer");
+  const verify = await harness.post("/api/auth/super-admin/verify-otp", { code }, signIn.cookie);
+  assert.equal(verify.response.status, 403);
+  assert.equal(harness.otpSuccessEvents.includes("super_admin_otp_verified"), false);
 });
 
 test("Super Admin JWT keeps the verified session elevated for seven days", () => {

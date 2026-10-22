@@ -51,6 +51,12 @@ type Props = {
   onToggleFavorite: (productId: number) => void;
 };
 
+function parseRequestedCatalogPage(value: string | null): number | null {
+  if (!value || !/^[1-9]\d*$/.test(value)) return null;
+  const page = Number(value);
+  return Number.isSafeInteger(page) ? page : null;
+}
+
 type CatalogFilters = {
   category: string;
   sort: "Featured" | "Price: low to high" | "Price: high to low";
@@ -124,9 +130,13 @@ function CatalogViewContent({
   const favoriteIdSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
   const [mobileFilters, setMobileFilters] = useState(false);
-  const [filtersCollapsed, setFiltersCollapsed] = useState(
-    () => window.localStorage.getItem("atc.buyer.filtersCollapsed") === "1",
-  );
+  const [filtersCollapsed, setFiltersCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem("atc.buyer.filtersCollapsed") === "1";
+    } catch {
+      return false;
+    }
+  });
   const [searchDebounced, setSearchDebounced] = useState(searchQuery);
   const filters = useMemo(() => parseCatalogState(searchParams), [searchParams]);
 
@@ -136,7 +146,9 @@ function CatalogViewContent({
   const loadedCatalogPageCountRef = useRef(0);
   const loadMoreInFlightRef = useRef(false);
   const resultsHeadingRef = useRef<HTMLHeadingElement>(null);
-  const requestedPage = Math.max(1, Math.floor(Number(searchParams.get("catalogPage")) || 1));
+  const rawRequestedPage = searchParams.get("catalogPage");
+  const parsedRequestedPage = parseRequestedCatalogPage(rawRequestedPage);
+  const requestedPage = parsedRequestedPage ?? 1;
   const clearingFiltersRef = useRef(false);
 
   useEffect(() => {
@@ -170,6 +182,11 @@ function CatalogViewContent({
     },
     [setSearchParams],
   );
+  useEffect(() => {
+    if (rawRequestedPage !== null && parsedRequestedPage === null) {
+      updateQuery({ catalogPage: undefined });
+    }
+  }, [parsedRequestedPage, rawRequestedPage, updateQuery]);
   useEffect(() => {
     const reset = () => updateQuery({ catalogPage: undefined });
     window.addEventListener("catalog-offer-boundary", reset);
@@ -264,6 +281,8 @@ function CatalogViewContent({
   }, [catalogPages, pageIndex]);
   const facets = firstCatalogPage?.facets;
   const totalCatalogCount = firstCatalogPage?.totalCount ?? facets?.totalCount ?? null;
+  const maximumRestorablePage =
+    totalCatalogCount === null ? null : Math.max(1, Math.ceil(totalCatalogCount / PAGE_SIZE));
   const navigationFacetContextKey = JSON.stringify({
     search: catalogReadFilters.search.trim(),
     inStockOnly: catalogReadFilters.inStockOnly,
@@ -313,6 +332,18 @@ function CatalogViewContent({
     filters.category !== "Favourites" &&
     (pageIndex + 1 < catalogPages.length || Boolean(hasNextPage));
 
+  useEffect(() => {
+    if (
+      maximumRestorablePage !== null &&
+      requestedPage > maximumRestorablePage &&
+      !catalogQuery.isFetching
+    ) {
+      updateQuery({
+        catalogPage: maximumRestorablePage === 1 ? undefined : String(maximumRestorablePage),
+      });
+    }
+  }, [catalogQuery.isFetching, maximumRestorablePage, requestedPage, updateQuery]);
+
   const navigatePage = useCallback(
     async (next: number) => {
       if (loadMoreInFlightRef.current) return;
@@ -343,6 +374,7 @@ function CatalogViewContent({
     if (
       filters.category !== "Favourites" &&
       requestedPage > catalogPages.length &&
+      (maximumRestorablePage === null || requestedPage <= maximumRestorablePage) &&
       hasNextPage &&
       !catalogQuery.isFetching &&
       !catalogQuery.error
@@ -353,6 +385,7 @@ function CatalogViewContent({
     requestedPage,
     catalogPages.length,
     hasNextPage,
+    maximumRestorablePage,
     catalogQuery.isFetching,
     catalogQuery.error,
     filters.category,
@@ -689,7 +722,11 @@ function CatalogViewContent({
           onToggleCollapsed={() => {
             setFiltersCollapsed((val) => {
               const next = !val;
-              window.localStorage.setItem("atc.buyer.filtersCollapsed", next ? "1" : "0");
+              try {
+                window.localStorage.setItem("atc.buyer.filtersCollapsed", next ? "1" : "0");
+              } catch {
+                // Keep the panel interactive when optional persistence is blocked.
+              }
               return next;
             });
           }}

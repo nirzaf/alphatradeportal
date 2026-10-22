@@ -10,6 +10,7 @@ from sqlalchemy import BigInteger, Boolean, Integer, String, column, func, selec
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.notifications.localization import stock_alert_sms
 from app.modules.notifications.models import StockAlert
 from app.modules.notifications.public import queue_email, queue_sms
 from app.modules.notifications.service import create_notification
@@ -292,7 +293,11 @@ async def process_stock_alert_batch() -> int:
                 sms_entry = await queue_sms(
                     db,
                     user.get("phone"),
-                    f"{product_name} is back in stock at Alpha Trade Centre.",
+                    stock_alert_sms(
+                        product_name,
+                        f"{settings.buyer_portal_url}/?product={alert.product_id}",
+                        user.get("language_preference"),
+                    ),
                     purpose="stock-alert",
                     language=user.get("language_preference"),
                     entity_type="product",

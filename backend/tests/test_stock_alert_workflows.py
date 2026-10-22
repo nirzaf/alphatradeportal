@@ -59,6 +59,10 @@ async def test_stock_worker_enqueues_enabled_channels_transactionally_and_comple
     alerts.create_notification.assert_awaited_once()
     alerts.queue_email.assert_awaited_once()
     alerts.queue_sms.assert_awaited_once()
+    sms_args = alerts.queue_sms.await_args.args
+    assert "Tea is back in stock" in sms_args[2]
+    assert f"{alerts.settings.buyer_portal_url}/?product=2" in sms_args[2]
+    assert alerts.queue_sms.await_args.kwargs["language"] == "en"
     db.commit.assert_awaited_once()
     sql = str(db.execute.call_args_list[0].args[0])
     assert "portal_users.status" in sql and "products.active" in sql and "LIMIT" in sql

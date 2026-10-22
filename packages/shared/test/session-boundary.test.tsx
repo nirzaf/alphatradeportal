@@ -8,12 +8,18 @@ const authMocks = vi.hoisted(() => ({
   verifyAdminOtp: vi.fn(),
   verifySuperAdminOtp: vi.fn(),
 }));
-const apiMocks = vi.hoisted(() => ({ getMe: vi.fn() }));
+const apiMocks = vi.hoisted(() => ({ getMe: vi.fn(), getOnboardingStatus: vi.fn() }));
 const tokenMocks = vi.hoisted(() => ({
   clearAccessToken: vi.fn(),
+  clearEstablishedAccessTokenPrincipal: vi.fn(),
+  establishAccessTokenPrincipal: vi.fn(() => true),
   getAccessToken: vi.fn(),
   getAccessTokenClaims: vi.fn(() => ({})),
+  isAccessTokenPrincipalTransitionPending: vi.fn(() => false),
+  resetAccessTokenPrincipalState: vi.fn(),
   setAccessToken: vi.fn(),
+  subscribeToAccessTokenPrincipalChange: vi.fn(),
+  principalChangeHandler: null as null | (() => void),
 }));
 
 vi.mock("../src/auth/auth-client", () => ({
@@ -27,10 +33,14 @@ vi.mock("../src/auth/auth-client", () => ({
   verifyAdminOtp: authMocks.verifyAdminOtp,
   verifySuperAdminOtp: authMocks.verifySuperAdminOtp,
 }));
-vi.mock("../src/api/auth", () => ({ getMe: apiMocks.getMe }));
+vi.mock("../src/api/auth", () => ({
+  getMe: apiMocks.getMe,
+  getOnboardingStatus: apiMocks.getOnboardingStatus,
+}));
 vi.mock("../src/auth/token-manager", () => tokenMocks);
 
 import { AuthProvider, useAuth } from "../src/contexts/AuthContext";
+import { RequestError } from "../src/api/client";
 import QueryProvider, { createAppQueryClient } from "../src/query/QueryProvider";
 import { resetSessionQueryCache } from "../src/query/session-cache";
 
@@ -65,11 +75,16 @@ function QueryClientCapture() {
 }
 
 function BoundaryHarness() {
-  const { user, logout, verifySuperAdminOtp } = useAuth();
+  const { user, logout, verifySuperAdminOtp, authReadState, refreshUser } = useAuth();
 
   return (
     <>
       <output aria-label="current-user">{user?.email ?? "signed-out"}</output>
+      <output aria-label="user-status">{user?.status ?? "none"}</output>
+      <output aria-label="auth-read-state">{authReadState}</output>
+      <button type="button" onClick={() => void refreshUser()}>
+        Retry identity
+      </button>
       <button
         type="button"
         onClick={() =>
@@ -106,10 +121,22 @@ describe("authenticated session boundary", () => {
     authMocks.verifyAdminOtp.mockReset().mockResolvedValue(undefined);
     authMocks.verifySuperAdminOtp.mockReset().mockResolvedValue(undefined);
     apiMocks.getMe.mockReset().mockResolvedValue(buyer);
+    apiMocks.getOnboardingStatus.mockReset();
     tokenMocks.clearAccessToken.mockReset();
+    tokenMocks.clearEstablishedAccessTokenPrincipal.mockReset();
+    tokenMocks.establishAccessTokenPrincipal.mockReset().mockReturnValue(true);
     tokenMocks.getAccessToken.mockReset().mockResolvedValue("header.payload.signature");
     tokenMocks.getAccessTokenClaims.mockReset().mockReturnValue({});
+    tokenMocks.isAccessTokenPrincipalTransitionPending.mockReset().mockReturnValue(false);
+    tokenMocks.resetAccessTokenPrincipalState.mockReset();
     tokenMocks.setAccessToken.mockReset();
+    tokenMocks.principalChangeHandler = null;
+    tokenMocks.subscribeToAccessTokenPrincipalChange.mockReset().mockImplementation((handler) => {
+      tokenMocks.principalChangeHandler = handler;
+      return () => {
+        tokenMocks.principalChangeHandler = null;
+      };
+    });
     activeQueryClient = undefined;
     authMocks.getSession.mockResolvedValue({
       data: { user: { email: buyer.email, name: buyer.name } },
@@ -142,6 +169,109 @@ describe("authenticated session boundary", () => {
     expect(activeQueryClient?.getQueryData(["private-data"])).toBeUndefined();
     expect(document.body.dataset.logoutError).toBeUndefined();
     expect(tokenMocks.clearAccessToken).toHaveBeenCalled();
+  });
+
+  it("keeps a transient identity-read failure recoverable without showing a signed-out state", async () => {
+    apiMocks.getMe.mockRejectedValueOnce(new RequestError("Service unavailable", 503));
+    renderBoundary();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("auth-read-state").textContent).toBe("unavailable"),
+    );
+    expect(screen.getByLabelText("current-user").textContent).toBe("signed-out");
+    expect(tokenMocks.clearAccessToken).toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry identity" }));
+    await waitFor(() => expect(screen.getByLabelText("auth-read-state").textContent).toBe("ready"));
+    expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email);
+  });
+
+  it("does not turn an unrelated profile denial into a synthetic Buyer", async () => {
+    apiMocks.getMe.mockRejectedValueOnce(new RequestError("Forbidden", 403, "ROLE_DENIED"));
+    renderBoundary();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("auth-read-state").textContent).toBe("denied"),
+    );
+    expect(screen.getByLabelText("current-user").textContent).toBe("signed-out");
+  });
+
+  it("allows verified mobile Buyer onboarding when an optional email is present", async () => {
+    const phoneSessionUser = {
+      name: "Phone Buyer",
+      email: "phone-buyer@example.com",
+      emailVerified: false,
+      phoneNumber: "+94772049123",
+      phoneNumberVerified: true,
+    };
+    authMocks.getSession.mockResolvedValueOnce({ data: { user: phoneSessionUser } });
+    apiMocks.getMe.mockRejectedValueOnce(
+      new RequestError("Profile required", 403, "PORTAL_PROFILE_REQUIRED"),
+    );
+    apiMocks.getOnboardingStatus.mockResolvedValueOnce({
+      status: "profile_required",
+      profile_required: true,
+      status_reason: null,
+      status_changed_at: null,
+    });
+    renderBoundary();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("user-status").textContent).toBe("profile_required"),
+    );
+    expect(screen.getByLabelText("auth-read-state").textContent).toBe("ready");
+    expect(screen.getByLabelText("current-user").textContent).toBe("phone-buyer@example.com");
+    expect(apiMocks.getOnboardingStatus).toHaveBeenCalledOnce();
+  });
+
+  it("does not synthesize a Buyer when onboarding status says no profile is required", async () => {
+    const phoneSessionUser = {
+      name: "Phone Buyer",
+      email: "phone-buyer@example.com",
+      emailVerified: false,
+      phoneNumber: "+94772049123",
+      phoneNumberVerified: true,
+    };
+    authMocks.getSession.mockResolvedValueOnce({ data: { user: phoneSessionUser } });
+    apiMocks.getMe.mockRejectedValueOnce(
+      new RequestError("Profile required", 403, "PORTAL_PROFILE_REQUIRED"),
+    );
+    apiMocks.getOnboardingStatus.mockResolvedValueOnce({
+      status: "active",
+      profile_required: false,
+      status_reason: null,
+      status_changed_at: null,
+    });
+    renderBoundary();
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("auth-read-state").textContent).toBe("denied"),
+    );
+    expect(screen.getByLabelText("current-user").textContent).toBe("signed-out");
+  });
+
+  it("clears old-principal state and rehydrates the new account after a token identity change", async () => {
+    const nextBuyer = { ...buyer, id: 2, email: "buyer-b@example.com", name: "Buyer B" };
+    renderBoundary();
+    await waitFor(() =>
+      expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email),
+    );
+    activeQueryClient?.setQueryData(["private-data"], "buyer A data");
+    authMocks.getSession.mockResolvedValueOnce({
+      data: { user: { email: nextBuyer.email, name: nextBuyer.name } },
+    });
+    apiMocks.getMe.mockResolvedValueOnce(nextBuyer);
+    tokenMocks.isAccessTokenPrincipalTransitionPending.mockReturnValue(true);
+
+    act(() => tokenMocks.principalChangeHandler?.());
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("current-user").textContent).toBe(nextBuyer.email),
+    );
+    expect(activeQueryClient?.getQueryData(["private-data"])).toBeUndefined();
+    expect(tokenMocks.clearEstablishedAccessTokenPrincipal).toHaveBeenCalledOnce();
+    expect(tokenMocks.getAccessToken).toHaveBeenLastCalledWith(true, true);
+    expect(apiMocks.getMe).toHaveBeenLastCalledWith(true);
   });
 
   it("hydrates a support target and logs out only the support session", async () => {

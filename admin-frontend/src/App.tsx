@@ -9,6 +9,7 @@ import {
 } from "react-router-dom";
 import {
   AsyncButton,
+  AuthReadBoundaryScreen,
   Dialog,
   PortalSupportAccessGate,
   Toast,
@@ -81,7 +82,7 @@ function AccessDeniedScreen({ onLogout }: { onLogout: () => void }) {
 
 function AppContent() {
   const { t } = useLanguage();
-  const { user, loading: authLoading, mfaEnabled, logout } = useAuth();
+  const { user, loading: authLoading, authReadState, refreshUser, mfaEnabled, logout } = useAuth();
   const claims = getAccessTokenClaims();
   const superAdminElevated =
     claims.super_admin_elevated === true &&
@@ -224,6 +225,14 @@ function AppContent() {
       >
         {t("loadingPortal")}
       </main>
+    );
+  if (authReadState !== "ready")
+    return (
+      <AuthReadBoundaryScreen
+        state={authReadState}
+        onRetry={() => refreshUser()}
+        onLogout={logout}
+      />
     );
   if (!user) return <LoginScreen />;
   if (user.role !== "admin" && user.role !== "super_admin" && user.role !== "catalog_staff")

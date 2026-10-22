@@ -18,6 +18,7 @@ def valid_identity(monkeypatch):
             "contact_email": "buyer@example.com",
             "phone_number": "+94771234567",
             "phone_number_verified": True,
+            "email_verified": True,
             "mfa": True,
         }
 
@@ -26,6 +27,9 @@ def valid_identity(monkeypatch):
 
 def test_users_me_returns_linked_portal_user(client, valid_identity):
     user = make_user()
+    user.status = "suspended"
+    user.status_reason = "Security review required."
+    user.status_changed_at = datetime(2026, 8, 20, 10, 0, tzinfo=timezone.utc)
     queue_session(client, FakeResult(user))
 
     response = client.get("/api/users/me", headers={"Authorization": "Bearer valid-token"})
@@ -38,6 +42,10 @@ def test_users_me_returns_linked_portal_user(client, valid_identity):
     assert response.json()["district"] == user.district
     assert response.json()["business_type"] == user.business_type
     assert response.json()["language_preference"] == "en"
+    assert response.json()["status_reason"] == user.status_reason
+    assert datetime.fromisoformat(response.json()["status_changed_at"].replace("Z", "+00:00")) == (
+        user.status_changed_at
+    )
 
 
 def test_users_me_updates_last_active_timestamp(client, valid_identity):
@@ -278,7 +286,7 @@ def test_profile_update_rejects_unsupported_language(client, valid_identity):
 
 
 def test_onboarding_profile_defaults_language_to_english(client, valid_identity):
-    session = FakeSession([FakeResult(None)])
+    session = FakeSession([FakeResult(None), FakeResult(None)])
     client.sessions.append(session)
 
     response = client.post(
@@ -309,7 +317,7 @@ def test_onboarding_profile_defaults_language_to_english(client, valid_identity)
 def test_onboarding_links_existing_profile_with_mixed_case_email(client, valid_identity):
     existing_user = make_user(email="Buyer@Example.COM")
     existing_user.auth_user_id = None
-    session = FakeSession([FakeResult(existing_user)])
+    session = FakeSession([FakeResult(None), FakeResult(existing_user)])
     client.sessions.append(session)
 
     response = client.post(
@@ -328,6 +336,42 @@ def test_onboarding_links_existing_profile_with_mixed_case_email(client, valid_i
     assert existing_user.auth_user_id == "auth-1"
 
 
+def test_onboarding_does_not_link_existing_profile_using_unverified_email(
+    client, valid_identity, monkeypatch
+):
+    existing_user = make_user(email="Buyer@Example.COM")
+    existing_user.auth_user_id = None
+    session = FakeSession([FakeResult(None), FakeResult(existing_user)])
+    client.sessions.append(session)
+
+    async def unverified_email_identity(_token):
+        return {
+            "sub": "unverified-auth-1",
+            "contact_email": "buyer@example.com",
+            "phone_number": "+94771234567",
+            "phone_number_verified": True,
+            "email_verified": False,
+        }
+
+    monkeypatch.setattr(
+        "app.platform.auth.jwt_verifier.verify_access_token", unverified_email_identity
+    )
+    response = client.post(
+        "/api/onboarding/profile",
+        headers={"Authorization": "Bearer valid-token"},
+        json={
+            "business_name": "Other Business",
+            "contact_name": "Other Buyer",
+            "district": "Colombo",
+            "city": "Pettah",
+        },
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "PROFILE_IDENTITY_CONFLICT"
+    assert existing_user.auth_user_id is None
+
+
 def test_onboarding_profile_concurrent_integrity_error_is_idempotent(client, valid_identity):
     from sqlalchemy.exc import IntegrityError
 
@@ -343,6 +387,7 @@ def test_onboarding_profile_concurrent_integrity_error_is_idempotent(client, val
 
     session = FailingSession(
         [
+            FakeResult(None),
             FakeResult(None),
             FakeResult(existing_user),
         ]

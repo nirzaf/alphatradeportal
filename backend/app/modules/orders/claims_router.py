@@ -34,7 +34,7 @@ from app.modules.orders.schemas import (
 from app.platform.auth.access import require_buyer_owner, require_role
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.concurrency import run_cpu_bound
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.settings.config import settings
 from app.platform.storage.image_artifacts import canonicalize_image
@@ -184,7 +184,7 @@ async def _owned_claim(
 async def create_claim(
     order_number: str,
     body: ClaimCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=100)] = None,
 ) -> ClaimOut:
@@ -426,7 +426,7 @@ async def _read_upload(upload: UploadFile) -> bytes:
 async def add_claim_attachment(
     claim_id: int,
     file: Annotated[UploadFile, File(...)],
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
 ) -> ClaimAttachmentOut:
     claim = await _owned_claim(db, buyer.id, claim_id, for_update=True)
@@ -588,7 +588,7 @@ async def get_admin_claim(
 async def update_admin_claim(
     claim_id: int,
     body: ClaimStatusUpdate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> ClaimOut:
     claim = (

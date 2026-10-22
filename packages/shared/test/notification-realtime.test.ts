@@ -36,11 +36,14 @@ describe("notification domain reconciliation", () => {
   it("refreshes only the matching Buyer data when a new order notice appears", async () => {
     const client = new QueryClient();
     client.setQueryData(["buyer", "orders"], []);
+    client.setQueryData(["buyer", "order", "A-1"], { status: "submitted" });
     client.setQueryData(["admin", "orders"], []);
 
     invalidateChangedDomains(client, feed([]), feed([item()]), "buyer", "buyer", false);
 
     expect(client.getQueryState(["buyer", "orders"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["buyer", "order", "A-1"])?.isInvalidated).toBe(true);
+    expect(client.getQueryState(["buyer", "order", "AT-2"])?.isInvalidated).toBeUndefined();
     expect(client.getQueryState(["admin", "orders"])?.isInvalidated).toBe(false);
   });
 

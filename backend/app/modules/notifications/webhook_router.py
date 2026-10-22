@@ -12,7 +12,7 @@ from app.modules.notifications.usesend_webhook import (
     verify_usesend_signature,
 )
 from app.modules.notifications.webhook_schemas import WebhookAcknowledgement
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 
@@ -36,7 +36,7 @@ async def _read_bounded_body(request: Request) -> bytes:
 @router.post("/usesend", response_model=WebhookAcknowledgement)
 async def receive_usesend_webhook(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     signature: Annotated[str | None, Header(alias="X-UseSend-Signature")] = None,
     timestamp: Annotated[str | None, Header(alias="X-UseSend-Timestamp")] = None,
     event_header: Annotated[str | None, Header(alias="X-UseSend-Event")] = None,

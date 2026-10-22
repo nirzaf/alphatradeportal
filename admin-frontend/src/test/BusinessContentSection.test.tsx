@@ -21,6 +21,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
   useAuth: () => ({
     user: { id: 1, name: "Admin", email: "admin@example.test", role: "admin" },
     loading: false,
+    authReadState: "ready",
     mfaEnabled: true,
     logout: mocks.logout,
   }),

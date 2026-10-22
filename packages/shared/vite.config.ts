@@ -65,6 +65,7 @@ export default defineConfig({
         "src/components/common/Pagination.tsx",
         "src/components/common/PasswordField.tsx",
         "src/components/common/PortalSupportAccessGate.tsx",
+        "src/components/common/AuthReadBoundaryScreen.tsx",
         "src/components/common/SupportSessionBoundary.tsx",
         "src/components/common/ProfileModal.tsx",
         "src/components/common/ResponsiveTable.tsx",

@@ -89,6 +89,18 @@ describe("shared API failure diagnostics", () => {
     );
   });
 
+  it("allows principal-transition tokens only for the authenticated identity read", async () => {
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 1 }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 1 }), { status: 200 }));
+
+    await request("/users/me", { allowAuthPrincipalTransition: true });
+    expect(tokenMocks.getAccessToken).toHaveBeenLastCalledWith(false, true);
+
+    await request("/orders", { allowAuthPrincipalTransition: true });
+    expect(tokenMocks.getAccessToken).toHaveBeenLastCalledWith(false);
+  });
+
   it.each([204, 205])("accepts an empty successful %s response", async (status) => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status }));
     await expect(

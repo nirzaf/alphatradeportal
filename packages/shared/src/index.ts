@@ -41,6 +41,7 @@ export {
 export { default as Toast } from "./components/common/Toast";
 export { default as BrandLogo } from "./components/common/BrandLogo";
 export { default as PortalSupportAccessGate } from "./components/common/PortalSupportAccessGate";
+export { default as AuthReadBoundaryScreen } from "./components/common/AuthReadBoundaryScreen";
 export { default as SupportSessionBoundary } from "./components/common/SupportSessionBoundary";
 export { default as NotificationIntentPrompt } from "./components/common/NotificationIntentPrompt";
 export { default as PasswordField } from "./components/common/PasswordField";

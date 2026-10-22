@@ -68,4 +68,14 @@ describe("pending approval messaging", () => {
     fireEvent.click(button);
     await waitFor(() => expect(logout).toHaveBeenCalledTimes(1));
   });
+
+  it("omits an invalid legacy change time without breaking the status screen", () => {
+    render(
+      <LanguageProvider>
+        <AccountStatusScreen status="suspended" changedAt="not-a-date" />
+      </LanguageProvider>,
+    );
+    expect(screen.getByRole("heading", { name: "Account suspended" })).toBeTruthy();
+    expect(screen.queryByText(/Status changed:/)).toBeNull();
+  });
 });

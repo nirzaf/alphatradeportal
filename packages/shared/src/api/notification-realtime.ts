@@ -34,11 +34,15 @@ export function invalidateChangedDomains(
   if (!changed) return;
 
   const families = new Set<string>();
+  const changedBuyerOrderNumbers = new Set<string>();
   for (const item of after.notifications) {
     if (previous.has(notificationSignature(item))) continue;
     switch (item.entity_type) {
       case "order":
         families.add("orders");
+        if (typeof item.entity_id === "string" && item.entity_id.trim()) {
+          changedBuyerOrderNumbers.add(item.entity_id.trim());
+        }
         break;
       case "buyer":
         families.add("buyers");
@@ -77,6 +81,10 @@ export function invalidateChangedDomains(
   };
   if (surface === "buyer") {
     if (families.has("orders")) invalidate(["buyer", "orders"]);
+    for (const orderNumber of changedBuyerOrderNumbers) {
+      invalidate(["buyer", "order", orderNumber]);
+    }
+    if (forceWorkspace) invalidate(["buyer", "order"]);
     if (families.has("claims")) invalidate(["buyer", "claims"]);
     if (families.has("products")) invalidate(["catalog"]);
     return;
@@ -144,6 +152,7 @@ export function startNotificationRealtime({
   let refreshInFlight = false;
   let refreshPending = false;
   let refreshPendingWorkspace = false;
+  const ownerNotificationQueryKey = notificationQueryKey.slice(0, 2);
   const refreshNotifications = (forceWorkspace = false) => {
     if (refreshTimer !== null) return;
     refreshTimer = setTimeout(() => {
@@ -154,19 +163,28 @@ export function startNotificationRealtime({
         return;
       }
       refreshInFlight = true;
-      const before = queryClient.getQueryData<NotificationListResponse>(notificationQueryKey);
+      const before = queryClient.getQueriesData<NotificationListResponse>({
+        queryKey: ownerNotificationQueryKey,
+      });
       void queryClient
-        .refetchQueries({ queryKey: notificationQueryKey, exact: true, type: "active" })
-        .then(() =>
-          invalidateChangedDomains(
-            queryClient,
-            before,
-            queryClient.getQueryData<NotificationListResponse>(notificationQueryKey),
-            surface,
-            role,
-            forceWorkspace,
-          ),
-        )
+        .refetchQueries({ queryKey: ownerNotificationQueryKey, type: "active" })
+        .then(() => {
+          if (disposed) return;
+          const after = queryClient.getQueriesData<NotificationListResponse>({
+            queryKey: ownerNotificationQueryKey,
+          });
+          const afterByKey = new Map(after.map(([key, data]) => [JSON.stringify(key), data]));
+          for (const [key, previous] of before) {
+            invalidateChangedDomains(
+              queryClient,
+              previous,
+              afterByKey.get(JSON.stringify(key)),
+              surface,
+              role,
+              forceWorkspace,
+            );
+          }
+        })
         .finally(() => {
           refreshInFlight = false;
           if (refreshPending && !disposed) {

@@ -28,7 +28,7 @@ from app.modules.notifications.schemas import (
 from app.platform.auth.access import require_active_stream_user, require_active_user
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.pagination import page_params
 
 router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
@@ -296,7 +296,7 @@ def _safe_notification_variables(value: object) -> dict[str, str | int | float |
 @router.patch("/read", response_model=NotificationReadBatchResponse)
 async def mark_notifications_read(
     body: NotificationReadBatch,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     user: Annotated[AuthenticatedUser, Depends(require_active_user)],
 ) -> NotificationReadBatchResponse:
     requested_ids = list(dict.fromkeys(body.ids))
@@ -346,7 +346,7 @@ async def mark_notifications_read(
 @router.patch("/{notification_id}/read")
 async def mark_read(
     notification_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     user: Annotated[AuthenticatedUser, Depends(require_active_user)],
 ) -> dict[str, bool]:
     result = await db.execute(

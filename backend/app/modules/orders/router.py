@@ -58,7 +58,7 @@ from app.platform.auth.access import require_active_user, require_buyer_owner, r
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import oauth2_scheme, verify_access_token
 from app.platform.concurrency import run_cpu_bound
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.pagination import page_params
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
@@ -272,7 +272,7 @@ async def _lookup_idempotency(
 async def create_order(
     body: OrderCreate,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[User, Depends(require_role("buyer"))],
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key", max_length=100)] = None,
 ) -> OrderCreateResponse:
@@ -599,7 +599,7 @@ async def cancel_order(
     order_number: str,
     request: Request,
     body: OrderCancelRequest,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[User, Depends(require_role("buyer"))],
 ) -> dict[str, Any]:
     """Allow a buyer to cancel their own order prior to dispatch."""

@@ -35,6 +35,23 @@ describe("profile API transport", () => {
     });
   });
 
+  it("allows the auth boundary to re-read identity during a fenced principal transition", async () => {
+    request.mockResolvedValue({
+      id: 8,
+      name: "Second Buyer",
+      business_name: "Second Stores",
+      contact_name: "Buyer",
+      role: "buyer",
+      status: "active",
+    });
+
+    await getMe(true);
+
+    expect(request).toHaveBeenCalledWith("/users/me", {
+      allowAuthPrincipalTransition: true,
+    });
+  });
+
   it("uses generated onboarding and profile request contracts", async () => {
     request
       .mockResolvedValueOnce({ status: "pending_approval", profile_required: false })

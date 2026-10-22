@@ -199,7 +199,11 @@ async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
         queued_asset.enhancement_status = "queued"
 
     monkeypatch.setattr(media, "enqueue_media_asset", fake_enqueue)
-    monkeypatch.setattr(media, "record_audit_event", AsyncMock())
+
+    async def record_audit(*_args, **_kwargs):
+        events.append("audit")
+
+    monkeypatch.setattr(media, "record_audit_event", record_audit)
     original_format = media._format_media_out
 
     def record_format(queued_asset, *args, **kwargs):
@@ -218,7 +222,7 @@ async def test_enhance_media_asset_queues_without_running_provider(monkeypatch):
     queued = await enhance_media_asset(4, request, db, admin)
 
     assert queued.enhancementStatus == "queued"
-    assert events[:2] == ["format", "commit"]
+    assert events == ["format", "audit", "commit"]
     db.refresh.assert_awaited_once_with(asset)
     assert db.results == []
 
@@ -297,7 +301,11 @@ async def test_review_media_enhancement_formats_response_before_commit(monkeypat
             "headers": [],
         }
     )
-    monkeypatch.setattr(media, "record_audit_event", AsyncMock())
+
+    async def record_audit(*_args, **_kwargs):
+        events.append("audit")
+
+    monkeypatch.setattr(media, "record_audit_event", record_audit)
     original_format = media._format_media_out
 
     def record_format(reviewed_asset, *args, **kwargs):
@@ -323,7 +331,7 @@ async def test_review_media_enhancement_formats_response_before_commit(monkeypat
     )
 
     assert reviewed.enhancementStatus == "approved"
-    assert events[:2] == ["format", "commit"]
+    assert events == ["format", "audit", "commit"]
 
 
 @pytest.mark.asyncio
@@ -341,12 +349,49 @@ async def test_delete_media_asset_checks_usage_and_job_state(monkeypatch):
     request = Request(
         {"type": "http", "method": "DELETE", "path": "/api/admin/media/7", "headers": []}
     )
-    monkeypatch.setattr(media, "record_audit_event", AsyncMock())
+    events: list[str] = []
+
+    async def record_audit(*_args, **_kwargs):
+        events.append("audit")
+
+    async def record_commit():
+        events.append("commit")
+
+    monkeypatch.setattr(media, "record_audit_event", record_audit)
+    monkeypatch.setattr(db, "commit", record_commit)
 
     result = await delete_media_asset(7, request, BackgroundTasks(), db, admin)
 
     assert result == {"ok": True, "id": 7}
     assert db.deleted == [asset]
+    assert events == ["audit", "commit"]
+
+
+@pytest.mark.asyncio
+async def test_delete_media_asset_does_not_commit_when_audit_staging_fails(monkeypatch):
+    asset = make_media_asset(id=8)
+    db = FakeSession(
+        [
+            FakeResult(asset),
+            FakeResult(rows=[]),
+            FakeResult(rows=[]),
+            FakeResult(rows=[]),
+        ]
+    )
+    db.commit = AsyncMock()
+    monkeypatch.setattr(
+        media,
+        "record_audit_event",
+        AsyncMock(side_effect=RuntimeError("audit persistence unavailable")),
+    )
+    request = Request(
+        {"type": "http", "method": "DELETE", "path": "/api/admin/media/8", "headers": []}
+    )
+
+    with pytest.raises(RuntimeError, match="audit persistence unavailable"):
+        await delete_media_asset(8, request, BackgroundTasks(), db, make_user(role="admin"))
+
+    db.commit.assert_not_awaited()
 
 
 class SyncMediaSession(RecordingMediaSession):
