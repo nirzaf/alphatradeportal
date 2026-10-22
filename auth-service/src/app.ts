@@ -43,6 +43,8 @@ type DatabaseQueryResult<T> = {
   rowCount: number | null;
 };
 
+type EmailOtpPurpose = "admin-email-verification" | "super-admin-email-verification";
+
 type AuthDatabase = {
   query: <T = unknown>(
     text: string,
@@ -438,8 +440,11 @@ export function createAuthApp({
       : c.json({ status: "not_ready", checks, ...serviceMetadata }, 503);
   });
 
-  function codeHash(sessionId: string, code: string): string {
-    return createHmac("sha256", config.secret).update(`${sessionId}:${code}`).digest("hex");
+  function codeHash(sessionId: string, purpose: EmailOtpPurpose, code: string): string {
+    const digest = createHmac("sha256", config.secret)
+      .update(`${purpose}:${sessionId}:${code}`)
+      .digest("hex");
+    return `${purpose}:${digest}`;
   }
 
   function emailTokenHash(token: string): string {
@@ -507,6 +512,78 @@ export function createAuthApp({
         [userId, eventType, outcome, redactSensitive(metadata, configuredSecrets)],
       )
       .catch(() => undefined);
+  }
+
+  async function verifyEmailOtp(
+    userId: string,
+    sessionId: string,
+    purpose: EmailOtpPurpose,
+    expectedRoles: readonly string[],
+    sessionVerificationColumn: '"mfaVerifiedAt"' | '"superAdminVerifiedAt"',
+    eventType: "admin_email_otp_verified" | "super_admin_otp_verified",
+    code: string,
+  ): Promise<boolean> {
+    const suppliedHash = codeHash(sessionId, purpose, code);
+    const result = await database.query<{
+      code_valid: boolean;
+      session_updated: boolean;
+      audit_recorded: boolean;
+    }>(
+      `WITH candidate AS MATERIALIZED (
+         SELECT challenge.id, challenge.user_id, challenge.session_id
+         FROM auth_super_admin_challenges AS challenge
+         JOIN portal_users AS profile
+           ON profile.auth_user_id = challenge.user_id
+          AND profile.role = ANY($5::text[])
+          AND profile.status = 'active'
+         JOIN auth_sessions AS active_session
+           ON active_session.id = challenge.session_id
+          AND active_session.user_id = challenge.user_id
+          AND active_session.expires_at > NOW()
+         WHERE challenge.user_id = $1
+           AND challenge.session_id = $2
+           AND challenge.code_hash LIKE $4
+           AND challenge.consumed_at IS NULL
+           AND challenge.expires_at > NOW()
+         ORDER BY challenge.created_at DESC
+         LIMIT 1
+         FOR UPDATE OF challenge, profile, active_session
+       ), updated_challenge AS (
+         UPDATE auth_super_admin_challenges AS challenge
+         SET attempts = challenge.attempts + CASE WHEN challenge.code_hash = $3 THEN 0 ELSE 1 END,
+             consumed_at = CASE WHEN challenge.code_hash = $3 THEN NOW() ELSE challenge.consumed_at END
+         FROM candidate
+         WHERE challenge.id = candidate.id
+           AND challenge.attempts < 5
+         RETURNING challenge.id, challenge.user_id, challenge.session_id,
+                   (challenge.code_hash = $3) AS code_valid
+       ), updated_session AS (
+         UPDATE auth_sessions AS active_session
+         SET ${sessionVerificationColumn} = NOW()
+         FROM updated_challenge
+         WHERE updated_challenge.code_valid
+           AND active_session.id = updated_challenge.session_id
+           AND active_session.user_id = updated_challenge.user_id
+         RETURNING active_session.id
+       ), inserted_audit AS (
+         INSERT INTO auth_audit_logs (auth_user_id, event_type, outcome, metadata, created_at)
+         SELECT updated_challenge.user_id, $6, 'success', '{}'::jsonb, NOW()
+         FROM updated_challenge
+         JOIN updated_session
+           ON updated_session.id = updated_challenge.session_id
+         WHERE updated_challenge.code_valid
+         RETURNING auth_user_id
+       )
+       SELECT updated_challenge.code_valid,
+              EXISTS (SELECT 1 FROM updated_session) AS session_updated,
+              EXISTS (SELECT 1 FROM inserted_audit) AS audit_recorded
+       FROM updated_challenge`,
+      [userId, sessionId, suppliedHash, `${purpose}:%`, [...expectedRoles], eventType],
+    );
+    const outcome = result.rows[0];
+    if (outcome?.code_valid && outcome.session_updated && outcome.audit_recorded) return true;
+    await auditAuthEvent(userId, eventType, "failure");
+    return false;
   }
 
   async function rollbackNewBuyerRegistration(
@@ -840,8 +917,8 @@ export function createAuthApp({
       return c.json({ error: "Administrator verification is unavailable" }, 403);
     }
     const previous = await database.query<{ last_sent_at: Date }>(
-      "SELECT last_sent_at FROM auth_super_admin_challenges WHERE session_id = $1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1",
-      [session.id],
+      "SELECT last_sent_at FROM auth_super_admin_challenges WHERE session_id = $1 AND code_hash LIKE $2 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1",
+      [session.id, "admin-email-verification:%"],
     );
     if (
       previous.rows[0] &&
@@ -854,25 +931,18 @@ export function createAuthApp({
       { environment: config.environment, enabled: config.otpTraceEnabled },
       { purpose: "admin-email-verification", recipient: user.email, code },
     );
+    const challengeId = crypto.randomUUID();
     await database.query(
       "INSERT INTO auth_super_admin_challenges (id,user_id,session_id,code_hash,expires_at,last_sent_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '5 minutes',NOW())",
-      [crypto.randomUUID(), user.id, session.id, codeHash(session.id, code)],
+      [challengeId, user.id, session.id, codeHash(session.id, "admin-email-verification", code)],
     );
-    const challengeId = (
-      await database.query<{ id: string }>(
-        "SELECT id FROM auth_super_admin_challenges WHERE user_id=$1 AND session_id=$2 ORDER BY created_at DESC LIMIT 1",
-        [user.id, session.id],
-      )
-    ).rows[0]?.id;
     try {
       await sendTemplateMail("admin-otp", user.email, {
         name: profile.rows[0]?.contact_name ?? user.name,
         code,
       });
     } catch {
-      if (challengeId) {
-        await database.query("DELETE FROM auth_super_admin_challenges WHERE id=$1", [challengeId]);
-      }
+      await database.query("DELETE FROM auth_super_admin_challenges WHERE id=$1", [challengeId]);
       await auditAuthEvent(user.id, "admin_email_otp_requested", "failure", {
         reason: "delivery_unavailable",
       });
@@ -888,32 +958,18 @@ export function createAuthApp({
     const code = String(((await c.req.json().catch(() => ({}))) as { code?: unknown }).code ?? "");
     if (!/^\d{6}$/.test(code)) return c.json({ error: "Invalid verification code" }, 422);
     const { session, user } = sessionResult;
-    const challenge = await database.query<{ id: string; code_hash: string; attempts: number }>(
-      "SELECT id, code_hash, attempts FROM auth_super_admin_challenges WHERE user_id=$1 AND session_id=$2 AND consumed_at IS NULL AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1",
-      [user.id, session.id],
+    const valid = await verifyEmailOtp(
+      user.id,
+      session.id,
+      "admin-email-verification",
+      ["admin", "catalog_staff"],
+      '"mfaVerifiedAt"',
+      "admin_email_otp_verified",
+      code,
     );
-    const current = challenge.rows[0];
-    const suppliedHash = codeHash(session.id, code);
-    const valid =
-      current &&
-      current.attempts < 5 &&
-      timingSafeEqual(Buffer.from(current.code_hash), Buffer.from(suppliedHash));
     if (!valid) {
-      if (current)
-        await database.query(
-          "UPDATE auth_super_admin_challenges SET attempts = attempts + 1 WHERE id=$1",
-          [current.id],
-        );
-      await auditAuthEvent(user.id, "admin_email_otp_verified", "failure");
       return c.json({ error: "Invalid verification code" }, 403);
     }
-    await database.query("UPDATE auth_super_admin_challenges SET consumed_at=NOW() WHERE id=$1", [
-      current.id,
-    ]);
-    await database.query('UPDATE auth_sessions SET "mfaVerifiedAt"=NOW() WHERE id=$1', [
-      session.id,
-    ]);
-    await auditAuthEvent(user.id, "admin_email_otp_verified", "success");
     return c.json({ ok: true });
   });
 
@@ -931,8 +987,8 @@ export function createAuthApp({
       return c.json({ error: "Super Admin verification is unavailable" }, 403);
     }
     const previous = await database.query<{ last_sent_at: Date }>(
-      "SELECT last_sent_at FROM auth_super_admin_challenges WHERE session_id = $1 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1",
-      [session.id],
+      "SELECT last_sent_at FROM auth_super_admin_challenges WHERE session_id = $1 AND code_hash LIKE $2 AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1",
+      [session.id, "super-admin-email-verification:%"],
     );
     if (
       previous.rows[0] &&
@@ -948,7 +1004,7 @@ export function createAuthApp({
     const id = crypto.randomUUID();
     await database.query(
       "INSERT INTO auth_super_admin_challenges (id,user_id,session_id,code_hash,expires_at,last_sent_at) VALUES ($1,$2,$3,$4,NOW() + INTERVAL '5 minutes',NOW())",
-      [id, user.id, session.id, codeHash(session.id, code)],
+      [id, user.id, session.id, codeHash(session.id, "super-admin-email-verification", code)],
     );
     try {
       await sendTemplateMail("super-admin-otp", config.superAdminOtpEmail, {
@@ -972,32 +1028,18 @@ export function createAuthApp({
     const code = String(((await c.req.json().catch(() => ({}))) as { code?: unknown }).code ?? "");
     if (!/^\d{6}$/.test(code)) return c.json({ error: "Invalid verification code" }, 422);
     const { session, user } = sessionResult;
-    const challenge = await database.query<{ id: string; code_hash: string; attempts: number }>(
-      "SELECT id, code_hash, attempts FROM auth_super_admin_challenges WHERE user_id=$1 AND session_id=$2 AND consumed_at IS NULL AND expires_at > NOW() ORDER BY created_at DESC LIMIT 1",
-      [user.id, session.id],
+    const valid = await verifyEmailOtp(
+      user.id,
+      session.id,
+      "super-admin-email-verification",
+      ["super_admin"],
+      '"superAdminVerifiedAt"',
+      "super_admin_otp_verified",
+      code,
     );
-    const current = challenge.rows[0];
-    const suppliedHash = codeHash(session.id, code);
-    const valid =
-      current &&
-      current.attempts < 5 &&
-      timingSafeEqual(Buffer.from(current.code_hash), Buffer.from(suppliedHash));
     if (!valid) {
-      if (current)
-        await database.query(
-          "UPDATE auth_super_admin_challenges SET attempts = attempts + 1 WHERE id=$1",
-          [current.id],
-        );
-      await auditAuthEvent(user.id, "super_admin_otp_verified", "failure");
       return c.json({ error: "Invalid verification code" }, 403);
     }
-    await database.query("UPDATE auth_super_admin_challenges SET consumed_at=NOW() WHERE id=$1", [
-      current.id,
-    ]);
-    await database.query('UPDATE auth_sessions SET "superAdminVerifiedAt"=NOW() WHERE id=$1', [
-      session.id,
-    ]);
-    await auditAuthEvent(user.id, "super_admin_otp_verified", "success");
     return c.json({
       ok: true,
       elevatedUntil: Math.floor(Date.now() / 1000) + SUPER_ADMIN_ELEVATION_TTL_SECONDS,

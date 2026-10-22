@@ -27,8 +27,9 @@ from app.modules.administration.runtime_settings import (
     invalidate_settings_cache,
 )
 from app.platform.auth.access import Admin, CatalogManager
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.observability.audit import record_event as record_audit_event
+from app.platform.settings.config import settings
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
 
@@ -102,7 +103,7 @@ async def get_admin_business_content(
 async def patch_admin_business_content(
     body: BusinessContentPatch,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: CatalogManager,
 ) -> dict[str, Any]:
     """Update only allowlisted business facts and append an audit event."""
@@ -154,14 +155,13 @@ async def patch_admin_business_content(
     return {"values": {key: values[key] for key in allowed_keys}}
 
 
-_PORTAL_URL = "https://alphatradecentre.com"
 _IDEMPOTENCY_KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{7,79}$")
 
 
 @router.post("/admin/business-content/broadcast", status_code=status.HTTP_202_ACCEPTED)
 async def broadcast_promo_banner(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Admin,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     body: CampaignAudienceRequest | None = None,
@@ -172,7 +172,7 @@ async def broadcast_promo_banner(
     banner_url: str = str(values.get("promo_banner_url", ""))
     banner_active: bool = bool(values.get("promo_banner_active", False))
     campaign_type: str = str(values.get("campaign_type", "promotional_offers"))
-    link_url: str = str(values.get("promo_banner_link_url", "") or _PORTAL_URL)
+    link_url: str = str(values.get("promo_banner_link_url", "") or settings.buyer_portal_url)
 
     if not banner_active:
         raise HTTPException(
@@ -196,7 +196,7 @@ async def broadcast_promo_banner(
         db,
         campaign_type=campaign_type,
         banner_url=banner_url,
-        link_url=link_url or _PORTAL_URL,
+        link_url=link_url or settings.buyer_portal_url,
         created_by=admin.id,
         idempotency_key=resolved_idempotency_key,
         audience_criteria=(

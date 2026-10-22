@@ -231,6 +231,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
   useAuth: () => ({
     user: activeBuyer,
     loading: false,
+    authReadState: "ready",
     logout: vi.fn(),
     refreshUser: vi.fn(),
   }),
@@ -271,6 +272,7 @@ vi.mock("@alphatrade/shared/api", () => ({
 
 vi.mock("@alphatrade/shared", () => ({
   QueryProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
+  AuthReadBoundaryScreen: () => null,
   FeedbackDialog: () => null,
   Toast: () => null,
   resolveLocalizedText: (value: string) => value,

@@ -18,6 +18,8 @@ const authMocks = vi.hoisted(() => ({
 const tokenMocks = vi.hoisted(() => ({
   getAccessToken: vi.fn(),
   getAccessTokenClaims: vi.fn(() => ({})),
+  establishAccessTokenPrincipal: vi.fn(() => true),
+  isAccessTokenPrincipalTransitionPending: vi.fn(() => false),
 }));
 
 vi.mock("../../../packages/shared/src/auth/auth-client", () => ({
@@ -42,9 +44,14 @@ vi.mock("../../../packages/shared/src/api/auth", () => ({ getMe: apiMocks.getMe 
 
 vi.mock("../../../packages/shared/src/auth/token-manager", () => ({
   clearAccessToken: vi.fn(),
+  clearEstablishedAccessTokenPrincipal: vi.fn(),
+  establishAccessTokenPrincipal: tokenMocks.establishAccessTokenPrincipal,
   getAccessToken: tokenMocks.getAccessToken,
   getAccessTokenClaims: tokenMocks.getAccessTokenClaims,
+  isAccessTokenPrincipalTransitionPending: tokenMocks.isAccessTokenPrincipalTransitionPending,
+  resetAccessTokenPrincipalState: vi.fn(),
   setAccessToken: vi.fn(),
+  subscribeToAccessTokenPrincipalChange: vi.fn(() => () => undefined),
 }));
 
 function LoginHarness() {
@@ -81,6 +88,8 @@ describe("AuthProvider mobile login", () => {
     tokenMocks.getAccessToken.mockReset();
     tokenMocks.getAccessTokenClaims.mockReset();
     tokenMocks.getAccessTokenClaims.mockReturnValue({});
+    tokenMocks.establishAccessTokenPrincipal.mockReset().mockReturnValue(true);
+    tokenMocks.isAccessTokenPrincipalTransitionPending.mockReset().mockReturnValue(false);
     authMocks.getSession.mockResolvedValue({ data: null });
     delete document.body.dataset.loginError;
   });

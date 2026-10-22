@@ -1,7 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { User } from "../types";
-import { getMe } from "../api/auth";
+import { getMe, getOnboardingStatus } from "../api/auth";
+import { RequestError } from "../api/client";
 import { API_BASE_URL } from "../api/base-url";
 import {
   authClient,
@@ -14,9 +15,14 @@ import {
 import { isEmailIdentifier, normalizeSriLankanMobile } from "../auth/phone";
 import {
   clearAccessToken,
+  clearEstablishedAccessTokenPrincipal,
+  establishAccessTokenPrincipal,
   getAccessToken,
   getAccessTokenClaims,
+  isAccessTokenPrincipalTransitionPending,
+  resetAccessTokenPrincipalState,
   setAccessToken,
+  subscribeToAccessTokenPrincipalChange,
 } from "../auth/token-manager";
 import { resetSessionQueryCache } from "../query/session-cache";
 import { endSupportSession, isSupportSession } from "../auth/support-session";
@@ -25,6 +31,7 @@ import { clearPendingNotificationIntent } from "../auth/notification-intent";
 type AuthContextType = {
   user: User | null;
   loading: boolean;
+  authReadState: "ready" | "unavailable" | "denied";
   mfaEnabled: boolean;
   twoFactorRequired: boolean;
   login: (email: string, password: string) => Promise<void>;
@@ -76,6 +83,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const sessionGeneration = useRef(0);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authReadState, setAuthReadState] = useState<"ready" | "unavailable" | "denied">("ready");
   const [mfaEnabled, setMfaEnabled] = useState(false);
   const [twoFactorRequired, setTwoFactorRequired] = useState(false);
 
@@ -96,9 +104,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     sessionGeneration.current += 1;
     await resetSessionQueryCache(queryClient);
     clearAccessToken();
+    resetAccessTokenPrincipalState();
     setUser(null);
     setMfaEnabled(false);
     setTwoFactorRequired(false);
+    setAuthReadState("ready");
   }, [queryClient]);
 
   const resetQueriesForIdentityChange = useCallback(async () => {
@@ -137,69 +147,188 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return;
       };
 
+      const failAuthRead = async (error: unknown): Promise<void> => {
+        if (requestGeneration !== sessionGeneration.current) return;
+        const metadata = getLastAuthResponseMetadata();
+        const errorStatus =
+          error instanceof RequestError
+            ? error.status
+            : typeof error === "object" && error !== null && "status" in error
+              ? Number((error as { status?: unknown }).status)
+              : metadata?.status;
+        if (errorStatus === 401) {
+          await resetSessionState();
+          if (requireSession) throw new SessionEstablishmentError("session-read-failed");
+          return;
+        }
+        if (requireSession) {
+          await resetSessionState();
+          throw new SessionEstablishmentError("session-read-failed");
+        }
+        sessionGeneration.current += 1;
+        await resetSessionQueryCache(queryClient);
+        clearAccessToken();
+        setUser(null);
+        setMfaEnabled(false);
+        setTwoFactorRequired(false);
+        setAuthReadState(
+          errorStatus === 403 ||
+            (errorStatus !== undefined && errorStatus >= 400 && errorStatus < 500)
+            ? "denied"
+            : "unavailable",
+        );
+      };
+
       // Avoid probing the JWT endpoint before Better Auth has established a
       // session. During first-factor and MFA challenge screens, /token is
       // expected to return 401 and should not create a misleading console error.
       if (isSupportSession()) {
-        const currentUser = await getMe();
-        if (requestGeneration !== sessionGeneration.current) return;
-        setUser(currentUser);
-        setMfaEnabled(getAccessTokenClaims().mfa === true);
+        try {
+          const currentUser = await getMe();
+          if (requestGeneration !== sessionGeneration.current) return;
+          setUser(currentUser);
+          setMfaEnabled(getAccessTokenClaims().mfa === true);
+          setAuthReadState("ready");
+        } catch (error) {
+          await failAuthRead(error);
+        }
         return;
       }
-      const session = await authClient.getSession();
+      let session: Awaited<ReturnType<typeof authClient.getSession>>;
+      try {
+        session = await authClient.getSession();
+      } catch (error) {
+        await failAuthRead(error);
+        return;
+      }
       if (requestGeneration !== sessionGeneration.current) return;
+      if (session.error) {
+        await failAuthRead(session.error);
+        return;
+      }
       if (!session.data?.user) {
         await failSessionEstablishment("missing-session");
         return;
       }
-      const token = await getAccessToken(true);
+      let token: string | null;
+      const allowPrincipalTransition = isAccessTokenPrincipalTransitionPending();
+      try {
+        token = await getAccessToken(true, allowPrincipalTransition);
+      } catch (error) {
+        await failAuthRead(error);
+        return;
+      }
       if (requestGeneration !== sessionGeneration.current) return;
       if (!token) {
+        const tokenStatus = getLastAuthResponseMetadata()?.status;
+        if (tokenStatus !== undefined && tokenStatus !== 401) {
+          await failAuthRead({ status: tokenStatus });
+          return;
+        }
         await failSessionEstablishment("missing-token");
         return;
       }
       try {
-        const currentUser = await getMe();
+        const currentUser = await getMe(allowPrincipalTransition);
         if (requestGeneration !== sessionGeneration.current) return;
-        setUser(currentUser);
-      } catch {
-        if (requireSession) {
-          await failSessionEstablishment("session-read-failed");
+        if (!token || !establishAccessTokenPrincipal(token)) {
+          await failAuthRead(new RequestError("Unable to verify token identity", 503));
           return;
         }
+        setUser(currentUser);
+        setAuthReadState("ready");
+      } catch (error) {
         const sessionUser = session.data.user;
-        if (!sessionUser) throw new Error("No portal session");
-        if (requestGeneration !== sessionGeneration.current) return;
-        setUser({
-          id: 0,
-          email: sessionUser.email?.endsWith("@phone.invalid") ? null : sessionUser.email,
-          name: sessionUser.name,
-          business_name: "",
-          contact_name: sessionUser.name,
-          phone: sessionUser.phoneNumber ?? null,
-          phone_verified: sessionUser.phoneNumberVerified === true,
-          email_verified: sessionUser.emailVerified === true,
-          district: null,
-          business_type: null,
-          role: "buyer",
-          status:
-            sessionUser.phoneNumberVerified === true
-              ? "profile_required"
-              : "phone_verification_required",
-          language_preference: "en",
-        });
+        const phoneNumber = sessionUser.phoneNumber;
+        const missingProfile =
+          error instanceof RequestError &&
+          error.status === 403 &&
+          error.code === "PORTAL_PROFILE_REQUIRED";
+        if (
+          missingProfile &&
+          sessionUser.phoneNumberVerified === true &&
+          typeof phoneNumber === "string" &&
+          normalizeSriLankanMobile(phoneNumber)
+        ) {
+          let onboardingStatus: Awaited<ReturnType<typeof getOnboardingStatus>>;
+          try {
+            onboardingStatus = await getOnboardingStatus();
+          } catch (onboardingError) {
+            await failAuthRead(onboardingError);
+            return;
+          }
+          if (requestGeneration !== sessionGeneration.current) return;
+          if (
+            !onboardingStatus.profile_required ||
+            onboardingStatus.status !== "profile_required"
+          ) {
+            await failAuthRead(error);
+            return;
+          }
+          if (requestGeneration !== sessionGeneration.current) return;
+          if (!token || !establishAccessTokenPrincipal(token)) {
+            await failAuthRead(new RequestError("Unable to verify token identity", 503));
+            return;
+          }
+          setUser({
+            id: 0,
+            email:
+              typeof sessionUser.email === "string" && !sessionUser.email.endsWith("@phone.invalid")
+                ? sessionUser.email
+                : null,
+            name: sessionUser.name,
+            business_name: "",
+            contact_name: sessionUser.name,
+            phone: phoneNumber,
+            phone_verified: true,
+            email_verified: sessionUser.emailVerified === true,
+            district: null,
+            business_type: null,
+            role: "buyer",
+            status: "profile_required",
+            language_preference: "en",
+          });
+          setAuthReadState("ready");
+          return;
+        }
+        await failAuthRead(error);
+        return;
       }
       if (requestGeneration !== sessionGeneration.current) return;
       setMfaEnabled(getAccessTokenClaims().mfa === true);
     },
-    [resetSessionState],
+    [queryClient, resetSessionState],
+  );
+
+  const recoverChangedPrincipal = useCallback(() => {
+    const transitionGeneration = ++sessionGeneration.current;
+    clearPendingNotificationIntent();
+    setUser(null);
+    setMfaEnabled(false);
+    setTwoFactorRequired(false);
+    setAuthReadState("unavailable");
+    void resetSessionQueryCache(queryClient)
+      .then(async () => {
+        if (transitionGeneration !== sessionGeneration.current) return;
+        clearAccessToken();
+        clearEstablishedAccessTokenPrincipal();
+        await refreshUser();
+      })
+      .catch(() => {
+        if (transitionGeneration === sessionGeneration.current) setAuthReadState("unavailable");
+      });
+  }, [queryClient, refreshUser]);
+
+  useEffect(
+    () => subscribeToAccessTokenPrincipalChange(recoverChangedPrincipal),
+    [recoverChangedPrincipal],
   );
 
   useEffect(() => {
     refreshUser()
       .catch(() => {
-        void resetSessionState();
+        setUser(null);
+        setAuthReadState("unavailable");
       })
       .finally(() => setLoading(false));
   }, [refreshUser, resetSessionState]);
@@ -255,8 +384,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async () => {
     clearPendingNotificationIntent();
     if (isSupportSession()) {
-      await endSupportSession();
-      await resetSessionState();
+      try {
+        await endSupportSession();
+      } finally {
+        await resetSessionState();
+      }
       return;
     }
     try {
@@ -300,6 +432,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       value={{
         user,
         loading,
+        authReadState,
         mfaEnabled,
         twoFactorRequired,
         login,

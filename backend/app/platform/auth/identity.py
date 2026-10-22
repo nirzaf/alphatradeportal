@@ -25,6 +25,8 @@ class AuthenticatedUser:
     business_type: str | None = None
     created_at: datetime | None = None
     last_active_at: datetime | None = None
+    status_reason: str | None = None
+    status_changed_at: datetime | None = None
 
 
 __all__ = ["AuthenticatedUser"]

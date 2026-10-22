@@ -83,8 +83,7 @@ describe("realtime notification query integration", () => {
     await waitFor(
       () =>
         expect(refetch).toHaveBeenCalledWith({
-          queryKey: queryKeys.notifications(12, 20),
-          exact: true,
+          queryKey: ["notifications", 12],
           type: "active",
         }),
       { timeout: 1000 },
@@ -123,8 +122,7 @@ describe("realtime notification query integration", () => {
     await waitFor(
       () =>
         expect(refetch).toHaveBeenCalledWith({
-          queryKey: queryKeys.notifications(12, 20),
-          exact: true,
+          queryKey: ["notifications", 12],
           type: "active",
         }),
       { timeout: 1000 },

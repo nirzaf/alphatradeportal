@@ -103,7 +103,8 @@ def test_onboarding_rejects_city_from_another_district(client, valid_identity):
 
 
 def test_onboarding_accepts_valid_location_and_canonicalizes(client, valid_identity):
-    session = FakeSession([FakeResult(value=None)])
+    # The auth subject lookup and verified-email legacy-profile lookup both miss.
+    session = FakeSession([FakeResult(value=None), FakeResult(value=None)])
     client.sessions.append(session)
     body = valid_body()
     body["province"] = "western"

@@ -90,6 +90,21 @@ def order_status_sms(
     return f"Alpha Trade: Order #{order_number} is now {status}.{suffix}"
 
 
+def stock_alert_sms(product_name: str | None, product_url: str, language: str | None) -> str:
+    """Render a concise localized restock alert while preserving its product link."""
+    locale = normalize_locale(language)
+    if product_name is None:
+        product_name = {
+            "si": "නිෂ්පාදනය",
+            "ta": "தயாரிப்பு",
+        }.get(locale, "Product")
+    if locale == "si":
+        return f"Alpha Trade: {product_name} නැවත තොගයේ ඇත. බලන්න: {product_url}"
+    if locale == "ta":
+        return f"Alpha Trade: {product_name} மீண்டும் இருப்பில் உள்ளது. பார்க்க: {product_url}"
+    return f"Alpha Trade: {product_name} is back in stock. View: {product_url}"
+
+
 def campaign_sms(campaign_type: str, portal_url: str, language: str | None) -> str:
     locale = normalize_locale(language)
     if locale == "si":

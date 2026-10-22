@@ -39,8 +39,8 @@ def to_user_out(
         business_type=user.business_type,
         role=user.role,
         status=user.status,
-        status_reason=None,
-        status_changed_at=None,
+        status_reason=user.status_reason,
+        status_changed_at=user.status_changed_at,
         language_preference=cast(Literal["en", "ta", "si"], language_preference or "en"),
     )
 

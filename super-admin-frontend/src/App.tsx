@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import {
   AsyncButton,
+  AuthReadBoundaryScreen,
   BrandLogo,
   Dialog,
   IconButton,
@@ -189,6 +190,14 @@ function AppContent() {
       <main className="min-h-dvh grid place-items-center text-ink font-bold">
         {t("loadingPortal")}
       </main>
+    );
+  if (auth.authReadState !== "ready")
+    return (
+      <AuthReadBoundaryScreen
+        state={auth.authReadState}
+        onRetry={() => auth.refreshUser()}
+        onLogout={auth.logout}
+      />
     );
   if (!auth.user) return <LoginScreen />;
   if (auth.user.role !== "super_admin") return <Denied />;

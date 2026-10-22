@@ -36,6 +36,7 @@ import { updateProfile } from "../src/api/auth";
 import type { User } from "../src/types";
 import Toast from "../src/components/common/Toast";
 import SupportSessionBoundary from "../src/components/common/SupportSessionBoundary";
+import AuthReadBoundaryScreen from "../src/components/common/AuthReadBoundaryScreen";
 import { Button } from "../src/components/ui/Button";
 import { FilterChip } from "../src/components/ui/FilterChip";
 import { QuantityStepper } from "../src/components/ui/QuantityStepper";
@@ -58,6 +59,7 @@ const COVERAGE_COMPONENTS = [
   Select,
   TextInput,
   SupportSessionBoundary,
+  AuthReadBoundaryScreen,
 ];
 
 function TranslationProbe() {
@@ -570,6 +572,6 @@ describe("shared control-plane support", () => {
   });
 
   it("keeps shared UI sources represented in the release coverage report", () => {
-    expect(COVERAGE_COMPONENTS).toHaveLength(13);
+    expect(COVERAGE_COMPONENTS).toHaveLength(14);
   });
 });

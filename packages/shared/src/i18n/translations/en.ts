@@ -247,6 +247,14 @@ export const en = {
   tamil: "தமிழ்",
   sinhala: "සිංහල",
   loadingPortal: "Loading secure portal…",
+  authReadUnavailableTitle: "We couldn't verify your account",
+  authReadUnavailableBody:
+    "The account service could not be reached. Your private data is hidden. Retry when the connection is available, or sign out.",
+  authReadDeniedTitle: "Access could not be confirmed",
+  authReadDeniedBody:
+    "The account service did not authorize this portal. Your private data is hidden. Retry the check or sign out.",
+  retryAuthCheck: "Retry account check",
+  authReadLogout: "Sign out",
   unexpectedErrorTitle: "Something went wrong",
   unexpectedErrorBody:
     "This page could not continue safely. Reload it and try again. If the problem continues, share the reference below with support.",

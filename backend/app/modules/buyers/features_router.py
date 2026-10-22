@@ -22,7 +22,7 @@ from app.modules.buyers.models import BuyerNotificationPreference, DraftCart, Sa
 from app.modules.catalog.public import normalize_quantity
 from app.platform.auth.access import require_buyer_owner
 from app.platform.auth.identity import AuthenticatedUser
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.settings.runtime_values import get_runtime_values
 
 router = APIRouter(prefix="/api/v1/buyer", tags=["buyer-features"])
@@ -178,7 +178,7 @@ async def get_saved_products(
 @router.post("/saved-products/{product_id:int}", response_model=SavedProductIdsOut)
 async def save_product(
     product_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
 ) -> SavedProductIdsOut:
     if not await _active_product_ids(db, [product_id]):
@@ -194,7 +194,7 @@ async def save_product(
 @router.delete("/saved-products/{product_id:int}", response_model=SavedProductIdsOut)
 async def unsave_product(
     product_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
 ) -> SavedProductIdsOut:
     saved = await db.get(SavedProduct, (buyer.id, product_id))
@@ -206,7 +206,7 @@ async def unsave_product(
 @router.post("/saved-products/import", response_model=SavedProductIdsOut)
 async def import_legacy_favorites(
     body: LegacyFavoritesImportIn,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
 ) -> SavedProductIdsOut:
     if not body.confirmed:
@@ -246,7 +246,7 @@ async def get_draft_cart(
 @router.put("/draft-cart", response_model=DraftCartOut)
 async def save_draft_cart(
     body: DraftCartMutation,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
 ) -> DraftCartOut:
     normalized = await _normalize_draft_items(db, body)
@@ -269,7 +269,7 @@ async def save_draft_cart(
 
 @router.delete("/draft-cart", response_model=DraftCartOut)
 async def delete_draft_cart(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
     expected_version: Annotated[int, Query(alias="expectedVersion", ge=0)],
 ) -> DraftCartOut:
@@ -289,7 +289,7 @@ async def get_notification_preferences(
 @router.patch("/notification-preferences", response_model=BuyerNotificationPreferences)
 async def patch_notification_preferences(
     body: BuyerNotificationPreferencesPatch,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
 ) -> BuyerNotificationPreferences:
     preferences = await _get_preferences(db, buyer.id, for_update=True)

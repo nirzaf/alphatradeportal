@@ -42,8 +42,10 @@ function mapUser(user: UserWire): User {
   };
 }
 
-export function getMe() {
-  return request<UserWire>("/users/me").then(mapUser);
+export function getMe(allowPrincipalTransition = false) {
+  return request<UserWire>("/users/me", {
+    allowAuthPrincipalTransition: allowPrincipalTransition,
+  }).then(mapUser);
 }
 
 export function getOnboardingStatus() {

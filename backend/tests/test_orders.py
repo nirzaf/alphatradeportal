@@ -164,6 +164,7 @@ def test_create_order_rejects_insufficient_available_stock_when_inventory_enable
     monkeypatch.setattr(settings, "enable_inventory", True)
     buyer = make_user()
     product = make_product(stock=5, reserved=3)  # available = 2
+    product.show_stock_to_buyers = True
     queue(client, FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])]))
 
     response = client.post(
@@ -177,6 +178,27 @@ def test_create_order_rejects_insufficient_available_stock_when_inventory_enable
         "available_stock": 2,
         "requested_quantity": 3,
     }
+
+
+def test_create_order_hides_exact_stock_when_buyer_visibility_is_disabled(
+    client, buyer_identity, monkeypatch
+):
+    monkeypatch.setattr(settings, "enable_inventory", True)
+    buyer = make_user()
+    product = make_product(stock=5, reserved=3)
+    product.show_stock_to_buyers = False
+    queue(client, FakeSession([FakeResult(buyer)]), FakeSession([FakeResult(rows=[product])]))
+
+    response = client.post(
+        "/api/orders", headers=AUTH, json={"items": [{"product_id": 10, "quantity": 3}]}
+    )
+
+    assert response.status_code == 409
+    error = response.json()
+    assert error["detail"] == "INSUFFICIENT_STOCK"
+    assert error["data"]["available_stock"] is None
+    assert "2 units" not in error["message"]
+    assert error["data"]["requested_quantity"] == 3
 
 
 def test_create_order_reserves_stock_when_inventory_enabled(client, buyer_identity, monkeypatch):
@@ -1070,6 +1092,44 @@ def test_record_shipment_with_dispatched_status_uses_canonical_lifecycle(
         if isinstance(item, AuditEvent) and item.event_type == "order_status_changed"
     ]
     assert len(transition_audits) == 1
+
+
+def test_record_shipment_finalizes_fulfilled_quantity_when_inventory_is_disabled(
+    client, admin_identity, monkeypatch
+):
+    from unittest.mock import AsyncMock
+
+    from app.modules.orders import lifecycle
+
+    monkeypatch.setattr(
+        lifecycle, "get_runtime_values", AsyncMock(return_value={"enable_inventory": False})
+    )
+    admin = make_user(user_id=9, role="admin")
+    order = make_order(order_id=45, buyer_id=1, status="processing")
+    order.inventory_reservation_active = False
+    order_item = OrderItem(
+        id=1,
+        order_id=order.id,
+        product_id=10,
+        quantity=5,
+        fulfilled_quantity=0,
+        unit_price=Decimal("250.00"),
+    )
+    buyer = make_user(user_id=1)
+    order_session = FakeSession(
+        [FakeResult(order), FakeResult(rows=[order_item]), FakeResult(buyer)]
+    )
+    queue(client, FakeSession([FakeResult(admin)]), order_session)
+
+    response = client.post(
+        f"/api/v1/admin/orders/{order.id}/shipment",
+        headers={"Authorization": "Bearer admin-token"},
+        json={"carrier": "DHL", "tracking_reference": "SHIP-45", "status": "dispatched"},
+    )
+
+    assert response.status_code == 200
+    assert order.status == "dispatched"
+    assert order_item.fulfilled_quantity == order_item.quantity
 
 
 def test_record_shipment_rejects_unknown_status_without_loading_or_mutating_order(

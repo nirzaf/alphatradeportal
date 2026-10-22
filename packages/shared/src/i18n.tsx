@@ -216,8 +216,13 @@ export function formatTimeForLanguage(language: Language, value: string | Date):
 }
 
 function detectLanguage(): Language {
-  const saved = localStorage.getItem("alpha-language") as Language | null;
-  if (saved && saved in languageLabels) return saved;
+  let saved: string | null = null;
+  try {
+    saved = window.localStorage.getItem("alpha-language");
+  } catch {
+    // Language is a UI preference; browser storage can be unavailable.
+  }
+  if (isLanguage(saved)) return saved;
   const candidates = navigator.languages?.length ? navigator.languages : [navigator.language];
   if (candidates.some((locale) => locale.toLowerCase().startsWith("ta"))) return "ta";
   if (candidates.some((locale) => locale.toLowerCase().startsWith("si"))) return "si";
@@ -250,7 +255,11 @@ export function LanguageProvider({
     }
     if (user?.id && isLanguage(user.language_preference)) {
       setLanguageState(user.language_preference);
-      localStorage.setItem("alpha-language", user.language_preference);
+      try {
+        window.localStorage.setItem("alpha-language", user.language_preference);
+      } catch {
+        // The in-memory language remains usable when persistence is blocked.
+      }
     }
   }, [fixedLanguage, user?.id, user?.language_preference]);
 
@@ -267,7 +276,11 @@ export function LanguageProvider({
     (next: Language) => {
       if (fixedLanguage) return;
       setLanguageState(next);
-      localStorage.setItem("alpha-language", next);
+      try {
+        window.localStorage.setItem("alpha-language", next);
+      } catch {
+        // Keep the requested locale for this page even without persistence.
+      }
       if (user?.id && user.status === "active" && user.language_preference !== next) {
         void updateProfile({ language_preference: next }).catch(() => undefined);
       }

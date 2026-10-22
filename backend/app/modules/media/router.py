@@ -582,7 +582,6 @@ async def delete_media_asset(
             record_job_terminal(job, deleted_at)
         asset.status = "deleted"
         asset.enhancement_status = "deleted"
-        await db.commit()
         await record_audit_event(
             db,
             event_type="media_asset_deleted",
@@ -592,11 +591,10 @@ async def delete_media_asset(
             new={"object_key": asset.object_key, "deferred_original_cleanup": True},
             request_id=request.headers.get("x-request-id"),
         )
+        await db.commit()
         return {"ok": True, "id": asset_id}
 
     await db.delete(asset)
-    await db.commit()
-
     await record_audit_event(
         db,
         event_type="media_asset_deleted",
@@ -606,6 +604,7 @@ async def delete_media_asset(
         new={"object_key": object_key},
         request_id=request.headers.get("x-request-id"),
     )
+    await db.commit()
     return {"ok": True, "id": asset_id}
 
 
@@ -662,8 +661,6 @@ async def enhance_media_asset(
     await db.refresh(asset)
     response = _format_media_out(asset, job_id=queued_job_id)
     enhancement_status = asset.enhancement_status
-    await db.commit()
-
     await record_audit_event(
         db,
         event_type="media_asset_enhanced",
@@ -673,6 +670,7 @@ async def enhance_media_asset(
         new={"enhancement_status": enhancement_status},
         request_id=request.headers.get("x-request-id"),
     )
+    await db.commit()
     return response
 
 
@@ -749,7 +747,6 @@ async def review_media_enhancement(
     # attributes on commit, and formatting afterward would perform implicit
     # async I/O outside greenlet context even though the decision was saved.
     response = _format_media_out(asset)
-    await db.commit()
     await record_audit_event(
         db,
         event_type=f"media_asset_enhancement_{body.decision}",
@@ -759,6 +756,7 @@ async def review_media_enhancement(
         new={"decision": body.decision},
         request_id=request.headers.get("x-request-id"),
     )
+    await db.commit()
     return response
 
 

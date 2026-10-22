@@ -130,8 +130,56 @@ async def test_broadcast_promo_banner_enqueues_durable_job_without_request_time_
     assert result["notifications_created"] == 0
     create_job.assert_awaited_once()
     assert create_job.await_args.kwargs["idempotency_key"] == "campaign-request-123"
+    assert create_job.await_args.kwargs["link_url"] == "https://alphatradecentre.com/catalog"
     assert session.added == []
     audit.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_broadcast_uses_configured_buyer_origin_when_banner_link_is_blank(monkeypatch):
+    from app.modules.administration.business_content_router import broadcast_promo_banner
+    from starlette.datastructures import Headers
+
+    mock_values = {
+        "promo_banner_active": True,
+        "promo_banner_url": "https://cdn.alphatrade.test/promo.jpg",
+        "promo_banner_link_url": "",
+        "campaign_type": "new_products",
+    }
+
+    async def mock_get_values(_db):
+        return mock_values
+
+    job = SimpleNamespace(
+        id="11111111-1111-4111-8111-111111111111",
+        campaign_type="new_products",
+        status="queued",
+        processed_count=0,
+        notifications_queued=0,
+        sms_queued=0,
+        emails_queued=0,
+        last_error=None,
+        created_at=datetime.now(timezone.utc),
+        completed_at=None,
+    )
+    create_job = AsyncMock(return_value=job)
+    monkeypatch.setattr(business_content_router, "get_values", mock_get_values)
+    monkeypatch.setattr(business_content_router, "create_campaign_job", create_job)
+    monkeypatch.setattr(business_content_router, "record_audit_event", AsyncMock())
+    monkeypatch.setattr(
+        business_content_router.settings, "buyer_base_url", "https://staging.example.test"
+    )
+    request = Request({"type": "http", "headers": Headers({"x-request-id": "req-456"}).raw})
+
+    await broadcast_promo_banner(
+        request=request,
+        db=FakeSession([]),
+        admin=make_user(user_id=1, role="admin", email="admin@alphatrade.test"),
+        idempotency_key="campaign-request-456",
+        body=business_content_router.CampaignAudienceRequest(expectedAudienceCount=10),
+    )
+
+    assert create_job.await_args.kwargs["link_url"] == "https://staging.example.test"
 
 
 @pytest.mark.asyncio

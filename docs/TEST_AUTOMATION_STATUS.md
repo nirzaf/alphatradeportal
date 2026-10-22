@@ -23,16 +23,16 @@ These checks are in `operational-url.test.tsx`, `navigation-regressions.test.tsx
 `pnpm --filter alpha-trade-super-admin run test`. They are DOM/unit evidence,
 not live browser or production proof.
 
-| Gate                        | Command/workflow                                                                | Purpose                                                                                                        |
-| --------------------------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Fast CI                     | `CI` pull-request workflow (`Repository checks` + `Navigation regression gate`) | Unit tests, typechecks, builds, docs, API contract, Compose validation, and the `@navigation` Playwright suite |
-| Navigation regression       | `pnpm run test:e2e:navigation` in CI; `pnpm run test:navigation` locally        | Static AST gate, gate tooling tests, shared navigation unit tests, and the `@navigation` browser suite         |
-| Migration release safety    | `pnpm run check:migrations` and `pnpm run test:migration-safety`                | Deterministic migration-head and reversibility safety checks                                                   |
-| Agent phase quality         | `pnpm run check:phase` in CI and Release Gate                                   | Prettier, central ESLint, Ruff, gradual Pyright, all workspace typechecks, docs, API contract, and i18n        |
-| Self-hosted release         | GitHub `Release Gate` push-to-main workflow                                     | Parallel documentation/build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E jobs    |
-| Comprehensive local release | `pnpm run test:ci`                                                              | Documentation, build, coverage, disposable PostgreSQL integration, and blocking Playwright E2E                 |
-| Changed-line coverage       | `pnpm run test:coverage`                                                        | Per-service floors plus 80% changed executable-line coverage                                                   |
-| Browser smoke/regression    | `pnpm run test:e2e:blocking`                                                    | Isolated Chromium journeys excluding quarantine-tagged tests                                                   |
+| Gate                        | Command/workflow                                                                | Purpose                                                                                                                                        |
+| --------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fast CI                     | `CI` pull-request workflow (`Repository checks` + `Navigation regression gate`) | Unit tests, typechecks, builds, docs, API contract, Compose validation, and the `@navigation` Playwright suite                                 |
+| Navigation regression       | `pnpm run test:e2e:navigation` in CI; `pnpm run test:navigation` locally        | Static AST gate, gate tooling tests, shared navigation unit tests, and the `@navigation` browser suite                                         |
+| Migration release safety    | `pnpm run check:migrations` and `pnpm run test:migration-safety`                | Deterministic migration-head and reversibility safety checks                                                                                   |
+| Agent phase quality         | `pnpm run check:phase` in CI and Release Gate                                   | Prettier, central ESLint, Ruff, gradual Pyright, all workspace typechecks, docs, API contract, and i18n                                        |
+| Self-hosted release         | GitHub `Release Gate` push-to-main workflow                                     | Parallel documentation/build, coverage, disposable PostgreSQL integration (including Auth OTP race/rollback), and blocking Playwright E2E jobs |
+| Comprehensive local release | `pnpm run test:ci`                                                              | Documentation, build, coverage, disposable PostgreSQL integration (including Auth OTP race/rollback), and blocking Playwright E2E              |
+| Changed-line coverage       | `pnpm run test:coverage`                                                        | Per-service floors plus 80% changed executable-line coverage                                                                                   |
+| Browser smoke/regression    | `pnpm run test:e2e:blocking`                                                    | Isolated Chromium journeys excluding quarantine-tagged tests                                                                                   |
 
 Production CD consumes only a successful GitHub `Release Gate` workflow for the
 exact `main` push SHA. All blocking jobs must pass; the repository still requires branch protection to mark
@@ -256,3 +256,25 @@ is pushed; they are not represented by these local results.
 
 No database migration was added or modified. The deployed Release Gate and
 Production CD outcomes must be recorded against the exact pushed commit SHA.
+
+## Project-wide audit remediation verification — 2026-10-23
+
+Checks below ran locally on `main` at base commit `74c87e0a` with an uncommitted
+working tree. They are implementation evidence for this local candidate, not a
+Release Gate result or production deployment qualification.
+
+| Check                                                               | Result                                                                                                                                                                                          |
+| ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm run test`                                                     | Passed: repository unit suites, including 991 backend tests, Buyer (175), Admin (193), Super Admin (94), and auth-service tests (113 passed, 2 skipped).                                        |
+| `pnpm run test:integration`                                         | Passed: 138 PostgreSQL integration tests and the isolated Auth OTP concurrency/rollback case; all 37 Auth buyer-auth tests passed.                                                              |
+| `pnpm run check:phase`                                              | Passed: agent/migration safety, formatting, lint and warning ratchets, Pyright and workspace typechecks, docs, API contract, and localization.                                                  |
+| `pnpm run test:ci`                                                  | Passed: documentation/API checks, all portal builds, coverage and changed-source coverage, 138 PostgreSQL integration tests, Auth OTP concurrency/rollback checks, and 204 Playwright journeys. |
+| `pnpm run test:e2e:blocking`                                        | Passed: all 204 blocking Chromium journeys, including mobile viewport, navigation, support access, and Buyer OTP onboarding.                                                                    |
+| Focused shared session-boundary checks                              | Passed: 10 tests covering transient identity-read recovery, authorization denial, verified-phone onboarding with optional email, and identity changes.                                          |
+| Migration safety                                                    | Passed: no migrations added or modified; repository head remains `056_image_attempt_diagnostics`.                                                                                               |
+| `git diff --check`                                                  | Pending final documentation update; run before commit.                                                                                                                                          |
+| Release Gate, Production CD, and manual assistive-technology review | Not run; GitHub SHA-bound release checks require the deployment-triggering push, and no separate manual assistive-technology session was performed.                                             |
+
+The working tree has no immutable candidate SHA because it has not been
+committed. Keep runtime/browser acceptance and SHA-bound release evidence
+separate from these local checks.

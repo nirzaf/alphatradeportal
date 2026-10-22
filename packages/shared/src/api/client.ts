@@ -99,6 +99,8 @@ export function isAbortError(cause: unknown, signal?: AbortSignal | null): boole
 export type RequestOptions = RequestInit & {
   /** Keep non-critical telemetry from changing the authenticated app session. */
   suppressUnauthorizedRedirect?: boolean;
+  /** Only /users/me may set this while AuthContext rehydrates a detected identity change. */
+  allowAuthPrincipalTransition?: boolean;
 };
 
 type TransportPolicy = {
@@ -137,8 +139,13 @@ async function executeRequest(
   policy: TransportPolicy,
   retried: boolean,
 ): Promise<Response> {
-  const { suppressUnauthorizedRedirect, ...fetchOptions } = options ?? {};
-  const token = await getAccessToken(retried);
+  const { suppressUnauthorizedRedirect, allowAuthPrincipalTransition, ...fetchOptions } =
+    options ?? {};
+  const allowPrincipalTransitionForRequest =
+    allowAuthPrincipalTransition === true && path === "/users/me";
+  const token = allowPrincipalTransitionForRequest
+    ? await getAccessToken(retried, true)
+    : await getAccessToken(retried);
   const support = isSupportSession();
   if (support && !token) {
     expireSupportSession();

@@ -10,7 +10,7 @@ from app.modules.buyers.models import User
 from app.modules.buyers.user_schemas import OnboardingProfile, OnboardingStatus
 from app.platform.auth.admin_client import AuthAuditLog
 from app.platform.auth.jwt_verifier import CurrentIdentity
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.notification_hooks import publish_notification
 
 router = APIRouter(prefix="/api/v1/onboarding", tags=["onboarding"])
@@ -41,7 +41,7 @@ async def onboarding_status(
 async def create_profile(
     body: OnboardingProfile,
     identity: CurrentIdentity,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
 ) -> OnboardingStatus:
     auth_user_id = identity.get("sub")
     email = identity.get("contact_email")
@@ -66,23 +66,49 @@ async def create_profile(
         ) from err
 
     normalized_email = email.strip().lower() if isinstance(email, str) and "@" in email else None
-    matching_identity = User.auth_user_id == auth_user_id
-    if normalized_email:
-        matching_identity = matching_identity | (func.lower(User.email) == normalized_email)
-    existing = await db.execute(select(User).where(matching_identity))
+    email_verified = identity.get("email_verified") is True
+    existing = await db.execute(
+        select(User).where(User.auth_user_id == auth_user_id).with_for_update()
+    )
     user = existing.scalar_one_or_none()
     if user is not None:
-        if user.auth_user_id not in (None, auth_user_id):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT, detail="Profile already linked"
-            )
-        user.auth_user_id = auth_user_id
         return OnboardingStatus(
             status=user.status,
             profile_required=False,
             status_reason=user.status_reason,
             status_changed_at=user.status_changed_at,
         )
+
+    if normalized_email:
+        email_result = await db.execute(
+            select(User).where(func.lower(User.email) == normalized_email).with_for_update()
+        )
+        legacy_profile = email_result.scalar_one_or_none()
+        if legacy_profile is not None:
+            if (
+                not email_verified
+                or legacy_profile.role != "buyer"
+                or legacy_profile.auth_user_id is not None
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="PROFILE_IDENTITY_CONFLICT",
+                )
+            legacy_profile.auth_user_id = auth_user_id
+            db.add(
+                AuthAuditLog(
+                    auth_user_id=auth_user_id,
+                    portal_user_id=legacy_profile.id,
+                    event_type="buyer_legacy_profile_linked",
+                    outcome="success",
+                )
+            )
+            return OnboardingStatus(
+                status=legacy_profile.status,
+                profile_required=False,
+                status_reason=legacy_profile.status_reason,
+                status_changed_at=legacy_profile.status_changed_at,
+            )
     user = User(
         auth_user_id=auth_user_id,
         business_name=body.business_name,
@@ -103,20 +129,19 @@ async def create_profile(
         await db.flush()
     except IntegrityError:
         await db.rollback()
-        existing = await db.execute(select(User).where(matching_identity))
+        existing = await db.execute(select(User).where(User.auth_user_id == auth_user_id))
         existing_user = existing.scalar_one_or_none()
         if existing_user is not None:
-            if existing_user.auth_user_id not in (None, auth_user_id):
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT, detail="Profile already linked"
-                )
             return OnboardingStatus(
                 status=existing_user.status,
                 profile_required=False,
                 status_reason=existing_user.status_reason,
                 status_changed_at=existing_user.status_changed_at,
             )
-        raise
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="PROFILE_IDENTITY_CONFLICT",
+        ) from None
 
     db.add(
         AuthAuditLog(

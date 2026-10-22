@@ -5,6 +5,7 @@ import { CartProvider } from "@/contexts/CartContext";
 import { useBusinessContent, usePortalData } from "@alphatrade/shared/api";
 import {
   Toast,
+  AuthReadBoundaryScreen,
   PortalSupportAccessGate,
   resolveLocalizedText,
   useCatalogProduct,
@@ -78,7 +79,7 @@ function readFavoriteIds(): number[] {
 
 function AppContent() {
   const { t, language } = useLanguage();
-  const { user, loading: authLoading, logout } = useAuth();
+  const { user, loading: authLoading, authReadState, refreshUser, logout } = useAuth();
   const claims = getAccessTokenClaims();
   const superAdminElevated =
     claims.super_admin_elevated === true &&
@@ -504,6 +505,14 @@ function AppContent() {
       <main className="min-h-dvh grid place-items-center text-ink font-bold" aria-live="polite">
         {t("loadingPortal")}
       </main>
+    );
+  if (authReadState !== "ready")
+    return (
+      <AuthReadBoundaryScreen
+        state={authReadState}
+        onRetry={() => refreshUser()}
+        onLogout={logout}
+      />
     );
   if (!user)
     return (

@@ -5,6 +5,7 @@ from app.modules.notifications.localization import (
     normalize_locale,
     order_approval_sms,
     order_status_sms,
+    stock_alert_sms,
 )
 
 
@@ -14,6 +15,33 @@ def test_normalize_locale_accepts_supported_languages_and_falls_back_to_english(
     assert normalize_locale("en") == "en"
     assert normalize_locale("fr") == "en"
     assert normalize_locale(None) == "en"
+
+
+def test_stock_alert_sms_localizes_copy_and_preserves_product_link() -> None:
+    link = "https://buyer.example.test/?product=42"
+    expected = {
+        "en": "Tea is back in stock",
+        "ta": "Tea மீண்டும் இருப்பில் உள்ளது",
+        "si": "Tea නැවත තොගයේ ඇත",
+        "unknown": "Tea is back in stock",
+    }
+    for language, copy in expected.items():
+        message = stock_alert_sms("Tea", link, language)
+        assert copy in message
+        assert link in message
+
+
+def test_stock_alert_sms_uses_localized_fallback_when_product_name_is_missing() -> None:
+    link = "https://buyer.example.test/?product=42"
+    expected = {
+        "en": "Product is back in stock",
+        "ta": "தயாரிப்பு மீண்டும் இருப்பில் உள்ளது",
+        "si": "නිෂ්පාදනය නැවත තොගයේ ඇත",
+    }
+    for language, copy in expected.items():
+        message = stock_alert_sms(None, link, language)
+        assert copy in message
+        assert link in message
 
 
 def test_order_approval_sms_preserves_order_and_urls_in_sinhala() -> None:

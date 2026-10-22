@@ -28,12 +28,14 @@ export default function AccountStatusScreen({ status, reason, changedAt }: Accou
         : status === "disabled"
           ? { title: t("accountDisabledTitle"), description: t("accountDisabledDesc") }
           : { title: t("accessUnavailableTitle"), description: t("accessUnavailableDesc") };
-  const formattedChangedAt = changedAt
-    ? new Intl.DateTimeFormat(localeForLanguage(language), {
-        dateStyle: "medium",
-        timeStyle: "short",
-      }).format(new Date(changedAt))
-    : null;
+  const changedAtDate = changedAt ? new Date(changedAt) : null;
+  const formattedChangedAt =
+    changedAtDate && Number.isFinite(changedAtDate.getTime())
+      ? new Intl.DateTimeFormat(localeForLanguage(language), {
+          dateStyle: "medium",
+          timeStyle: "short",
+        }).format(changedAtDate)
+      : null;
 
   return (
     <main className="min-h-dvh flex items-center justify-center p-4 sm:p-6 bg-surface-subtle">

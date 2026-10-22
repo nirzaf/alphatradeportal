@@ -37,7 +37,11 @@ type Props = {
 
 type InboxTab = "all" | "unread";
 
-export default function NotificationMenu({
+export default function NotificationMenu(props: Props) {
+  return <NotificationMenuForOwner key={props.user.id} {...props} />;
+}
+
+function NotificationMenuForOwner({
   user,
   onClose,
   onNavigate,
@@ -50,8 +54,6 @@ export default function NotificationMenu({
   const menuRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
   const pendingRef = useRef<Set<string>>(new Set());
-  const identityGeneration = useRef(0);
-  const currentIdentity = useRef(user.id);
   const receiptFocusId = useRef<number | null>(null);
   const [tab, setTab] = useState<InboxTab>("all");
   const [cursor, setCursor] = useState<string | null>(null);
@@ -66,25 +68,9 @@ export default function NotificationMenu({
   const notifications = useMemo(() => query.data?.notifications ?? [], [query.data?.notifications]);
   const unreadCount = query.data?.unreadCount ?? 0;
 
-  if (currentIdentity.current !== user.id) {
-    currentIdentity.current = user.id;
-    identityGeneration.current += 1;
-    pendingRef.current.clear();
-    receiptFocusId.current = null;
-  }
-
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
-  useEffect(() => {
-    if (currentIdentity.current === user.id) return;
-    setPendingIds(new Set());
-    setFailedIds(new Set());
-    setTab("all");
-    setCursor(null);
-    setCursorHistory([]);
-  }, [user.id]);
-
   const closeAndRestoreFocus = useCallback(() => {
     triggerRef?.current?.focus();
     onCloseRef.current();
@@ -153,7 +139,6 @@ export default function NotificationMenu({
   async function acknowledge(ids: number[]) {
     const uniqueIds = [...new Set(ids)].filter((id) => Number.isSafeInteger(id) && id > 0);
     const ownerId = user.id;
-    const operationGeneration = identityGeneration.current;
     const eligible = uniqueIds.filter((id) => !pendingRef.current.has(`${ownerId}:${id}`));
     if (!eligible.length) return;
     const focusedRow = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>(
@@ -194,20 +179,10 @@ export default function NotificationMenu({
         });
       }
     } catch {
-      if (
-        currentIdentity.current === ownerId &&
-        identityGeneration.current === operationGeneration
-      ) {
-        setFailedIds((current) => new Set([...current, ...eligible]));
-      }
+      setFailedIds((current) => new Set([...current, ...eligible]));
     } finally {
       eligible.forEach((id) => pendingRef.current.delete(`${ownerId}:${id}`));
-      if (
-        currentIdentity.current === ownerId &&
-        identityGeneration.current === operationGeneration
-      ) {
-        setPendingIds((current) => new Set([...current].filter((id) => !eligible.includes(id))));
-      }
+      setPendingIds((current) => new Set([...current].filter((id) => !eligible.includes(id))));
     }
   }
 

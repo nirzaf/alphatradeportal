@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import NotificationMenu from "../src/components/common/NotificationMenu";
 import { notificationMenuId } from "../src/api/notification-menu";
 import QueryProvider from "../src/query/QueryProvider";
@@ -186,5 +186,74 @@ describe("NotificationMenu", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /back to latest/i }));
     expect((await screen.findAllByText("Order AT-0000000007 updated")).length).toBeGreaterThan(0);
+  });
+
+  it("resets owner-local navigation when the mounted principal changes", async () => {
+    let finishReceipt!: (value: {
+      acknowledged: number[];
+      unavailable: number[];
+      unreadCount: number;
+    }) => void;
+    api.getNotificationPage.mockImplementation((_limit, options) =>
+      Promise.resolve(
+        page([notification({ id: options?.cursor ? 500 : 501 })], {
+          nextCursor: options?.cursor ? null : "cursor-1",
+        }),
+      ),
+    );
+    api.markNotificationsRead.mockReturnValue(
+      new Promise((resolve) => {
+        finishReceipt = resolve;
+      }),
+    );
+    const nextUser = { ...user, id: user.id + 1, email: "next@example.test" };
+    function OwnerSwitch() {
+      const [activeUser, setActiveUser] = useState(user);
+      return (
+        <>
+          <button type="button" onClick={() => setActiveUser(nextUser)}>
+            Switch account
+          </button>
+          <NotificationMenu user={activeUser} onClose={vi.fn()} onNavigate={vi.fn()} />
+        </>
+      );
+    }
+    render(
+      <TestProvider>
+        <OwnerSwitch />
+      </TestProvider>,
+    );
+
+    await screen.findByText("Order AT-0000000007 updated");
+    fireEvent.click(screen.getByRole("tab", { name: /unread/i }));
+    await waitFor(() =>
+      expect(api.getNotificationPage).toHaveBeenLastCalledWith(
+        20,
+        { unreadOnly: true },
+        expect.any(AbortSignal),
+      ),
+    );
+    await screen.findByRole("button", { name: /older notifications/i });
+    fireEvent.click(screen.getByRole("button", { name: /older notifications/i }));
+    await waitFor(() =>
+      expect(api.getNotificationPage).toHaveBeenLastCalledWith(
+        20,
+        { unreadOnly: true, cursor: "cursor-1" },
+        expect.any(AbortSignal),
+      ),
+    );
+    await screen.findByRole("button", { name: /mark displayed as read/i });
+    fireEvent.click(screen.getByRole("button", { name: /mark displayed as read/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Switch account" }));
+
+    await waitFor(() =>
+      expect(api.getNotificationPage).toHaveBeenLastCalledWith(20, {}, expect.any(AbortSignal)),
+    );
+    expect(screen.getByRole("tab", { name: /all/i }).getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tab", { name: /unread/i }).getAttribute("aria-selected")).toBe(
+      "false",
+    );
+    await act(async () => finishReceipt({ acknowledged: [500], unavailable: [], unreadCount: 0 }));
+    expect(screen.queryByText("Could not save read status. Retry.")).toBeNull();
   });
 });

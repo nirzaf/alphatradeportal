@@ -212,14 +212,20 @@ async def lock_and_validate_products_for_order(
         if bool(runtime_values.get("enable_inventory", False)):
             available = product.available_stock
             if requested_quantities[product.id] > available:
+                stock_visible = bool(product.show_stock_to_buyers)
+                message = (
+                    f"Only {available} units available for {product.name}"
+                    if stock_visible
+                    else f"Not enough stock is available for {product.name}"
+                )
                 raise HTTPException(
                     status_code=status.HTTP_409_CONFLICT,
                     detail={
                         "code": "INSUFFICIENT_STOCK",
                         "detail": "INSUFFICIENT_STOCK",
-                        "message": f"Only {available} units available for {product.name}",
+                        "message": message,
                         "product_id": product.id,
-                        "available_stock": available,
+                        "available_stock": available if stock_visible else None,
                         "requested_quantity": requested_quantities[product.id],
                     },
                 )

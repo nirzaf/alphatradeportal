@@ -2,8 +2,9 @@ import re
 import time
 from collections.abc import AsyncIterator
 from contextvars import ContextVar
-from typing import Any
+from typing import Annotated, Any
 
+from fastapi import Depends
 from sqlalchemy import MetaData, event
 from sqlalchemy.exc import TimeoutError as SqlAlchemyTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
@@ -172,7 +173,8 @@ async def get_db() -> AsyncIterator[AsyncSession]:
     async with async_session() as session:
         try:
             yield session
-            await session.commit()
+            if not session.info.pop("commit_before_response", False):
+                await session.commit()
         except SqlAlchemyTimeoutError as exc:
             await session.rollback()
             log_event(
@@ -192,3 +194,21 @@ async def get_db() -> AsyncIterator[AsyncSession]:
         except Exception:
             await session.rollback()
             raise
+
+
+def mark_commit_before_response(db: AsyncSession) -> None:
+    """Let a function-scoped transaction owner skip get_db's later finalizer commit."""
+    db.info["commit_before_response"] = True
+
+
+async def get_commit_before_response_db(
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> AsyncIterator[AsyncSession]:
+    """Commit the shared request session before FastAPI starts the success response."""
+    mark_commit_before_response(db)
+    try:
+        yield db
+        await db.commit()
+    except Exception:
+        await db.rollback()
+        raise

@@ -66,6 +66,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
   PASSWORD_MIN_LENGTH: 8,
   useAuth: () => ({
     loading: false,
+    authReadState: "ready",
     user: {
       id: 6,
       email: "superadmin@e2e.test",

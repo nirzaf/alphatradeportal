@@ -84,10 +84,11 @@ describe("buyer catalog and cart", () => {
     items,
     nextCursor,
     limit: 24,
-    totalCount: items.length + (nextCursor ? 1 : 0),
+    // A cursor means the complete result exceeds the 24-item page size.
+    totalCount: nextCursor ? 25 : items.length,
     hasMore: nextCursor !== null,
     facets: {
-      totalCount: items.length + (nextCursor ? 1 : 0),
+      totalCount: nextCursor ? 25 : items.length,
       inStockCount: items.filter((product) =>
         product.stock != null ? product.stock > 0 : product.inStock !== false,
       ).length,
@@ -489,6 +490,38 @@ describe("buyer catalog and cart", () => {
     fireEvent.click(getPreviousPageButton());
     expect(await screen.findByText("Ceylon Tea")).toBeTruthy();
     expect(screen.queryByText("Basmati Rice")).toBeNull();
+    expect(mockedGetCatalogPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("normalizes malformed page state without dropping unrelated query parameters", async () => {
+    window.history.replaceState(null, "", "/?catalogPage=Infinity&source=campaign");
+    mockedGetCatalogPage.mockResolvedValue(catalogResponse([products[0]]));
+
+    renderCatalog();
+    await screen.findByText("Ceylon Tea");
+
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.has("catalogPage")).toBe(false);
+      expect(params.get("source")).toBe("campaign");
+    });
+    expect(mockedGetCatalogPage).toHaveBeenCalledTimes(1);
+  });
+
+  it("clamps an impossible restored page using the first-page total", async () => {
+    window.history.replaceState(null, "", "/?catalogPage=999&source=campaign");
+    mockedGetCatalogPage
+      .mockResolvedValueOnce({ ...catalogResponse([products[0]], "page-two"), totalCount: 25 })
+      .mockResolvedValueOnce({ ...catalogResponse([products[1]]), totalCount: 25 });
+
+    renderCatalog();
+    await screen.findByText("Basmati Rice");
+
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("catalogPage")).toBe("2");
+      expect(params.get("source")).toBe("campaign");
+    });
     expect(mockedGetCatalogPage).toHaveBeenCalledTimes(2);
   });
 

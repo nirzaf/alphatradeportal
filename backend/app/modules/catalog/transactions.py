@@ -6,13 +6,14 @@ from typing import Annotated
 from fastapi import Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.platform.database.database import get_db
+from app.platform.database.database import get_db, mark_commit_before_response
 from app.platform.observability.observability import log_event
 
 
 async def get_catalog_db(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AsyncIterator[AsyncSession]:
+    mark_commit_before_response(db)
     try:
         yield db
         await db.commit()

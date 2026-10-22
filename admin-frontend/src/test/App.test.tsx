@@ -81,6 +81,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
       language_preference: "en",
     },
     loading: false,
+    authReadState: "ready",
     mfaEnabled: authState.mfaEnabled,
     logout,
   }),
