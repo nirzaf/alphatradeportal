@@ -1,0 +1,11 @@
+[Unit]
+Description=Catch up the PostgreSQL query mirror at each UTC hour
+
+[Timer]
+OnCalendar=*-*-* *:00:00 UTC
+Persistent=true
+AccuracySec=1min
+Unit=alphatrade-neon-mirror.service
+
+[Install]
+WantedBy=timers.target

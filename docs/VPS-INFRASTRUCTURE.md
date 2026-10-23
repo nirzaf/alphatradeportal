@@ -223,7 +223,7 @@ authenticated and canonical under `/api/v1/super-admin/logs`.
 
 ## Backup topology and gaps
 
-There are four distinct host mechanisms. Their guarantees and limitations are
+There are distinct host mechanisms with separate recovery guarantees. Their guarantees and limitations are
 owned by [`RELIABILITY.md`](./RELIABILITY.md) §Backup and restore guarantees and
 the executable procedures by [`DEPLOYMENT.md`](./DEPLOYMENT.md); the table
 records only what exists on this host:
@@ -235,7 +235,7 @@ records only what exists on this host:
 | `scripts/backup-to-neon.sh`                                                     | Fail-closed destructive logical mirror to one Neon target                                                                                                                                                                                                        | Not retained history; historical recovery comes from the encrypted archive                                                                                                                                                             |
 | `scripts/backup-rustfs-to-sharepoint.sh` + `scripts/backup-postgres-archive.sh` | Append-preserving product-media and private-feedback-artifact copies (15-min recent with `--max-age 48h --no-traverse` + nightly full reconcile) and encrypted historical DB archives (`age` + SHA-256, hourly/daily/weekly/monthly promotion via `rclone copy`) | Requires `/etc/ckc-backup.env`, root-only `rclone.conf`, `RCLONE_SOURCE`/`RCLONE_DEST`, `RCLONE_FEEDBACK_SOURCE`/`RCLONE_FEEDBACK_DEST`, and `AGE_RECIPIENT`; SharePoint version history and tenant provisioning remain operator-owned |
 
-The Neon mirror is fail-closed (`set -Eeuo pipefail`, target `ON_ERROR_STOP=1`)
+The legacy `backup-to-neon.sh` mirror is fail-closed (`set -Eeuo pipefail`, target `ON_ERROR_STOP=1`)
 and is a warm copy, not retained history; validate the target and a restore
 independently and use the encrypted archive for point-in-time recovery. Media
 backups use `rclone copy` (not `sync`) so destination-only historical objects
@@ -245,6 +245,74 @@ the full schedule with `scripts/install-backup-services.sh`: media copies run
 every 15 minutes, reconciliation nightly, encrypted PostgreSQL archives
 hourly, backup verification nightly, and freshness checks every 15 minutes.
 The production reference check uses the app container's runtime credentials.
+
+### Hourly incremental Neon query mirror
+
+The optional native logical-replication mirror is separate from the legacy full
+restore and encrypted recovery archives. Use an empty, isolated target database;
+never replace an existing database or its Neon Auth/Data API configuration.
+The mirror follows source inserts, updates, deletes and truncation. It is a
+queryable operational copy, not retained history or an automatic promotion target.
+DDL and sequence counters do not replicate.
+
+- `scripts/neon-mirror-publisher.py` prepares a dedicated public-CA certificate
+  through the existing ACME webroot and validates Neon's current regional NAT
+  address list. Explicit activation requires a verified, fresh database/media
+  Recovery Point for the deployed SHA. Only the `ckc` PostgreSQL service restarts.
+  TLS/HBA files persist in its existing data volume; app connection paths remain
+  private. A Docker-aware firewall permits the dedicated publisher port only
+  from the documented regional addresses; SCRAM/HBA additionally restrict access
+  to the replication account and source database.
+- Activation installs a root-only publisher runtime and checksum outside the
+  application checkout. Its Docker pre-start hook restores only the dedicated
+  port's firewall policy before containers can publish ports, including after
+  an application rollback. It uses cached evidence without network or Docker
+  access; stale evidence yields DROP-only policy. Failure to install protection
+  fails Docker startup closed and requires operator repair. Installation reloads
+  systemd without restarting Docker or unrelated containers. Never flush shared
+  firewall chains to recover the mirror.
+- Root-owned `/etc/ckc-neon-mirror/compose.yml` and `compose.env` preserve the
+  optional port mapping through staged builds, activation and application
+  rollback. Both files must be mode 0600 inside a root-owned mode-0700 directory.
+  `infra/github-runners/deploy-commit` rejects partial or unsafe configuration.
+- `scripts/neon-mirror-source.py` explicitly provisions the SELECT-only publisher
+  account, complete publication and bounded logical slot. It refuses existing
+  objects, unsupported table policies or write capabilities. Password material
+  is private COPY input, not an executable SQL literal, argument or log message.
+- `infra/neon-mirror/bootstrap.mjs` uses the existing authenticated Neon CLI only
+  for administrative setup, pinned to the supplied project/branch/endpoint. It
+  imports a checksum-verified schema into an empty database, creates a restricted
+  subscriber owner and prepares a disabled subscription. Initial publication
+  refresh, all-table synchronization and applied-LSN validation are explicit
+  activation steps. A narrowly scoped administrator-owned function returns only
+  validated connection metadata to that owner; it never returns the password.
+- `scripts/neon-mirror.py` is the scheduled root-only catch-up runner. Its
+  `/etc/ckc-neon-mirror.env` and password file must be root-owned mode 0600. The
+  job uses direct PostgreSQL TLS with hostname validation, system CA roots and
+  required channel binding; it never needs an API key, browser login, JWT or
+  database-owner password. Neon terminates client TLS at its proxy, so backend
+  `pg_stat_ssl` alone is not evidence of the external transport.
+- `alphatrade-neon-mirror.timer` starts at each UTC hour. The single-flight runner
+  verifies source identity, catalog/publication/FK coverage, bounded WAL and
+  slot validity, enables the subscription, waits for **applied** LSN feedback,
+  disables it and checks postflight. Receipt LSN, an enabled flag or a running
+  process is insufficient. Failure preserves last-success metadata and attempts
+  to stop replication; there is no automatic reseeding or DDL repair.
+- `alphatrade-neon-publisher-refresh.timer` renews/revalidates the dedicated
+  certificate and regional allowlist daily under the same lock. It does not
+  replace the nginx certificate or change application DNS records. libpq's
+  separate `host` and `hostaddr` retain hostname verification while selecting the
+  publisher's numeric network destination.
+
+Inspect freshness using `pnpm run backup:neon:health`. A failed cycle or success
+older than 90 minutes is unhealthy. Review `/var/lib/ckc-backup/neon-mirror.json`
+and the dedicated systemd units without printing private configuration or SQL
+connection strings. Apply target DDL and publication changes deliberately before
+resuming after an application migration. An invalidated slot requires an
+operator-controlled new baseline; never widen the firewall or skip records to
+make a failed job appear healthy. Retain existing encrypted archives and the
+three verified release Recovery Points independently of this mirror.
+
 RustFS `1.0.0-beta.12` is pinned by repository digest in `docker-compose.yml`,
 with the pinned identity recorded by
 [Production configuration](./PRODUCTION_DEPLOYMENT.md); the release must retain

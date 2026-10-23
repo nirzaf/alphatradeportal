@@ -381,6 +381,19 @@ a verified point for that SHA before a restore path exists. By contrast, a
 `scripts/cleanup-post-deploy-storage.sh` failure is warn-only and never fails a
 release.
 
+## Optional Neon publisher configuration
+
+The release wrapper preserves the optional root-owned `/etc/ckc-neon-mirror/compose.yml`
+and `compose.env` pair through staged validation, deployment and application rollback.
+The directory must be root-owned mode 0700 and both regular files mode 0600;
+a partial pair, symlink or unsafe ownership fails closed. Without both files the
+normal production topology is unchanged. This override publishes only the dedicated
+PostgreSQL TLS endpoint; the publisher helper separately installs its regional firewall
+and HBA restrictions before activation. See
+[hourly incremental Neon query mirror](VPS-INFRASTRUCTURE.md#hourly-incremental-neon-query-mirror)
+for activation, credentials, certificate renewal, schema drift and recovery boundaries.
+Manual Compose operations must also include these two files when the publisher is active.
+
 ## Post-release verification
 
 On the VPS, prepare the production Compose command without displaying secrets:
@@ -389,7 +402,13 @@ On the VPS, prepare the production Compose command without displaying secrets:
 cd /opt/ckc
 COMPOSE=(docker compose --env-file .env)
 if [[ -f .release.env ]]; then COMPOSE+=(--env-file .release.env); fi
+if [[ -f /etc/ckc-neon-mirror/compose.env ]]; then
+  COMPOSE+=(--env-file /etc/ckc-neon-mirror/compose.env)
+fi
 COMPOSE+=(-p ckc -f docker-compose.yml -f docker-compose.prod.yml)
+if [[ -f /etc/ckc-neon-mirror/compose.yml ]]; then
+  COMPOSE+=(-f /etc/ckc-neon-mirror/compose.yml)
+fi
 ```
 
 Verify release identity, Compose state, migration, and worker process:
