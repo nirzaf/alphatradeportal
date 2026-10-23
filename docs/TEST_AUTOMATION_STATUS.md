@@ -330,3 +330,19 @@ or weakened by this network correction. The corrected wrapper passed `pnpm run c
 `pnpm run test:ci`: 150 PostgreSQL cases, all 37 Auth cases with zero skips,
 and all 204 Playwright cases. The next SHA-bound Release Gate is required
 before deployment.
+
+Release Gate `39951219525` passed PostgreSQL integration with the Compose-network
+correction. Its browser job exposed a race in the category-sidebar test fixture:
+it paused every catalog response after a mutable global request counter reached
+one, including initialization/navigation requests before the intended click.
+Installing the existing fixture before sign-in reproduced the same initial-count
+timeout locally. The fixture now delays only the selected `MELAMINEWARES`
+request and serves ordinary startup/refetch requests. It is installed before
+sign-in so the initialization/navigation case stays covered. Sidebar node
+identity, row geometry, scrolling, focus, busy state, URL history, and final
+empty-result assertions remain intact. No application behavior or failure policy
+changes. All five focused runs passed with retries disabled (14.6 seconds), followed
+by all 204 cases in `pnpm run test:e2e:blocking` (5.0 minutes).
+`pnpm run check:phase` passed. Application and integration-runner source are
+unchanged from the preceding full local CI pass; the follow-up release commit
+contains only this fixture correction and its verification record.

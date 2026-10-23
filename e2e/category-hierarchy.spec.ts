@@ -274,13 +274,9 @@ test("@regression three-level category creation and Buyer deep-link navigation",
 test("@regression Buyer category selection keeps the visible sidebar stable while results load", async ({
   page,
 }) => {
-  await browserSignIn(page, BUYER_URL, "buyer@e2e.example.com");
-  await expect(page.getByRole("heading", { name: "All products", exact: true })).toBeVisible();
-  await page.setViewportSize({ width: 1440, height: 700 });
-
   let releaseResponse!: () => void;
   let notifyPending!: () => void;
-  let requestCount = 0;
+  const categoryName = "MELAMINEWARES";
   const pendingResponse = new Promise<void>((resolve) => {
     releaseResponse = resolve;
   });
@@ -288,9 +284,11 @@ test("@regression Buyer category selection keeps the visible sidebar stable whil
     notifyPending = resolve;
   });
   await page.route("**/api/v1/catalog/v2*", async (route) => {
-    requestCount += 1;
+    const requestedCategory = new URL(route.request().url()).searchParams.get("category");
     const response = await route.fetch();
-    if (requestCount === 1) {
+    // Startup and navigation may both read the catalog. Delay only the
+    // deliberate category change whose pending layout this test observes.
+    if (requestedCategory !== categoryName) {
       const payload = await response.json();
       const categoryCounts = payload.facets?.categoryCounts;
       if (categoryCounts) {
@@ -317,12 +315,16 @@ test("@regression Buyer category selection keeps the visible sidebar stable whil
       },
     });
   });
+  await browserSignIn(page, BUYER_URL, "buyer@e2e.example.com");
+  await expect(page.getByRole("heading", { name: "All products", exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 700 });
+
+  await expect(page.getByText(/products available|matching products/i).first()).toBeVisible();
   await page.goto(`${BUYER_URL}/?category=TOYS`);
 
   const categoryNavigation = page.getByRole("navigation", { name: "Categories" });
   await expect(categoryNavigation.locator("button.group").first()).toBeVisible();
   await expect(page.getByText(/products available|matching products/i).first()).toBeVisible();
-  await expect.poll(() => requestCount).toBe(1);
   await expect
     .poll(() =>
       categoryNavigation.evaluate(
@@ -332,7 +334,6 @@ test("@regression Buyer category selection keeps the visible sidebar stable whil
     .toBe(true);
 
   const categoryButtons = categoryNavigation.locator("button.group");
-  const categoryName = "MELAMINEWARES";
   const categoryButton = categoryButtons
     .filter({ has: page.getByTitle(categoryName!, { exact: true }) })
     .first();
