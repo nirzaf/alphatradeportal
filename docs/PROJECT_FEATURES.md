@@ -1115,6 +1115,13 @@ production-release evidence.
 
 ### 22.1 Current-release behavior notes
 
+**Dependency update ownership.** Dependabot resolves JavaScript dependencies
+from the root pnpm workspace through `.github/dependabot.yml`. The root
+`pnpm-lock.yaml` is the installation authority; workspace-local npm lockfiles
+are obsolete and excluded. Hono, Nodemailer and brace-expansion security updates
+are verified through the existing authentication/mail and build checks; local
+verification does not establish a successful hosted Dependabot run or release.
+
 **Admin Console Overview.** Action-needed counts come from the global Admin
 aggregate, independently of visible list pages. `totalOrders` includes every
 status; `grossOrderValue` is an all-time commercial order-request total for
@@ -1874,6 +1881,11 @@ module's services, persistence via the module's models. Search router files for 
 - **Status vocabulary**: order statuses appear only in `backend/app/modules/orders/state_machine.py` (`ORDER_STATUSES`); UI rendering of delivery progress is in `BuyerDashboard.tsx`.
 
 ### 24.4 Operational pointers
+
+Dependency updates are configured in `.github/dependabot.yml`, with package
+constraints in the owning workspace `package.json` and resolved versions in
+the root `pnpm-lock.yaml`. See [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md#dependency-updates)
+for the update schedule, lockfile boundary and review requirements.
 
 Catalog Staff onboarding — the `catalog-staff-welcome` template, the temporary
 password and email-OTP completion route, invitation resend with credential
