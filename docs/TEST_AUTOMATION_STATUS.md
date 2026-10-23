@@ -23,6 +23,13 @@ These checks are in `operational-url.test.tsx`, `navigation-regressions.test.tsx
 `pnpm --filter alpha-trade-super-admin run test`. They are DOM/unit evidence,
 not live browser or production proof.
 
+`auth-service/test/mailer.test.ts` also composes an Admin OTP email through the
+installed Nodemailer stream transport, checking the recipient, OTP, priority and
+inline logo MIME headers without contacting a provider. This covers the actual
+message composer during dependency upgrades; it does not establish SMTP delivery
+or provider availability. The isolated browser journeys use Mailpit for delivery
+and OTP retrieval.
+
 | Gate                        | Command/workflow                                                                | Purpose                                                                                                                                        |
 | --------------------------- | ------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Fast CI                     | `CI` pull-request workflow (`Repository checks` + `Navigation regression gate`) | Unit tests, typechecks, builds, docs, API contract, Compose validation, and the `@navigation` Playwright suite                                 |

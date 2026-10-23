@@ -25,6 +25,33 @@ test("test SMTP policy can disable TLS while production defaults remain strict",
   assert.equal(options.secure, false);
 });
 
+test("SMTP authentication mail composes its OTP and inline logo with the installed Nodemailer", async (t) => {
+  const nodemailer = (await import("nodemailer")).default;
+  const transport = nodemailer.createTransport({ streamTransport: true, buffer: true });
+  const sendMail = t.mock.method(transport, "sendMail");
+  t.mock.method(nodemailer, "createTransport", () => transport as never);
+  const originalProvider = config.mail.provider;
+  config.mail.provider = "smtp";
+  resetMailerForTests();
+  t.after(() => {
+    transport.close();
+    config.mail.provider = originalProvider;
+    resetMailerForTests();
+  });
+
+  await sendTemplateMail("admin-otp", "admin@example.com", { name: "Admin", code: "123456" });
+
+  assert.equal(sendMail.mock.calls.length, 1);
+  const result = await sendMail.mock.calls[0].result;
+  const message = result.message.toString();
+  assert.deepEqual(result.envelope.to, ["admin@example.com"]);
+  assert.match(message, /123456/);
+  assert.match(message, /^X-Priority: 1/m);
+  assert.match(message, /Content-Type: image\/png/);
+  assert.match(message, new RegExp(`Content-ID: <${MAIL_LOGO_CID}>`));
+  assert.match(message, /Content-Disposition: inline/);
+});
+
 test("authentication mail is marked high priority", async () => {
   const sendMail = mock.method(
     (await import("nodemailer")).default,

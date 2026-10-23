@@ -22,6 +22,20 @@ only the exact successful `main` push SHA.
 
 ## Workflow inventory
 
+### Dependency updates
+
+Dependabot uses [`.github/dependabot.yml`](../.github/dependabot.yml) with the
+`npm` ecosystem at `/` to resolve the complete pnpm workspace and its root
+`pnpm-lock.yaml`. Version-update checks run weekly, with at most five open
+version-update pull requests; security updates retain GitHub's separate limits.
+Do not add a workspace-local npm lockfile: it selects npm instead of pnpm,
+cannot resolve `workspace:*`, and reports obsolete dependency versions. The
+existing `.gitignore` excludes `package-lock.json`; all builds and CI installs
+use the frozen root pnpm lockfile. Dependency updates require the ordinary
+checks and release authorization; Dependabot does not merge or deploy them.
+
+### Application workflows
+
 All six workflows live in [`.github/workflows/`](../.github/workflows). Both CI
 and Release Gate run on self-hosted runners; only the incident-authorization
 job uses a GitHub-hosted runner.
