@@ -832,3 +832,24 @@ def test_pre_daemon_main_does_not_acquire_runner_lock_or_prepare_docker_client(
     assert publisher.main() == 0
     restore.assert_called_once()
     forbidden.assert_not_called()
+
+
+@pytest.mark.parametrize("client", ["172.20.0.12", "172.20.0.12/32", "::1", "::1/128"])
+def test_existing_private_clients_accept_postgres_inet_host_masks(
+    publisher, tmp_path, monkeypatch, client
+):
+    instance = publisher.Publisher(configuration(), tmp_path)
+    monkeypatch.setattr(instance, "sql", lambda query: client)
+    policy = instance.policy(["13.58.218.179/32"], "local all all trust\n", ["172.20.0.0/16"])
+    assert "host all all 172.20.0.0/16 scram-sha-256" in policy
+    assert "hostssl alphatrade atc_neon_replicator 13.58.218.179/32 scram-sha-256" in policy
+
+
+@pytest.mark.parametrize("client", ["8.8.8.8/32", "8.8.8.8/0", "172.21.0.12/32"])
+def test_existing_client_mask_cannot_expand_permitted_network(
+    publisher, tmp_path, monkeypatch, client
+):
+    instance = publisher.Publisher(configuration(), tmp_path)
+    monkeypatch.setattr(instance, "sql", lambda query: client)
+    with pytest.raises(publisher.PublisherError, match="unapproved_existing_database_client"):
+        instance.policy(["13.58.218.179/32"], "local all all trust\n", ["172.20.0.0/16"])

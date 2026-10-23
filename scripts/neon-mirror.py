@@ -20,12 +20,21 @@ password or full DSN.
 Revoke PUBLIC EXECUTE; grant only schema USAGE and function EXECUTE to the
 dedicated subscriber owner. Keep the control schema/function administrator-owned.
 Never grant broad pg_subscription SELECT or monitoring roles.
+
+Schema approval is an operator-owned root:0600 JSON file, never written here:
+version=1, sourceSystemId, sourceDatabase, targetHost, targetDatabase, targetUser,
+sourceDumpSha256, sourceCatalogSha256, targetCatalogSha256. Create it ONLY after
+checksum-verified schema import and explicit review of both endpoint catalogs.
+Digests use SHA256 of UTF-8 json.dumps(catalog without top-level 'owned',
+sort_keys=True, separators=(',', ':')). The dump digest records verified import
+provenance; this runner does not read or re-verify the original dump archive.
 """
 
 from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import ipaddress
 import json
 import os
@@ -105,6 +114,7 @@ class Config:
     target_database: str
     target_user: str
     password_file: Path
+    schema_baseline_file: Path = Path("/etc/ckc-neon-mirror/schema-baseline.json")
     name: str = "atc_neon_mirror"
     status_file: Path = Path("/var/lib/ckc-backup/neon-mirror.json")
     lock_file: Path = Path("/run/lock/alphatrade-neon-mirror.lock")
@@ -142,6 +152,11 @@ class Config:
             target_database=required("TARGET_DATABASE"),
             target_user=required("TARGET_USER"),
             password_file=Path(required("PASSWORD_FILE")),
+            schema_baseline_file=Path(
+                os.environ.get(
+                    "NEON_MIRROR_SCHEMA_BASELINE_FILE", str(cls.schema_baseline_file)
+                )
+            ),
             name=os.environ.get("NEON_MIRROR_NAME", "atc_neon_mirror"),
             status_file=Path(
                 os.environ.get("NEON_MIRROR_STATUS_FILE", str(cls.status_file))
@@ -179,7 +194,85 @@ class Config:
         require(1 <= config.timeout <= 780, "invalid_timeout")
         require(config.poll_interval <= 10, "invalid_poll_interval")
         require(config.password_file.is_absolute(), "password_path_not_absolute")
+        require(
+            config.schema_baseline_file.is_absolute()
+            and ".." not in config.schema_baseline_file.parts,
+            "unsafe_schema_baseline_path",
+        )
         return config
+
+
+def catalog_sha256(catalog: dict[str, Any]) -> str:
+    payload = json.dumps(
+        {key: value for key, value in catalog.items() if key != "owned"},
+        sort_keys=True,
+        separators=(",", ":"),
+        allow_nan=False,
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def load_schema_baseline(config: Config) -> dict[str, Any]:
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result = {}
+        for key, value in pairs:
+            require(key not in result, "invalid_schema_baseline")
+            result[key] = value
+        return result
+
+    try:
+        fd = os.open(config.schema_baseline_file, os.O_RDONLY | os.O_NOFOLLOW)
+    except FileNotFoundError:
+        raise MirrorError("schema_baseline_missing") from None
+    except OSError:
+        raise MirrorError("schema_baseline_unavailable") from None
+    try:
+        info = os.fstat(fd)
+        require(
+            stat.S_ISREG(info.st_mode)
+            and info.st_uid == 0
+            and stat.S_IMODE(info.st_mode) == 0o600,
+            "unsafe_schema_baseline_file",
+        )
+        try:
+            with os.fdopen(fd, "r", encoding="utf-8", closefd=False) as stream:
+                contents = stream.read(65537)
+            require(len(contents) <= 65536, "invalid_schema_baseline")
+            baseline = record(
+                json.loads(contents, object_pairs_hook=unique_object),
+                "invalid_schema_baseline",
+            )
+        except (ValueError, UnicodeError):
+            raise MirrorError("invalid_schema_baseline") from None
+    finally:
+        os.close(fd)
+    expected = {
+        "sourceSystemId": config.source_system_id,
+        "sourceDatabase": config.source_database,
+        "targetHost": config.target_host,
+        "targetDatabase": config.target_database,
+        "targetUser": config.target_user,
+    }
+    hashes = {"sourceDumpSha256", "sourceCatalogSha256", "targetCatalogSha256"}
+    require(
+        baseline.keys() == expected.keys() | hashes | {"version"}
+        and type(baseline.get("version")) is int
+        and baseline["version"] == 1,
+        "invalid_schema_baseline",
+    )
+    require(
+        all(baseline.get(key) == value for key, value in expected.items()),
+        "schema_baseline_identity_mismatch",
+    )
+    require(
+        all(
+            isinstance(baseline.get(key), str)
+            and re.fullmatch(r"[a-f0-9]{64}", baseline[key])
+            for key in hashes
+        ),
+        "invalid_schema_baseline_digest",
+    )
+    return baseline
 
 
 # Compare logical schema, never OIDs, owners, sequence values or physical storage.
@@ -533,11 +626,22 @@ class Runner:
         )
         require(target["owned"], "target_tables_not_owned")
         require(
-            {key: value for key, value in source.items() if key != "owned"}
-            == {key: value for key, value in target.items() if key != "owned"},
+            bool(target["tables"])
+            and not target["unsafeTables"]
+            and target["externalForeignKeys"] == 0,
+            "unsupported_target_schema",
+        )
+        baseline = load_schema_baseline(config)
+        require(
+            catalog_sha256(source) == baseline["sourceCatalogSha256"]
+            and catalog_sha256(target) == baseline["targetCatalogSha256"],
             "schema_drift",
         )
         names = [table["name"] for table in source["tables"]]
+        require(
+            [table["name"] for table in target["tables"]] == names,
+            "schema_table_coverage_mismatch",
+        )
         publication = record(
             self.source(f"""SELECT json_build_object(
           'valid',pg_get_userbyid(p.pubowner)=current_user
