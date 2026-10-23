@@ -70,6 +70,9 @@ compose_build test-migrate test-auth-migrate
 "${compose[@]}" run --rm --no-deps test-auth-migrate
 compose_build test-integration
 "${compose[@]}" run --rm --no-deps test-integration
-auth_otp_database_url="postgres://alphatrade_test:${TEST_DB_PASSWORD:-local-test-database-password}@127.0.0.1:${TEST_DB_PORT:-55432}/alphatrade_test"
-AUTH_OTP_TEST_DATABASE_URL="$auth_otp_database_url" \
-  pnpm --dir "$repo_dir" --filter alpha-trade-auth-service exec tsx --test --test-concurrency=1 test/buyer-auth.integration.test.ts
+# The Docker daemon can run in a different network namespace from this runner.
+# Reuse the migrated Auth image and Compose service DNS rather than host ports.
+auth_otp_database_url="postgres://alphatrade_test:${TEST_DB_PASSWORD:-local-test-database-password}@test-db:5432/alphatrade_test"
+"${compose[@]}" run --rm --no-deps \
+  -e AUTH_OTP_TEST_DATABASE_URL="$auth_otp_database_url" \
+  test-auth-migrate pnpm exec tsx --test --test-concurrency=1 test/buyer-auth.integration.test.ts

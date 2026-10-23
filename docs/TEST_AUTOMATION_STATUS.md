@@ -318,3 +318,15 @@ The release repair changed one object-key field and its update timestamp,
 preserved image content and the public URL, retained a root-only rollback snapshot,
 and appended an audit event. The successful final full gate includes this
 correction. No production orders or outbound messages were created for testing.
+
+Release Gate `39947878720` passed browser, coverage, and quality/build jobs, but
+the Auth PostgreSQL OTP test could not reach `127.0.0.1:55432` from the separate
+CI runner network namespace. Production CD was skipped. The disposable
+integration wrapper now executes all 37 Auth cases in the existing Auth
+migration image on the Compose network, using `test-db:5432`. The direct
+`TEST_DATABASE_URL` override retains its caller-provided connection. The OTP
+serialization and audit-rollback assertions remain enabled; no test is skipped
+or weakened by this network correction. The corrected wrapper passed `pnpm run check:phase` and the full
+`pnpm run test:ci`: 150 PostgreSQL cases, all 37 Auth cases with zero skips,
+and all 204 Playwright cases. The next SHA-bound Release Gate is required
+before deployment.
