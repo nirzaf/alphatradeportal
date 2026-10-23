@@ -92,10 +92,11 @@ raise SystemExit(0 if payload.get("release") == sys.argv[1] else 1)
       && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://$base_domain/")" = 200 ] \
       && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://admin.$base_domain/")" = 200 ] \
       && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://superadmin.$base_domain/")" = 200 ]; then
+      # Docker must not consume the remaining script streamed to bash over SSH.
       heartbeat_count="$(compose exec -T db psql -X -A -t -v ON_ERROR_STOP=1 \
         -U alphatrade -d alphatrade \
         -c "SELECT count(DISTINCT worker_group) FROM worker_heartbeats WHERE worker_group IN ('notification', 'media', 'maintenance') AND heartbeat_at >= to_timestamp($activation_epoch);" \
-        2>/dev/null | tr -d '[:space:]' || true)"
+        </dev/null 2>/dev/null | tr -d '[:space:]' || true)"
       if [ "$heartbeat_count" = 3 ]; then
         stable_samples=$((stable_samples + 1))
         if [ "$stable_samples" -ge 2 ]; then
