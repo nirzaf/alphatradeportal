@@ -1,0 +1,20 @@
+[Unit]
+Description=Bounded hourly native PostgreSQL query mirror catch-up
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+EnvironmentFile=/etc/ckc-neon-mirror.env
+WorkingDirectory=/opt/ckc
+ExecStart=/usr/bin/python3 /opt/ckc/scripts/neon-mirror.py --run
+TimeoutStartSec=15min
+TimeoutStopSec=45s
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/ckc-backup /run/lock

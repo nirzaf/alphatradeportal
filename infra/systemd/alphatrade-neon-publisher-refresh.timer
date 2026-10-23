@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily UTC renewal of Neon publisher certificate and regional allowlist
+
+[Timer]
+OnCalendar=*-*-* 04:17:00 UTC
+Persistent=true
+RandomizedDelaySec=5min
+Unit=alphatrade-neon-publisher-refresh.service
+
+[Install]
+WantedBy=timers.target

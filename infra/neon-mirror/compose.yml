@@ -1,0 +1,7 @@
+# Optional root-owned override installed at /etc/ckc-neon-mirror/compose.yml.
+# The publisher must already have TLS, role-specific HBA and firewall controls.
+# Certificates and HBA live in the existing persistent PostgreSQL data volume.
+services:
+  db:
+    ports: !override
+      - "${NEON_MIRROR_BIND_ADDRESS:?publisher bind address required}:${NEON_MIRROR_PUBLISHER_PORT:?publisher port required}:5432"

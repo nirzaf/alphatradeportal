@@ -358,3 +358,22 @@ Recovery Point `RP-20261023-130148` for `bc48a495`, retained three verified
 records, and passed database/media verification. The full backend unit suite
 also passed (1,001 tests); `pnpm run check:phase` passed. The wrapper correction
 requires its own SHA-bound release verification. Application source is unchanged.
+
+### Native Neon query mirror verification
+
+The native mirror has focused Python tests for source provisioning, publisher
+configuration and rollback, applied-LSN checkpointing, catalog drift, failure cleanup,
+private files and optional deployment overrides, plus Node bootstrap contract tests
+(`pnpm run test:neon-mirror`, included in `test:agent-tooling`). Local PostgreSQL 18
+pilots exercised atomic apply failure/resume, initial copy, enable/drain/disable,
+finite WAL retention failure and the complete 48-table schema import under a restricted
+subscriber owner. These are isolated tests, not production replication evidence.
+The prepared Neon account was separately observed using certificate-verified TLS and
+SCRAM-SHA-256-PLUS, with only `pg_create_subscription` membership and a disabled
+subscription. Activation and scheduled freshness require their own live evidence;
+source inspection or an empty schema is not a successful data copy.
+
+On 23 October 2026 the local `pnpm run test:ci` candidate run completed
+successfully, including 204 Playwright browser cases, coverage, builds and the
+PostgreSQL integration suite. This does not establish live replication or boot
+behavior; the mirror-specific checks and activation evidence remain separate.

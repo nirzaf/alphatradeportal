@@ -1,0 +1,22 @@
+[Unit]
+Description=Refresh native Neon publisher certificate and regional access controls
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
+ConditionPathExists=/etc/ckc-neon-mirror/publisher-state.json
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/ckc
+ExecStart=/usr/bin/python3 /etc/ckc-neon-mirror/publisher-runtime.py --refresh
+TimeoutStartSec=13min
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/etc/ckc-neon-mirror /opt/ckc/nginx/acme /run
+
+[Install]
+WantedBy=multi-user.target

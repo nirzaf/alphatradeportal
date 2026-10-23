@@ -37,6 +37,43 @@ stage_dir="$stage_root/$release_sha"
 backup_file="$app_dir/deploy-backups/pre-$release_sha.tar.gz"
 rollback_dir=""
 deployment_mutated=false
+mirror_compose_args=()
+mirror_env_args=()
+
+load_mirror_compose_configuration() {
+  local config_dir="${1:-/etc/ckc-neon-mirror}"
+  local config_file="$config_dir/compose.yml"
+  local env_file="$config_dir/compose.env"
+  local file
+  mirror_compose_args=()
+  mirror_env_args=()
+  if [ ! -e "$config_file" ] && [ ! -L "$config_file" ] \
+    && [ ! -e "$env_file" ] && [ ! -L "$env_file" ]; then
+    return 0
+  fi
+  if [ ! -d "$config_dir" ] || [ ! -f "$config_file" ] || [ ! -f "$env_file" ]; then
+    echo "Neon mirror Compose configuration must use regular files" >&2
+    return 1
+  fi
+  for file in "$config_dir" "$config_file" "$env_file"; do
+    if [ -L "$file" ] || [ ! -e "$file" ] || [ "$(stat -c '%u' "$file")" != 0 ]; then
+      echo "Invalid root-owned Neon mirror Compose configuration" >&2
+      return 1
+    fi
+  done
+  if [ "$(stat -c '%a' "$config_dir")" != 700 ]; then
+    echo "Neon mirror configuration directory must have mode 0700" >&2
+    return 1
+  fi
+  for file in "$config_file" "$env_file"; do
+    if [ "$(stat -c '%a' "$file")" != 600 ]; then
+      echo "Neon mirror Compose configuration must have mode 0600" >&2
+      return 1
+    fi
+  done
+  mirror_compose_args=(-f "$config_file")
+  mirror_env_args=(--env-file "$env_file")
+}
 
 if [[ ! "$release_sha" =~ ^[0-9a-f]{40}$ ]]; then
   echo "Invalid release SHA" >&2
@@ -48,8 +85,9 @@ compose() {
   if [ -f "$app_dir/.release.env" ]; then
     env_files+=(--env-file "$app_dir/.release.env")
   fi
-  docker compose "${env_files[@]}" -p ckc \
-    -f "$app_dir/docker-compose.yml" -f "$app_dir/docker-compose.prod.yml" "$@"
+  docker compose "${env_files[@]}" "${mirror_env_args[@]}" -p ckc \
+    -f "$app_dir/docker-compose.yml" -f "$app_dir/docker-compose.prod.yml" \
+    "${mirror_compose_args[@]}" "$@"
 }
 
 service_is_stable() {
@@ -143,6 +181,7 @@ finish() {
 trap finish EXIT
 
 cd "$app_dir"
+load_mirror_compose_configuration
 test -f .env
 test "$(stat -c '%a' .env)" = 600
 test "$(sha256sum "$remote_archive" | cut -d' ' -f1)" = "$archive_hash"
@@ -158,8 +197,10 @@ export DEPLOYED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 printf 'APP_VERSION=%s\nRELEASE_SHA=%s\nDEPLOYED_AT=%s\n' \
   "${APP_VERSION:-1.0.0}" "$RELEASE_SHA" "$DEPLOYED_AT" > "$stage_dir/.release.env"
 chmod 644 "$stage_dir/.release.env"
-docker compose --env-file "$app_dir/.env" --env-file "$stage_dir/.release.env" -p ckc \
-  -f "$stage_dir/docker-compose.yml" -f "$stage_dir/docker-compose.prod.yml" config --quiet
+docker compose --env-file "$app_dir/.env" --env-file "$stage_dir/.release.env" \
+  "${mirror_env_args[@]}" -p ckc \
+  -f "$stage_dir/docker-compose.yml" -f "$stage_dir/docker-compose.prod.yml" \
+  "${mirror_compose_args[@]}" config --quiet
 
 # Compare staged migrations with the deployed source before build or activation.
 python3 "$stage_dir/scripts/check_migration_safety.py" \
@@ -168,8 +209,10 @@ python3 "$stage_dir/scripts/check_migration_safety.py" \
   --automatic-release
 
 # Build the exact release before mutating the live source tree.
-docker compose --env-file "$app_dir/.env" --env-file "$stage_dir/.release.env" -p ckc \
-  -f "$stage_dir/docker-compose.yml" -f "$stage_dir/docker-compose.prod.yml" build
+docker compose --env-file "$app_dir/.env" --env-file "$stage_dir/.release.env" \
+  "${mirror_env_args[@]}" -p ckc \
+  -f "$stage_dir/docker-compose.yml" -f "$stage_dir/docker-compose.prod.yml" \
+  "${mirror_compose_args[@]}" build
 
 tar -czf "$backup_file" \
   --exclude='./deploy-backups' --exclude='./backups' --exclude='./.env' \
