@@ -937,7 +937,7 @@ class Publisher:
             ipaddress.ip_network(item) for item in ["127.0.0.1/32", "::1/128", *subnets]
         ]
         for value in clients.splitlines():
-            client = ipaddress.ip_address(value)
+            client = ipaddress.ip_interface(value).ip
             require(
                 any(
                     client.version == network.version and client in network

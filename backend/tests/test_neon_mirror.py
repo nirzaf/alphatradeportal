@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import re
@@ -39,9 +40,36 @@ BOOTSTRAP_IDENTITY = {
 }
 
 
+def baseline_document(config, source=None, target=None):
+    database = FakeDatabase(config)
+    source = source if source is not None else database.query("source", mirror.CATALOG_SQL)
+    target = target if target is not None else database.query("target", mirror.CATALOG_SQL)
+
+    def digest(catalog):
+        return hashlib.sha256(
+            json.dumps(
+                {key: value for key, value in catalog.items() if key != "owned"},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+
+    return {
+        "version": 1,
+        "sourceSystemId": config.source_system_id,
+        "sourceDatabase": config.source_database,
+        "targetHost": config.target_host,
+        "targetDatabase": config.target_database,
+        "targetUser": config.target_user,
+        "sourceDumpSha256": "a" * 64,
+        "sourceCatalogSha256": digest(source),
+        "targetCatalogSha256": digest(target),
+    }
+
+
 @pytest.fixture
-def config(tmp_path):
-    return mirror.Config(
+def config(tmp_path, monkeypatch):
+    config = mirror.Config(
         container="fixture-db",
         source_database="source_db",
         source_user="source_admin",
@@ -54,10 +82,26 @@ def config(tmp_path):
         target_database="mirror_db",
         target_user="mirror_owner",
         password_file=tmp_path / "password",
+        schema_baseline_file=tmp_path / "schema-baseline.json",
         status_file=tmp_path / "status.json",
         lock_file=tmp_path / "mirror.lock",
         timeout=1,
     )
+    config.schema_baseline_file.write_text(json.dumps(baseline_document(config)))
+    config.schema_baseline_file.chmod(0o600)
+    identity = config.schema_baseline_file.stat()
+    fstat = mirror.os.fstat
+
+    def root_baseline_fixture(fd):
+        info = fstat(fd)
+        if (info.st_dev, info.st_ino) == (identity.st_dev, identity.st_ino):
+            return SimpleNamespace(st_mode=info.st_mode, st_uid=0)
+        return info
+
+    # Tests emulate only the approved fixture file's root ownership, without
+    # root privileges or changing ownership of any actual host file.
+    monkeypatch.setattr(mirror.os, "fstat", root_baseline_fixture)
+    return config
 
 
 class FakeDatabase:
@@ -261,6 +305,130 @@ def test_schema_drift_prevents_enable(config):
         mirror.Runner(config, database).cycle()
     assert not enabled_calls(database)
     assert not database.enabled
+
+
+def test_missing_baseline_never_creates_or_enables(config):
+    config.schema_baseline_file.unlink()
+    database = FakeDatabase(config)
+    with pytest.raises(mirror.MirrorError, match="^schema_baseline_missing$"):
+        mirror.Runner(config, database).cycle()
+    assert not enabled_calls(database)
+    assert not config.schema_baseline_file.exists()
+
+
+@pytest.mark.parametrize("contents", ["{", "[]", '{"version":1,"version":1}', "\ud800"])
+def test_malformed_baseline_rejected(config, contents):
+    config.schema_baseline_file.write_bytes(contents.encode("utf-8", errors="surrogatepass"))
+    database = FakeDatabase(config)
+    with pytest.raises(mirror.MirrorError, match="^invalid_schema_baseline$"):
+        mirror.Runner(config, database).cycle()
+    assert not enabled_calls(database)
+
+
+@pytest.mark.parametrize(
+    "field", ["sourceSystemId", "sourceDatabase", "targetHost", "targetDatabase", "targetUser"]
+)
+def test_baseline_identity_is_bound_to_config(config, field):
+    document = baseline_document(config)
+    document[field] = "different-identity"
+    config.schema_baseline_file.write_text(json.dumps(document))
+    database = FakeDatabase(config)
+    with pytest.raises(mirror.MirrorError, match="^schema_baseline_identity_mismatch$"):
+        mirror.Runner(config, database).cycle()
+    assert not enabled_calls(database)
+
+
+@pytest.mark.parametrize(
+    "field", ["sourceDumpSha256", "sourceCatalogSha256", "targetCatalogSha256"]
+)
+def test_baseline_requires_well_formed_digests(config, field):
+    document = baseline_document(config)
+    document[field] = "not-a-sha256"
+    config.schema_baseline_file.write_text(json.dumps(document))
+    database = FakeDatabase(config)
+    with pytest.raises(mirror.MirrorError, match="^invalid_schema_baseline_digest$"):
+        mirror.Runner(config, database).cycle()
+    assert not enabled_calls(database)
+
+
+@pytest.mark.parametrize("field", ["sourceCatalogSha256", "targetCatalogSha256"])
+def test_baseline_digest_must_match_exact_current_endpoint_catalog(config, field):
+    document = baseline_document(config)
+    document[field] = "b" * 64
+    config.schema_baseline_file.write_text(json.dumps(document))
+    database = FakeDatabase(config)
+    with pytest.raises(mirror.MirrorError, match="^schema_drift$"):
+        mirror.Runner(config, database).cycle()
+    assert not enabled_calls(database)
+
+
+def test_baseline_refuses_symlinks_instead_of_following(config):
+    link = config.schema_baseline_file.parent / "linked-baseline.json"
+    link.symlink_to(config.schema_baseline_file)
+    with pytest.raises(mirror.MirrorError, match="^schema_baseline_unavailable$"):
+        mirror.load_schema_baseline(replace(config, schema_baseline_file=link))
+
+
+def test_baseline_requires_root_and_0600(config, monkeypatch):
+    config.schema_baseline_file.chmod(0o644)
+    with pytest.raises(mirror.MirrorError, match="^unsafe_schema_baseline_file$"):
+        mirror.load_schema_baseline(config)
+    config.schema_baseline_file.chmod(0o600)
+    monkeypatch.setattr(mirror.os, "fstat", lambda _: SimpleNamespace(st_mode=0o100600, st_uid=1))
+    with pytest.raises(mirror.MirrorError, match="^unsafe_schema_baseline_file$"):
+        mirror.load_schema_baseline(config)
+
+
+@pytest.mark.parametrize("side", ["source", "target", "both"])
+def test_unapproved_catalog_changes_fail_even_when_both_endpoints_match(config, side):
+    database = FakeDatabase(config)
+    query = database.query
+
+    def changed(query_side, sql):
+        result = query(query_side, sql)
+        if sql == mirror.CATALOG_SQL and (side == "both" or query_side == side):
+            result["tables"][0]["constraints"] = ["CHECK (unapproved_column IS NOT NULL)"]
+        return result
+
+    database.query = changed
+    with pytest.raises(mirror.MirrorError, match="^schema_drift$"):
+        mirror.Runner(config, database).cycle()
+    assert not enabled_calls(database)
+
+
+def test_approved_endpoint_deparse_difference_matches_immutable_baseline(config):
+    database = FakeDatabase(config)
+    query = database.query
+
+    def approved_catalog(query_side, sql):
+        result = query(query_side, sql)
+        if sql == mirror.CATALOG_SQL:
+            # Equivalent representations require explicit operator approval;
+            # the runner neither parses SQL nor equates these expressions.
+            result["tables"][0]["constraints"] = [
+                "CHECK (state = ANY (ARRAY['queued'::character varying]::text[]))"
+                if query_side == "source"
+                else "CHECK (state = ANY (ARRAY['queued'::character varying::text]))"
+            ]
+        return result
+
+    database.query = approved_catalog
+    source = database.query("source", mirror.CATALOG_SQL)
+    target = database.query("target", mirror.CATALOG_SQL)
+    document = baseline_document(config, source, target)
+    assert document["sourceCatalogSha256"] != document["targetCatalogSha256"]
+    config.schema_baseline_file.write_text(json.dumps(document))
+    before = config.schema_baseline_file.read_bytes()
+    assert mirror.Runner(config, database).cycle() == "0/AF123"
+    assert config.schema_baseline_file.read_bytes() == before
+
+
+def test_catalog_hash_uses_canonical_json_and_excludes_only_top_level_owned():
+    first = {"z": ["x"], "owned": True, "a": 1}
+    second = {"a": 1, "owned": False, "z": ["x"]}
+    expected = hashlib.sha256(b'{"a":1,"z":["x"]}').hexdigest()
+    assert mirror.catalog_sha256(first) == mirror.catalog_sha256(second) == expected
+    assert mirror.catalog_sha256({**first, "z": ["changed"]}) != expected
 
 
 @pytest.mark.parametrize(

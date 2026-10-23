@@ -288,10 +288,33 @@ DDL and sequence counters do not replicate.
   validated connection metadata to that owner; it never returns the password.
 - `scripts/neon-mirror.py` is the scheduled root-only catch-up runner. Its
   `/etc/ckc-neon-mirror.env` and password file must be root-owned mode 0600. The
-  job uses direct PostgreSQL TLS with hostname validation, system CA roots and
+  Copy the qualified runner to root-only `/etc/ckc-neon-mirror/mirror-runtime.py`
+  before installing its service, and record its SHA256. The service uses this
+  stable copy so application rollback does not replace the hourly worker.
+  Update it explicitly from a verified release while holding the mirror lock.
+  The job uses direct PostgreSQL TLS with hostname validation, system CA roots and
   required channel binding; it never needs an API key, browser login, JWT or
   database-owner password. Neon terminates client TLS at its proxy, so backend
   `pg_stat_ssl` alone is not evidence of the external transport.
+- Before initial copy, explicitly approve root-owned mode-0600
+  `/etc/ckc-neon-mirror/schema-baseline.json` after the checksum-verified schema
+  import and review of both catalogs. Version 1 binds `sourceSystemId`,
+  `sourceDatabase`, `targetHost`, `targetDatabase`, `targetUser`,
+  `sourceDumpSha256`, `sourceCatalogSha256` and `targetCatalogSha256`.
+  Catalog digests use UTF-8 JSON with sorted keys and compact separators, excluding
+  only the top-level ownership flag, which is checked independently. Each server
+  must continue matching its own approved fingerprint; unexpected edits on either
+  or both sides fail closed. This accounts for observed PostgreSQL 18.4/Neon 18.6
+  differences in deparsed equivalent array casts without ignoring constraints,
+  indexes or other schema fields. The runner never creates or updates approvals.
+  Missing, unsafe or mismatched approval files block subscription activation.
+  Review and replace fingerprints explicitly after coordinated schema changes.
+- Activation evidence must be private. If an existing sanitized verification
+  report is readable mode 0644, preserve its reporting permissions and copy the
+  verified Recovery Point plus its four byte-identical reports into a root-only
+  evidence directory, keeping the `recovery-points/<id>.json` layout. Validate the
+  point/report checksums before copying and supply the copied point's SHA256.
+  This does not create another canonical Recovery Point or alter retention.
 - `alphatrade-neon-mirror.timer` starts at each UTC hour. The single-flight runner
   verifies source identity, catalog/publication/FK coverage, bounded WAL and
   slot validity, enables the subscription, waits for **applied** LSN feedback,

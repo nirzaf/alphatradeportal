@@ -377,3 +377,11 @@ On 23 October 2026 the local `pnpm run test:ci` candidate run completed
 successfully, including 204 Playwright browser cases, coverage, builds and the
 PostgreSQL integration suite. This does not establish live replication or boot
 behavior; the mirror-specific checks and activation evidence remain separate.
+
+Native mirror activation checks additionally cover PostgreSQL inet client values
+with `/32` or `/128` host masks, preserving private-network restrictions, and
+approved per-endpoint schema fingerprints. Missing/unsafe baseline files,
+identity changes and catalog drift on either or both sides fail closed. A live
+read-only comparison on PostgreSQL 18.4 and Neon 18.6 found equivalent deparsed
+array-cast forms; Neon evaluated all 17 affected constant arrays as equivalent.
+These checks do not establish successful initial data synchronization.
