@@ -346,3 +346,15 @@ by all 204 cases in `pnpm run test:e2e:blocking` (5.0 minutes).
 `pnpm run check:phase` passed. Application and integration-runner source are
 unchanged from the preceding full local CI pass; the follow-up release commit
 contains only this fixture correction and its verification record.
+
+Post-deployment verification for `bc48a495` found public readiness healthy but
+no matching verified Recovery Point despite a successful CD result. The remote
+heartbeat probe used Docker exec with the same stdin as the script streamed to
+SSH, allowing Docker to consume the checkpoint/storage-cleanup commands. Two
+behavioral shell regressions reproduced this skip before the correction. The
+probe now reads `/dev/null`; checkpoint execution, failure propagation, and the
+existing migration/runtime checks all pass (76 targeted tests). The official helper subsequently recorded verified
+Recovery Point `RP-20261023-130148` for `bc48a495`, retained three verified
+records, and passed database/media verification. The full backend unit suite
+also passed (1,001 tests); `pnpm run check:phase` passed. The wrapper correction
+requires its own SHA-bound release verification. Application source is unchanged.
