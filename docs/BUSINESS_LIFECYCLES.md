@@ -74,10 +74,17 @@ email-verification operation.
 ## 5. Account communication and security effects
 
 Each real Buyer transition atomically writes the portal state, reason/timestamp,
-business/auth audit entries, a Buyer notification, useful active Admin/Super
-Admin notifications, and eligible email/SMS outbox rows. Messages use the
+business/auth audit entries, a Buyer notification, active Admin staff copies,
+and eligible Buyer email/SMS outbox rows. Staff copies select the exact stored
+`admin` role with `active` status, even when Super Admin performs the action.
+There is no Super Admin or Catalog Staff fallback when no active Admin exists. Messages use the
 Buyer's `language_preference` (`en`, `si`, or `ta`). Synthetic `@phone.invalid`
 addresses are not mailed; phone-first Buyers still receive SMS.
+
+New Buyer applications likewise notify active Admins only. The recipient policy
+applies to new events; historical Super Admin notifications, their read state,
+and previously queued messages remain intact. Individually requested image
+completion messages and existing audit/management/support access are unaffected.
 
 After a restrictive transition commits, Better Auth sessions are revoked as
 defense in depth. If that remote call fails, structured logs retain the request

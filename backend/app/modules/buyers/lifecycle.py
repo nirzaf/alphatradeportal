@@ -243,7 +243,7 @@ async def transition_buyer_account(
         (
             await db.execute(
                 select(User).where(
-                    User.role.in_(["admin", "super_admin"]),
+                    User.role == "admin",
                     User.status == "active",
                 )
             )

@@ -497,3 +497,45 @@ async def test_catalog_media_sync_query_count_is_constant(image_count):
     assert len(session.statements) == 3
     assert result.syncedCount == image_count - len(existing)
     assert result.skippedCount == len(existing)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("standalone", [False, True], ids=["gallery-image", "primary-image"])
+@pytest.mark.parametrize(
+    ("public_base", "object_key"),
+    [
+        ("https://cdn.example.test", "media/optimized/existing.webp"),
+        ("http://storage.example.test/products", "media/7/existing.jpg"),
+    ],
+)
+async def test_catalog_media_sync_preserves_owned_storage_key(
+    monkeypatch, standalone, public_base, object_key
+):
+    monkeypatch.setattr(media.settings, "rustfs_public_url", public_base)
+    url = f"{public_base}/{object_key}"
+    product = Product(
+        id=1,
+        sku="OWNED-1",
+        name="Owned image",
+        category="GLASSWARES",
+        price=1,
+        image_url=url if standalone else None,
+    )
+    image = ProductImage(id=1, product_id=1, url=url, position=0)
+    session = SyncMediaSession(
+        [
+            FakeResult(rows=[] if standalone else [(image, product, None)]),
+            FakeResult(rows=[product] if standalone else []),
+            FakeResult(rows=[]),
+        ]
+    )
+    request = Request(
+        {"type": "http", "method": "POST", "path": "/api/v1/admin/media/sync", "headers": []}
+    )
+
+    result = await media.sync_catalog_media(request, session, make_user(role="admin"))
+
+    assert result.syncedCount == 1
+    asset = next(row for row in session.added if isinstance(row, MediaAsset))
+    assert asset.object_key == object_key
+    assert asset.public_url == url

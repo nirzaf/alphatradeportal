@@ -278,3 +278,43 @@ Release Gate result or production deployment qualification.
 The working tree has no immutable candidate SHA because it has not been
 committed. Keep runtime/browser acceptance and SHA-bound release evidence
 separate from these local checks.
+
+## Super Admin notification ownership verification — 2026-10-23
+
+These checks ran on the local `main` working tree based on `40b096ba`, before
+commit or release. Five producer selections now address active Admins only for
+routine order, cancellation, ordinary claim, Buyer application, and account-status
+staff broadcasts. Existing Buyer messages and requester-addressed results remain.
+
+`backend/tests/integration/test_notification_recipient_ownership.py` adds 12
+PostgreSQL cases covering all five producers with mixed roles/statuses and no
+active Admin, historical Super Admin inbox pagination/read state and queued-mail
+preservation, requester-targeted image completion, and role changes between
+events. Existing transactional submission, rollback, and worker-delivery tests
+now expect the Buyer and active Admin rather than a routine Super Admin copy.
+
+| Check                                                                            | Result                                                                                                                                                                                                                                                   |
+| -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend unit suite (`python3 -m pytest -m "not integration" backend/tests -q`)   | Passed: 999 tests, including four catalog storage-key regressions.                                                                                                                                                                                       |
+| Focused notification, claim, onboarding, Buyer lifecycle, and image-result tests | Passed: 61 tests.                                                                                                                                                                                                                                        |
+| `pnpm run test:integration`                                                      | Passed: 150 PostgreSQL tests, including the 12 ownership cases, plus all 37 Auth integration tests.                                                                                                                                                      |
+| `pnpm run check:phase`                                                           | Passed: formatting, lint/quality, Python and workspace types, navigation/agent tooling, docs, API contract, localization, and migration checks.                                                                                                          |
+| `pnpm run test:ci`                                                               | Passed: docs, build, coverage (89% of 623 changed lines), 150 PostgreSQL and 37 Auth integration tests, and 204 Playwright cases. A transient Docker Hub metadata timeout was resolved before the successful full rerun.                                 |
+| `pnpm run test:e2e:blocking`                                                     | Passed: all 204 cases with no flaky-success allowance (4.8 minutes), after the successful full CI run.                                                                                                                                                   |
+| Production qualification                                                         | Media-reference verification passed after the guarded metadata repair: 4,088 references and 2,058 objects. Full SharePoint reconciliation and verification passed. SHA-bound Release Gate, Production CD, and the release Recovery Point remain pending. |
+
+No migration, generated contract, frontend, authorization, or worker policy was
+changed by this refinement. Old notifications and already queued email are not
+removed or reassigned; an application rollback changes future recipient selection
+only and does not replay omitted messages.
+
+Catalog sync now preserves the actual storage key for images hosted under the
+configured public storage base. Four regression cases cover gallery and standalone
+primary images, optimized WebP keys, and bucket-path public bases. All four
+failed before the correction; all 32 media-route and media-reference URL checks
+passed afterward. A release preflight found one existing gallery record with a
+synthetic key despite its public image being present in RustFS and SharePoint.
+The release repair changed one object-key field and its update timestamp,
+preserved image content and the public URL, retained a root-only rollback snapshot,
+and appended an audit event. The successful final full gate includes this
+correction. No production orders or outbound messages were created for testing.

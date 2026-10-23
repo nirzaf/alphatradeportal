@@ -53,6 +53,7 @@ from app.platform.storage.image_processing import (
     enqueue_derived_asset_cleanup,
     enqueue_storage_object_cleanup,
     mark_storage_object_attached,
+    storage_object_key_from_url,
 )
 from app.platform.storage.mai_image import supports_batch_image
 from app.platform.storage.object_storage import get_s3_client
@@ -767,6 +768,24 @@ class MediaSyncResponse(BaseModel):
     totalMediaCount: int
 
 
+def _catalog_owned_object_key(url: str) -> str | None:
+    public_base = urlparse(settings.rustfs_public_url.rstrip("/"))
+    source = urlparse(url)
+    prefix = public_base.path.rstrip("/") + "/"
+    if (
+        source.scheme != public_base.scheme
+        or source.netloc != public_base.netloc
+        or source.query
+        or source.fragment
+        or not source.path.startswith(prefix)
+    ):
+        return None
+    key = source.path[len(prefix) :]
+    return storage_object_key_from_url(key, object_kind="original") or storage_object_key_from_url(
+        key
+    )
+
+
 @router.post("/sync", response_model=MediaSyncResponse)
 async def sync_catalog_media(
     request: Request,
@@ -829,6 +848,7 @@ async def sync_catalog_media(
             url_hash = hashlib.sha256(url.encode()).hexdigest()[:12]
             filename = f"{product.sku.lower()}-{image.position + 1}.jpg"
             obj_key = f"catalog/{product.sku.lower()}-{url_hash}.jpg"
+        obj_key = _catalog_owned_object_key(url) or obj_key
 
         enhanced_url = None
         enhancement_status = "not_started"
@@ -872,6 +892,7 @@ async def sync_catalog_media(
         url_hash = hashlib.sha256(url.encode()).hexdigest()[:12]
         filename = f"{product.sku.lower()}-main.jpg"
         obj_key = f"catalog/{product.sku.lower()}-{url_hash}.jpg"
+        obj_key = _catalog_owned_object_key(url) or obj_key
 
         asset = MediaAsset(
             actor_user_id=admin.id,

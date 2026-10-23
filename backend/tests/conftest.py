@@ -103,7 +103,11 @@ class FakeSession:
             return FakeResult(value=None)
         if "SELECT media_assets.object_key, media_assets.mime_type" in statement_str:
             return FakeResult(rows=[])
-        if ("users.role IN" in statement_str or "role IN" in statement_str) and not self.results:
+        is_active_admin_selection = (
+            "portal_users.role = :role_1" in statement_str
+            and statement.compile().params == {"role_1": "admin", "status_1": "active"}
+        )
+        if ("role IN" in statement_str or is_active_admin_selection) and not self.results:
             return FakeResult(rows=[])
         if not self.results:
             raise AssertionError("Unexpected database query in test")

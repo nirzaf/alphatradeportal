@@ -161,7 +161,7 @@ async def _lock_idempotency_key(db: AsyncSession, key: str) -> None:
 
 async def _notify_admins_new_order(db: AsyncSession, order: Order, total_items: int) -> None:
     admin_result = await db.execute(
-        select(User).where(User.role.in_(["admin", "super_admin"]), User.status == "active")
+        select(User).where(User.role == "admin", User.status == "active")
     )
     admins = admin_result.scalars().all()
     for admin in admins:
@@ -205,7 +205,7 @@ async def _notify_admins_cancelled_order(
     db: AsyncSession, order: Order, reason: str | None
 ) -> None:
     admin_result = await db.execute(
-        select(User).where(User.role.in_(["admin", "super_admin"]), User.status == "active")
+        select(User).where(User.role == "admin", User.status == "active")
     )
     admins = admin_result.scalars().all()
     for admin in admins:

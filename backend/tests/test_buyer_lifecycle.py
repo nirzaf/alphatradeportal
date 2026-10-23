@@ -34,7 +34,8 @@ async def test_buyer_transition_matrix_has_one_durable_side_effect_set(previous,
         if current in {"rejected", "suspended", "disabled"} or previous == "rejected"
         else None
     )
-    session = FakeSession([])
+    admin = make_user(user_id=2, role="admin", status="active")
+    session = FakeSession([FakeResult(rows=[admin])])
 
     result = await transition_buyer_account(
         session,
@@ -53,7 +54,13 @@ async def test_buyer_transition_matrix_has_one_durable_side_effect_set(previous,
         reason if current in {"rejected", "suspended", "disabled"} else None
     )
     assert len([entry for entry in session.added if isinstance(entry, AuthAuditLog)]) == 1
-    assert len([entry for entry in session.added if isinstance(entry, Notification)]) == 1
+    notifications = [entry for entry in session.added if isinstance(entry, Notification)]
+    assert {entry.user_id for entry in notifications} == {buyer.id, admin.id}
+    assert len(notifications) == 2
+    recipient_query = next(
+        statement for statement in session.statements if "portal_users.role" in str(statement)
+    )
+    assert recipient_query.compile().params == {"role_1": "admin", "status_1": "active"}
     assert len([entry for entry in session.added if isinstance(entry, EmailOutbox)]) == 1
     sms = [entry for entry in session.added if isinstance(entry, SmsOutbox)]
     assert len(sms) == 1
@@ -124,7 +131,7 @@ async def test_required_buyer_transition_reasons(previous, current):
 async def test_phone_only_buyer_queues_sms_without_email():
     buyer = make_user(status="pending_approval", email="auth-1@phone.invalid")
     buyer.phone = "+94770000001"
-    session = FakeSession([])
+    session = FakeSession([FakeResult(rows=[])])
     await transition_buyer_account(
         session,
         buyer=buyer,
@@ -134,10 +141,13 @@ async def test_phone_only_buyer_queues_sms_without_email():
     )
     assert not any(isinstance(entry, EmailOutbox) for entry in session.added)
     assert len([entry for entry in session.added if isinstance(entry, SmsOutbox)]) == 1
+    assert [entry.user_id for entry in session.added if isinstance(entry, Notification)] == [
+        buyer.id
+    ]
 
 
 @pytest.mark.asyncio
-async def test_buyer_and_staff_notifications_use_distinct_localization_keys():
+async def test_super_admin_actor_keeps_distinct_buyer_and_admin_staff_notifications():
     buyer = make_user(status="pending_approval")
     admin = make_user(user_id=2, role="admin", status="active")
     session = FakeSession([FakeResult(rows=[admin])])
@@ -146,8 +156,8 @@ async def test_buyer_and_staff_notifications_use_distinct_localization_keys():
         session,
         buyer=buyer,
         to_status="active",
-        actor_id=admin.id,
-        actor_role="admin",
+        actor_id=9,
+        actor_role="super_admin",
     )
 
     notifications = [entry for entry in session.added if isinstance(entry, Notification)]
@@ -157,6 +167,10 @@ async def test_buyer_and_staff_notifications_use_distinct_localization_keys():
     assert buyer_notification.body_key == "notificationBuyerAccountApprovedBody"
     assert staff_notification.title_key == "notificationBuyerApprovedTitle"
     assert staff_notification.body_key == "notificationBuyerApprovedBody"
+    assert {entry.user_id for entry in notifications} == {buyer.id, admin.id}
+    audit = next(entry for entry in session.added if isinstance(entry, AuthAuditLog))
+    assert audit.actor_user_id == 9
+    assert audit.metadata_json["actor_role"] == "super_admin"
 
 
 @pytest.mark.asyncio

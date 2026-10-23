@@ -76,6 +76,15 @@ async def test_claim_create_enforces_quantity_and_replays_after_order_lock(monke
     assert output.id == 7 and output.notes == "proof" and output.items[0].quantity == 2
     claims.create_notification.assert_awaited_once()
     claims.queue_email.assert_awaited_once()
+    assert claims.create_notification.await_args.kwargs["user_id"] == admin.id
+    assert claims.queue_email.await_args.args[1:3] == ("claim-notification", admin.email)
+    recipient_query = next(
+        call.args[0]
+        for call in db.execute.await_args_list
+        if "FROM portal_users" in str(call.args[0])
+    )
+    assert "role = :role_1" in str(recipient_query)
+    assert recipient_query.compile().params == {"role_1": "admin", "status_1": "active"}
     created = next(
         args.args[0] for args in db.add.call_args_list if isinstance(args.args[0], OrderClaim)
     )
@@ -91,6 +100,8 @@ async def test_claim_create_enforces_quantity_and_replays_after_order_lock(monke
         )
         assert replay.id == output.id
         replay_db.add.assert_not_called()
+    claims.create_notification.assert_awaited_once()
+    claims.queue_email.assert_awaited_once()
     created.request_hash = "changed"
     with pytest.raises(HTTPException) as conflict:
         await claims.create_claim(

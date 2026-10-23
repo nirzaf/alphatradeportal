@@ -317,11 +317,7 @@ async def create_claim(
             )
         )
     admins = (
-        (
-            await db.execute(
-                select(User).where(User.role.in_(["admin", "super_admin"]), User.status == "active")
-            )
-        )
+        (await db.execute(select(User).where(User.role == "admin", User.status == "active")))
         .scalars()
         .all()
     )
