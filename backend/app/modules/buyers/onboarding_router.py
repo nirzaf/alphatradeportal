@@ -152,7 +152,7 @@ async def create_profile(
         )
     )
     admin_result = await db.execute(
-        select(User).where(User.role.in_(["admin", "super_admin"]), User.status == "active")
+        select(User).where(User.role == "admin", User.status == "active")
     )
     for recipient in admin_result.scalars().all():
         await publish_notification(

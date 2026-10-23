@@ -1032,11 +1032,10 @@ async def test_routes_enqueue_outbox_without_inline_send(api_client, monkeypatch
         assert status == "pending"
 
     delivered_count = await outbox_service.flush_pending(max_items=5)
-    assert delivered_count == 3
+    assert delivered_count == 2
     assert delivered == [
         "buyer@example.com",
         "admin@example.com",
-        "integration-super@example.test",
     ]
 
 

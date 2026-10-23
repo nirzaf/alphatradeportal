@@ -86,9 +86,22 @@ async def test_order_side_effects_commit_together(api_client):
     assert counts == {
         "orders": 1,
         "order_status_history": 1,
-        "notifications": 3,
-        "email_outbox": 3,
+        "notifications": 2,
+        "email_outbox": 2,
         "audit_events": 1,
+    }
+    async with async_session() as session:
+        recipients = (
+            await session.execute(
+                text(
+                    "SELECT u.auth_user_id, n.type FROM notifications n "
+                    "JOIN portal_users u ON u.id = n.user_id"
+                )
+            )
+        ).all()
+    assert set(recipients) == {
+        ("integration-buyer", "order_created"),
+        ("integration-admin", "new_order"),
     }
 
 
@@ -236,10 +249,10 @@ async def test_order_lifecycle_outbox_failure_rolls_back_transition(api_client, 
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 2
     assert await scalar("SELECT count(*) FROM order_status_history") == 1
     assert await scalar("SELECT count(*) FROM media_assets") == 0
-    # Submission created one transition notification/email/audit; approval
-    # failure must add none of its own durable effects.
-    assert await scalar("SELECT count(*) FROM notifications") == 3
-    assert await scalar("SELECT count(*) FROM email_outbox") == 3
+    # Submission notified the Buyer and active Admin; failed approval must
+    # add none of its own durable effects.
+    assert await scalar("SELECT count(*) FROM notifications") == 2
+    assert await scalar("SELECT count(*) FROM email_outbox") == 2
     assert await scalar("SELECT count(*) FROM audit_events") == 1
 
 

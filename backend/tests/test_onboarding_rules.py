@@ -6,8 +6,9 @@ fields are mandatory and must match the official Sri Lankan reference dataset
 """
 
 import pytest
+from app.modules.notifications.models import Notification
 
-from .conftest import FakeResult, FakeSession
+from .conftest import FakeResult, FakeSession, make_user
 
 
 @pytest.fixture
@@ -70,11 +71,14 @@ def test_onboarding_rejects_whitespace_district_and_city(client, valid_identity)
 
 
 def test_onboarding_rejects_fabricated_district(client, valid_identity):
+    session = FakeSession([])
+    client.sessions.append(session)
     body = valid_body()
     body["district"] = "Atlantis"
     response = post_profile(client, body)
     assert response.status_code == 422
     assert "Unknown district" in response.json()["detail"]
+    assert not any(isinstance(row, Notification) for row in session.added)
 
 
 def test_onboarding_rejects_fabricated_province(client, valid_identity):
@@ -104,7 +108,10 @@ def test_onboarding_rejects_city_from_another_district(client, valid_identity):
 
 def test_onboarding_accepts_valid_location_and_canonicalizes(client, valid_identity):
     # The auth subject lookup and verified-email legacy-profile lookup both miss.
-    session = FakeSession([FakeResult(value=None), FakeResult(value=None)])
+    admin = make_user(user_id=2, role="admin", status="active")
+    session = FakeSession(
+        [FakeResult(value=None), FakeResult(value=None), FakeResult(rows=[admin])]
+    )
     client.sessions.append(session)
     body = valid_body()
     body["province"] = "western"
@@ -116,3 +123,21 @@ def test_onboarding_accepts_valid_location_and_canonicalizes(client, valid_ident
     assert user.province == "Western"
     assert user.district == "Colombo"
     assert user.city == "Pettah"
+    assert session.statements[-1].compile().params == {
+        "role_1": "admin",
+        "status_1": "active",
+    }
+    notifications = [row for row in session.added if isinstance(row, Notification)]
+    assert [(row.user_id, row.type) for row in notifications] == [(admin.id, "buyer_application")]
+
+
+def test_existing_profile_does_not_publish_another_buyer_application(client, valid_identity):
+    session = FakeSession([FakeResult(make_user(status="pending_approval"))])
+    client.sessions.append(session)
+
+    response = post_profile(client, valid_body())
+
+    assert response.status_code == 201
+    assert response.json()["status"] == "pending_approval"
+    assert session.added == []
+    assert len(session.statements) == 1

@@ -1,7 +1,7 @@
 """Admin in-app notification behavior (P1).
 
-New orders and cancellations must fan out to every active admin and super
-admin as in-app notifications (plus email where a real address exists), and
+New orders and cancellations must fan out only to active Admin accounts
+as in-app notifications (plus email where a real address exists), and
 idempotent replays must never duplicate notifications.
 """
 
@@ -96,37 +96,37 @@ async def test_new_order_notifies_single_admin():
     assert emails[0].recipient == "admin@example.com"
 
 
-async def test_new_order_notifies_every_admin_and_super_admin():
+async def test_new_order_notifies_every_selected_active_admin():
     admins = [
         make_admin(admin_id=1, email="a@example.com", role="admin"),
         make_admin(admin_id=2, email="b@example.com", role="admin"),
-        make_admin(admin_id=3, email="c@example.com", role="super_admin"),
     ]
     db = await run_new_order_notify(admins)
-    assert {n.user_id for n in notifications_of(db)} == {1, 2, 3}
-    assert len(emails_of(db)) == 3
+    assert {n.user_id for n in notifications_of(db)} == {1, 2}
+    assert {email.recipient for email in emails_of(db)} == {"a@example.com", "b@example.com"}
 
 
-async def test_new_order_skips_inactive_admins():
-    """The admin fan-out query restricts to active admin/super_admin roles."""
-    admins = [
-        make_admin(admin_id=1, email="a@example.com", role="admin"),
-        make_admin(admin_id=2, email="b@example.com", role="admin", status="inactive"),
-        make_admin(
-            admin_id=3, email="c@example.com", role="super_admin", status="pending_approval"
-        ),
-    ]
-    db = AdminNotifyDB(admins)
-    await _notify_admins_new_order(db, make_order(), 5)
-    executed_statement = str(db.executed[-1])
-    assert "role IN" in executed_statement
-    assert "status = :status_1" in executed_statement
-    compiled_params = db.executed[-1].compile().params
-    assert "active" in compiled_params.values()
-    # Only the rows the database returns (active admins) receive notifications
-    db2 = AdminNotifyDB([admins[0]])
-    await _notify_admins_new_order(db2, make_order(), 5)
-    assert {n.user_id for n in notifications_of(db2)} == {1}
+@pytest.mark.parametrize("event", ["new_order", "cancelled_order"])
+async def test_order_staff_selection_requires_exact_active_admin_role(event):
+    db = AdminNotifyDB([make_admin()])
+    if event == "new_order":
+        await _notify_admins_new_order(db, make_order(), 5)
+    else:
+        await _notify_admins_cancelled_order(db, make_order(), "Buyer changed plan")
+    assert "role = :role_1" in str(db.executed[0])
+    assert db.executed[0].compile().params == {"role_1": "admin", "status_1": "active"}
+    assert {n.user_id for n in notifications_of(db)} == {1}
+
+
+@pytest.mark.parametrize("event", ["new_order", "cancelled_order"])
+async def test_order_staff_selection_has_no_fallback_when_no_admins_are_returned(event):
+    db = AdminNotifyDB([])
+    if event == "new_order":
+        await _notify_admins_new_order(db, make_order(), 5)
+    else:
+        await _notify_admins_cancelled_order(db, make_order(), "Buyer changed plan")
+    assert notifications_of(db) == []
+    assert emails_of(db) == []
 
 
 async def test_new_order_notifies_without_email_when_address_missing():
@@ -144,7 +144,7 @@ async def test_new_order_skips_email_for_placeholder_domain():
 async def test_cancelled_order_notifies_admins_with_email():
     admins = [
         make_admin(admin_id=1, email="a@example.com", role="admin"),
-        make_admin(admin_id=2, email="b@example.com", role="super_admin"),
+        make_admin(admin_id=2, email="b@example.com", role="admin"),
     ]
     db = AdminNotifyDB(admins)
     await _notify_admins_cancelled_order(db, make_order(), "Buyer changed plan")
