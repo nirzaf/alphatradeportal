@@ -85,8 +85,9 @@ serialization; the default is 256 KiB. Both artifacts use unpredictable keys
 in the private `FEEDBACK_STORAGE_BUCKET`, which must be distinct from
 `RUSTFS_BUCKET`. No public or pre-signed URL is returned.
 
-The email goes to `FEEDBACK_NOTIFICATION_EMAIL` (production value:
-`quadrtate.lk@gmail.com`). It includes feedback identity, status, user ID,
+The email goes to `FEEDBACK_NOTIFICATION_EMAIL`, which production Compose
+requires explicitly; `.env.example` and the local default use
+`superadmin@example.com`. It includes feedback identity, status, user ID,
 capture status, diagnostic event count, the authenticated Super Admin deep
 link, and the canonical redacted diagnostic JSON as one bounded attachment.
 The screenshot remains available only through authenticated Super Admin
