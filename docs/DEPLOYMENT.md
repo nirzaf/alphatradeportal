@@ -610,12 +610,24 @@ If a failure occurs after activation, the wrapper automatically:
 1. Restores the previous source snapshot with the same protected
    `rsync --delete` exclusions.
 2. Rebuilds the previous source.
-3. Restarts the production stack with observability.
-4. Confirms the public API readiness endpoint.
+3. Reads the live Alembic revision and decides, through
+   `scripts/check_migration_safety.py --database-revision --previous-root`, how
+   the previous release may start against it:
+   - a revision the previous source already contains runs its normal `migrate`
+     service;
+   - a revision added by the failed release is kept when every added migration
+     is `expand` or `compatible_data` and declared previous-release compatible.
+     A Compose override replaces the previous `migrate` command with a no-op,
+     because the previous source's Alembic cannot locate the newer revision and
+     its failure would block every dependent service;
+   - any other revision refuses the rollback.
+4. Restarts the production stack with observability.
+5. Confirms the public API readiness endpoint.
 
-The deployment job still exits failed so the incident remains visible. If the
-automatic rollback also fails, the wrapper prints the exact source-backup path
-for manual recovery.
+The deployment job still exits failed so the incident remains visible. Every
+rollback step fails explicitly; if the automatic rollback fails, the wrapper
+prints `AUTOMATIC ROLLBACK FAILED` with the exact source-backup path for manual
+recovery.
 
 Automatic rollback does not:
 
@@ -628,6 +640,11 @@ Automatic rollback does not:
 Production migrations must therefore be backward-compatible with the previous
 application release, or the release needs a separately approved database
 backup and recovery plan.
+
+Before build, the wrapper also requires the staged release to contain the live
+Alembic revision. After a rollback that kept a newer schema, fix forward: the
+next release must still include that migration, and one that drops it is
+refused before activation.
 
 ### Migration safety metadata and automatic-CD boundary
 
