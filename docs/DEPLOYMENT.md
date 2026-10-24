@@ -566,9 +566,20 @@ the general `api_limit` also applies to these specialized locations so safe
 reads retain the API-wide quota. Admin uploads remain keyed by source address.
 The `/api/auth/` prefix and exact webhook and notification-stream locations
 retain their dedicated routing.
+In production every zone is keyed on the visitor address that Nginx restores
+from `CF-Connecting-IP` (see
+[Production deployment](./PRODUCTION_DEPLOYMENT.md#ports-and-ingress)); without
+it all tunnel traffic would share the gateway address and one bucket.
 After an Nginx change, validate the running production syntax with
 `docker exec alphatrade-nginx nginx -t`; repository checks cover selector-to-zone
-mapping for both configurations.
+mapping for both configurations. After a release that touches this path,
+confirm that recent public requests log varied `remote_addr` values rather than
+only the Compose gateway, without copying the addresses anywhere:
+
+```bash
+docker logs --since=10m alphatrade-nginx 2>/dev/null \
+  | grep -o '"remote_addr":"[^"]*"' | sort -u | wc -l
+```
 
 ## Service and port expectations
 
@@ -939,3 +950,19 @@ distributions and product row counts; verify numeric price/stock invariants and 
 snapshots without resetting stored units. Do not run a separate
 production `UPDATE`; the Alembic migration owns the backfill. No production
 preflight or migration execution is represented by this branch's local work.
+
+### Isolated proxy-boundary verification
+
+Before releasing proxy-trust changes, build the existing backend runtime and run
+`python3 scripts/verify-proxy-boundary.py`. The script uses disposable Docker
+networks, Nginx and PostgreSQL, and the real audit writer. It verifies independent
+visitor rate buckets, persisted audit IPs and rejection of spoofed headers from
+untrusted peers. It reserves `172.31.254.0/29` temporarily and removes all its
+containers and networks afterward. Build command:
+
+```bash
+docker build --target runtime -f backend/Dockerfile -t atc-proxy-verification-backend .
+```
+
+This is a backend/proxy integration check; it does not exercise browser login or
+perform load tests against production.

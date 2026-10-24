@@ -94,7 +94,7 @@ services:
       TEXTLK_API_TOKEN: ${TEXTLK_API_TOKEN:-}
       TEXTLK_SENDER_ID: ${TEXTLK_SENDER_ID:-}
       SMS_REQUEST_TIMEOUT_MS: ${SMS_REQUEST_TIMEOUT_MS:-10000}
-      AUTH_TRUSTED_PROXIES: ${AUTH_TRUSTED_PROXIES:-127.0.0.1/32,::1/128,172.16.0.0/12}
+      AUTH_TRUSTED_PROXIES: 172.31.254.2/32
       MAIL_PROVIDER: ${MAIL_PROVIDER:-smtp}
       MAIL_FALLBACK_PROVIDER: ${MAIL_FALLBACK_PROVIDER:-smtp}
       RESEND_API_KEY: ${RESEND_API_KEY:-}
@@ -104,6 +104,11 @@ services:
       USESEND_FROM: ${USESEND_FROM:-mail@alphatradecentre.com}
 
   auth-service:
+    networks:
+      default: {}
+      proxy_identity:
+        ipv4_address: 172.31.254.4
+        aliases: [auth-ingress]
     stop_grace_period: 30s
     environment:
       AUTH_DATABASE_POOL_MAX: 8
@@ -125,7 +130,7 @@ services:
       TEXTLK_API_TOKEN: ${TEXTLK_API_TOKEN:-}
       TEXTLK_SENDER_ID: ${TEXTLK_SENDER_ID:-}
       SMS_REQUEST_TIMEOUT_MS: ${SMS_REQUEST_TIMEOUT_MS:-10000}
-      AUTH_TRUSTED_PROXIES: ${AUTH_TRUSTED_PROXIES:-127.0.0.1/32,::1/128,172.16.0.0/12}
+      AUTH_TRUSTED_PROXIES: 172.31.254.2/32
       SMTP_HOST: ${SMTP_HOST:-smtp.office365.com}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_USERNAME: ${SMTP_USERNAME:-mail@alphatradecentre.com}
@@ -144,6 +149,11 @@ services:
       MAIL_REQUEST_TIMEOUT_MS: ${MAIL_REQUEST_TIMEOUT_MS:-10000}
 
   app:
+    networks:
+      default: {}
+      proxy_identity:
+        ipv4_address: 172.31.254.3
+        aliases: [app-ingress]
     restart: always
     stop_grace_period: 30s
     environment:
@@ -230,6 +240,8 @@ services:
       MEDIA_CPU_CONCURRENCY: ${MEDIA_CPU_CONCURRENCY:-2}
       RECOVERY_CONTROLLER_SOCKET: ${RECOVERY_CONTROLLER_SOCKET:-/run/alphatrade/recovery-controller.sock}
       RECOVERY_CONTROLLER_TIMEOUT_SECONDS: ${RECOVERY_CONTROLLER_TIMEOUT_SECONDS:-5}
+      # Only the fixed Nginx peer on the isolated proxy network may assert IPs.
+      FORWARDED_ALLOW_IPS: 172.31.254.2
     group_add:
       - "${RECOVERY_CONTROLLER_CLIENT_GID:-999}"
     volumes: !override
@@ -386,6 +398,10 @@ services:
       FEEDBACK_ARTIFACT_RETENTION_DAYS: ${FEEDBACK_ARTIFACT_RETENTION_DAYS:-14}
 
   nginx:
+    networks:
+      default: {}
+      proxy_identity:
+        ipv4_address: 172.31.254.2
     build:
       context: .
       dockerfile: nginx/Dockerfile
@@ -465,3 +481,12 @@ services:
       - ./nginx/acme:/var/www/certbot
     ports:
       - "80:80"
+
+# Only these three services join this internal network. Fixed addresses let
+# upstreams trust Nginx alone, without trusting every private-range container.
+networks:
+  proxy_identity:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.31.254.0/29

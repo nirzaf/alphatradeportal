@@ -704,6 +704,24 @@ def test_nginx_applies_separate_auth_order_and_privileged_mutation_limits():
         assert canonical.group(1).strip() == compatibility.group(1).strip()
 
 
+def test_production_rate_limits_and_audit_ips_use_the_cloudflare_visitor_address():
+    nginx = (REPOSITORY_ROOT / "nginx" / "nginx.conf").read_text(encoding="utf-8")
+    production = (REPOSITORY_ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
+    api = (REPOSITORY_ROOT / "nginx" / "snippets" / "api.conf").read_text(encoding="utf-8")
+    ingress = (REPOSITORY_ROOT / "nginx" / "19-trusted-ingress.sh").read_text(encoding="utf-8")
+    assert "include /etc/nginx/trusted-ingress.conf;" in nginx
+    assert "real_ip_header CF-Connecting-IP;" in nginx
+    assert '"proxy_addr":"$realip_remote_addr",' in nginx
+    assert "ip -4 route show default" in ingress
+    assert "set_real_ip_from %s;" in ingress
+    assert "FORWARDED_ALLOW_IPS: 172.31.254.2" in production
+    assert "AUTH_TRUSTED_PROXIES: 172.31.254.2/32" in production
+    assert "$proxy_add_x_forwarded_for" not in api
+    assert "proxy_set_header X-Forwarded-For $remote_addr;" in api
+    assert "server app-ingress:8000;" in nginx
+    assert "server auth-ingress:3000;" in nginx
+
+
 def test_production_postgres_18_profile_enables_safe_vps_optimizations():
     production = (REPOSITORY_ROOT / "docker-compose.prod.yml").read_text(encoding="utf-8")
 

@@ -92,8 +92,8 @@ tracing around it.
 The human-readable sanitizer recognizes bearer credentials, URL credentials, common secret
 assignments, email addresses, Sri Lankan mobile numbers, and selected JSON
 keys. It does not guarantee removal of every IP address or personal value from
-arbitrary free text. Nginx structured logs include `remote_addr`. Review output
-before sharing it.
+arbitrary free text. Nginx structured logs include the visitor's `remote_addr`
+and the connecting `proxy_addr`. Review output before sharing it.
 
 Incident JSON does not rely on free-text redaction as its primary boundary: it
 selects a fixed field schema and validates values before serialization.
