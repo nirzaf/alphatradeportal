@@ -1081,8 +1081,14 @@ async def _audit_rows(
     date_from: datetime | None = None,
     date_to: datetime | None = None,
 ) -> list[AuditLogOut]:
-    business_query = select(AuditEvent).order_by(AuditEvent.created_at.desc()).limit(limit)
-    auth_query = select(AuthAuditLog).order_by(AuthAuditLog.created_at.desc()).limit(limit)
+    business_query = (
+        select(AuditEvent).order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc()).limit(limit)
+    )
+    auth_query = (
+        select(AuthAuditLog)
+        .order_by(AuthAuditLog.created_at.desc(), AuthAuditLog.id.desc())
+        .limit(limit)
+    )
     if event_type:
         business_query = business_query.where(AuditEvent.event_type == event_type)
         auth_query = auth_query.where(AuthAuditLog.event_type == event_type)

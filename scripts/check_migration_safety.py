@@ -26,6 +26,7 @@ REQUIRED_DECLARATION_FIELDS = {
     "requires_recovery_point",
     "recovery_strategy",
 }
+OPTIONAL_DECLARATION_FIELDS = {"redundant_index_drops"}
 MAX_REVISION_LENGTH = 32  # alembic_version.version_num is VARCHAR(32)
 REVISION_PATTERN = re.compile(r"[A-Za-z0-9_]{1,32}")
 RISKY_MIGRATION_METHODS = {
@@ -42,6 +43,20 @@ DESTRUCTIVE_SQL = re.compile(
     r"\b(?:DROP\s+(?:COLUMN|CONSTRAINT|INDEX|TABLE|TYPE)|TRUNCATE\s+TABLE|"
     r"DELETE\s+FROM|ALTER\s+TABLE\b[\s\S]*?\b(?:DROP|RENAME)\b|"
     r"ALTER\s+(?:COLUMN|TYPE)\b|RENAME\s+(?:COLUMN|TABLE)\b)",
+    re.IGNORECASE,
+)
+# Dropping a plain index that another index already covers loses no data and
+# leaves the previous release working, so it may stay automatic. Only this
+# exact non-blocking form qualifies, and only for indexes the declaration lists
+# in redundant_index_drops and the downgrade recreates. Proving the index is
+# non-unique and covered is the migration's own runtime duty.
+INDEX_NAME_PATTERN = re.compile(r"[a-z_][a-z0-9_]{0,62}")
+REDUNDANT_INDEX_DROP_SQL = re.compile(
+    r"\s*DROP\s+INDEX\s+CONCURRENTLY\s+IF\s+EXISTS\s+([a-z_][a-z0-9_]*)\s*;?\s*",
+    re.IGNORECASE,
+)
+INDEX_RECREATE_SQL = re.compile(
+    r"\s*CREATE\s+INDEX\s+CONCURRENTLY\s+IF\s+NOT\s+EXISTS\s+([a-z_][a-z0-9_]*)\s+ON\b",
     re.IGNORECASE,
 )
 
@@ -63,6 +78,8 @@ class MigrationRecord:
     down_revisions: tuple[str, ...]
     declaration: dict[str, Any] | None
     detected_risks: tuple[str, ...]
+    dropped_indexes: tuple[str, ...]
+    recreated_indexes: tuple[str, ...]
     downgrade_reversible: bool
     sha256: str
 
@@ -179,17 +196,18 @@ def _downgrade_is_reversible(tree: ast.Module) -> bool:
     return True
 
 
-def _upgrade_risks(tree: ast.Module) -> tuple[str, ...]:
-    upgrade = _function(tree, "upgrade")
-    if upgrade is None:
-        return ("missing_upgrade",)
+def _reachable_calls(tree: ast.Module, name: str) -> list[ast.Call] | None:
+    """Return the calls made by ``name`` and the module helpers it calls."""
+    entry = _function(tree, name)
+    if entry is None:
+        return None
     local_functions = {
         node.name: node
         for node in tree.body
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
     }
-    risks: set[str] = set()
-    pending: list[ast.FunctionDef | ast.AsyncFunctionDef] = [upgrade]
+    calls: list[ast.Call] = []
+    pending: list[ast.FunctionDef | ast.AsyncFunctionDef] = [entry]
     visited: set[str] = set()
     while pending:
         function = pending.pop()
@@ -199,21 +217,51 @@ def _upgrade_risks(tree: ast.Module) -> tuple[str, ...]:
         for node in ast.walk(function):
             if not isinstance(node, ast.Call):
                 continue
+            calls.append(node)
             call_name = _call_name(node.func)
-            method_name = call_name.rsplit(".", 1)[-1] if call_name else None
-            if method_name in RISKY_MIGRATION_METHODS:
-                risks.add(RISKY_MIGRATION_METHODS[method_name])
-                continue
-            if method_name in {"execute", "exec_driver_sql"}:
-                sql = _constant_sql(node.args[0]) if node.args else None
-                if sql is None:
-                    risks.add("opaque_sql")
-                elif DESTRUCTIVE_SQL.search(sql):
-                    risks.add("destructive_sql")
-                continue
             if call_name in local_functions:
                 pending.append(local_functions[call_name])
-    return tuple(sorted(risks))
+    return calls
+
+
+def _method_name(call: ast.Call) -> str | None:
+    call_name = _call_name(call.func)
+    return call_name.rsplit(".", 1)[-1] if call_name else None
+
+
+def _upgrade_risks(tree: ast.Module) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    """Return the upgrade's detected risks and its redundant-index drops."""
+    calls = _reachable_calls(tree, "upgrade")
+    if calls is None:
+        return ("missing_upgrade",), ()
+    risks: set[str] = set()
+    dropped_indexes: set[str] = set()
+    for node in calls:
+        method_name = _method_name(node)
+        if method_name in RISKY_MIGRATION_METHODS:
+            risks.add(RISKY_MIGRATION_METHODS[method_name])
+        elif method_name in {"execute", "exec_driver_sql"}:
+            sql = _constant_sql(node.args[0]) if node.args else None
+            redundant_drop = REDUNDANT_INDEX_DROP_SQL.fullmatch(sql) if sql else None
+            if sql is None:
+                risks.add("opaque_sql")
+            elif redundant_drop is not None:
+                dropped_indexes.add(redundant_drop.group(1).lower())
+            elif DESTRUCTIVE_SQL.search(sql):
+                risks.add("destructive_sql")
+    return tuple(sorted(risks)), tuple(sorted(dropped_indexes))
+
+
+def _downgrade_recreated_indexes(tree: ast.Module) -> tuple[str, ...]:
+    recreated: set[str] = set()
+    for node in _reachable_calls(tree, "downgrade") or []:
+        if _method_name(node) not in {"execute", "exec_driver_sql"} or not node.args:
+            continue
+        sql = _constant_sql(node.args[0])
+        recreate = INDEX_RECREATE_SQL.match(sql) if sql else None
+        if recreate is not None:
+            recreated.add(recreate.group(1).lower())
+    return tuple(sorted(recreated))
 
 
 def _parse_migration(path: Path) -> MigrationRecord:
@@ -236,12 +284,15 @@ def _parse_migration(path: Path) -> MigrationRecord:
     if declaration_value is not None and not isinstance(declaration_value, dict):
         raise ValueError("migration_safety must be a literal object")
     declaration = declaration_value if isinstance(declaration_value, dict) else None
+    detected_risks, dropped_indexes = _upgrade_risks(tree)
     return MigrationRecord(
         path=path,
         revision=revision,
         down_revisions=down_revisions,
         declaration=declaration,
-        detected_risks=_upgrade_risks(tree),
+        detected_risks=detected_risks,
+        dropped_indexes=dropped_indexes,
+        recreated_indexes=_downgrade_recreated_indexes(tree),
         downgrade_reversible=_downgrade_is_reversible(tree),
         sha256=_sha256(path),
     )
@@ -404,9 +455,9 @@ def _declaration_issues(record: MigrationRecord, root: Path) -> list[PolicyIssue
         ]
     issues: list[PolicyIssue] = []
     fields = set(declaration)
-    if fields != REQUIRED_DECLARATION_FIELDS:
-        missing = sorted(REQUIRED_DECLARATION_FIELDS - fields)
-        unknown = sorted(fields - REQUIRED_DECLARATION_FIELDS)
+    missing = sorted(REQUIRED_DECLARATION_FIELDS - fields)
+    unknown = sorted(fields - REQUIRED_DECLARATION_FIELDS - OPTIONAL_DECLARATION_FIELDS)
+    if missing or unknown:
         issues.append(
             PolicyIssue(
                 "invalid_safety_fields",
@@ -486,7 +537,53 @@ def _declaration_issues(record: MigrationRecord, root: Path) -> list[PolicyIssue
             )
         )
 
-    missing_detected = set(record.detected_risks) - declared_operations
+    redundant_index_drops = declaration.get("redundant_index_drops", [])
+    declared_index_drops: set[str] = set()
+    if (
+        isinstance(redundant_index_drops, list)
+        and all(
+            isinstance(item, str) and INDEX_NAME_PATTERN.fullmatch(item)
+            for item in redundant_index_drops
+        )
+        and len(redundant_index_drops) == len(set(redundant_index_drops))
+    ):
+        declared_index_drops = set(redundant_index_drops)
+    else:
+        issues.append(
+            PolicyIssue(
+                "invalid_redundant_index_drops",
+                relative_path,
+                "redundant_index_drops must be a unique list of lowercase index names",
+            )
+        )
+    # An undeclared drop keeps the generic classification it always had.
+    undeclared_index_drops = set(record.dropped_indexes) - declared_index_drops
+    detected_risks = sorted(
+        set(record.detected_risks)
+        | ({"destructive_sql"} if undeclared_index_drops else set())
+    )
+    unperformed_index_drops = declared_index_drops - set(record.dropped_indexes)
+    if unperformed_index_drops:
+        issues.append(
+            PolicyIssue(
+                "redundant_index_drop_missing",
+                relative_path,
+                f"upgrade must drop {sorted(unperformed_index_drops)} with "
+                "DROP INDEX CONCURRENTLY IF EXISTS",
+            )
+        )
+    unrecreated_index_drops = declared_index_drops - set(record.recreated_indexes)
+    if unrecreated_index_drops:
+        issues.append(
+            PolicyIssue(
+                "redundant_index_drop_irreversible",
+                relative_path,
+                f"downgrade must recreate {sorted(unrecreated_index_drops)} with "
+                "CREATE INDEX CONCURRENTLY IF NOT EXISTS",
+            )
+        )
+
+    missing_detected = set(detected_risks) - declared_operations
     if missing_detected:
         issues.append(
             PolicyIssue(
@@ -495,13 +592,13 @@ def _declaration_issues(record: MigrationRecord, root: Path) -> list[PolicyIssue
                 f"detected risks are not declared: {sorted(missing_detected)}",
             )
         )
-    if record.detected_risks and classification in SAFE_CLASSIFICATIONS:
+    if detected_risks and classification in SAFE_CLASSIFICATIONS:
         issues.append(
             PolicyIssue(
                 "destructive_marked_safe",
                 relative_path,
                 f"classification {classification!r} conflicts with detected risks "
-                f"{list(record.detected_risks)}",
+                f"{detected_risks}",
             )
         )
     if not record.downgrade_reversible and downgrade_strategy != "irreversible":

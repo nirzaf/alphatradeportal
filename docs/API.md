@@ -735,7 +735,7 @@ cannot be reconstructed from the stored error code alone.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `056_image_attempt_diagnostics`. Migration 013 adds
+- The backend schema head is `057_index_hygiene`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;

@@ -186,6 +186,91 @@ def test_high_risk_migration_has_valid_metadata_but_automatic_release_blocks(tmp
     assert "high_risk_automatic_release" in issue_codes(release_report)
 
 
+DROP_REDUNDANT = 'op.execute("DROP INDEX CONCURRENTLY IF EXISTS ix_items_note")'
+RECREATE_REDUNDANT = (
+    'op.execute("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_items_note ON items (note)")'
+)
+
+
+def test_declared_redundant_index_drop_stays_automatic(tmp_path: Path):
+    base = tmp_path / "base"
+    current = tmp_path / "current"
+    initialize_root(base)
+    initialize_root(current)
+    write_migration(
+        current,
+        "001_index_hygiene.py",
+        revision="001_index_hygiene",
+        down_revision=None,
+        upgrade=DROP_REDUNDANT,
+        downgrade=RECREATE_REDUNDANT,
+        safety={**declaration("001_index_hygiene"), "redundant_index_drops": ["ix_items_note"]},
+    )
+
+    assert policy.check_tree(current).ok
+    assert policy.check_automatic_release(current, base).ok
+
+
+@pytest.mark.parametrize(
+    ("upgrade", "redundant_index_drops", "expected"),
+    [
+        # Undeclared, the drop keeps its generic destructive classification.
+        (DROP_REDUNDANT, MISSING, {"destructive_marked_safe", "undeclared_destructive_operation"}),
+        # Only the non-blocking form qualifies, even when declared.
+        (
+            'op.drop_index("ix_items_note")',
+            ["ix_items_note"],
+            {"destructive_marked_safe", "redundant_index_drop_missing"},
+        ),
+        (
+            'op.execute("DROP INDEX ix_items_note")',
+            ["ix_items_note"],
+            {"destructive_marked_safe", "redundant_index_drop_missing"},
+        ),
+        (
+            'op.execute("DROP INDEX CONCURRENTLY IF EXISTS ix_items_note CASCADE")',
+            ["ix_items_note"],
+            {"destructive_marked_safe", "redundant_index_drop_missing"},
+        ),
+        (DROP_REDUNDANT, ["IX_Items_Note"], {"invalid_redundant_index_drops"}),
+        (DROP_REDUNDANT, ["ix_items_note", "ix_items_note"], {"invalid_redundant_index_drops"}),
+    ],
+)
+def test_index_drop_is_automatic_only_when_declared_and_non_blocking(
+    tmp_path: Path, upgrade: str, redundant_index_drops: object, expected: set[str]
+):
+    initialize_root(tmp_path)
+    safety = declaration("001_index_drop")
+    if redundant_index_drops is not MISSING:
+        safety["redundant_index_drops"] = redundant_index_drops
+    write_migration(
+        tmp_path,
+        "001_index_drop.py",
+        revision="001_index_drop",
+        down_revision=None,
+        upgrade=upgrade,
+        downgrade=RECREATE_REDUNDANT,
+        safety=safety,
+    )
+
+    assert expected <= issue_codes(policy.check_tree(tmp_path))
+
+
+def test_redundant_index_drop_requires_a_recreating_downgrade(tmp_path: Path):
+    initialize_root(tmp_path)
+    write_migration(
+        tmp_path,
+        "001_index_drop.py",
+        revision="001_index_drop",
+        down_revision=None,
+        upgrade=DROP_REDUNDANT,
+        downgrade='op.execute("SELECT 1")',
+        safety={**declaration("001_index_drop"), "redundant_index_drops": ["ix_items_note"]},
+    )
+
+    assert "redundant_index_drop_irreversible" in issue_codes(policy.check_tree(tmp_path))
+
+
 def test_new_migration_without_declaration_fails(tmp_path: Path):
     initialize_root(tmp_path)
     write_migration(
