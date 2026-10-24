@@ -161,6 +161,17 @@ def validate_production_env(env_path: Path) -> list[str]:
     if env.get("OTP_TRACE_ENABLED", "").lower() in ("true", "1", "yes"):
         errors.append("OTP_TRACE_ENABLED is forbidden in production environments.")
 
+    # An override replaces the repository's digest-pinned Nginx base, so it
+    # must be just as immutable or the build could pull a different image.
+    nginx_base_image = env.get("NGINX_BASE_IMAGE", "").strip()
+    if nginx_base_image and not re.fullmatch(
+        r"[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}", nginx_base_image
+    ):
+        errors.append(
+            "NGINX_BASE_IMAGE must be pinned as image@sha256:<digest>; remove it to use "
+            "the repository's pinned Nginx base."
+        )
+
     # 4. Local monitoring plus optional off-host CloudWatch validation.
     health_monitor_public = env.get("HEALTH_MONITOR_PUBLIC", "false").lower().strip()
     if health_monitor_public not in {

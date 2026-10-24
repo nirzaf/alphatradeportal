@@ -276,6 +276,13 @@ docker compose --env-file "$app_dir/.env" --env-file "$stage_dir/.release.env" \
   -f "$stage_dir/docker-compose.yml" -f "$stage_dir/docker-compose.prod.yml" \
   "${mirror_compose_args[@]}" build
 
+# Fetch every digest-pinned service image before mutating the live source tree,
+# so a registry outage or pull limit fails while the current release still runs.
+docker compose --env-file "$app_dir/.env" --env-file "$stage_dir/.release.env" \
+  "${mirror_env_args[@]}" -p ckc \
+  -f "$stage_dir/docker-compose.yml" -f "$stage_dir/docker-compose.prod.yml" \
+  "${mirror_compose_args[@]}" --profile observability pull --ignore-buildable --quiet
+
 tar -czf "$backup_file" \
   --exclude='./deploy-backups' --exclude='./backups' --exclude='./.env' \
   --exclude='./nginx/ssl' --exclude='./nginx/acme' --exclude='./nginx/cache' \

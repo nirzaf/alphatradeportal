@@ -2,7 +2,7 @@
 # docker-compose.prod.yml and runs the frontend inside the Nginx image.
 services:
   db:
-    image: postgres:18.4-alpine
+    image: postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15
     container_name: alphatrade-db
     restart: unless-stopped
     environment:
@@ -398,7 +398,7 @@ services:
     restart: "no"
 
   nginx:
-    image: nginx:1.27.4-alpine
+    image: nginx:1.27.4-alpine@sha256:4ff102c5d78d254a6f0da062b3cf39eaf07f01eec0927fd21e219d0af8bc0591
     container_name: alphatrade-nginx
     restart: unless-stopped
     volumes:
@@ -413,7 +413,7 @@ services:
         condition: service_healthy
 
   loki-init:
-    image: alpine:3.20
+    image: alpine:3.20@sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc
     container_name: alphatrade-loki-init
     profiles: ["observability"]
     user: "0:0"
@@ -423,7 +423,7 @@ services:
     restart: "no"
 
   loki:
-    image: grafana/loki:3.1.0
+    image: grafana/loki:3.1.0@sha256:d947e68a84d9e44915dfa08c3bec27e2124efd5ba6c83443eb53578101ec69e3
     container_name: alphatrade-loki
     profiles: ["observability"]
     restart: unless-stopped
@@ -446,7 +446,7 @@ services:
       retries: 10
 
   vector:
-    image: timberio/vector:0.42.0-alpine
+    image: timberio/vector:0.42.0-alpine@sha256:913878963fdead8276686ff96831db994acc5c740447b2186da0d87c835d8375
     container_name: alphatrade-vector
     profiles: ["observability"]
     restart: unless-stopped
@@ -489,7 +489,7 @@ services:
       start_period: 10s
 
   health-monitor:
-    image: python:3.12-alpine
+    image: python:3.12.15-alpine@sha256:b658b05ce9c4eb97ec6fc19424818a1f31993659c2b505a532f470e83807815d
     container_name: alphatrade-health-monitor
     profiles: ["observability"]
     restart: unless-stopped
@@ -514,7 +514,7 @@ services:
           memory: 128M
 
   grafana:
-    image: grafana/grafana:11.2.0
+    image: grafana/grafana:11.2.0@sha256:408afb9726de5122b00a2576763a8a57a3c86d5b0eff5305bc994ceb3eb96c3f
     container_name: alphatrade-grafana
     profiles: ["observability"]
     restart: unless-stopped

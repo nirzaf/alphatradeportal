@@ -444,7 +444,8 @@ def test_http01_preflight_and_pinned_certbot_webroot_no_nginx_restart(
     command = runner.call_args.args[0]
     assert requests[0].get_header("User-agent") == publisher.PROBE_USER_AGENT
     assert (
-        publisher.CERTBOT_IMAGE == "certbot/certbot:v2.11.0" and publisher.CERTBOT_IMAGE in command
+        publisher.CERTBOT_IMAGE.startswith("certbot/certbot:v2.11.0@sha256:")
+        and publisher.CERTBOT_IMAGE in command
     )
     assert "--webroot" in command and "--keep-until-expiring" in command
     assert "--standalone" not in command and "stop" not in command and "nginx" not in command

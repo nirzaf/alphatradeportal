@@ -307,9 +307,16 @@ containers, and removes only unreferenced dangling images labeled for the
 `ckc` Compose project. It does not globally prune the shared production Docker
 daemon and cannot roll back an already healthy release if cleanup fails.
 
-## RustFS runtime reproducibility
+## Runtime image reproducibility
 
-The application images are built from the exact staged commit, and RustFS is
+The application images are built on the production host from the exact staged
+commit and fully pinned inputs: every Dockerfile `FROM` and pulled Compose image
+names an `@sha256` digest, and the backend installs only the hashed
+`backend/requirements.txt` lock with `--require-hashes`. Building on a separate
+host and deploying by digest waits on moving CI off the production host, because
+today's only other Docker daemon also runs Dependabot pull-request code.
+
+RustFS is
 pinned by repository digest to the healthy `1.0.0-beta.12` production identity
 observed on 2026-08-31; [Production
 configuration](./PRODUCTION_DEPLOYMENT.md) records the pinned value. The Compose

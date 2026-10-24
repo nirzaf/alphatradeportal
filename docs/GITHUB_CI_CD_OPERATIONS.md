@@ -34,6 +34,17 @@ existing `.gitignore` excludes `package-lock.json`; all builds and CI installs
 use the frozen root pnpm lockfile. Dependency updates require the ordinary
 checks and release authorization; Dependabot does not merge or deploy them.
 
+The `pip` ecosystem at `/backend` maintains the Python locks:
+`requirements.in` and `requirements-test.in` hold the top-level ranges, and
+`requirements.txt` and `requirements-test.txt` are universal, hashed
+`uv pip compile` locks that every image and CI install consumes with
+`--require-hashes`. After editing an input, regenerate both locks with
+`pnpm run lock:py`. The `docker` and `docker-compose` ecosystems refresh the
+digest-pinned base and service images, each grouped into one pull request.
+`pnpm run check:compose` fails if a pulled image loses its `@sha256` digest or
+one tag is pinned to two digests, for example when only one ecosystem's pull
+request has moved `nginx:1.27.4-alpine`.
+
 ### Application workflows
 
 All six workflows live in [`.github/workflows/`](../.github/workflows). Both CI

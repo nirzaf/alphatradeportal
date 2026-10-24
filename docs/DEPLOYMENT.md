@@ -232,7 +232,10 @@ The deployment wrapper performs these operations:
 7. Compares the staged and currently deployed migration trees. It validates the
    safety metadata and graph, rejects changed/deleted existing revisions, and
    blocks high-risk revisions before any build or live mutation.
-8. Builds the exact staged source before changing `/opt/ckc`.
+8. Builds the exact staged source before changing `/opt/ckc`, from
+   digest-pinned base images and the hashed Python lock, then pulls every
+   digest-pinned service image so a registry failure stops the deploy while the
+   current release still runs.
 9. Creates `/opt/ckc/deploy-backups/pre-<release-sha>.tar.gz` from the previous
    source tree. This is a source rollback snapshot, not a database or RustFS
    backup.
@@ -427,8 +430,9 @@ done
 
 The migration query must return `057_index_hygiene`.
 
-The backend image build runs `pip check` and `python -m app.runtime_smoke` after
-installing production dependencies. The smoke imports the worker composition
+The backend image installs only the hashed `backend/requirements.txt` lock with
+`--require-hashes`, so it contains exactly the dependency versions the Release
+Gate tested. The build then runs `pip check` and `python -m app.runtime_smoke`. The smoke imports the worker composition
 root, invoice renderer, Pillow pipeline, and MAI/Gemini adapters, so a missing
 runtime dependency fails before activation.
 
