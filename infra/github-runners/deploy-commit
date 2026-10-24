@@ -152,18 +152,72 @@ raise SystemExit(0 if payload.get("release") == sys.argv[1] else 1)
   return 1
 }
 
+current_schema_revision() {
+  local has_version_table
+  has_version_table="$(compose exec -T db psql -X -A -t -v ON_ERROR_STOP=1 \
+    -U alphatrade -d alphatrade \
+    -c "SELECT to_regclass('public.alembic_version') IS NOT NULL" </dev/null)" || return 1
+  if [ "$has_version_table" != t ]; then
+    return 0
+  fi
+  compose exec -T db psql -X -A -t -v ON_ERROR_STOP=1 -U alphatrade -d alphatrade \
+    -c "SELECT version_num FROM alembic_version ORDER BY version_num" </dev/null
+}
+
+write_retained_schema_override() {
+  local revision="$1"
+  local override="$2"
+  [[ "$revision" =~ ^[A-Za-z0-9_]{1,32}$ ]] || return 1
+  printf '%s\n' \
+    'services:' \
+    '  migrate:' \
+    '    command:' \
+    '      - python' \
+    '      - -c' \
+    "      - 'print(\"Automatic rollback kept compatible schema revision $revision; previous-release migrations skipped.\")'" \
+    > "$override"
+}
+
+# finish() calls this inside `||`, where bash ignores `set -e`, so every step
+# must fail explicitly or a failed rollback would be reported as restored.
 restore_previous_release() {
+  local schema_revision schema_plan schema_decision
+  local retained_override="$stage_dir/rollback-retained-schema.compose.yml"
+  local up_args=(--profile observability up -d --no-build --force-recreate)
   echo "Deployment failed after activation; restoring previous release" >&2
   rsync -a --delete \
     --exclude='.env' --exclude='deploy-backups/' --exclude='backups/' \
     --exclude='nginx/ssl/' --exclude='nginx/acme/' --exclude='nginx/cache/' \
     --exclude='nginx/letsencrypt/' --exclude='db-data/' --exclude='rustfs-data/' \
-    "$rollback_dir/" "$app_dir/"
-  compose build
+    "$rollback_dir/" "$app_dir/" || return 1
+  compose build || return 1
   rollback_sha="$(awk -F= '$1 == "RELEASE_SHA" { print $2; exit }' "$app_dir/.release.env")"
+  # A release that migrated forward leaves a revision the previous source's
+  # Alembic cannot locate, so its migrate service would fail and hold back
+  # every dependent service. Automatic releases only add migrations declared
+  # previous-release compatible, so keep that schema and skip the previous
+  # release's upgrade; any other schema needs manual recovery.
+  schema_revision="$(current_schema_revision)" || {
+    echo "Rollback could not read the live schema revision" >&2
+    return 1
+  }
+  if ! schema_plan="$(python3 "$stage_dir/scripts/check_migration_safety.py" \
+    --root "$stage_dir" --previous-root "$app_dir" \
+    --database-revision "$schema_revision")"; then
+    printf '%s\n' "$schema_plan" >&2
+    echo "Rollback refused: the live schema is not compatible with the previous release" >&2
+    return 1
+  fi
+  schema_decision="$(printf '%s' "$schema_plan" \
+    | python3 -c 'import json, sys; print(json.load(sys.stdin)["decision"])')" || return 1
+  if [ "$schema_decision" = retain ]; then
+    write_retained_schema_override "$schema_revision" "$retained_override" || return 1
+    up_args=(-f "$retained_override" "${up_args[@]}")
+    echo "Rollback keeps schema revision $schema_revision and skips previous-release migrations" >&2
+  fi
   rollback_activation_epoch="$(date -u +%s)"
-  compose --profile observability up -d --no-build --force-recreate
-  wait_for_release_health "$rollback_sha" "$rollback_activation_epoch"
+  compose "${up_args[@]}" || return 1
+  wait_for_release_health "$rollback_sha" "$rollback_activation_epoch" || return 1
   echo "Previous release restored with worker stability and fresh heartbeats confirmed" >&2
 }
 
@@ -207,6 +261,14 @@ python3 "$stage_dir/scripts/check_migration_safety.py" \
   --root "$stage_dir" \
   --base-root "$app_dir" \
   --automatic-release
+
+# The staged release must contain the live schema revision, including one an
+# earlier automatic rollback kept; otherwise its upgrade fails only after
+# activation.
+live_schema_revision="$(current_schema_revision)"
+python3 "$stage_dir/scripts/check_migration_safety.py" \
+  --root "$stage_dir" \
+  --database-revision "$live_schema_revision"
 
 # Build the exact release before mutating the live source tree.
 docker compose --env-file "$app_dir/.env" --env-file "$stage_dir/.release.env" \

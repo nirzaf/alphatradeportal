@@ -392,7 +392,7 @@ Production release sequence:
    `/opt/ckc-deploy-staging/<sha>`.
 4. Production environment and staged Compose are validated.
 5. Migration safety is compared with the deployed source before build or live
-   mutation.
+   mutation, and the staged release must contain the live schema revision.
 6. Staged source is built before live mutation.
 7. Previous source is snapshotted.
 8. Protected `rsync -a --delete` activates the exact staged tree while
@@ -403,7 +403,10 @@ Production release sequence:
 
 Failure before activation leaves live source unchanged. Failure after activation
 triggers previous-source restoration, rebuild, stack restart, and public
-readiness check. The workflow still fails so the event remains visible.
+readiness check. When the failed release already migrated forward, the previous
+release starts on that kept, previous-release-compatible schema without running
+its own upgrade, which could not locate the newer revision. The workflow still
+fails so the event remains visible.
 
 Automatic rollback cannot reverse a destructive or incompatible migration and
 cannot restore provider side effects or RustFS objects.

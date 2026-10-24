@@ -27,6 +27,7 @@ REQUIRED_DECLARATION_FIELDS = {
     "recovery_strategy",
 }
 MAX_REVISION_LENGTH = 32  # alembic_version.version_num is VARCHAR(32)
+REVISION_PATTERN = re.compile(r"[A-Za-z0-9_]{1,32}")
 RISKY_MIGRATION_METHODS = {
     "alter_column": "alter_column",
     "delete": "delete_rows",
@@ -718,21 +719,132 @@ def check_automatic_release(root: Path, base_root: Path) -> PolicyReport:
     )
 
 
+def check_database_revision(
+    root: Path, revision: str, previous_root: Path | None = None
+) -> dict[str, object]:
+    """Decide how a release may start against the live ``alembic_version``.
+
+    Without ``previous_root`` this is the pre-activation check: the release in
+    ``root`` must contain the revision, or its Alembic upgrade fails after
+    activation. During rollback ``root`` is the failed release and
+    ``previous_root`` the release being restored. ``upgrade`` means the
+    restored Alembic knows the revision. ``retain`` means the schema is ahead
+    only by previous-release-compatible migrations from ``root``, so the
+    restored release must start without running its own upgrade.
+    """
+    issues: list[PolicyIssue] = []
+    records, record_issues = _load_records(root.resolve())
+    issues.extend(record_issues)
+    previous_records: dict[str, MigrationRecord] = {}
+    if previous_root is not None:
+        previous_records, previous_issues = _load_records(previous_root.resolve())
+        issues.extend(previous_issues)
+    known_records = previous_records if previous_root is not None else records
+    decision: str | None = None
+    retained: list[str] = []
+    location = "alembic_version"
+
+    if not revision:
+        # No schema yet: the release's own upgrade creates it.
+        decision = "upgrade"
+    elif not REVISION_PATTERN.fullmatch(revision):
+        issues.append(
+            PolicyIssue(
+                "invalid_database_revision",
+                location,
+                "the database must report exactly one well-formed Alembic revision",
+            )
+        )
+    elif revision in known_records:
+        decision = "upgrade"
+    elif previous_root is None:
+        issues.append(
+            PolicyIssue(
+                "unknown_database_revision",
+                location,
+                f"the release does not contain database revision {revision!r}; ship that "
+                "migration again or use the recovery-controlled procedure",
+            )
+        )
+    else:
+        cursor = revision
+        while cursor not in previous_records:
+            record = records.get(cursor)
+            if record is None:
+                issues.append(
+                    PolicyIssue(
+                        "unknown_database_revision",
+                        location,
+                        f"neither release contains database revision {cursor!r}",
+                    )
+                )
+                break
+            declaration = record.declaration or {}
+            relative_path = record.path.relative_to(root.resolve()).as_posix()
+            if (
+                declaration.get("classification") not in SAFE_CLASSIFICATIONS
+                or declaration.get("previous_release_compatible") is not True
+            ):
+                issues.append(
+                    PolicyIssue(
+                        "rollback_incompatible_migration",
+                        relative_path,
+                        "the previous release cannot run on a schema that includes this migration",
+                    )
+                )
+                break
+            if len(record.down_revisions) != 1 or record.path.name in retained:
+                issues.append(
+                    PolicyIssue(
+                        "rollback_unrelated_revision",
+                        relative_path,
+                        "the database revision does not descend from the previous release",
+                    )
+                )
+                break
+            retained.append(record.path.name)
+            cursor = record.down_revisions[0]
+        if not issues:
+            decision = "retain"
+
+    passed = decision is not None and not issues
+    return {
+        "status": "passed" if passed else "blocked",
+        "mode": "rollback-schema" if previous_root is not None else "database-revision",
+        "databaseRevision": revision,
+        "decision": decision if passed else None,
+        "retainedMigrations": sorted(retained) if passed else [],
+        "errors": [issue.as_dict() for issue in issues],
+    }
+
+
 def _arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--base-root", type=Path)
     parser.add_argument("--automatic-release", action="store_true")
+    parser.add_argument("--database-revision")
+    parser.add_argument("--previous-root", type=Path)
     arguments = parser.parse_args()
     if arguments.automatic_release and arguments.base_root is None:
         parser.error("--base-root is required with --automatic-release")
     if not arguments.automatic_release and arguments.base_root is not None:
         parser.error("--base-root is only valid with --automatic-release")
+    if arguments.database_revision is not None and arguments.automatic_release:
+        parser.error("--database-revision cannot be combined with --automatic-release")
+    if arguments.previous_root is not None and arguments.database_revision is None:
+        parser.error("--previous-root is only valid with --database-revision")
     return arguments
 
 
 def main() -> int:
     arguments = _arguments()
+    if arguments.database_revision is not None:
+        result = check_database_revision(
+            arguments.root, arguments.database_revision.strip(), arguments.previous_root
+        )
+        print(json.dumps(result, sort_keys=True))
+        return 0 if result["status"] == "passed" else 1
     if arguments.automatic_release:
         base_root = arguments.base_root
         if not isinstance(base_root, Path):
