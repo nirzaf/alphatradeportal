@@ -27,6 +27,7 @@ async def reset_database(monkeypatch):
             "sub": subject,
             "email": f"{subject}@example.test",
             "mfa": token == "admin-token",
+            **({"session_id": "integration-admin-session"} if token == "admin-token" else {}),
             "super_admin_elevated": token in {"super-token", "stale-super-token"},
             "super_admin_elevated_at": now if token == "super-token" else stale_at,
             "super_admin_elevated_until": (
@@ -66,6 +67,20 @@ async def reset_database(monkeypatch):
               ('Suspended Buyer','Suspended','suspended@example.com','integration-suspended','buyer','suspended','en'),
               ('Disabled Buyer','Disabled','disabled@example.com','integration-disabled','buyer','disabled','en')
               ,('Integration Super','Super','integration-super@example.test','integration-super','super_admin','active','en')
+        """)
+        )
+        # Admin JWTs are honoured only while their email-OTP-verified session lives.
+        await connection.execute(
+            text("""
+            INSERT INTO auth_users (id,name,email,email_verified)
+            VALUES ('integration-admin','Admin','admin@example.com',true)
+        """)
+        )
+        await connection.execute(
+            text("""
+            INSERT INTO auth_sessions (id,user_id,token,expires_at,updated_at,"mfaVerifiedAt")
+            VALUES ('integration-admin-session','integration-admin','integration-admin-token',
+                    NOW() + INTERVAL '1 day',NOW(),NOW())
         """)
         )
         await connection.execute(

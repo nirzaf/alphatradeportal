@@ -22,6 +22,7 @@ from app.modules.notifications.public import (
 from app.platform.auth.access import SuperAdmin
 from app.platform.auth.admin_client import AuthAuditLog
 from app.platform.database.database import get_db
+from app.platform.database.search import LIKE_ESCAPE, escape_like
 
 router = APIRouter(prefix="/api/v1/super-admin", tags=["super-admin"])
 
@@ -171,17 +172,17 @@ async def mail_transactions(
         )
     normalized_search = search.strip() if search else ""
     if normalized_search:
-        pattern = f"{normalized_search}%"
+        pattern = f"{escape_like(normalized_search)}%"
         base_conditions.append(
             or_(
-                MailTransactionEvent.recipient.ilike(pattern),
-                MailTransactionEvent.sender.ilike(pattern),
-                MailTransactionEvent.subject.ilike(pattern),
+                MailTransactionEvent.recipient.ilike(pattern, escape=LIKE_ESCAPE),
+                MailTransactionEvent.sender.ilike(pattern, escape=LIKE_ESCAPE),
+                MailTransactionEvent.subject.ilike(pattern, escape=LIKE_ESCAPE),
                 MailTransactionEvent.provider_email_id == normalized_search,
                 MailTransactionEvent.provider_call_id == normalized_search,
                 MailTransactionEvent.delivery_key == normalized_search,
                 MailTransactionEvent.correlation_id == normalized_search,
-                MailTransactionEvent.template.ilike(pattern),
+                MailTransactionEvent.template.ilike(pattern, escape=LIKE_ESCAPE),
             )
         )
 

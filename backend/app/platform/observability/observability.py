@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Iterator, Optional, cast
 
-from app.platform.observability.redaction import redact_sensitive
+from app.platform.observability.redaction import redact_sensitive, redact_text
 from app.platform.settings.config import settings
 
 
@@ -52,12 +52,26 @@ def _safe_level(level: str) -> int:
     return _normalize_level(level)
 
 
+class _RedactAccessLogFilter(logging.Filter):
+    """Uvicorn prints the raw request target, including signed invoice links."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                redact_text(arg) if isinstance(arg, str) else arg for arg in record.args
+            )
+        return True
+
+
 def configure_logging() -> None:
     """Configure the shared logger hierarchy used by observability helpers."""
     root_logger = logging.getLogger()
     root_level = _normalize_level(settings.log_level)
     root_logger.setLevel(root_level)
     logger.setLevel(root_level)
+    access_logger = logging.getLogger("uvicorn.access")
+    if not any(isinstance(item, _RedactAccessLogFilter) for item in access_logger.filters):
+        access_logger.addFilter(_RedactAccessLogFilter())
 
 
 def new_correlation_id() -> str:

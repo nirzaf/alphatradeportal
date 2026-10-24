@@ -196,7 +196,7 @@ transactions. Buyer and Order lifecycle writes enqueue durable email/SMS rows
 atomically, and the worker performs delivery afterward. Invoice cache deletion
 is also post-commit and retryable; database revocation remains authoritative.
 
-The dedicated worker supervises thirteen queue loops plus one group-scoped
+The dedicated worker supervises fourteen queue loops plus one group-scoped
 heartbeat task under a single `asyncio.TaskGroup`. Production partitions them
 across three services with `WORKER_GROUP`; `core` remains a one-release
 compatibility role for local operators.
@@ -212,14 +212,16 @@ compatibility role for local operators.
 9. pending-cache invoice rendering and archived `invoice-object-cleanup`;
 10. bounded `mail-transaction-retention` cleanup with one committed SQL batch per
     transaction;
-11. bounded `catalog-analytics-cleanup` retention; and
+11. bounded `catalog-analytics-cleanup` retention;
 12. paginated `feedback-artifact-cleanup`, which scans private storage to
     completion before deleting only old, unreferenced objects;
 13. bounded `claim-artifact-cleanup`, with age protection, paginated storage scans,
-    and a fresh database reference check before deleting an orphan.
+    and a fresh database reference check before deleting an orphan; and
+14. hourly `idempotency-key-cleanup`, deleting expired order-submission replay
+    records in bounded, separately committed batches.
 
 Group membership: `notification` = loops 1-3; `media` = loops 4, 5, 6, and 9;
-`maintenance` = loops 7, 8, 10, 11, 12, and 13; `core` = `notification` ∪
+`maintenance` = loops 7, 8, 10, 11, 12, 13, and 14; `core` = `notification` ∪
 `maintenance`. Evidence: [worker composition root](../../backend/app/worker.py).
 
 Email/SMS claims use short transactions and lock-safe claiming. Delivery uses

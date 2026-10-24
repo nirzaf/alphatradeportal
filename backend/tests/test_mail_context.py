@@ -7,7 +7,12 @@ AUTH = {"Authorization": "Bearer valid-token"}
 
 
 async def _admin_identity(_token):
-    return {"sub": "auth-9", "email": "admin@example.com", "mfa": True}
+    return {
+        "sub": "auth-9",
+        "email": "admin@example.com",
+        "mfa": True,
+        "session_id": "admin-session",
+    }
 
 
 def test_buyer_status_email_includes_decision_reason(client, monkeypatch):
@@ -15,7 +20,7 @@ def test_buyer_status_email_includes_decision_reason(client, monkeypatch):
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     buyer = make_user(user_id=1)
     buyer.status = "pending_approval"
-    session = FakeSession([FakeResult(admin), FakeResult(buyer)])
+    session = FakeSession([FakeResult(admin), FakeResult("admin-session"), FakeResult(buyer)])
     client.sessions.append(session)
 
     response = client.patch(
@@ -149,7 +154,7 @@ def test_previously_suspended_buyer_receives_reactivation_email(client, monkeypa
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     buyer = make_user(user_id=1)
     buyer.status = "suspended"
-    session = FakeSession([FakeResult(admin), FakeResult(buyer)])
+    session = FakeSession([FakeResult(admin), FakeResult("admin-session"), FakeResult(buyer)])
     client.sessions.append(session)
 
     response = client.patch(
@@ -174,7 +179,7 @@ def test_initial_buyer_approval_does_not_mark_auth_email_verified(client, monkey
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     buyer = make_user(user_id=1)
     buyer.status = "pending_approval"
-    session = FakeSession([FakeResult(admin), FakeResult(buyer)])
+    session = FakeSession([FakeResult(admin), FakeResult("admin-session"), FakeResult(buyer)])
     client.sessions.append(session)
 
     response = client.patch(

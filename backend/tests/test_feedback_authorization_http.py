@@ -301,7 +301,7 @@ def test_valid_admin_submission_reaches_service_with_admin_source(
     client, auth_overrides, monkeypatch
 ):
     admin = make_user(user_id=9, role="admin", status="active")
-    auth_overrides(admin, {"sub": "auth-admin", "mfa": True})
+    auth_overrides(admin, {"sub": "auth-admin", "mfa": True, "session_id": "admin-session"})
     entry = SimpleNamespace()
     create = AsyncMock(return_value=entry)
     output = FeedbackSubmissionOut(
@@ -314,7 +314,7 @@ def test_valid_admin_submission_reaches_service_with_admin_source(
     )
     monkeypatch.setattr(feedback_router, "create_feedback", create)
     monkeypatch.setattr(feedback_router, "to_submission_out", lambda _entry: output)
-    queue_session(client, FakeSession([]))
+    queue_session(client, FakeSession([FakeResult("admin-session")]))
 
     response = client.post("/api/v1/admin/feedback", **_submission_request())
 

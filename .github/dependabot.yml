@@ -6,3 +6,11 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      # The server, browser client, and the `auth` schema-migration CLI are
+      # pinned to one exact version; move them in one pull request.
+      better-auth:
+        patterns:
+          - "better-auth"
+          - "auth"
+          - "@better-auth/*"

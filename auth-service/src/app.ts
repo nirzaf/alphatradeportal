@@ -467,11 +467,21 @@ export function createAuthApp({
     return value.length <= 190 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
   }
 
-  function internalAuthorized(token: string | undefined): boolean {
+  function tokenMatches(token: string | undefined, expectedToken: string): boolean {
     if (!token) return false;
-    const received = Buffer.from(token);
-    const expected = Buffer.from(config.internalAuthAdminToken);
-    return received.length === expected.length && timingSafeEqual(received, expected);
+    // Equal-length digests keep the comparison constant-time without
+    // revealing the configured token's length.
+    const received = createHash("sha256").update(token).digest();
+    const expected = createHash("sha256").update(expectedToken).digest();
+    return timingSafeEqual(received, expected);
+  }
+
+  function internalAuthorized(token: string | undefined): boolean {
+    return tokenMatches(token, config.internalAuthAdminToken);
+  }
+
+  function internalMailAuthorized(token: string | undefined): boolean {
+    return tokenMatches(token, config.internalMailToken);
   }
 
   async function currentSession(
@@ -1408,6 +1418,19 @@ export function createAuthApp({
     return c.json({ ok: true });
   });
 
+  // Authenticator TOTP is legacy: accounts already enrolled may still finish a
+  // sign-in with it, but no one may enrol, disable, or mint backup codes. A
+  // self-service enrolment would let a password holder stamp mfaVerifiedAt
+  // below and skip the email OTP gate.
+  const legacyTwoFactorSignInPaths = new Set([
+    "/api/auth/two-factor/verify-totp",
+    "/api/auth/two-factor/verify-backup-code",
+  ]);
+  app.use("/api/auth/two-factor/*", async (c, next) => {
+    if (!legacyTwoFactorSignInPaths.has(c.req.path)) return c.json({ error: "Not found" }, 404);
+    return next();
+  });
+
   // OPTIONS included so non-preflight requests still reach Better Auth.
   app.on(["GET", "POST", "OPTIONS"], "/api/auth/*", async (c) => {
     const path = new URL(c.req.url).pathname;
@@ -1445,7 +1468,7 @@ export function createAuthApp({
   });
 
   app.post("/internal/mail/send", async (c) => {
-    if (c.req.header("x-internal-mail-token") !== config.internalMailToken) {
+    if (!internalMailAuthorized(c.req.header("x-internal-mail-token"))) {
       return c.json({ error: "Unauthorized" }, 401);
     }
     const body = (await c.req.json().catch(() => null)) as {
@@ -1515,7 +1538,7 @@ export function createAuthApp({
   });
 
   app.post("/internal/sms/send", async (c) => {
-    if (c.req.header("x-internal-mail-token") !== config.internalMailToken) {
+    if (!internalMailAuthorized(c.req.header("x-internal-mail-token"))) {
       return c.json({ error: "Unauthorized" }, 401);
     }
     const body = (await c.req.json().catch(() => null)) as {

@@ -21,6 +21,7 @@ from app.modules.notifications.worker import (
 )
 from app.modules.orders.worker import (
     claim_artifact_cleanup_loop,
+    idempotency_key_cleanup_loop,
     invoice_cleanup_worker_loop,
     reservation_expiry_worker_loop,
 )
@@ -50,6 +51,7 @@ def _worker_loops():
         ("catalog_analytics_cleanup", catalog_analytics_cleanup_loop),
         ("feedback_artifact_cleanup", feedback_artifact_cleanup_loop),
         ("claim_artifact_cleanup", claim_artifact_cleanup_loop),
+        ("idempotency_key_cleanup", idempotency_key_cleanup_loop),
     )
     if settings.worker_group == "all":
         return loops
@@ -63,6 +65,7 @@ def _worker_loops():
             "catalog_analytics_cleanup",
             "feedback_artifact_cleanup",
             "claim_artifact_cleanup",
+            "idempotency_key_cleanup",
         },
     }
     # `core` remains a one-release compatibility role for local operators. It

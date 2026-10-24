@@ -1263,6 +1263,10 @@ export interface paths {
         /**
          * Health Ready
          * @description Readiness: PostgreSQL and the auth service are usable (spec §18).
+         *
+         *     Results are reused for READINESS_CACHE_SECONDS. The release SHA stays in
+         *     the response: deployment acceptance reads it through the public edge, and
+         *     every SPA bundle already embeds the same value.
          */
         get: operations["health_ready_api_v1_health_ready_get"];
         put?: never;

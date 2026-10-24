@@ -36,7 +36,12 @@ def buyer_identity(monkeypatch):
 @pytest.fixture
 def admin_identity(monkeypatch):
     async def fake_verify(_token):
-        return {"sub": "auth-9", "email": "admin@example.com", "mfa": True}
+        return {
+            "sub": "auth-9",
+            "email": "admin@example.com",
+            "mfa": True,
+            "session_id": "admin-session",
+        }
 
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
 
@@ -381,6 +386,46 @@ def test_idempotent_replay_returns_original_order(client, buyer_identity):
     assert second.json()["order_number"] == "AT-ORIGINAL01"
 
 
+def test_expired_idempotency_key_is_bulk_deleted_and_starts_a_new_order(client, buyer_identity):
+    buyer = make_user()
+    product = make_product()
+    expired = IdempotencyKey(
+        id=41,
+        key="key-expired",
+        buyer_id=1,
+        request_hash="whatever",
+        order_id=77,
+        response_status=200,
+        response_json={"ok": True, "order_number": "AT-ORIGINAL01"},
+        expires_at=datetime.now(timezone.utc) - timedelta(minutes=1),
+    )
+    # The retention worker may already have purged the row; the DELETE result
+    # (here an empty one) must not fail the new submission.
+    request_session = queue(
+        client,
+        FakeSession([FakeResult(buyer)]),
+        FakeSession([FakeResult(expired), FakeResult(), FakeResult(rows=[product])]),
+    )
+
+    response = client.post(
+        "/api/orders",
+        headers={**AUTH, "Idempotency-Key": "key-expired"},
+        json={"items": [{"product_id": 10, "quantity": 5}]},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["order_number"] != "AT-ORIGINAL01"
+    assert not request_session.deleted
+    purges = [
+        statement
+        for statement in request_session.statements
+        if str(statement).startswith("DELETE FROM idempotency_keys")
+    ]
+    assert [purge.compile().params for purge in purges] == [{"id_1": 41}]
+    stored = next(item for item in request_session.added if isinstance(item, IdempotencyKey))
+    assert stored.key == "key-expired"
+
+
 def test_idempotency_key_conflict_on_different_payload(client, buyer_identity):
     buyer = make_user()
     payload = '{"items": [{"product_id": 10, "quantity": 1}]}'
@@ -593,7 +638,11 @@ def test_buyer_sees_own_order_detail_with_snapshot(client, buyer_identity):
 def test_invalid_admin_transition_is_rejected(client, admin_identity):
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(status="submitted")
-    queue(client, FakeSession([FakeResult(admin)]), FakeSession([FakeResult(order)]))
+    queue(
+        client,
+        FakeSession([FakeResult(admin), FakeResult("admin-session")]),
+        FakeSession([FakeResult(order)]),
+    )
 
     response = client.patch(
         f"/api/admin/orders/{order.id}/status",
@@ -608,7 +657,11 @@ def test_invalid_admin_transition_is_rejected(client, admin_identity):
 def test_reject_requires_reason(client, admin_identity):
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(status="submitted")
-    queue(client, FakeSession([FakeResult(admin)]), FakeSession([FakeResult(order)]))
+    queue(
+        client,
+        FakeSession([FakeResult(admin), FakeResult("admin-session")]),
+        FakeSession([FakeResult(order)]),
+    )
 
     response = client.post(
         f"/api/admin/orders/{order.id}/reject",
@@ -623,7 +676,11 @@ def test_reject_requires_reason(client, admin_identity):
 def test_reject_requires_three_non_whitespace_reason_characters(client, admin_identity):
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(status="submitted")
-    queue(client, FakeSession([FakeResult(admin)]), FakeSession([FakeResult(order)]))
+    queue(
+        client,
+        FakeSession([FakeResult(admin), FakeResult("admin-session")]),
+        FakeSession([FakeResult(order)]),
+    )
 
     response = client.post(
         f"/api/admin/orders/{order.id}/reject",
@@ -640,7 +697,7 @@ def test_admin_reject_records_reason_visible_to_buyer(client, admin_identity):
     order = make_order(status="submitted", buyer_id=1)
     buyer_row = make_user(user_id=1)
     order_session = FakeSession([FakeResult(order), FakeResult(rows=[]), FakeResult(buyer_row)])
-    queue(client, FakeSession([FakeResult(admin)]), order_session)
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]), order_session)
 
     response = client.post(
         f"/api/admin/orders/{order.id}/reject",
@@ -677,7 +734,7 @@ def test_admin_approve_records_history(client, admin_identity):
             FakeResult(value=1),
         ]
     )
-    queue(client, FakeSession([FakeResult(admin)]), order_session)
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]), order_session)
 
     response = client.post(
         f"/api/admin/orders/{order.id}/approve",
@@ -718,7 +775,7 @@ def test_admin_cancel_releases_persisted_reservation_after_runtime_flag_is_disab
             FakeResult(buyer_row),
         ]
     )
-    queue(client, FakeSession([FakeResult(admin)]), order_session)
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]), order_session)
 
     response = client.patch(
         f"/api/admin/orders/{order.id}/status",
@@ -757,7 +814,7 @@ def test_dispatch_deducts_on_hand_stock_when_inventory_enabled(client, admin_ide
             FakeResult(buyer_row),
         ]
     )
-    queue(client, FakeSession([FakeResult(admin)]), order_session)
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]), order_session)
 
     response = client.patch(
         f"/api/admin/orders/{order.id}/status",
@@ -799,7 +856,7 @@ def test_admin_alter_order_reduces_quantity_and_releases_inventory(
             FakeResult(buyer_row),
         ]
     )
-    queue(client, FakeSession([FakeResult(admin)]), order_session)
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]), order_session)
 
     response = client.post(
         f"/api/admin/orders/{order.id}/alter",
@@ -859,7 +916,7 @@ def test_admin_alter_order_removes_item(client, admin_identity, monkeypatch):
             FakeResult(buyer_row),
         ]
     )
-    queue(client, FakeSession([FakeResult(admin)]), order_session)
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]), order_session)
 
     response = client.post(
         f"/api/admin/orders/{order.id}/alter",
@@ -889,7 +946,7 @@ def test_admin_alter_order_rejects_increasing_quantity(client, admin_identity):
         line_total=Decimal("500.00"),
     )
     order_session = FakeSession([FakeResult(order), FakeResult(rows=[item])])
-    queue(client, FakeSession([FakeResult(admin)]), order_session)
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]), order_session)
 
     response = client.post(
         f"/api/admin/orders/{order.id}/alter",
@@ -1024,7 +1081,7 @@ def test_record_shipment_success(client, admin_identity):
     admin = make_user(user_id=9, role="admin")
     order = make_order(order_id=42, buyer_id=1, status="dispatched")
     order_session = FakeSession([FakeResult(order)])
-    queue(client, FakeSession([FakeResult(admin)]), order_session)
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]), order_session)
 
     response = client.post(
         f"/api/v1/admin/orders/{order.id}/shipment",
@@ -1065,7 +1122,7 @@ def test_record_shipment_with_dispatched_status_uses_canonical_lifecycle(
             FakeResult(buyer),
         ]
     )
-    queue(client, FakeSession([FakeResult(admin)]), order_session)
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]), order_session)
 
     response = client.post(
         f"/api/v1/admin/orders/{order.id}/shipment",
@@ -1119,7 +1176,7 @@ def test_record_shipment_finalizes_fulfilled_quantity_when_inventory_is_disabled
     order_session = FakeSession(
         [FakeResult(order), FakeResult(rows=[order_item]), FakeResult(buyer)]
     )
-    queue(client, FakeSession([FakeResult(admin)]), order_session)
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]), order_session)
 
     response = client.post(
         f"/api/v1/admin/orders/{order.id}/shipment",
@@ -1136,7 +1193,7 @@ def test_record_shipment_rejects_unknown_status_without_loading_or_mutating_orde
     client, admin_identity
 ):
     admin = make_user(user_id=9, role="admin")
-    queue(client, FakeSession([FakeResult(admin)]))
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]))
 
     response = client.post(
         "/api/v1/admin/orders/42/shipment",
@@ -1153,7 +1210,7 @@ def test_record_shipment_invalid_transition_does_not_change_shipment_fields(clie
     order.carrier = "Existing"
     order.tracking_reference = "OLD-44"
     order_session = FakeSession([FakeResult(order)])
-    queue(client, FakeSession([FakeResult(admin)]), order_session)
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]), order_session)
 
     response = client.post(
         f"/api/v1/admin/orders/{order.id}/shipment",

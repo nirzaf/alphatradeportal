@@ -36,6 +36,7 @@ class SessionContext:
                 "catalog_analytics_cleanup",
                 "feedback_artifact_cleanup",
                 "claim_artifact_cleanup",
+                "idempotency_key_cleanup",
             },
         ),
     ],
@@ -57,6 +58,7 @@ def test_core_worker_role_remains_a_compatibility_alias(monkeypatch):
         "catalog_analytics_cleanup",
         "feedback_artifact_cleanup",
         "claim_artifact_cleanup",
+        "idempotency_key_cleanup",
         "stock_alert",
     }
 

@@ -32,7 +32,7 @@ async def test_catalog_staff_requires_email_otp_and_never_becomes_admin():
         await require_catalog_manager(staff, {"mfa": False}, FakeSession([]))
     assert no_otp.value.detail == "ADMIN_MFA_REQUIRED"
     with pytest.raises(HTTPException) as no_admin:
-        await require_role("admin")(staff, {"mfa": True})
+        await require_role("admin")(staff, {"mfa": True}, FakeSession([]))
     assert no_admin.value.status_code == 403
 
 

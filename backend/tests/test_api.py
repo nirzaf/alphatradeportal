@@ -5,8 +5,16 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 from app.modules.catalog.models import Product, ProductImage
+from app.platform.http import health
 
 from .conftest import FakeResult, FakeRow, FakeSession, make_user, queue_session
+
+
+@pytest.fixture(autouse=True)
+def fresh_readiness_cache():
+    health.readiness_cache.clear()
+    yield
+    health.readiness_cache.clear()
 
 
 @pytest.fixture
@@ -116,6 +124,46 @@ def test_readiness_reports_both_healthy_dependencies(client, monkeypatch):
     assert response.status_code == 200
     assert response.json()["checks"] == {"database": "ok", "auth_service": "ok"}
     assert requested_urls == ["http://auth-service:3000/health/ready"]
+
+
+def test_readiness_reuses_one_dependency_probe_within_the_cache_window(client, monkeypatch):
+    requested_urls = []
+
+    class HealthyAuthResponse:
+        status_code = 200
+
+    class HealthyAuthClient:
+        def __init__(self, **_kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *_args):
+            return None
+
+        async def get(self, url, **_kwargs):
+            requested_urls.append(url)
+            return HealthyAuthResponse()
+
+    monkeypatch.setattr("app.platform.http.health.httpx.AsyncClient", HealthyAuthClient)
+    probed_session = FakeSession([FakeResult(value=1)])
+    client.sessions.extend([probed_session, FakeSession([]), FakeSession([])])
+
+    responses = [client.get("/api/health/ready") for _ in range(3)]
+
+    assert [response.status_code for response in responses] == [200, 200, 200]
+    assert all(
+        response.json()["release"] == responses[0].json()["release"] for response in responses
+    )
+    # Only the first request reached PostgreSQL and the auth service.
+    assert len(probed_session.statements) == 1
+    assert requested_urls == ["http://auth-service:3000/health/ready"]
+
+    health.readiness_cache.clear()
+    client.sessions.append(FakeSession([FakeResult(value=1)]))
+    assert client.get("/api/health/ready").status_code == 200
+    assert len(requested_urls) == 2
 
 
 def test_failed_response_log_reuses_response_correlation_id(client, caplog):

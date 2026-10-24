@@ -34,6 +34,7 @@ from app.modules.media.models import MediaAsset, MediaAssetJob
 from app.platform.auth.access import require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
+from app.platform.database.search import LIKE_ESCAPE, SEARCH_MAX_LENGTH, contains_pattern
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
 from app.platform.queueing import record_job_terminal
@@ -268,7 +269,7 @@ async def list_media_assets(
     _admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
     page: int = Query(default=1, ge=1),
     limit: int = Query(default=24, ge=1, le=100),
-    search: str | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=SEARCH_MAX_LENGTH),
     mime_type: str | None = Query(default=None),
     sort: str = Query(default="newest"),
 ) -> MediaListResponse:
@@ -278,12 +279,12 @@ async def list_media_assets(
     )
 
     if search:
-        search_pattern = f"%{search.strip().lower()}%"
+        search_pattern = contains_pattern(search.strip().lower())
         query = query.where(
             or_(
-                func.lower(MediaAsset.filename).like(search_pattern),
-                func.lower(MediaAsset.title).like(search_pattern),
-                func.lower(MediaAsset.alt_text).like(search_pattern),
+                func.lower(MediaAsset.filename).like(search_pattern, escape=LIKE_ESCAPE),
+                func.lower(MediaAsset.title).like(search_pattern, escape=LIKE_ESCAPE),
+                func.lower(MediaAsset.alt_text).like(search_pattern, escape=LIKE_ESCAPE),
             )
         )
 

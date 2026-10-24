@@ -8,11 +8,19 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.platform.cache import AsyncTTLCache
 from app.platform.database.database import get_db
 from app.platform.observability.observability import log_event, request_headers
 from app.platform.settings.config import settings
 
 router = APIRouter(prefix="/api/v1/health", tags=["system"])
+
+# The public edge serves readiness, so every hit must not become a database
+# query plus an auth-service request. Concurrent callers share one probe.
+READINESS_CACHE_SECONDS = 5.0
+readiness_cache: AsyncTTLCache[str, dict[str, str]] = AsyncTTLCache(
+    ttl_seconds=READINESS_CACHE_SECONDS, max_entries=1
+)
 
 
 def _service_metadata() -> dict[str, str]:
@@ -38,7 +46,23 @@ async def health_live() -> dict[str, str]:
 
 @router.get("/ready")
 async def health_ready(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str, Any]:
-    """Readiness: PostgreSQL and the auth service are usable (spec §18)."""
+    """Readiness: PostgreSQL and the auth service are usable (spec §18).
+
+    Results are reused for READINESS_CACHE_SECONDS. The release SHA stays in
+    the response: deployment acceptance reads it through the public edge, and
+    every SPA bundle already embeds the same value.
+    """
+    checks = await readiness_cache.get_or_load("checks", lambda: _dependency_checks(db))
+    ready = all(value == "ok" for value in checks.values())
+    if not ready:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={"status": "not_ready", "checks": checks, **_service_metadata()},
+        )
+    return {"status": "ready", "checks": checks, **_service_metadata()}
+
+
+async def _dependency_checks(db: AsyncSession) -> dict[str, str]:
     checks: dict[str, str] = {}
     try:
         async with asyncio.timeout(settings.health_database_timeout_seconds):
@@ -76,10 +100,4 @@ async def health_ready(db: Annotated[AsyncSession, Depends(get_db)]) -> dict[str
             error_type=type(exc).__name__,
             message="Readiness dependency unavailable",
         )
-    ready = all(value == "ok" for value in checks.values())
-    if not ready:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail={"status": "not_ready", "checks": checks, **_service_metadata()},
-        )
-    return {"status": "ready", "checks": checks, **_service_metadata()}
+    return checks

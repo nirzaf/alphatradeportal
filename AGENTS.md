@@ -217,12 +217,13 @@ documentation map, and [docs/API.md](docs/API.md) for the API reference.
   ordered row locks/state machine → domain rows + audit + in-app notification +
   provider outbox in one request-scoped PostgreSQL transaction. Provider I/O
   never belongs inside the business transaction.
-- **Background flow:** dedicated `backend/app/worker.py` supervises thirteen
+- **Background flow:** dedicated `backend/app/worker.py` supervises fourteen
   loops plus a group-scoped heartbeat: email/SMS outbox, durable campaign
   fan-out, back-in-stock alerts, product-image, responsive image-variants, media
   enhancement, staged-upload cleanup, reservation-expiry, invoice-cache
   rendering/cleanup, mail-transaction retention, catalog-analytics retention,
-  private feedback-artifact cleanup, and private claim-artifact cleanup.
+  private feedback-artifact cleanup, private claim-artifact cleanup, and
+  idempotency-key retention.
   Production partitions them across `worker`, `worker-media`, and
   `worker-maintenance` by `WORKER_GROUP`; `core` is a one-release local
   compatibility role. Claims use `SKIP LOCKED` or leases;

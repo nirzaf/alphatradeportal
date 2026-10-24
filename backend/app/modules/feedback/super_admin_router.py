@@ -20,6 +20,7 @@ from app.modules.feedback.schemas import (
 )
 from app.platform.auth.access import RecentSuperAdmin, SuperAdmin
 from app.platform.database.database import get_db
+from app.platform.database.search import LIKE_ESCAPE, contains_pattern
 from app.platform.observability import audit as audit_service
 from app.platform.settings.config import settings
 from app.platform.storage.object_storage import delete_storage_object, read_storage_object
@@ -100,14 +101,14 @@ async def list_feedback(
     if category:
         filters.append(FeedbackEntry.category == category)
     if search and search.strip():
-        term = f"%{search.strip()}%"
+        term = contains_pattern(search.strip())
         filters.append(
             or_(
-                FeedbackEntry.subject.ilike(term),
-                FeedbackEntry.message.ilike(term),
-                FeedbackEntry.submitter_name_snapshot.ilike(term),
-                FeedbackEntry.submitter_email_snapshot.ilike(term),
-                FeedbackEntry.submitter_business_name_snapshot.ilike(term),
+                FeedbackEntry.subject.ilike(term, escape=LIKE_ESCAPE),
+                FeedbackEntry.message.ilike(term, escape=LIKE_ESCAPE),
+                FeedbackEntry.submitter_name_snapshot.ilike(term, escape=LIKE_ESCAPE),
+                FeedbackEntry.submitter_email_snapshot.ilike(term, escape=LIKE_ESCAPE),
+                FeedbackEntry.submitter_business_name_snapshot.ilike(term, escape=LIKE_ESCAPE),
             )
         )
     if date_from:
