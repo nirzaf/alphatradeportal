@@ -141,7 +141,7 @@ services:
       BUYER_BASE_URL: ${BUYER_BASE_URL:-http://localhost:5173}
       ADMIN_BASE_URL: ${ADMIN_BASE_URL:-http://localhost:5174}
       SUPER_ADMIN_BASE_URL: ${SUPER_ADMIN_BASE_URL:-http://localhost:5175}
-      FEEDBACK_NOTIFICATION_EMAIL: ${FEEDBACK_NOTIFICATION_EMAIL:-quadrtate.lk@gmail.com}
+      FEEDBACK_NOTIFICATION_EMAIL: ${FEEDBACK_NOTIFICATION_EMAIL:-quadrate.lk@gmail.com}
       STORAGE_ALERT_EMAIL: ${STORAGE_ALERT_EMAIL:-}
       DATABASE_URL: postgresql+asyncpg://alphatrade:${DB_PASSWORD:-alphatrade}@db:5432/alphatrade
       AUTH_JWKS_URL: ${AUTH_JWKS_URL:-http://auth-service:3000/api/auth/jwks}

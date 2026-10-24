@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     buyer_base_url: str = ""
     admin_base_url: str = ""
     super_admin_base_url: str = ""
-    feedback_notification_email: str = "quadrtate.lk@gmail.com"
+    feedback_notification_email: str = "quadrate.lk@gmail.com"
     database_url: str = "postgresql+asyncpg://alphatrade:alphatrade@localhost:5432/alphatrade"
     database_application_name: str = "alphatrade-backend"
     auth_jwks_url: str = "http://auth-service:3000/api/auth/jwks"
