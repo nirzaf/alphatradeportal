@@ -174,6 +174,34 @@ async def test_unfamiliar_signing_key_forces_jwks_refresh(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_random_unknown_kids_cannot_force_a_jwks_fetch_per_request(monkeypatch):
+    cache = JwksCache("https://auth.test/api/auth/jwks", ttl_seconds=900)
+    current_key = {"kid": "current-key"}
+    fetches = 0
+
+    async def fetch_keys():
+        nonlocal fetches
+        fetches += 1
+        return {"current-key": current_key}
+
+    monkeypatch.setattr(cache, "_fetch", fetch_keys)
+
+    assert await cache.get("current-key") == current_key
+    for attempt in range(20):
+        assert await cache.get(f"forged-{attempt}") is None
+    # Only the first unfamiliar kid may look for a rotated key in this window.
+    assert fetches == 2
+    assert await cache.get("current-key") == current_key
+
+    cache._unknown_kid_refreshed_at -= cache.min_unknown_kid_refresh_seconds
+    assert await cache.get("forged-after-window") is None
+    assert fetches == 3
+    # Earlier misses stay negatively cached across that refresh.
+    assert await cache.get("forged-0") is None
+    assert fetches == 3
+
+
+@pytest.mark.asyncio
 async def test_rotated_unknown_kid_refreshes_jwks_and_then_verifies(monkeypatch):
     old_private_key = Ed25519PrivateKey.generate()
     rotated_private_key = Ed25519PrivateKey.generate()

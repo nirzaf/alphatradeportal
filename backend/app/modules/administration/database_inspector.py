@@ -26,6 +26,7 @@ from app.modules.orders.public import Order, OrderItem, OrderStatusHistory
 from app.modules.reporting.public import RetentionSnapshot
 from app.platform.auth.admin_client import AuthAuditLog
 from app.platform.database.database import engine
+from app.platform.database.search import LIKE_ESCAPE, contains_pattern
 from app.platform.observability.audit import AuditEvent
 
 MAX_VALUE_LENGTH = 2_000
@@ -483,11 +484,13 @@ async def inspect_records(
     selected_columns = [getattr(entity.model, field).label(field) for field in entity.fields]
     criteria = []
     if search and entity.search_fields:
-        search_value = f"%{search.strip()}%"
+        search_value = contains_pattern(search.strip())
         criteria.append(
             or_(
                 *(
-                    cast(getattr(entity.model, field), String).ilike(search_value)
+                    cast(getattr(entity.model, field), String).ilike(
+                        search_value, escape=LIKE_ESCAPE
+                    )
                     for field in entity.search_fields
                 )
             )

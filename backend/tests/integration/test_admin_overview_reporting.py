@@ -166,3 +166,21 @@ async def test_admin_buyer_activity_uses_utc_windows_distinct_buyers_and_actual_
     assert second_buyer["lastActiveAt"] == (as_of - timedelta(hours=2)).isoformat().replace(
         "+00:00", "Z"
     )
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_admin_token_stops_working_once_its_session_is_revoked(api_client):
+    path = "/api/v1/admin/reporting/retention?limit=100"
+    assert (await api_client.get(path, headers=ADMIN_HEADERS)).status_code == 200
+
+    # Sign-out and Admin session revocation delete the row; the JWT itself stays
+    # signed and unexpired for up to ten minutes.
+    async with engine.begin() as connection:
+        await connection.execute(
+            text("DELETE FROM auth_sessions WHERE id = 'integration-admin-session'")
+        )
+
+    revoked = await api_client.get(path, headers=ADMIN_HEADERS)
+    assert revoked.status_code == 401
+    assert revoked.json()["detail"] == "STAFF_SESSION_REVOKED"

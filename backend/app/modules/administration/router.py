@@ -77,6 +77,7 @@ from app.platform.auth.admin_client import (
 )
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
+from app.platform.database.search import LIKE_ESCAPE, SEARCH_MAX_LENGTH, contains_pattern
 from app.platform.observability import audit as audit_service
 from app.platform.observability.audit import AuditEvent
 from app.platform.observability.observability import log_event
@@ -569,9 +570,11 @@ async def list_users(
     params: dict[str, Any] = {"limit": limit, "offset": (page - 1) * limit}
     if search:
         conditions.append(
-            "(a.email ILIKE :search OR COALESCE(a.phone_number,'') ILIKE :search OR COALESCE(p.contact_name,'') ILIKE :search OR COALESCE(p.business_name,'') ILIKE :search)"
+            "(a.email ILIKE :search ESCAPE '\\' OR COALESCE(a.phone_number,'') ILIKE :search ESCAPE '\\'"
+            " OR COALESCE(p.contact_name,'') ILIKE :search ESCAPE '\\'"
+            " OR COALESCE(p.business_name,'') ILIKE :search ESCAPE '\\')"
         )
-        params["search"] = f"%{search.strip()}%"
+        params["search"] = contains_pattern(search.strip())
     if role:
         conditions.append("p.role = :role")
         params["role"] = role
@@ -949,8 +952,8 @@ async def list_eligible_orders(
     if decision:
         conditions.append(Order.status == decision)
     if search:
-        pattern = f"%{search.strip()}%"
-        conditions.append(_order_search_document().ilike(pattern))
+        pattern = contains_pattern(search.strip())
+        conditions.append(_order_search_document().ilike(pattern, escape=LIKE_ESCAPE))
     total = int(await db.scalar(select(func.count()).select_from(Order).where(*conditions)) or 0)
     orders = (
         (
@@ -1087,11 +1090,14 @@ async def _audit_rows(
         business_query = business_query.where(AuditEvent.actor_id == actor)
         auth_query = auth_query.where(AuthAuditLog.actor_user_id == actor)
     if target:
-        business_query = business_query.where(AuditEvent.target_id.ilike(f"%{target}%"))
+        target_pattern = contains_pattern(target)
+        business_query = business_query.where(
+            AuditEvent.target_id.ilike(target_pattern, escape=LIKE_ESCAPE)
+        )
         auth_query = auth_query.where(
             func.coalesce(
                 func.cast(AuthAuditLog.portal_user_id, String), AuthAuditLog.auth_user_id
-            ).ilike(f"%{target}%")
+            ).ilike(target_pattern, escape=LIKE_ESCAPE)
         )
     if date_from:
         business_query = business_query.where(AuditEvent.created_at >= date_from)
@@ -1293,7 +1299,7 @@ async def audit_logs(
     source: Literal["business", "auth"] | None = None,
     event_type: str | None = None,
     actor: int | None = None,
-    target: str | None = None,
+    target: Annotated[str | None, Query(max_length=SEARCH_MAX_LENGTH)] = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
 ) -> dict[str, Any]:
@@ -1325,7 +1331,7 @@ async def export_audit_logs(
     source: Literal["business", "auth"] | None = None,
     event_type: str | None = None,
     actor: int | None = None,
-    target: str | None = None,
+    target: Annotated[str | None, Query(max_length=SEARCH_MAX_LENGTH)] = None,
     date_from: datetime | None = None,
     date_to: datetime | None = None,
     format: Literal["csv", "json"] = Query(default="csv"),
@@ -1646,8 +1652,8 @@ async def image_enhancement_audit(
     if normalized_search:
         product_filters.append(
             or_(
-                Product.name.ilike(f"%{normalized_search}%"),
-                Product.sku.ilike(f"%{normalized_search}%"),
+                Product.name.ilike(contains_pattern(normalized_search), escape=LIKE_ESCAPE),
+                Product.sku.ilike(contains_pattern(normalized_search), escape=LIKE_ESCAPE),
             )
         )
     if normalized_model:
@@ -1706,8 +1712,8 @@ async def image_enhancement_audit(
     if normalized_search:
         media_filters.append(
             or_(
-                MediaAsset.title.ilike(f"%{normalized_search}%"),
-                MediaAsset.filename.ilike(f"%{normalized_search}%"),
+                MediaAsset.title.ilike(contains_pattern(normalized_search), escape=LIKE_ESCAPE),
+                MediaAsset.filename.ilike(contains_pattern(normalized_search), escape=LIKE_ESCAPE),
             )
         )
     if normalized_model:

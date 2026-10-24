@@ -306,7 +306,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 190
                 },
                 {
                   "type": "null"
@@ -1068,7 +1069,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 190
                 },
                 {
                   "type": "null"
@@ -1552,7 +1554,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 190
                 },
                 {
                   "type": "null"
@@ -2073,7 +2076,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 190
                 },
                 {
                   "type": "null"
@@ -3630,7 +3634,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 190
                 },
                 {
                   "type": "null"
@@ -3802,7 +3807,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 190
                 },
                 {
                   "type": "null"
@@ -4333,7 +4339,7 @@
           "system"
         ],
         "summary": "Health Ready",
-        "description": "Readiness: PostgreSQL and the auth service are usable (spec \u00a718).",
+        "description": "Readiness: PostgreSQL and the auth service are usable (spec \u00a718).\n\nResults are reused for READINESS_CACHE_SECONDS. The release SHA stays in\nthe response: deployment acceptance reads it through the public edge, and\nevery SPA bundle already embeds the same value.",
         "operationId": "health_ready_api_v1_health_ready_get",
         "responses": {
           "200": {
@@ -4873,7 +4879,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 190
                 },
                 {
                   "type": "null"
@@ -5330,7 +5337,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 190
                 },
                 {
                   "type": "null"
@@ -5472,7 +5480,8 @@
             "schema": {
               "anyOf": [
                 {
-                  "type": "string"
+                  "type": "string",
+                  "maxLength": 190
                 },
                 {
                   "type": "null"

@@ -8,6 +8,7 @@ from app.modules.buyers.public import BuyerListResponse, BuyerOut
 from app.platform.auth.access import require_role
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
+from app.platform.database.search import SEARCH_MAX_LENGTH, contains_pattern
 from app.platform.observability.observability import log_event
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -19,7 +20,7 @@ async def list_buyers(
     _admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=10, le=10),
-    search: str | None = None,
+    search: str | None = Query(None, max_length=SEARCH_MAX_LENGTH),
     status_filter: str | None = Query(None, alias="status"),
     buyer_id: int | None = Query(None, alias="buyerId", gt=0),
 ) -> BuyerListResponse:
@@ -28,9 +29,10 @@ async def list_buyers(
     params: dict[str, object] = {"offset": (page - 1) * limit, "limit": limit}
     if search:
         filters.append(
-            "(u.business_name ILIKE :search OR u.contact_name ILIKE :search OR u.email ILIKE :search)"
+            "(u.business_name ILIKE :search ESCAPE '\\' OR u.contact_name ILIKE :search ESCAPE '\\'"
+            " OR u.email ILIKE :search ESCAPE '\\')"
         )
-        params["search"] = f"%{search}%"
+        params["search"] = contains_pattern(search)
     if buyer_id is not None:
         filters.append("u.id = :buyer_id")
         params["buyer_id"] = buyer_id

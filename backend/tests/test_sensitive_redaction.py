@@ -76,3 +76,38 @@ def test_redaction_removes_email_and_mobile_values_from_free_text():
     assert "buyer@example.test" not in cleaned
     assert "+94771234567" not in cleaned
     assert cleaned == "recipient [redacted-email] mobile [redacted-phone]"
+
+
+def test_redaction_removes_signed_invoice_tokens_from_paths():
+    token = "eyJhbGciOiJIUzI1NiJ9.eyJ0eXBlIjoiaW52b2ljZV9kb3dubG9hZCJ9.c2lnbmF0dXJl"
+    assert redact_text(f"GET /api/v1/invoices/{token}") == "GET /api/v1/invoices/[redacted]"
+    assert redact_text(f"/invoices/{token}?download=1") == "/invoices/[redacted]?download=1"
+    assert (
+        redact_text(f"/api/v1/orders/AT-1/invoice?token={token}")
+        == "/api/v1/orders/AT-1/invoice?token=[redacted]"
+    )
+    # The authenticated download path names an order, not a credential.
+    assert redact_text("/api/v1/orders/AT-1/invoice") == "/api/v1/orders/AT-1/invoice"
+
+
+def test_uvicorn_access_log_never_prints_an_invoice_token():
+    import logging
+
+    from app.platform.observability.observability import configure_logging
+
+    configure_logging()
+    configure_logging()
+    access_logger = logging.getLogger("uvicorn.access")
+    record = logging.LogRecord(
+        "uvicorn.access",
+        logging.INFO,
+        __file__,
+        1,
+        '%s - "%s %s HTTP/%s" %d',
+        ("203.0.113.9:443", "GET", "/api/v1/invoices/header.payload.signature", "1.1", 200),
+        None,
+    )
+
+    assert len(access_logger.filters) == 1
+    assert all(log_filter.filter(record) for log_filter in access_logger.filters)
+    assert record.getMessage() == '203.0.113.9:443 - "GET /api/v1/invoices/[redacted] HTTP/1.1" 200'

@@ -212,7 +212,7 @@ importers:
         specifier: ^2.1.1
         version: 2.1.1(hono@4.13.13)
       better-auth:
-        specifier: ^1.7.2
+        specifier: 1.7.2
         version: 1.7.2(@prisma/client@5.22.0)(better-sqlite3@12.11.1)(pg@8.23.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vitest@3.2.7(@types/node@24.13.3)(jiti@2.7.0)(jsdom@26.1.0(supports-color@10.2.2))(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.12))
       hono:
         specifier: ^4.13.13
@@ -313,7 +313,7 @@ importers:
         specifier: 5.102.8
         version: 5.102.8(react@19.2.8)
       better-auth:
-        specifier: ^1.7.2
+        specifier: 1.7.2
         version: 1.7.2(@prisma/client@5.22.0)(better-sqlite3@12.11.1)(pg@8.23.0)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(vitest@3.2.7(@types/node@24.13.3)(jiti@2.7.0)(jsdom@26.1.0(supports-color@10.2.2))(lightningcss@1.32.0)(supports-color@10.2.2)(tsx@4.23.12))
       clsx:
         specifier: ^2.1.1

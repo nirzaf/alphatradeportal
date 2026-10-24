@@ -2,6 +2,7 @@ import asyncio
 from datetime import datetime, timezone
 
 import pytest
+from app.modules.orders.idempotency_cleanup import delete_expired_idempotency_keys
 from app.modules.orders.reservation_expiry import release_expired_reservations
 from app.platform.database.database import async_session
 from app.platform.settings.config import settings
@@ -67,6 +68,49 @@ async def test_concurrent_idempotency_replays_the_winner(api_client):
     assert first.json()["order_number"] == second.json()["order_number"]
     assert await scalar("SELECT count(*) FROM orders") == 1
     assert await scalar("SELECT count(*) FROM idempotency_keys") == 1
+
+
+async def test_retention_purges_only_expired_idempotency_keys_in_bounded_batches(api_client):
+    for key in ("expired-a", "expired-b", "still-live"):
+        assert (await submit(api_client, quantity=1, key=key)).status_code == 200
+    async with async_session.begin() as session:
+        await session.execute(
+            text(
+                "UPDATE idempotency_keys SET expires_at = NOW() - INTERVAL '1 minute' "
+                "WHERE key IN ('expired-a','expired-b')"
+            )
+        )
+
+    async with async_session.begin() as session:
+        assert await delete_expired_idempotency_keys(session, batch_size=1) == 1
+    async with async_session.begin() as session:
+        assert await delete_expired_idempotency_keys(session, batch_size=1) == 1
+    async with async_session.begin() as session:
+        assert await delete_expired_idempotency_keys(session, batch_size=1) == 0
+    assert await scalar("SELECT string_agg(key, ',') FROM idempotency_keys") == "still-live"
+
+    # A purged key no longer replays; reusing it records a fresh submission.
+    reused = await submit(api_client, quantity=1, key="expired-a")
+    assert reused.status_code == 200
+    assert await scalar("SELECT count(*) FROM orders") == 4
+    assert await scalar("SELECT count(*) FROM idempotency_keys") == 2
+
+    # An expired key the worker has not reached yet is replaced during reuse.
+    async with async_session.begin() as session:
+        await session.execute(
+            text(
+                "UPDATE idempotency_keys SET expires_at = NOW() - INTERVAL '1 minute' "
+                "WHERE key = 'still-live'"
+            )
+        )
+    assert (await submit(api_client, quantity=1, key="still-live")).status_code == 200
+    assert await scalar("SELECT count(*) FROM orders") == 5
+    assert (
+        await scalar(
+            "SELECT count(*) FROM idempotency_keys WHERE key='still-live' AND expires_at > NOW()"
+        )
+        == 1
+    )
 
 
 async def test_order_side_effects_commit_together(api_client):

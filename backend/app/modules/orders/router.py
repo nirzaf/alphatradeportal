@@ -17,7 +17,7 @@ from typing import Annotated, Any
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -60,6 +60,7 @@ from app.platform.auth.jwt_verifier import oauth2_scheme, verify_access_token
 from app.platform.concurrency import run_cpu_bound
 from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.pagination import page_params
+from app.platform.database.search import SEARCH_MAX_LENGTH
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
@@ -260,7 +261,9 @@ async def _lookup_idempotency(
             detail="IDEMPOTENCY_KEY_OWNED_BY_ANOTHER_BUYER",
         )
     if _is_expired(entry):
-        await db.delete(entry)
+        # A bulk delete tolerates the retention worker having already purged
+        # this row; an ORM delete would raise StaleDataError and fail the order.
+        await db.execute(delete(IdempotencyKey).where(IdempotencyKey.id == entry.id))
         await db.flush()
         return None
     if entry.request_hash != request_hash:
@@ -493,7 +496,7 @@ async def list_orders(
     buyer: Annotated[User, Depends(require_role("buyer"))],
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=10),
-    search: Annotated[str | None, Query()] = None,
+    search: Annotated[str | None, Query(max_length=SEARCH_MAX_LENGTH)] = None,
     delivered_only: Annotated[bool, Query(alias="deliveredOnly")] = False,
 ) -> OrderListResponse:
     offset, limit = page_params(page, limit)
@@ -715,7 +718,7 @@ async def download_order_invoice(
             if authenticated_user.id != order.buyer_id:
                 raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
         elif authenticated_user.role in {"admin", "super_admin"}:
-            await require_role("admin")(authenticated_user, identity)
+            await require_role("admin")(authenticated_user, identity, db)
         else:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION"

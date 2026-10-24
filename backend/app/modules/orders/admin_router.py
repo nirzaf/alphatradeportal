@@ -32,6 +32,7 @@ from app.modules.orders.schemas import (
 from app.platform.auth.access import require_role
 from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.pagination import page_params
+from app.platform.database.search import LIKE_ESCAPE, SEARCH_MAX_LENGTH, contains_pattern
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
 
@@ -145,7 +146,7 @@ async def list_orders_admin(
     status: str | None = None,
     buyer_id: int | None = None,
     order_number: str | None = Query(None, alias="orderNumber", max_length=80),
-    search: str | None = None,
+    search: str | None = Query(None, max_length=SEARCH_MAX_LENGTH),
     date_from: date | None = None,
     date_to: date | None = None,
     sort: str = "-created_at",
@@ -159,8 +160,9 @@ async def list_orders_admin(
     if order_number:
         query = query.where(Order.order_number == order_number)
     if search:
-        like = f"%{search}%"
-        query = query.where(_admin_search_document().ilike(like))
+        query = query.where(
+            _admin_search_document().ilike(contains_pattern(search), escape=LIKE_ESCAPE)
+        )
     if date_from:
         query = query.where(Order.created_at >= date_from)
     if date_to:

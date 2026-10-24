@@ -39,6 +39,7 @@ from app.modules.catalog.pricing import (
 )
 from app.platform.cache import AsyncTTLCache
 from app.platform.database.database import Base
+from app.platform.database.search import LIKE_ESCAPE, contains_pattern
 from app.platform.queueing import record_job_terminal
 from app.platform.settings.config import settings
 from app.platform.storage.image_processing import (
@@ -439,7 +440,9 @@ def _build_search_condition(search: str | None) -> Any | None:
 
     tokens = re.findall(r"[\w]+", cleaned)
     tsquery_str = " & ".join(f"{token}:*" for token in tokens) if tokens else cleaned
-    pattern = f"%{cleaned}%"
+    # PostgreSQL's default LIKE escape is the helper's backslash, so the indexed
+    # expression below needs no ESCAPE clause to match search text literally.
+    pattern = contains_pattern(cleaned)
     # Use raw SQL to match the GIN FTS and trigram indexes (migrations 011 & 023)
     # This allows PostgreSQL to use both ix_products_catalog_search_fts and ix_products_trgm_search.
     search_condition = text(
@@ -514,7 +517,7 @@ def _build_filter_conditions(
                     sql_cast(primary_search_category.name, String)
                     + literal(" ")
                     + sql_cast(primary_search_category.localized, String)
-                ).ilike(f"%{(search or '').strip()}%"),
+                ).ilike(contains_pattern((search or "").strip()), escape=LIKE_ESCAPE),
             )
             .exists()
         )
@@ -532,7 +535,7 @@ def _build_filter_conditions(
                     sql_cast(additional_search_category.name, String)
                     + literal(" ")
                     + sql_cast(additional_search_category.localized, String)
-                ).ilike(f"%{(search or '').strip()}%"),
+                ).ilike(contains_pattern((search or "").strip()), escape=LIKE_ESCAPE),
             )
             .exists()
         )

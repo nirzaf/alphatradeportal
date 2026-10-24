@@ -27,6 +27,8 @@ _URL_CREDENTIAL = re.compile(
     r"(?P<scheme>[a-z][a-z0-9+.-]*://)(?P<user>[^\s:/?#]+):(?P<password>[^\s@/?#]+)@",
     re.IGNORECASE,
 )
+# Signed invoice links put a seven-day bearer token in the path itself.
+_INVOICE_PATH_TOKEN = re.compile(r"(/invoices/)[^/\s?#\"']+")
 _EMAIL = re.compile(r"\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b", re.IGNORECASE)
 _PHONE = re.compile(r"(?<!\d)(?:\+?94|0)7\d{8}(?!\d)")
 
@@ -56,6 +58,7 @@ def redact_text(value: str) -> str:
     cleaned = _INLINE_SECRET.sub(
         lambda match: f"{match.group(1)}{match.group(2)}[redacted]", cleaned
     )
+    cleaned = _INVOICE_PATH_TOKEN.sub(r"\1[redacted]", cleaned)
     cleaned = _EMAIL.sub("[redacted-email]", cleaned)
     cleaned = _PHONE.sub("[redacted-phone]", cleaned)
     for secret in _configured_secrets():

@@ -9,7 +9,15 @@ exclude_containers = []
 type = "remap"
 inputs = ["docker_logs"]
 source = '''
-parsed_message, parse_error = parse_json(to_string!(.message))
+# Signed invoice links are seven-day bearer credentials, in the path or as
+# ?token=. Nginx error-log request lines cannot be reformatted at the source,
+# so no shipped line may keep one.
+raw_message = to_string!(.message)
+raw_message = replace(raw_message, r'/invoices/[^/\s"?#\\]+', "/invoices/[redacted]")
+raw_message = replace(raw_message, r'\?token=[^&\s"#\\]+', "?token=[redacted]")
+raw_message = replace(raw_message, r'&token=[^&\s"#\\]+', "&token=[redacted]")
+.message = raw_message
+parsed_message, parse_error = parse_json(raw_message)
 if parse_error == null && (is_object(parsed_message) || is_array(parsed_message)) {
   .message = parsed_message
 }

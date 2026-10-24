@@ -441,6 +441,31 @@ test("internal backend mail preserves the business correlation for provider deli
   });
 });
 
+test("internal mail and SMS endpoints reject missing or mismatched tokens", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+
+  for (const token of [undefined, "mail-tokeN", "mail-token-but-longer", "m"]) {
+    const headers = new Headers(token ? { "x-internal-mail-token": token } : {});
+    const mail = await harness.postWithHeaders(
+      "/internal/mail/send",
+      { template: "order-confirmation", to: "buyer@example.test", data: {} },
+      undefined,
+      headers,
+    );
+    const sms = await harness.postWithHeaders(
+      "/internal/sms/send",
+      { to: "+94771234567", message: "Order update", purpose: "order-status" },
+      undefined,
+      headers,
+    );
+    assert.equal(mail.response.status, 401);
+    assert.equal(sms.response.status, 401);
+  }
+  assert.equal(harness.mailCalls.length, 0);
+  assert.equal(harness.smsDeliveries.length, 0);
+});
+
 test("internal backend mail accepts one bounded diagnostic JSON attachment", async (t) => {
   const harness = await createHarness();
   t.after(() => harness.database.close());
@@ -531,6 +556,33 @@ test("browser auth mutations reject an untrusted origin", async (t) => {
   const rejectedPayload = requireJsonObject(response.payload);
   assert.equal(rejectedPayload.detail, "AUTH_ORIGIN_REJECTED");
   assert.match(String(rejectedPayload.request_id), /.+/);
+});
+
+test("legacy authenticator TOTP cannot be enrolled or managed", async (t) => {
+  const harness = await createHarness();
+  t.after(() => harness.database.close());
+
+  for (const path of [
+    "/api/auth/two-factor/enable",
+    "/api/auth/two-factor/disable",
+    "/api/auth/two-factor/get-totp-uri",
+    "/api/auth/two-factor/generate-backup-codes",
+    "/api/auth/two-factor/send-otp",
+    "/api/auth/two-factor/verify-otp",
+  ]) {
+    const response = await harness.post(path, { password: "StrongPassword12!" });
+    assert.equal(response.response.status, 404, path);
+  }
+  // Already-enrolled accounts can still complete a sign-in; without the
+  // two-factor sign-in cookie Better Auth itself rejects the attempt.
+  for (const path of [
+    "/api/auth/two-factor/verify-totp",
+    "/api/auth/two-factor/verify-backup-code",
+  ]) {
+    const response = await harness.post(path, { code: "123456" });
+    assert.notEqual(response.response.status, 404, path);
+    assert.ok(response.response.status >= 400, path);
+  }
 });
 
 test("production cookie policy is HttpOnly Secure SameSite Lax and domain-scoped", async (t) => {

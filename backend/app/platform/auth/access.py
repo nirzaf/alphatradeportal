@@ -73,8 +73,51 @@ ActiveUser = Annotated[AuthenticatedUser, Depends(require_active_user)]
 ActiveStreamUser = Annotated[AuthenticatedUser, Depends(require_active_stream_user)]
 
 
+async def _require_live_staff_session(
+    current_user: AuthenticatedUser, identity: CurrentIdentity, db: AsyncSession
+) -> None:
+    """Deny an unexpired staff JWT once its email-OTP-verified session has ended."""
+    support_target_matches = (
+        identity.get("support_role") == current_user.role
+        and identity.get("support_target_id") == current_user.id
+        and isinstance(identity.get("support_session_id"), str)
+        and len(identity["support_session_id"]) == 36
+        and identity.get("super_admin_elevated") is False
+    )
+    if support_target_matches:
+        # The JWT dependency has already verified this live grant against
+        # PostgreSQL. It replaces only the target's own OTP session proof.
+        return
+    session_id = identity.get("session_id")
+    if not isinstance(session_id, str) or not session_id:
+        raise HTTPException(status_code=401, detail="STAFF_SESSION_REQUIRED")
+    sessions = table(
+        "auth_sessions",
+        column("id", String),
+        column("user_id", String),
+        column("expires_at", DateTime(timezone=True)),
+        column("mfaVerifiedAt", DateTime(timezone=True)),
+    )
+    active_session = (
+        await db.execute(
+            select(sessions.c.id).where(
+                sessions.c.id == session_id,
+                sessions.c.user_id == current_user.auth_user_id,
+                sessions.c.expires_at > func.now(),
+                sessions.c.mfaVerifiedAt.is_not(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if active_session is None:
+        raise HTTPException(status_code=401, detail="STAFF_SESSION_REVOKED")
+
+
 def require_role(role: str) -> Callable[..., Awaitable[AuthenticatedUser]]:
-    async def _check(current_user: ActiveUser, identity: CurrentIdentity) -> AuthenticatedUser:
+    async def _check(
+        current_user: ActiveUser,
+        identity: CurrentIdentity,
+        db: Annotated[AsyncSession, Depends(get_db)],
+    ) -> AuthenticatedUser:
         accepted_roles = {role}
         if role == "admin":
             accepted_roles.add("super_admin")
@@ -85,13 +128,12 @@ def require_role(role: str) -> Callable[..., Awaitable[AuthenticatedUser]]:
         if current_user.role == "super_admin":
             _require_valid_super_admin_elevation(identity)
             return current_user
-        super_admin_has_email_elevation = False
-        if (
-            role == "admin"
-            and identity.get("mfa") is not True
-            and not super_admin_has_email_elevation
-        ):
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="ADMIN_MFA_REQUIRED")
+        if role == "admin":
+            if identity.get("mfa") is not True:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN, detail="ADMIN_MFA_REQUIRED"
+                )
+            await _require_live_staff_session(current_user, identity, db)
         return current_user
 
     return _check
@@ -108,41 +150,9 @@ async def require_catalog_manager(
             raise HTTPException(status_code=403, detail="PASSWORD_CHANGE_REQUIRED")
         if identity.get("mfa") is not True:
             raise HTTPException(status_code=403, detail="ADMIN_MFA_REQUIRED")
-        support_target_matches = (
-            identity.get("support_role") == "catalog_staff"
-            and identity.get("support_target_id") == current_user.id
-            and isinstance(identity.get("support_session_id"), str)
-            and len(identity["support_session_id"]) == 36
-            and identity.get("super_admin_elevated") is False
-        )
-        if support_target_matches:
-            # The JWT dependency has already verified this live grant against
-            # PostgreSQL. It replaces only the target's own OTP session proof.
-            return current_user
-        session_id = identity.get("session_id")
-        if not isinstance(session_id, str) or not session_id:
-            raise HTTPException(status_code=401, detail="STAFF_SESSION_REQUIRED")
-        sessions = table(
-            "auth_sessions",
-            column("id", String),
-            column("user_id", String),
-            column("expires_at", DateTime(timezone=True)),
-            column("mfaVerifiedAt", DateTime(timezone=True)),
-        )
-        active_session = (
-            await db.execute(
-                select(sessions.c.id).where(
-                    sessions.c.id == session_id,
-                    sessions.c.user_id == current_user.auth_user_id,
-                    sessions.c.expires_at > func.now(),
-                    sessions.c.mfaVerifiedAt.is_not(None),
-                )
-            )
-        ).scalar_one_or_none()
-        if active_session is None:
-            raise HTTPException(status_code=401, detail="STAFF_SESSION_REVOKED")
+        await _require_live_staff_session(current_user, identity, db)
         return current_user
-    return await require_role("admin")(current_user, identity)
+    return await require_role("admin")(current_user, identity, db)
 
 
 CatalogManager = Annotated[AuthenticatedUser, Depends(require_catalog_manager)]

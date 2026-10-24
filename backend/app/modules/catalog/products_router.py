@@ -95,6 +95,7 @@ from app.modules.catalog.validation import (
 from app.platform.auth.access import require_active_user, require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.pagination import page_params
+from app.platform.database.search import LIKE_ESCAPE, SEARCH_MAX_LENGTH, contains_pattern
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
@@ -247,7 +248,7 @@ async def list_catalog(
     _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
     page: int = 1,
     limit: Annotated[int, Query(ge=1, le=10)] = 10,
-    search: str | None = None,
+    search: Annotated[str | None, Query(max_length=SEARCH_MAX_LENGTH)] = None,
     category: str | None = None,
     on_offer: bool | None = None,
     in_stock: bool | None = None,
@@ -276,22 +277,23 @@ async def list_catalog(
 
     conditions = []
     if search:
+        pattern = contains_pattern(search.strip())
         category_search = (
             select(ProductCategory.id)
             .where(
                 ProductCategory.name == Product.category,
                 or_(
-                    ProductCategory.name.ilike(f"%{search.strip()}%"),
-                    cast(ProductCategory.localized, String).ilike(f"%{search.strip()}%"),
+                    ProductCategory.name.ilike(pattern, escape=LIKE_ESCAPE),
+                    cast(ProductCategory.localized, String).ilike(pattern, escape=LIKE_ESCAPE),
                 ),
             )
             .exists()
         )
         conditions.append(
             or_(
-                Product.name.ilike(f"%{search}%"),
-                Product.sku.ilike(f"%{search}%"),
-                cast(Product.localized, String).ilike(f"%{search}%"),
+                Product.name.ilike(pattern, escape=LIKE_ESCAPE),
+                Product.sku.ilike(pattern, escape=LIKE_ESCAPE),
+                cast(Product.localized, String).ilike(pattern, escape=LIKE_ESCAPE),
                 category_search,
             )
         )
@@ -302,8 +304,8 @@ async def list_catalog(
                 ProductAdditionalCategory.product_id == Product.id,
                 effective_category_condition(),
                 or_(
-                    ProductCategory.name.ilike(f"%{search.strip()}%"),
-                    cast(ProductCategory.localized, String).ilike(f"%{search.strip()}%"),
+                    ProductCategory.name.ilike(pattern, escape=LIKE_ESCAPE),
+                    cast(ProductCategory.localized, String).ilike(pattern, escape=LIKE_ESCAPE),
                 ),
             )
             .exists()
@@ -377,7 +379,7 @@ async def list_catalog_v2(
     _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
     cursor: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 24,
-    search: str | None = None,
+    search: Annotated[str | None, Query(max_length=SEARCH_MAX_LENGTH)] = None,
     category: str | None = None,
     on_offer: bool | None = None,
     in_stock: bool | None = None,
@@ -1112,7 +1114,7 @@ async def list_admin_products(
     limit: Annotated[
         Literal[10], BeforeValidator(lambda value: 10 if value == "10" else value), Query()
     ] = 10,
-    search: str | None = None,
+    search: Annotated[str | None, Query(max_length=SEARCH_MAX_LENGTH)] = None,
     category: str | None = None,
     in_stock: bool | None = None,
     activity: Literal["active", "archived", "all"] = "active",
@@ -1120,26 +1122,26 @@ async def list_admin_products(
     conditions = []
     cleaned_search = " ".join((search or "").strip().split())
     if cleaned_search:
-        pattern = f"%{cleaned_search}%"
+        pattern = contains_pattern(cleaned_search)
         additional_category_search = (
             select(ProductAdditionalCategory.product_id)
             .join(ProductCategory, ProductCategory.id == ProductAdditionalCategory.category_id)
             .where(
                 ProductAdditionalCategory.product_id == Product.id,
                 or_(
-                    ProductCategory.name.ilike(pattern),
-                    cast(ProductCategory.localized, String).ilike(pattern),
+                    ProductCategory.name.ilike(pattern, escape=LIKE_ESCAPE),
+                    cast(ProductCategory.localized, String).ilike(pattern, escape=LIKE_ESCAPE),
                 ),
             )
             .exists()
         )
         conditions.append(
             or_(
-                Product.sku.ilike(pattern),
-                Product.name.ilike(pattern),
-                Product.category.ilike(pattern),
+                Product.sku.ilike(pattern, escape=LIKE_ESCAPE),
+                Product.name.ilike(pattern, escape=LIKE_ESCAPE),
+                Product.category.ilike(pattern, escape=LIKE_ESCAPE),
                 additional_category_search,
-                Product.pack.ilike(pattern),
+                Product.pack.ilike(pattern, escape=LIKE_ESCAPE),
             )
         )
     if category:

@@ -80,10 +80,14 @@ async def test_catalog_staff_support_role_is_live_grant_validated():
 async def test_support_uses_target_permissions_and_never_super_admin():
     buyer = make_user(user_id=2)
     admin = make_user(user_id=3, role="admin")
-    assert await require_role("buyer")(buyer, grant()) is buyer
-    assert await require_role("admin")(admin, grant(support_role="admin", mfa=True)) is admin
+    admin_grant = grant(support_role="admin", support_target_id=admin.id, mfa=True)
+    assert await require_role("buyer")(buyer, grant(), AsyncMock()) is buyer
+    support_db = AsyncMock()
+    # The live support grant replaces the target Admin's own session proof.
+    assert await require_role("admin")(admin, admin_grant, support_db) is admin
+    support_db.execute.assert_not_awaited()
     with pytest.raises(HTTPException):
-        await require_role("admin")(buyer, grant())
+        await require_role("admin")(buyer, grant(), AsyncMock())
     with pytest.raises(HTTPException):
         await require_super_admin(admin, grant(support_role="admin", mfa=True))
     buyer.status = "suspended"

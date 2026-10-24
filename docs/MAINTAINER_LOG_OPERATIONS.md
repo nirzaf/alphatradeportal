@@ -193,7 +193,10 @@ curl -fsSG http://127.0.0.1:3100/loki/api/v1/query_range \
 
 Nginx structured logs include the visitor's `remote_addr` (restored from
 Cloudflare's `CF-Connecting-IP`), the connecting `proxy_addr`, and user-agent
-values. Do not paste raw Loki results into tickets or chat.
+values. Signed invoice links appear as `/invoices/[redacted]` and
+`?token=[redacted]`: Nginx, the backend, and Vector each strip the token, so
+trace an invoice download by order number or correlation ID instead. Do not
+paste raw Loki results into tickets or chat.
 
 ## Authenticated Super Admin log API
 

@@ -67,7 +67,12 @@ def buyer_identity(monkeypatch):
 @pytest.fixture
 def admin_identity(monkeypatch):
     async def fake_verify(_token):
-        return {"sub": "auth-9", "email": "admin@example.com", "mfa": True}
+        return {
+            "sub": "auth-9",
+            "email": "admin@example.com",
+            "mfa": True,
+            "session_id": "admin-session",
+        }
 
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
     monkeypatch.setattr("app.modules.orders.router.verify_access_token", fake_verify)
@@ -496,13 +501,15 @@ def test_admin_approval_generates_invoice_and_sms(client, admin_identity, monkey
 
     # Queries in single request session:
     # 1. require_role: admin user
-    # 2. approve_order: select Order
-    # 3. _buyer_email: select User
-    # 4. _process_order_approval_invoice_and_sms: select OrderItems (for invoice)
-    # 5. _process_order_approval_invoice_and_sms: insert media_assets
+    # 2. require_role: live Admin session
+    # 3. approve_order: select Order
+    # 4. _buyer_email: select User
+    # 5. _process_order_approval_invoice_and_sms: select OrderItems (for invoice)
+    # 6. _process_order_approval_invoice_and_sms: insert media_assets
     order_session = FakeSession(
         [
             FakeResult(admin),
+            FakeResult("admin-session"),
             FakeResult(order),
             FakeResult(make_user(user_id=1, role="buyer", email="buyer@example.com")),
             FakeResult(rows=[item]),
@@ -577,7 +584,7 @@ def test_download_invoice_with_valid_token(client):
     assert response.content.startswith(b"%PDF-")
 
 
-def test_download_invoice_by_direct_token_endpoint(client):
+def test_download_invoice_by_direct_token_endpoint(client, caplog):
     order = Order(
         id=30,
         order_number="AT-0000000030",
@@ -613,11 +620,18 @@ def test_download_invoice_by_direct_token_endpoint(client):
         FakeSession([FakeResult(order), FakeResult(rows=[item])]),
     )
 
+    caplog.set_level("INFO", logger="alphatrade")
     response = client.get(f"/api/invoices/{token}")
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/pdf"
     assert response.headers["cache-control"] == "private, no-store"
     assert response.content.startswith(b"%PDF-")
+    # The link is a seven-day bearer credential; request logs keep only the route.
+    server_logs = "\n".join(
+        record.getMessage() for record in caplog.records if record.name == "alphatrade"
+    )
+    assert token not in server_logs
+    assert "/api/v1/invoices/[redacted]" in server_logs
 
 
 def test_download_invoice_unauthorized_without_token_or_session(client):
@@ -691,6 +705,10 @@ def test_invoice_bearer_allows_only_the_entitled_active_role_paths(client, monke
     user_id = {"buyer": 1, "admin": 9, "super_admin": 10}[role]
     user = make_user(user_id=user_id, role=role)
     identity = {"sub": user.auth_user_id, "mfa": role == "admin"}
+    lookups = [FakeResult(user)]
+    if role == "admin":
+        identity["session_id"] = "admin-session"
+        lookups.append(FakeResult("admin-session"))
     if role == "super_admin":
         now = int(datetime.now(timezone.utc).timestamp())
         identity.update(
@@ -703,7 +721,7 @@ def test_invoice_bearer_allows_only_the_entitled_active_role_paths(client, monke
     _set_invoice_identity(monkeypatch, identity)
 
     order = _available_invoice_order(order_id=51, buyer_id=1)
-    queue(client, FakeSession([FakeResult(order), FakeResult(user)]))
+    queue(client, FakeSession([FakeResult(order), *lookups]))
     render_pdf = AsyncMock(return_value=b"%PDF-authorized")
     monkeypatch.setattr("app.modules.orders.router._invoice_pdf_bytes", render_pdf)
 

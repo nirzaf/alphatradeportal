@@ -334,10 +334,20 @@ async def test_active_user_and_role_gates_cover_admin_and_super_admin_paths():
     assert await require_active_user(buyer) is buyer
 
     with pytest.raises(HTTPException, match="INSUFFICIENT_PERMISSION"):
-        await require_role("admin")(buyer, {"mfa": True})
+        await require_role("admin")(buyer, {"mfa": True}, FakeSession([]))
     with pytest.raises(HTTPException, match="ADMIN_MFA_REQUIRED"):
-        await require_role("admin")(admin, {"mfa": False})
-    assert await require_role("admin")(admin, {"mfa": True}) is admin
+        await require_role("admin")(admin, {"mfa": False}, FakeSession([]))
+    admin_identity = {"mfa": True, "session_id": "admin-session"}
+    live_session = FakeSession([FakeResult("admin-session")])
+    assert await require_role("admin")(admin, admin_identity, live_session) is admin
+    session_lookup = live_session.statements[0].compile().params
+    assert "admin-session" in session_lookup.values()
+    assert admin.auth_user_id in session_lookup.values()
+    # Signing out or revoking the session ends API access before the JWT expires.
+    with pytest.raises(HTTPException, match="STAFF_SESSION_REVOKED"):
+        await require_role("admin")(admin, admin_identity, FakeSession([FakeResult(None)]))
+    with pytest.raises(HTTPException, match="STAFF_SESSION_REQUIRED"):
+        await require_role("admin")(admin, {"mfa": True}, FakeSession([]))
     now = int(datetime.now(timezone.utc).timestamp())
     assert (
         await require_role("admin")(
@@ -348,10 +358,11 @@ async def test_active_user_and_role_gates_cover_admin_and_super_admin_paths():
                 "super_admin_elevated_at": now,
                 "super_admin_elevated_until": now + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
             },
+            FakeSession([]),
         )
         is super_admin
     )
-    assert await require_role("buyer")(buyer, {}) is buyer
+    assert await require_role("buyer")(buyer, {}, FakeSession([])) is buyer
 
 
 @pytest.mark.asyncio
@@ -720,6 +731,28 @@ def test_production_rate_limits_and_audit_ips_use_the_cloudflare_visitor_address
     assert "proxy_set_header X-Forwarded-For $remote_addr;" in api
     assert "server app-ingress:8000;" in nginx
     assert "server auth-ingress:3000;" in nginx
+
+
+def test_signed_invoice_tokens_are_redacted_before_logs_leave_the_host():
+    nginx = (REPOSITORY_ROOT / "nginx" / "nginx.conf").read_text(encoding="utf-8")
+    vector = (REPOSITORY_ROOT / "observability/vector/vector.toml").read_text(encoding="utf-8")
+    log_format = nginx[nginx.index("log_format api_json") : nginx.index("}';")]
+
+    # The access log records the route and referrer without the bearer token.
+    assert '"path":"$log_path",' in log_format
+    assert '"referer":"$log_referer",' in log_format
+    assert "$uri" not in log_format
+    assert "$http_referer" not in log_format
+    assert "map $uri $log_path {" in nginx
+    assert "map $log_referer_without_path_token $log_referer {" in nginx
+
+    # Nginx error-log request lines cannot be reformatted, so Vector redacts
+    # every container line before decoding it.
+    decode = vector[vector.index("[transforms.decode_json]") : vector.index("[transforms.enrich]")]
+    redaction = decode.index('"/invoices/[redacted]"')
+    assert redaction < decode.index("parse_json(raw_message)")
+    assert '"?token=[redacted]"' in decode
+    assert '"&token=[redacted]"' in decode
 
 
 def test_production_postgres_18_profile_enables_safe_vps_optimizations():
