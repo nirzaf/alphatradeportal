@@ -1,5 +1,6 @@
 from pathlib import Path
 
+import pytest
 from scripts.validate_prod_env import is_placeholder, validate_production_env
 
 
@@ -170,3 +171,43 @@ def test_validate_production_env_detects_swap_files(tmp_path: Path):
     swap_file.write_text("b0VIM...")
     errors = validate_production_env(env_file)
     assert any("Active editor swap file" in err for err in errors)
+
+
+VALID_PRODUCTION_ENV = (
+    "ENVIRONMENT=production\n"
+    "BASE_DOMAIN=alphatradecentre.com\n"
+    "DB_PASSWORD=real-secure-password\n"
+    "BETTER_AUTH_SECRET=real-secure-better-auth-secret-1234567890\n"
+    "INTERNAL_MAIL_TOKEN=real-internal-mail-token\n"
+    "INTERNAL_AUTH_ADMIN_TOKEN=real-internal-auth-admin-token\n"
+    "INVOICE_SIGNING_SECRET=real-invoice-signing-secret-1234567890\n"
+    "AUTH_JWT_ISSUER=https://api.alphatradecentre.com\n"
+    "AUTH_TRUSTED_ORIGINS=https://alphatradecentre.com\n"
+    "MAIL_PROVIDER=resend\n"
+    "RESEND_API_KEY=re_123456789\n"
+    "SMS_PROVIDER=textlk\n"
+    "TEXTLK_API_TOKEN=6597|token\n"
+    "TEXTLK_SENDER_ID=AlphaTrade\n"
+    "FEEDBACK_NOTIFICATION_EMAIL=feedback@example.test\n"
+    "FEEDBACK_STORAGE_BUCKET=feedback-private-prod\n"
+)
+
+
+@pytest.mark.parametrize(
+    ("nginx_base_image", "accepted"),
+    [
+        ("nginx:1.27.4-alpine", False),
+        ("registry.example/nginx-brotli:1.27", False),
+        ("nginx:1.27.4-alpine@sha256:" + "0" * 64, True),
+        ("registry.example/nginx-brotli@sha256:" + "a" * 64, True),
+    ],
+)
+def test_validate_production_env_requires_a_digest_pinned_nginx_override(
+    tmp_path: Path, nginx_base_image: str, accepted: bool
+):
+    env_file = tmp_path / ".env"
+    env_file.write_text(VALID_PRODUCTION_ENV + f"NGINX_BASE_IMAGE={nginx_base_image}\n")
+
+    errors = validate_production_env(env_file)
+
+    assert (not any("NGINX_BASE_IMAGE" in error for error in errors)) is accepted

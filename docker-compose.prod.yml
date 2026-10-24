@@ -406,7 +406,7 @@ services:
       context: .
       dockerfile: nginx/Dockerfile
       args:
-        NGINX_BASE_IMAGE: ${NGINX_BASE_IMAGE:-nginx:1.27.4-alpine}
+        NGINX_BASE_IMAGE: ${NGINX_BASE_IMAGE:-nginx:1.27.4-alpine@sha256:4ff102c5d78d254a6f0da062b3cf39eaf07f01eec0927fd21e219d0af8bc0591}
         # Keep browser auth and API requests same-origin through the existing
         # Nginx /api proxy. An absolute API URL remains an explicit override.
         VITE_API_URL: ${VITE_API_URL:-/api}
@@ -474,7 +474,7 @@ services:
           memory: 256M
 
   certbot:
-    image: certbot/certbot:v2.11.0
+    image: certbot/certbot:v2.11.0@sha256:ddf9e5d226a56e886986838fa0ebedc0237511c78664352e8d0f4346ee022cd8
     profiles: ["certificates"]
     volumes:
       - ./nginx/letsencrypt:/etc/letsencrypt

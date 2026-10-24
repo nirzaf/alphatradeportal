@@ -159,8 +159,12 @@ pnpm install --frozen-lockfile
 pnpm exec playwright install chromium
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install -r backend/requirements-test.txt
+python -m pip install --require-hashes -r backend/requirements-test.txt
 ```
+
+`backend/requirements.txt` and `backend/requirements-test.txt` are hashed locks.
+Edit the matching `requirements*.in` file, then regenerate both with
+`pnpm run lock:py`.
 
 `pnpm run test` runs the fast unit, component, typecheck, and backend suites.
 `pnpm run test:ci` is the complete local release gate: documentation, build,

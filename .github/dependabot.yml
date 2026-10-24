@@ -14,3 +14,45 @@ updates:
           - "better-auth"
           - "auth"
           - "@better-auth/*"
+
+  # Hashed pip-compile locks: Dependabot edits requirements*.in and regenerates
+  # the matching requirements*.txt with hashes.
+  - package-ecosystem: "pip"
+    directory: "/backend"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      python-minor-and-patch:
+        update-types:
+          - "minor"
+          - "patch"
+
+  # Digest-pinned base images. Rebuilt upstream tags move their digests every
+  # few weeks, so refresh them in one pull request per ecosystem.
+  - package-ecosystem: "docker"
+    directories:
+      - "/backend"
+      - "/auth-service"
+      - "/nginx"
+      - "/e2e"
+      - "/infra/github-runners"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      base-images:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "docker-compose"
+    directories:
+      - "/"
+      - "/infra/github-runners"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    groups:
+      service-images:
+        patterns:
+          - "*"

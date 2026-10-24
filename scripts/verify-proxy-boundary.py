@@ -86,7 +86,7 @@ async def probe(request: Request):
                 edge,
                 "-e",
                 "POSTGRES_PASSWORD=" + password,
-                "postgres:18.4-alpine",
+                "postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15",
             )
             containers.append(db)
             for _ in range(60):
@@ -154,7 +154,7 @@ async def probe(request: Request):
                 "-v",
                 str(ROOT / "nginx/19-trusted-ingress.sh")
                 + ":/docker-entrypoint.d/19-trusted-ingress.sh:ro",
-                "nginx:1.27.4-alpine",
+                "nginx:1.27.4-alpine@sha256:4ff102c5d78d254a6f0da062b3cf39eaf07f01eec0927fd21e219d0af8bc0591",
             )
             containers.append(nginx)
             docker("network", "connect", "--ip", "172.31.254.2", proxy, nginx)
@@ -226,7 +226,7 @@ async def probe(request: Request):
                 proxy,
                 "--ip",
                 "172.31.254.5",
-                "nginx:1.27.4-alpine",
+                "nginx:1.27.4-alpine@sha256:4ff102c5d78d254a6f0da062b3cf39eaf07f01eec0927fd21e219d0af8bc0591",
                 "sleep",
                 "120",
             )

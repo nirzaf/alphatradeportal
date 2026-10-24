@@ -111,6 +111,11 @@ Core required values include:
 - `AUTH_JWT_ISSUER`; and
 - `AUTH_TRUSTED_ORIGINS`.
 
+`NGINX_BASE_IMAGE` is optional. Leave it unset to build Nginx on the
+repository's digest-pinned base; an override, such as a Brotli and HTTP/3
+image, must be pinned as `image@sha256:<digest>` or the validator blocks the
+release before any build.
+
 Keep all frontend build variables non-secret. Never expose database, auth,
 mail, SMS, object-storage, invoice-signing, or Gemini credentials through
 `VITE_*`, responses, runtime settings, or logs.
@@ -337,4 +342,6 @@ containers, or change host ports 80/443.
   `ckc-worker-1` and `alphatrade-health-monitor` but does not replace queue and
   restart-state checks.
 - Automatic source rollback cannot reverse database migrations.
+- Images are built on the production host. Every build input is pinned, but a
+  separate build host and deploy-by-digest wait on moving CI off this host.
 - The certificate profile conflicts with L4L's host-port ownership.

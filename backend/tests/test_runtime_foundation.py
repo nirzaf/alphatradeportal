@@ -565,7 +565,7 @@ def test_operational_probes_use_readiness_and_observability_is_loopback_only():
     assert '"127.0.0.1:3100:3100"' in compose
     assert '"127.0.0.1:3001:3000"' in compose
     assert "health-monitor:" in compose
-    assert "python:3.12-alpine" in compose
+    assert re.search(r"image: python:3\.12[.\d]*-alpine@sha256:[0-9a-f]{64}", compose)
     assert "GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required" in production
     assert "--profile observability up -d" in package
     assert '"alphatrade-db"' in vector

@@ -53,7 +53,7 @@ jobs:
           echo "$PWD/.runner-cache/release-venv/bin" >> "$GITHUB_PATH"
       - name: Install test dependencies
         run: |
-          python -m pip install --disable-pip-version-check -r backend/requirements.txt -r backend/requirements-test.txt
+          python -m pip install --disable-pip-version-check --require-hashes -r backend/requirements.txt -r backend/requirements-test.txt
           pnpm install --frozen-lockfile --prefer-offline --store-dir /home/runner/.local/share/pnpm/store
       - name: Run agent phase quality checks
         run: pnpm run check:phase
@@ -96,7 +96,7 @@ jobs:
           echo "$PWD/.runner-cache/release-coverage-venv/bin" >> "$GITHUB_PATH"
       - name: Install test dependencies
         run: |
-          python -m pip install --disable-pip-version-check -r backend/requirements.txt -r backend/requirements-test.txt
+          python -m pip install --disable-pip-version-check --require-hashes -r backend/requirements.txt -r backend/requirements-test.txt
           pnpm install --frozen-lockfile --prefer-offline --store-dir /home/runner/.local/share/pnpm/store
       - name: Run coverage and changed-line gate
         run: pnpm run test:coverage

@@ -11,6 +11,16 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
+COMPOSE_FILES = (
+    "docker-compose.yml",
+    "docker-compose.prod.yml",
+    "docker-compose.test.yml",
+    "infra/github-runners/docker-compose.runners.yml",
+    "infra/neon-mirror/compose.yml",
+)
+DIGEST_PINNED_IMAGE = re.compile(r"[a-z0-9][a-z0-9._/:-]*@sha256:[0-9a-f]{64}")
+# Images this repository builds itself are tagged locally and never pulled.
+LOCAL_IMAGE_PREFIX = "alphatrade-"
 
 
 def compose_config(*files: str) -> dict:
@@ -83,6 +93,75 @@ def assert_pinned_rustfs_image(*configs: tuple[dict, str]) -> str:
     return image
 
 
+def image_references() -> list[tuple[str, str]]:
+    """Return every pulled image named by a Compose file or tracked Dockerfile.
+
+    Files are scanned as text so profile-gated services and build stages are
+    covered without production secrets in the environment.
+    """
+    references: list[tuple[str, str]] = []
+    for compose_file in COMPOSE_FILES:
+        text = (ROOT / compose_file).read_text(encoding="utf-8")
+        for image in re.findall(r"^\s*image:\s*[\"']?([^\s\"'#]+)", text, re.MULTILINE):
+            references.append((compose_file, image))
+        for image in re.findall(r"_IMAGE:\s*\$\{\w+:-([^}]+)\}", text):
+            references.append((compose_file, image))
+    dockerfiles = subprocess.run(
+        ["git", "ls-files", "*Dockerfile*"],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout.split()
+    for dockerfile in dockerfiles:
+        stages: set[str] = set()
+        for line in (ROOT / dockerfile).read_text(encoding="utf-8").splitlines():
+            argument = re.match(r"\s*ARG\s+\w*IMAGE=(\S+)", line)
+            if argument:
+                references.append((dockerfile, argument.group(1)))
+            source = re.match(
+                r"\s*FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?",
+                line,
+                re.IGNORECASE,
+            )
+            if source is None:
+                continue
+            image, stage = source.groups()
+            is_earlier_stage = image.lower() in stages
+            if not is_earlier_stage and "$" not in image:
+                references.append((dockerfile, image))
+            if stage:
+                stages.add(stage.lower())
+    return references
+
+
+def assert_images_pinned() -> int:
+    """Every pulled image is immutable, and one tag never names two digests."""
+    references = [
+        (path, image)
+        for path, image in image_references()
+        if not image.startswith(LOCAL_IMAGE_PREFIX)
+    ]
+    unpinned = sorted(
+        f"{path}: {image}"
+        for path, image in references
+        if not DIGEST_PINNED_IMAGE.fullmatch(image)
+    )
+    if unpinned:
+        raise AssertionError(
+            "pulled images must be pinned by @sha256 digest:\n  "
+            + "\n  ".join(unpinned)
+        )
+    digests_by_tag: dict[str, set[str]] = {}
+    for _path, image in references:
+        tag, digest = image.split("@", 1)
+        digests_by_tag.setdefault(tag, set()).add(digest)
+    drifted = sorted(tag for tag, digests in digests_by_tag.items() if len(digests) > 1)
+    if drifted:
+        raise AssertionError(f"one image tag is pinned to different digests: {drifted}")
+    return len(references)
+
+
 def normalized_ports(ports: list[object]) -> set[str]:
     values = set()
     for port in ports:
@@ -96,6 +175,7 @@ def normalized_ports(ports: list[object]) -> set[str]:
 
 
 def main() -> int:
+    pinned_image_count = assert_images_pinned()
     production = compose_config("docker-compose.yml", "docker-compose.prod.yml")
     local = compose_config("docker-compose.yml")
     test = compose_config("docker-compose.test.yml")
@@ -243,7 +323,8 @@ def main() -> int:
     print(
         "Compose topology contract passed: production app/database/RustFS are unpublished, "
         "Nginx is loopback-only, worker roles are isolated, RustFS is digest-pinned "
-        f"({rustfs_image}), and the database ceiling is {configured_ceiling}."
+        f"({rustfs_image}), all {pinned_image_count} pulled image references are "
+        f"digest-pinned, and the database ceiling is {configured_ceiling}."
     )
     return 0
 

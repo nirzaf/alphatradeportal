@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 REGIONS_URL = "https://neon.com/docs/introduction/regions.md"
-CERTBOT_IMAGE = "certbot/certbot:v2.11.0"
+CERTBOT_IMAGE = "certbot/certbot:v2.11.0@sha256:ddf9e5d226a56e886986838fa0ebedc0237511c78664352e8d0f4346ee022cd8"
 APP = Path("/opt/ckc")
 LOCK = Path("/run/lock/alphatrade-neon-mirror.lock")
 CHAIN = "ATC_NEON_MIRROR"
