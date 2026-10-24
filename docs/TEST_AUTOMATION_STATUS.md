@@ -46,6 +46,16 @@ exact `main` push SHA. All blocking jobs must pass; the repository still require
 the workflow checks as required; workflow files alone cannot enable that
 setting.
 
+## Proxy trust verification — 2026-10-24
+
+The isolated `scripts/verify-proxy-boundary.py` check passed against real Nginx,
+FastAPI and disposable PostgreSQL: per-visitor auth throttling, independent
+visitor buckets, IPv6 preservation, invalid-header handling, sanitized forwarding,
+untrusted-peer spoof rejection and persisted audit IPs. The runtime-foundation
+suite passed all 57 tests. These checks do not generate production load or
+change production audit records. The full release gate and post-deployment
+observations remain separate SHA-bound evidence.
+
 ## Super Admin cockpit implementation verification — 2026-10-20
 
 The following checks passed on the local `main` candidate on 2026-10-20. The

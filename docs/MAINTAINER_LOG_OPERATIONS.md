@@ -191,8 +191,9 @@ curl -fsSG http://127.0.0.1:3100/loki/api/v1/query_range \
   --data-urlencode 'direction=forward'
 ```
 
-Nginx structured logs include `remote_addr` and user-agent values. Do not paste
-raw Loki results into tickets or chat.
+Nginx structured logs include the visitor's `remote_addr` (restored from
+Cloudflare's `CF-Connecting-IP`), the connecting `proxy_addr`, and user-agent
+values. Do not paste raw Loki results into tickets or chat.
 
 ## Authenticated Super Admin log API
 

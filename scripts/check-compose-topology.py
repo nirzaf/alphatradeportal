@@ -118,10 +118,31 @@ def main() -> int:
         "127.0.0.1:8443:443/udp",
     }
     actual_nginx_ports = normalized_ports(nginx_ports)
-    if not expected_nginx_ports.issubset(actual_nginx_ports):
+    # The host tunnel gateway is trusted; public ingress must stay loopback-only.
+    if actual_nginx_ports != expected_nginx_ports:
         raise AssertionError(
             f"production Nginx ports are not loopback-only: {actual_nginx_ports!r}"
         )
+
+    proxy_members = {
+        name
+        for name, definition in production["services"].items()
+        if "proxy_identity" in (definition.get("networks") or {})
+    }
+    assert proxy_members == {"nginx", "app", "auth-service"}
+    assert (
+        service(production, "nginx")["networks"]["proxy_identity"]["ipv4_address"]
+        == "172.31.254.2"
+    )
+    assert (
+        service(production, "app")["environment"]["FORWARDED_ALLOW_IPS"]
+        == "172.31.254.2"
+    )
+    assert (
+        service(production, "auth-service")["environment"]["AUTH_TRUSTED_PROXIES"]
+        == "172.31.254.2/32"
+    )
+    assert production["networks"]["proxy_identity"]["internal"] is True
 
     worker_environment = service(production, "worker").get("environment", {})
     required_worker_settings = {

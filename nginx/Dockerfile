@@ -45,6 +45,7 @@ FROM ${NGINX_BASE_IMAGE}
 ARG BASE_DOMAIN=localhost
 COPY nginx/nginx.conf /tmp/default.conf
 RUN sed "s/__BASE_DOMAIN__/${BASE_DOMAIN}/g" /tmp/default.conf > /etc/nginx/conf.d/default.conf && rm /tmp/default.conf
+COPY --chmod=755 nginx/19-trusted-ingress.sh /docker-entrypoint.d/19-trusted-ingress.sh
 COPY nginx/snippets/ /etc/nginx/snippets/
 COPY --from=apps-build /build/buyers-frontend/dist/ /usr/share/nginx/html/
 COPY --from=apps-build /build/admin-frontend/dist/ /usr/share/nginx/admin/

@@ -64,6 +64,21 @@ FastAPI, PostgreSQL, RustFS, auth-service, and workers have no production host
 ports. Their service ports are reachable only inside the Compose network;
 Nginx is the AlphaTrade ingress owner.
 
+Because `cloudflared` reaches the loopback binding from the host, Nginx sees
+its Docker default-route gateway. `nginx/19-trusted-ingress.sh` generates an
+exact gateway trust entry at startup; other containers and private subnets are
+not trusted to assert `CF-Connecting-IP`. Cloudflare supplies the visitor header.
+API upstream forwarding replaces incoming `X-Forwarded-For` with the restored
+visitor IP. Logs retain both `remote_addr` (visitor) and `proxy_addr` (peer).
+
+An internal `proxy_identity` network (`172.31.254.0/29`) joins only Nginx,
+FastAPI and auth-service. Unique upstream aliases force API traffic onto that
+network. FastAPI and auth-service trust only Nginx's fixed `172.31.254.2`
+address; no wildcard or private-range trust is used. Check for subnet conflicts
+before deployment. Local development and test networks retain their own config.
+`pnpm run check:compose` enforces the membership, trust and loopback bindings.
+Host administrators remain trusted: root can already control the application.
+
 These are the bindings produced by merging `docker-compose.yml` with
 `docker-compose.prod.yml`. The base file alone is the local-development
 topology and publishes FastAPI `8000`, PostgreSQL `5432`, RustFS `9000/9001`,
