@@ -395,6 +395,11 @@ async def apply_transition_stock_effects(
             else item.get("fulfilled_quantity")
         )
         fulfilled = raw_fulfilled if raw_fulfilled is not None else 0
+        fulfillment_explicit = (
+            getattr(item, "fulfilled_quantity_explicit", False)
+            if hasattr(item, "fulfilled_quantity")
+            else item.get("fulfilled_quantity_explicit", False)
+        )
         product = products.get(p_id)
         if product is None:
             raise InventoryError("ORDER_PRODUCT_NOT_FOUND")
@@ -414,15 +419,17 @@ async def apply_transition_stock_effects(
                 request_id=request_id,
             )
         elif deducts_on_hand:
-            shipped_quantity = fulfilled if fulfilled > 0 else qty
+            shipped_quantity = fulfilled if fulfillment_explicit else qty
             if product.stock < shipped_quantity:
                 raise InventoryError("INSUFFICIENT_STOCK_AT_DISPATCH")
             product.stock -= shipped_quantity
             product.reserved_stock -= qty
             if hasattr(item, "fulfilled_quantity"):
                 item.fulfilled_quantity = shipped_quantity
+                item.fulfilled_quantity_explicit = True
             else:
                 item["fulfilled_quantity"] = shipped_quantity
+                item["fulfilled_quantity_explicit"] = True
             log_event(
                 action="inventory.stock.deducted",
                 status=200,

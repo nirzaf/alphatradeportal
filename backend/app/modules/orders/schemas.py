@@ -91,6 +91,7 @@ class OrderItemOut(BaseModel):
     original_price: Decimal | None = None
     line_total: Decimal | None = None
     fulfilled: int = 0
+    fulfillment_explicit: bool
 
 
 class StatusHistoryOut(BaseModel):

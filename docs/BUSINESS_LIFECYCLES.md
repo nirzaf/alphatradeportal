@@ -2,7 +2,7 @@
 
 > **Authority:** current executable lifecycle reference.
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `057_index_hygiene`
+> **Backend migration head:** `058_explicit_fulfillment`
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
@@ -146,11 +146,15 @@ invoice for that commercial state. After approval, Admin records actual shipped
 quantity through `fulfilled_quantity` rather than rewriting the commercial
 order. Alteration after approval returns `ORDER_ITEMS_FROZEN_AFTER_APPROVAL`.
 
-`fulfilled_quantity` is the actual quantity intended to ship. Editing it before
-dispatch does not change stock or reservations. At dispatch, zero means no
-explicit adjustment and therefore ships the full current ordered quantity.
-Fulfilment updates and dispatch serialize by locking the Order first and then
-its OrderItem rows in deterministic product/id order.
+`fulfilled_quantity` is the actual quantity intended to ship. An explicitness
+marker distinguishes an untouched line from an Admin-entered zero. The Admin
+form defaults untouched lines to the full ordered quantity; an explicit zero
+means none of that line ships. Editing fulfilment before dispatch does not
+change stock or reservations. Dispatch defaults only untouched lines to the
+full current ordered quantity, deducts the actual fulfilled quantity, and
+releases the full reservation. Fulfilment updates and dispatch serialize by
+locking the Order first and then its OrderItem rows in deterministic
+product/id order.
 
 ## 9. Inventory reservation and dispatch semantics
 
@@ -179,15 +183,16 @@ the application never infers ownership from the current runtime setting.
 Migration 030 establishes the `NOT NULL DEFAULT FALSE` invariant for existing
 rows.
 
-| Event for current quantity `Q`           | On-hand stock | Reserved stock                  |
-| ---------------------------------------- | ------------- | ------------------------------- |
-| Submit                                   | unchanged     | `+Q`                            |
-| Edit `10 → 8`                            | unchanged     | `-2`                            |
-| Reject/cancel before dispatch            | unchanged     | `-Q`                            |
-| Full dispatch (`fulfilled=0`)            | `-Q`          | `-Q`; persist fulfilled `Q`     |
-| Partial dispatch (`Q=10`, fulfilled `8`) | `-8`          | `-10`; persist fulfilled `8`    |
-| Super Admin `rejected → approved`        | unchanged     | reserve full current quantities |
-| Super Admin `approved → rejected`        | unchanged     | release full current quantities |
+| Event for current quantity `Q`                | On-hand stock | Reserved stock                  |
+| --------------------------------------------- | ------------- | ------------------------------- |
+| Submit                                        | unchanged     | `+Q`                            |
+| Edit `10 → 8`                                 | unchanged     | `-2`                            |
+| Reject/cancel before dispatch                 | unchanged     | `-Q`                            |
+| Default full dispatch (not explicitly edited) | `-Q`          | `-Q`; persist fulfilled `Q`     |
+| Explicit zero (`Q=10`, fulfilled `0`)         | unchanged     | `-10`; persist fulfilled `0`    |
+| Partial dispatch (`Q=10`, fulfilled `8`)      | `-8`          | `-10`; persist fulfilled `8`    |
+| Super Admin `rejected → approved`             | unchanged     | reserve full current quantities |
+| Super Admin `approved → rejected`             | unchanged     | release full current quantities |
 
 Products are locked in ascending ID order. Inconsistencies fail instead of
 clamping values; database constraints prohibit negative stock and reserved

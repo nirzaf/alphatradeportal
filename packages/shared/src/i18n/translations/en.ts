@@ -1128,7 +1128,7 @@ export const en = {
   rejectReason: "Reason",
   fulfilled: "Fulfilled",
   fulfillmentQuantityHelp:
-    "Enter the quantity that will actually ship. Leave 0 to ship the full ordered quantity by default.",
+    "The field defaults to the full ordered quantity. Enter 0 if none of this line shipped.",
   saveFulfillment: "Save fulfillment",
   updateStatus: "Update status",
   shipment: "Shipment",

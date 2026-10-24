@@ -122,6 +122,9 @@ class OrderItem(Base):
     original_price: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     line_total: Mapped[Decimal | None] = mapped_column(Numeric(14, 2), nullable=True)
     fulfilled_quantity: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    fulfilled_quantity_explicit: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     order: Mapped[Order] = relationship(back_populates="items", lazy="raise")
 
 

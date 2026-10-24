@@ -63,7 +63,7 @@ Buyer dashboard through its dedicated support access dependency; Buyer-only owne
 routes remain Buyer-only. Endpoint reference: [docs/API.md](docs/API.md) and
 [docs/PORTAL_ACCESS.md](docs/PORTAL_ACCESS.md).
 -Backend schema migrations live in `backend/app/migrations` (Alembic, repository head
-`057_index_hygiene`, config `backend/alembic.ini`); migration 033 replaces legacy
+`058_explicit_fulfillment`, config `backend/alembic.ini`); migration 033 replaces legacy
 catalog categories and reassigns existing products; migration 044 persists image-provider
 provenance; migration 045 hardens image-queue claims, immutable source identity, candidate
 cleanup, and worker heartbeat metadata; migration 046 adds Buyer saved products, draft carts,

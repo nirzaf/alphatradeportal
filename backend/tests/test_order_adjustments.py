@@ -347,6 +347,26 @@ async def test_approved_order_fulfillment_remains_editable_and_uses_row_locks():
 
 
 @pytest.mark.asyncio
+async def test_approved_order_can_explicitly_record_zero_fulfilled():
+    admin = make_admin()
+    order = make_order(status="approved")
+    item = make_item(quantity=6)
+    mock_db = AlterMockDB(order, [item])
+
+    result = await update_fulfillment(
+        order_id=order.id,
+        body=FulfillmentUpdate(items=[FulfillmentItem(item_id=item.id, fulfilled_quantity=0)]),
+        request=MockRequest(),
+        db=mock_db,
+        admin=admin,
+    )
+
+    assert result["ok"] is True
+    assert item.fulfilled_quantity == 0
+    assert item.fulfilled_quantity_explicit is True
+
+
+@pytest.mark.asyncio
 async def test_alter_locks_order_row_with_for_update():
     admin = make_admin()
     order = make_order()

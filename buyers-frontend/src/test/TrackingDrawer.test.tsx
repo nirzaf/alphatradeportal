@@ -72,6 +72,7 @@ describe("TrackingDrawer", () => {
           sku: "TEA",
           quantity: 1,
           fulfilled: 0,
+          fulfillment_explicit: false,
           unit_price: 100,
           line_total: 100,
         },
@@ -86,5 +87,32 @@ describe("TrackingDrawer", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel Order" })).toBeTruthy());
     fireEvent.click(screen.getByRole("button", { name: "Cancel Order" }));
     expect(screen.getByLabelText(/Reason for cancellation/i)).toBeTruthy();
+  });
+
+  it("shows that no units were fulfilled when zero was explicitly recorded", async () => {
+    getOrderDetail.mockResolvedValue({
+      order_number: "AT-213B5049BC",
+      status: "dispatched",
+      total: 100,
+      items: [
+        {
+          id: 1,
+          name: "Tea",
+          sku: "TEA",
+          quantity: 1,
+          fulfilled: 0,
+          fulfillment_explicit: true,
+          unit_price: 100,
+          line_total: 100,
+        },
+      ],
+      history: [],
+    });
+
+    render(<TrackingDrawer order={{ id: "AT-213B5049BC" }} onClose={vi.fn()} />, {
+      wrapper: Providers,
+    });
+
+    expect(await screen.findByText(/Fulfilled: 0/)).toBeTruthy();
   });
 });

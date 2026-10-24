@@ -15035,6 +15035,10 @@
             "type": "integer",
             "title": "Fulfilled",
             "default": 0
+          },
+          "fulfillment_explicit": {
+            "type": "boolean",
+            "title": "Fulfillment Explicit"
           }
         },
         "type": "object",
@@ -15042,7 +15046,8 @@
           "id",
           "product_id",
           "quantity",
-          "unit_price"
+          "unit_price",
+          "fulfillment_explicit"
         ],
         "title": "OrderItemOut"
       },

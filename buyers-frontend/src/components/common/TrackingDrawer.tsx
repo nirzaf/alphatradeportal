@@ -296,7 +296,7 @@ export default function TrackingDrawer({ order, onClose }: Props) {
                       )
                         ? ` / ${sellingUnitLabel(item.price_unit, item.pieces_per_unit, item.custom_unit_label, t, formatNumber)}`
                         : ` · ${t("historicalUnitUnknown")}`}
-                      {item.fulfilled > 0
+                      {item.fulfillment_explicit
                         ? ` · ${t("fulfilled")}: ${formatNumber(item.fulfilled)}`
                         : ""}
                     </small>

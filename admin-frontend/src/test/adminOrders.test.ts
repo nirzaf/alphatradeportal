@@ -143,6 +143,7 @@ describe("admin orders API client", () => {
           original_price: null,
           line_total: "1250.50",
           fulfilled: 0,
+          fulfillment_explicit: false,
         },
       ],
       history: [],

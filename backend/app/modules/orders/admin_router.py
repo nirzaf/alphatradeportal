@@ -687,6 +687,7 @@ async def update_fulfillment(
     for update in body.items:
         item = items_by_id[update.item_id]
         item.fulfilled_quantity = update.fulfilled_quantity
+        item.fulfilled_quantity_explicit = True
 
     await record_audit_event(
         db,

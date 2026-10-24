@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `057_index_hygiene`
+> **Backend migration head:** `058_explicit_fulfillment`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -193,7 +193,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 pnpm run check:migrations
 ```
 
-The head must be `057_index_hygiene`, and the migration-safety command
+The head must be `058_explicit_fulfillment`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -428,7 +428,7 @@ done
 "${COMPOSE[@]}" logs --no-color --tail=100 worker worker-media worker-maintenance
 ```
 
-The migration query must return `057_index_hygiene`.
+The migration query must return `058_explicit_fulfillment`.
 
 The backend image installs only the hashed `backend/requirements.txt` lock with
 `--require-hashes`, so it contains exactly the dependency versions the Release
