@@ -2,7 +2,7 @@
 
 > **Authority:** current executable lifecycle reference.
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `056_image_attempt_diagnostics`
+> **Backend migration head:** `057_index_hygiene`
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases

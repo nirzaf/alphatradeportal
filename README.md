@@ -5,7 +5,7 @@ built as a multi-service Docker stack with a shared package for cross-portal
 code.
 
 > **Last code audit:** 2026-10-19
-> **Backend repository migration head:** `056_image_attempt_diagnostics`
+> **Backend repository migration head:** `057_index_hygiene`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
 ## Where to read next
@@ -305,7 +305,7 @@ is summarized here. Two behaviors are worth knowing before you read either:
 Schema ownership is the same: per-table columns, constraints, and migration
 history belong to `backend/app/migrations/versions/` and
 [`docs/PROJECT_FEATURES.md`](docs/PROJECT_FEATURES.md) §14. Alembic owns the
-portal schema through head `056_image_attempt_diagnostics`; Better Auth owns
+portal schema through head `057_index_hygiene`; Better Auth owns
 `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`, `auth_jwks`,
 `auth_two_factor` (legacy compatibility TOTP data, not the current staff login
 gate), and `auth_super_admin_challenges`. Canonical actor permissions and

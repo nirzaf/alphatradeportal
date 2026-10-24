@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `056_image_attempt_diagnostics`
+> **Backend migration head:** `057_index_hygiene`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -193,7 +193,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 pnpm run check:migrations
 ```
 
-The head must be `056_image_attempt_diagnostics`, and the migration-safety command
+The head must be `057_index_hygiene`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -425,7 +425,7 @@ done
 "${COMPOSE[@]}" logs --no-color --tail=100 worker worker-media worker-maintenance
 ```
 
-The migration query must return `056_image_attempt_diagnostics`.
+The migration query must return `057_index_hygiene`.
 
 The backend image build runs `pip check` and `python -m app.runtime_smoke` after
 installing production dependencies. The smoke imports the worker composition
@@ -667,6 +667,16 @@ migration_safety = {
     "recovery_strategy": "automatic",
 }
 ```
+
+An automatic migration may also drop an index that another index already
+covers. It lists each such index in the optional `redundant_index_drops` field,
+drops it only with a literal `DROP INDEX CONCURRENTLY IF EXISTS <name>`, and
+recreates it in the downgrade with
+`CREATE INDEX CONCURRENTLY IF NOT EXISTS <name> ON ...`. Any other index drop,
+including an undeclared or blocking one, remains destructive. The checker
+cannot see the live catalog, so the migration itself must refuse, before
+dropping anything, an index that is unique, backs a constraint, or is not a
+key prefix of another valid btree index; `057_index_hygiene` is the reference.
 
 `expand` and `compatible_data` are the only automatic classifications. Existing
 migration files are immutable: the production wrapper rejects any migration

@@ -7,7 +7,7 @@ triage guide ([Debugging](./DEBUGGING.md)).
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `056_image_attempt_diagnostics`
+> **Backend migration head:** `057_index_hygiene`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -111,7 +111,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `056_image_attempt_diagnostics`.
+The expected result is `057_index_hygiene`.
 
 Product price-unit checks admit legacy `each`, `10pc`, `12pc`, `24pc`, `40pc`,
 `60pc` and configurable `pcs`, `card`, `case`, `box`, `bottle`, `pack`,
@@ -132,7 +132,9 @@ selling-unit data while retaining the added columns and values. Migrations
 053–055 are `high_risk`: previous application code cannot interpret non-Each
 prices, the expanded unit tokens, or configurable compositions, so automatic
 release must block and the Recovery-Point-controlled procedure in
-`DEPLOYMENT.md` applies.
+`DEPLOYMENT.md` applies. Migration 057 is `expand`: it drops only declared
+`redundant_index_drops` after proving each is non-unique and covered, and its
+downgrade recreates them, so automatic release and rollback apply.
 
 Database writes follow this order:
 

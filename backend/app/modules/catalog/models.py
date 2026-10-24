@@ -41,7 +41,7 @@ class Product(Base):
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
-    sku: Mapped[str] = mapped_column(String(60), nullable=False, unique=True, index=True)
+    sku: Mapped[str] = mapped_column(String(60), nullable=False, unique=True)
     name: Mapped[str] = mapped_column(String(180), nullable=False)
     description: Mapped[str] = mapped_column(Text, nullable=False, default="")
     localized: Mapped[dict[str, dict[str, str]] | None] = mapped_column(JSON, nullable=True)

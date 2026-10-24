@@ -7,7 +7,7 @@ preservation, and rollback.
 
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `056_image_attempt_diagnostics`
+> **Backend migration head:** `057_index_hygiene`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -154,7 +154,7 @@ provider webhook.
 ## Migration ownership
 
 Alembic owns portal tables and Better Auth owns auth-service schema changes.
-The repository source head is `056_image_attempt_diagnostics`. This source-controlled reference
+The repository source head is `057_index_hygiene`. This source-controlled reference
 does not prove the live database head; the live version must match the currently deployed
 commit. Migrations 053–055 are high-risk because older application code cannot interpret the
 expanded price-unit semantics or composition; automatic Release Gate/CD must block them and the
@@ -193,7 +193,7 @@ docker compose --env-file .env -p ckc \
   'SELECT version_num FROM alembic_version;'
 ```
 
-The source command must report `056_image_attempt_diagnostics`. Compare the live result with
+The source command must report `057_index_hygiene`. Compare the live result with
 the deployed commit's migration head; it may remain at the prior head until the approved release
 has completed. Do not infer live state from this document.
 

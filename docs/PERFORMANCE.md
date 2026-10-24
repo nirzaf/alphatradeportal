@@ -2,7 +2,7 @@
 
 > Documentation map: [README](./README.md)
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `056_image_attempt_diagnostics`
+> **Backend migration head:** `057_index_hygiene`
 
 This document records the production performance controls implemented for the
 single-VPS AlphaTrade deployment. Performance claims require measurements from
@@ -68,6 +68,16 @@ and verification status; migration 045 adds generation-aware
 queue fencing, persisted execution specifications and source checksums,
 candidate/approved media projections, durable cleanup guards, immutable-key
 verification, and worker heartbeat telemetry.
+
+Migration `057_index_hygiene` drops three indexes that are structurally
+redundant, so it does not wait for usage statistics:
+`ix_orders_order_number` and `ix_products_sku` duplicate the unique indexes on
+the same columns, and `ix_orders_buyer_date` is a key prefix of
+`ix_orders_buyer_created_id`. Before dropping anything it refuses any named
+index that is unique, backs a constraint, or is not a key prefix of another
+valid btree index. It also adds `(created_at DESC, id DESC)` indexes on
+`audit_events` and `auth_audit_logs`, which the Super Admin audit view reads
+newest first.
 
 ## API and query controls
 
