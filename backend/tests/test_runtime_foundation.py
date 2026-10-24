@@ -354,11 +354,12 @@ async def test_active_user_and_role_gates_cover_admin_and_super_admin_paths():
             super_admin,
             {
                 "mfa": False,
+                "session_id": "super-session",
                 "super_admin_elevated": True,
                 "super_admin_elevated_at": now,
                 "super_admin_elevated_until": now + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
             },
-            FakeSession([]),
+            FakeSession([FakeResult("super-session")]),
         )
         is super_admin
     )
@@ -372,17 +373,21 @@ async def test_buyer_portal_access_allows_only_buyers_and_elevated_super_admins(
     super_admin = make_user(role="super_admin")
     now = int(datetime.now(timezone.utc).timestamp())
     elevated = {
+        "session_id": "super-session",
         "super_admin_elevated": True,
         "super_admin_elevated_at": now,
         "super_admin_elevated_until": now + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
     }
 
-    assert await require_buyer_portal_access(buyer, {}) is buyer
-    assert await require_buyer_portal_access(super_admin, elevated) is super_admin
+    assert await require_buyer_portal_access(buyer, {}, FakeSession([])) is buyer
+    live_session = FakeSession([FakeResult("super-session")])
+    assert await require_buyer_portal_access(super_admin, elevated, live_session) is super_admin
     with pytest.raises(HTTPException, match="INSUFFICIENT_PERMISSION"):
-        await require_buyer_portal_access(admin, {"mfa": True})
+        await require_buyer_portal_access(admin, {"mfa": True}, FakeSession([]))
     with pytest.raises(HTTPException, match="SUPER_ADMIN_ELEVATION_REQUIRED"):
-        await require_buyer_portal_access(super_admin, {})
+        await require_buyer_portal_access(super_admin, {}, FakeSession([]))
+    with pytest.raises(HTTPException, match="STAFF_SESSION_REVOKED"):
+        await require_buyer_portal_access(super_admin, elevated, FakeSession([FakeResult(None)]))
 
 
 @pytest.mark.asyncio
@@ -392,10 +397,10 @@ async def test_super_admin_gate_requires_role_flag_integer_expiry_and_freshness(
     future = int(datetime.now(timezone.utc).timestamp()) + 300
 
     with pytest.raises(HTTPException, match="INSUFFICIENT_PERMISSION"):
-        await require_super_admin(buyer, {})
+        await require_super_admin(buyer, {}, FakeSession([]))
     for identity in ({}, {"super_admin_elevated": True, "super_admin_elevated_until": "later"}):
         with pytest.raises(HTTPException, match="SUPER_ADMIN_ELEVATION_REQUIRED"):
-            await require_super_admin(super_admin, identity)
+            await require_super_admin(super_admin, identity, FakeSession([]))
     with pytest.raises(HTTPException, match="SUPER_ADMIN_ELEVATION_EXPIRED"):
         await require_super_admin(
             super_admin,
@@ -404,17 +409,32 @@ async def test_super_admin_gate_requires_role_flag_integer_expiry_and_freshness(
                 "super_admin_elevated_at": future - 300,
                 "super_admin_elevated_until": 1,
             },
+            FakeSession([]),
         )
     valid = {
+        "session_id": "super-session",
         "super_admin_elevated": True,
         "super_admin_elevated_at": future,
         "super_admin_elevated_until": future + SUPER_ADMIN_ELEVATION_TTL_SECONDS,
     }
     with pytest.raises(HTTPException, match="SUPER_ADMIN_ELEVATION_INVALID"):
-        await require_super_admin(super_admin, valid)
+        await require_super_admin(super_admin, valid, FakeSession([]))
     valid["super_admin_elevated_at"] = future - 300
     valid["super_admin_elevated_until"] = future - 300 + SUPER_ADMIN_ELEVATION_TTL_SECONDS
-    assert await require_super_admin(super_admin, valid) is super_admin
+    live_session = FakeSession([FakeResult("super-session")])
+    assert await require_super_admin(super_admin, valid, live_session) is super_admin
+    session_lookup = live_session.statements[0].compile().params
+    assert "super-session" in session_lookup.values()
+    assert super_admin.auth_user_id in session_lookup.values()
+    # Signing out deletes the session, so the still-unexpired JWT stops working.
+    with pytest.raises(HTTPException, match="STAFF_SESSION_REVOKED"):
+        await require_super_admin(super_admin, valid, FakeSession([FakeResult(None)]))
+    with pytest.raises(HTTPException, match="STAFF_SESSION_REQUIRED"):
+        await require_super_admin(
+            super_admin,
+            {key: value for key, value in valid.items() if key != "session_id"},
+            FakeSession([]),
+        )
     with pytest.raises(HTTPException, match="SUPER_ADMIN_ELEVATION_INVALID"):
         await require_super_admin(
             super_admin,
@@ -424,6 +444,7 @@ async def test_super_admin_gate_requires_role_flag_integer_expiry_and_freshness(
                 + SUPER_ADMIN_ELEVATION_TTL_SECONDS
                 + 31,
             },
+            FakeSession([]),
         )
 
 
@@ -629,6 +650,82 @@ def test_isolated_e2e_stack_uses_disposable_providers_and_no_production_secrets(
     assert "${RUSTFS_SECRET_KEY}" not in test_compose
     assert "test-rustfs-init" in e2e_script
     assert "down --volumes --remove-orphans" in e2e_script
+
+
+def _nginx_blocks(source: str, opener: str) -> list[str]:
+    """Return each brace-balanced block whose header line starts with opener."""
+    blocks = []
+    for match in re.finditer(rf"^[ \t]*{opener}\b[^{{;]*\{{", source, re.MULTILINE):
+        depth, index = 1, match.end()
+        while depth:
+            depth += {"{": 1, "}": -1}.get(source[index], 0)
+            index += 1
+        blocks.append(source[match.start() : index])
+    return blocks
+
+
+def _nginx_map(source: str, variable: str) -> dict[str, str]:
+    body = re.search(rf"map \$host \${variable} \{{([^}}]*)\}}", source)
+    assert body, f"missing per-host map for ${variable}"
+    return dict(re.findall(r'^\s*(\S+)\s+"([^"]*)";', body.group(1), re.MULTILINE))
+
+
+def test_nginx_sends_security_headers_on_every_response_and_locks_down_the_cdn():
+    nginx_directory = REPOSITORY_ROOT / "nginx"
+    nginx = (nginx_directory / "nginx.conf").read_text(encoding="utf-8")
+    snippets = {
+        path.name: path.read_text(encoding="utf-8")
+        for path in sorted((nginx_directory / "snippets").glob("*.conf"))
+    }
+    include = "include /etc/nginx/snippets/security-headers.conf;"
+
+    # Nginx drops server-level add_header in any location that sets its own,
+    # which used to strip every security header from each SPA index.html.
+    for source in (nginx, *snippets.values()):
+        for location in _nginx_blocks(source, "location"):
+            if "add_header" in location:
+                assert include in location, location.splitlines()[0]
+
+    headers = snippets["security-headers.conf"]
+    assert "add_header Content-Security-Policy $content_security_policy always;" in headers
+    assert "add_header Permissions-Policy $permissions_policy always;" in headers
+    assert 'add_header Strict-Transport-Security "max-age=31536000" always;' in headers
+    assert "includeSubDomains" not in headers and "preload" not in headers
+
+    policies = _nginx_map(nginx, "content_security_policy")
+    portal = dict(directive.strip().split(" ", 1) for directive in policies["default"].split(";"))
+    assert portal["script-src"] == "'self'"
+    assert "'unsafe-eval'" not in policies["default"]
+    assert portal["base-uri"] == "'self'"
+    assert portal["frame-ancestors"] == "'self'"
+    assert portal["form-action"] == "'self'"
+    assert "object-src" in portal
+    assert "https://cdn.__BASE_DOMAIN__" in portal["img-src"]
+    assert policies["api.__BASE_DOMAIN__"].startswith("default-src 'none';")
+    assert "sandbox" in policies["cdn.__BASE_DOMAIN__"]
+    assert "script" not in policies["cdn.__BASE_DOMAIN__"]
+
+    permissions = _nginx_map(nginx, "permissions_policy")
+    assert "camera=(self)" in permissions["admin.__BASE_DOMAIN__"]
+    assert "camera=()" in permissions["default"]
+
+    cdn_servers = [
+        server
+        for server in _nginx_blocks(nginx, "server")
+        if "server_name cdn.__BASE_DOMAIN__;" in server
+    ]
+    assert len(cdn_servers) == 2
+    for server in cdn_servers:
+        locations = _nginx_blocks(server, "location")
+        bucket_root = [
+            location for location in locations if location.startswith("    location = / ")
+        ]
+        assert len(bucket_root) == 1 and "return 404;" in bucket_root[0]
+        for location in locations:
+            if "proxy_pass http://rustfs;" in location:
+                assert "limit_except GET {" in location
+                assert "rewrite ^ /products$uri? break;" in location
+    assert "/products$uri break" not in nginx
 
 
 def test_nginx_applies_separate_auth_order_and_privileged_mutation_limits():

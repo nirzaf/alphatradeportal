@@ -88,6 +88,27 @@ The optional `certificates` profile publishes `80:80` for Certbot. Do not start
 that profile on the production VPS while the unrelated L4L Caddy instance owns
 host ports 80 and 443.
 
+## Security headers
+
+Every response carries Content-Security-Policy, HSTS (`max-age=31536000`,
+without `includeSubDomains` or `preload`), X-Frame-Options, nosniff,
+Referrer-Policy, and Permissions-Policy. The policies are per-host maps in
+`nginx/nginx.conf`:
+
+- the Buyer, Admin, and Super Admin portals allow only same-origin scripts,
+  Google Fonts, and images from `https://cdn.${BASE_DOMAIN}`, `data:`, and
+  `blob:`;
+- `api.${BASE_DOMAIN}` serves JSON only, under `default-src 'none'`;
+- `cdn.${BASE_DOMAIN}` serves objects under a sandboxed policy, so an SVG
+  cannot run script, and accepts only GET and HEAD without query strings;
+- only the Admin host may use the camera, for product photography.
+
+Because product images must come from the CDN origin, the production
+validator requires `RUSTFS_PUBLIC_URL=https://cdn.${BASE_DOMAIN}`. Cloudflare
+features that inject inline scripts, such as Rocket Loader or automatic Web
+Analytics, are blocked by the portal policy; leave them off or extend the
+policy in the same change.
+
 ## Environment and secrets policy
 
 `/opt/ckc/.env` is a root-owned, mode-`0600` production secret file. It is not

@@ -33,6 +33,7 @@ def test_dashboard_response_includes_aggregate_after_recent_orders(client, monke
         now = int(time.time())
         return {
             "sub": "auth-1",
+            "session_id": "super-admin-session",
             "super_admin_elevated": role == "super_admin",
             "super_admin_elevated_at": now,
             "super_admin_elevated_until": now + 3600,
@@ -43,6 +44,7 @@ def test_dashboard_response_includes_aggregate_after_recent_orders(client, monke
         FakeSession(
             [
                 FakeResult(value=make_user(role=role)),
+                *([FakeResult("super-admin-session")] if role == "super_admin" else []),
                 FakeResult(rows=[]),  # categories
                 FakeResult(value=0),  # unread notifications
                 FakeResult(rows=[]),  # recent orders

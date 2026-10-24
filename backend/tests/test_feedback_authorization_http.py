@@ -63,10 +63,15 @@ def auth_overrides(client):
         app.dependency_overrides[get_current_portal_user] = previous_user
 
 
+# Super Admin guards first prove the JWT's elevated session still exists.
+LIVE_SUPER_ADMIN_SESSION = FakeResult("super-admin-session")
+
+
 def _elevated_identity(*, sub="auth-super-admin", at=None, until=None):
     now = int(time.time())
     return {
         "sub": sub,
+        "session_id": "super-admin-session",
         "super_admin_elevated": True,
         "super_admin_elevated_at": now - 30 if at is None else at,
         "super_admin_elevated_until": now + 3600 if until is None else until,
@@ -347,7 +352,7 @@ def test_stale_super_admin_step_up_is_rejected_for_update(client, auth_overrides
     super_admin = make_user(user_id=99, role="super_admin", status="active")
     now = int(time.time())
     auth_overrides(super_admin, _elevated_identity(at=now - 3600, until=now + 3600))
-    queue_session(client, FakeSession([]))
+    queue_session(client, FakeSession([LIVE_SUPER_ADMIN_SESSION]))
 
     response = client.patch("/api/v1/super-admin/feedback/1", json={"status": "resolved"})
 
@@ -404,19 +409,27 @@ def test_valid_elevated_super_admin_can_list_detail_update_and_download(
     monkeypatch.setattr("app.modules.feedback.super_admin_router.audit_service.record_event", audit)
     monkeypatch.setattr("app.modules.feedback.super_admin_router.read_storage_object", reader)
 
-    queue_session(client, FakeSession([FakeResult(value=1), FakeResult(rows=[entry])]))
+    queue_session(
+        client,
+        FakeSession([LIVE_SUPER_ADMIN_SESSION, FakeResult(value=1), FakeResult(rows=[entry])]),
+    )
     list_response = client.get("/api/v1/super-admin/feedback")
     assert list_response.status_code == 200
 
-    queue_session(client, DetailSession(entry, [FakeResult(rows=[attachment])]))
+    queue_session(
+        client, DetailSession(entry, [LIVE_SUPER_ADMIN_SESSION, FakeResult(rows=[attachment])])
+    )
     detail_response = client.get("/api/v1/super-admin/feedback/1")
     assert detail_response.status_code == 200
 
-    queue_session(client, FakeSession([FakeResult(value=entry), FakeResult(rows=[])]))
+    queue_session(
+        client,
+        FakeSession([LIVE_SUPER_ADMIN_SESSION, FakeResult(value=entry), FakeResult(rows=[])]),
+    )
     update_response = client.patch("/api/v1/super-admin/feedback/1", json={"status": "resolved"})
     assert update_response.status_code == 200
 
-    queue_session(client, FakeSession([FakeResult(value=attachment)]))
+    queue_session(client, FakeSession([LIVE_SUPER_ADMIN_SESSION, FakeResult(value=attachment)]))
     attachment_response = client.get("/api/v1/super-admin/feedback/1/attachments/1")
     assert attachment_response.status_code == 200
     assert attachment_response.headers["cache-control"] == "private, no-store"

@@ -184,3 +184,21 @@ async def test_admin_token_stops_working_once_its_session_is_revoked(api_client)
     revoked = await api_client.get(path, headers=ADMIN_HEADERS)
     assert revoked.status_code == 401
     assert revoked.json()["detail"] == "STAFF_SESSION_REVOKED"
+
+
+@pytest.mark.integration
+@pytest.mark.asyncio
+async def test_super_admin_token_stops_working_once_its_session_is_signed_out(api_client):
+    path = "/api/v1/super-admin/users?page=1&limit=10"
+    headers = {"Authorization": "Bearer super-token"}
+    assert (await api_client.get(path, headers=headers)).status_code == 200
+
+    # Sign-out deletes the elevated session; the JWT stays signed and unexpired.
+    async with engine.begin() as connection:
+        await connection.execute(
+            text("DELETE FROM auth_sessions WHERE id = 'integration-super-session'")
+        )
+
+    revoked = await api_client.get(path, headers=headers)
+    assert revoked.status_code == 401
+    assert revoked.json()["detail"] == "STAFF_SESSION_REVOKED"

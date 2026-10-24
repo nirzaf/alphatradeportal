@@ -1,3 +1,8 @@
+import json
+import re
+import shutil
+import subprocess
+import textwrap
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -25,6 +30,54 @@ def test_incident_workflow_never_interpolates_issue_text_into_commands():
     assert "retention-days: 3" in workflow
     assert "permissions:\n  contents: read\n  issues: write" in workflow
     assert "cancel-in-progress: false" in workflow
+
+
+def test_incident_evidence_comment_script_runs_as_an_es_module(tmp_path: Path):
+    workflow = (ROOT / ".github/workflows/incident-remediation.yml").read_text(encoding="utf-8")
+    scripts = re.findall(
+        r"node --input-type=module <<'NODE'\n(.*?)\n[ ]*NODE\n", workflow, re.DOTALL
+    )
+    assert scripts, "the evidence comment script is no longer an ES module heredoc"
+    node = shutil.which("node")
+    assert node, "node is required to execute workflow scripts"
+    incident = tmp_path / "incident.json"
+    incident.write_text(
+        json.dumps({"collection_status": "complete", "deployed_commit": "abc1234", "events": []}),
+        encoding="utf-8",
+    )
+    # Stand in for the GitHub API: print what would be posted instead.
+    stub = tmp_path / "fetch-stub.mjs"
+    stub.write_text(
+        "globalThis.fetch = async (url, init) => {\n"
+        "  console.log(JSON.stringify({ url, body: JSON.parse(init.body).body }));\n"
+        "  return { ok: true, status: 201 };\n"
+        "};\n",
+        encoding="utf-8",
+    )
+    environment = {
+        "PATH": str(Path(node).parent),
+        "GH_TOKEN": "test-token",
+        "GH_REPOSITORY": "owner/repo",
+        "ISSUE_NUMBER": "7",
+        "INCIDENT_FILE": str(incident),
+        "RUN_URL": "https://github.com/owner/repo/actions/runs/1",
+    }
+
+    bodies = []
+    for script in scripts:
+        result = subprocess.run(
+            [node, "--input-type=module", "--import", stub.as_uri()],
+            input=textwrap.dedent(script),
+            env=environment,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        assert result.returncode == 0, result.stderr
+        posted = json.loads(result.stdout.strip().splitlines()[-1])
+        assert posted["url"] == "https://api.github.com/repos/owner/repo/issues/7/comments"
+        bodies.append(posted["body"])
+    assert any("- Deployed commit: abc1234" in body for body in bodies)
 
 
 def test_monitoring_provisioner_keeps_bridge_explicit_and_bounded():

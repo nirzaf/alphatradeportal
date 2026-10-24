@@ -211,3 +211,24 @@ def test_validate_production_env_requires_a_digest_pinned_nginx_override(
     errors = validate_production_env(env_file)
 
     assert (not any("NGINX_BASE_IMAGE" in error for error in errors)) is accepted
+
+
+@pytest.mark.parametrize(
+    ("public_url", "accepted"),
+    [
+        ("https://cdn.alphatradecentre.com", True),
+        ("https://cdn.alphatradecentre.com/", True),
+        ("http://cdn.alphatradecentre.com", False),
+        ("https://images.example.net", False),
+        ("http://localhost:9000", False),
+    ],
+)
+def test_validate_production_env_keeps_image_urls_on_the_csp_image_origin(
+    tmp_path: Path, public_url: str, accepted: bool
+):
+    env_file = tmp_path / ".env"
+    env_file.write_text(VALID_PRODUCTION_ENV + f"RUSTFS_PUBLIC_URL={public_url}\n")
+
+    errors = validate_production_env(env_file)
+
+    assert (not any("RUSTFS_PUBLIC_URL" in error for error in errors)) is accepted

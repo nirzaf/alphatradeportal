@@ -130,6 +130,10 @@ its own email-OTP session. Buyer support never accepts the Catalog Staff role.
 - **Super Admin routes** (`/api/v1/super-admin/**`) require the `super_admin`
   role and a valid email-OTP `super_admin_elevated` claim
   with a seven-day expiry (`SUPER_ADMIN_ELEVATION_REQUIRED` otherwise).
+  The token's `auth_sessions` row must also still be live with a Super Admin
+  email OTP verified inside that window, so sign-out or session revocation
+  ends access before the ten-minute JWT expires (`401 STAFF_SESSION_REVOKED`,
+  or `STAFF_SESSION_REQUIRED` for a token with no session).
   Mutations additionally require a fresh 15-minute step-up timestamp. Missing, expired, or
   insufficiently fresh elevation fails with the corresponding
   `SUPER_ADMIN_ELEVATION_REQUIRED`, `SUPER_ADMIN_ELEVATION_EXPIRED`, or

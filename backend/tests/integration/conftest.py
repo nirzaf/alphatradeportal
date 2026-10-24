@@ -28,6 +28,11 @@ async def reset_database(monkeypatch):
             "email": f"{subject}@example.test",
             "mfa": token == "admin-token",
             **({"session_id": "integration-admin-session"} if token == "admin-token" else {}),
+            **(
+                {"session_id": "integration-super-session"}
+                if token in {"super-token", "stale-super-token"}
+                else {}
+            ),
             "super_admin_elevated": token in {"super-token", "stale-super-token"},
             "super_admin_elevated_at": now if token == "super-token" else stale_at,
             "super_admin_elevated_until": (
@@ -69,11 +74,13 @@ async def reset_database(monkeypatch):
               ,('Integration Super','Super','integration-super@example.test','integration-super','super_admin','active','en')
         """)
         )
-        # Admin JWTs are honoured only while their email-OTP-verified session lives.
+        # Admin and Super Admin JWTs are honoured only while their
+        # email-OTP-verified session lives.
         await connection.execute(
             text("""
             INSERT INTO auth_users (id,name,email,email_verified)
-            VALUES ('integration-admin','Admin','admin@example.com',true)
+            VALUES ('integration-admin','Admin','admin@example.com',true),
+                   ('integration-super','Super','integration-super@example.test',true)
         """)
         )
         await connection.execute(
@@ -81,6 +88,14 @@ async def reset_database(monkeypatch):
             INSERT INTO auth_sessions (id,user_id,token,expires_at,updated_at,"mfaVerifiedAt")
             VALUES ('integration-admin-session','integration-admin','integration-admin-token',
                     NOW() + INTERVAL '1 day',NOW(),NOW())
+        """)
+        )
+        await connection.execute(
+            text("""
+            INSERT INTO auth_sessions
+              (id,user_id,token,expires_at,updated_at,"superAdminVerifiedAt")
+            VALUES ('integration-super-session','integration-super','integration-super-token',
+                    NOW() + INTERVAL '1 day',NOW(),NOW() - INTERVAL '1 hour')
         """)
         )
         await connection.execute(

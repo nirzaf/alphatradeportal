@@ -161,6 +161,19 @@ def validate_production_env(env_path: Path) -> list[str]:
     if env.get("OTP_TRACE_ENABLED", "").lower() in ("true", "1", "yes"):
         errors.append("OTP_TRACE_ENABLED is forbidden in production environments.")
 
+    # The portal Content-Security-Policy admits product images only from the
+    # Nginx CDN host, so stored image URLs must be minted for that origin.
+    rustfs_public_url = env.get("RUSTFS_PUBLIC_URL", "").strip().rstrip("/")
+    if (
+        base_domain
+        and rustfs_public_url
+        and rustfs_public_url != f"https://cdn.{base_domain}"
+    ):
+        errors.append(
+            f"RUSTFS_PUBLIC_URL must be https://cdn.{base_domain}, the only image origin "
+            "the portal Content-Security-Policy allows."
+        )
+
     # An override replaces the repository's digest-pinned Nginx base, so it
     # must be just as immutable or the build could pull a different image.
     nginx_base_image = env.get("NGINX_BASE_IMAGE", "").strip()
