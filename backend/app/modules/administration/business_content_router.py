@@ -226,7 +226,7 @@ async def broadcast_promo_banner(
 
 @router.post("/admin/business-content/broadcast/preview")
 async def preview_promo_broadcast(
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     _admin: Admin,
     body: CampaignAudienceRequest | None = None,
 ) -> dict[str, Any]:

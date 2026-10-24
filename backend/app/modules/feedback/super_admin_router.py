@@ -19,7 +19,7 @@ from app.modules.feedback.schemas import (
     FeedbackUpdateIn,
 )
 from app.platform.auth.access import RecentSuperAdmin, SuperAdmin
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.search import LIKE_ESCAPE, contains_pattern
 from app.platform.observability import audit as audit_service
 from app.platform.settings.config import settings
@@ -171,7 +171,7 @@ async def update_feedback(
     feedback_id: int,
     body: FeedbackUpdateIn,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> FeedbackDetail:
     entry = (
@@ -233,7 +233,7 @@ async def update_feedback(
 async def delete_feedback(
     feedback_id: int,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> Response:
     entry = (

@@ -21,7 +21,7 @@ from app.modules.notifications.stock_alerts_schemas import (
 )
 from app.platform.auth.access import require_buyer_owner
 from app.platform.auth.identity import AuthenticatedUser
-from app.platform.database.database import async_session, get_db
+from app.platform.database.database import async_session, get_commit_before_response_db, get_db
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 from app.platform.settings.runtime_values import get_runtime_values
@@ -108,7 +108,7 @@ async def list_stock_alerts(
 @router.post("", response_model=StockAlertOut, status_code=201)
 async def subscribe_stock_alert(
     body: StockAlertCreate,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
 ) -> StockAlertOut:
     if not await _inventory_enabled(db):
@@ -174,7 +174,7 @@ async def subscribe_stock_alert(
 @router.delete("/{product_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def remove_stock_alert(
     product_id: int,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
 ) -> None:
     alert = (

@@ -18,7 +18,7 @@ from app.modules.administration.schemas import (
     StageRestoreRequest,
 )
 from app.platform.auth.access import RecentSuperAdmin, SuperAdmin
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db
 from app.platform.observability import audit as audit_service
 
 router = APIRouter(prefix="/api/v1/super-admin", tags=["super-admin-recovery"])
@@ -130,7 +130,7 @@ async def start_backup_operation(
     ],
     body: RecoveryOperationRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict:
     if operation not in SAFE_OPERATIONS:
@@ -161,7 +161,7 @@ async def stage_recovery_point(
     recovery_point_id: str,
     body: StageRestoreRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict:
     if body.confirmation.casefold() != f"STAGE RESTORE {recovery_point_id}".casefold():
@@ -190,7 +190,7 @@ async def validate_staged_restore(
     job_id: str,
     body: RecoveryOperationRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict:
     if body.confirmation.casefold() != "VALIDATE RESTORE".casefold():

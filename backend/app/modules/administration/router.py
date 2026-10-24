@@ -76,7 +76,7 @@ from app.platform.auth.admin_client import (
     invoke as auth_invoke,
 )
 from app.platform.auth.identity import AuthenticatedUser
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.search import LIKE_ESCAPE, SEARCH_MAX_LENGTH, contains_pattern
 from app.platform.observability import audit as audit_service
 from app.platform.observability.audit import AuditEvent
@@ -625,7 +625,7 @@ async def update_user_status(
     user_id: int,
     body: StatusRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict[str, bool]:
     await _lock_super_admin_changes(db)
@@ -705,7 +705,7 @@ async def reset_user_mfa(
     user_id: int,
     body: ReasonRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict[str, bool]:
     target = await _get_user(db, user_id)
@@ -734,7 +734,7 @@ async def emergency_password_reset(
     user_id: int,
     body: ReasonRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict[str, bool]:
     target = await _get_user(db, user_id)
@@ -762,7 +762,7 @@ async def revoke_user_sessions(
     user_id: int,
     body: ReasonRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict[str, bool]:
     target = await _get_user(db, user_id)
@@ -785,7 +785,7 @@ async def update_user_role(
     user_id: int,
     body: RoleRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict[str, bool]:
     await _lock_super_admin_changes(db)
@@ -816,7 +816,7 @@ async def update_user_role(
 async def bulk_update_status(
     body: BulkStatusRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict[str, int]:
     unique_ids = sorted(set(body.user_ids))
@@ -912,7 +912,7 @@ async def override_order_decision(
     order_id: int,
     body: OrderDecisionOverride,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict[str, Any]:
     order_number = await db.scalar(select(Order.order_number).where(Order.id == order_id))
@@ -1015,7 +1015,7 @@ async def get_settings(
 async def patch_settings(
     body: SettingPatch,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict[str, Any]:
     _require_confirmation(body.confirmation, "APPLY SETTINGS")
@@ -1858,7 +1858,7 @@ async def image_enhancement_audit(
 async def reprocess_image_enhancements(
     body: ImageEnhancementReprocessRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict[str, Any]:
     requested_ids = sorted(set(body.product_ids))
@@ -1889,7 +1889,7 @@ async def reprocess_image_enhancements(
 async def retry_outbox(
     body: ReasonRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
 ) -> dict[str, int]:
     _require_confirmation(body.confirmation, "RETRY OUTBOX")
