@@ -1,7 +1,7 @@
 # Documentation handbook
 
 > **Last code audit:** 2026-10-19
-> **Backend migration head:** `057_index_hygiene`
+> **Backend migration head:** `058_explicit_fulfillment`
 
 This handbook is the single index for every tracked Markdown file. It says how
 much to trust each document, which document owns each subject, and what must

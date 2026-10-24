@@ -36,13 +36,14 @@ def product(*, stock=100, reserved=10):
     )
 
 
-def item(*, quantity=10, fulfilled=0):
+def item(*, quantity=10, fulfilled=0, fulfilled_explicit=False):
     return OrderItem(
         id=1,
         order_id=1,
         product_id=1,
         quantity=quantity,
         fulfilled_quantity=fulfilled,
+        fulfilled_quantity_explicit=fulfilled_explicit,
         unit_price=Decimal("100"),
     )
 
@@ -63,14 +64,14 @@ def test_submission_reserves_without_deducting_stock_and_flag_is_explicit():
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("fulfilled", "expected_stock", "expected_fulfilled"),
-    [(0, 90, 10), (8, 92, 8)],
+    ("fulfilled", "fulfilled_explicit", "expected_stock", "expected_fulfilled"),
+    [(0, False, 90, 10), (0, True, 100, 0), (8, True, 92, 8)],
 )
 async def test_dispatch_deducts_shipped_and_clears_full_reservation(
-    fulfilled, expected_stock, expected_fulfilled
+    fulfilled, fulfilled_explicit, expected_stock, expected_fulfilled
 ):
     stocked = product()
-    order_item = item(fulfilled=fulfilled)
+    order_item = item(fulfilled=fulfilled, fulfilled_explicit=fulfilled_explicit)
     await apply_transition_stock_effects(
         FakeSession([FakeResult(rows=[stocked])]),
         [order_item],
@@ -80,6 +81,7 @@ async def test_dispatch_deducts_shipped_and_clears_full_reservation(
     assert stocked.stock == expected_stock
     assert stocked.reserved_stock == 0
     assert order_item.fulfilled_quantity == expected_fulfilled
+    assert order_item.fulfilled_quantity_explicit is True
 
 
 @pytest.mark.asyncio
@@ -165,7 +167,7 @@ async def test_effective_runtime_flag_wins_over_opposite_static_value(monkeypatc
         assert terminal_product.stock == 100
 
     dispatch_product = product(reserved=10)
-    dispatch_item = item(fulfilled=8)
+    dispatch_item = item(fulfilled=8, fulfilled_explicit=True)
     await apply_transition_stock_effects(
         FakeSession([FakeResult(rows=[dispatch_product])]),
         [dispatch_item],

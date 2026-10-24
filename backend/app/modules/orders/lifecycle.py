@@ -232,11 +232,12 @@ async def transition_order_lifecycle(
         .all()
     )
     if to_status == "dispatched":
-        # Fulfilled quantity is a commercial record used by delivered-order
-        # claims. Finalize it even when this order never owned stock reserves.
+        # Older order rows have no explicit fulfilment edit. Default those to
+        # the full line; preserve an explicitly recorded zero as zero shipped.
         for item in items:
-            if item.fulfilled_quantity <= 0:
+            if not item.fulfilled_quantity_explicit:
                 item.fulfilled_quantity = item.quantity
+                item.fulfilled_quantity_explicit = True
     try:
         if allow_override and previous_status == "rejected" and to_status == "approved":
             await adjust_stock_for_decision_override(

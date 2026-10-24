@@ -69,6 +69,7 @@ async def build_order_detail(db: AsyncSession, order: Order) -> OrderDetailOut:
                 original_price=item.original_price,
                 line_total=item.line_total,
                 fulfilled=item.fulfilled_quantity,
+                fulfillment_explicit=bool(item.fulfilled_quantity_explicit),
             )
             for item in items_result.scalars().all()
         ],

@@ -485,7 +485,7 @@ async def test_reservation_expiry_uses_persisted_order_marker_not_runtime_flag(a
 
 @pytest.mark.parametrize(
     ("fulfilled_quantity", "expected_stock", "expected_fulfilled"),
-    [(0, 6, 4), (3, 7, 3)],
+    [(None, 6, 4), (0, 10, 0), (3, 7, 3)],
 )
 async def test_dispatch_persists_actual_quantity_and_clears_full_reservation(
     api_client, fulfilled_quantity, expected_stock, expected_fulfilled
@@ -507,7 +507,7 @@ async def test_dispatch_persists_actual_quantity_and_clears_full_reservation(
         json={"status": "processing"},
     )
     assert processing.status_code == 200
-    if fulfilled_quantity:
+    if fulfilled_quantity is not None:
         fulfillment = await api_client.put(
             f"/api/admin/orders/{order_id}/items",
             headers=ADMIN_HEADERS,

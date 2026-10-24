@@ -106,7 +106,14 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
       }
       setDetail(data);
       setEditedQuantities(Object.fromEntries(data.items.map((item) => [item.id, item.quantity])));
-      setFulfillment(Object.fromEntries(data.items.map((item) => [item.id, item.fulfilled])));
+      setFulfillment(
+        Object.fromEntries(
+          data.items.map((item) => [
+            item.id,
+            item.fulfillment_explicit ? item.fulfilled : item.quantity,
+          ]),
+        ),
+      );
       setShipment({
         carrier: data.carrier ?? "",
         tracking_reference: data.tracking_reference ?? "",
@@ -452,7 +459,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                                 type="number"
                                 min={0}
                                 max={currentQty}
-                                value={fulfillment[item.id] ?? 0}
+                                value={fulfillment[item.id] ?? currentQty}
                                 disabled={!fulfillmentEditable || busy}
                                 name={`fulfilled-${item.id}`}
                                 aria-label={`${t("fulfilled")} ${item.name ?? item.sku}`}
@@ -469,7 +476,9 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
                               />
                             ) : (
                               <span className="font-bold tabular-nums">
-                                {formatNumber(item.fulfilled)}
+                                {formatNumber(
+                                  item.fulfillment_explicit ? item.fulfilled : item.quantity,
+                                )}
                               </span>
                             )}
                           </td>
@@ -613,7 +622,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
               <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark">
                 {t("fulfillmentStatus")}
               </span>
-              <p className="text-xs text-slate-500">{t("fulfillmentQuantityHelp")}</p>
+              <p className="text-sm text-slate-600">{t("fulfillmentQuantityHelp")}</p>
               <button
                 type="button"
                 className="min-h-11 px-4 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50 transition-colors shadow-2xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"

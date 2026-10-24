@@ -465,6 +465,7 @@ export type OrderDetailItem = {
   original_price: number | null;
   line_total: number | null;
   fulfilled: number;
+  fulfillment_explicit: boolean;
 };
 
 export type OrderStatusHistoryEntry = {

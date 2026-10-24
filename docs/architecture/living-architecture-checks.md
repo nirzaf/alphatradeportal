@@ -9,7 +9,7 @@ mapping by [system model evidence](./system-model.evidence.md).
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `057_index_hygiene`
+> **Backend migration head:** `058_explicit_fulfillment`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -36,7 +36,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 pnpm run check:docs
-test "$(python3 scripts/migration_head.py)" = "057_index_hygiene"
+test "$(python3 scripts/migration_head.py)" = "058_explicit_fulfillment"
 ```
 
 The migration helper derives the single head from revision/down-revision

@@ -1109,6 +1109,7 @@ def test_record_shipment_with_dispatched_status_uses_canonical_lifecycle(
         product_id=10,
         quantity=5,
         fulfilled_quantity=3,
+        fulfilled_quantity_explicit=True,
         unit_price=Decimal("250.00"),
     )
     product = make_product(stock=10, reserved=5)
@@ -1151,8 +1152,12 @@ def test_record_shipment_with_dispatched_status_uses_canonical_lifecycle(
     assert len(transition_audits) == 1
 
 
-def test_record_shipment_finalizes_fulfilled_quantity_when_inventory_is_disabled(
-    client, admin_identity, monkeypatch
+@pytest.mark.parametrize(
+    ("fulfilled_explicit", "expected_fulfilled"),
+    [(False, 5), (True, 0)],
+)
+def test_record_shipment_preserves_explicit_zero_when_inventory_is_disabled(
+    client, admin_identity, monkeypatch, fulfilled_explicit, expected_fulfilled
 ):
     from unittest.mock import AsyncMock
 
@@ -1170,6 +1175,7 @@ def test_record_shipment_finalizes_fulfilled_quantity_when_inventory_is_disabled
         product_id=10,
         quantity=5,
         fulfilled_quantity=0,
+        fulfilled_quantity_explicit=fulfilled_explicit,
         unit_price=Decimal("250.00"),
     )
     buyer = make_user(user_id=1)
@@ -1186,7 +1192,8 @@ def test_record_shipment_finalizes_fulfilled_quantity_when_inventory_is_disabled
 
     assert response.status_code == 200
     assert order.status == "dispatched"
-    assert order_item.fulfilled_quantity == order_item.quantity
+    assert order_item.fulfilled_quantity == expected_fulfilled
+    assert order_item.fulfilled_quantity_explicit is True
 
 
 def test_record_shipment_rejects_unknown_status_without_loading_or_mutating_order(

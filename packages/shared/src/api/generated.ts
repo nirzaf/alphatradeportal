@@ -4357,6 +4357,8 @@ export interface components {
              * @default 0
              */
             fulfilled: number;
+            /** Fulfillment Explicit */
+            fulfillment_explicit: boolean;
         };
         /** OrderListResponse */
         OrderListResponse: {

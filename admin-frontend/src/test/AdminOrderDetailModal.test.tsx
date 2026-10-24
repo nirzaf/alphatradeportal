@@ -39,6 +39,7 @@ const submittedOrder = {
       pack: "12 packs",
       quantity: 4,
       fulfilled: 0,
+      fulfillment_explicit: false,
       unit_price: 300,
     },
   ],
@@ -196,7 +197,32 @@ describe("admin order detail", () => {
     await screen.findByText("Ceylon Tea");
     expect(screen.queryByRole("spinbutton", { name: /Quantity Ceylon Tea/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /apply modifications/i })).toBeNull();
-    expect(screen.getByRole("spinbutton", { name: /Fulfilled Ceylon Tea/i })).toBeTruthy();
+    expect(
+      (screen.getByRole("spinbutton", { name: /Fulfilled Ceylon Tea/i }) as HTMLInputElement).value,
+    ).toBe("4");
     expect(screen.getByRole("button", { name: /save fulfillment/i })).toBeTruthy();
+  });
+
+  it("saves an explicitly entered zero instead of treating it as the full line", async () => {
+    orderApi.getAdminOrder.mockResolvedValue(approvedOrder);
+    orderApi.updateFulfillment.mockResolvedValue({ ok: true });
+    render(
+      <LanguageProvider>
+        <AdminOrderDetailModal orderId={21} onClose={vi.fn()} onMutated={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    const input = (await screen.findByRole("spinbutton", {
+      name: /Fulfilled Ceylon Tea/i,
+    })) as HTMLInputElement;
+    expect(input.value).toBe("4");
+    fireEvent.change(input, { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: /save fulfillment/i }));
+
+    await waitFor(() =>
+      expect(orderApi.updateFulfillment).toHaveBeenCalledWith(21, [
+        { item_id: 7, fulfilled_quantity: 0 },
+      ]),
+    );
   });
 });
