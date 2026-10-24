@@ -89,7 +89,7 @@ async def test_support_uses_target_permissions_and_never_super_admin():
     with pytest.raises(HTTPException):
         await require_role("admin")(buyer, grant(), AsyncMock())
     with pytest.raises(HTTPException):
-        await require_super_admin(admin, grant(support_role="admin", mfa=True))
+        await require_super_admin(admin, grant(support_role="admin", mfa=True), AsyncMock())
     buyer.status = "suspended"
     with pytest.raises(HTTPException) as error:
         await require_active_user(buyer)

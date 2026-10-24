@@ -1,4 +1,5 @@
 import time
+from datetime import timedelta
 from typing import Annotated, Awaitable, Callable
 
 from fastapi import Depends, HTTPException, status
@@ -13,6 +14,16 @@ from app.platform.database.database import get_db
 SUPER_ADMIN_ELEVATION_TTL_SECONDS = 60 * 60 * 24 * 7
 SUPER_ADMIN_STEP_UP_TTL_SECONDS = 15 * 60
 SUPER_ADMIN_CLOCK_SKEW_SECONDS = 30
+
+# Better Auth's session table, read only to prove a staff JWT's session lives.
+AUTH_SESSIONS = table(
+    "auth_sessions",
+    column("id", String),
+    column("user_id", String),
+    column("expires_at", DateTime(timezone=True)),
+    column("mfaVerifiedAt", DateTime(timezone=True)),
+    column("superAdminVerifiedAt", DateTime(timezone=True)),
+)
 
 
 def _super_admin_elevation_error(identity: CurrentIdentity, now: int | None = None) -> str | None:
@@ -91,20 +102,40 @@ async def _require_live_staff_session(
     session_id = identity.get("session_id")
     if not isinstance(session_id, str) or not session_id:
         raise HTTPException(status_code=401, detail="STAFF_SESSION_REQUIRED")
-    sessions = table(
-        "auth_sessions",
-        column("id", String),
-        column("user_id", String),
-        column("expires_at", DateTime(timezone=True)),
-        column("mfaVerifiedAt", DateTime(timezone=True)),
-    )
     active_session = (
         await db.execute(
-            select(sessions.c.id).where(
-                sessions.c.id == session_id,
-                sessions.c.user_id == current_user.auth_user_id,
-                sessions.c.expires_at > func.now(),
-                sessions.c.mfaVerifiedAt.is_not(None),
+            select(AUTH_SESSIONS.c.id).where(
+                AUTH_SESSIONS.c.id == session_id,
+                AUTH_SESSIONS.c.user_id == current_user.auth_user_id,
+                AUTH_SESSIONS.c.expires_at > func.now(),
+                AUTH_SESSIONS.c.mfaVerifiedAt.is_not(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if active_session is None:
+        raise HTTPException(status_code=401, detail="STAFF_SESSION_REVOKED")
+
+
+async def _require_live_super_admin_session(
+    current_user: AuthenticatedUser, identity: CurrentIdentity, db: AsyncSession
+) -> None:
+    """Deny an elevated JWT once its session is signed out, revoked, or expired.
+
+    The rule matches the auth-service support-grant check: a live session whose
+    Super Admin email OTP was verified within the elevation window.
+    """
+    session_id = identity.get("session_id")
+    if not isinstance(session_id, str) or not session_id:
+        raise HTTPException(status_code=401, detail="STAFF_SESSION_REQUIRED")
+    verified_at = AUTH_SESSIONS.c.superAdminVerifiedAt
+    active_session = (
+        await db.execute(
+            select(AUTH_SESSIONS.c.id).where(
+                AUTH_SESSIONS.c.id == session_id,
+                AUTH_SESSIONS.c.user_id == current_user.auth_user_id,
+                AUTH_SESSIONS.c.expires_at > func.now(),
+                verified_at <= func.now(),
+                verified_at > func.now() - timedelta(seconds=SUPER_ADMIN_ELEVATION_TTL_SECONDS),
             )
         )
     ).scalar_one_or_none()
@@ -127,6 +158,7 @@ def require_role(role: str) -> Callable[..., Awaitable[AuthenticatedUser]]:
             )
         if current_user.role == "super_admin":
             _require_valid_super_admin_elevation(identity)
+            await _require_live_super_admin_session(current_user, identity, db)
             return current_user
         if role == "admin":
             if identity.get("mfa") is not True:
@@ -162,22 +194,28 @@ Admin = Annotated[AuthenticatedUser, Depends(require_role("admin"))]
 
 
 async def require_super_admin(
-    current_user: ActiveUser, identity: CurrentIdentity
+    current_user: ActiveUser,
+    identity: CurrentIdentity,
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AuthenticatedUser:
     if current_user.role != "super_admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION")
     _require_valid_super_admin_elevation(identity)
+    await _require_live_super_admin_session(current_user, identity, db)
     return current_user
 
 
 async def require_buyer_portal_access(
-    current_user: ActiveUser, identity: CurrentIdentity
+    current_user: ActiveUser,
+    identity: CurrentIdentity,
+    db: Annotated[AsyncSession, Depends(get_db)],
 ) -> AuthenticatedUser:
     """Allow Buyers and elevated Super Admins to inspect the Buyer dashboard."""
     if current_user.role == "buyer":
         return current_user
     if current_user.role == "super_admin":
         _require_valid_super_admin_elevation(identity)
+        await _require_live_super_admin_session(current_user, identity, db)
         return current_user
     raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION")
 

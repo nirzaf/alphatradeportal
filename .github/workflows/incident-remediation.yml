@@ -116,7 +116,7 @@ jobs:
         shell: bash
         run: |
           node --input-type=module <<'NODE'
-          const fs = require('node:fs');
+          import fs from 'node:fs';
           const incident = JSON.parse(fs.readFileSync(process.env.INCIDENT_FILE, 'utf8'));
           const safe = (value, fallback = 'unknown') => (
             typeof value === 'string' && /^[A-Za-z0-9:._/-]{1,128}$/.test(value) ? value : fallback

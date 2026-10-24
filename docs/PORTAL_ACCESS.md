@@ -32,7 +32,8 @@ typed confirmation is required. Catalog Staff opens in the Admin portal, with
 the Catalog Staff role kept distinct from the destination portal. The original
 dashboard, URL, and login remain open. Fresh Super Admin email-OTP verification
 within 15 minutes is required; stale verification returns the operator to the
-existing step-up flow.
+existing step-up flow. Signing out of the Super Admin portal ends its API access
+immediately: every request re-checks that the elevated session still exists.
 
 The new tab uses the selected user's live role, profile, language preference,
 account status, and ownership checks. Business actions affect that real account;

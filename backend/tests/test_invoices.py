@@ -713,11 +713,13 @@ def test_invoice_bearer_allows_only_the_entitled_active_role_paths(client, monke
         now = int(datetime.now(timezone.utc).timestamp())
         identity.update(
             {
+                "session_id": "super-admin-session",
                 "super_admin_elevated": True,
                 "super_admin_elevated_at": now,
                 "super_admin_elevated_until": now + 7 * 24 * 60 * 60,
             }
         )
+        lookups.append(FakeResult("super-admin-session"))
     _set_invoice_identity(monkeypatch, identity)
 
     order = _available_invoice_order(order_id=51, buyer_id=1)
