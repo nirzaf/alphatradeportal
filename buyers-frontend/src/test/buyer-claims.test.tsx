@@ -35,17 +35,44 @@ function mount() {
     </BrowserRouter>,
   );
 }
+const originalLocation = window.location;
+const originalCreateObjectURL = URL.createObjectURL;
+const originalRevokeObjectURL = URL.revokeObjectURL;
+
+/** Observe navigation of this tab; jsdom's own Location.assign cannot be spied on. */
+function interceptLocationAssign() {
+  const assign = vi.fn();
+  const { href, origin, protocol, host, hostname, port, pathname, search, hash } = originalLocation;
+  Object.defineProperty(window, "location", {
+    configurable: true,
+    value: { href, origin, protocol, host, hostname, port, pathname, search, hash, assign },
+  });
+  return assign;
+}
+
+function previewTab() {
+  return { opener: window as unknown, location: { href: "about:blank" }, close: vi.fn() };
+}
+
 beforeEach(() => {
   window.history.replaceState(null, "", "/?keep=1");
   vi.mocked(listClaims).mockResolvedValue([claim]);
+  URL.createObjectURL = vi.fn(() => "blob:evidence");
+  URL.revokeObjectURL = vi.fn();
 });
 afterEach(() => {
   cleanup();
+  Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
+  URL.createObjectURL = originalCreateObjectURL;
+  URL.revokeObjectURL = originalRevokeObjectURL;
+  vi.restoreAllMocks();
   vi.resetAllMocks();
   vi.unstubAllGlobals();
 });
 
 it("renders status, notes, private evidence and actionable download errors", async () => {
+  const preview = previewTab();
+  vi.spyOn(window, "open").mockReturnValue(preview as unknown as Window);
   vi.mocked(downloadClaimAttachment).mockRejectedValueOnce(new Error("offline"));
   mount();
   expect(await screen.findByText("Damaged packaging")).toBeTruthy();
@@ -53,19 +80,41 @@ it("renders status, notes, private evidence and actionable download errors", asy
   fireEvent.click(screen.getByRole("button", { name: "evidence.webp" }));
   expect(await screen.findByRole("alert")).toBeTruthy();
   expect(downloadClaimAttachment).toHaveBeenCalledWith(25, 2);
-  const open = vi.spyOn(window, "open").mockReturnValue({} as Window);
-  URL.createObjectURL = vi.fn(() => "blob:evidence");
-  URL.revokeObjectURL = vi.fn();
+  // A failed download closes the tab it opened rather than leaving it blank.
+  expect(preview.close).toHaveBeenCalled();
+});
+
+it("opens evidence in a new tab and keeps the claims page in this tab", async () => {
+  const preview = previewTab();
+  const open = vi.spyOn(window, "open").mockReturnValue(preview as unknown as Window);
   vi.mocked(downloadClaimAttachment).mockResolvedValueOnce({
     blob: new Blob(["proof"]),
     filename: "evidence.webp",
   });
-  fireEvent.click(screen.getByRole("button", { name: "evidence.webp" }));
-  await waitFor(() =>
-    expect(open).toHaveBeenCalledWith("blob:evidence", "_blank", "noopener,noreferrer"),
-  );
+  mount();
+  const button = await screen.findByRole("button", { name: "evidence.webp" });
+  const assign = interceptLocationAssign();
+  fireEvent.click(button);
+  await waitFor(() => expect(preview.location.href).toBe("blob:evidence"));
+  // The tab opens during the click, before the download, so it is not blocked;
+  // without "noopener" the handle is real, and opener is cleared instead.
+  expect(open).toHaveBeenCalledWith("about:blank", "_blank");
+  expect(preview.opener).toBeNull();
+  expect(assign).not.toHaveBeenCalled();
   expect(screen.queryByRole("alert")).toBeNull();
-  open.mockRestore();
+});
+
+it("shows evidence in this tab only when the browser blocks the new tab", async () => {
+  vi.spyOn(window, "open").mockReturnValue(null);
+  vi.mocked(downloadClaimAttachment).mockResolvedValueOnce({
+    blob: new Blob(["proof"]),
+    filename: "evidence.webp",
+  });
+  mount();
+  const button = await screen.findByRole("button", { name: "evidence.webp" });
+  const assign = interceptLocationAssign();
+  fireEvent.click(button);
+  await waitFor(() => expect(assign).toHaveBeenCalledWith("blob:evidence"));
 });
 
 it("uses bounded cursor filters while preserving unrelated URL state", async () => {

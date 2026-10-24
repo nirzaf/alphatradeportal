@@ -65,13 +65,21 @@ export default function BuyerClaims() {
     if (attachmentAction) return;
     setAttachmentAction(action);
     setAttachmentError(false);
+    // Open the tab while the click still counts as user activation, and keep
+    // its handle: with "noopener" window.open always returns null.
+    const preview = window.open("about:blank", "_blank");
     try {
       const { blob } = await downloadClaimAttachment(claimId, attachmentId);
       const url = URL.createObjectURL(blob);
-      const popup = window.open(url, "_blank", "noopener,noreferrer");
-      if (!popup) window.location.assign(url);
+      if (preview) {
+        preview.opener = null;
+        preview.location.href = url;
+      } else {
+        window.location.assign(url);
+      }
       window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch {
+      preview?.close();
       setAttachmentError(true);
     } finally {
       setAttachmentAction(null);
