@@ -12,7 +12,7 @@ from app.modules.analytics.schemas import CatalogAnalyticsAccepted, CatalogAnaly
 from app.modules.catalog.public import Product
 from app.platform.auth.access import require_role
 from app.platform.auth.identity import AuthenticatedUser
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db
 from app.platform.observability.observability import log_event
 
 router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
@@ -24,7 +24,7 @@ router = APIRouter(prefix="/api/v1/analytics", tags=["analytics"])
 async def ingest_catalog_events(
     body: CatalogAnalyticsBatch,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[AuthenticatedUser, Depends(require_role("buyer"))],
 ) -> CatalogAnalyticsAccepted:
     event_ids = [event.event_id for event in body.events]

@@ -13,7 +13,7 @@ from app.platform.auth.access import Admin
 from app.platform.auth.admin_client import AuthAdminServiceError, invoke
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.http.client import get_http_client
 from app.platform.observability.audit import record_event
 from app.platform.observability.observability import log_event, request_headers
@@ -83,7 +83,9 @@ async def list_staff(
 
 @router.post("", response_model=StaffOut, status_code=201)
 async def create_staff(
-    body: StaffCreate, admin: StaffAdministrator, db: Annotated[AsyncSession, Depends(get_db)]
+    body: StaffCreate,
+    admin: StaffAdministrator,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
 ) -> StaffOut:
     # Release the authentication heartbeat write before the auth service locks the sponsor.
     await db.commit()
@@ -119,7 +121,7 @@ async def update_staff(
     body: StaffPatch,
     request: Request,
     admin: StaffAdministrator,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
 ) -> StaffOut:
     user = (
         await db.execute(
@@ -161,7 +163,9 @@ async def update_staff(
 
 @router.post("/{staff_id}/password-reset")
 async def reset_staff_password(
-    staff_id: int, admin: StaffAdministrator, db: Annotated[AsyncSession, Depends(get_db)]
+    staff_id: int,
+    admin: StaffAdministrator,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
 ) -> dict[str, bool]:
     user = (
         await db.execute(select(User).where(User.id == staff_id, User.role == "catalog_staff"))
@@ -184,7 +188,9 @@ async def reset_staff_password(
 
 @router.post("/{staff_id}/invitation")
 async def resend_staff_invitation(
-    staff_id: int, admin: StaffAdministrator, db: Annotated[AsyncSession, Depends(get_db)]
+    staff_id: int,
+    admin: StaffAdministrator,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
 ) -> dict[str, bool]:
     user = (
         await db.execute(

@@ -10,7 +10,7 @@ from app.modules.buyers.user_schemas import UserOut
 from app.platform.auth.access import ActiveUser
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import CurrentIdentity
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db
 from app.platform.observability.audit import record_event as record_audit_event
 
 router = APIRouter(prefix="/api/v1/users", tags=["users"])
@@ -81,7 +81,7 @@ async def update_profile(
     request: Request,
     current_user: ActiveUser,
     identity: CurrentIdentity,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
 ) -> UserOut:
     """Buyer self-service profile update (spec §13.1)."""
     updates = body.model_dump(exclude_unset=True)

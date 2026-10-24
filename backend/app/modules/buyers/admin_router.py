@@ -13,7 +13,7 @@ from app.modules.buyers.models import User
 from app.modules.buyers.schemas import BuyerStatusUpdate
 from app.platform.auth.access import require_role
 from app.platform.auth.identity import AuthenticatedUser
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
@@ -39,7 +39,7 @@ async def update_buyer_status(
     body: BuyerStatusUpdate,
     buyer_id: int,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
 ) -> dict[str, bool]:
     if body.id != buyer_id:

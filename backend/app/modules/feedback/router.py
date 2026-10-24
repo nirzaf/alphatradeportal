@@ -15,7 +15,7 @@ from app.modules.feedback.schemas import (
 from app.modules.feedback.service import create_feedback, to_submission_out
 from app.platform.auth.access import CatalogManager, require_role
 from app.platform.auth.identity import AuthenticatedUser
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db
 from app.platform.settings.config import settings
 
 router = APIRouter(prefix="/api/v1", tags=["feedback"])
@@ -103,7 +103,7 @@ async def _submit_feedback(
 @router.post("/feedback", response_model=FeedbackSubmissionOut, status_code=status.HTTP_201_CREATED)
 async def submit_buyer_feedback(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     buyer: Annotated[AuthenticatedUser, Depends(require_role("buyer"))],
     category: FeedbackCategory = Form(...),
     subject: str = Form(...),
@@ -137,7 +137,7 @@ async def submit_buyer_feedback(
 )
 async def submit_admin_feedback(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: CatalogManager,
     category: FeedbackCategory = Form(...),
     subject: str = Form(...),

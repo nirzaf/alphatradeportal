@@ -33,7 +33,7 @@ from app.modules.media.media_enhancement import enqueue_media_asset
 from app.modules.media.models import MediaAsset, MediaAssetJob
 from app.platform.auth.access import require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
-from app.platform.database.database import get_db
+from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.search import LIKE_ESCAPE, SEARCH_MAX_LENGTH, contains_pattern
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
@@ -336,7 +336,7 @@ async def list_media_assets(
 async def upload_media_assets(
     files: Annotated[list[UploadFile], File(min_length=1, max_length=MAX_BATCH_UPLOAD_COUNT)],
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MediaUploadResponse:
     request_id = request.headers.get("x-request-id")
@@ -479,7 +479,7 @@ async def update_media_asset(
     asset_id: int,
     body: MediaUpdateRequest,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MediaAssetOut:
     asset = (
@@ -520,7 +520,7 @@ async def delete_media_asset(
     asset_id: int,
     request: Request,
     background_tasks: BackgroundTasks,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
     asset = (
@@ -614,7 +614,7 @@ async def delete_media_asset(
 async def enhance_media_asset(
     asset_id: int,
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MediaAssetOut:
     asset = (
@@ -682,7 +682,7 @@ async def review_media_enhancement(
     body: MediaEnhanceReviewRequest,
     request: Request,
     background_tasks: BackgroundTasks,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MediaAssetOut:
     asset = (
@@ -790,7 +790,7 @@ def _catalog_owned_object_key(url: str) -> str | None:
 @router.post("/sync", response_model=MediaSyncResponse)
 async def sync_catalog_media(
     request: Request,
-    db: Annotated[AsyncSession, Depends(get_db)],
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MediaSyncResponse:
     """Sync catalog product images into the media library."""
