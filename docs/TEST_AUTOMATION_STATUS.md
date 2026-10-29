@@ -26,6 +26,20 @@ application behavior as `94e9f46a`. Current local full CI passed 210 browser
 journeys and 15 built PWA cases without retries before this build-context fix;
 exact final hosted CI and image rehearsal remain mandatory.
 
+A later full run exposed a browser-fixture race: the settings dialog closed
+before its post-save refetch settled, so the next edit could be overwritten and
+leave maintenance enabled. The control-plane journey now asserts both persisted
+PATCH/GET values and settled controls before continuing. The affected five-journey
+cohort passed with one worker and zero retries. The final full suite remains a
+separate gate.
+
+The exact-image `77346efe` / `7748c2a2` disposable rehearsal passed all five
+forward-only checks: populated 058-to-060 preservation, registry-v2 access denial,
+revoked-session/invoice rejection, maintenance responses and zero-client writer
+observation. This is isolated execution evidence, not a production cutover or
+backup restoration. Final candidate bindings must be refreshed after test-only
+follow-ups.
+
 > **Status:** Current implementation record
 > **Last code audit:** 2026-09-09
 
