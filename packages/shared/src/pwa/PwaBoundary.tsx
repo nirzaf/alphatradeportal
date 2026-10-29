@@ -313,7 +313,7 @@ function EnabledPwaBoundary({ children, enabled, release }: PwaProps) {
       {!blocked && (
         <aside
           aria-label={t("pwaAppOptions")}
-          className="fixed bottom-3 left-3 z-40 max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 bg-white p-2 text-slate-900 shadow-sm"
+          className="m-3 w-fit max-w-[calc(100vw-1.5rem)] rounded-xl border border-slate-200 bg-white p-2 text-slate-900 shadow-sm"
         >
           <details>
             <summary className="min-h-11 cursor-pointer rounded-lg px-3 py-3 text-sm font-semibold focus-visible:outline-2">
