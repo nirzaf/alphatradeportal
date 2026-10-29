@@ -489,7 +489,7 @@ services:
       start_period: 10s
 
   health-monitor:
-    image: python:3.15.0-alpine@sha256:2699b90f4d562a22e2dd076c82f964032f64814204bff36d271a54ba4cc2c7e2
+    image: python:3.15.2-alpine@sha256:20a82dbc2783112ddb91d1534603f802d222a3e63e593cd002eb2ac534e70211
     container_name: alphatrade-health-monitor
     profiles: ["observability"]
     restart: unless-stopped

@@ -153,7 +153,7 @@ pnpm run test:operational
 
 ## Container dependency-install invariant
 
-The repository pins Node.js `24.19.0` and pnpm `12.1.0` in the root manifest,
+The repository pins Node.js `26.13.0` and pnpm `12.1.0` in the root manifest,
 `.nvmrc`, CI, and the container build files. A package-manager upgrade is not
 by itself evidence of a package-manager failure. When a release is slow or a
 container build fails, inspect the failing command and dependency lifecycle
@@ -808,15 +808,19 @@ catalog fingerprints. Keep the original dump checksum as import provenance.
 Normal hourly cycles cannot initialize unready subscription tables. Resume the
 previous mirror schedule only after a successful bounded cycle and health check.
 
-The current `auth:migrate` cutover is ordered and fail-closed. It locks the
-existing `auth_accounts` table, inventories the credential-only provider data,
-rejects duplicates or unexpected providers, backfills Better Auth 1.7's
-required `local:credential` issuer and stable linked-user account ID, enforces
-the compound unique identity, and commits atomically. The version-matched 1.7
-`auth` CLI then reconciles the remaining schema before the Super Admin helper
-runs. A fresh database skips the backfill and is created directly by that CLI.
-Retain a restorable PostgreSQL backup through the rollback window because the
-source rollback wrapper intentionally does not reverse this schema change.
+The current `auth:migrate` cutover is ordered and fail-closed. Its first pass
+locks an existing `auth_accounts` table, inventories the credential-only
+provider data, rejects duplicates or unexpected providers, and backfills the
+legacy `local:credential` issuer and linked-user account ID atomically. The
+version-matched 1.7 `auth` CLI reconciles the schema, then the same backfill
+runs again so a fresh database receives the application-owned issuer column
+after the CLI creates `auth_accounts`. The issuer column stays nullable because
+Better Auth 1.7.3 and later no longer write it; a database default preserves
+the value used by repository-owned credential lookups. The migration drops the
+temporary issuer/account-ID unique index from 1.7.0-1.7.2 and keeps Better Auth's
+provider/account identity. The Super Admin helper runs last. Retain a
+restorable PostgreSQL backup through the rollback window because the source
+rollback wrapper intentionally does not reverse this schema change.
 
 ## Manual source recovery
 

@@ -1,7 +1,8 @@
-FROM node:26.12.1-alpine@sha256:40cd011b55415bc894e45b02fdd5a5dfde056921b7d23a64c74f80497af48797 AS build
+FROM node:26.13.0-alpine@sha256:c6ad9e9c1d80f6eb607c26b4b0a132ff7a2344fad1c78ea3baa2a7d4c8de6d94 AS build
 WORKDIR /workspace
 ENV pnpm_config_verify_deps_before_run=false
 RUN apk add --no-cache libstdc++ \
+    && npm install --global --ignore-scripts corepack@0.36.0 \
     && corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY auth-service/package.json auth-service/package.json
@@ -23,12 +24,13 @@ ENV NODE_OPTIONS=--experimental-strip-types
 WORKDIR /workspace/auth-service
 CMD ["pnpm", "run", "auth:migrate"]
 
-FROM node:26.12.1-alpine@sha256:40cd011b55415bc894e45b02fdd5a5dfde056921b7d23a64c74f80497af48797 AS runtime
+FROM node:26.13.0-alpine@sha256:c6ad9e9c1d80f6eb607c26b4b0a132ff7a2344fad1c78ea3baa2a7d4c8de6d94 AS runtime
 WORKDIR /workspace
 ENV NODE_ENV=production
 ENV NODE_OPTIONS=--experimental-strip-types
 ENV pnpm_config_verify_deps_before_run=false
 RUN apk add --no-cache libstdc++ \
+    && npm install --global --ignore-scripts corepack@0.36.0 \
     && corepack enable
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY auth-service/package.json auth-service/package.json

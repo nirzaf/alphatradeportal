@@ -1,0 +1,5 @@
+# Keep the repository-script rule set stable across Ruff upgrades. These were
+# Ruff's defaults before v0.17 expanded the default set; backend/pyproject.toml
+# separately adds import-order checks for backend Python code.
+[lint]
+select = ["E4", "E7", "E9", "F"]
