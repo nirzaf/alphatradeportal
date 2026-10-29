@@ -647,7 +647,11 @@ If a failure occurs after activation, the wrapper automatically:
 1. Restores the previous source snapshot with the same protected
    `rsync --delete` exclusions.
 2. Rebuilds the previous source.
-3. Reads the live Alembic revision and decides, through
+3. When the Grafana image changed, stops Grafana and restores its verified
+   pre-upgrade SQLite/data-volume archive through an isolated staging volume.
+   The failed post-upgrade volume is preserved as a separate archive before
+   replacement.
+4. Reads the live Alembic revision and decides, through
    `scripts/check_migration_safety.py --database-revision --previous-root`, how
    the previous release may start against it:
    - a revision the previous source already contains runs its normal `migrate`
@@ -658,8 +662,9 @@ If a failure occurs after activation, the wrapper automatically:
      because the previous source's Alembic cannot locate the newer revision and
      its failure would block every dependent service;
    - any other revision refuses the rollback.
-4. Restarts the production stack with observability.
-5. Confirms the public API readiness endpoint.
+5. Restarts the production stack with observability.
+6. Confirms the public API readiness endpoint and the loopback Grafana health
+   endpoint.
 
 The deployment job still exits failed so the incident remains visible. Every
 rollback step fails explicitly; if the automatic rollback fails, the wrapper
@@ -671,12 +676,75 @@ Automatic rollback does not:
 - create or restore a PostgreSQL dump;
 - run an Alembic downgrade;
 - reverse an auth-service schema migration;
-- restore RustFS objects; or
-- prove Admin, Super Admin, JWKS, provider, worker, Loki, or Grafana workflows.
+- restore RustFS objects or Loki/Vector state; or
+- prove Admin, Super Admin, JWKS, provider, worker, or Grafana dashboard workflows.
 
 Production migrations must therefore be backward-compatible with the previous
 application release, or the release needs a separately approved database
 backup and recovery plan.
+
+### Grafana persistent-volume snapshot and restore
+
+Grafana uses its local SQLite database in the `grafana-data` Docker volume. A
+Grafana image upgrade must keep a verified database snapshot for the rollback
+window: Grafana v13 migrates dashboards and folders to unified storage, and a
+previous Grafana version must start from the pre-upgrade database. The official
+[Grafana v13.0 upgrade guide](https://grafana.com/docs/grafana/latest/upgrade-guide/upgrade-v13/upgrade-v13.0/)
+requires restoring the pre-upgrade database to roll back that migration. The
+[Grafana v13.2 guide](https://grafana.com/docs/grafana/latest/upgrade-guide/upgrade-v13/upgrade-v13.2/)
+requires stopping Grafana before copying SQLite data to ensure integrity. The
+[Grafana v12.0 guide](https://grafana.com/docs/grafana/latest/upgrade-guide/upgrade-v12/upgrade-v12.0/)
+warns that SQLite upgrades from v11 rewrite the annotation table and recommends
+2–3 times the table size in free space.
+
+Before a Grafana image change, `infra/github-runners/deploy-commit` confirms
+that the old and staged Compose configurations use the same named volume,
+stops Grafana if it is running, refuses an unexpected live volume writer, and
+runs `scripts/grafana-volume-recovery.sh backup` against the resolved volume.
+The archive is written under `/opt/ckc/backups/grafana/` with mode 0600 and a
+SHA-256 sidecar; the database is checked with SQLite `integrity_check`. A
+digest-pinned Python helper is pulled before mutation and performs the archive
+work offline. Before writing
+the archive, a read-only capacity preflight requires four times the entire
+SQLite database size free on the data filesystem and one database size free on
+the archive filesystem. Grafana's v12 upgrade rewrites the annotation table;
+using the complete database as its upper bound reserves space for the
+recommended 3x rewrite margin plus the snapshot. If the preflight or snapshot
+fails, the new source is not activated and the previous Grafana service is
+restarted. The verified snapshot and recovery helper remain outside the source
+rollback tree.
+
+If a release health gate fails after a Grafana image change, automatic rollback first
+preserves the failed Grafana volume, restores the pre-upgrade archive through a
+temporary Docker volume, verifies SQLite integrity again, then starts the
+previous Grafana image. The recovery check also requires Grafana's `/api/health`
+endpoint to return HTTP 200. Backups are same-host rollback material, not an
+off-host disaster-recovery archive; preserve them until the rollback window is
+closed. Do not remove or reattach `ckc_grafana-data` manually.
+
+For manual recovery after the source rollback wrapper reports
+`AUTOMATIC ROLLBACK FAILED`, use the exact archive path printed by the deploy
+log. Confirm Grafana is stopped; the helper refuses to mutate a volume mounted
+by any running container. It keeps a failed-state archive before restoring:
+
+```bash
+cd /opt/ckc
+docker compose --env-file .env --env-file .release.env -p ckc \
+  -f docker-compose.yml -f docker-compose.prod.yml \
+  --profile observability stop grafana
+bash /opt/ckc/backups/grafana/grafana-volume-recovery.sh restore \
+  ckc_grafana-data /opt/ckc/backups/grafana/pre-<release-sha>-<timestamp>-<pid>.tar.gz
+docker compose --env-file .env --env-file .release.env -p ckc \
+  -f docker-compose.yml -f docker-compose.prod.yml \
+  --profile observability up -d --no-build grafana
+curl --fail --silent --show-error http://127.0.0.1:3001/api/health
+```
+
+Run the isolated upgrade/rollback rehearsal after changing this procedure:
+
+```bash
+pnpm run test:grafana-volume-recovery
+```
 
 Before build, the wrapper also requires the staged release to contain the live
 Alembic revision. After a rollback that kept a newer schema, fix forward: the
