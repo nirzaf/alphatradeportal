@@ -1,4 +1,28 @@
 export const en = {
+  pwaAppOptions: "App options",
+  pwaInstall: "Install app",
+  pwaInstallHelp:
+    "Use your browser menu to install this app, or create a home-screen shortcut where supported.",
+  pwaInstallIos: "On iPhone or iPad, open the Share menu and choose Add to Home Screen.",
+  pwaShellOnly:
+    "Offline access is limited to a previously cached app shell. Current data and actions require internet.",
+  pwaOffline: "Connection required",
+  pwaOnlineRequired:
+    "Reconnect and verify your session to continue. Previously displayed data is not verified while offline. Your work stays in this window.",
+  pwaRetry: "Retry connection",
+  pwaChecking: "Checking connection…",
+  pwaUnavailable: "The server is unavailable. Please try again.",
+  pwaUpdateAvailable: "Update available",
+  pwaUpdateNow: "Update now",
+  pwaLater: "Later",
+  pwaUpdateSafety:
+    "To update safely, finish your work, sign out, and close other app windows. Edited forms defer updates until this window is reopened.",
+  pwaUpdateDeferred:
+    "Update deferred. Finish any forms or operations and close other app windows, then reopen the app.",
+  pwaUpdatingHelp:
+    "Keep this window open while the update activates. If it takes too long, close and reopen the app.",
+  pwaUpdating: "Updating app…",
+
   offerNotScheduled: "Preview: not scheduled",
   offerScheduled: "Preview: scheduled",
   offerActive: "Preview: active",

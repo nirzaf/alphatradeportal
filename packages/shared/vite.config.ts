@@ -14,6 +14,8 @@ export default defineConfig({
     coverage: {
       include: [
         "src/index.ts",
+        "src/pwa/**/*.ts",
+        "src/pwa/**/*.tsx",
         "src/utils/categoryHierarchy.ts",
         "src/api/client.ts",
         "src/api/auth.ts",

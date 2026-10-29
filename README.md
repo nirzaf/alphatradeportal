@@ -367,3 +367,12 @@ each defined for English, Sinhala, and Tamil, catalogued in
 [`docs/EMAIL_TEMPLATES.md`](docs/EMAIL_TEMPLATES.md). Business SMS — invoice
 download links and promotional broadcasts — is delivered through Text.lk via the
 durable `sms_outbox` queue.
+
+### Installable portal apps
+
+Buyer, Admin and Super Admin provide independent installable static app shells.
+Use **App options** for browser installation guidance and waiting updates.
+Current catalog, authentication and all business operations require a working
+internet connection. Updates are deferred during signed-in work, changed forms
+and other open app windows. See [deployment and recovery](docs/DEPLOYMENT.md)
+for worker-aware rollback and `pnpm run test:pwa` for built-browser verification.

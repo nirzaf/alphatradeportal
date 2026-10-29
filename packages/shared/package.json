@@ -22,7 +22,8 @@
     "./types": "./src/types/index.ts",
     "./components/*": "./src/components/*.tsx",
     "./styles": "./src/styles/app.css",
-    "./styles/*": "./src/styles/*"
+    "./styles/*": "./src/styles/*",
+    "./pwa": "./src/pwa/index.ts"
   },
   "dependencies": {
     "@tanstack/react-query": "5.102.8",

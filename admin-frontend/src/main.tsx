@@ -1,3 +1,4 @@
+import { PwaBoundary } from "@alphatrade/shared/pwa";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, initializeSupportSession } from "@alphatrade/shared/auth";
@@ -25,7 +26,12 @@ void initializeSupportSession("admin").then(() => {
           <ErrorBoundary>
             <AuthProvider>
               <SupportSessionBoundary>
-                <App />
+                <PwaBoundary
+                  enabled={import.meta.env.PROD && !import.meta.env.PWA_REMOVING}
+                  release={import.meta.env.VITE_RELEASE_SHA}
+                >
+                  <App />
+                </PwaBoundary>
               </SupportSessionBoundary>
             </AuthProvider>
           </ErrorBoundary>

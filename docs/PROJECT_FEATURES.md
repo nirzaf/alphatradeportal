@@ -1120,6 +1120,21 @@ production-release evidence.
 
 ### 22.1 Current-release behavior notes
 
+**Installable portal shells (PWA).** Buyer, Admin and Super Admin have distinct
+origin-scoped manifests, branded icons and prompt-controlled service workers.
+Only generated JS/CSS, HTML, manifest and an explicit icon/logo list are precached;
+API responses, invoices, remote media, credentials and business records are never
+runtime-cached or queued. A connection boundary hides business screens until
+session revalidation; existing drafts remain in memory. App options provides
+installation guidance and waiting-update controls. Manual activation requires a
+signed-out, untouched form state, no pending mutation and exclusive ownership of
+the origin's app-window lock. Browsers without Web Locks update after all app
+windows close. Buyer/Admin copy has English/Tamil/Sinhala parity; Super Admin
+remains English-only. Built browser tests cover all three origins, deferred
+updates, static-cache isolation, offline launch, upgrade, rollback and same-path
+worker decommission. Physical-device installation remains a manual acceptance
+check; source implementation is not production evidence.
+
 **Dependency update ownership.** Dependabot resolves JavaScript dependencies
 from the root pnpm workspace through `.github/dependabot.yml`. The root
 `pnpm-lock.yaml` is the installation authority; workspace-local npm lockfiles
@@ -1361,6 +1376,7 @@ intentionally bounded previews.
 
 | Feature                                                                 | Status                                      | Evidence / Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ----------------------------------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Installable portal shells                                               | Implemented; device installation unverified | Per-origin manifests, static-only precache, connection boundary, safe manual updates, production-build upgrade/rollback tests                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | Project-wide audit remediation (2026-10-23 working tree)                | Partially verified — local candidate        | `pnpm run test`, `pnpm run test:integration`, `pnpm run check:phase`, and `pnpm run build` passed on the uncommitted local candidate; this is not production-release evidence. Browser/accessibility, full `test:ci`/blocking E2E, dependency-artifact, and production qualifications remain open.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Email/password sign-in + session cookie                                 | Implemented                                 | Better Auth config (`auth-service/src/auth-factory.ts`) keeps secure parent-domain cookies; production SPAs use same-origin API requests through Nginx, explicitly include credentials, and raise a localized session-establishment error instead of looping when the immediate session read is empty; shared/auth integration and frontend regression tests cover the round trip and failure path                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Email verification enforced                                             | Implemented                                 | `requireEmailVerification: true`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
@@ -1621,6 +1637,14 @@ provider outages do not break ordering.
 ---
 
 ## 24. Codebase Navigation Guide
+
+PWA manifests/Workbox policies live in each portal's `vite.config.ts`; entry
+points mount `packages/shared/src/pwa/PwaBoundary.tsx` beneath existing auth,
+query and language providers. `pwa/registration.ts` owns single native worker
+registration. `scripts/pwa-build-checks.mjs` enforces emitted static-only entries,
+icon geometry, a 4 MiB precache ceiling and 64 KiB worker ceiling through the
+bundle gate. `e2e/pwa.spec.ts`, `pwa.playwright.config.ts` and the isolated fixture
+scripts validate built applications separately from development-server journeys.
 
 Image enhancement attempt diagnostics are implemented in
 `backend/app/platform/storage/mai_image.py` and `image_processing.py`, retained

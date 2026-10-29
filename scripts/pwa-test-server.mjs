@@ -1,0 +1,81 @@
+// Isolated built-output harness. Never use this fixture API server in production.
+import { createServer } from "node:http";
+import { readFileSync, statSync } from "node:fs";
+import { join, resolve, extname } from "node:path";
+const ports = JSON.parse(process.env.PWA_TEST_PORTS ?? "[4273,4274,4275]");
+const root = process.env.PWA_FIXTURES_DIR;
+if (!root) throw new Error("PWA fixture directory required");
+for (const [index, portal] of [
+  "buyers-frontend",
+  "admin-frontend",
+  "super-admin-frontend",
+].entries()) {
+  let version = "a";
+  let mutations = 0;
+  createServer((req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    res.setHeader("Cache-Control", "no-store");
+    if (url.pathname === "/__pwa-test/version" && req.method === "POST") {
+      const next = url.searchParams.get("value");
+      if (!["a", "b", "remove"].includes(next)) {
+        res.writeHead(400).end();
+        return;
+      }
+      version = next;
+      mutations = 0;
+      res.end("ok");
+      return;
+    }
+    if (url.pathname === "/__pwa-test/mutations") {
+      res.end(String(mutations));
+      return;
+    }
+    if (url.pathname.startsWith("/api/")) {
+      res.setHeader("Content-Type", "application/json");
+      if (url.pathname === "/api/auth/get-session") {
+        res.end("null");
+        return;
+      }
+      if (url.pathname === "/api/v1/pwa-probe" && req.method === "GET") {
+        res.end(JSON.stringify({ synthetic: "private-not-cacheable" }));
+        return;
+      }
+      if (url.pathname === "/api/v1/pwa-probe" && req.method === "POST") mutations++;
+      res
+        .writeHead(503)
+        .end(JSON.stringify({ message: "Isolated PWA fixture: online API required" }));
+      return;
+    }
+    const directory = resolve(root, portal, version);
+    let file = resolve(directory, `.${decodeURIComponent(url.pathname)}`);
+    if (!file.startsWith(directory + "/") && file !== directory) {
+      res.writeHead(403).end();
+      return;
+    }
+    try {
+      if (statSync(file).isDirectory()) file = join(file, "index.html");
+    } catch {
+      if (extname(file) || /^\/(invoices|health|\.well-known)(\/|$)/.test(url.pathname)) {
+        res.writeHead(404).end();
+        return;
+      }
+      file = join(directory, "index.html");
+    }
+    try {
+      const data = readFileSync(file);
+      res.setHeader(
+        "Content-Type",
+        {
+          ".js": "application/javascript",
+          ".css": "text/css",
+          ".html": "text/html",
+          ".png": "image/png",
+          ".webmanifest": "application/manifest+json",
+        }[extname(file)] ?? "application/octet-stream",
+      );
+      res.end(data);
+    } catch {
+      res.writeHead(404).end();
+    }
+  }).listen(ports[index], "127.0.0.1");
+}

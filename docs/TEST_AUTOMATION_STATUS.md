@@ -402,3 +402,26 @@ identity changes and catalog drift on either or both sides fail closed. A live
 read-only comparison on PostgreSQL 18.4 and Neon 18.6 found equivalent deparsed
 array-cast forms; Neon evaluated all 17 affected constant arrays as equivalent.
 These checks do not establish successful initial data synchronization.
+
+## Production-build PWA regression suite
+
+`pnpm run test:pwa` builds distinct A/B and emergency-removal fixtures for all
+three portals and uses `pwa.playwright.config.ts` against an isolated localhost
+static server with explicit unavailable business APIs. It tests manifests,
+actual CacheStorage allowlists, offline shell launch, excluded sensitive
+navigations, no offline mutation replay, dirty-form and other-window deferral,
+manual upgrade, rollback and same-path decommission. Shared component tests
+cover registration failure, support absence, installation gesture, authenticated
+update deferral and reconnect validation. The fixture API is not evidence of
+live authenticated business flows; the existing blocking suite retains those
+journeys. All/blocking Compose E2E runs include the PWA suite; development-server
+navigation tests exclude `e2e/pwa.spec.ts`. Physical-device/OS installation and
+production browser smoke checks require separate observation.
+
+On 2026-10-29, 15 built Chromium PWA scenarios passed (including mobile/tablet/desktop
+reflow and keyboard interaction) across all
+three portals, as did 13 focused shared registration/boundary cases. The
+built Nginx image passed `nginx -t` and worker/manifest MIME, revalidation,
+security-header and missing-file checks on Buyer, www, Admin and Super Admin
+hosts. These are isolated local results, not production or physical-device
+installation evidence.

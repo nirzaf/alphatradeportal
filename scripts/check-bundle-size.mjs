@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import { checkPwaBuild } from "./pwa-build-checks.mjs";
 import { gzipSync } from "node:zlib";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { resolve } from "node:path";
@@ -14,6 +15,14 @@ const rawChunkBudget = 500_000;
 const failures = [];
 
 for (const application of applications) {
+  checkPwaBuild(
+    resolve(repositoryRoot, application.directory, "dist"),
+    {
+      "buyers-frontend": "Alpha Trade Centre",
+      "admin-frontend": "Alpha Trade Centre — Admin",
+      "super-admin-frontend": "Alpha Trade Centre — Super Admin",
+    }[application.directory],
+  );
   const assetsDirectory = resolve(repositoryRoot, application.directory, "dist", "assets");
   const javascriptFiles = readdirSync(assetsDirectory).filter((name) => name.endsWith(".js"));
   const entryFiles = javascriptFiles.filter((name) => name.startsWith("index-"));
