@@ -3,12 +3,12 @@
   "version": "1.0.0",
   "private": true,
   "engines": {
-    "node": "24.19.0"
+    "node": "26.13.0"
   },
   "packageManager": "pnpm@12.1.0+sha512.d9b8276d97f6ec86e49815877f91ee9f63cee61f2063b304e43b6dab8fa07ce8a9afd46d2facd39f921e6a9d06b3c75a81349c7b888c2d22886bae0229901037",
   "devDependencies": {
     "@eslint/js": "10.0.1",
-    "@playwright/test": "^1.62.1",
+    "@playwright/test": "1.64.1",
     "@types/node": "^24.13.3",
     "eslint": "10.13.0",
     "eslint-plugin-react-hooks": "7.1.1",

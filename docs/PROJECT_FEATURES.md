@@ -931,11 +931,15 @@ recovery-controlled because older role-only code ignores restrictions/cutoffs;
 
 Portal domain tables are managed by Alembic migrations (`backend/app/migrations/versions/`).
 Auth tables are managed by `auth:migrate`: a repository-owned, transactional Better Auth 1.7
-credential-account identity backfill runs first, the version-matched `auth` CLI reconciles the
-schema second, and the remaining repository auth helpers run last. The current application has
-no OAuth/social account providers; the backfill therefore accepts only `credential`, maps it to
-`issuer = local:credential` with the linked auth-user ID as `account_id`, checks collisions, and
-fails closed on any unexpected provider data.
+credential-account identity check and backfill runs before the version-matched `auth` CLI, then
+runs again after the CLI creates or reconciles `auth_accounts`; the remaining repository auth
+helpers run last. The second pass gives a fresh database the application-owned issuer column.
+The current application has no OAuth/social account providers; the backfill therefore accepts
+only `credential`, maps it to `issuer = local:credential` with the linked auth-user ID as
+`account_id`, and fails closed on duplicate or unexpected provider data. Better Auth 1.7.3+
+does not write `issuer`, so the column remains nullable with a repository default for new
+credential rows; the legacy issuer/account-ID unique index is removed to match the restored
+provider/account identity.
 
 Buyer billing address is captured during onboarding (`POST /api/v1/onboarding/profile`):
 mandatory business name plus `province`, `district`, `city`, and `street_address` (migration
@@ -1551,7 +1555,7 @@ Single-server Docker Compose deployment (`docker-compose.prod.yml`) behind Nginx
 | **auth-service**           | Hono + Better Auth (TypeScript)                                       | Authentication authority: sign-in/up, email verification, password reset, Admin/Super Admin email OTP, compatibility TOTP data, EdDSA JWT issuance via JWKS, internal admin endpoints (session revocation, MFA reset, password reset), and centralized branded mail                                                                                                                                                      | `auth-service/src/`                                                    |
 | **app**                    | FastAPI + async SQLAlchemy 2 + asyncpg                                | Business API: onboarding, catalog, orders, admin operations, notifications, audit, and **super-admin operations** (users, database/log inspection, overrides, settings, audit, and health)                                                                                                                                                                                                                               | `backend/app/`                                                         |
 | **db**                     | PostgreSQL 18.4                                                       | Shared database; Better Auth tables and portal tables coexist with distinct ownership (§14); includes `auth_super_admin_challenges` and `system_settings`                                                                                                                                                                                                                                                                | `backend/app/migrations/`                                              |
-| **migrate / auth-migrate** | Alembic / Better Auth migrate                                         | One-shot migration jobs that run before `app` / `auth-service` start; auth migration includes the transactional 1.7 credential issuer backfill before the version-matched schema CLI                                                                                                                                                                                                                                     | `docker-compose.prod.yml`                                              |
+| **migrate / auth-migrate** | Alembic / Better Auth migrate                                         | One-shot migration jobs that run before `app` / `auth-service` start; auth migration backfills legacy credential identity around the version-matched schema CLI and keeps the issuer column nullable for Better Auth 1.7.3+                                                                                                                                                                                              | `docker-compose.prod.yml`                                              |
 | **TLS tooling**            | Cloudflare Origin CA in production; certbot for reference deployments | Edge-to-origin certificate management; optional ACME issuance/renewal                                                                                                                                                                                                                                                                                                                                                    | Cloudflare dashboard; `scripts/issue-cert.sh`, `scripts/renew-cert.sh` |
 
 ### 23.2 Backend internal structure (`backend/app/`)

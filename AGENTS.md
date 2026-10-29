@@ -86,9 +86,11 @@ Final Group 1 local phase/full CI passed on application `f28870ef9388`; source
 `b22df2c67492` adds only the separately verified rollback test. Local completion
 does not establish production cutover, Recovery Point or device acceptance.
 
-`auth:migrate` first performs the fail-closed Better Auth 1.7 credential-account issuer
-backfill, then runs the version-matched `auth` CLI schema migration and the repository auth
-helpers.
+`auth:migrate` checks and backfills Better Auth 1.7 credential-account identity before and
+after the version-matched `auth` CLI schema migration. The second pass handles a fresh
+database, where the CLI creates `auth_accounts`; it keeps the legacy issuer values but makes
+the column nullable for Better Auth 1.7.3+, and removes the old issuer/account-ID index.
+Repository auth helpers run after both passes.
 
 - Backend tests: `backend/tests` (pytest, wired via `pytest.ini` with `pythonpath = backend`).
   -Regenerate `docs/openapi.json` after changing API routes:
@@ -225,7 +227,7 @@ All commands below are declared verbatim in the listed manifests.
 | `pnpm run start`                                                                                                                                                                 | root `package.json`            | Production stack via docker compose                                                                                                                                                                                                                                                                                                                                      |
 | `pnpm --filter alpha-trade-portal run build` / `pnpm --filter alpha-trade-portal run dev` / `pnpm --filter alpha-trade-portal run preview`                                       | `buyers-frontend/package.json` | Frontend build / dev / preview (`typecheck` runs `tsc -b`)                                                                                                                                                                                                                                                                                                               |
 | `pnpm --filter alpha-trade-auth-service run build` / `pnpm --filter alpha-trade-auth-service run dev` / `pnpm --filter alpha-trade-auth-service run start`                       | `auth-service/package.json`    | Auth-service build / dev / run (`typecheck` runs `tsc --noEmit`)                                                                                                                                                                                                                                                                                                         |
-| `pnpm --filter alpha-trade-auth-service run auth:migrate` / `pnpm --filter alpha-trade-auth-service run auth:generate` / `pnpm --filter alpha-trade-auth-service run seed:admin` | `auth-service/package.json`    | Fail-closed Better Auth 1.7 account-identity backfill plus version-matched schema migration / schema generation / issuer-aware admin seed                                                                                                                                                                                                                                |
+| `pnpm --filter alpha-trade-auth-service run auth:migrate` / `pnpm --filter alpha-trade-auth-service run auth:generate` / `pnpm --filter alpha-trade-auth-service run seed:admin` | `auth-service/package.json`    | Fail-closed Better Auth 1.7 account-identity checks before and after version-matched schema migration / schema generation / issuer-aware admin seed                                                                                                                                                                                                                      |
 
 Typical local flow: start the Compose stack (`docker compose up -d`) for the
 database, auth service, backend, worker, storage, and Nginx dependencies; run

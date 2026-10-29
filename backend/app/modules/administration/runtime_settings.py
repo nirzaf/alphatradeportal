@@ -226,35 +226,45 @@ SETTING_VALIDATORS = {
     "delivery_outstation_dispatch": lambda value: isinstance(value, str) and 5 <= len(value) <= 300,
     "delivery_self_pickup": lambda value: isinstance(value, str) and 5 <= len(value) <= 300,
     "warehouse_quality_message": lambda value: isinstance(value, str) and 5 <= len(value) <= 500,
-    "supplier_assurance_description": lambda value: isinstance(value, str)
-    and 10 <= len(value) <= 500,
-    "damaged_replacement_description": lambda value: isinstance(value, str)
-    and 10 <= len(value) <= 500,
-    "batch_traceability_description": lambda value: isinstance(value, str)
-    and 10 <= len(value) <= 500,
+    "supplier_assurance_description": lambda value: (
+        isinstance(value, str) and 10 <= len(value) <= 500
+    ),
+    "damaged_replacement_description": lambda value: (
+        isinstance(value, str) and 10 <= len(value) <= 500
+    ),
+    "batch_traceability_description": lambda value: (
+        isinstance(value, str) and 10 <= len(value) <= 500
+    ),
     "payment_disclaimer": lambda value: isinstance(value, str) and 5 <= len(value) <= 500,
     "finance_contact_message": lambda value: isinstance(value, str) and 5 <= len(value) <= 300,
     "localized": lambda value: _valid_localized_content(value),
     "support_mobile_enabled": lambda value: isinstance(value, bool),
-    "support_mobile_number": lambda value: isinstance(value, str)
-    and 7 <= len(value) <= 32
-    and all(character.isdigit() or character in "+ -()" for character in value),
-    "promo_banner_url": lambda value: isinstance(value, str)
-    and (
-        value == ""
-        or value.startswith("http://")
-        or value.startswith("https://")
-        or value.startswith("/")
+    "support_mobile_number": lambda value: (
+        isinstance(value, str)
+        and 7 <= len(value) <= 32
+        and all(character.isdigit() or character in "+ -()" for character in value)
     ),
-    "promo_banner_link_url": lambda value: isinstance(value, str)
-    and (
-        value == ""
-        or value.startswith("http://")
-        or value.startswith("https://")
-        or value.startswith("/")
+    "promo_banner_url": lambda value: (
+        isinstance(value, str)
+        and (
+            value == ""
+            or value.startswith("http://")
+            or value.startswith("https://")
+            or value.startswith("/")
+        )
     ),
-    "campaign_type": lambda value: isinstance(value, str)
-    and value in {"new_products", "promotional_offers"},
+    "promo_banner_link_url": lambda value: (
+        isinstance(value, str)
+        and (
+            value == ""
+            or value.startswith("http://")
+            or value.startswith("https://")
+            or value.startswith("/")
+        )
+    ),
+    "campaign_type": lambda value: (
+        isinstance(value, str) and value in {"new_products", "promotional_offers"}
+    ),
     "promo_banner_active": lambda value: isinstance(value, bool),
     "enable_inventory": lambda value: isinstance(value, bool),
     "outbox_flush_enabled": lambda value: isinstance(value, bool),
@@ -262,10 +272,12 @@ SETTING_VALIDATORS = {
     "outbox_flush_batch_size": lambda value: isinstance(value, int) and 1 <= value <= 100,
     "idempotency_ttl_hours": lambda value: isinstance(value, int) and 1 <= value <= 168,
     "image_enhancement_enabled": lambda value: isinstance(value, bool),
-    "image_enhancement_model": lambda value: isinstance(value, str)
-    and _registered_image_model(value),
-    "image_enhancement_output_size": lambda value: isinstance(value, int)
-    and value in {1024, 1200, 2048, 4096},
+    "image_enhancement_model": lambda value: (
+        isinstance(value, str) and _registered_image_model(value)
+    ),
+    "image_enhancement_output_size": lambda value: (
+        isinstance(value, int) and value in {1024, 1200, 2048, 4096}
+    ),
     "image_enhancement_quality": lambda value: isinstance(value, int) and 60 <= value <= 95,
     "image_enhancement_max_attempts": lambda value: isinstance(value, int) and 1 <= value <= 5,
     "image_enhancement_worker_enabled": lambda value: isinstance(value, bool),

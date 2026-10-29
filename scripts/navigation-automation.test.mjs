@@ -46,7 +46,7 @@ describe("navigation automation", () => {
       manifest.packageManager,
       "pnpm@12.1.0+sha512.d9b8276d97f6ec86e49815877f91ee9f63cee61f2063b304e43b6dab8fa07ce8a9afd46d2facd39f921e6a9d06b3c75a81349c7b888c2d22886bae0229901037",
     );
-    assert.equal(manifest.engines.node, "24.19.0");
+    assert.equal(manifest.engines.node, "26.13.0");
     for (const [name, value] of Object.entries(scripts)) {
       if (name.startsWith("check:navigation") || name.startsWith("test:navigation")) {
         assert.doesNotMatch(value, /pnpm (add|remove|update|install)|npm (install|update)/);

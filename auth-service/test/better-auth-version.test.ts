@@ -22,3 +22,17 @@ test("Better Auth runtime, browser client, and migration CLI share one exact ver
   assert.equal(authService.dependencies?.["better-auth"], cliVersion);
   assert.equal(shared.dependencies?.["better-auth"], cliVersion);
 });
+
+test("Better Auth 1.7.3+ keeps the legacy credential issuer nullable", () => {
+  const migration = readFileSync(
+    new URL("../src/migrate-account-identity.ts", import.meta.url),
+    "utf8",
+  );
+
+  // Better Auth 1.7.3 stopped writing account.issuer. Keep the stored value for
+  // repository queries, while allowing the version-matched adapter to omit it.
+  assert.match(migration, /ALTER COLUMN issuer SET DEFAULT 'local:credential'/);
+  assert.match(migration, /ALTER COLUMN issuer DROP NOT NULL/);
+  assert.match(migration, /DROP INDEX IF EXISTS auth_accounts_issuer_account_id_uidx/);
+  assert.doesNotMatch(migration, /ALTER COLUMN issuer SET NOT NULL/);
+});
