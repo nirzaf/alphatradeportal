@@ -38,7 +38,7 @@ ROOT = Path('/var/lib/ckc-recovery')
 TOOL = Path('/opt/ckc-recovery-tooling/scripts/recovery_release_plan.py')
 APP = Path('/opt/ckc')
 PRE = 'fad70ddcd053b29f3bebcd4e4485e69707088bdb'
-POST = '94e9f46a7ca560e5e7bfab5637ee059ebdf2f78c'
+POST = '7748c2a2cb2333406a9d5c1a7a099024b0e9e6eb'
 LOCK = Path('/run/lock/alphatrade-deploy.lock')
 COLLECTOR = TOOL.with_name('recovery_writer_fence.py')
 MAINTENANCE = 'ckc-recovery-maintenance'
@@ -80,7 +80,7 @@ Activation requirements and sequence:
 7. Only after all gates switch immutable sources/images. On failure retain 503:
    old fad fallback is permitted ONLY while DB is still exactly 058; after 059
    keep fenced unless a fallback is independently proven compatible; after 060
-   only verified 94/060/registry2 images may write. Otherwise all writers stay off.
+   only verified compatible060/registry2 images may write. Otherwise all writers stay off.
 8. Database restore is NOT implemented. Only the explicit root-reviewed
    forward_only_no_database_restore plan mode is accepted. Retain the verified
    Recovery Point; acknowledge restore is untested. Never rotate token epochs,

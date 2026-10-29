@@ -777,7 +777,7 @@ ordinary CD. Source preparation, image binding, forward-migration/fallback
 rehearsal, exact candidate CI, protected evidence and fresh writer observations
 must pass before activation. It uses `scripts/recovery_release_plan.py` to reject
 incompatible or incomplete evidence. The old `fad70ddc` application is permitted
-only while the database is still exactly schema 058. The retained `94e9f46a`
+only while the database is still exactly schema 058. The retained `7748c2a2`
 application supports schema 060/registry v2 and is the proposed post-migration
 application fallback; it must be rehearsed against the same retained schema.
 
