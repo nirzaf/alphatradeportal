@@ -18,6 +18,14 @@ Git history in the integration image, and a missing measurement directory.
 Focused corrections preserve coverage floors, policy checks and all test cases;
 they are not a passing rerun of that hosted Release Gate.
 
+The subsequent production-image preparation exposed an Admin test import of
+`e2e/helpers.ts` missing from the Nginx build context. Adding that single COPY
+passed the actual complete Nginx Docker build and both OTP-helper regressions.
+The buildable schema-060-compatible fallback is `7748c2a2`; it retains the same
+application behavior as `94e9f46a`. Current local full CI passed 210 browser
+journeys and 15 built PWA cases without retries before this build-context fix;
+exact final hosted CI and image rehearsal remain mandatory.
+
 > **Status:** Current implementation record
 > **Last code audit:** 2026-09-09
 
