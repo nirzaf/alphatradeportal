@@ -1,0 +1,1021 @@
+#!/usr/bin/env bash
+# Explicit operator tooling. Never called by automatic CD.
+set -Eeuo pipefail
+umask 077
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bin
+unset PYTHONPATH PYTHONHOME BASH_ENV ENV CDPATH
+operator_python=/usr/bin/python3
+if [[ ! -x "$operator_python" ]]; then
+  operator_python=/usr/local/bin/python3
+fi
+exec /usr/bin/env -i PATH="$PATH" "$operator_python" -I - "$@" <<'PY'
+"""Explicit root-only recovery-controlled operator, separate from automatic CD.
+
+Install this script and recovery_release_plan.py in a root-owned tooling
+directory. Provision /var/lib/ckc-recovery/source.git independently with the exact
+reviewed commits. Import plan.json, receipt.json and CHECKS/*.json into input/.
+No receipt, including a valid rehearsal receipt, grants activation authority.
+"""
+import argparse
+import fcntl
+import hashlib
+import importlib.util
+import json
+import os
+import re
+from pathlib import Path
+import stat
+import shutil
+import signal
+import shlex
+import subprocess
+import sys
+import tarfile
+import time
+from datetime import datetime, timezone
+
+ROOT = Path('/var/lib/ckc-recovery')
+TOOL = Path('/opt/ckc-recovery-tooling/scripts/recovery_release_plan.py')
+APP = Path('/opt/ckc')
+PRE = 'fad70ddcd053b29f3bebcd4e4485e69707088bdb'
+POST = '94e9f46a7ca560e5e7bfab5637ee059ebdf2f78c'
+LOCK = Path('/run/lock/alphatrade-deploy.lock')
+COLLECTOR = TOOL.with_name('recovery_writer_fence.py')
+MAINTENANCE = 'ckc-recovery-maintenance'
+PROJECT = 'ckc'
+INGRESS = 'http://127.0.0.1:8081'
+NGINX = None  # Derived from the exact approved candidate's nginx/Dockerfile.
+STATE_FILE = None
+MIRROR_LOCKS = []
+HOST_JOBS = ('backup-health', 'backup-restore-drill', 'backup-verify', 'media-backup',
+             'media-reconcile', 'neon-mirror', 'neon-publisher-refresh',
+             'postgres-archive', 'postgres-warm-copy', 'recovery-controller',
+             'storage-health', 'storage-maintenance')
+HISTORICAL_UNITS = {'alphatrade-hotfix-backup-20261019.service',
+                    'alphatrade-hotfix-checkpoint-20261019.service'}
+STEPS = '''Operator phases: build, prepare, validate, fence, activate.
+build reads input/build-request.json (action BUILD_IMMUTABLE_RELEASE_INPUTS and
+approved_candidate_sha); emits build-SHA/build.json before any plan or rehearsal.
+prepare binds the reviewed plan to these exact IDs without rebuilding.
+validate requires the full measured forward-only rehearsal.
+Fence holds the shared deployment lock until explicit operator interruption.
+Activate performs fence and activation in one lock-holding process. Any failure
+after maintenance starts retains the lock and maintenance until operator review.
+Activation requirements and sequence:
+1. Authenticate root-owned rehearsal outputs against plan-contract.json, exact
+   archive SHAs, image IDs, Recovery Point metadata for deployed fad70/058, and
+   measured forward migration, compatible fallback, 503, writer fence, security
+   and data-preservation cases. Restore is untested and never executed here.
+2. Take exclusive release/deployment/maintenance locks and revalidate identities.
+   Preserve .env, release artifacts and previous PWA static assets before switching.
+3. Inventory all ckc containers/oneoffs and host jobs, DB published/Neon proxy
+   paths and RustFS external mutators. Exclude l4l and every unrelated project.
+4. Install separate isolated nginx 503 maintenance config on local 8081; verify
+   public/auth/API 503. Fence app/auth/all three workers, health-monitor, vector,
+   grafana, all oneoffs, maintenance jobs, Neon and storage paths. Stop RustFS.
+5. Prove all others stopped and no foreign DB clients; terminate old sessions,
+   recheck, then and only then restart DB and verify exclusive writer ownership.
+6. Run migration checker and reviewed 059/060 migration commands with pinned
+   images. Never run the automatic deployment wrapper to bypass its policy.
+7. Only after all gates switch immutable sources/images. On failure retain 503:
+   old fad fallback is permitted ONLY while DB is still exactly 058; after 059
+   keep fenced unless a fallback is independently proven compatible; after 060
+   only verified 94/060/registry2 images may write. Otherwise all writers stay off.
+8. Database restore is NOT implemented. Only the explicit root-reviewed
+   forward_only_no_database_restore plan mode is accepted. Retain the verified
+   Recovery Point; acknowledge restore is untested. Never rotate token epochs,
+   downgrade, stamp, or restore data. Parent owns rehearsal and live activation.
+'''
+
+def require(value, message):
+    if not value:
+        raise ValueError(message)
+
+def protected(path, directory=False):
+    """Check every ancestor, rejecting symlinks and writable trust boundaries."""
+    for part in (path, *path.parents):
+        info = part.lstat()
+        require(not stat.S_ISLNK(info.st_mode), f'symlink forbidden: {part}')
+        sticky_lock_directory = part == Path('/run/lock') and info.st_mode & stat.S_ISVTX
+        require(info.st_uid == 0 and (not info.st_mode & 0o022 or sticky_lock_directory),
+                f'root ownership/protected mode required: {part}')
+    require(path.is_dir() if directory else path.is_file(), f'wrong file type: {path}')
+    return path
+
+def run(*args):
+    return subprocess.run(args, check=True, stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True).stdout.strip()
+
+def load_json(path, validator):
+    protected(path)
+    if path.is_relative_to(ROOT / 'input'):
+        require(stat.S_IMODE(path.stat().st_mode) == 0o600, 'operator input must be mode 0600')
+    require(path.stat().st_size <= validator.MAX_BYTES, 'oversized JSON input')
+    return json.loads(path.read_bytes(), object_pairs_hook=validator._unique_object)
+
+def read_protected(path):
+    protected(path)
+    if path.is_relative_to(ROOT / 'input'):
+        require(stat.S_IMODE(path.stat().st_mode) == 0o600, 'operator input must be mode 0600')
+    require(path.stat().st_size <= 262144, 'oversized operator input')
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            require(key not in result, 'duplicate operator JSON field')
+            result[key] = value
+        return result
+    return json.loads(path.read_bytes(), object_pairs_hook=unique)
+
+def canonical(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':'),
+                                     allow_nan=False).encode()).hexdigest()
+
+def runtime_state():
+    return read_protected(STATE_FILE) if STATE_FILE and STATE_FILE.exists() else {}
+
+def save_runtime_state(state):
+    require(STATE_FILE is not None, 'runtime state path not initialized')
+    temporary = STATE_FILE.with_suffix('.pending')
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(descriptor, 'w') as target:
+            json.dump(state, target, sort_keys=True)
+            target.flush()
+            os.fsync(target.fileno())
+        os.replace(temporary, STATE_FILE)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+def wait_inactive(unit):
+    for attempt in range(181):
+        state = run('systemctl', 'show', unit, '--property=ActiveState', '--value')
+        if state in {'inactive', 'failed'}:
+            return
+        require(attempt < 180, 'host cycle did not finish; no forced interruption')
+        time.sleep(5)
+
+def verify_mirror_disabled():
+    config = Path('/etc/ckc-neon-mirror.env')
+    if not config.exists() and not config.is_symlink():
+        return
+    protected(config)
+    helper = protected(Path('/etc/ckc-neon-mirror/mirror-runtime.py'))
+    # Reuse the installed read-only target query and private-password handling.
+    # No subscription or replication-slot mutation occurs here.
+    code = ('import runpy,json; m=runpy.run_path(' + repr(str(helper)) + '); '
+            'c=m["Config"].from_environment(); d=m["Postgres"](c); d.load_password(); '
+            's=m["Runner"](c,d).subscription(); '
+            'assert s is not None and s["enabled"] is False and s["workers"] == 0; '
+            'print("disabled")')
+    require(run('/bin/bash', '-c', 'set -a; source /etc/ckc-neon-mirror.env; '
+                'exec /usr/bin/python3 -I -c "$1"', 'mirror-observation', code) == 'disabled',
+            'Neon subscription must be disabled with no target workers')
+
+def hold_mirror_lock():
+    if MIRROR_LOCKS:
+        return
+    path = Path('/run/lock/alphatrade-neon-mirror.lock')
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    holder = os.fdopen(fd, 'a')
+    try:
+        protected(path)
+        fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BaseException:
+        holder.close()
+        raise
+    MIRROR_LOCKS.append(holder)
+
+def activation_gate(plan, result):
+    global NGINX
+    require(plan.get('recovery_mode') == 'forward_only_no_database_restore',
+            'only the explicitly approved forward-only recovery mode is supported')
+    # Existing authenticated root custody establishes provenance. Hashes prevent
+    # artifact/code mixups; neither JSON assertions nor signatures prove a run.
+    protected(ROOT / 'input/receipt.json')
+    ci = read_protected(ROOT / 'input/release-gate.json')
+    require(ci.get('head_sha') == plan['approved_candidate_sha'] and
+            ci.get('status') == 'completed' and ci.get('conclusion') == 'success' and
+            ci.get('path') == '.github/workflows/release-gate.yml' and
+            type(ci.get('id')) is int and ci['id'] > 0,
+            'exact candidate green GitHub Release Gate evidence required')
+    review = read_protected(ROOT / 'input/activation-review.json')
+    expected_review = {
+        'action': 'RECOVERY_CONTROLLED_RELEASE_058_TO_060',
+        'plan_sha256': result['plan_sha256'],
+        'receipt_sha256': result['receipt_sha256'],
+        'release_gate_sha256': canonical(ci),
+        'project': 'ckc',
+    }
+    expected_review.update({
+        'recovery_mode': 'forward_only_no_database_restore',
+        'data_recovery_acknowledgment':
+            'FORWARD_ONLY_NO_DATABASE_RESTORE_RECOVERY_POINT_RETAINED_RESTORE_UNTESTED',
+    })
+    code_hashes = review.get('runner_code_sha256')
+    require(type(code_hashes) is dict and 1 <= len(code_hashes) <= 16,
+            'captured runner code provenance required')
+    for name, checksum in code_hashes.items():
+        require(re.fullmatch('[A-Za-z0-9][A-Za-z0-9_.-]{0,95}', name) is not None and
+                type(checksum) is str and re.fullmatch('[0-9a-f]{64}', checksum) is not None,
+                'invalid runner code identity')
+        code = protected(ROOT / 'input/runner' / name)
+        require(stat.S_IMODE(code.stat().st_mode) == 0o600, 'runner provenance must be mode 0600')
+        require(hashlib.sha256(code.read_bytes()).hexdigest() == checksum,
+                'captured runner code changed')
+    expected_review['runner_code_sha256'] = code_hashes
+    require(review == expected_review, 'missing exact root operator recovery-mode review')
+    stage = ROOT / ('prepared-' + result['plan_sha256'])
+    prepared = read_protected(stage / 'prepared.json')
+    require(prepared['plan_sha256'] == result['plan_sha256'], 'preparation plan mismatch')
+    for role, record in prepared['sources'].items():
+        sha = PRE if role == 'pre_change' else (plan['approved_candidate_sha'] if role == 'candidate' else POST)
+        require(record['sha'] == sha, 'prepared source SHA mismatch')
+        archive_path = protected(stage / role / (sha + '.tar'))
+        require(hashlib.sha256(archive_path.read_bytes()).hexdigest() == record['archive_sha256'],
+                'prepared archive changed')
+        source = stage / role / sha
+        with tarfile.open(archive_path) as stream:
+            for member in stream.getmembers():
+                path = protected(source / member.name, directory=member.isdir())
+                if member.isfile():
+                    require(path.read_bytes() == stream.extractfile(member).read(),
+                            'prepared source changed')
+        for service, image in record['images'].items():
+            require(run('docker', 'image', 'inspect', '--format', '{{.Id}}', image) == image,
+                    'prepared image unavailable')
+        for service, image in plan['source_images'][role].items():
+            require(record['images'].get(service) == image, 'rehearsal image mismatch')
+    require(set(prepared['sources']) == {'candidate', 'pre_change', 'post_schema_fallback'},
+            'missing prepared sources')
+    protected(COLLECTOR)
+    NGINX = maintenance_image(stage / 'candidate' / plan['approved_candidate_sha'])
+    # No pull is attempted after ingress or writer mutation.
+    run('docker', 'image', 'inspect', '--format', '{{.Id}}', NGINX)
+    return stage, prepared
+
+def maintenance_image(source):
+    dockerfile = protected(source / 'nginx/Dockerfile')
+    matches = re.findall(r'^ARG NGINX_BASE_IMAGE=(nginx:[^\s]+@sha256:[0-9a-f]{64})$',
+                         dockerfile.read_text(), re.MULTILINE)
+    require(len(matches) == 1, 'candidate must supply one repository-pinned nginx base')
+    return matches[0]
+
+def inventory():
+    identifiers = run('docker', 'ps', '-aq', '--filter', 'label=com.docker.compose.project=' + PROJECT).split()
+    require(identifiers, 'empty ckc inventory')
+    rows = json.loads(run('docker', 'inspect', *identifiers))
+    known = {'db', 'rustfs', 'nginx', 'app', 'auth-service', 'worker', 'worker-media',
+             'worker-maintenance', 'health-monitor', 'vector', 'grafana', 'loki',
+             'loki-init', 'migrate', 'auth-migrate', 'rustfs-init', 'seed', 'seed-auth', 'certbot'}
+    for row in rows:
+        labels = row['Config']['Labels']
+        require(labels.get('com.docker.compose.project') == PROJECT and
+                labels.get('com.docker.compose.service') in known, 'unknown ckc container')
+    require(sum(row['Config']['Labels']['com.docker.compose.service'] == 'db' for row in rows) == 1,
+            'expected exactly one ckc DB')
+    return rows
+
+def sql(db, statement):
+    return run('docker', 'exec', db, 'psql', '-X', '-A', '-t', '-v', 'ON_ERROR_STOP=1',
+               '-U', 'alphatrade', '-d', 'alphatrade', '-c', statement)
+
+def collect_fence(allow_owned_clients=False):
+    # Observe directly so structural faults can be separated from the temporary
+    # client-drain state. The final check still requires exactly zero clients.
+    report = json.loads(run('python3', '-I', '-c',
+        'import importlib.util,json,sys; '
+        's=importlib.util.spec_from_file_location("fence",sys.argv[1]); '
+        'm=importlib.util.module_from_spec(s); s.loader.exec_module(m); '
+        'print(json.dumps(m.observe(sys.argv[2])))', str(COLLECTOR), PROJECT))
+    faults = set(report.get('faults', []))
+    permitted = {'FOREIGN_DATABASE_CLIENTS'} if allow_owned_clients else set()
+    require(report.get('project') == PROJECT and not faults - permitted and
+            type(report.get('foreign_database_clients')) is int and
+            report['foreign_database_clients'] >= 0 and
+            (allow_owned_clients or report['foreign_database_clients'] == 0),
+            'exclusive writer fence not proven')
+    return report
+
+def drain_owned_clients(db, rows):
+    clients = json.loads(sql(db, "SELECT COALESCE(json_agg(row_to_json(s)), '[]'::json) FROM "
+        "(SELECT pid,usename,application_name,backend_type,client_addr::text AS client_addr "
+        "FROM pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() "
+        "AND backend_type IN ('client backend','walsender')) s"))
+    applications = {'app': {'alphatrade-api', 'alphatrade-backend'},
+                    'auth-service': {'alphatrade-auth-service'},
+                    'worker': {'alphatrade-worker-notification'},
+                    'worker-media': {'alphatrade-worker-media'},
+                    'worker-maintenance': {'alphatrade-worker-maintenance'},
+                    'migrate': {'alphatrade-migrate'}}
+    identities = {(address.get('IPAddress'), name)
+                  for row in rows for address in row['NetworkSettings']['Networks'].values()
+                  for name in applications.get(row['Config']['Labels']['com.docker.compose.service'], set())
+                  if address.get('IPAddress')}
+    for client in clients:
+        require(client['backend_type'] == 'client backend' and client['usename'] == 'alphatrade'
+                and (client['client_addr'], client['application_name']) in identities
+                and type(client['pid']) is int and client['pid'] > 0,
+                'unowned DB client/walsender; pause mirror or investigate without blind termination')
+    for client in clients:
+        require(sql(db, 'SELECT pg_terminate_backend(' + str(client['pid']) + ')') == 't',
+                'owned DB client termination failed')
+
+def fence_host_jobs(source):
+    # Reject unknown AlphaTrade units instead of broad stopping host services.
+    units = set(run('systemctl', 'list-unit-files', '--no-legend', '--no-pager').splitlines())
+    names = {line.split()[0] for line in units if line.strip()}
+    loaded = run('systemctl', 'list-units', '--all', '--plain', '--no-legend', '--no-pager')
+    names.update(line.split()[0] for line in loaded.splitlines() if line.strip())
+    allowed = {'alphatrade-' + name + suffix for name in HOST_JOBS for suffix in ('.service', '.timer')}
+    for name in {name for name in names if name.startswith('alphatrade-')} - allowed:
+        require(name in HISTORICAL_UNITS and
+                run('systemctl', 'show', name, '--property=Transient', '--value') == 'yes' and
+                run('systemctl', 'show', name, '--property=ActiveState', '--value') in {'inactive', 'failed'} and
+                run('systemctl', 'show', name, '--property=Job', '--value') in {'', '0'} and
+                run('systemctl', 'show', name, '--property=TriggeredBy', '--value') == '' and
+                run('systemctl', 'show', name, '--property=Triggers', '--value') == '',
+                'unreviewed or active AlphaTrade host unit')
+    # Cron is never disabled globally or rewritten. An unaccounted host mutator
+    # must be manually removed/fenced and independently reviewed first.
+    for root in (Path('/etc/cron.d'), Path('/etc/cron.hourly'), Path('/etc/cron.daily'),
+                 Path('/etc/cron.weekly'), Path('/etc/cron.monthly'),
+                 Path('/var/spool/cron'), Path('/var/spool/cron/crontabs'), Path('/etc/crontab')):
+        if root.exists():
+            for path in ([root] if root.is_file() else root.rglob('*')):
+                if path.is_file():
+                    require(not any(token in path.read_text(errors='replace')
+                                    for token in ('/opt/ckc', 'alphatrade', 'neon-mirror')),
+                            'unfenced AlphaTrade cron mutator')
+    selected = sorted(names & allowed, key=lambda name: (not name.endswith('.timer'), name))
+    state = runtime_state()
+    if 'host_units' not in state:
+        state['host_units'] = {name: {
+            'active': run('systemctl', 'show', name, '--property=ActiveState', '--value'),
+            'unit_file_state': run('systemctl', 'show', name, '--property=UnitFileState', '--value'),
+            'type': run('systemctl', 'show', name, '--property=Type', '--value') if name.endswith('.service') else 'timer',
+        } for name in selected}
+        save_runtime_state(state)
+    require(set(selected) == set(state['host_units']), 'host unit inventory changed during fence')
+    # Timers first; running oneshots must finish normally, particularly mirror
+    # cycles whose finally path disables the target subscription.
+    for name in selected:
+        if name.endswith('.timer'):
+            run('systemctl', 'stop', name)
+    for name in selected:
+        prior = state['host_units'][name]
+        if prior['type'] == 'oneshot':
+            wait_inactive(name)
+        elif name.endswith('.service'):
+            run('systemctl', 'stop', name)
+        if prior['unit_file_state'] not in {'masked', 'masked-runtime'}:
+            run('systemctl', 'mask', '--runtime', name)
+            if name not in state.setdefault('introduced_masks', []):
+                state['introduced_masks'].append(name)
+                save_runtime_state(state)
+        wait_inactive(name)
+    hold_mirror_lock()
+    verify_mirror_disabled()
+    return state['host_units']
+
+def restore_host_jobs():
+    state = runtime_state()
+    for name, prior in state['host_units'].items():
+        # Parent must separately align/reapprove Neon DDL before either timer
+        # resumes. Keep their recorded prior states for that explicit step.
+        if name.startswith(('alphatrade-neon-mirror.', 'alphatrade-neon-publisher-refresh.')):
+            continue
+        if name in state.get('introduced_masks', []):
+            run('systemctl', 'unmask', '--runtime', name)
+        if prior['active'] in {'active', 'activating', 'reloading'} and prior['type'] != 'oneshot':
+            require(prior['unit_file_state'] not in {'masked', 'masked-runtime'},
+                    'previously masked active unit requires manual review')
+            run('systemctl', 'start', name)
+
+def restart_database(db):
+    run('docker', 'restart', db)
+    for attempt in range(30):
+        try:
+            return sql(db, 'SHOW listen_addresses')
+        except subprocess.SubprocessError:
+            require(attempt < 29, 'database restart did not become ready')
+            time.sleep(1)
+
+def listener_configuration(db):
+    source = sql(db, "SELECT source FROM pg_settings WHERE name='listen_addresses'")
+    require(source != 'command line', 'command-line listener override cannot be fenced with ALTER SYSTEM')
+    sourcefile = sql(db, "SELECT COALESCE(sourcefile,'') FROM pg_settings WHERE name='listen_addresses'")
+    overrides = json.loads(sql(db, "SELECT COALESCE(json_agg(setting), '[]'::json) "
+        "FROM pg_file_settings WHERE name='listen_addresses' AND error IS NULL "
+        "AND sourcefile=current_setting('data_directory') || '/postgresql.auto.conf'"))
+    require(len(overrides) <= 1, 'ambiguous prior automatic listener override')
+    automatic = sourcefile.endswith('/postgresql.auto.conf')
+    require(not automatic or len(overrides) == 1, 'effective automatic listener setting unavailable')
+    return {'effective': sql(db, 'SHOW listen_addresses'), 'source': source,
+            'sourcefile': sourcefile, 'auto_override': overrides[0] if automatic else None}
+
+def preflight_listener():
+    db = next(row for row in inventory() if row['Config']['Labels']['com.docker.compose.service'] == 'db')
+    listener_configuration(db['Id'])
+
+def restrict_listener(db):
+    sql(db, "ALTER SYSTEM SET listen_addresses TO 'localhost'")
+    if restart_database(db) != 'localhost':
+        run('docker', 'stop', '--time', '30', db)
+        raise ValueError('localhost listener not effective; database left stopped')
+    collect_fence()
+
+def restore_listener(db):
+    state = runtime_state()
+    collect_fence()
+    prior = state['listener']
+    if prior['auto_override'] is None:
+        sql(db, 'ALTER SYSTEM RESET listen_addresses')
+    else:
+        literal = "'" + prior['auto_override'].replace("'", "''") + "'"
+        sql(db, 'ALTER SYSTEM SET listen_addresses TO ' + literal)
+    require(restart_database(db) == prior['effective'], 'prior DB listener was not restored')
+    require(sql(db, "SELECT source FROM pg_settings WHERE name='listen_addresses'") == prior['source'] and
+            sql(db, "SELECT COALESCE(sourcefile,'') FROM pg_settings WHERE name='listen_addresses'") == prior['sourcefile'],
+            'prior DB listener configuration layer was not restored')
+    collect_fence()
+    verify_mirror_disabled()
+
+def verify_503():
+    for attempt in range(20):
+        try:
+            for path in ('/', '/api/auth/get-session', '/api/v1/health/ready'):
+                status = run('curl', '--max-time', '2', '--silent', '--output', '/dev/null',
+                             '--write-out', '%{http_code}', INGRESS + path)
+                require(status == '503', 'maintenance 503 not observed')
+            return
+        except (ValueError, subprocess.SubprocessError):
+            if attempt == 19:
+                raise
+            time.sleep(1)
+
+def fence(plan, stage):
+    global STATE_FILE
+    STATE_FILE = stage / 'runtime-state.json'
+    rows = inventory()
+    db = next(row for row in rows if row['Config']['Labels']['com.docker.compose.service'] == 'db')
+    listener = listener_configuration(db['Id'])
+    require(sql(db['Id'], 'SELECT version_num FROM alembic_version') == plan['pre_schema'],
+            'database no longer at reviewed pre-schema')
+    ids = {row['Id'] for row in rows}
+    networks = {network for row in rows for network in row['NetworkSettings']['Networks']}
+    for network in networks:
+        peers = json.loads(run('docker', 'network', 'inspect', '--format', '{{json .Containers}}', network))
+        require(not set(peers or {}) - ids, 'foreign network peer; explicit separate fencing required')
+    # Storage ownership is independent of network membership. Reject other
+    # containers sharing either database or object-store backing paths.
+    stores = {mount['Source'] for row in rows
+              if row['Config']['Labels']['com.docker.compose.service'] in {'db', 'rustfs'}
+              for mount in row.get('Mounts', []) if mount.get('RW') and mount.get('Source')}
+    all_ids = run('docker', 'ps', '-q').split()
+    for row in (json.loads(run('docker', 'inspect', *all_ids)) if all_ids else []):
+        if row['Id'] not in ids:
+            for mount in row.get('Mounts', []):
+                if not mount.get('Source'):
+                    continue
+                other = Path(mount['Source'])
+                require(not any(other == Path(store) or other in Path(store).parents or
+                                Path(store) in other.parents for store in stores),
+                        'foreign storage mutator; no action taken against foreign project')
+    state = runtime_state()
+    if not state:
+        listener['published_ports'] = db['HostConfig'].get('PortBindings', {})
+        state = {'db': db['Id'], 'listener': listener, 'containers': [{'id': row['Id'],
+                            'service': row['Config']['Labels']['com.docker.compose.service'],
+                            'running': row.get('State', {}).get('Running', False),
+                            'restart_policy': row['HostConfig'].get('RestartPolicy', {'Name': 'no'})}
+                           for row in rows]}
+        save_runtime_state(state)
+    require(state['db'] == db['Id'], 'database identity changed since original fence')
+    jobs = fence_host_jobs(stage / 'candidate' / plan['approved_candidate_sha'])
+    # Restart=no fences Docker restarts as well as the current processes.
+    for row in rows:
+        if row['Config']['Labels']['com.docker.compose.service'] == 'nginx':
+            run('docker', 'update', '--restart=no', row['Id'])
+            run('docker', 'stop', '--time', '30', row['Id'])
+    start_maintenance()
+    verify_503()
+    for row in rows:
+        if row['Id'] != db['Id']:
+            run('docker', 'update', '--restart=no', row['Id'])
+            run('docker', 'stop', '--time', '30', row['Id'])
+    # Collector rejects unknown network peers and every client/walsender. No
+    # global network disconnection, foreign-container stop, or l4l action.
+    collect_fence(allow_owned_clients=True)
+    drain_owned_clients(db['Id'], rows)
+    report = collect_fence()
+    restrict_listener(db['Id'])
+    require(sql(db['Id'], 'SELECT version_num FROM alembic_version') == plan['pre_schema'],
+            'schema changed while fenced')
+    verify_503()
+    (ROOT / 'fence-observed.json').write_text(json.dumps({'report': report, 'host_jobs': jobs,
+                                                        'db': db['Id']}, sort_keys=True))
+    return db['Id']
+
+def start_maintenance():
+    config = ROOT / 'maintenance.conf'
+    expected = ('events {}\nhttp { server { listen 80 default_server; '
+                'add_header Retry-After 300 always; location / { return 503; } } }\n')
+    if config.exists() or config.is_symlink():
+        protected(config)
+        require(config.read_text() == expected, 'maintenance config changed')
+    else:
+        with config.open('x') as target:
+            target.write(expected)
+    existing = run('docker', 'ps', '-aq', '--filter', 'name=^/' + MAINTENANCE + '$').split()
+    if existing:
+        require(len(existing) == 1, 'ambiguous maintenance identity')
+        row = json.loads(run('docker', 'inspect', existing[0]))[0]
+        require(row['Config']['Labels'].get('alphatrade.recovery') == 'maintenance' and
+                row['Image'] == run('docker', 'image', 'inspect', '--format', '{{.Id}}', NGINX) and
+                any(mount.get('Source') == str(config) and mount.get('Destination') == '/etc/nginx/nginx.conf'
+                    and mount.get('RW') is False for mount in row['Mounts']),
+                'maintenance container identity mismatch')
+        run('docker', 'start', existing[0])
+        return
+    network = MAINTENANCE + '-ingress'
+    networks = run('docker', 'network', 'ls', '-q', '--filter', 'name=^' + network + '$').split()
+    if networks:
+        observed = json.loads(run('docker', 'network', 'inspect', network))[0]
+        require(observed.get('Internal') is False and
+                observed.get('Labels', {}).get('alphatrade.recovery') == 'maintenance',
+                'maintenance network identity mismatch')
+    else:
+        run('docker', 'network', 'create', '--opt', 'com.docker.network.bridge.enable_icc=false', '--label',
+            'alphatrade.recovery=maintenance', network)
+    run('docker', 'run', '-d', '--name', MAINTENANCE, '--restart=unless-stopped',
+        '--network', network,
+        '--label', 'alphatrade.recovery=maintenance', '--read-only',
+        '--tmpfs', '/var/cache/nginx', '--tmpfs', '/var/run',
+        '-p', INGRESS.removeprefix('http://') + ':80', '--mount',
+        'type=bind,source=' + str(config) + ',target=/etc/nginx/nginx.conf,readonly',
+        NGINX, 'nginx', '-g', 'daemon off;')
+
+def compose(source, override, *args):
+    return run('docker', 'compose', '--env-file', str(APP / '.env'), '--env-file',
+               str(source / '.release.env'), '-p', 'ckc', '-f', str(source / 'docker-compose.yml'),
+               '-f', str(source / 'docker-compose.prod.yml'), '-f', str(override), *args)
+
+def isolated_migration(source, override, prepared, db, service):
+    from urllib.parse import urlsplit, urlunsplit
+    require(sql(db, 'SHOW listen_addresses') == 'localhost', 'DB must remain loopback fenced')
+    collect_fence()
+    rendered = json.loads(compose(source, override, 'config', '--format', 'json'))['services'][service]
+    environment = dict(rendered.get('environment', {}))
+    key = 'DATABASE_URL' if service == 'migrate' else 'AUTH_DATABASE_URL'
+    parts = urlsplit(environment[key])
+    require(parts.hostname == 'db' and parts.path == '/alphatrade', 'unexpected migration DB target')
+    credentials = parts.netloc.rsplit('@', 1)[0]
+    require('@' in parts.netloc, 'migration DB credentials missing')
+    environment[key] = urlunsplit((parts.scheme, credentials + '@127.0.0.1:5432',
+                                   parts.path, parts.query, parts.fragment))
+    path = source.parent / (service + '-loopback.env')
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(descriptor, 'w') as target:
+            for name, value in sorted(environment.items()):
+                value = '' if value is None else str(value)
+                require(re.fullmatch('[A-Za-z_][A-Za-z0-9_]*', name) is not None and
+                        '\n' not in value and '\r' not in value, 'invalid migration environment')
+                target.write(name + '=' + value + '\n')
+        args = ['docker', 'run', '--rm', '--network', 'container:' + db, '--env-file', str(path),
+                '--label', 'com.docker.compose.project=' + PROJECT,
+                '--label', 'com.docker.compose.service=' + service]
+        require(not rendered.get('entrypoint'), 'unreviewed migration entrypoint')
+        args.append(prepared['sources']['candidate']['images'][service])
+        command = rendered.get('command') or []
+        args.extend(shlex.split(command) if isinstance(command, str) else command)
+        run(*args)
+    finally:
+        path.unlink(missing_ok=True)
+    collect_fence()
+
+def runtime_override(stage, role, prepared):
+    images = prepared['sources'][role]['images']
+    # Every buildable service uses the prepared immutable ID. No implicit build,
+    # dependency start, migration, seeding or infrastructure recreation is allowed.
+    path = stage / (role + '-runtime.json')
+    services = {name: {'image': image} for name, image in images.items()}
+    services['nginx']['volumes'] = [str(APP / 'nginx/ssl') + ':/etc/nginx/ssl:ro',
+                                     str(APP / 'nginx/acme') + ':/var/www/certbot:ro']
+    path.write_text(json.dumps({'services': services}))
+    return path
+
+def start_compatible(stage, role, prepared, db):
+    source = stage / role / prepared['sources'][role]['sha']
+    override = runtime_override(stage, role, prepared)
+    require(sql(db, 'SELECT version_num FROM alembic_version') == '060_sales_reporting_targets',
+            'compatible fallback requires actual schema060')
+    epoch = int(time.time())
+    compose(source, override, 'up', '-d', '--no-build', '--no-deps',
+            'rustfs', 'auth-service', 'app', 'worker', 'worker-media', 'worker-maintenance')
+    require(compose(source, override, 'exec', '-T', 'app', 'python', '-c',
+                    'from app.platform.auth.permissions import REGISTRY_VERSION; '
+                    'assert REGISTRY_VERSION == 2; print(REGISTRY_VERSION)') == '2',
+            'registry2 runtime not verified')
+    stable_samples = 0
+    for attempt in range(60):
+        services = {row['Config']['Labels']['com.docker.compose.service']: row for row in inventory()}
+        stable = all(services.get(name, {}).get('State', {}).get('Running') and
+                     services[name].get('RestartCount') == 0 for name in
+                     ('app', 'auth-service', 'worker', 'worker-media', 'worker-maintenance'))
+        healthy = all(services.get(name, {}).get('State', {}).get('Health', {}).get('Status') == 'healthy'
+                      for name in ('app', 'auth-service'))
+        identity = all(services.get(name, {}).get('Image') == prepared['sources'][role]['images'][name]
+                       for name in ('app', 'auth-service', 'worker', 'worker-media', 'worker-maintenance'))
+        heartbeat_count = sql(db, "SELECT count(DISTINCT worker_group) FROM worker_heartbeats "
+                              "WHERE worker_group IN ('notification','media','maintenance') "
+                              'AND heartbeat_at >= to_timestamp(' + str(epoch) + ')')
+        if stable and healthy and identity and heartbeat_count == '3':
+            stable_samples += 1
+            if stable_samples >= 2:
+                return source, override
+        else:
+            stable_samples = 0
+        time.sleep(2)
+    raise ValueError('compatible application health failed; maintenance retained')
+
+def stop_writers():
+    errors = []
+    for row in inventory():
+        if row['Config']['Labels']['com.docker.compose.service'] != 'db':
+            for command in (('docker', 'update', '--restart=no', row['Id']),
+                            ('docker', 'stop', '--time', '30', row['Id'])):
+                try:
+                    run(*command)
+                except (ValueError, OSError, subprocess.SubprocessError) as exc:
+                    errors.append(type(exc).__name__)
+    require(not errors, 'one or more writers could not be fenced; lock retained')
+
+def refence_listener():
+    state = runtime_state()
+    if not state.get('db'):
+        return
+    db = state['db']
+    if run('docker', 'inspect', '--format', '{{.State.Running}}', db) != 'true':
+        return  # A stopped DB is fenced; never start it blindly after failure.
+    try:
+        collect_fence()
+        restrict_listener(db)
+    except BaseException:
+        run('docker', 'stop', '--time', '30', db)
+        raise
+
+def refence_host_jobs():
+    if STATE_FILE and runtime_state().get('host_units') is not None:
+        fence_host_jobs(STATE_FILE.parent)
+
+def refence():
+    successful = True
+    for operation in (stop_writers, start_maintenance, verify_503, refence_host_jobs, refence_listener):
+        try:
+            operation()
+        except Exception:
+            successful = False
+            print('Fence recovery incomplete: ' + operation.__name__ + '; lock retained.',
+                  file=sys.stderr, flush=True)
+    return successful
+
+def activate(plan, stage, prepared, db):
+    try:
+        return activate_steps(plan, stage, prepared, db)
+    except BaseException:
+        # Covers migration, rsync, static extraction, ingress, and signals.
+        # Fail closed even when failure occurs after the application started.
+        # Independent cleanup attempts ensure a broken stop does not skip 503.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        refence()
+        raise
+
+def activate_steps(plan, stage, prepared, db):
+    candidate = plan['approved_candidate_sha']
+    source = stage / 'candidate' / candidate
+    override = runtime_override(stage, 'candidate', prepared)
+    collect_fence()
+    # Run checker normally; do not use the automatic-release mode, which rightly
+    # rejects this incompatible release. Alembic's one transaction covers 059/060.
+    run('python3', str(source / 'scripts/check_migration_safety.py'), '--root', str(source))
+    isolated_migration(source, override, prepared, db, 'migrate')
+    require(sql(db, 'SELECT version_num FROM alembic_version') == '060_sales_reporting_targets',
+            'target schema not committed')
+    isolated_migration(source, override, prepared, db, 'auth-migrate')
+    restore_listener(db)
+    source, override = start_compatible(stage, 'candidate', prepared, db)
+    # Source activation is last, preserving the existing wrapper's persistent
+    # data paths and release artifacts. Retain complete prior static image/ID.
+    run('tar', '-czf', str(stage / 'pre-activation-files.tar.gz'), '--exclude=./.env',
+        '--exclude=./deploy-backups', '--exclude=./backups', '--exclude=./db-data',
+        '--exclude=./rustfs-data', '-C', str(APP), '.')
+    run('rsync', '-a', '--delete', '--exclude=.env', '--exclude=deploy-backups/',
+        '--exclude=backups/', '--exclude=nginx/ssl/', '--exclude=nginx/acme/',
+        '--exclude=nginx/cache/', '--exclude=nginx/letsencrypt/', '--exclude=db-data/',
+        '--exclude=rustfs-data/', str(source) + '/', str(APP) + '/')
+    (APP / '.deployed-commit').write_text(candidate + '\n')
+    # Public exposure remains an explicit final gate; old static assets are
+    # retained on disk before any ingress container is replaced.
+    previous = stage / 'previous-static'
+    previous.mkdir(mode=0o700)
+    old = plan['source_images']['pre_change']['nginx']
+    holder = run('docker', 'create', '--label', 'com.docker.compose.project=ckc',
+                 '--label', 'com.docker.compose.service=nginx', old)
+    try:
+        for directory in ('html', 'admin', 'super-admin'):
+            run('docker', 'cp', holder + ':/usr/share/nginx/' + directory, str(previous / directory))
+    finally:
+        run('docker', 'rm', holder)
+    merged = stage / 'served-static'
+    merged.mkdir(mode=0o700)
+    holder = run('docker', 'create', '--label', 'com.docker.compose.project=ckc',
+                 '--label', 'com.docker.compose.service=nginx',
+                 prepared['sources']['candidate']['images']['nginx'])
+    try:
+        for directory in ('html', 'admin', 'super-admin'):
+            run('docker', 'cp', holder + ':/usr/share/nginx/' + directory, str(merged / directory))
+            assets = previous / directory / 'assets'
+            if assets.exists():
+                for old_asset in assets.rglob('*'):
+                    if old_asset.is_file() and not old_asset.is_symlink():
+                        dest = merged / directory / 'assets' / old_asset.relative_to(assets)
+                        if not dest.exists():
+                            dest.parent.mkdir(parents=True, exist_ok=True)
+                            shutil.copyfile(old_asset, dest)
+    finally:
+        run('docker', 'rm', holder)
+    config = read_protected(override)
+    config['services']['nginx']['volumes'] += [str(merged / name) + ':/usr/share/nginx/' + name + ':ro'
+                                              for name in ('html', 'admin', 'super-admin')]
+    override.write_text(json.dumps(config))
+    domain = json.loads(compose(source, override, 'config', '--format', 'json'))['services']['app']['environment']['BASE_DOMAIN']
+    run('docker', 'stop', MAINTENANCE)
+    try:
+        compose(source, override, 'up', '-d', '--no-build', '--no-deps', 'nginx')
+        for host in (domain, 'admin.' + domain, 'superadmin.' + domain):
+            require(run('curl', '--max-time', '10', '--silent', '--output', '/dev/null',
+                        '--write-out', '%{http_code}', '-H', 'Host: ' + host,
+                        'http://127.0.0.1:8081/') == '200', 'portal health failed')
+        ready = json.loads(run('curl', '--fail', '--max-time', '10', '--silent',
+                               '-H', 'Host: api.' + domain,
+                               INGRESS + '/api/v1/health/ready'))
+        require(ready.get('release') == candidate, 'public readiness identity mismatch')
+    except (ValueError, OSError, subprocess.SubprocessError):
+        for row in inventory():
+            if row['Config']['Labels']['com.docker.compose.service'] == 'nginx':
+                run('docker', 'stop', row['Id'])
+        run('docker', 'start', MAINTENANCE)
+        verify_503()
+        raise
+    restore_observability(stage, source, override)
+    restore_host_jobs()
+    print(json.dumps({'status': 'activated', 'sha': candidate,
+                      'host_jobs': 'prior recurring jobs restored; Neon remains paused pending DDL alignment'}), flush=True)
+
+def restore_observability(stage, source, override):
+    state = runtime_state()
+    recurring = {'loki', 'vector', 'grafana', 'health-monitor', 'certbot'}
+    services = sorted({row['service'] for row in state['containers']
+                       if row['running'] and row['service'] in recurring})
+    if services:
+        compose(source, override, '--profile', 'observability', 'up', '-d', '--no-build', '--no-deps', *services)
+        current = inventory()
+        for service in services:
+            require(any(row['Config']['Labels']['com.docker.compose.service'] == service and
+                        row['State']['Running'] for row in current), 'observability service did not resume')
+    current = inventory()
+    for prior in state['containers']:
+        if prior['service'] == 'db':
+            continue
+        matches = [row for row in current if row['Id'] == prior['id']]
+        if not matches:
+            matches = [row for row in current if row['Config']['Labels']['com.docker.compose.service'] == prior['service']]
+        require(len(matches) <= 1, 'ambiguous service restart policy restoration')
+        if matches:
+            policy = prior['restart_policy']
+            name = policy['Name'] or 'no'
+            if name == 'on-failure' and policy.get('MaximumRetryCount', 0):
+                name += ':' + str(policy['MaximumRetryCount'])
+            run('docker', 'update', '--restart=' + name, matches[0]['Id'])
+
+def hold_maintenance():
+    print('Maintenance retained; shared deployment lock held. Root operator review required.',
+          file=sys.stderr, flush=True)
+    while True:
+        time.sleep(30)
+
+def interrupted(signum, frame):
+    raise InterruptedError('operator signal; re-fence and retain maintenance')
+
+def evidence(require_receipt=True):
+    protected(TOOL)
+    spec = importlib.util.spec_from_file_location('recovery_release_plan', TOOL)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    plan = load_json(ROOT / 'input/plan.json', module)
+    result = module.prepare_validation(plan)
+    require(plan.get('recovery_mode') == 'forward_only_no_database_restore',
+            'root plan must explicitly select forward-only without database restore')
+    if require_receipt:
+        receipt = load_json(ROOT / 'input/receipt.json', module)
+        outputs = {}
+        # The trusted validator derives the required measured cases from the
+        # explicit plan mode. CLI flags cannot waive or select checks.
+        for name in result['required_checks']:
+            path = protected(ROOT / 'input' / (name + '.json'))
+            require(stat.S_IMODE(path.stat().st_mode) == 0o600, 'measured output must be mode 0600')
+            require(path.stat().st_size <= module.MAX_BYTES, 'oversized runner output')
+            outputs[name] = path.read_bytes()
+        result = module.validate_evidence(plan, receipt, outputs)
+    require(plan['pre_change_sha'] == PRE, 'pre-change SHA must be deployed fad70')
+    require(plan['post_schema_fallback_sha'] == POST, 'incompatible fallback')
+    protected(APP / '.deployed-commit')
+    require((APP / '.deployed-commit').read_text().strip() == PRE,
+            'deployed identity changed; prepare a new plan')
+    rp = plan['recovery_point']
+    metadata = load_json(Path('/var/lib/ckc-backup/recovery-points') / (rp['id'] + '.json'), module)
+    require(metadata.get('status') == 'verified' and
+            metadata.get('applicationReleaseSha') == PRE and
+            metadata.get('database', {}).get('migrationHead') == plan['pre_schema'] and
+            metadata.get('database', {}).get('checksum') == rp['database_checksum'] and
+            metadata.get('media', {}).get('manifestChecksum') == rp['media_manifest_checksum'],
+            'Recovery Point metadata identity mismatch')
+    fresh_recovery_point(metadata)
+    return plan, result
+
+def fresh_recovery_point(metadata, now=None):
+    require(metadata.get('database', {}).get('archiveAvailable') is True,
+            'Recovery Point database archive is unavailable')
+    created = metadata.get('createdAt')
+    require(type(created) is str, 'Recovery Point creation timestamp is missing')
+    try:
+        timestamp = datetime.fromisoformat(created.replace('Z', '+00:00'))
+        require(timestamp.utcoffset() is not None, 'Recovery Point timestamp must include timezone')
+        age = ((now or datetime.now(timezone.utc)) - timestamp).total_seconds()
+    except (ValueError, OverflowError) as exc:
+        raise ValueError('Recovery Point creation timestamp is invalid') from exc
+    require(0 <= age <= 90 * 60, 'Recovery Point must be verified within the past 90 minutes')
+
+def archive(sha, destination):
+    repo = protected(ROOT / 'source.git', directory=True)
+    require(run('git', '--git-dir=' + str(repo), 'rev-parse', sha + '^{commit}') == sha,
+            'source commit mismatch')
+    target = destination / (sha + '.tar')
+    run('git', '--git-dir=' + str(repo), 'archive', '--format=tar',
+        '--output=' + str(target), sha)
+    source = destination / sha
+    source.mkdir(mode=0o700)
+    with tarfile.open(target) as stream:
+        # Git source must not introduce link escape paths into the build tree.
+        for item in stream.getmembers():
+            require(not item.issym() and not item.islnk() and
+                    (item.isfile() or item.isdir()) and
+                    not Path(item.name).is_absolute() and '..' not in Path(item.name).parts,
+                    'unsafe source archive member')
+        stream.extractall(source, filter='data')
+    return source, hashlib.sha256(target.read_bytes()).hexdigest()
+
+def prepare(plan, result, bootstrap=False):
+    if not bootstrap:
+        # Bind already-built images; rebuilding can change immutable IDs even
+        # for identical source. Rehearsal and activation use these exact IDs.
+        built = ROOT / ('build-' + plan['approved_candidate_sha'])
+        manifest = read_protected(built / 'build.json')
+        for role in ('candidate', 'pre_change', 'post_schema_fallback'):
+            for name, expected in plan['source_images'][role].items():
+                require(manifest['sources'][role]['images'].get(name) == expected,
+                        'plan does not bind bootstrapped images')
+                require(run('docker', 'image', 'inspect', '--format', '{{.Id}}', expected) == expected,
+                        'rehearsal image missing')
+        stage = ROOT / ('prepared-' + result['plan_sha256'])
+        stage.mkdir(mode=0o700)
+        for role in ('candidate', 'pre_change', 'post_schema_fallback'):
+            shutil.copytree(built / role, stage / role, symlinks=False)
+        (stage / 'prepared.json').write_text(json.dumps({**result, 'sources': manifest['sources']}, sort_keys=True))
+        print(json.dumps({'status': 'prepared_only', 'directory': str(stage),
+                          'activation_authorized': False}))
+        return
+    # Exclusive creation prevents replacing evidence from an earlier preparation.
+    stage = ROOT / ('build-' + plan['approved_candidate_sha'])
+    stage.mkdir(mode=0o700)
+    records = {}
+    protected(APP / '.env')
+    # Retain exact pre-change source for manual recovery. No source tree flip,
+    # production backup pruning, image pruning or previous-static-asset deletion.
+    pre = stage / 'pre_change'
+    pre.mkdir(mode=0o700)
+    _, checksum = archive(PRE, pre)
+    for expected in plan['source_images']['pre_change'].values():
+        require(run('docker', 'image', 'inspect', '--format', '{{.Id}}', expected) == expected,
+                'pre-change immutable image missing')
+    records['pre_change'] = {'sha': PRE, 'archive_sha256': checksum,
+                             'images': plan['source_images']['pre_change']}
+    for role in ('candidate', 'post_schema_fallback'):
+        sha = plan['approved_candidate_sha'] if role == 'candidate' else POST
+        work = stage / role
+        work.mkdir(mode=0o700)
+        source, checksum = archive(sha, work)
+        run('python3', str(source / 'scripts/check_migration_safety.py'), '--root', str(source))
+        run('python3', str(source / 'scripts/check_migration_safety.py'), '--root', str(source),
+            '--database-revision', '060_sales_reporting_targets')
+        release = source / '.release.env'
+        release.write_text('RELEASE_SHA=' + sha + '\nAPP_VERSION=1.0.0\n')
+        # Override every buildable service image, including the explicit nginx
+        # production tag. Build never retags the current production image.
+        base = ['docker', 'compose', '--env-file', str(APP / '.env'),
+                '--env-file', str(release), '-p', 'ckc-recovery-build',
+                '-f', str(source / 'docker-compose.yml'),
+                '-f', str(source / 'docker-compose.prod.yml')]
+        config = json.loads(run(*base, 'config', '--format', 'json'))
+        images = {name: {'image': 'ckc-recovery-' + role.replace('_', '-') + '-' + name + ':' + sha}
+                  for name, service in config['services'].items() if 'build' in service}
+        override = work / 'images.json'
+        override.write_text(json.dumps({'services': images}))
+        build = [*base, '-f', str(override)]
+        run(*build, 'build')
+        ids = {name: run('docker', 'image', 'inspect', '--format', '{{.Id}}',
+                         entry['image']) for name, entry in images.items()}
+        records[role] = {'sha': sha, 'archive_sha256': checksum, 'images': ids}
+    (stage / 'build.json').write_text(json.dumps({'sources': records}, sort_keys=True))
+    print(json.dumps({'status': 'build_only', 'directory': str(stage),
+                      'activation_authorized': False}))
+
+def bootstrap_build():
+    request = read_protected(ROOT / 'input/build-request.json')
+    require(set(request) == {'action', 'approved_candidate_sha'} and
+            request['action'] == 'BUILD_IMMUTABLE_RELEASE_INPUTS' and
+            re.fullmatch('[0-9a-f]{40}', request['approved_candidate_sha']) is not None,
+            'exact root-reviewed candidate build request required')
+    protected(APP / '.deployed-commit')
+    require((APP / '.deployed-commit').read_text().strip() == PRE, 'pre-change release mismatch')
+    observed = {}
+    for row in inventory():
+        service = row['Config']['Labels']['com.docker.compose.service']
+        if service in {'app', 'auth-service', 'nginx'}:
+            require(service not in observed, 'ambiguous pre-change service image')
+            observed[service] = row['Image']
+    require(set(observed) == {'app', 'auth-service', 'nginx'}, 'missing pre-change image identity')
+    prepare({'approved_candidate_sha': request['approved_candidate_sha'],
+             'source_images': {'pre_change': observed}}, {}, bootstrap=True)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('phase', choices=('steps', 'build', 'validate', 'prepare', 'fence', 'activate'))
+    args = parser.parse_args()
+    if args.phase == 'steps':
+        print(STEPS)
+        return 0
+    require(os.geteuid() == 0, 'explicit root operator required')
+    protected(ROOT, directory=True)
+    descriptor = os.open(ROOT / 'operator.lock', os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, 'w') as lock:
+        protected(ROOT / 'operator.lock')
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        protected(LOCK.parent, directory=True)
+        shared_fd = os.open(LOCK, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(shared_fd, 'w') as shared:
+            protected(LOCK)
+            fcntl.flock(shared, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if args.phase == 'build':
+                bootstrap_build()
+                return 0
+            plan, result = evidence(require_receipt=args.phase != 'prepare')
+            if args.phase == 'validate':
+                print(json.dumps(result, sort_keys=True))
+            elif args.phase == 'prepare':
+                prepare(plan, result)
+            else:
+                stage, prepared = activation_gate(plan, result)
+                # An unfenceable command-line override must reject before the
+                # failure-maintenance block, which deliberately stops writers.
+                preflight_listener()
+                # Once fencing starts, errors never release the shared lock or
+                # silently unmask host jobs. Root intervention is explicit.
+                try:
+                    signal.signal(signal.SIGINT, interrupted)
+                    signal.signal(signal.SIGTERM, interrupted)
+                    db = fence(plan, stage)
+                    if args.phase == 'activate':
+                        activate(plan, stage, prepared, db)
+                        return 0
+                except BaseException:
+                    print('Fencing/activation failed; no automatic data restore.', file=sys.stderr)
+                    # A signal while fencing must also stop any remaining
+                    # writers, even if activation has not yet begun.
+                    signal.signal(signal.SIGINT, signal.SIG_IGN)
+                    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                    refence()
+                hold_maintenance()
+    return 0
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        # Never expose command output, rendered Compose secrets, or provider data.
+        print('Recovery-controlled release blocked: ' +
+              (str(exc) if isinstance(exc, ValueError) else type(exc).__name__), file=sys.stderr)
+        sys.exit(1)
+PY

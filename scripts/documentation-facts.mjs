@@ -7,6 +7,24 @@
  * fixtures in `scripts/check-docs.test.mjs`.
  */
 
+/** Compare the maintained Mermaid lifecycle with executable normal/override edges. */
+export function findOrderDiagramDrift(document, expectedEdges) {
+  const diagram = [...document.matchAll(/```mermaid\s*\n([\s\S]*?)```/g)]
+    .map((match) => match[1])
+    .find((block) => /stateDiagram-v2/.test(block) && /^\s*submitted\s*-->/m.test(block));
+  if (!diagram) return ["missing maintained order state diagram"];
+  const actual = new Set(
+    [...diagram.matchAll(/^\s*([a-z_]+)\s*-->\s*([a-z_]+)/gm)].map(
+      (match) => `${match[1]} -> ${match[2]}`,
+    ),
+  );
+  const expected = new Set(expectedEdges.map(([from, to]) => `${from} -> ${to}`));
+  return [
+    ...[...expected].filter((edge) => !actual.has(edge)).map((edge) => `missing ${edge}`),
+    ...[...actual].filter((edge) => !expected.has(edge)).map((edge) => `unsupported ${edge}`),
+  ];
+}
+
 /** Dated baselines quote the command form that was current at their snapshot. */
 export const COMMAND_VOCABULARY_EXEMPTIONS = new Set([
   "docs/testing/TEST_AUTOMATION_PHASE0_PRECHANGE.md",

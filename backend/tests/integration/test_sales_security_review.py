@@ -11,6 +11,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import time
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -1274,7 +1275,11 @@ async def test_new_registry_sql_python_parity_on_real_migrated_database(grants, 
 
 
 def record_measurement(name, value):
-    artifact = Path(__file__).resolve().parents[3] / "test-artifacts/group2/security-review.json"
+    artifact_root = Path("/test-artifacts")
+    if not artifact_root.is_dir():
+        artifact_root = Path(__file__).resolve().parents[3] / "test-artifacts"
+    artifact = artifact_root / "group2/security-review.json"
+    artifact.parent.mkdir(parents=True, exist_ok=True)
     contents = json.loads(artifact.read_text()) if artifact.exists() else {}
     contents.setdefault("measurements", {})[name] = value
     artifact.write_text(json.dumps(contents, indent=2) + "\n")
@@ -1483,7 +1488,10 @@ async def test_populated_upgrade_preserves_legacy_facts_restrictive_roles_and_bl
     name = "qa_sales_test_" + uuid4().hex[:12]
     admin_url = engine.url.set(drivername="postgresql").render_as_string(hide_password=False)
     sibling_url = engine.url.set(database=name)
-    backend = Path(__file__).resolve().parents[2]
+    # app is beside alembic.ini both on the host and in the flattened test image.
+    from app import migrations
+
+    backend = Path(migrations.__path__[0]).resolve().parents[1]
     admin = await asyncpg.connect(admin_url)
     await admin.execute(f'CREATE DATABASE "{name}"')
     conn = None
@@ -1496,7 +1504,7 @@ async def test_populated_upgrade_preserves_legacy_facts_restrictive_roles_and_bl
         }
         result = await asyncio.to_thread(
             subprocess.run,
-            ["python3", "-m", "alembic", "-c", "alembic.ini", "upgrade", revision],
+            [sys.executable, "-m", "alembic", "-c", "alembic.ini", "upgrade", revision],
             cwd=backend,
             env=environment,
             capture_output=True,
@@ -1639,10 +1647,8 @@ async def test_populated_upgrade_preserves_legacy_facts_restrictive_roles_and_bl
             "reports.read",
             "reports.export",
         }
-        baseline = subprocess.check_output(
-            ["git", "show", "028fd62c:backend/app/migrations/versions/059_staff_access_policy.py"],
-            cwd=backend.parent,
-        ).decode()
+        # Migration 059 is the frozen legacy evaluator; it ships in the image.
+        baseline = (backend / "app/migrations/versions/059_staff_access_policy.py").read_text()
         import ast
 
         tree = ast.parse(baseline)

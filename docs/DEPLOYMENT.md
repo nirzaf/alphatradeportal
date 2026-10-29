@@ -763,6 +763,51 @@ evidence recorded before any writer is stopped or schema is changed:
 A PR checkbox, same-host source archive, Neon warm copy, or unverified backup
 statement is not Recovery Point evidence.
 
+### Forward-only recovery-controlled operator tooling
+
+The operator-selected mode `forward_only_no_database_restore` preserves current
+production data. It does not decrypt or restore historical backups, downgrade
+Alembic, or run the old role-only application after 059/060. A verified pre-change
+Recovery Point remains a safety asset; metadata validation is not represented as
+an executed restore. This mode was explicitly selected for the October 2026
+release. Disaster restoration is a separate, unqualified incident procedure.
+
+The standalone `scripts/recovery-controlled-release.sh` is separate from
+ordinary CD. Source preparation, image binding, forward-migration/fallback
+rehearsal, exact candidate CI, protected evidence and fresh writer observations
+must pass before activation. It uses `scripts/recovery_release_plan.py` to reject
+incompatible or incomplete evidence. The old `fad70ddc` application is permitted
+only while the database is still exactly schema 058. The retained `94e9f46a`
+application supports schema 060/registry v2 and is the proposed post-migration
+application fallback; it must be rehearsed against the same retained schema.
+
+Ordinary CD and the root operator share `/run/lock/alphatrade-deploy.lock`; the
+automatic high-risk migration block is unchanged. The read-only
+`scripts/recovery_writer_fence.py` checks the exact Compose project, unknown
+services, foreign network peers and database clients. This observation alone is
+not authorization to activate and does not prove host-job or ingress fencing.
+Published PostgreSQL/Neon access and RustFS mutation paths also need explicit
+fencing. Preserve unrelated projects, including `l4l`.
+
+**Qualification remains incomplete until recorded:** the complete disposable
+forward-migration/application-fallback and maintenance-fence rehearsal, exact
+source/image and hosted CI results, and live paused-mirror evidence. Do not
+construct successful receipts from example JSON or treat a signature as proof
+that a scenario executed. V1 portal staging remains metadata-only. Synthetic
+writer-observation probes and unit tests are scoped supporting evidence, not a
+completed production cutover. Restore-only session/invoice invalidation and queue
+quarantine must not be invented or applied to an ordinary forward migration.
+
+`scripts/neon_mirror_schema_forward.py` emits reviewed schema-only DDL for a
+mirror at 057 or 058 advancing to 060. It never connects, applies SQL, seeds
+replicated tables, stamps revisions or approves drift. The operator must rehearse
+the DDL, fence source writers, preserve the existing replication slot, expand the
+explicit publication for the five new tables, complete their initial copy, and
+verify all published data and reviewed schema differences before approving new
+catalog fingerprints. Keep the original dump checksum as import provenance.
+Normal hourly cycles cannot initialize unready subscription tables. Resume the
+previous mirror schedule only after a successful bounded cycle and health check.
+
 The current `auth:migrate` cutover is ordered and fail-closed. It locks the
 existing `auth_accounts` table, inventories the credential-only provider data,
 rejects duplicates or unexpected providers, backfills Better Auth 1.7's

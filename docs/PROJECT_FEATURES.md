@@ -1125,6 +1125,13 @@ stability, or operational restore checks authorize deployment. 3. §17 NFR targe
 
 ## 22. Implementation-Status Matrix
 
+Recovery release tooling is being qualified separately from the V1 recovery UI.
+The root operator, plan validator and read-only writer observer are owned by
+[Deployment](./DEPLOYMENT.md). The explicitly selected forward-only mode does not
+restore historical data, remove the high-risk CD block or make metadata staging
+a real restore. Forward migration, compatible fallback, current authorization
+and complete writer-fence rehearsals remain activation gates.
+
 Group 2 local implementation and scoped acceptance are tracked in
 [Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md). D01–D12 use explicit
 order credit, Colombo delivery cohorts, snapshot base pieces and report-only
@@ -1662,6 +1669,14 @@ provider outages do not break ordering.
 ---
 
 ## 24. Codebase Navigation Guide
+
+Recovery operator preparation and evidence checks live in
+`scripts/recovery-controlled-release.sh`, `scripts/recovery_release_plan.py`,
+and `scripts/recovery_writer_fence.py`.
+The offline `scripts/neon_mirror_schema_forward.py` emits bounded mirror DDL
+for operator review; it cannot apply changes or approve schema drift.
+Their qualification limits and forward-only operator workflow are in
+[Deployment](./DEPLOYMENT.md); there is no new portal activation action.
 
 Group 2 ownership: `backend/app/modules/reporting/` owns report/target reads and
 metrics; `backend/app/modules/orders/` owns attribution snapshots and immutable
