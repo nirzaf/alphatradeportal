@@ -114,6 +114,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/buyers/{buyer_id}/sales-owner": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Buyer Sales Owner
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["get_buyer_sales_owner_api_v1_admin_buyers__buyer_id__sales_owner_get"];
+        /**
+         * Set Buyer Sales Owner
+         * @description **Requires admin role and MFA.**
+         */
+        put: operations["set_buyer_sales_owner_api_v1_admin_buyers__buyer_id__sales_owner_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/buyers/{buyer_id}/status": {
         parameters: {
             query?: never;
@@ -550,6 +574,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/orders/{order_id}/sales-adjustments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sales Adjustments
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["list_sales_adjustments_api_v1_admin_orders__order_id__sales_adjustments_get"];
+        put?: never;
+        /**
+         * Create Sales Adjustment
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["create_sales_adjustment_api_v1_admin_orders__order_id__sales_adjustments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{order_id}/sales-adjustments/{adjustment_id}/reversal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reverse Sales Adjustment
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["reverse_sales_adjustment_api_v1_admin_orders__order_id__sales_adjustments__adjustment_id__reversal_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{order_id}/sales-attribution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Order Sales Attribution
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["get_order_sales_attribution_api_v1_admin_orders__order_id__sales_attribution_get"];
+        /**
+         * Set Order Sales Attribution
+         * @description **Requires admin role and MFA.**
+         */
+        put: operations["set_order_sales_attribution_api_v1_admin_orders__order_id__sales_attribution_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders/{order_id}/shipment": {
         parameters: {
             query?: never;
@@ -762,6 +854,134 @@ export interface paths {
          *     **Requires admin role and MFA.**
          */
         get: operations["get_admin_retention_api_v1_admin_reporting_retention_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reporting/sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sales Report
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["sales_report_api_v1_admin_reporting_sales_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reporting/sales-targets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sales Targets
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["sales_targets_api_v1_admin_reporting_sales_targets_get"];
+        put?: never;
+        /**
+         * Create Sales Target
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["create_sales_target_api_v1_admin_reporting_sales_targets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reporting/sales-targets/{target_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Sales Target
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["get_sales_target_api_v1_admin_reporting_sales_targets__target_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Sales Target
+         * @description **Requires admin role and MFA.**
+         */
+        patch: operations["update_sales_target_api_v1_admin_reporting_sales_targets__target_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/reporting/sales/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sales Export
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["sales_export_api_v1_admin_reporting_sales_export_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reporting/sales/options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sales Options
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["sales_options_api_v1_admin_reporting_sales_options_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reporting/sales/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Sales Orders
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["sales_orders_api_v1_admin_reporting_sales_orders_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -5697,6 +5917,556 @@ export interface components {
             /** Version */
             version: number;
         };
+        /** SalesAdjustmentCreate */
+        SalesAdjustmentCreate: {
+            /** Reason */
+            reason: string;
+            /** Operation Id */
+            operation_id: string;
+            /** Order Item Id */
+            order_item_id: number;
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "return" | "value_credit";
+            /** Selling Units Reduction */
+            selling_units_reduction: number;
+            /** Value Reduction */
+            value_reduction: string;
+            /** Currency */
+            currency: string;
+            /** Claim Id */
+            claim_id?: number | null;
+            /**
+             * Reason Code
+             * @enum {string}
+             */
+            reason_code: "return_confirmed" | "pricing_correction" | "goodwill" | "other";
+            /** External Reference */
+            external_reference?: string | null;
+        };
+        /** SalesAdjustmentHistory */
+        SalesAdjustmentHistory: {
+            /** Items */
+            items: components["schemas"]["SalesAdjustmentOut"][];
+            /** Lines */
+            lines: components["schemas"]["SalesAdjustmentLineContext"][];
+            /** Page */
+            page: number;
+            /** Limit */
+            limit: number;
+            /** Total */
+            total: number;
+        };
+        /** SalesAdjustmentLineContext */
+        SalesAdjustmentLineContext: {
+            /** Order Item Id */
+            order_item_id: number;
+            /** Remaining Selling Units */
+            remaining_selling_units: number | null;
+            /** Remaining Value */
+            remaining_value: string | null;
+            /** Pieces Per Unit */
+            pieces_per_unit: number | null;
+            /** Value Complete */
+            value_complete: boolean;
+            /** Quantity Complete */
+            quantity_complete: boolean;
+        };
+        /** SalesAdjustmentOut */
+        SalesAdjustmentOut: {
+            /** Id */
+            id: number;
+            /** Order Id */
+            order_id: number;
+            /** Order Item Id */
+            order_item_id: number;
+            /** Kind */
+            kind: string;
+            /** Selling Units Reduction */
+            selling_units_reduction: number;
+            /** Value Reduction */
+            value_reduction: string;
+            /** Currency */
+            currency: string;
+            /** Claim Id */
+            claim_id: number | null;
+            /** Reverses Adjustment Id */
+            reverses_adjustment_id: number | null;
+            /** Reason Code */
+            reason_code: string;
+            /** Reason */
+            reason: string;
+            /** External Reference */
+            external_reference: string | null;
+            /** Operation Id */
+            operation_id: string;
+            /** Actor Id */
+            actor_id: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /** SalesAdjustmentReversal */
+        SalesAdjustmentReversal: {
+            /** Reason */
+            reason: string;
+            /** Operation Id */
+            operation_id: string;
+        };
+        /** SalesAttributionOut */
+        SalesAttributionOut: {
+            /** Sales Owner Id */
+            sales_owner_id: number | null;
+            /** Sales Attribution Version */
+            sales_attribution_version: number;
+            /** Sales Attribution Source */
+            sales_attribution_source: string;
+            /** Business Type Snapshot */
+            business_type_snapshot: string | null;
+            /** Business Type Key */
+            business_type_key: string | null;
+            /** Editable */
+            editable: boolean;
+            /** Attribution Quality */
+            attribution_quality: string;
+        };
+        /** SalesAttributionUpdate */
+        SalesAttributionUpdate: {
+            /** Reason */
+            reason: string;
+            /** Sales Owner Id */
+            sales_owner_id: number | null;
+            /** Expected Version */
+            expected_version: number;
+        };
+        /** SalesCoverage */
+        SalesCoverage: {
+            /**
+             * Value Complete
+             * @default true
+             */
+            value_complete: boolean;
+            /**
+             * Quantity Complete
+             * @default true
+             */
+            quantity_complete: boolean;
+            /**
+             * Unknown Fulfillment Line Count
+             * @default 0
+             */
+            unknown_fulfillment_line_count: number;
+            /**
+             * Unknown Piece Composition Line Count
+             * @default 0
+             */
+            unknown_piece_composition_line_count: number;
+            /**
+             * Undated Delivered Order Count
+             * @default 0
+             */
+            undated_delivered_order_count: number;
+            /**
+             * Duplicate Delivery History Order Count
+             * @default 0
+             */
+            duplicate_delivery_history_order_count: number;
+            /**
+             * Historical Unassigned Order Count
+             * @default 0
+             */
+            historical_unassigned_order_count: number;
+        };
+        /** SalesMetrics */
+        SalesMetrics: {
+            /**
+             * Order Count
+             * @default 0
+             */
+            order_count: number;
+            /**
+             * Delivered Order Count
+             * @default 0
+             */
+            delivered_order_count: number;
+            /** Ordered Value */
+            ordered_value?: string | null;
+            /** Commercial Order Value */
+            commercial_order_value?: string | null;
+            /** Ordered Selling Units */
+            ordered_selling_units?: string | null;
+            /** Delivered Value */
+            delivered_value?: string | null;
+            /** Value Reductions */
+            value_reductions?: string | null;
+            /** Net Sales Value */
+            net_sales_value?: string | null;
+            /** Known Net Sales Value */
+            known_net_sales_value?: string | null;
+            /** Net Base Pieces */
+            net_base_pieces?: string | null;
+            /** Known Net Base Pieces */
+            known_net_base_pieces?: string | null;
+            /** Ordered Base Pieces */
+            ordered_base_pieces?: string | null;
+            /** Known Ordered Base Pieces */
+            known_ordered_base_pieces?: string | null;
+        };
+        /** SalesOptions */
+        SalesOptions: {
+            /** Staff */
+            staff: components["schemas"]["SalesStaffOption"][];
+            /** Segments */
+            segments: components["schemas"]["SalesSegmentOption"][];
+            /**
+             * Include Unassigned
+             * @default true
+             */
+            include_unassigned: boolean;
+            /**
+             * Include Unclassified
+             * @default true
+             */
+            include_unclassified: boolean;
+            /** Page */
+            page: number;
+            /** Limit */
+            limit: number;
+            /** Staff Total Count */
+            staff_total_count: number;
+            /** Segment Total Count */
+            segment_total_count: number;
+        };
+        /** SalesOrderReport */
+        SalesOrderReport: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "order_activity" | "delivered_sales";
+            /**
+             * As Of Utc
+             * Format: date-time
+             */
+            as_of_utc: string;
+            /** Currency */
+            currency: string;
+            period: components["schemas"]["SalesPeriod"];
+            summary: components["schemas"]["SalesMetrics"];
+            coverage: components["schemas"]["SalesCoverage"];
+            /** Rows */
+            rows: components["schemas"]["SalesOrderRow"][];
+            /** Page */
+            page: number;
+            /** Limit */
+            limit: number;
+            /** Total Count */
+            total_count: number;
+            /**
+             * Restatement Policy
+             * @default current_restatement_of_delivery_cohort
+             */
+            restatement_policy: string;
+        };
+        /** SalesOrderRow */
+        SalesOrderRow: {
+            /**
+             * Order Count
+             * @default 0
+             */
+            order_count: number;
+            /**
+             * Delivered Order Count
+             * @default 0
+             */
+            delivered_order_count: number;
+            /** Ordered Value */
+            ordered_value?: string | null;
+            /** Commercial Order Value */
+            commercial_order_value?: string | null;
+            /** Ordered Selling Units */
+            ordered_selling_units?: string | null;
+            /** Delivered Value */
+            delivered_value?: string | null;
+            /** Value Reductions */
+            value_reductions?: string | null;
+            /** Net Sales Value */
+            net_sales_value?: string | null;
+            /** Known Net Sales Value */
+            known_net_sales_value?: string | null;
+            /** Net Base Pieces */
+            net_base_pieces?: string | null;
+            /** Known Net Base Pieces */
+            known_net_base_pieces?: string | null;
+            /** Ordered Base Pieces */
+            ordered_base_pieces?: string | null;
+            /** Known Ordered Base Pieces */
+            known_ordered_base_pieces?: string | null;
+            /** Order Id */
+            order_id: number;
+            /** Order Number */
+            order_number: string;
+            /** Status */
+            status: string;
+            /** Event At */
+            event_at: string | null;
+            /** Sales Owner Id */
+            sales_owner_id: number | null;
+            /** Staff Name */
+            staff_name: string;
+            /** Account Status */
+            account_status: string;
+            /** Sales Attribution Source */
+            sales_attribution_source: string;
+            /** Segment Key */
+            segment_key: string | null;
+            /** Segment Label */
+            segment_label: string | null;
+            /** Buyer Id */
+            buyer_id?: number | null;
+            /** Business Name */
+            business_name?: string | null;
+            coverage: components["schemas"]["SalesCoverage"];
+        };
+        /** SalesOwnerOut */
+        SalesOwnerOut: {
+            /** Sales Owner Id */
+            sales_owner_id: number | null;
+            /** Sales Assignment Version */
+            sales_assignment_version: number;
+        };
+        /** SalesOwnerUpdate */
+        SalesOwnerUpdate: {
+            /** Sales Owner Id */
+            sales_owner_id: number | null;
+            /** Expected Version */
+            expected_version: number;
+            /** Reason */
+            reason: string;
+        };
+        /** SalesPeriod */
+        SalesPeriod: {
+            /**
+             * Date From
+             * Format: date
+             */
+            date_from: string;
+            /**
+             * Date To
+             * Format: date
+             */
+            date_to: string;
+            /**
+             * Timezone
+             * @default Asia/Colombo
+             */
+            timezone: string;
+            /**
+             * Start Utc
+             * Format: date-time
+             */
+            start_utc: string;
+            /**
+             * End Exclusive Utc
+             * Format: date-time
+             */
+            end_exclusive_utc: string;
+        };
+        /** SalesReport */
+        SalesReport: {
+            /**
+             * Basis
+             * @enum {string}
+             */
+            basis: "order_activity" | "delivered_sales";
+            /**
+             * As Of Utc
+             * Format: date-time
+             */
+            as_of_utc: string;
+            /** Currency */
+            currency: string;
+            period: components["schemas"]["SalesPeriod"];
+            summary: components["schemas"]["SalesMetrics"];
+            coverage: components["schemas"]["SalesCoverage"];
+            /** Rows */
+            rows: components["schemas"]["SalesStaffRow"][];
+            /** Page */
+            page: number;
+            /** Limit */
+            limit: number;
+            /** Total Count */
+            total_count: number;
+            /**
+             * Restatement Policy
+             * @default current_restatement_of_delivery_cohort
+             */
+            restatement_policy: string;
+        };
+        /** SalesSegmentOption */
+        SalesSegmentOption: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+        };
+        /** SalesStaffOption */
+        SalesStaffOption: {
+            /** Id */
+            id: number;
+            /** Display Name */
+            display_name: string;
+            /** Account Status */
+            account_status: string;
+            /** Assignable */
+            assignable: boolean;
+        };
+        /** SalesStaffRow */
+        SalesStaffRow: {
+            /**
+             * Order Count
+             * @default 0
+             */
+            order_count: number;
+            /**
+             * Delivered Order Count
+             * @default 0
+             */
+            delivered_order_count: number;
+            /** Ordered Value */
+            ordered_value?: string | null;
+            /** Commercial Order Value */
+            commercial_order_value?: string | null;
+            /** Ordered Selling Units */
+            ordered_selling_units?: string | null;
+            /** Delivered Value */
+            delivered_value?: string | null;
+            /** Value Reductions */
+            value_reductions?: string | null;
+            /** Net Sales Value */
+            net_sales_value?: string | null;
+            /** Known Net Sales Value */
+            known_net_sales_value?: string | null;
+            /** Net Base Pieces */
+            net_base_pieces?: string | null;
+            /** Known Net Base Pieces */
+            known_net_base_pieces?: string | null;
+            /** Ordered Base Pieces */
+            ordered_base_pieces?: string | null;
+            /** Known Ordered Base Pieces */
+            known_ordered_base_pieces?: string | null;
+            /** Sales Owner Id */
+            sales_owner_id: number | null;
+            /** Staff Name */
+            staff_name: string;
+            /** Account Status */
+            account_status: string;
+            coverage: components["schemas"]["SalesCoverage"];
+        };
+        /** SalesTargetList */
+        SalesTargetList: {
+            /** Rows */
+            rows: components["schemas"]["SalesTargetOut"][];
+            /** Page */
+            page: number;
+            /** Limit */
+            limit: number;
+            /** Total Count */
+            total_count: number;
+            /**
+             * As Of Utc
+             * Format: date-time
+             */
+            as_of_utc: string;
+        };
+        /** SalesTargetOut */
+        SalesTargetOut: {
+            /** Target Id */
+            target_id: number;
+            /** User Id */
+            user_id: number;
+            /** Staff Name */
+            staff_name: string;
+            /** Account Status */
+            account_status: string;
+            /**
+             * Period Kind
+             * @enum {string}
+             */
+            period_kind: "weekly" | "monthly";
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Period End Exclusive
+             * Format: date
+             */
+            period_end_exclusive: string;
+            /** Timezone */
+            timezone: string;
+            /**
+             * Start Utc
+             * Format: date-time
+             */
+            start_utc: string;
+            /**
+             * End Exclusive Utc
+             * Format: date-time
+             */
+            end_exclusive_utc: string;
+            /**
+             * Currency
+             * @constant
+             */
+            currency: "LKR";
+            /** Value Target */
+            value_target: string | null;
+            /** Quantity Target Pieces */
+            quantity_target_pieces: string | null;
+            /** Version */
+            version: number;
+            /**
+             * Target Status
+             * @enum {string}
+             */
+            target_status: "active" | "cancelled";
+            /**
+             * Progress Status
+             * @enum {string}
+             */
+            progress_status: "upcoming" | "in_progress" | "achieved" | "ended_below_target" | "incomplete_data" | "cancelled";
+            value: components["schemas"]["TargetMetricProgress"] | null;
+            quantity: components["schemas"]["TargetMetricProgress"] | null;
+            coverage: components["schemas"]["SalesCoverage"];
+            /**
+             * As Of Utc
+             * Format: date-time
+             */
+            as_of_utc: string;
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
+            /** Amendments */
+            amendments?: components["schemas"]["TargetAmendment"][];
+            /**
+             * Achievement Scope
+             * @default all_customer_segments_for_target_staff_period_LKR
+             */
+            achievement_scope: string;
+            /**
+             * Restatement Policy
+             * @default current_restatement_of_delivery_cohort
+             */
+            restatement_policy: string;
+        };
         /** SavedProductIdsOut */
         SavedProductIdsOut: {
             /** Productids */
@@ -6074,6 +6844,97 @@ export interface components {
             reason: string;
             /** Confirmation */
             confirmation: string;
+        };
+        /** TargetAmendment */
+        TargetAmendment: {
+            /** Event Type */
+            event_type: string;
+            /** Actor Id */
+            actor_id: number | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Reason */
+            reason: string | null;
+            /** Previous */
+            previous: {
+                [key: string]: unknown;
+            } | null;
+            /** New */
+            new: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** TargetCreate */
+        TargetCreate: {
+            /** User Id */
+            user_id: number;
+            /**
+             * Period Kind
+             * @enum {string}
+             */
+            period_kind: "weekly" | "monthly";
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /**
+             * Currency
+             * @default LKR
+             * @constant
+             */
+            currency: "LKR";
+            /** Value Target */
+            value_target?: string | null;
+            /** Quantity Target Pieces */
+            quantity_target_pieces?: number | null;
+            /** Reason */
+            reason: string;
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+        };
+        /** TargetMetricProgress */
+        TargetMetricProgress: {
+            /**
+             * Unit
+             * @enum {string}
+             */
+            unit: "LKR" | "base_pieces";
+            /** Target */
+            target: string;
+            /** Achieved */
+            achieved: string | null;
+            /** Known Achieved */
+            known_achieved: string;
+            /** Remaining */
+            remaining: string | null;
+            /** Exceeded */
+            exceeded: string | null;
+            /** Percent */
+            percent: string | null;
+            /** Visual Percent */
+            visual_percent: string | null;
+            /** Complete */
+            complete: boolean;
+        };
+        /** TargetPatch */
+        TargetPatch: {
+            /** Expected Version */
+            expected_version: number;
+            /** Value Target */
+            value_target?: string | null;
+            /** Quantity Target Pieces */
+            quantity_target_pieces?: number | null;
+            /** Target Status */
+            target_status?: ("active" | "cancelled") | null;
+            /** Reason */
+            reason: string;
         };
         /** TargetSessionCommand */
         TargetSessionCommand: {
@@ -6599,6 +7460,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BuyerListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_buyer_sales_owner_api_v1_admin_buyers__buyer_id__sales_owner_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                buyer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesOwnerOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_buyer_sales_owner_api_v1_admin_buyers__buyer_id__sales_owner_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                buyer_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesOwnerUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesOwnerOut"];
                 };
             };
             /** @description Validation Error */
@@ -7468,6 +8395,177 @@ export interface operations {
             };
         };
     };
+    list_sales_adjustments_api_v1_admin_orders__order_id__sales_adjustments_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesAdjustmentHistory"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_sales_adjustment_api_v1_admin_orders__order_id__sales_adjustments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesAdjustmentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesAdjustmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reverse_sales_adjustment_api_v1_admin_orders__order_id__sales_adjustments__adjustment_id__reversal_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+                adjustment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesAdjustmentReversal"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesAdjustmentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_order_sales_attribution_api_v1_admin_orders__order_id__sales_attribution_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesAttributionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_order_sales_attribution_api_v1_admin_orders__order_id__sales_attribution_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SalesAttributionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesAttributionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     record_shipment_api_v1_admin_orders__order_id__shipment_post: {
         parameters: {
             query?: never;
@@ -7939,6 +9037,311 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminRetentionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sales_report_api_v1_admin_reporting_sales_get: {
+        parameters: {
+            query?: {
+                basis?: string;
+                date_from?: string | null;
+                date_to?: string | null;
+                currency?: string;
+                sales_owner_id?: string | null;
+                unassigned_only?: "true" | "false";
+                segment_mode?: string;
+                segment?: string | null;
+                status?: string[] | null;
+                page?: string;
+                limit?: string;
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sales_targets_api_v1_admin_reporting_sales_targets_get: {
+        parameters: {
+            query?: {
+                user_id?: number | null;
+                period_kind?: "weekly" | "monthly";
+                period_start?: string | null;
+                target_status?: ("active" | "cancelled") | null;
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesTargetList"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_sales_target_api_v1_admin_reporting_sales_targets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TargetCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesTargetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_sales_target_api_v1_admin_reporting_sales_targets__target_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesTargetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_sales_target_api_v1_admin_reporting_sales_targets__target_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TargetPatch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesTargetOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sales_export_api_v1_admin_reporting_sales_export_get: {
+        parameters: {
+            query?: {
+                projection?: "staff_summary" | "orders";
+                include_buyer_identity?: "true" | "false";
+                basis?: string;
+                date_from?: string | null;
+                date_to?: string | null;
+                currency?: string;
+                sales_owner_id?: string | null;
+                unassigned_only?: "true" | "false";
+                segment_mode?: string;
+                segment?: string | null;
+                status?: string[] | null;
+                page?: string;
+                limit?: string;
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sales_options_api_v1_admin_reporting_sales_options_get: {
+        parameters: {
+            query?: {
+                search?: string;
+                basis?: string;
+                date_from?: string | null;
+                date_to?: string | null;
+                currency?: string;
+                sales_owner_id?: string | null;
+                unassigned_only?: "true" | "false";
+                segment_mode?: string;
+                segment?: string | null;
+                status?: string[] | null;
+                page?: string;
+                limit?: string;
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesOptions"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sales_orders_api_v1_admin_reporting_sales_orders_get: {
+        parameters: {
+            query?: {
+                include_buyer_identity?: "true" | "false";
+                basis?: string;
+                date_from?: string | null;
+                date_to?: string | null;
+                currency?: string;
+                sales_owner_id?: string | null;
+                unassigned_only?: "true" | "false";
+                segment_mode?: string;
+                segment?: string | null;
+                status?: string[] | null;
+                page?: string;
+                limit?: string;
+                sort?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesOrderReport"];
                 };
             };
             /** @description Validation Error */

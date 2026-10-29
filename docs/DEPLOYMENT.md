@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `059_staff_access_policy`
+> **Backend migration head:** `060_sales_reporting_targets`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -47,7 +47,7 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
 
 ## Group 1 authorization cutover gate
 
-The local repository head `059_staff_access_policy` is high risk, requires a
+The local repository head `060_sales_reporting_targets` is high risk, requires a
 verified Recovery Point and declares the previous role-only application
 incompatible. The automatic release path must block this newly staged revision.
 This documentation update authorizes no production operation.
@@ -226,7 +226,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 pnpm run check:migrations
 ```
 
-The head must be `059_staff_access_policy`, and the migration-safety command
+The head must be `060_sales_reporting_targets`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -461,7 +461,7 @@ done
 "${COMPOSE[@]}" logs --no-color --tail=100 worker worker-media worker-maintenance
 ```
 
-The migration query must return `059_staff_access_policy`.
+The migration query must return `060_sales_reporting_targets`.
 
 The backend image installs only the hashed `backend/requirements.txt` lock with
 `--require-hashes`, so it contains exactly the dependency versions the Release
@@ -1071,3 +1071,14 @@ static route serves this real JS file without a SPA fallback. The isolated
 removal fixture disables registration in its rebuilt app and verifies that the
 worker unregisters, clears caches, and stays unregistered after another reload.
 This proves the recovery mechanism, not an actual production rollback.
+
+## Group 2 activation boundary
+
+Repository head 060 is high risk, requires a verified Recovery Point, and marks
+previous-release compatibility false. [Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md)
+owns the Group 2 handoff: drain incompatible old order writers, align registry v2
+Python/SQL/clients, validate restrictive policy and historical-data preservation,
+and deliberately assign new capabilities only after compatible activation. Source
+rollback must honor new permissions and preserve adjustment/target history; a
+schema connection alone proves nothing about that compatibility. Local Group 2
+work is not production approval or evidence of any deployed migration.

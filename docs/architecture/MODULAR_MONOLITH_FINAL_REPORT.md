@@ -5,8 +5,8 @@
 > **2026-08-19**. Its API count, test totals, “unchanged” claims, rollback
 > notes, and release verdict apply only to that checkout. Current authority is
 > the [documentation handbook](../README.md), [project README](../../README.md),
-> [architecture understanding](architecture-understanding.md),
-> [system-model evidence](system-model.evidence.md), [living checks](living-architecture-checks.md),
+> [architecture understanding](ARCHITECTURE_UNDERSTANDING.md),
+> [system-model evidence](SYSTEM_MODEL_EVIDENCE.md), [living checks](LIVING_ARCHITECTURE_CHECKS.md),
 > and [reliability contract](../RELIABILITY.md). The 2026-08-21 source audit
 > confirms the enforced module DAG (now including `buyers → notifications`),
 > migration head `030_business_lifecycle`, a dedicated worker, and an OpenAPI snapshot of
@@ -258,7 +258,7 @@ decision under the current deployment runbook.
 - [x] `app/main.py` imports via public facades for settings and user loader
 - [x] ORM exports retained and justified (section 9)
 - [x] Compatibility aliases documented and proven inert (section 10)
-- [x] Architecture docs refreshed (this report + `architecture-understanding.md`)
+- [x] Architecture docs refreshed (this report + `ARCHITECTURE_UNDERSTANDING.md`)
 - [x] `docs/openapi.json` regenerated; API contract gate green
 - [x] Full test suite green; build green
 - [x] All checks wired into the standard `pnpm run test:backend` flow
@@ -324,6 +324,6 @@ content filtering.
 The architecture whitelist intentionally adds these three exports only. The
 feature dependency map is unchanged by this move; platform still cannot import
 feature modules, and no cycle is introduced. The current
-[facade/provider map](./architecture-understanding.md#group-1-facade-and-provider-map-2026-10-29)
-and [evidence index](./system-model.evidence.md) own current rationale; functional
+[facade/provider map](./ARCHITECTURE_UNDERSTANDING.md#group-1-facade-and-provider-map-2026-10-29)
+and [evidence index](./SYSTEM_MODEL_EVIDENCE.md) own current rationale; functional
 and release evidence remains in [Access control](../ACCESS_CONTROL.md).

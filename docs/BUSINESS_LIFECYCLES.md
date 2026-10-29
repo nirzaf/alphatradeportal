@@ -2,7 +2,7 @@
 
 > **Authority:** current executable lifecycle reference.
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `059_staff_access_policy`
+> **Backend migration head:** `060_sales_reporting_targets`
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
@@ -406,3 +406,25 @@ validates expected effective prices, and snapshots unit/comparison/line totals.
 Accepted orders, approval, dispatch, history and invoices keep their saved
 amounts after expiry. Idempotent replay returns the accepted order; reorder
 quotes use current effective prices. See [scheduled offers](./SCHEDULED_PRODUCT_OFFERS.md).
+
+## Group 2 sales attribution and performance
+
+The [Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md) owner records the
+local implementation defaults and pending functional acceptance. Buyer default
+sales ownership is separate from account status and permission. New orders capture
+that owner and business-type segment transactionally; idempotent replay retains
+the original snapshots. Ineligible defaults become Unassigned without breaking
+checkout. Reassigning a Buyer does not rewrite existing orders.
+
+Reasoned, versioned order-credit corrections are allowed only before delivery in
+submitted/approved/processing/dispatched states, serialized against delivery on
+the same order row. Delivered, rejected and cancelled attribution stays frozen.
+Net delivered-sales performance uses the first canonical delivery event and known
+historical fulfilled units/price/composition. Missing facts remain unknown.
+
+Confirmed report-only returns/value credits and exact reversals restate the original
+delivery cohort. They do not execute refunds, restock, change claims, invoices or
+order totals. Claim approval alone has no performance effect. Weekly/monthly LKR
+targets use the full attributed staff period in Asia/Colombo, independent of report
+filters; closed goals cannot be retroactively amended. These policies require the
+owner's PostgreSQL, audit and browser acceptance before release.

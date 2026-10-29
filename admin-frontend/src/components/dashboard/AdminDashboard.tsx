@@ -87,6 +87,8 @@ const AdminUserManual = lazy(loadAdminUserManual);
 const BusinessContentSection = lazy(loadBusinessContentSection);
 const loadStaffSection = () => import("./StaffSection");
 const StaffSection = lazy(loadStaffSection);
+const loadSalesSection = () => import("./sales/SalesSection");
+const SalesSection = lazy(loadSalesSection);
 const BannerSection = lazy(() => import("./BannerSection"));
 
 type Props = {
@@ -113,6 +115,7 @@ const adminSectionPreload: Record<AdminSection, () => Promise<unknown>> = {
   manual: loadAdminUserManual,
   "business-content": loadBusinessContentSection,
   staff: loadStaffSection,
+  sales: loadSalesSection,
 };
 import { colomboInputToUtc, utcToColomboInput } from "./scheduledOfferForm";
 
@@ -296,6 +299,7 @@ function AdminDashboardContent({
   const access = useEffectiveAccess();
   const allowedSections: Record<AdminSection, boolean> = {
     overview: access.can("reports.read"),
+    sales: access.can("reports.read"),
     orders: access.can("orders.read"),
     buyers: access.can("buyers.read"),
     catalog: access.can("catalog.read"),
@@ -1960,6 +1964,21 @@ function AdminDashboardContent({
             </button>
           )}
 
+          {allowedSections.sales && (
+            <button
+              type="button"
+              onClick={() => setSection("sales")}
+              onMouseEnter={() => void adminSectionPreload.sales()}
+              onFocus={() => void adminSectionPreload.sales()}
+              className={`flex items-center rounded-xl text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"} ${section === "sales" ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-100"}`}
+              aria-current={section === "sales" ? "page" : undefined}
+              aria-label={t("salesTitle")}
+              title={navCollapsed ? t("salesTitle") : undefined}
+            >
+              <BarChart3 size={18} aria-hidden="true" />
+              {!navCollapsed && t("salesTitle")}
+            </button>
+          )}
           {allowedSections.orders && (
             <button
               onMouseEnter={() => void adminSectionPreload.orders()}
@@ -2196,6 +2215,12 @@ function AdminDashboardContent({
             />
           )}
 
+          {sectionAllowed && section === "sales" && (
+            <SalesSection
+              onOpenOrder={setSelectedOrderId}
+              onDirtyChange={onBusinessContentDirtyChange}
+            />
+          )}
           {sectionAllowed && section === "orders" && (
             <OrdersSection
               orders={orders}
@@ -2241,6 +2266,7 @@ function AdminDashboardContent({
               )}
               <BuyersSection
                 buyers={buyers}
+                onDirtyChange={onBusinessContentDirtyChange}
                 portalData={portalData}
                 loading={buyersLoading}
                 error={buyerListError}
@@ -2724,11 +2750,13 @@ function AdminDashboardContent({
           {access.can("orders.read") && selectedOrderId !== null && (
             <AdminOrderDetailModal
               orderId={selectedOrderId}
+              onDirtyChange={onBusinessContentDirtyChange}
               onClose={() => {
                 setSelectedOrderId(null);
                 updateQuery({ orderNumber: undefined });
               }}
               onMutated={() => {
+                void queryClient.invalidateQueries({ queryKey: ["admin", "sales"] });
                 void orderQuery.refetch();
                 onPortalRefresh();
               }}

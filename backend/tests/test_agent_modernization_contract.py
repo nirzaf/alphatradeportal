@@ -83,7 +83,7 @@ def test_quality_warning_baseline_is_checked_by_the_phase_gate():
 
 def test_governance_files_protect_critical_paths_and_require_release_evidence():
     codeowners = read(".github/CODEOWNERS")
-    template = read(".github/pull_request_template.md")
+    template = read(".github/PULL_REQUEST_TEMPLATE.md")
 
     for path in (
         "/.github/",

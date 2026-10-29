@@ -920,7 +920,7 @@ cannot be reconstructed from the stored error code alone.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `059_staff_access_policy`. Migration 013 adds
+- The backend schema head is `060_sales_reporting_targets`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -1067,3 +1067,36 @@ Buyer checkout sends each confirmed `expected_unit_price`; the server resolves
 prices after ascending product locks and returns existing `409 PRICE_CHANGED`
 on mismatch. Refresh quotes and require another explicit confirmation.
 See [scheduled offers](./SCHEDULED_PRODUCT_OFFERS.md) for rollback boundaries.
+
+## Group 2 Sales & Targets contracts
+
+The local Group 2 routes and generated contracts passed phase and full CI v2 on
+the pre-recovery-patch snapshot. The later frontend-only recovery fix passed separate final phase/build/coverage
+and 210 blocking-browser/15-PWA checks; no same-source full CI claim is made. The route-level authority is
+[generated OpenAPI](./openapi.json); the owning
+[Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md) document defines metric,
+period, privacy, export and task/acceptance policy. The registered surface is summarized below; exact generated schemas remain
+authoritative:
+
+| Route family under `/api/v1/admin`     | Intended operations                             | Authority                                                                         |
+| -------------------------------------- | ----------------------------------------------- | --------------------------------------------------------------------------------- |
+| `/reporting/sales`                     | Summary, `/options`, `/orders`, `/export` reads | reports.read; orders additionally orders.read; export additionally reports.export |
+| `/reporting/sales-targets`             | List/create and `/{target_id}` read/patch       | reports.read; writes additionally sales.targets.manage                            |
+| `/buyers/{buyer_id}/sales-owner`       | Read/set-clear future-order assignment          | reports.read + buyers.read; write sales.attribution.manage                        |
+| `/orders/{order_id}/sales-attribution` | Read/pre-delivery correction                    | reports.read + orders.read; write sales.attribution.manage                        |
+| `/orders/{order_id}/sales-adjustments` | History/create and `/{adjustment_id}/reversal`  | reports.read + orders.read; writes additionally sales.adjustments.manage          |
+
+New money/aggregate-piece fields use exact decimal/integer strings. Inclusive
+Asia/Colombo dates become half-open UTC bounds; existing order-list UTC and cockpit
+contracts stay distinct. Unknown authoritative totals are null with separately
+named known subtotals and coverage. Target persisted state and derived progress
+state are different fields. No client-submitted achieved state, arbitrary SQL
+selectors or hard-delete operation is permitted.
+
+New commands reject extra fields, require reasons and version/operation controls,
+and commit audit with business data. New management writes/export reject support
+sessions. Optional buyer identity projections additionally require buyers.read.
+Export is bounded CSV generated before response, private/no-store/nosniff, with no
+silent truncation. Exact response schemas/error codes and compatibility routes
+are checked against generated contracts by the passing final phase gate; post-recovery-patch final
+phase/build/coverage and blocking-browser/PWA checks passed as composite evidence.

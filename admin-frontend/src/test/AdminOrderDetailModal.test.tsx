@@ -14,6 +14,9 @@ const orderApi = vi.hoisted(() => ({
   updateOrderStatus: vi.fn(),
 }));
 vi.mock("@/api/adminOrderDetail", () => orderApi);
+// These domain panels have their own query-provider and permission tests.
+vi.mock("@/components/dashboard/sales/SalesAttributionPanel", () => ({ default: () => null }));
+vi.mock("@/components/dashboard/sales/SalesAdjustmentsPanel", () => ({ default: () => null }));
 
 const submittedOrder = {
   id: 21,

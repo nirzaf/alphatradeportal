@@ -10,6 +10,56 @@ boundary. It does not define runtime invariants
 pre-change planning documents remain historical discovery artifacts; they are not
 release evidence.
 
+## Group 2 current local verification
+
+Pre-recovery-patch `pnpm run check:phase` and full `pnpm run test:ci` v2 passed
+all stages: 1,581 backend units, 371 PG, 55 auth PG, Buyer 178/Admin 231/Super
+Admin 102/shared 295, auth coverage 143, 210 zero-retry browser cases and 15 built
+PWA scenarios. Backend coverage: 87.65% lines/71.33% branches; changed lines 82%.
+Counts are from `/tmp/atc-group2-ci-final-v2.log`. CI v1's 3 unit failures caused
+by leaked `ENABLE_INVENTORY=true` are resolved by unsetting it and the full green
+v2 run, without an application change. Static Compose separately passed with
+existing CI placeholder environment.
+
+**Final composite snapshot:** the six-file frontend recovery patch changes no
+backend/API contract. Final 28 focused tests, typecheck/E2E compilation, lint and 15
+i18n tests passed. Final Admin coverage 234 tests passed (84.96% lines/75.39%
+branches), post-recovery phase/full build passed, and refreshed changed-line
+coverage is 84% (3,583 changed lines/539 missing; 80% floor unchanged), with six
+Cobertura source inventories verified. Logs are
+`/tmp/atc-group2-admin-coverage-final.log`, `/tmp/atc-group2-final-ui-gates.log`
+and `/tmp/atc-group2-changed-coverage-final.log`.
+
+Final fresh-image root phase/build/blocking chain passed exit 0: 210 blocking
+browser tests in 5.8m, zero retries, plus 15 built PWA in 33s. Target recovery test 81
+passed 8.7s using actual authenticated commit→response abort→close/reopen→explicit
+identical sealed body/UUID retry with replayed=true and same ID. AC-G2-065/G2-037
+are Verified within that local scope. These post-patch checks supplement earlier
+full CI v2; no same-source final full-CI claim is made.
+
+Concurrent peer rule/template/architecture renames and docs-tooling changes were
+preserved, not authored/staged/renamed by this documentation owner. Parent
+current-tree agent/docs checks passed after the peer changes; earlier application
+gates bind their stated snapshots. Physical devices, non-Chromium and production
+acceptance remain unverified.
+
+The [Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md) owner records the 51
+tasks and 75 row-specific evidence boundaries. Real signed-policy/PG, populated
+migration, audit/lock-race, exact reporting and bounded export cohorts passed;
+these focused cohorts overlap and must not be summed. The new Chromium manager
+journey passed without retry; parent IAB observed desktop 1440px, Tamil/Sinhala 390px
+without horizontal overflow, invalid-date/Back/dirty-draft/focus recovery and 0
+console errors. Source/browser hashes matched; parent logged out and removed its
+owned browser stack. This is not physical-device/assistive-tech certification.
+
+The actual serializer fixture passed LibreOfficeDev 26.8.0.0.alpha0 default
+headless Calc import to XLSX/XML: 10 data rows, 0 formula cells, untrusted names
+stored as text, multilingual/quote/multiline retained. Excel/Google Sheets and CSV
+re-save protection were not exercised. Round-trip/universal spreadsheet safety
+is not guaranteed. No Group 2 commit/push/deployment/production operation occurred.
+
+Group 1 results below are historical candidate evidence, not Group 2 final CI.
+
 ## Group 1 final local verification — 2026-10-29
 
 **Verified locally.** `E2E_RETRIES=0 pnpm run test:ci` and

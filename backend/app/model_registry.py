@@ -41,8 +41,10 @@ from app.modules.orders.models import (
     OrderItem,
     OrderItemAdjustment,
     OrderStatusHistory,
+    SalesPerformanceAdjustment,
 )
 from app.modules.reporting.models import RetentionSnapshot
+from app.modules.reporting.sales_models import SalesTarget
 from app.platform.observability.audit import AuditEvent
 from app.platform.observability.worker_heartbeat import WorkerHeartbeat
 from app.platform.storage.models import DerivedAssetCleanupJob
@@ -76,6 +78,8 @@ __all__ = [
     "OrderItem",
     "OrderItemAdjustment",
     "OrderStatusHistory",
+    "SalesPerformanceAdjustment",
+    "SalesTarget",
     "Product",
     "ProductCategory",
     "ProductImage",

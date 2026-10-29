@@ -2,14 +2,14 @@
 
 Use this document for the repeatable executable checks that detect drift between
 the architecture model and the checkout. The model those checks guard is owned by
-[architecture understanding](./architecture-understanding.md), and its evidence
-mapping by [system model evidence](./system-model.evidence.md).
+[architecture understanding](./ARCHITECTURE_UNDERSTANDING.md), and its evidence
+mapping by [system model evidence](./SYSTEM_MODEL_EVIDENCE.md).
 
 > **Status:** Current executable-check guide
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `059_staff_access_policy`
+> **Backend migration head:** `060_sales_reporting_targets`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -36,7 +36,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 pnpm run check:docs
-test "$(python3 scripts/migration_head.py)" = "059_staff_access_policy"
+test "$(python3 scripts/migration_head.py)" = "060_sales_reporting_targets"
 ```
 
 The migration helper derives the single head from revision/down-revision
@@ -80,15 +80,29 @@ This suite is the executable architecture contract. It verifies:
 - platform independence from feature modules;
 - thin `app/main.py` and `app/worker.py` composition roots;
 - model ownership and complete registry import;
-- reporting remains read-only;
+- reporting cannot mutate commerce; only exact SalesTarget create/patch calls
+  and target-create/target-update/export commits are allowlisted;
 - legacy horizontal packages and active imports remain absent.
+
+For Group 2, the exact facade additions are Buyers'
+`authorize_sales_write`, `capture_sales_snapshot`, `require_sales_owner`, and
+Orders' `SalesPerformanceAdjustment`. Reporting adds no export or DAG edge.
+Reporting owns goals, so its write invariant narrowly permits SalesTarget
+create/patch ORM calls and exact sales-router target-create/update/export commits;
+all commerce DML and other writes remain prohibited. The
+[owned-goal boundary](./ARCHITECTURE_UNDERSTANDING.md#group-2-facade-and-owned-goal-boundary-2026-10-29)
+lists the exact functions/calls. Group 2 composition/policy/architecture units
+and full backend units passed; the parent also confirmed current-tree agent/docs
+checks after concurrent peer path normalization. The 17-test Group 1 result below
+remains historical for that earlier slice. Peer normalization was preserved, not
+authored by this Group 2 documentation owner.
 
 For the 2026-10-29 Group 1 provider reconciliation, the reviewed facade whitelist
 adds only administration's `load_effective_access` / `lock_security_profile_rows`
 and notifications' `notification_predicate`. The exact dependency map remains
 unchanged. Keep symbol-list equality, platform independence, root-import and
 cycle checks intact; do not relax them to permit internal imports. The current
-[facade/provider map](./architecture-understanding.md#group-1-facade-and-provider-map-2026-10-29)
+[facade/provider map](./ARCHITECTURE_UNDERSTANDING.md#group-1-facade-and-provider-map-2026-10-29)
 explains why platform owns actor checks/generic lock orchestration while domain
 providers retain ORM and notification-content ownership.
 

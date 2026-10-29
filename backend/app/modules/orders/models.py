@@ -30,6 +30,12 @@ class Order(Base):
             "status IN ('submitted','approved','rejected','processing','dispatched','delivered','cancelled')",
             name="valid_status",
         ),
+        CheckConstraint("sales_attribution_version > 0", name="order_sales_attribution_version"),
+        CheckConstraint(
+            "(sales_attribution_source IN ('buyer_default','manual') AND sales_owner_id IS NOT NULL) OR "
+            "(sales_attribution_source IN ('legacy_unknown','unassigned') AND sales_owner_id IS NULL)",
+            name="order_sales_attribution_coherent",
+        ),
         CheckConstraint("total_amount >= 0", name="total_nonnegative"),
         CheckConstraint("item_count >= 0", name="item_count_nonnegative"),
         CheckConstraint("invoice_version >= 0", name="invoice_version_nonnegative"),
@@ -38,6 +44,17 @@ class Order(Base):
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     order_number: Mapped[str] = mapped_column(String(40), nullable=False, unique=True)
     buyer_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("portal_users.id"), nullable=False)
+    sales_owner_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="RESTRICT"), nullable=True
+    )
+    sales_attribution_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    sales_attribution_source: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="legacy_unknown", server_default="legacy_unknown"
+    )
+    business_type_snapshot: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    business_type_key: Mapped[str | None] = mapped_column(String(240), nullable=True)
     total_amount: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="submitted")
     item_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
@@ -269,3 +286,63 @@ class OrderItemAdjustment(Base):
     )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     order: Mapped[Order] = relationship(back_populates="adjustments", lazy="raise")
+
+
+class SalesPerformanceAdjustment(Base):
+    """Append-only report reductions. Never changes stock, invoices, or money movement."""
+
+    __tablename__ = "sales_performance_adjustments"
+    __table_args__ = (
+        CheckConstraint(
+            "(kind = 'return' AND selling_units_reduction > 0 AND value_reduction >= 0 AND reverses_adjustment_id IS NULL) OR "
+            "(kind = 'value_credit' AND selling_units_reduction = 0 AND value_reduction > 0 AND reverses_adjustment_id IS NULL) OR "
+            "(kind = 'reversal' AND selling_units_reduction <= 0 AND value_reduction <= 0 AND "
+            "(selling_units_reduction < 0 OR value_reduction < 0) AND reverses_adjustment_id IS NOT NULL)",
+            name="sales_adjustment_kind_values",
+        ),
+        CheckConstraint(
+            "value_reduction::text NOT IN ('NaN','Infinity','-Infinity')",
+            name="sales_adjustment_finite",
+        ),
+        CheckConstraint(
+            "char_length(trim(reason)) BETWEEN 10 AND 500", name="sales_adjustment_reason"
+        ),
+        CheckConstraint(
+            "reason_code IN ('return_confirmed','pricing_correction','goodwill','other')",
+            name="sales_adjustment_reason_code",
+        ),
+        Index("ix_sales_adjustments_order_line", "order_id", "order_item_id", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    order_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("orders.id", ondelete="RESTRICT"), nullable=False
+    )
+    order_item_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("order_items.id", ondelete="RESTRICT"), nullable=False
+    )
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    selling_units_reduction: Mapped[int] = mapped_column(Integer, nullable=False)
+    value_reduction: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), nullable=False)
+    claim_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("order_claims.id", ondelete="RESTRICT"), nullable=True
+    )
+    reverses_adjustment_id: Mapped[int | None] = mapped_column(
+        BigInteger,
+        ForeignKey("sales_performance_adjustments.id", ondelete="RESTRICT"),
+        nullable=True,
+        unique=True,
+    )
+    reason_code: Mapped[str] = mapped_column(String(40), nullable=False)
+    reason: Mapped[str] = mapped_column(String(500), nullable=False)
+    external_reference: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    operation_id: Mapped[str] = mapped_column(String(36), nullable=False, unique=True)
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    actor_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+    request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)

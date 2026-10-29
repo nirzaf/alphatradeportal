@@ -256,7 +256,7 @@ describe("generated rule documentation", () => {
   });
   it("limits host-path treatment to the four externally generated rules", () => {
     for (const directory of [".claude", ".codex"]) {
-      for (const name of ["agent-collaboration", "repository-governance"])
+      for (const name of ["AGENT_COLLABORATION", "REPOSITORY_GOVERNANCE"])
         assert.equal(isGeneratedAgentRule(`${directory}/rules/${name}.md`), true);
     }
     for (const path of [
@@ -264,7 +264,7 @@ describe("generated rule documentation", () => {
       "docs/API.md",
       ".codex/skills/example/SKILL.md",
       ".codex/rules/other.md",
-      ".cursor/rules/repository-governance.md",
+      ".cursor/rules/REPOSITORY_GOVERNANCE.md",
     ])
       assert.equal(isGeneratedAgentRule(path), false);
   });

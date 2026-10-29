@@ -15,12 +15,14 @@ from app.modules.orders.models import (
     OrderClaimItem,
     OrderItem,
     OrderStatusHistory,
+    SalesPerformanceAdjustment,
 )
 from app.modules.orders.override import OrderOverrideError, override_decision
 from app.modules.orders.schemas import PriceWarning
 from app.modules.orders.state_machine import ORDER_STATUSES
 
 __all__ = [
+    "SalesPerformanceAdjustment",
     "IdempotencyKey",
     "INVOICE_STATUSES",
     "Order",

@@ -5,7 +5,7 @@
 > totals, scores, paths, deployment statements, and release verdict are audit
 > evidence for those snapshots only; they are not current release evidence.
 > The current source of truth is the [documentation handbook](README.md),
-> [project README](../README.md), [architecture understanding](architecture/architecture-understanding.md),
+> [project README](../README.md), [architecture understanding](architecture/ARCHITECTURE_UNDERSTANDING.md),
 > [reliability contract](RELIABILITY.md), [API guide](API.md), and
 > [project feature specification](PROJECT_FEATURES.md). As of the source audit
 > on **2026-08-20**, the migration head is `025_reliability_invariants`,

@@ -21,7 +21,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.buyers.public import User, clear_buyer_draft_cart
+from app.modules.buyers.public import User, capture_sales_snapshot, clear_buyer_draft_cart
 from app.modules.inventory.public import (
     get_current_reorder_items,
     lock_and_validate_products_for_order,
@@ -57,7 +57,7 @@ from app.modules.orders.schemas import (
 from app.platform.auth.access import require_active_user, require_buyer_owner, require_role
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import oauth2_scheme, verify_access_token
-from app.platform.auth.policy import require_permissions
+from app.platform.auth.policy import policy_lock, require_permissions
 from app.platform.concurrency import run_cpu_bound
 from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.pagination import page_params
@@ -284,6 +284,7 @@ async def create_order(
     # instances on rollback, and reading buyer.id afterwards can trigger async
     # lazy-loading outside the greenlet context during an idempotency race.
     buyer_id = buyer.id
+    await policy_lock(db)
     if await buyer_writes_blocked(db):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE"
@@ -296,6 +297,7 @@ async def create_order(
         if replay is not None:
             return OrderCreateResponse(**replay)
 
+    sales_snapshot = await capture_sales_snapshot(db, buyer_id)
     runtime_values = await get_values(db)
 
     if (
@@ -359,6 +361,7 @@ async def create_order(
         requested_delivery_date=body.requested_delivery_date,
         notes=body.notes,
         idempotency_key=idempotency_key,
+        **sales_snapshot,
     )
     db.add(order)
     try:

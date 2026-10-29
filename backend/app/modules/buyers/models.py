@@ -72,11 +72,18 @@ class User(Base):
     province: Mapped[str | None] = mapped_column(String(80), nullable=True)
     city: Mapped[str | None] = mapped_column(String(120), nullable=True)
     street_address: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    sales_owner_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="RESTRICT"), nullable=True
+    )
+    sales_assignment_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
     business_type: Mapped[str | None] = mapped_column(String(80), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
+        CheckConstraint("sales_assignment_version > 0", name="buyer_sales_assignment_version"),
         CheckConstraint("access_version > 0", name="user_access_version"),
         CheckConstraint(
             "status IN ('email_unverified','pending','pending_approval','active','rejected','suspended','disabled')",

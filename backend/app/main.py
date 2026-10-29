@@ -21,6 +21,7 @@ from app.modules.analytics import router as analytics
 from app.modules.buyers import admin_router as buyers
 from app.modules.buyers import features_router as buyer_features
 from app.modules.buyers import onboarding_router as onboarding
+from app.modules.buyers import sales_router as buyer_sales
 from app.modules.buyers import users_router as users
 from app.modules.buyers.public import load_user_for_auth
 from app.modules.catalog import products_router as products
@@ -40,9 +41,11 @@ from app.modules.notifications.public import (
 from app.modules.orders import admin_router as admin_orders
 from app.modules.orders import claims_router as order_claims
 from app.modules.orders import router as orders
+from app.modules.orders import sales_router as order_sales
 from app.modules.reporting import admin_buyers_router as reporting_admin_buyers
 from app.modules.reporting import cockpit_router as reporting_cockpit
 from app.modules.reporting import portal_router as portal
+from app.modules.reporting import sales_router as sales_reporting
 from app.platform.auth.dependencies import register_user_loader
 from app.platform.auth.policy import register_policy_loader, register_security_user_locker
 from app.platform.concurrency import close_cpu_executor
@@ -141,6 +144,9 @@ app.include_router(onboarding.router)
 app.include_router(portal.router)
 app.include_router(reporting_admin_buyers.router)
 app.include_router(reporting_cockpit.router)
+app.include_router(sales_reporting.router)
+app.include_router(buyer_sales.router)
+app.include_router(order_sales.router)
 app.include_router(buyers.router)
 app.include_router(catalog.router)
 app.include_router(orders.router)

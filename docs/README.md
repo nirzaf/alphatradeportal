@@ -1,7 +1,7 @@
 # Documentation handbook
 
 > **Last code audit:** 2026-10-19
-> **Backend migration head:** `059_staff_access_policy`
+> **Backend migration head:** `060_sales_reporting_targets`
 
 This handbook is the single index for every tracked Markdown file. It says how
 much to trust each document, which document owns each subject, and what must
@@ -23,7 +23,7 @@ verify the checkout and correct the document in the same change.
 | Diagnosing an incident                         | [Debugging guide](./DEBUGGING.md), then [Reliability](./RELIABILITY.md)                             |
 | Changing test gates or CI workflows            | [Test automation status](./TEST_AUTOMATION_STATUS.md), [GitHub CI/CD](./GITHUB_CI_CD_OPERATIONS.md) |
 | Super Admin cross-portal support               | [Portal access](./PORTAL_ACCESS.md)                                                                 |
-| Architecture model and evidence                | [Architecture understanding](./architecture/architecture-understanding.md)                          |
+| Architecture model and evidence                | [Architecture understanding](./architecture/ARCHITECTURE_UNDERSTANDING.md)                          |
 
 ## Question routing
 
@@ -40,7 +40,7 @@ section that answers it today.
 | Which template or route sends this email or SMS?                      | [`EMAIL_TEMPLATES.md`](./EMAIL_TEMPLATES.md) §3 data-field matrix, then §11.1                                          |
 | Is this route callable by Catalog Staff, or Super Admin only?         | [`PROJECT_FEATURES.md`](./PROJECT_FEATURES.md) §4 and §10.3, then [`PORTAL_ACCESS.md`](./PORTAL_ACCESS.md)             |
 | Where is the Super Admin endpoint surface mapped?                     | [`PROJECT_FEATURES.md`](./PROJECT_FEATURES.md) §10.3                                                                   |
-| Why is a route absent from `openapi.json`?                            | [`API.md`](./API.md), then [`frontend-api-transport-inventory.md`](./architecture/frontend-api-transport-inventory.md) |
+| Why is a route absent from `openapi.json`?                            | [`API.md`](./API.md), then [`FRONTEND_API_TRANSPORT_INVENTORY.md`](./architecture/FRONTEND_API_TRANSPORT_INVENTORY.md) |
 | How do I release, and what stops a bad release?                       | [`DEPLOYMENT.md`](./DEPLOYMENT.md) health gates and post-activation Recovery Point                                     |
 | How do buyers search and navigate deep category trees?                | [`CATEGORY_HIERARCHY.md`](./CATEGORY_HIERARCHY.md) contracts and navigation                                            |
 | What is the current coverage floor, suite list, or quarantine policy? | [`TEST_AUTOMATION_STATUS.md`](./TEST_AUTOMATION_STATUS.md)                                                             |
@@ -51,6 +51,11 @@ section that answers it today.
 For Group 1 user management, finite staff permissions, session security and the
 60-task acceptance register, start at [Access control](./ACCESS_CONTROL.md). Its
 local implementation and verification labels do not certify a deployed release.
+
+For Group 2 sales metrics, attribution, targets, adjustments, controlled export and
+the 51-task/75-scenario register, start at
+[Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md). Local implementation
+and verification are separate from production acceptance.
 
 ## Code path to owning documents
 
@@ -73,7 +78,7 @@ is the executable authority, which always outranks prose.
 | `backend/app/migrations/versions/`                                    | the revision files themselves                                | §14, [`RELIABILITY.md`](./RELIABILITY.md) release safety                                                                                                 |
 | `auth-service/src/`                                                   | `auth-factory.ts`, `mailer.ts`, `templates.ts`               | §5, [`EMAIL_TEMPLATES.md`](./EMAIL_TEMPLATES.md)                                                                                                         |
 | `packages/shared/src/i18n.tsx`, `i18n/`                               | `translations.ts`                                            | §12, [`localization/`](./localization/SINHALA_TAMIL_GLOSSARY.md)                                                                                         |
-| `packages/shared/src/api/`, `auth/`                                   | `client.ts`, `token-manager.ts`, `generated.ts`              | [`API.md`](./API.md), [`frontend-api-transport-inventory.md`](./architecture/frontend-api-transport-inventory.md)                                        |
+| `packages/shared/src/api/`, `auth/`                                   | `client.ts`, `token-manager.ts`, `generated.ts`              | [`API.md`](./API.md), [`FRONTEND_API_TRANSPORT_INVENTORY.md`](./architecture/FRONTEND_API_TRANSPORT_INVENTORY.md)                                        |
 | `buyers-frontend/`, `admin-frontend/`, `super-admin-frontend/`        | each `src/App.tsx` and its feature components                | §23–§24, [`PORTAL_ACCESS.md`](./PORTAL_ACCESS.md)                                                                                                        |
 | `nginx/`                                                              | `nginx.conf`, `snippets/api.conf`                            | [`PRODUCTION_DEPLOYMENT.md`](./PRODUCTION_DEPLOYMENT.md), [`API.md`](./API.md)                                                                           |
 | `docker-compose*.yml`, `infra/`                                       | Compose files, `github-runners/deploy-commit`, `systemd/`    | [`DEPLOYMENT.md`](./DEPLOYMENT.md), [`VPS-INFRASTRUCTURE.md`](./VPS-INFRASTRUCTURE.md), [`CI_CD_SELF_HOSTED_RUNNERS.md`](./CI_CD_SELF_HOSTED_RUNNERS.md) |
@@ -124,21 +129,22 @@ fails when a tracked file is missing from this catalog.
 
 ### Product and business rules
 
-| Document                                                                                              | Classification | Covers                                                                                   | Update when                                                                               |
-| ----------------------------------------------------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| [Project features](./PROJECT_FEATURES.md)                                                             | Canonical      | Product contract, status matrix (§22), navigation guide (§24), feature-to-file map (§23) | Any user-visible feature or ownership path changes                                        |
-| [AlphaTradeCentre checklist](./ALPHATRADECENTRE-FEATURE-REQUIREMENTS-AND-IMPLEMENTATION-CHECKLIST.md) | Current        | Group 1 locally verified requirements; Groups 2–8 source-review/planning backlog         | Scope or acceptance evidence changes                                                      |
-| [Business lifecycles](./BUSINESS_LIFECYCLES.md)                                                       | Canonical      | Actor permissions and state transitions for accounts, orders, inventory, invoices        | Account, order, inventory, invoice, catalog, communication, or security lifecycle changes |
-| [Category hierarchy](./CATEGORY_HIERARCHY.md)                                                         | Current        | Three-level category model and product assignment                                        | Category schema, assignment, or navigation behavior changes                               |
-| [Catalog robustness](./CATALOG_ROBUSTNESS.md)                                                         | Current        | Catalog write integrity and security decisions                                           | Catalog write paths, validation, or authorization change                                  |
-| [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md)                                               | Current        | Privacy-safe event ingestion, retention, and aggregate Grafana reporting                 | Analytics route, migration, worker, or dashboard changes                                  |
-| [Scheduled product offers](./SCHEDULED_PRODUCT_OFFERS.md)                                             | Current        | One-window offer policy, UTC contract, and checkout safety                               | Offer schema, pricing, or checkout behavior changes                                       |
-| [SKU auto-generation](./SKU_AUTO_GENERATION_USER_STORY.md)                                            | Current        | Implemented SKU generation specification and acceptance criteria                         | Acceptance criteria or SKU rules change                                                   |
-| [Access control](./ACCESS_CONTROL.md)                                                                 | Current        | Group 1 permission defaults, delegation, task/acceptance register and cutover gaps       | Staff policy, sessions, security APIs, authorization or acceptance evidence changes       |
-| [Registration edge cases](./REGISTRATION_EDGE_CASES.md)                                               | Current        | Buyer identity and duplicate-account guarantees                                          | Registration, normalization, OTP, onboarding, or profile linking changes                  |
-| [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md)                                            | Current        | Cross-domain resilience for ordering, inventory, uploads, messaging, concurrency         | Ordering, inventory, upload, messaging, or concurrency semantics change                   |
-| [Portal feedback](./PORTAL_FEEDBACK.md)                                                               | Current        | Buyer/Admin feedback, transactional notice, and Super Admin review                       | Feedback routes, model, outbox template, filters, or review workflow change               |
-| [Email templates](./EMAIL_TEMPLATES.md)                                                               | Current        | Mail and SMS message catalog and delivery ownership                                      | Template keys, fields, subjects, channels, or provider routing change                     |
+| Document                                                                                              | Classification | Covers                                                                                                | Update when                                                                                |
+| ----------------------------------------------------------------------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| [Project features](./PROJECT_FEATURES.md)                                                             | Canonical      | Product contract, status matrix (§22), navigation guide (§24), feature-to-file map (§23)              | Any user-visible feature or ownership path changes                                         |
+| [AlphaTradeCentre checklist](./ALPHATRADECENTRE-FEATURE-REQUIREMENTS-AND-IMPLEMENTATION-CHECKLIST.md) | Current        | Group 1 locally verified requirements; Group 2 implementation acceptance; Groups 3–8 planning backlog | Scope or acceptance evidence changes                                                       |
+| [Business lifecycles](./BUSINESS_LIFECYCLES.md)                                                       | Canonical      | Actor permissions and state transitions for accounts, orders, inventory, invoices                     | Account, order, inventory, invoice, catalog, communication, or security lifecycle changes  |
+| [Category hierarchy](./CATEGORY_HIERARCHY.md)                                                         | Current        | Three-level category model and product assignment                                                     | Category schema, assignment, or navigation behavior changes                                |
+| [Catalog robustness](./CATALOG_ROBUSTNESS.md)                                                         | Current        | Catalog write integrity and security decisions                                                        | Catalog write paths, validation, or authorization change                                   |
+| [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md)                                               | Current        | Privacy-safe event ingestion, retention, and aggregate Grafana reporting                              | Analytics route, migration, worker, or dashboard changes                                   |
+| [Scheduled product offers](./SCHEDULED_PRODUCT_OFFERS.md)                                             | Current        | One-window offer policy, UTC contract, and checkout safety                                            | Offer schema, pricing, or checkout behavior changes                                        |
+| [SKU auto-generation](./SKU_AUTO_GENERATION_USER_STORY.md)                                            | Current        | Implemented SKU generation specification and acceptance criteria                                      | Acceptance criteria or SKU rules change                                                    |
+| [Access control](./ACCESS_CONTROL.md)                                                                 | Current        | Group 1 permission defaults, delegation, task/acceptance register and cutover gaps                    | Staff policy, sessions, security APIs, authorization or acceptance evidence changes        |
+| [Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md)                                             | Current        | Group 2 local implementation policy, metrics, permissions, task and acceptance register               | Sales attribution, reporting, targets, adjustments, exports or acceptance evidence changes |
+| [Registration edge cases](./REGISTRATION_EDGE_CASES.md)                                               | Current        | Buyer identity and duplicate-account guarantees                                                       | Registration, normalization, OTP, onboarding, or profile linking changes                   |
+| [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md)                                            | Current        | Cross-domain resilience for ordering, inventory, uploads, messaging, concurrency                      | Ordering, inventory, upload, messaging, or concurrency semantics change                    |
+| [Portal feedback](./PORTAL_FEEDBACK.md)                                                               | Current        | Buyer/Admin feedback, transactional notice, and Super Admin review                                    | Feedback routes, model, outbox template, filters, or review workflow change                |
+| [Email templates](./EMAIL_TEMPLATES.md)                                                               | Current        | Mail and SMS message catalog and delivery ownership                                                   | Template keys, fields, subjects, channels, or provider routing change                      |
 
 ### API and contracts
 
@@ -158,7 +164,7 @@ fails when a tracked file is missing from this catalog.
 | [VPS infrastructure](./VPS-INFRASTRUCTURE.md)                | Current        | Host topology, ports, projects, and preservation boundaries                           | VPS services, ports, tunnel, storage, or security posture change                   |
 | [Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md)  | Current        | Daily health and log observation, escalation, and remediation loop                    | Logging, Loki, diagnostics, or maintenance procedures change                       |
 | [AWS monitoring](./AWS_MONITORING.md)                        | Current        | Off-host CloudWatch and SNS checks, and the GitHub incident bridge                    | AWS monitoring resources, incident contracts, or cloud credential procedure change |
-| [Pull request template](../.github/pull_request_template.md) | Current        | Change, verification, and release-safety evidence fields                              | Review governance or release-evidence requirements change                          |
+| [Pull request template](../.github/PULL_REQUEST_TEMPLATE.md) | Current        | Change, verification, and release-safety evidence fields                              | Review governance or release-evidence requirements change                          |
 
 ### Reliability, debugging, quality, and access
 
@@ -182,15 +188,15 @@ fails when a tracked file is missing from this catalog.
 
 | Document                                                                                                | Classification                   | Covers                                                                          |
 | ------------------------------------------------------------------------------------------------------- | -------------------------------- | ------------------------------------------------------------------------------- |
-| [Architecture understanding](./architecture/architecture-understanding.md)                              | Current                          | System context, containers, modules, flows, data topology, and model confidence |
-| [System model evidence](./architecture/system-model.evidence.md)                                        | Current                          | Claim-to-source evidence index                                                  |
-| [Living architecture checks](./architecture/living-architecture-checks.md)                              | Current                          | Repeatable model and staleness checks                                           |
-| [Frontend API transport inventory](./architecture/frontend-api-transport-inventory.md)                  | Current                          | Endpoint response ownership, generated mappings, and OpenAPI gaps               |
-| [Regeneration summary](./architecture/regeneration-summary.md)                                          | Current procedure                | How and when to refresh architecture artifacts                                  |
-| [Architecture health report](./architecture/architecture-health-report.md)                              | Historical with current addendum | Original model-quality review and later corrections                             |
-| [Modular-monolith final report](./architecture/modular-monolith-final-report.md)                        | Historical with current addendum | Refactor rationale, final boundaries, and enforcement evidence                  |
-| [Exported architecture understanding](../outputs/architecture/alphatrade-architecture-understanding.md) | Historical                       | Generated architecture overview snapshot                                        |
-| [Exported architecture evidence index](../outputs/architecture/alphatrade-evidence-index.md)            | Historical                       | Generated claim-to-source evidence snapshot                                     |
+| [Architecture understanding](./architecture/ARCHITECTURE_UNDERSTANDING.md)                              | Current                          | System context, containers, modules, flows, data topology, and model confidence |
+| [System model evidence](./architecture/SYSTEM_MODEL_EVIDENCE.md)                                        | Current                          | Claim-to-source evidence index                                                  |
+| [Living architecture checks](./architecture/LIVING_ARCHITECTURE_CHECKS.md)                              | Current                          | Repeatable model and staleness checks                                           |
+| [Frontend API transport inventory](./architecture/FRONTEND_API_TRANSPORT_INVENTORY.md)                  | Current                          | Endpoint response ownership, generated mappings, and OpenAPI gaps               |
+| [Regeneration summary](./architecture/REGENERATION_SUMMARY.md)                                          | Current procedure                | How and when to refresh architecture artifacts                                  |
+| [Architecture health report](./architecture/ARCHITECTURE_HEALTH_REPORT.md)                              | Historical with current addendum | Original model-quality review and later corrections                             |
+| [Modular-monolith final report](./architecture/MODULAR_MONOLITH_FINAL_REPORT.md)                        | Historical with current addendum | Refactor rationale, final boundaries, and enforcement evidence                  |
+| [Exported architecture understanding](../outputs/architecture/ALPHATRADE_ARCHITECTURE_UNDERSTANDING.md) | Historical                       | Generated architecture overview snapshot                                        |
+| [Exported architecture evidence index](../outputs/architecture/ALPHATRADE_EVIDENCE_INDEX.md)            | Historical                       | Generated claim-to-source evidence snapshot                                     |
 
 ### Agent tooling and rules
 
@@ -199,10 +205,10 @@ fails when a tracked file is missing from this catalog.
 | [AGENTS.md](../AGENTS.md)                                                       | Current           | Coding-agent rules, Git workflow, complete command reference              |
 | [AI-agent modernization](./AI_AGENT_MODERNIZATION.md)                           | Current           | Phase-gated modernization audit, tooling decisions, and release evidence  |
 | [Zoho Notebook MCP setup](./ZOHO_NOTEBOOK_MCP.md)                               | Current procedure | Read-only Zoho Notebook connection for development secrets                |
-| [Agent collaboration rules](../.claude/rules/agent-collaboration.md)            | Current           | Collaboration norms for Claude tooling                                    |
-| [Repository governance rules](../.claude/rules/repository-governance.md)        | Current           | Repository scope, working rules, and deployment safety for Claude tooling |
-| [Agent collaboration rules (Codex)](../.codex/rules/agent-collaboration.md)     | Current           | Same collaboration norms for Codex tooling                                |
-| [Repository governance rules (Codex)](../.codex/rules/repository-governance.md) | Current           | Same governance rules for Codex tooling                                   |
+| [Agent collaboration rules](../.claude/rules/AGENT_COLLABORATION.md)            | Current           | Collaboration norms for Claude tooling                                    |
+| [Repository governance rules](../.claude/rules/REPOSITORY_GOVERNANCE.md)        | Current           | Repository scope, working rules, and deployment safety for Claude tooling |
+| [Agent collaboration rules (Codex)](../.codex/rules/AGENT_COLLABORATION.md)     | Current           | Same collaboration norms for Codex tooling                                |
+| [Repository governance rules (Codex)](../.codex/rules/REPOSITORY_GOVERNANCE.md) | Current           | Same governance rules for Codex tooling                                   |
 
 The four rule files are repository-owned. The gate accepts their Setext
 headings and permits host paths only in them. Prettier leaves their existing
@@ -246,7 +252,7 @@ column. Read the owner instead of assuming the topic is missing.
 | [Deployment runbook](./DEPLOYMENT.md)                   | Production variable reference ([Production deployment](./PRODUCTION_DEPLOYMENT.md)); workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)) |
 | [Production deployment](./PRODUCTION_DEPLOYMENT.md)     | The release, verification, and rollback procedure ([Deployment](./DEPLOYMENT.md))                                                                                |
 | [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md) | Runner trust, images, and caches ([Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md))                                                                         |
-| [AGENTS.md](../AGENTS.md)                               | Architecture rationale ([Architecture understanding](./architecture/architecture-understanding.md)); per-route contracts ([API guide](./API.md))                 |
+| [AGENTS.md](../AGENTS.md)                               | Architecture rationale ([Architecture understanding](./architecture/ARCHITECTURE_UNDERSTANDING.md)); per-route contracts ([API guide](./API.md))                 |
 
 ## Consolidation rules
 

@@ -183,7 +183,7 @@ export function findUndocumentedWorkerLoops(loops, ...documents) {
 // These exact repository-owned agent files retain host-local repository context.
 // They remain indexed and link-checked; the machine path is configuration data.
 export function isGeneratedAgentRule(relativePath) {
-  return /^(?:\.claude|\.codex)\/rules\/(?:agent-collaboration|repository-governance)\.md$/.test(
+  return /^(?:\.claude|\.codex)\/rules\/(?:AGENT_COLLABORATION|REPOSITORY_GOVERNANCE)\.md$/.test(
     relativePath,
   );
 }

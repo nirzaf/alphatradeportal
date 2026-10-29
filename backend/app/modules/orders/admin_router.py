@@ -8,7 +8,7 @@
 - Shipment information recording
 """
 
-from datetime import date
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
@@ -151,6 +151,10 @@ async def list_orders_admin(
     date_to: date | None = None,
     sort: str = "-created_at",
 ) -> dict[str, Any]:
+    if date_from and date_to and date_from > date_to:
+        raise HTTPException(status_code=422, detail="INVALID_DATE_RANGE")
+    if date_to == date.max:
+        raise HTTPException(status_code=422, detail="INVALID_DATE_RANGE")
     offset, limit = page_params(page, limit)
     query = select(Order)
     if status:
@@ -164,9 +168,11 @@ async def list_orders_admin(
             _admin_search_document().ilike(contains_pattern(search), escape=LIKE_ESCAPE)
         )
     if date_from:
-        query = query.where(Order.created_at >= date_from)
+        query = query.where(Order.created_at >= datetime.combine(date_from, time.min, timezone.utc))
     if date_to:
-        query = query.where(Order.created_at <= date_to)
+        query = query.where(
+            Order.created_at < datetime.combine(date_to + timedelta(days=1), time.min, timezone.utc)
+        )
 
     sort_dir = "desc" if sort.startswith("-") else "asc"
     raw_field = sort.lstrip("+-")

@@ -5,7 +5,7 @@ built as a multi-service Docker stack with a shared package for cross-portal
 code.
 
 > **Last code audit:** 2026-10-19
-> **Backend repository migration head:** `059_staff_access_policy`
+> **Backend repository migration head:** `060_sales_reporting_targets`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
 ## Where to read next
@@ -24,7 +24,7 @@ one document; this file deliberately does not restate it.
 | Invariants, retries, failure and recovery model  | [`docs/RELIABILITY.md`](docs/RELIABILITY.md)                                                         |
 | Diagnosing an incident                           | [`docs/DEBUGGING.md`](docs/DEBUGGING.md)                                                             |
 | Blocking gates, suites, coverage policy          | [`docs/TEST_AUTOMATION_STATUS.md`](docs/TEST_AUTOMATION_STATUS.md)                                   |
-| System architecture and topology                 | [`docs/architecture/architecture-understanding.md`](docs/architecture/architecture-understanding.md) |
+| System architecture and topology                 | [`docs/architecture/ARCHITECTURE_UNDERSTANDING.md`](docs/architecture/ARCHITECTURE_UNDERSTANDING.md) |
 | Super Admin cross-portal support access          | [`docs/PORTAL_ACCESS.md`](docs/PORTAL_ACCESS.md)                                                     |
 
 Run `pnpm run check:docs` after changing routes, behavior, migrations, commands,
@@ -248,7 +248,7 @@ docker compose --profile seed run --rm seed
 
 The service inventory, container topology, module boundaries, request flows, and
 their evidence live in
-[`docs/architecture/architecture-understanding.md`](docs/architecture/architecture-understanding.md);
+[`docs/architecture/ARCHITECTURE_UNDERSTANDING.md`](docs/architecture/ARCHITECTURE_UNDERSTANDING.md);
 the backend internal structure and per-feature file map live in
 [`docs/PROJECT_FEATURES.md`](docs/PROJECT_FEATURES.md) §23 and §24. This section
 keeps only the shape an newcomer needs.
@@ -317,7 +317,7 @@ is summarized here. Two behaviors are worth knowing before you read either:
 Schema ownership is the same: per-table columns, constraints, and migration
 history belong to `backend/app/migrations/versions/` and
 [`docs/PROJECT_FEATURES.md`](docs/PROJECT_FEATURES.md) §14. Alembic owns the
-portal schema through head `059_staff_access_policy`; Better Auth owns
+portal schema through head `060_sales_reporting_targets`; Better Auth owns
 `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`, `auth_jwks`,
 `auth_two_factor` (legacy compatibility TOTP data, not the current staff login
 gate), and `auth_super_admin_challenges`. Canonical actor permissions and

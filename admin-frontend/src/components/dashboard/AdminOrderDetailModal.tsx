@@ -1,3 +1,5 @@
+import SalesAttributionPanel from "./sales/SalesAttributionPanel";
+import SalesAdjustmentsPanel from "./sales/SalesAdjustmentsPanel";
 import { useEffectiveAccess } from "@alphatrade/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OrderDetail } from "@alphatrade/shared";
@@ -23,6 +25,7 @@ type Props = {
   orderId: number;
   onClose: () => void;
   onMutated: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 };
 
 const STATUS_OPTIONS: Record<
@@ -59,9 +62,29 @@ function modificationReasonLabelKey(code: string): TranslationKey {
   return MODIFICATION_REASONS.find((reason) => reason.code === code)?.labelKey ?? "reasonOther";
 }
 
-export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: Props) {
+export default function AdminOrderDetailModal({
+  orderId,
+  onClose,
+  onMutated,
+  onDirtyChange,
+}: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const access = useEffectiveAccess();
+  const dirtyParts = useRef({ attribution: false, adjustments: false });
+  const attributionDirty = useCallback(
+    (dirty: boolean) => {
+      dirtyParts.current.attribution = dirty;
+      onDirtyChange?.(dirty || dirtyParts.current.adjustments);
+    },
+    [onDirtyChange],
+  );
+  const adjustmentsDirty = useCallback(
+    (dirty: boolean) => {
+      dirtyParts.current.adjustments = dirty;
+      onDirtyChange?.(dirty || dirtyParts.current.attribution);
+    },
+    [onDirtyChange],
+  );
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [error, setError] = useState("");
   const [loadingDetail, setLoadingDetail] = useState(true);
@@ -271,6 +294,20 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
             >
               {error}
             </div>
+          )}
+
+          <SalesAttributionPanel
+            key={`attribution-${status}`}
+            orderId={orderId}
+            onDirtyChange={attributionDirty}
+          />
+          {status === "delivered" && (
+            <SalesAdjustmentsPanel
+              onDirtyChange={adjustmentsDirty}
+              orderId={orderId}
+              currency={detail.currency ?? "LKR"}
+              items={detail.items.map((item) => ({ id: item.id, name: item.name }))}
+            />
           )}
 
           {/* Order Metadata Snapshot */}
