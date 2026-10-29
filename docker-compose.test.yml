@@ -305,6 +305,9 @@ services:
       - bash
       - -lc
       - |
+        if [ "${E2E_SUITE:-all}" = "all" ] || [ "${E2E_SUITE:-all}" = "blocking" ]; then
+          corepack pnpm run test:pwa || exit $?
+        fi
         if [ "${E2E_SUITE:-all}" = "quarantine" ]; then
           corepack pnpm exec playwright test --pass-with-no-tests
         else

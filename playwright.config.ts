@@ -122,6 +122,7 @@ const projects = requestedBrowsers.flatMap((name, browserIndex) => {
 
 export default defineConfig({
   testDir: "./e2e",
+  testIgnore: "**/pwa.spec.ts",
   timeout: 45_000,
   expect: { timeout: 10_000 },
   fullyParallel: false,

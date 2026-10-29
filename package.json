@@ -98,6 +98,7 @@
     "db:migrate": "cd backend && PYTHONPATH=. alembic -c alembic.ini upgrade head",
     "db:seed": "python3 scripts/seed-db.py",
     "lock:py": "bash scripts/lock-python-deps.sh",
-    "start": "docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d"
+    "start": "docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile observability up -d",
+    "test:pwa": "node scripts/test-pwa.mjs"
   }
 }

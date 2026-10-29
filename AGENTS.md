@@ -156,6 +156,14 @@ variable names.
 - Desktop side panels may persist their collapsed state in local storage; mobile navigation/filter panels must remain drawer-based with keyboard Escape handling and focus-safe controls.
 - Follow existing patterns in the codebase.
 
+## PWA verification
+
+`pnpm run test:pwa` builds isolated production A/B/removal fixtures for the three
+portals and runs Chromium worker/cache/offline/upgrade/rollback assertions.
+The all/blocking E2E container includes it; normal navigation tests use development
+servers and explicitly exclude this dedicated suite. PWA bundle/icon/precache
+budgets are enforced by `pnpm run check:bundle-size` after production builds.
+
 ## Common Workflows
 
 All commands below are declared verbatim in the listed manifests.

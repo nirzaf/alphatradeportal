@@ -997,3 +997,42 @@ docker build --target runtime -f backend/Dockerfile -t atc-proxy-verification-ba
 
 This is a backend/proxy integration check; it does not exercise browser login or
 perform load tests against production.
+
+## Progressive Web App delivery and recovery
+
+Each portal serves its own `/sw.js`, `/manifest.webmanifest` and icons. The
+Nginx static snippets use exact file handling and revalidation for worker and
+manifest; missing worker/manifest variants return 404. API locations retain
+precedence. Workbox is inlined into the worker, with no runtime API/media caches.
+The bundle gate validates emitted precaches and icons. Run `pnpm run test:pwa`
+for isolated two-version production builds, offline/upgrade/rollback and worker
+removal checks. The disposable all/blocking E2E container runs this suite before
+its ordinary journeys; navigation and quarantine suites remain focused.
+
+Retain the last successful application release and its static artifacts. After
+an application rollback, serve its matching worker at the same `/sw.js` path;
+clients discover it as an update and use the same safe activation flow. Active
+windows retain their current worker until safe activation or all windows close.
+Never delete the worker URL as a removal strategy. For an explicitly authorized
+emergency decommission, build all affected portal assets with
+`PWA_SELF_DESTROY=true` (or Nginx Docker build argument
+`--build-arg PWA_SELF_DESTROY=true`); the pinned plugin emits a same-path worker that
+unregisters and clears its origin caches. This path is exercised only in isolated
+tests by default and requires separate production authorization because it can
+reload clients. Restore ordinary builds with that variable unset. No database
+change or data restore is involved in this feature.
+
+Native install and standalone behavior must also be checked on physical Android
+and iOS devices and supported desktop browsers. The automated Chromium suite
+does not establish OS installation or all browser behavior. Install UI is
+optional; unsupported or blocked workers leave the ordinary online site usable.
+
+For a rollback to a release from before PWA support, its image has no worker.
+Retain the generated emergency-removal `sw.js` alongside the rollback artifact
+and serve it at `/sw.js` in each previous portal root (an image overlay or
+read-only bind mount). Keep that file reachable for returning installed clients;
+removing it immediately can strand old workers. The old application's normal
+static route serves this real JS file without a SPA fallback. The isolated
+removal fixture disables registration in its rebuilt app and verifies that the
+worker unregisters, clears caches, and stays unregistered after another reload.
+This proves the recovery mechanism, not an actual production rollback.
