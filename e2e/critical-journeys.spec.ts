@@ -703,7 +703,31 @@ test("@regression super admin completes the hardened control-plane and password-
 
   await navigation.getByRole("link", { name: "System settings" }).click();
   const maintenanceMode = page.getByLabel("Buyer maintenance mode");
+  const refreshSettings = page.getByRole("button", { name: "Refresh data", exact: true });
+  await expect(refreshSettings).toBeEnabled();
   const originalMaintenanceMode = await maintenanceMode.isChecked();
+  expect(originalMaintenanceMode, "The disposable stack must allow Buyer checkouts").toBe(false);
+
+  async function confirmSettingsSave(expectedMaintenanceMode: boolean) {
+    const settingsResponse = (method: string) =>
+      page.waitForResponse(
+        (response) =>
+          new URL(response.url()).pathname === "/api/v1/super-admin/settings" &&
+          response.request().method() === method,
+      );
+    // The dialog closes before runAction's settings refetch finishes. Wait for
+    // persisted data and the settled UI before another edit can race that refetch.
+    const patched = settingsResponse("PATCH");
+    const reloaded = settingsResponse("GET");
+    await actionDialog.getByRole("button", { name: "Confirm" }).click();
+    for (const response of await Promise.all([patched, reloaded])) {
+      expect(response.ok(), await response.text()).toBe(true);
+      expect((await response.json()).values.buyer_maintenance_mode).toBe(expectedMaintenanceMode);
+    }
+    await expect(actionDialog).not.toBeVisible();
+    await expect(refreshSettings).toBeEnabled();
+    await expect(maintenanceMode).toBeChecked({ checked: expectedMaintenanceMode });
+  }
   await maintenanceMode.setChecked(!originalMaintenanceMode);
   await page.getByRole("button", { name: "Save settings" }).click();
   actionDialog = page.getByRole("dialog");
@@ -711,8 +735,7 @@ test("@regression super admin completes the hardened control-plane and password-
     .getByLabel("Reason for this privileged action")
     .fill("Exercise the audited runtime settings workflow");
   await actionDialog.getByLabel(/Type APPLY SETTINGS to confirm/).fill("APPLY SETTINGS");
-  await actionDialog.getByRole("button", { name: "Confirm" }).click();
-  await expect(actionDialog).not.toBeVisible();
+  await confirmSettingsSave(!originalMaintenanceMode);
 
   // Leave the shared disposable stack ready for later real Buyer checkouts.
   await maintenanceMode.setChecked(originalMaintenanceMode);
@@ -722,8 +745,8 @@ test("@regression super admin completes the hardened control-plane and password-
     .getByLabel("Reason for this privileged action")
     .fill("Restore runtime settings after the control-plane regression");
   await actionDialog.getByLabel(/Type APPLY SETTINGS to confirm/).fill("APPLY SETTINGS");
-  await actionDialog.getByRole("button", { name: "Confirm" }).click();
-  await expect(actionDialog).not.toBeVisible();
+  await confirmSettingsSave(originalMaintenanceMode);
+  await expect(maintenanceMode).not.toBeChecked();
 
   await navigation.getByRole("link", { name: "Orders" }).click();
   const overrideOrder = page.getByRole("row").filter({ hasText: "E2E-OVERRIDE-001" });
