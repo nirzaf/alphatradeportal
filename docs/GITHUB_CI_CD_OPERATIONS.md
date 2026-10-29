@@ -209,7 +209,7 @@ artifacts. Incident evidence keeps its stricter independent privacy contract.
 ## Main-branch governance
 
 The repository owns critical-path review coverage in [`.github/CODEOWNERS`](../.github/CODEOWNERS)
-and requires the [pull-request template](../.github/pull_request_template.md)
+and requires the [pull-request template](../.github/PULL_REQUEST_TEMPLATE.md)
 for problem scope, affected domains, tests, commands, API/migration/
 localization impact, rollback, phase evidence, and production-data disclosure.
 The intended GitHub rules are:

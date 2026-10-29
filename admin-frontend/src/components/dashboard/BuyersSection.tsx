@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { BuyerSalesOwner, BuyerSalesOwnerDialog } from "./sales/SalesAttributionPanel";
 import { PermissionGate } from "@alphatrade/shared";
 import {
   Pagination,
@@ -13,6 +15,7 @@ const isPendingApproval = (status: string) =>
   status === "email_unverified" || status === "pending" || status === "pending_approval";
 
 type Props = {
+  onDirtyChange?: (dirty: boolean) => void;
   buyers: BuyerRow[];
   portalData: PortalData;
   loading: boolean;
@@ -34,6 +37,7 @@ type Props = {
 };
 
 export default function BuyersSection({
+  onDirtyChange,
   buyers,
   portalData,
   loading,
@@ -49,6 +53,7 @@ export default function BuyersSection({
   onBuyerStatus,
 }: Props) {
   const { t, language, formatNumber } = useLanguage();
+  const [salesBuyer, setSalesBuyer] = useState<number | null>(null);
 
   const getStatusBadge = (buyerStatus: string) => {
     switch (buyerStatus) {
@@ -214,7 +219,8 @@ export default function BuyersSection({
               key: "actions",
               label: t("actions"),
               render: (buyer) => (
-                <div className="flex items-center gap-1.5">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <BuyerSalesOwner buyerId={buyer.id} onOpen={() => setSalesBuyer(buyer.id)} />
                   {isPendingApproval(buyer.status) && (
                     <>
                       <Tooltip label={t("approveBuyerAction", { name: buyer.business })}>
@@ -330,6 +336,13 @@ export default function BuyersSection({
           onPageChange={onPage}
         />
       </section>
+      {salesBuyer !== null && (
+        <BuyerSalesOwnerDialog
+          buyerId={salesBuyer}
+          onClose={() => setSalesBuyer(null)}
+          onDirtyChange={onDirtyChange}
+        />
+      )}
     </div>
   );
 }

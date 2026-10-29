@@ -21,7 +21,7 @@ skills-lock.json
 *.dot
 
 # Preserve the existing formatting of repository-owned agent rule files.
-.claude/rules/agent-collaboration.md
-.claude/rules/repository-governance.md
-.codex/rules/agent-collaboration.md
-.codex/rules/repository-governance.md
+.claude/rules/AGENT_COLLABORATION.md
+.claude/rules/REPOSITORY_GOVERNANCE.md
+.codex/rules/AGENT_COLLABORATION.md
+.codex/rules/REPOSITORY_GOVERNANCE.md

@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-REGISTRY_VERSION = 1
+REGISTRY_VERSION = 2
 STAFF_PERSONAS = frozenset({"admin", "catalog_staff"})
 
 
@@ -56,7 +56,39 @@ _CATALOG = (
         frozenset({"admin"}),
         ("orders.read",),
     ),
-    Permission("reports.read", "Read existing business reporting", frozenset({"admin"})),
+    Permission(
+        "reports.read",
+        "Read organization-wide business and staff sales reporting",
+        frozenset({"admin"}),
+    ),
+    Permission(
+        "reports.export",
+        "Generate bounded organization-wide sales CSV exports",
+        frozenset({"admin"}),
+        ("reports.read",),
+        True,
+    ),
+    Permission(
+        "sales.targets.manage",
+        "Configure staff sales targets",
+        frozenset({"admin"}),
+        ("reports.read",),
+        True,
+    ),
+    Permission(
+        "sales.attribution.manage",
+        "Assign future buyer sales ownership and correct pre-delivery credit",
+        frozenset({"admin"}),
+        ("reports.read", "orders.read", "buyers.read"),
+        True,
+    ),
+    Permission(
+        "sales.adjustments.manage",
+        "Record and reverse report-only delivered-sales reductions",
+        frozenset({"admin"}),
+        ("reports.read", "orders.read"),
+        True,
+    ),
     Permission(
         "business.settings.manage",
         "Manage ordinary business settings and broadcasts",

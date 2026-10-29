@@ -823,5 +823,87 @@
     "kind": "staff_security",
     "permissions": ["staff.audit.read"],
     "endpoint": "app.modules.administration.user_security_router.staff_activity"
+  },
+  "GET /api/v1/admin/buyers/{buyer_id}/sales-owner": {
+    "kind": "staff",
+    "permissions": ["reports.read", "buyers.read"],
+    "endpoint": "app.modules.buyers.sales_router.get_buyer_sales_owner"
+  },
+  "PUT /api/v1/admin/buyers/{buyer_id}/sales-owner": {
+    "kind": "staff",
+    "permissions": ["sales.attribution.manage"],
+    "endpoint": "app.modules.buyers.sales_router.set_buyer_sales_owner",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/orders/{order_id}/sales-attribution": {
+    "kind": "staff",
+    "permissions": ["reports.read", "orders.read"],
+    "endpoint": "app.modules.orders.sales_router.get_order_sales_attribution"
+  },
+  "PUT /api/v1/admin/orders/{order_id}/sales-attribution": {
+    "kind": "staff",
+    "permissions": ["sales.attribution.manage"],
+    "endpoint": "app.modules.orders.sales_router.set_order_sales_attribution",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/orders/{order_id}/sales-adjustments": {
+    "kind": "staff",
+    "permissions": ["reports.read", "orders.read"],
+    "endpoint": "app.modules.orders.sales_router.list_sales_adjustments"
+  },
+  "POST /api/v1/admin/orders/{order_id}/sales-adjustments": {
+    "kind": "staff",
+    "permissions": ["sales.adjustments.manage"],
+    "endpoint": "app.modules.orders.sales_router.create_sales_adjustment",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/orders/{order_id}/sales-adjustments/{adjustment_id}/reversal": {
+    "kind": "staff",
+    "permissions": ["sales.adjustments.manage"],
+    "endpoint": "app.modules.orders.sales_router.reverse_sales_adjustment",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/reporting/sales/options": {
+    "kind": "staff",
+    "permissions": ["reports.read"],
+    "endpoint": "app.modules.reporting.sales_router.sales_options"
+  },
+  "GET /api/v1/admin/reporting/sales": {
+    "kind": "staff",
+    "permissions": ["reports.read"],
+    "endpoint": "app.modules.reporting.sales_router.sales_report"
+  },
+  "GET /api/v1/admin/reporting/sales/orders": {
+    "kind": "staff",
+    "permissions": ["reports.read", "orders.read"],
+    "endpoint": "app.modules.reporting.sales_router.sales_orders"
+  },
+  "GET /api/v1/admin/reporting/sales/export": {
+    "kind": "staff",
+    "permissions": ["reports.read", "reports.export"],
+    "endpoint": "app.modules.reporting.sales_router.sales_export",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/reporting/sales-targets": {
+    "kind": "staff",
+    "permissions": ["reports.read"],
+    "endpoint": "app.modules.reporting.sales_router.sales_targets"
+  },
+  "POST /api/v1/admin/reporting/sales-targets": {
+    "kind": "staff",
+    "permissions": ["sales.targets.manage"],
+    "endpoint": "app.modules.reporting.sales_router.create_sales_target",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/reporting/sales-targets/{target_id}": {
+    "kind": "staff",
+    "permissions": ["reports.read"],
+    "endpoint": "app.modules.reporting.sales_router.get_sales_target"
+  },
+  "PATCH /api/v1/admin/reporting/sales-targets/{target_id}": {
+    "kind": "staff",
+    "permissions": ["sales.targets.manage"],
+    "endpoint": "app.modules.reporting.sales_router.update_sales_target",
+    "support_forbidden": true
   }
 }

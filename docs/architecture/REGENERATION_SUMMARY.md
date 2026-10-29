@@ -2,7 +2,7 @@
 
 Use this document as the procedure for refreshing the architecture artifacts and
 their evidence index. It describes how to regenerate them, not what the system
-is; the model itself is [architecture understanding](./architecture-understanding.md).
+is; the model itself is [architecture understanding](./ARCHITECTURE_UNDERSTANDING.md).
 
 > **Status:** Current procedure
 >
@@ -57,7 +57,7 @@ continuing. Preserve unrelated worktree changes; do not clean or reset them.
 
 ## 3. Rebuild the claim-to-source evidence
 
-Update [system-model.evidence.md](system-model.evidence.md) first. For every
+Update [SYSTEM_MODEL_EVIDENCE.md](SYSTEM_MODEL_EVIDENCE.md) first. For every
 changed claim:
 
 1. cite the owning current file or executable command;
@@ -102,9 +102,9 @@ with the same change when behavior or navigation changes.
 
 Use this order so summaries never lead evidence:
 
-1. [System-model evidence](system-model.evidence.md)
-2. [Architecture understanding](architecture-understanding.md)
-3. [Living architecture checks](living-architecture-checks.md)
+1. [System-model evidence](SYSTEM_MODEL_EVIDENCE.md)
+2. [Architecture understanding](ARCHITECTURE_UNDERSTANDING.md)
+3. [Living architecture checks](LIVING_ARCHITECTURE_CHECKS.md)
 4. This regeneration procedure
 5. DOT/SVG assets, only when their edits are authorized
 

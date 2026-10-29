@@ -128,9 +128,9 @@ const headOwnedDocuments = [
   "docs/PRODUCTION_DEPLOYMENT.md",
   "docs/PROJECT_FEATURES.md",
   "docs/RELIABILITY.md",
-  "docs/architecture/architecture-understanding.md",
-  "docs/architecture/living-architecture-checks.md",
-  "docs/architecture/system-model.evidence.md",
+  "docs/architecture/ARCHITECTURE_UNDERSTANDING.md",
+  "docs/architecture/LIVING_ARCHITECTURE_CHECKS.md",
+  "docs/architecture/SYSTEM_MODEL_EVIDENCE.md",
 ];
 
 for (const relativePath of headOwnedDocuments) {
@@ -240,7 +240,7 @@ if (derivedWorkerLoops.length < 7) {
   );
 }
 const workerArchitecture = readFileSync(
-  resolve(repositoryRoot, "docs/architecture/architecture-understanding.md"),
+  resolve(repositoryRoot, "docs/architecture/ARCHITECTURE_UNDERSTANDING.md"),
   "utf8",
 );
 const workerReliability = readFileSync(resolve(repositoryRoot, "docs/RELIABILITY.md"), "utf8");
@@ -257,13 +257,13 @@ for (const loopName of workerLoopCoverage.unmapped) {
 for (const loopName of workerLoopCoverage.undocumented) {
   const acceptedTerms = WORKER_LOOP_DOCUMENTATION_TERMS[loopName] ?? [];
   failures.push(
-    `worker loop ${loopName} is not named in docs/architecture/architecture-understanding.md or docs/RELIABILITY.md (expected one of: ${acceptedTerms.join(", ")})`,
+    `worker loop ${loopName} is not named in docs/architecture/ARCHITECTURE_UNDERSTANDING.md or docs/RELIABILITY.md (expected one of: ${acceptedTerms.join(", ")})`,
   );
 }
 for (const requiredWorkerTerm of ["mail-transaction-retention", "invoice-object-cleanup"]) {
   if (!workerArchitecture.includes(requiredWorkerTerm)) {
     failures.push(
-      `docs/architecture/architecture-understanding.md: missing worker loop ${requiredWorkerTerm}`,
+      `docs/architecture/ARCHITECTURE_UNDERSTANDING.md: missing worker loop ${requiredWorkerTerm}`,
     );
   }
 }

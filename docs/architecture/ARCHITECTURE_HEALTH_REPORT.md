@@ -6,8 +6,8 @@
 > migration heads, file locations, deployment mechanisms, and generated
 > artifacts refer to those snapshots only. Current authority is the
 > [documentation handbook](../README.md), [project README](../../README.md),
-> [architecture understanding](architecture-understanding.md),
-> [system-model evidence](system-model.evidence.md), [living checks](living-architecture-checks.md),
+> [architecture understanding](ARCHITECTURE_UNDERSTANDING.md),
+> [system-model evidence](SYSTEM_MODEL_EVIDENCE.md), [living checks](LIVING_ARCHITECTURE_CHECKS.md),
 > and [reliability contract](../RELIABILITY.md). As of the 2026-08-21 source
 > audit, the migration head is `030_business_lifecycle`; Buyer status mail/SMS
 > uses the durable outbox; Buyer and Order mutations use canonical lifecycle
@@ -16,11 +16,11 @@
 >
 > **Addendum 2026-09-03:** `system-model.summary.md`, named in the artifact and
 > correction lists below, was folded into
-> [architecture understanding](architecture-understanding.md) §14 and deleted.
+> [architecture understanding](ARCHITECTURE_UNDERSTANDING.md) §14 and deleted.
 > References to it in this report are historical and no longer resolve.
 
 **Date:** 2026-08-09 · **Skill:** `architecture-health` (architecture-visualization plugin)
-**Validated artifacts:** `docs/architecture/` — `system-context.dot`, `system-containers.dot`, `business-flow.dot`, `architecture-understanding.md`, `system-model.evidence.md`, `system-model.summary.md`
+**Validated artifacts:** `docs/architecture/` — `system-context.dot`, `system-containers.dot`, `business-flow.dot`, `ARCHITECTURE_UNDERSTANDING.md`, `SYSTEM_MODEL_EVIDENCE.md`, `system-model.summary.md`
 **Controlling evidence:** backend modules/platform, auth-service source, nginx config, docker-compose files, docs (DEPLOYMENT.md, VPS-INFRASTRUCTURE.md), git history
 
 > **Current-status refresh (2026-08-14):** The 2026-08-09 findings are retained
@@ -59,7 +59,7 @@
 Every claim in the model was re-checked against code/config with direct greps:
 mail topology, buyer lifecycle, order state machine, idempotency, JWT/JWKS chain,
 routing, outbox, audit, retention, and deployment topology. See
-[system-model.evidence.md](system-model.evidence.md) for the full evidence index
+[SYSTEM_MODEL_EVIDENCE.md](SYSTEM_MODEL_EVIDENCE.md) for the full evidence index
 (updated with this review's findings).
 
 ## 2. Findings — stale or unverified claims (corrected)
@@ -106,8 +106,8 @@ routing, outbox, audit, retention, and deployment topology. See
 
 1. `business-flow.dot` — auth→verify edge relabeled "nodemailer → SMTP (direct)"; verify-mail node label corrected; outbox node label now shows the full path `email_outbox → flusher → POST /internal/mail/send → SMTP`; new node `admin_approve_mail` for direct approval/rejection mail.
 2. `system-context.dot` — SMTP edge now shows both paths (auth direct + app via internal endpoint).
-3. `architecture-understanding.md` §5.1/§5.2 — rewritten with the three-path mail topology and current three-portal deployment.
-4. `system-model.evidence.md` — outbox rows corrected; approval-mail row added; retention writer gap added; unknowns U1/U2/U3 updated; U6 reworded.
+3. `ARCHITECTURE_UNDERSTANDING.md` §5.1/§5.2 — rewritten with the three-path mail topology and current three-portal deployment.
+4. `SYSTEM_MODEL_EVIDENCE.md` — outbox rows corrected; approval-mail row added; retention writer gap added; unknowns U1/U2/U3 updated; U6 reworded.
 5. `system-model.summary.md` — mail paragraph corrected.
 
 The HEAD `83c366b` Markdown refresh supersedes the SMTP-only labels in items 1–3
@@ -138,8 +138,8 @@ next permitted diagram regeneration.
 
 | File                                                | Purpose                                      |
 | --------------------------------------------------- | -------------------------------------------- |
-| `architecture-health-report.md`                     | This report                                  |
-| `living-architecture-checks.md`                     | CI/periodic checks to keep the model aligned |
-| `regeneration-summary.md`                           | How to refresh the model safely              |
-| `system-model.evidence.md` (updated)                | Corrected evidence index                     |
+| `ARCHITECTURE_HEALTH_REPORT.md`                     | This report                                  |
+| `LIVING_ARCHITECTURE_CHECKS.md`                     | CI/periodic checks to keep the model aligned |
+| `REGENERATION_SUMMARY.md`                           | How to refresh the model safely              |
+| `SYSTEM_MODEL_EVIDENCE.md` (updated)                | Corrected evidence index                     |
 | `business-flow.dot`, `system-context.dot` (updated) | Corrected diagrams                           |

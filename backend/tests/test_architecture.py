@@ -33,7 +33,7 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
 
 # Canonical public-facade contracts. Any symbol a feature module exposes to
 # other modules must be listed here. ORM models that remain intentionally
-# exposed are justified in docs/architecture/modular-monolith-final-report.md
+# exposed are justified in docs/architecture/MODULAR_MONOLITH_FINAL_REPORT.md
 # (section "ORM exports intentionally retained and why").
 EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
     "administration": {
@@ -84,6 +84,9 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "load_user_for_auth",
         "revoke_buyer_sessions_after_commit",
         "transition_buyer_account",
+        "authorize_sales_write",
+        "capture_sales_snapshot",
+        "require_sales_owner",
     },
     "catalog": {
         "resolve_product_price",
@@ -173,6 +176,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "OrderOverrideError",
         "OrderStatusHistory",
         "OrderTransitionResult",
+        "SalesPerformanceAdjustment",
         "PriceWarning",
         "override_decision",
         "invoice_is_available",
@@ -636,7 +640,7 @@ def test_root_main_is_clean_composition_root():
 
 
 def test_reporting_does_not_perform_business_writes():
-    """Reporting is the read-model layer: no ORM/DML writes and no write SQL literals."""
+    """Read models never mutate commerce; only owned goals and audited export commit."""
     app_root = Path(__file__).parents[1]
     reporting_root = app_root / "app" / "modules" / "reporting"
     session_like_names = {"db", "session", "conn", "connection", "tx", "transaction"}
@@ -646,6 +650,41 @@ def test_reporting_does_not_perform_business_writes():
 
     for source in reporting_root.rglob("*.py"):
         tree = ast.parse(source.read_text(encoding="utf-8"), filename=str(source))
+        # Group 2 introduces reporting-owned goals, not permission to mutate
+        # Orders/Buyers. Keep exact command boundaries; all other writes fail.
+        owned_commands = {
+            "target_service.py": {
+                "create_target": {"add", "flush"},
+                "patch_target": {"flush"},
+            },
+            "sales_router.py": {
+                "create_sales_target": {"commit"},
+                "update_sales_target": {"commit"},
+                "sales_export": {"commit"},
+            },
+        }.get(source.name, {})
+        allowed_calls = set()
+        for function in tree.body:
+            if isinstance(function, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                allowed_methods = owned_commands.get(function.name, set())
+                for call in ast.walk(function):
+                    if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Attribute):
+                        continue
+                    if call.func.attr not in allowed_methods:
+                        continue
+                    if call.func.attr == "add":
+                        # The sole insert must be the locally constructed goal.
+                        assert call.args and isinstance(call.args[0], ast.Name)
+                        assert call.args[0].id == "target"
+                        assert any(
+                            isinstance(n, ast.Assign)
+                            and any(isinstance(t, ast.Name) and t.id == "target" for t in n.targets)
+                            and isinstance(n.value, ast.Call)
+                            and isinstance(n.value.func, ast.Name)
+                            and n.value.func.id == "SalesTarget"
+                            for n in ast.walk(function)
+                        )
+                    allowed_calls.add(call)
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.ImportFrom)
@@ -664,6 +703,7 @@ def test_reporting_does_not_perform_business_writes():
                         func.attr in write_attrs
                         and isinstance(func.value, ast.Name)
                         and func.value.id in session_like_names
+                        and node not in allowed_calls
                     ):
                         violations.append(
                             f"{source.name}:{node.lineno} calls {func.attr}() on {func.value.id} (business write)"

@@ -2,7 +2,7 @@
 
 > **Status:** Verified locally; production rollout not performed
 > **Source review:** 2026-10-29, existing `main` worktree, baseline `fad70ddc`
-> **Backend migration head:** `059_staff_access_policy`
+> **Backend migration head:** `060_sales_reporting_targets`
 > **Documentation map:** [Handbook](./README.md)
 
 This document owns the Group 1 staff authorization contract, implementation
@@ -17,7 +17,7 @@ The input is **AlphaTradeCentre Group 1 User Management RBAC Atomic Spec**, date
 2026-10-29, pinned to `fad70ddcd053b29f3bebcd4e4485e69707088bdb`. Its proposed
 paths and examples are requirements to reconcile with source, not proof of
 implementation. This register retains its G1 task and AC acceptance identifiers.
-Groups 2–8, new personas, policy scripting, a new identity provider, tenancy,
+This Group 1 evidence does not establish Group 2 acceptance. New personas, policy scripting, a new identity provider, tenancy,
 surveillance metrics and production operations are outside this change.
 
 | Requirement  | Required result                                                                     | Main task ranges          |
@@ -38,32 +38,36 @@ ownership and the elevated Super Admin security plane retain their dedicated
 checks. No permission grants elevation, recovery, impersonation or Buyer ownership.
 
 The code-owned registry is
-[`permissions.py`](../backend/app/platform/auth/permissions.py), registry version `1`. The following keys have explicit default seeds; adding
+[`permissions.py`](../backend/app/platform/auth/permissions.py), registry version `2`. The following keys have explicit default seeds; adding
 a future key never automatically broadens a stored role.
 
-| Permission                 | Persona ceiling     | Required permissions  | Default Catalog Staff | Default Admin |
-| -------------------------- | ------------------- | --------------------- | --------------------- | ------------- |
-| `inventory.read`           | Both staff personas | —                     | Yes                   | Yes           |
-| `catalog.read`             | Both                | `inventory.read`      | Yes                   | Yes           |
-| `catalog.write`            | Both                | `catalog.read`        | Yes                   | Yes           |
-| `catalog.prices.write`     | Both                | `catalog.read`        | Yes                   | Yes           |
-| `inventory.adjust`         | Both                | `inventory.read`      | Yes                   | Yes           |
-| `categories.write`         | Both                | `catalog.read`        | Yes                   | Yes           |
-| `media.read`               | Both                | —                     | Yes                   | Yes           |
-| `media.write`              | Both                | `media.read`          | Yes                   | Yes           |
-| `banners.write`            | Both                | —                     | Yes                   | Yes           |
-| `buyers.read`              | Admin               | —                     | No                    | Yes           |
-| `buyers.manage`            | Admin               | `buyers.read`         | No                    | Yes           |
-| `orders.read`              | Admin               | —                     | No                    | Yes           |
-| `orders.manage`            | Admin               | `orders.read`         | No                    | Yes           |
-| `reports.read`             | Admin               | —                     | No                    | Yes           |
-| `business.settings.manage` | Admin               | —                     | No                    | Yes           |
-| `staff.read`               | Admin               | —                     | No                    | Yes           |
-| `staff.manage`             | Admin               | `staff.read`          | No                    | Yes           |
-| `staff.sessions.read`      | Admin               | `staff.read`          | No                    | No            |
-| `staff.sessions.revoke`    | Admin               | `staff.sessions.read` | No                    | No            |
-| `staff.audit.read`         | Admin               | `staff.read`          | No                    | No            |
-| `feedback.submit`          | Both                | —                     | Yes                   | Yes           |
+| Permission                 | Persona ceiling     | Required permissions                         | Default Catalog Staff | Default Admin |
+| -------------------------- | ------------------- | -------------------------------------------- | --------------------- | ------------- |
+| `inventory.read`           | Both staff personas | —                                            | Yes                   | Yes           |
+| `catalog.read`             | Both                | `inventory.read`                             | Yes                   | Yes           |
+| `catalog.write`            | Both                | `catalog.read`                               | Yes                   | Yes           |
+| `catalog.prices.write`     | Both                | `catalog.read`                               | Yes                   | Yes           |
+| `inventory.adjust`         | Both                | `inventory.read`                             | Yes                   | Yes           |
+| `categories.write`         | Both                | `catalog.read`                               | Yes                   | Yes           |
+| `media.read`               | Both                | —                                            | Yes                   | Yes           |
+| `media.write`              | Both                | `media.read`                                 | Yes                   | Yes           |
+| `banners.write`            | Both                | —                                            | Yes                   | Yes           |
+| `buyers.read`              | Admin               | —                                            | No                    | Yes           |
+| `buyers.manage`            | Admin               | `buyers.read`                                | No                    | Yes           |
+| `orders.read`              | Admin               | —                                            | No                    | Yes           |
+| `orders.manage`            | Admin               | `orders.read`                                | No                    | Yes           |
+| `reports.read`             | Admin               | —                                            | No                    | Yes           |
+| `reports.export`           | Admin               | `reports.read`                               | No                    | No            |
+| `sales.targets.manage`     | Admin               | `reports.read`                               | No                    | No            |
+| `sales.attribution.manage` | Admin               | `reports.read`, `orders.read`, `buyers.read` | No                    | No            |
+| `sales.adjustments.manage` | Admin               | `reports.read`, `orders.read`                | No                    | No            |
+| `business.settings.manage` | Admin               | —                                            | No                    | Yes           |
+| `staff.read`               | Admin               | —                                            | No                    | Yes           |
+| `staff.manage`             | Admin               | `staff.read`                                 | No                    | Yes           |
+| `staff.sessions.read`      | Admin               | `staff.read`                                 | No                    | No            |
+| `staff.sessions.revoke`    | Admin               | `staff.sessions.read`                        | No                    | No            |
+| `staff.audit.read`         | Admin               | `staff.read`                                 | No                    | No            |
+| `feedback.submit`          | Both                | —                                            | Yes                   | Yes           |
 
 The immutable defaults preserve existing staff business capabilities, including
 Catalog Staff price/stock editing and Admin staff management. The three new
@@ -128,7 +132,7 @@ implementation in `access_policy.py`; platform never imports feature internals.
 `notifications.public.notification_predicate` shares owner-defined notification
 content filtering with reporting. The architecture facade whitelist adds only
 these three provider/predicate exports, with no feature-DAG change; see the
-[provider map](./architecture/architecture-understanding.md#group-1-facade-and-provider-map-2026-10-29).
+[provider map](./architecture/ARCHITECTURE_UNDERSTANDING.md#group-1-facade-and-provider-map-2026-10-29).
 Migration 059 also defines `access_effective_permissions` in PostgreSQL so the
 auth-service provisioning transaction can recheck current sponsor/delegation
 authority. Python/SQL evaluator parity has focused integration coverage; do not
@@ -551,3 +555,20 @@ production change was performed in this task. Parent integration reruns only the
 final documentation/static checks after this Markdown reconciliation; application
 source remains frozen. The final progress JSON records the completed local gates
 and this external boundary, without stale RUNNING/FROZEN gate status.
+
+## Group 2 integration boundary
+
+Registry v2 adds four Admin-only, deliberately ungranted sales/export capabilities.
+[Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md) owns their metrics,
+projection prerequisites and acceptance register. Existing default/system grants
+and migration 059 remain frozen. The parent-owned follow-on migration must update
+SQL/Python parity together; its high-risk rollout and incompatible older-registry
+rollback require separate acceptance. Group 1 historical passing results above
+do not prove the new routes, races or projections.
+
+Sales credit/target receipt grants no access. New management writes/export deny
+support sessions; report reads retain current supported-target authority. New
+business writes use the existing shared policy lock before domain locks, preserve
+normal session/OTP/elevation checks and reauthorize replays. Summary/options need
+reports.read; detail adds orders.read; buyer identity adds buyers.read. Exact
+method/path/endpoint inventory entries remain mandatory.

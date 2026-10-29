@@ -28,6 +28,8 @@ async def authorize_request_user(
     db.info["request_identity"] = identity
     entry = request_policy(request)
     kind = entry["kind"]
+    if identity.get("support_session_id") and entry.get("support_forbidden"):
+        raise HTTPException(status_code=403, detail="SUPPORT_REPORTING_ACTION_FORBIDDEN")
     if identity.get("support_session_id") and kind in {"staff_security", "fixed_super_admin"}:
         raise HTTPException(status_code=403, detail="SUPPORT_SECURITY_ACTION_FORBIDDEN")
     if kind in SAFE_KINDS:

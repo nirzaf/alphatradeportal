@@ -374,6 +374,114 @@
         }
       }
     },
+    "/api/v1/admin/buyers/{buyer_id}/sales-owner": {
+      "get": {
+        "tags": [
+          "buyer-sales"
+        ],
+        "summary": "Get Buyer Sales Owner",
+        "operationId": "get_buyer_sales_owner_api_v1_admin_buyers__buyer_id__sales_owner_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "buyer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Buyer Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOwnerOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      },
+      "put": {
+        "tags": [
+          "buyer-sales"
+        ],
+        "summary": "Set Buyer Sales Owner",
+        "operationId": "set_buyer_sales_owner_api_v1_admin_buyers__buyer_id__sales_owner_put",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "buyer_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Buyer Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesOwnerUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOwnerOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/v1/admin/buyers/{buyer_id}/status": {
       "patch": {
         "tags": [
@@ -1912,6 +2020,316 @@
         }
       }
     },
+    "/api/v1/admin/orders/{order_id}/sales-adjustments": {
+      "get": {
+        "tags": [
+          "order-sales"
+        ],
+        "summary": "List Sales Adjustments",
+        "operationId": "list_sales_adjustments_api_v1_admin_orders__order_id__sales_adjustments_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 50,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAdjustmentHistory"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      },
+      "post": {
+        "tags": [
+          "order-sales"
+        ],
+        "summary": "Create Sales Adjustment",
+        "operationId": "create_sales_adjustment_api_v1_admin_orders__order_id__sales_adjustments_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesAdjustmentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAdjustmentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/sales-adjustments/{adjustment_id}/reversal": {
+      "post": {
+        "tags": [
+          "order-sales"
+        ],
+        "summary": "Reverse Sales Adjustment",
+        "operationId": "reverse_sales_adjustment_api_v1_admin_orders__order_id__sales_adjustments__adjustment_id__reversal_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Order Id"
+            }
+          },
+          {
+            "name": "adjustment_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Adjustment Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesAdjustmentReversal"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAdjustmentOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/orders/{order_id}/sales-attribution": {
+      "get": {
+        "tags": [
+          "order-sales"
+        ],
+        "summary": "Get Order Sales Attribution",
+        "operationId": "get_order_sales_attribution_api_v1_admin_orders__order_id__sales_attribution_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Order Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAttributionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      },
+      "put": {
+        "tags": [
+          "order-sales"
+        ],
+        "summary": "Set Order Sales Attribution",
+        "operationId": "set_order_sales_attribution_api_v1_admin_orders__order_id__sales_attribution_put",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "order_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "title": "Order Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SalesAttributionUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAttributionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/v1/admin/orders/{order_id}/shipment": {
       "post": {
         "tags": [
@@ -2749,6 +3167,1133 @@
             }
           }
         }
+      }
+    },
+    "/api/v1/admin/reporting/sales": {
+      "get": {
+        "tags": [
+          "sales-reporting"
+        ],
+        "summary": "Sales Report",
+        "operationId": "sales_report_api_v1_admin_reporting_sales_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "basis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "delivered_sales",
+              "title": "Basis"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 3,
+              "default": "LKR",
+              "title": "Currency"
+            }
+          },
+          {
+            "name": "sales_owner_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sales Owner Id"
+            }
+          },
+          {
+            "name": "unassigned_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string",
+              "default": "false",
+              "title": "Unassigned Only"
+            }
+          },
+          {
+            "name": "segment_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "all",
+              "title": "Segment Mode"
+            }
+          },
+          {
+            "name": "segment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 240
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "1",
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "25",
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "staff_name",
+              "title": "Sort"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/reporting/sales-targets": {
+      "get": {
+        "tags": [
+          "sales-reporting"
+        ],
+        "summary": "Sales Targets",
+        "operationId": "sales_targets_api_v1_admin_reporting_sales_targets_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "User Id"
+            }
+          },
+          {
+            "name": "period_kind",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "weekly",
+                "monthly"
+              ],
+              "type": "string",
+              "default": "monthly",
+              "title": "Period Kind"
+            }
+          },
+          {
+            "name": "period_start",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Period Start"
+            }
+          },
+          {
+            "name": "target_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "active",
+                    "cancelled"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Target Status"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTargetList"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      },
+      "post": {
+        "tags": [
+          "sales-reporting"
+        ],
+        "summary": "Create Sales Target",
+        "operationId": "create_sales_target_api_v1_admin_reporting_sales_targets_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTargetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/reporting/sales-targets/{target_id}": {
+      "get": {
+        "tags": [
+          "sales-reporting"
+        ],
+        "summary": "Get Sales Target",
+        "operationId": "get_sales_target_api_v1_admin_reporting_sales_targets__target_id__get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Target Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTargetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      },
+      "patch": {
+        "tags": [
+          "sales-reporting"
+        ],
+        "summary": "Update Sales Target",
+        "operationId": "update_sales_target_api_v1_admin_reporting_sales_targets__target_id__patch",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "target_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Target Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TargetPatch"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesTargetOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/reporting/sales/export": {
+      "get": {
+        "tags": [
+          "sales-reporting"
+        ],
+        "summary": "Sales Export",
+        "operationId": "sales_export_api_v1_admin_reporting_sales_export_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "projection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "staff_summary",
+                "orders"
+              ],
+              "type": "string",
+              "default": "staff_summary",
+              "title": "Projection"
+            }
+          },
+          {
+            "name": "include_buyer_identity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string",
+              "default": "false",
+              "title": "Include Buyer Identity"
+            }
+          },
+          {
+            "name": "basis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "delivered_sales",
+              "title": "Basis"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 3,
+              "default": "LKR",
+              "title": "Currency"
+            }
+          },
+          {
+            "name": "sales_owner_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sales Owner Id"
+            }
+          },
+          {
+            "name": "unassigned_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string",
+              "default": "false",
+              "title": "Unassigned Only"
+            }
+          },
+          {
+            "name": "segment_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "all",
+              "title": "Segment Mode"
+            }
+          },
+          {
+            "name": "segment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 240
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "1",
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "25",
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "staff_name",
+              "title": "Sort"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/reporting/sales/options": {
+      "get": {
+        "tags": [
+          "sales-reporting"
+        ],
+        "summary": "Sales Options",
+        "operationId": "sales_options_api_v1_admin_reporting_sales_options_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "default": "",
+              "title": "Search"
+            }
+          },
+          {
+            "name": "basis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "delivered_sales",
+              "title": "Basis"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 3,
+              "default": "LKR",
+              "title": "Currency"
+            }
+          },
+          {
+            "name": "sales_owner_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sales Owner Id"
+            }
+          },
+          {
+            "name": "unassigned_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string",
+              "default": "false",
+              "title": "Unassigned Only"
+            }
+          },
+          {
+            "name": "segment_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "all",
+              "title": "Segment Mode"
+            }
+          },
+          {
+            "name": "segment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 240
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "1",
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "25",
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "staff_name",
+              "title": "Sort"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOptions"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/reporting/sales/orders": {
+      "get": {
+        "tags": [
+          "sales-reporting"
+        ],
+        "summary": "Sales Orders",
+        "operationId": "sales_orders_api_v1_admin_reporting_sales_orders_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "include_buyer_identity",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string",
+              "default": "false",
+              "title": "Include Buyer Identity"
+            }
+          },
+          {
+            "name": "basis",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "delivered_sales",
+              "title": "Basis"
+            }
+          },
+          {
+            "name": "date_from",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date From"
+            }
+          },
+          {
+            "name": "date_to",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Date To"
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 3,
+              "default": "LKR",
+              "title": "Currency"
+            }
+          },
+          {
+            "name": "sales_owner_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Sales Owner Id"
+            }
+          },
+          {
+            "name": "unassigned_only",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string",
+              "default": "false",
+              "title": "Unassigned Only"
+            }
+          },
+          {
+            "name": "segment_mode",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "all",
+              "title": "Segment Mode"
+            }
+          },
+          {
+            "name": "segment",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 240
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Segment"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "1",
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "25",
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "default": "staff_name",
+              "title": "Sort"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesOrderReport"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
       }
     },
     "/api/v1/admin/staff": {
@@ -19628,6 +21173,1558 @@
         ],
         "title": "RoleSummary"
       },
+      "SalesAdjustmentCreate": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          },
+          "operation_id": {
+            "type": "string",
+            "title": "Operation Id"
+          },
+          "order_item_id": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Order Item Id"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "return",
+              "value_credit"
+            ],
+            "title": "Kind"
+          },
+          "selling_units_reduction": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "minimum": 0.0,
+            "title": "Selling Units Reduction"
+          },
+          "value_reduction": {
+            "type": "string",
+            "title": "Value Reduction"
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "title": "Currency"
+          },
+          "claim_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Id"
+          },
+          "reason_code": {
+            "type": "string",
+            "enum": [
+              "return_confirmed",
+              "pricing_correction",
+              "goodwill",
+              "other"
+            ],
+            "title": "Reason Code"
+          },
+          "external_reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 120
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Reference"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason",
+          "operation_id",
+          "order_item_id",
+          "kind",
+          "selling_units_reduction",
+          "value_reduction",
+          "currency",
+          "reason_code"
+        ],
+        "title": "SalesAdjustmentCreate"
+      },
+      "SalesAdjustmentHistory": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SalesAdjustmentOut"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/SalesAdjustmentLineContext"
+            },
+            "type": "array",
+            "title": "Lines"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "lines",
+          "page",
+          "limit",
+          "total"
+        ],
+        "title": "SalesAdjustmentHistory"
+      },
+      "SalesAdjustmentLineContext": {
+        "properties": {
+          "order_item_id": {
+            "type": "integer",
+            "title": "Order Item Id"
+          },
+          "remaining_selling_units": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Selling Units"
+          },
+          "remaining_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining Value"
+          },
+          "pieces_per_unit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pieces Per Unit"
+          },
+          "value_complete": {
+            "type": "boolean",
+            "title": "Value Complete"
+          },
+          "quantity_complete": {
+            "type": "boolean",
+            "title": "Quantity Complete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_item_id",
+          "remaining_selling_units",
+          "remaining_value",
+          "pieces_per_unit",
+          "value_complete",
+          "quantity_complete"
+        ],
+        "title": "SalesAdjustmentLineContext"
+      },
+      "SalesAdjustmentOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "order_id": {
+            "type": "integer",
+            "title": "Order Id"
+          },
+          "order_item_id": {
+            "type": "integer",
+            "title": "Order Item Id"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "selling_units_reduction": {
+            "type": "integer",
+            "title": "Selling Units Reduction"
+          },
+          "value_reduction": {
+            "type": "string",
+            "title": "Value Reduction"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "claim_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Claim Id"
+          },
+          "reverses_adjustment_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverses Adjustment Id"
+          },
+          "reason_code": {
+            "type": "string",
+            "title": "Reason Code"
+          },
+          "reason": {
+            "type": "string",
+            "title": "Reason"
+          },
+          "external_reference": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "External Reference"
+          },
+          "operation_id": {
+            "type": "string",
+            "title": "Operation Id"
+          },
+          "actor_id": {
+            "type": "integer",
+            "title": "Actor Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "order_id",
+          "order_item_id",
+          "kind",
+          "selling_units_reduction",
+          "value_reduction",
+          "currency",
+          "claim_id",
+          "reverses_adjustment_id",
+          "reason_code",
+          "reason",
+          "external_reference",
+          "operation_id",
+          "actor_id",
+          "created_at"
+        ],
+        "title": "SalesAdjustmentOut"
+      },
+      "SalesAdjustmentReversal": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          },
+          "operation_id": {
+            "type": "string",
+            "title": "Operation Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason",
+          "operation_id"
+        ],
+        "title": "SalesAdjustmentReversal"
+      },
+      "SalesAttributionOut": {
+        "properties": {
+          "sales_owner_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Owner Id"
+          },
+          "sales_attribution_version": {
+            "type": "integer",
+            "title": "Sales Attribution Version"
+          },
+          "sales_attribution_source": {
+            "type": "string",
+            "title": "Sales Attribution Source"
+          },
+          "business_type_snapshot": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Type Snapshot"
+          },
+          "business_type_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Type Key"
+          },
+          "editable": {
+            "type": "boolean",
+            "title": "Editable"
+          },
+          "attribution_quality": {
+            "type": "string",
+            "title": "Attribution Quality"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sales_owner_id",
+          "sales_attribution_version",
+          "sales_attribution_source",
+          "business_type_snapshot",
+          "business_type_key",
+          "editable",
+          "attribution_quality"
+        ],
+        "title": "SalesAttributionOut"
+      },
+      "SalesAttributionUpdate": {
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          },
+          "sales_owner_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Owner Id"
+          },
+          "expected_version": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Expected Version"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "reason",
+          "sales_owner_id",
+          "expected_version"
+        ],
+        "title": "SalesAttributionUpdate"
+      },
+      "SalesCoverage": {
+        "properties": {
+          "value_complete": {
+            "type": "boolean",
+            "title": "Value Complete",
+            "default": true
+          },
+          "quantity_complete": {
+            "type": "boolean",
+            "title": "Quantity Complete",
+            "default": true
+          },
+          "unknown_fulfillment_line_count": {
+            "type": "integer",
+            "title": "Unknown Fulfillment Line Count",
+            "default": 0
+          },
+          "unknown_piece_composition_line_count": {
+            "type": "integer",
+            "title": "Unknown Piece Composition Line Count",
+            "default": 0
+          },
+          "undated_delivered_order_count": {
+            "type": "integer",
+            "title": "Undated Delivered Order Count",
+            "default": 0
+          },
+          "duplicate_delivery_history_order_count": {
+            "type": "integer",
+            "title": "Duplicate Delivery History Order Count",
+            "default": 0
+          },
+          "historical_unassigned_order_count": {
+            "type": "integer",
+            "title": "Historical Unassigned Order Count",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "SalesCoverage"
+      },
+      "SalesMetrics": {
+        "properties": {
+          "order_count": {
+            "type": "integer",
+            "title": "Order Count",
+            "default": 0
+          },
+          "delivered_order_count": {
+            "type": "integer",
+            "title": "Delivered Order Count",
+            "default": 0
+          },
+          "ordered_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Value"
+          },
+          "commercial_order_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commercial Order Value"
+          },
+          "ordered_selling_units": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Selling Units"
+          },
+          "delivered_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered Value"
+          },
+          "value_reductions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Reductions"
+          },
+          "net_sales_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Sales Value"
+          },
+          "known_net_sales_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Net Sales Value"
+          },
+          "net_base_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Base Pieces"
+          },
+          "known_net_base_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Net Base Pieces"
+          },
+          "ordered_base_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Base Pieces"
+          },
+          "known_ordered_base_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Ordered Base Pieces"
+          }
+        },
+        "type": "object",
+        "title": "SalesMetrics"
+      },
+      "SalesOptions": {
+        "properties": {
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/SalesStaffOption"
+            },
+            "type": "array",
+            "title": "Staff"
+          },
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/SalesSegmentOption"
+            },
+            "type": "array",
+            "title": "Segments"
+          },
+          "include_unassigned": {
+            "type": "boolean",
+            "title": "Include Unassigned",
+            "default": true
+          },
+          "include_unclassified": {
+            "type": "boolean",
+            "title": "Include Unclassified",
+            "default": true
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "staff_total_count": {
+            "type": "integer",
+            "title": "Staff Total Count"
+          },
+          "segment_total_count": {
+            "type": "integer",
+            "title": "Segment Total Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "staff",
+          "segments",
+          "page",
+          "limit",
+          "staff_total_count",
+          "segment_total_count"
+        ],
+        "title": "SalesOptions"
+      },
+      "SalesOrderReport": {
+        "properties": {
+          "basis": {
+            "type": "string",
+            "enum": [
+              "order_activity",
+              "delivered_sales"
+            ],
+            "title": "Basis"
+          },
+          "as_of_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of Utc"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "period": {
+            "$ref": "#/components/schemas/SalesPeriod"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SalesMetrics"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/SalesCoverage"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SalesOrderRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "restatement_policy": {
+            "type": "string",
+            "title": "Restatement Policy",
+            "default": "current_restatement_of_delivery_cohort"
+          }
+        },
+        "type": "object",
+        "required": [
+          "basis",
+          "as_of_utc",
+          "currency",
+          "period",
+          "summary",
+          "coverage",
+          "rows",
+          "page",
+          "limit",
+          "total_count"
+        ],
+        "title": "SalesOrderReport"
+      },
+      "SalesOrderRow": {
+        "properties": {
+          "order_count": {
+            "type": "integer",
+            "title": "Order Count",
+            "default": 0
+          },
+          "delivered_order_count": {
+            "type": "integer",
+            "title": "Delivered Order Count",
+            "default": 0
+          },
+          "ordered_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Value"
+          },
+          "commercial_order_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commercial Order Value"
+          },
+          "ordered_selling_units": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Selling Units"
+          },
+          "delivered_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered Value"
+          },
+          "value_reductions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Reductions"
+          },
+          "net_sales_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Sales Value"
+          },
+          "known_net_sales_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Net Sales Value"
+          },
+          "net_base_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Base Pieces"
+          },
+          "known_net_base_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Net Base Pieces"
+          },
+          "ordered_base_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Base Pieces"
+          },
+          "known_ordered_base_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Ordered Base Pieces"
+          },
+          "order_id": {
+            "type": "integer",
+            "title": "Order Id"
+          },
+          "order_number": {
+            "type": "string",
+            "title": "Order Number"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "event_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Event At"
+          },
+          "sales_owner_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Owner Id"
+          },
+          "staff_name": {
+            "type": "string",
+            "title": "Staff Name"
+          },
+          "account_status": {
+            "type": "string",
+            "title": "Account Status"
+          },
+          "sales_attribution_source": {
+            "type": "string",
+            "title": "Sales Attribution Source"
+          },
+          "segment_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Key"
+          },
+          "segment_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Segment Label"
+          },
+          "buyer_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Buyer Id"
+          },
+          "business_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Business Name"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/SalesCoverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "order_id",
+          "order_number",
+          "status",
+          "event_at",
+          "sales_owner_id",
+          "staff_name",
+          "account_status",
+          "sales_attribution_source",
+          "segment_key",
+          "segment_label",
+          "coverage"
+        ],
+        "title": "SalesOrderRow"
+      },
+      "SalesOwnerOut": {
+        "properties": {
+          "sales_owner_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Owner Id"
+          },
+          "sales_assignment_version": {
+            "type": "integer",
+            "title": "Sales Assignment Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sales_owner_id",
+          "sales_assignment_version"
+        ],
+        "title": "SalesOwnerOut"
+      },
+      "SalesOwnerUpdate": {
+        "properties": {
+          "sales_owner_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 9.223372036854776e+18,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Owner Id"
+          },
+          "expected_version": {
+            "type": "integer",
+            "maximum": 9.223372036854776e+18,
+            "exclusiveMinimum": 0.0,
+            "title": "Expected Version"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "sales_owner_id",
+          "expected_version",
+          "reason"
+        ],
+        "title": "SalesOwnerUpdate"
+      },
+      "SalesPeriod": {
+        "properties": {
+          "date_from": {
+            "type": "string",
+            "format": "date",
+            "title": "Date From"
+          },
+          "date_to": {
+            "type": "string",
+            "format": "date",
+            "title": "Date To"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone",
+            "default": "Asia/Colombo"
+          },
+          "start_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Utc"
+          },
+          "end_exclusive_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End Exclusive Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date_from",
+          "date_to",
+          "start_utc",
+          "end_exclusive_utc"
+        ],
+        "title": "SalesPeriod"
+      },
+      "SalesReport": {
+        "properties": {
+          "basis": {
+            "type": "string",
+            "enum": [
+              "order_activity",
+              "delivered_sales"
+            ],
+            "title": "Basis"
+          },
+          "as_of_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of Utc"
+          },
+          "currency": {
+            "type": "string",
+            "title": "Currency"
+          },
+          "period": {
+            "$ref": "#/components/schemas/SalesPeriod"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SalesMetrics"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/SalesCoverage"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SalesStaffRow"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "restatement_policy": {
+            "type": "string",
+            "title": "Restatement Policy",
+            "default": "current_restatement_of_delivery_cohort"
+          }
+        },
+        "type": "object",
+        "required": [
+          "basis",
+          "as_of_utc",
+          "currency",
+          "period",
+          "summary",
+          "coverage",
+          "rows",
+          "page",
+          "limit",
+          "total_count"
+        ],
+        "title": "SalesReport"
+      },
+      "SalesSegmentOption": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "SalesSegmentOption"
+      },
+      "SalesStaffOption": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "account_status": {
+            "type": "string",
+            "title": "Account Status"
+          },
+          "assignable": {
+            "type": "boolean",
+            "title": "Assignable"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "account_status",
+          "assignable"
+        ],
+        "title": "SalesStaffOption"
+      },
+      "SalesStaffRow": {
+        "properties": {
+          "order_count": {
+            "type": "integer",
+            "title": "Order Count",
+            "default": 0
+          },
+          "delivered_order_count": {
+            "type": "integer",
+            "title": "Delivered Order Count",
+            "default": 0
+          },
+          "ordered_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Value"
+          },
+          "commercial_order_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Commercial Order Value"
+          },
+          "ordered_selling_units": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Selling Units"
+          },
+          "delivered_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered Value"
+          },
+          "value_reductions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Reductions"
+          },
+          "net_sales_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Sales Value"
+          },
+          "known_net_sales_value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Net Sales Value"
+          },
+          "net_base_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Net Base Pieces"
+          },
+          "known_net_base_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Net Base Pieces"
+          },
+          "ordered_base_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Ordered Base Pieces"
+          },
+          "known_ordered_base_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Known Ordered Base Pieces"
+          },
+          "sales_owner_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sales Owner Id"
+          },
+          "staff_name": {
+            "type": "string",
+            "title": "Staff Name"
+          },
+          "account_status": {
+            "type": "string",
+            "title": "Account Status"
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/SalesCoverage"
+          }
+        },
+        "type": "object",
+        "required": [
+          "sales_owner_id",
+          "staff_name",
+          "account_status",
+          "coverage"
+        ],
+        "title": "SalesStaffRow"
+      },
+      "SalesTargetList": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/SalesTargetOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "as_of_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of Utc"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "page",
+          "limit",
+          "total_count",
+          "as_of_utc"
+        ],
+        "title": "SalesTargetList"
+      },
+      "SalesTargetOut": {
+        "properties": {
+          "target_id": {
+            "type": "integer",
+            "title": "Target Id"
+          },
+          "user_id": {
+            "type": "integer",
+            "title": "User Id"
+          },
+          "staff_name": {
+            "type": "string",
+            "title": "Staff Name"
+          },
+          "account_status": {
+            "type": "string",
+            "title": "Account Status"
+          },
+          "period_kind": {
+            "type": "string",
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Period Kind"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Period Start"
+          },
+          "period_end_exclusive": {
+            "type": "string",
+            "format": "date",
+            "title": "Period End Exclusive"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "start_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start Utc"
+          },
+          "end_exclusive_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End Exclusive Utc"
+          },
+          "currency": {
+            "type": "string",
+            "const": "LKR",
+            "title": "Currency"
+          },
+          "value_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Target"
+          },
+          "quantity_target_pieces": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Target Pieces"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "target_status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "cancelled"
+            ],
+            "title": "Target Status"
+          },
+          "progress_status": {
+            "type": "string",
+            "enum": [
+              "upcoming",
+              "in_progress",
+              "achieved",
+              "ended_below_target",
+              "incomplete_data",
+              "cancelled"
+            ],
+            "title": "Progress Status"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TargetMetricProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "quantity": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TargetMetricProgress"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "coverage": {
+            "$ref": "#/components/schemas/SalesCoverage"
+          },
+          "as_of_utc": {
+            "type": "string",
+            "format": "date-time",
+            "title": "As Of Utc"
+          },
+          "replayed": {
+            "type": "boolean",
+            "title": "Replayed",
+            "default": false
+          },
+          "amendments": {
+            "items": {
+              "$ref": "#/components/schemas/TargetAmendment"
+            },
+            "type": "array",
+            "title": "Amendments"
+          },
+          "achievement_scope": {
+            "type": "string",
+            "title": "Achievement Scope",
+            "default": "all_customer_segments_for_target_staff_period_LKR"
+          },
+          "restatement_policy": {
+            "type": "string",
+            "title": "Restatement Policy",
+            "default": "current_restatement_of_delivery_cohort"
+          }
+        },
+        "type": "object",
+        "required": [
+          "target_id",
+          "user_id",
+          "staff_name",
+          "account_status",
+          "period_kind",
+          "period_start",
+          "period_end_exclusive",
+          "timezone",
+          "start_utc",
+          "end_exclusive_utc",
+          "currency",
+          "value_target",
+          "quantity_target_pieces",
+          "version",
+          "target_status",
+          "progress_status",
+          "value",
+          "quantity",
+          "coverage",
+          "as_of_utc"
+        ],
+        "title": "SalesTargetOut"
+      },
       "SavedProductIdsOut": {
         "properties": {
           "productIds": {
@@ -20762,6 +23859,301 @@
           "confirmation"
         ],
         "title": "SuperSessionCommand"
+      },
+      "TargetAmendment": {
+        "properties": {
+          "event_type": {
+            "type": "string",
+            "title": "Event Type"
+          },
+          "actor_id": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actor Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "previous": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous"
+          },
+          "new": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New"
+          }
+        },
+        "type": "object",
+        "required": [
+          "event_type",
+          "actor_id",
+          "created_at",
+          "reason",
+          "previous",
+          "new"
+        ],
+        "title": "TargetAmendment"
+      },
+      "TargetCreate": {
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "User Id"
+          },
+          "period_kind": {
+            "type": "string",
+            "enum": [
+              "weekly",
+              "monthly"
+            ],
+            "title": "Period Kind"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Period Start"
+          },
+          "currency": {
+            "type": "string",
+            "const": "LKR",
+            "title": "Currency",
+            "default": "LKR"
+          },
+          "value_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Target"
+          },
+          "quantity_target_pieces": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Target Pieces"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          },
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operation Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "user_id",
+          "period_kind",
+          "period_start",
+          "reason",
+          "operation_id"
+        ],
+        "title": "TargetCreate"
+      },
+      "TargetMetricProgress": {
+        "properties": {
+          "unit": {
+            "type": "string",
+            "enum": [
+              "LKR",
+              "base_pieces"
+            ],
+            "title": "Unit"
+          },
+          "target": {
+            "type": "string",
+            "title": "Target"
+          },
+          "achieved": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Achieved"
+          },
+          "known_achieved": {
+            "type": "string",
+            "title": "Known Achieved"
+          },
+          "remaining": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining"
+          },
+          "exceeded": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exceeded"
+          },
+          "percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Percent"
+          },
+          "visual_percent": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Visual Percent"
+          },
+          "complete": {
+            "type": "boolean",
+            "title": "Complete"
+          }
+        },
+        "type": "object",
+        "required": [
+          "unit",
+          "target",
+          "achieved",
+          "known_achieved",
+          "remaining",
+          "exceeded",
+          "percent",
+          "visual_percent",
+          "complete"
+        ],
+        "title": "TargetMetricProgress"
+      },
+      "TargetPatch": {
+        "properties": {
+          "expected_version": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Expected Version"
+          },
+          "value_target": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value Target"
+          },
+          "quantity_target_pieces": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantity Target Pieces"
+          },
+          "target_status": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "active",
+                  "cancelled"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target Status"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expected_version",
+          "reason"
+        ],
+        "title": "TargetPatch"
       },
       "TargetSessionCommand": {
         "properties": {

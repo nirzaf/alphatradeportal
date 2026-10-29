@@ -4,13 +4,13 @@ Use this document for the current architecture model: system context, containers
 modules, business flows, data topology, and model confidence. Per-file code
 ownership lives in [Project features](../PROJECT_FEATURES.md) §23–§24, and how to
 refresh or check this model lives in
-[Living architecture checks](./living-architecture-checks.md).
+[Living architecture checks](./LIVING_ARCHITECTURE_CHECKS.md).
 
 > **Status:** Current source model
 >
 > **Last code audit:** 2026-09-03 on current `main`
 >
-> **Backend migration head:** `059_staff_access_policy`
+> **Backend migration head:** `060_sales_reporting_targets`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -97,7 +97,7 @@ internals.
 | `media`          | Media-library assets, invoice-cache asset persistence, and media-enhancement jobs                                                                                                       |
 | `notifications`  | In-app notifications, realtime SSE delivery, email/SMS outboxes, provider-accepted communication ledger, queue claiming and delivery                                                    |
 | `orders`         | Orders, items, item-adjustment audit, status history, idempotency, canonical lifecycle, shared order-detail builder, versioned invoices/cleanup, decision overrides, reservation expiry |
-| `reporting`      | Buyer/portal read models, retention snapshots, and the bounded Super Admin cockpit summary                                                                                              |
+| `reporting`      | Buyer/portal and sales read models, retention snapshots, bounded Super Admin cockpit summary, and owned SalesTarget goal commands                                                       |
 
 Platform packages own JWT authorization, database sessions, HTTP middleware
 and errors, health checks, observability/audit primitives, configuration,
@@ -123,9 +123,37 @@ ingestion/retention package and is deliberately outside the enforced graph.
 
 [Architecture tests](../../backend/tests/test_architecture.py) assert this DAG
 as equality, reject cycles and internal cross-module imports, pin facade
-exports, verify model ownership, keep reporting read-only, forbid the removed
+exports, verify model ownership, prohibit reporting commerce writes while allowing
+only the exact owned-goal/export transaction boundaries below, forbid the removed
 `app/config.py`, `app/database.py`, and `app/dependencies.py` compatibility
 aliases, and enforce clean app/worker composition roots.
+
+### Group 2 facade and owned-goal boundary (2026-10-29)
+
+The exact feature DAG is unchanged. Buyers adds only
+`authorize_sales_write`, `capture_sales_snapshot` and `require_sales_owner` to its
+public facade; Orders adds only `SalesPerformanceAdjustment`. Reporting adds no
+public export. The exact facade whitelist remains an equality assertion; these
+four exports do not permit internal cross-feature imports or reverse dependencies.
+
+Reporting now owns `SalesTarget` goal creation/amendment. Its commerce read
+models still cannot write Orders, Buyers, inventory or invoices. The architecture
+invariant in `test_architecture.py::test_reporting_does_not_perform_business_writes`
+permits only these explicit session calls:
+
+| File/function                                    | Allowed calls                                                        |
+| ------------------------------------------------ | -------------------------------------------------------------------- |
+| `reporting/target_service.py::create_target`     | `add` of the locally constructed `SalesTarget` named target; `flush` |
+| `reporting/target_service.py::patch_target`      | `flush`                                                              |
+| `reporting/sales_router.py::create_sales_target` | `commit`                                                             |
+| `reporting/sales_router.py::update_sales_target` | `commit`                                                             |
+| `reporting/sales_router.py::sales_export`        | `commit` after audited bounded generation                            |
+
+All other session write calls and SQL commerce DML remain forbidden. This is a
+source-reviewed narrow feature allowance, not a blanket Reporting write exemption
+or a new architecture test pass. [Reporting & Sales Targets](../REPORTING_SALES_TARGETS.md)
+owns functional/audit/concurrency acceptance; final candidate test results remain
+separate from the historical Group 1 architecture cohort below.
 
 ### Group 1 facade and provider map (2026-10-29)
 
@@ -314,7 +342,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`059_staff_access_policy`**. Migration 025 adds
+The current Alembic head is **`060_sales_reporting_targets`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;
@@ -536,7 +564,7 @@ Evidence: [CI workflow](../../.github/workflows/ci.yml),
 
 | Layer                            | Purpose                                                                                  | Command or source                                                     |
 | -------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Static architecture              | Exact DAG, facades, roots, model ownership, read-only reporting                          | `pnpm run test:backend` includes `backend/tests/test_architecture.py` |
+| Static architecture              | Exact DAG, facades, roots, model ownership, bounded Reporting goal writes                | `pnpm run test:backend` includes `backend/tests/test_architecture.py` |
 | Backend unit                     | Routes, services, worker behavior, reliability, errors, diagnostics                      | `pnpm run test:backend`                                               |
 | Frontend/shared unit             | UI behavior, API clients, root providers, ErrorBoundary                                  | `pnpm run test`                                                       |
 | Auth unit/integration-style      | OTP, JWT/provider boundary, delivery ledger, graceful shutdown                           | `pnpm run test:auth`                                                  |
@@ -569,8 +597,8 @@ Runtime-only or unresolved:
 - The unregenerated DOT/SVG files may contain historical labels and should be
   refreshed separately when diagram edits are authorized.
 
-Use the [system-model evidence index](system-model.evidence.md) for the
-claim-to-source map and [living architecture checks](living-architecture-checks.md)
+Use the [system-model evidence index](SYSTEM_MODEL_EVIDENCE.md) for the
+claim-to-source map and [living architecture checks](LIVING_ARCHITECTURE_CHECKS.md)
 for repeatable validation.
 
 The catalog public facade exposes `AdminCategoryResponse`,

@@ -4,17 +4,31 @@ import { focusManager } from "@tanstack/react-query";
 import { createQueryWrapper, createTestQueryClient } from "./queryTestUtils";
 import { useEffectiveAccess } from "../src/hooks/useEffectiveAccess";
 import type { EffectiveAccess } from "../src/api/access";
-const state = vi.hoisted(() => ({ userId: 7, session: "first", ready: true, read: vi.fn() }));
+const state = vi.hoisted(() => ({
+  userId: 7,
+  session: "first",
+  ready: true,
+  read: vi.fn(),
+  role: "admin",
+  elevated: false,
+  elevatedUntil: 0,
+  support: false,
+}));
 vi.mock("../src/contexts/AuthContext", () => ({
   useOptionalAuth: () => ({
-    user: { id: state.userId, role: "admin" },
+    user: { id: state.userId, role: state.role },
     authReadState: state.ready ? "ready" : "unavailable",
   }),
 }));
 vi.mock("../src/auth/token-manager", () => ({
-  getAccessTokenClaims: () => ({ sub: `user-${state.userId}`, session_id: state.session }),
+  getAccessTokenClaims: () => ({
+    sub: `user-${state.userId}`,
+    session_id: state.session,
+    super_admin_elevated: state.elevated,
+    super_admin_elevated_until: state.elevatedUntil,
+  }),
 }));
-vi.mock("../src/auth/support-session", () => ({ isSupportSession: () => false }));
+vi.mock("../src/auth/support-session", () => ({ isSupportSession: () => state.support }));
 vi.mock("../src/api/access", () => ({ getEffectiveAccess: state.read }));
 const access = (permissions: string[]): EffectiveAccess => ({
   portal_role: "admin",
@@ -38,6 +52,10 @@ describe("server effective-access boundary", () => {
     state.userId = 7;
     state.session = "first";
     state.ready = true;
+    state.role = "admin";
+    state.elevated = false;
+    state.elevatedUntil = 0;
+    state.support = false;
     state.read.mockReset();
   });
   afterEach(() => {
@@ -114,5 +132,44 @@ describe("server effective-access boundary", () => {
     state.ready = false;
     rerender();
     expect(result.current.can("staff.manage")).toBe(false);
+  });
+  it("exposes new sales capabilities only for a current elevated non-support Super Admin", async () => {
+    state.role = "super_admin";
+    state.elevated = true;
+    state.elevatedUntil = Date.now() / 1000 + 600;
+    state.read.mockResolvedValue({
+      ...access([]),
+      portal_role: "super_admin",
+      policy_state: "not_applicable",
+    });
+    const { result, rerender } = renderHook(() => useEffectiveAccess(), {
+      wrapper: createQueryWrapper(),
+    });
+    const keys = [
+      "reports.export",
+      "sales.targets.manage",
+      "sales.attribution.manage",
+      "sales.adjustments.manage",
+    ];
+    await waitFor(() => expect(result.current.canAll(...keys)).toBe(true));
+    state.ready = false;
+    rerender();
+    expect(result.current.canAll(...keys)).toBe(false);
+    state.ready = true;
+    state.elevatedUntil = Date.now() / 1000 - 1;
+    rerender();
+    expect(result.current.canAll(...keys)).toBe(false);
+    state.elevatedUntil = Date.now() / 1000 + 600;
+    state.support = true;
+    rerender();
+    expect(result.current.canAll(...keys)).toBe(false);
+    expect(result.current.can("unknown.permission")).toBe(false);
+  });
+  it("does not infer new sales grants from the ordinary Admin persona", async () => {
+    state.read.mockResolvedValue(access(["reports.read"]));
+    const { result } = renderHook(() => useEffectiveAccess(), { wrapper: createQueryWrapper() });
+    await waitFor(() => expect(result.current.can("reports.read")).toBe(true));
+    expect(result.current.can("reports.export")).toBe(false);
+    expect(result.current.can("sales.targets.manage")).toBe(false);
   });
 });

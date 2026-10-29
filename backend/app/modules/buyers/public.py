@@ -24,9 +24,17 @@ from app.modules.buyers.models import (
     UserRole,
     UserStatus,
 )
+from app.modules.buyers.sales_assignment import (
+    authorize_sales_write,
+    capture_sales_snapshot,
+    require_sales_owner,
+)
 from app.modules.buyers.schemas import BuyerListResponse, BuyerOut, BuyerStatusUpdate
 
 __all__ = [
+    "authorize_sales_write",
+    "capture_sales_snapshot",
+    "require_sales_owner",
     "BuyerListResponse",
     "BuyerOut",
     "BuyerStatusUpdate",

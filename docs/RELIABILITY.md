@@ -7,7 +7,7 @@ triage guide ([Debugging](./DEBUGGING.md)).
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `059_staff_access_policy`
+> **Backend migration head:** `060_sales_reporting_targets`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -180,7 +180,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `059_staff_access_policy`.
+The expected result is `060_sales_reporting_targets`.
 
 Product price-unit checks admit legacy `each`, `10pc`, `12pc`, `24pc`, `40pc`,
 `60pc` and configurable `pcs`, `card`, `case`, `box`, `bottle`, `pack`,
@@ -604,3 +604,19 @@ live product, legacy primary-image and media references protect bytes. The
 worker commits a deletion fence before storage I/O and finalizes only its own
 claim. Failed deletion retries; stale claims are recoverable. External URL
 policy and rate limits remain decisions in [Catalog robustness](./CATALOG_ROBUSTNESS.md).
+
+## Group 2 transaction and rollback boundary
+
+[Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md) owns Group 2 acceptance.
+New guarded business writes preserve shared policy-lock-before-domain-lock order;
+delivery/credit corrections and reductions/reversals serialize on the order row.
+Business state and success audit commit together. Read/export snapshots identify
+generation time; a later read may restate an earlier delivery cohort. Unknown
+facts remain visible rather than becoming successful zero totals. Export buffers
+are bounded before audit/commit and response transfer.
+
+Migration 060 is high risk, requires recovery evidence and rejects compatibility
+with an older registry/writer release. Preserve the last successful production
+source rollback target separately from database/media Recovery Point evidence,
+then verify that it can honor registry v2 before calling it usable for Group 2.
+No production action is established by the local implementation.

@@ -1,5 +1,15 @@
+import { readSalesQuery } from "./sales/salesState";
+
 export type AdminSection =
-  "overview" | "orders" | "buyers" | "catalog" | "media" | "manual" | "business-content" | "staff";
+  | "overview"
+  | "orders"
+  | "buyers"
+  | "catalog"
+  | "media"
+  | "manual"
+  | "business-content"
+  | "staff"
+  | "sales";
 
 const ADMIN_SECTIONS: readonly AdminSection[] = [
   "overview",
@@ -10,6 +20,7 @@ const ADMIN_SECTIONS: readonly AdminSection[] = [
   "manual",
   "business-content",
   "staff",
+  "sales",
 ];
 
 function parsePositiveInteger(value: string | null): number | null {
@@ -28,6 +39,7 @@ export function readAdminQuery(params = new URLSearchParams(window.location.sear
   const requestedSection = params.get("section");
   const requestedActivity = params.get("catalogActivity");
   return {
+    ...readSalesQuery(params),
     section: ADMIN_SECTIONS.includes(requestedSection as AdminSection)
       ? (requestedSection as AdminSection)
       : "overview",
@@ -68,7 +80,8 @@ export function updateAdminQuery(
       value === "" ||
       value === false ||
       (key === "section" && value === "overview") ||
-      (["orderPage", "buyerPage", "catalogPage"].includes(key) && value === 1) ||
+      (["orderPage", "buyerPage", "catalogPage", "salesPage", "targetPage"].includes(key) &&
+        value === 1) ||
       (key === "catalogActivity" && value === "active");
     if (empty) params.delete(key);
     else params.set(key, String(value));

@@ -6,8 +6,8 @@
 > description of the current repository. The modular-monolith refactor was
 > subsequently completed and is now enforced by architecture tests. Use the
 > [documentation handbook](README.md), [project README](../README.md),
-> [current architecture understanding](architecture/architecture-understanding.md),
-> [system-model evidence](architecture/system-model.evidence.md), and
+> [current architecture understanding](architecture/ARCHITECTURE_UNDERSTANDING.md),
+> [system-model evidence](architecture/SYSTEM_MODEL_EVIDENCE.md), and
 > [reliability contract](RELIABILITY.md) for current decisions.
 
 ## Audit

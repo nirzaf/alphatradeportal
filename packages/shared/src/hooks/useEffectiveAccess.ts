@@ -21,6 +21,10 @@ const SUPER_ADMIN_BUSINESS_PERMISSIONS = new Set([
   "orders.read",
   "orders.manage",
   "reports.read",
+  "reports.export",
+  "sales.targets.manage",
+  "sales.attribution.manage",
+  "sales.adjustments.manage",
   "business.settings.manage",
   "staff.read",
   "staff.manage",
@@ -77,6 +81,7 @@ export function useEffectiveAccess() {
     query.data?.policy_state === "valid",
   );
   const elevated = Boolean(
+    auth?.authReadState === "ready" &&
     auth?.user?.role === "super_admin" &&
     query.data?.portal_role === "super_admin" &&
     query.data.policy_state === "not_applicable" &&
