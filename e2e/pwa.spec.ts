@@ -154,9 +154,19 @@ for (const portal of portals) {
         expect(box).not.toBeNull();
         expect(box!.x).toBeGreaterThanOrEqual(0);
         expect(box!.x + box!.width).toBeLessThanOrEqual(width);
-        const contentBox = await page.locator("[data-release]").boundingBox();
-        expect(contentBox).not.toBeNull();
-        expect(box!.y).toBeGreaterThanOrEqual(contentBox!.y + contentBox!.height);
+        // Read both rectangles in one frame: responsive font/layout changes can
+        // otherwise scroll the document between two boundingBox() requests.
+        await expect
+          .poll(() =>
+            page.evaluate(() => {
+              const content = document.querySelector("[data-release]")!.getBoundingClientRect();
+              const options = document
+                .querySelector('aside[aria-label="App options"]')!
+                .getBoundingClientRect();
+              return options.top >= content.bottom;
+            }),
+          )
+          .toBe(true);
         await summary.press("Enter");
       }
       await page.setViewportSize({ width: 360, height: 740 });
