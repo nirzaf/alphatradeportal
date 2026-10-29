@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { SubmitEvent } from "react";
 import { AsyncButton, Dialog, useLanguage } from "@alphatrade/shared";
 import type { Confirmation } from "@/api/superAdmin";
@@ -6,6 +6,10 @@ import type { Confirmation } from "@/api/superAdmin";
 export type PrivilegedAction = {
   title: string;
   confirmation: string;
+  securityTargetId?: number;
+  versioned?:
+    | { kind: "status" | "role"; id: number; value: string }
+    | { kind: "bulk"; ids: number[]; value: string };
   run: (input: Confirmation) => Promise<unknown>;
 };
 
@@ -103,17 +107,31 @@ export function ConfirmationDialog({
   error,
   onClose,
   onConfirm,
+  conflict = false,
+  onReload,
 }: {
   action: PrivilegedAction;
   pending: boolean;
   error?: string;
   onClose: () => void;
   onConfirm: (input: Confirmation) => Promise<void>;
+  conflict?: boolean;
+  onReload?: () => Promise<void>;
 }) {
   const { t } = useLanguage();
   const [reason, setReason] = useState("");
   const [confirmation, setConfirmation] = useState("");
+  const [versionReview, setVersionReview] = useState(false);
+  const [reviewed, setReviewed] = useState(true);
+  useEffect(() => {
+    if (conflict) {
+      setVersionReview(true);
+      setReviewed(false);
+    }
+  }, [conflict]);
   const valid =
+    !conflict &&
+    reviewed &&
     reason.trim().length >= 10 &&
     reason.trim().length <= 500 &&
     confirmation.trim().toLocaleLowerCase() === action.confirmation.toLocaleLowerCase();
@@ -176,6 +194,27 @@ export function ConfirmationDialog({
             className="w-full h-11 rounded-lg border border-border p-2.5 text-ink bg-white focus-visible:border-brand focus-visible:shadow-[0_0_0_3px_var(--color-brand-soft)] focus-visible:outline-none"
           />
         </label>
+        {conflict && onReload && (
+          <button
+            type="button"
+            className="min-h-11 border rounded-lg px-4"
+            onClick={() => void onReload()}
+          >
+            {t("accessReload")}
+          </button>
+        )}
+        {versionReview && (
+          <label className="flex min-h-11 items-center gap-3">
+            <input
+              type="checkbox"
+              className="size-5"
+              checked={reviewed}
+              disabled={conflict}
+              onChange={(event) => setReviewed(event.target.checked)}
+            />
+            {t("accessReview")}
+          </label>
+        )}
         <div className="flex justify-end gap-2 border-t border-border pt-[15px]">
           <button
             type="button"

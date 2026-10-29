@@ -94,6 +94,7 @@ export function createSupportSessionRoutes(options: Options) {
        FROM portal_users p JOIN auth_sessions s ON s.user_id=p.auth_user_id
        WHERE s.id=$1 AND s.user_id=$2 AND s.expires_at > NOW()
          AND p.role='super_admin' AND p.status='active'
+         AND p.password_change_required=false AND (p.sessions_valid_after IS NULL OR s.created_at>p.sessions_valid_after)
          AND s."superAdminVerifiedAt" BETWEEN NOW() - INTERVAL '15 minutes' AND NOW()`,
         [session.session.id, session.user.id],
       )
@@ -182,6 +183,7 @@ export function createSupportSessionRoutes(options: Options) {
          AND s.expires_at > NOW() AND s."superAdminVerifiedAt" > NOW() - INTERVAL '7 days'
          AND s."superAdminVerifiedAt" <= NOW()
          AND actor.auth_user_id=s.user_id AND actor.role='super_admin' AND actor.status='active'
+         AND actor.password_change_required=false AND (actor.sessions_valid_after IS NULL OR s.created_at>actor.sessions_valid_after)
          AND target.auth_user_id=h.value::jsonb->>'target_auth_id'
          AND target.role=h.value::jsonb->>'role'
          AND (($4='buyer' AND target.role='buyer')

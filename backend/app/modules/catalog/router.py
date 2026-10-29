@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.catalog.access import authorize_product_changes
 from app.modules.catalog.image_enhancement import enhancement_status
 from app.modules.catalog.models import Product
 from app.modules.catalog.pricing import OFFER_FIELDS
@@ -50,6 +51,7 @@ async def upsert_product(
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> MutationResponse:
+    await authorize_product_changes(db, admin, body.model_dump(), None)
     # The request middleware binds the correlated request id to the log context.
     request_id = get_request_id()
     validate_new_selling_unit(body, require_count=True, validate=True)

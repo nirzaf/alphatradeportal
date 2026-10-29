@@ -2,7 +2,7 @@
 
 > Documentation map: [README](./README.md)
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `058_explicit_fulfillment`
+> **Backend migration head:** `059_staff_access_policy`
 
 This document records the production performance controls implemented for the
 single-VPS AlphaTrade deployment. Performance claims require measurements from

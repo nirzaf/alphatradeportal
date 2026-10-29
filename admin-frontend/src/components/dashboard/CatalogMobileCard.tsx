@@ -1,3 +1,4 @@
+import { PermissionGate } from "@alphatrade/shared";
 import { Archive, ArchiveRestore, Package, Pencil } from "lucide-react";
 import { IconButton, localizeCategory, sellingUnitLabel, useLanguage } from "@alphatrade/shared";
 import type { AdminProductDetail } from "@/api/catalog";
@@ -110,25 +111,33 @@ export default function CatalogMobileCard({ product, onOpen, onEdit, onStatus }:
         </div>
       </dl>
       <div className="mt-2 flex justify-end gap-1 border-t border-slate-100 pt-2">
-        <IconButton
-          className="size-11 rounded-lg"
-          label={t("edit")}
-          tooltip={t("editProductAction", { name: product.name })}
-          icon={<Pencil size={15} />}
-          onClick={() => onEdit(product)}
-        />
-        <IconButton
-          className="size-11 rounded-lg"
-          variant={product.active ? "danger" : "success"}
-          label={product.active ? t("archive") : t("restore")}
-          tooltip={
-            product.active
-              ? t("archiveProductAction", { name: product.name })
-              : t("restoreProductAction", { name: product.name })
-          }
-          icon={product.active ? <Archive size={15} /> : <ArchiveRestore size={15} />}
-          onClick={() => onStatus(product, !product.active)}
-        />
+        <PermissionGate
+          anyOf={["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"]}
+        >
+          <IconButton
+            className="size-11 rounded-lg"
+            label={t("edit")}
+            tooltip={t("editProductAction", { name: product.name })}
+            icon={<Pencil size={15} />}
+            onClick={() => onEdit(product)}
+          />
+        </PermissionGate>
+        <PermissionGate
+          anyOf={["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"]}
+        >
+          <IconButton
+            className="size-11 rounded-lg"
+            variant={product.active ? "danger" : "success"}
+            label={product.active ? t("archive") : t("restore")}
+            tooltip={
+              product.active
+                ? t("archiveProductAction", { name: product.name })
+                : t("restoreProductAction", { name: product.name })
+            }
+            icon={product.active ? <Archive size={15} /> : <ArchiveRestore size={15} />}
+            onClick={() => onStatus(product, !product.active)}
+          />
+        </PermissionGate>
       </div>
     </article>
   );

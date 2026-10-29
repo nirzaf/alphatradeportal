@@ -33,3 +33,4 @@ export {
   type NotificationDestination,
 } from "../components/common/NotificationMenu";
 export { default as ProfileModal } from "../components/common/ProfileModal";
+export * from "./access";

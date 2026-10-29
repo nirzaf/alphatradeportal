@@ -67,7 +67,10 @@ describe("Super Admin API client", () => {
     await api.bulkStatusChange([1, 2], "suspended", confirmation);
     await api.mfaReset(1, confirmation);
     await api.passwordReset(1, confirmation);
-    await api.sessionsRevoke(1, confirmation);
+    await api.sessionsRevoke(1, {
+      ...confirmation,
+      operation_id: "c8e8dd71-d3a7-44d4-b851-55e5940395a1",
+    });
     await api.overrideOrder(4, "approved", confirmation);
     await api.saveSettings({ enable_inventory: true }, confirmation);
     await api.outboxRetry(confirmation);

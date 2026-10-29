@@ -49,6 +49,13 @@ async def test_buyer_transition_matrix_has_one_durable_side_effect_set(previous,
 
     assert result.changed is True
     assert buyer.status == current
+    requires_fresh_login = current in {"rejected", "suspended", "disabled"} or (
+        previous in {"rejected", "suspended", "disabled"} and current == "active"
+    )
+    assert result.revoke_sessions is requires_fresh_login
+    assert buyer.access_version == (2 if requires_fresh_login else 1)
+    assert buyer.sessions_valid_after == (session.clock_timestamp if requires_fresh_login else None)
+    assert result.sessions_valid_after == buyer.sessions_valid_after
     assert buyer.status_changed_at is not None
     assert buyer.status_reason == (
         reason if current in {"rejected", "suspended", "disabled"} else None
@@ -72,6 +79,7 @@ async def test_buyer_same_status_is_an_idempotent_noop():
     buyer = make_user(status="active")
     changed_at = datetime(2026, 8, 1, tzinfo=timezone.utc)
     buyer.status_changed_at = changed_at
+    buyer.sessions_valid_after = changed_at
     session = FakeSession([])
 
     result = await transition_buyer_account(
@@ -84,6 +92,9 @@ async def test_buyer_same_status_is_an_idempotent_noop():
 
     assert result.changed is False
     assert buyer.status_changed_at == changed_at
+    assert buyer.sessions_valid_after == changed_at
+    assert buyer.access_version == 1
+    assert session.statements == []
     assert session.added == []
 
 
@@ -175,12 +186,20 @@ async def test_super_admin_actor_keeps_distinct_buyer_and_admin_staff_notificati
 
 @pytest.mark.asyncio
 async def test_session_revoke_failure_does_not_change_authoritative_status(monkeypatch):
-    async def fail_revoke(*_args, **_kwargs):
+    cutoff = datetime(2026, 10, 29, tzinfo=timezone.utc)
+    attempted = []
+
+    async def fail_revoke(*args, **kwargs):
+        attempted.append((args, kwargs))
         raise RuntimeError("auth unavailable")
 
     monkeypatch.setattr("app.modules.buyers.lifecycle.auth_invoke", fail_revoke)
-    result = BuyerTransitionResult(True, "active", "disabled", "auth-1", True)
-    await revoke_buyer_sessions_after_commit(result, buyer_id=1, request_id="req-1")
+    result = BuyerTransitionResult(True, "active", "disabled", "auth-1", True, cutoff)
+    cleanup = await revoke_buyer_sessions_after_commit(result, buyer_id=1, request_id="req-1")
+    assert cleanup == "cleanup_pending"
+    assert attempted == [
+        (("auth-1", "revoke-sessions"), {"payload": {"cutoff": cutoff.isoformat()}})
+    ]
     assert result.current_status == "disabled"
 
 

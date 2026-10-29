@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LanguageProvider } from "@alphatrade/shared";
+import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
 import AccountStatusScreen from "../components/auth/AccountStatusScreen";
 
 const { logout } = vi.hoisted(() => ({ logout: vi.fn().mockResolvedValue(undefined) }));
@@ -79,3 +79,11 @@ describe("pending approval messaging", () => {
     expect(screen.queryByText(/Status changed:/)).toBeNull();
   });
 });
+
+function LanguageProvider(props: React.ComponentProps<typeof BaseLanguageProvider>) {
+  return (
+    <BaseLanguageProvider {...props}>
+      <QueryProvider>{props.children}</QueryProvider>
+    </BaseLanguageProvider>
+  );
+}

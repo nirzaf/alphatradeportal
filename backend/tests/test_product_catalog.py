@@ -304,7 +304,8 @@ async def test_legacy_catalog_create_is_strict_and_delegates_bulk_requests(monke
         await catalog.upsert_product(
             body,
             FakeSession(
-                [FakeResult(active_category), FakeResult(rows=[active_category]), FakeResult(91)]
+                [FakeResult(active_category), FakeResult(rows=[active_category]), FakeResult(91)],
+                users=[admin],
             ),
             admin,
         )
@@ -324,7 +325,8 @@ async def test_legacy_catalog_create_is_strict_and_delegates_bulk_requests(monke
                 FakeResult(rows=[active_category]),
                 FakeResult(None),
                 FakeResult(rows=[]),
-            ]
+            ],
+            users=[admin],
         ),
         admin,
     )
@@ -340,7 +342,7 @@ async def test_legacy_catalog_create_is_strict_and_delegates_bulk_requests(monke
     result = await catalog.bulk_upsert_products(
         ProductBulkImport(products=[body]),
         object(),
-        FakeSession([]),
+        FakeSession([], users=[admin]),
         admin,
     )
     assert result.count == 3

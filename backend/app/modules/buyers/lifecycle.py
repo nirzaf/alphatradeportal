@@ -3,7 +3,7 @@
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.buyers.models import User
@@ -15,8 +15,10 @@ from app.modules.notifications.public import (
 )
 from app.platform.auth.admin_client import AuthAuditLog
 from app.platform.auth.admin_client import invoke as auth_invoke
+from app.platform.auth.policy import policy_lock
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
+from app.platform.observability.redaction import redact_sensitive
 
 BUYER_STATUSES = {
     "email_unverified",
@@ -54,6 +56,7 @@ class BuyerTransitionResult:
     current_status: str
     auth_user_id: str | None
     revoke_sessions: bool
+    sessions_valid_after: datetime | None = None
 
 
 @dataclass(frozen=True)
@@ -189,6 +192,18 @@ async def transition_buyer_account(
     if normalized_reason and len(normalized_reason) > 500:
         raise BuyerLifecycleError("BUYER_STATUS_REASON_TOO_LONG")
 
+    # All callers acquire the common policy lock before target row locks.
+    # Re-entrant acquisition keeps direct service transactions fail closed.
+    cutoff = None
+    if (
+        to_status in RESTRICTIVE_STATUSES
+        or previous_status in RESTRICTIVE_STATUSES
+        and to_status == "active"
+    ):
+        await policy_lock(db, exclusive=True)
+        cutoff = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+        buyer.sessions_valid_after = cutoff
+        buyer.access_version = (buyer.access_version or 1) + 1
     buyer.status = to_status
     buyer.status_reason = normalized_reason if to_status in RESTRICTIVE_STATUSES else None
     buyer.status_changed_at = datetime.now(timezone.utc)
@@ -201,12 +216,14 @@ async def transition_buyer_account(
             event_type="buyer_status_changed",
             outcome="success",
             ip_address=ip_address,
-            metadata_json={
-                "previous_status": previous_status,
-                "status": to_status,
-                "reason": normalized_reason,
-                "actor_role": actor_role,
-            },
+            metadata_json=redact_sensitive(
+                {
+                    "previous_status": previous_status,
+                    "status": to_status,
+                    "reason": normalized_reason,
+                    "actor_role": actor_role,
+                }
+            ),
         )
     )
     await record_audit_event(
@@ -309,7 +326,8 @@ async def transition_buyer_account(
         previous_status,
         to_status,
         buyer.auth_user_id,
-        to_status in RESTRICTIVE_STATUSES,
+        cutoff is not None,
+        cutoff,
     )
 
 
@@ -318,12 +336,18 @@ async def revoke_buyer_sessions_after_commit(
     *,
     buyer_id: int,
     request_id: str | None,
-) -> None:
+) -> str:
     """Best-effort defense in depth after portal state is authoritative."""
     if not result.changed or not result.revoke_sessions or not result.auth_user_id:
-        return
+        return "not_required"
     try:
-        await auth_invoke(result.auth_user_id, "revoke-sessions")
+        if result.sessions_valid_after is None:
+            raise RuntimeError("Captured session cutoff is required")
+        await auth_invoke(
+            result.auth_user_id,
+            "revoke-sessions",
+            payload={"cutoff": result.sessions_valid_after.isoformat()},
+        )
     except Exception:  # noqa: BLE001 - status remains authoritative
         log_event(
             action="buyer.sessions.revoke_failed",
@@ -334,3 +358,6 @@ async def revoke_buyer_sessions_after_commit(
             buyer_id=buyer_id,
             request_id=request_id,
         )
+
+        return "cleanup_pending"
+    return "success"

@@ -78,3 +78,14 @@ export { default as FeedbackDialog } from "./components/common/FeedbackDialog";
 export * from "./data/srilankaLocations";
 
 export { categoryPathLabel } from "./utils/categoryHierarchy";
+export { useEffectiveAccess } from "./hooks/useEffectiveAccess";
+export { default as LogoutNotice } from "./components/common/LogoutNotice";
+export { default as AccessState } from "./components/common/AccessState";
+export {
+  default as AccountSecurityPanel,
+  securityErrorKey,
+} from "./components/common/AccountSecurityPanel";
+export { default as SecurityStepUp } from "./components/common/SecurityStepUp";
+export { default as UserSecurityDetails } from "./components/common/UserSecurityDetails";
+export { default as UserAccessEditor, permissionLabel } from "./components/common/UserAccessEditor";
+export { default as PermissionGate } from "./components/common/PermissionGate";

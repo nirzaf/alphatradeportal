@@ -8,6 +8,28 @@ from app.platform.auth.jwks_cache import JwksCache
 from app.platform.auth.jwt_verifier import verify_access_token
 from app.platform.settings.config import settings
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from fastapi import HTTPException
+
+from .conftest import FakeResult, FakeSession
+
+
+@pytest.fixture
+def normal_session_store(monkeypatch):
+    """Use the real normal-session validator with a synthetic auth-owned row."""
+    sessions = []
+
+    class SessionContext:
+        async def __aenter__(self):
+            session = sessions.pop(0)
+            observed.append(session)
+            return session
+
+        async def __aexit__(self, *_args):
+            return None
+
+    observed = []
+    monkeypatch.setattr("app.platform.auth.jwt_verifier.async_session", SessionContext)
+    return sessions, observed
 
 
 def jwk_for(public_key: Ed25519PrivateKey, kid: str) -> dict[str, str]:
@@ -23,7 +45,7 @@ def jwk_for(public_key: Ed25519PrivateKey, kid: str) -> dict[str, str]:
 
 
 @pytest.mark.asyncio
-async def test_verify_access_token_validates_ed25519_claims(monkeypatch):
+async def test_verify_access_token_validates_ed25519_claims(monkeypatch, normal_session_store):
     private_key = Ed25519PrivateKey.generate()
     kid = "test-key"
     monkeypatch.setattr(
@@ -34,6 +56,7 @@ async def test_verify_access_token_validates_ed25519_claims(monkeypatch):
     token = jwt.encode(
         {
             "sub": "auth-user-1",
+            "session_id": "buyer-session",
             "email": "buyer@example.com",
             "mfa": False,
             "iat": now,
@@ -46,10 +69,17 @@ async def test_verify_access_token_validates_ed25519_claims(monkeypatch):
         headers={"kid": kid},
     )
 
+    sessions, observed = normal_session_store
+    sessions.append(FakeSession([FakeResult("buyer-session")]))
     payload = await verify_access_token(token)
 
     assert payload["sub"] == "auth-user-1"
     assert payload["aud"] == settings.auth_jwt_audience
+    assert len(observed) == 1
+    assert observed[0].results == []
+    assert "s.user_id=:subject" in str(observed[0].statements[0])
+    assert "s.created_at>p.sessions_valid_after" in str(observed[0].statements[0])
+    assert observed[0].parameters == [{"sid": "buyer-session", "subject": "auth-user-1"}]
 
 
 @pytest.mark.asyncio
@@ -202,7 +232,9 @@ async def test_random_unknown_kids_cannot_force_a_jwks_fetch_per_request(monkeyp
 
 
 @pytest.mark.asyncio
-async def test_rotated_unknown_kid_refreshes_jwks_and_then_verifies(monkeypatch):
+async def test_rotated_unknown_kid_refreshes_jwks_and_then_verifies(
+    monkeypatch, normal_session_store
+):
     old_private_key = Ed25519PrivateKey.generate()
     rotated_private_key = Ed25519PrivateKey.generate()
     old_jwk = jwk_for(old_private_key, "old-key")
@@ -230,6 +262,7 @@ async def test_rotated_unknown_kid_refreshes_jwks_and_then_verifies(monkeypatch)
     token = jwt.encode(
         {
             "sub": "rotated-user",
+            "session_id": "rotated-session",
             "iat": now,
             "exp": now + timedelta(minutes=5),
             "iss": settings.auth_jwt_issuer,
@@ -240,9 +273,48 @@ async def test_rotated_unknown_kid_refreshes_jwks_and_then_verifies(monkeypatch)
         headers={"kid": "rotated-key"},
     )
 
+    sessions, observed = normal_session_store
+    sessions.append(FakeSession([FakeResult("rotated-session")]))
     payload = await verify_access_token(token)
     assert payload["sub"] == "rotated-user"
     assert fetches == 2
+    assert len(observed) == 1
+    assert observed[0].results == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("session_id", "error"),
+    [(None, "SESSION_REQUIRED"), ("deleted-session", "SESSION_REVOKED")],
+)
+async def test_signed_buyer_token_requires_a_live_session(
+    monkeypatch, normal_session_store, session_id, error
+):
+    private_key = Ed25519PrivateKey.generate()
+    kid = "normal-session-key"
+    monkeypatch.setattr(
+        "app.platform.auth.jwt_verifier.jwks_cache.get",
+        lambda _kid: _get_jwk(jwk_for(private_key, kid), _kid),
+    )
+    now = datetime.now(timezone.utc)
+    claims = {
+        "sub": "auth-user-1",
+        "session_id": session_id,
+        "iat": now,
+        "exp": now + timedelta(minutes=5),
+        "iss": settings.auth_jwt_issuer,
+        "aud": settings.auth_jwt_audience,
+    }
+    token = jwt.encode(claims, private_key, algorithm="EdDSA", headers={"kid": kid})
+    sessions, observed = normal_session_store
+    sessions.append(FakeSession([FakeResult(None)] if session_id else []))
+
+    with pytest.raises(HTTPException) as denied:
+        await verify_access_token(token)
+
+    assert denied.value.status_code == 401
+    assert denied.value.detail == error
+    assert len(observed[0].statements) == (1 if session_id else 0)
 
 
 async def _get_jwk(jwk: dict[str, str], kid: str) -> dict[str, str] | None:

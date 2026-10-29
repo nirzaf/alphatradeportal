@@ -1,3 +1,4 @@
+import { hasLogoutIntent, setLogoutIntent, clearLogoutIntent } from "../auth/logout-intent";
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import type { User } from "../types";
@@ -37,6 +38,7 @@ type AuthContextType = {
   login: (email: string, password: string) => Promise<void>;
   verifyTwoFactor: (code: string) => Promise<void>;
   logout: () => Promise<void>;
+  logoutUnconfirmed: boolean;
   refreshUser: (options?: { requireSession?: boolean }) => Promise<void>;
   requestSuperAdminOtp: () => Promise<void>;
   verifySuperAdminOtp: (code: string) => Promise<void>;
@@ -81,6 +83,7 @@ const AuthContext = createContext<AuthContextType | null>(null);
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const queryClient = useQueryClient();
   const sessionGeneration = useRef(0);
+  const [logoutUnconfirmed, setLogoutUnconfirmed] = useState(hasLogoutIntent);
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
   const [authReadState, setAuthReadState] = useState<"ready" | "unavailable" | "denied">("ready");
@@ -118,6 +121,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const refreshUser = useCallback(
     async ({ requireSession = false }: { requireSession?: boolean } = {}) => {
+      if (hasLogoutIntent() && !isSupportSession()) {
+        await resetSessionState();
+        return;
+      }
       const requestGeneration = sessionGeneration.current;
       const failSessionEstablishment = async (
         reason: SessionEstablishmentReason,
@@ -187,6 +194,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const currentUser = await getMe();
           if (requestGeneration !== sessionGeneration.current) return;
           setUser(currentUser);
+          void queryClient.invalidateQueries({ queryKey: ["effective-access"] });
           setMfaEnabled(getAccessTokenClaims().mfa === true);
           setAuthReadState("ready");
         } catch (error) {
@@ -236,6 +244,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return;
         }
         setUser(currentUser);
+        void queryClient.invalidateQueries({ queryKey: ["effective-access"] });
         setAuthReadState("ready");
       } catch (error) {
         const sessionUser = session.data.user;
@@ -352,6 +361,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
         throw new Error(result.error.message || "Sign-in failed");
       }
+      clearLogoutIntent();
+      setLogoutUnconfirmed(false);
       hydrateAccessToken(result.data);
       // Accounts with MFA enabled get a pending-verification response instead
       // of a session; the authenticator code completes sign-in via verifyTotp.
@@ -391,13 +402,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       return;
     }
+    setLogoutIntent();
+    // Fence in-flight identity and token reads before waiting for the remote endpoint.
+    await resetSessionState();
+    setLogoutUnconfirmed(true);
+    const logoutGeneration = sessionGeneration.current;
     try {
-      await authClient.signOut();
+      const result = await authClient.signOut();
+      if (logoutGeneration !== sessionGeneration.current || result?.error) return;
+      clearLogoutIntent();
+      setLogoutUnconfirmed(false);
     } catch {
-      // Local cleanup is still authoritative if the remote session endpoint
-      // is unavailable. Do not leave the user in an authenticated UI state.
+      // Keep the non-sensitive intent marker until an explicit retry or new login.
     } finally {
-      await resetSessionState();
+      if (logoutGeneration === sessionGeneration.current) await resetSessionState();
     }
   }, [resetSessionState]);
 
@@ -438,6 +456,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         login,
         verifyTwoFactor,
         logout,
+        logoutUnconfirmed,
         refreshUser,
         requestSuperAdminOtp: requestElevation,
         verifySuperAdminOtp: verifyElevation,

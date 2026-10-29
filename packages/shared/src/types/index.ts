@@ -368,6 +368,7 @@ export type AdminRetentionData = {
 };
 
 export type PortalData = {
+  availability?: Record<string, string>;
   spendingSummary?: {
     periodStart: string;
     periodEnd: string;

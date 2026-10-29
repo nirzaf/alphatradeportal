@@ -9,7 +9,7 @@ mapping by [system model evidence](./system-model.evidence.md).
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `058_explicit_fulfillment`
+> **Backend migration head:** `059_staff_access_policy`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -36,7 +36,7 @@ with a historical test count or a production screenshot.
 
 ```bash
 pnpm run check:docs
-test "$(python3 scripts/migration_head.py)" = "058_explicit_fulfillment"
+test "$(python3 scripts/migration_head.py)" = "059_staff_access_policy"
 ```
 
 The migration helper derives the single head from revision/down-revision
@@ -72,7 +72,7 @@ PYTHONPATH=backend python3 -m pytest -q backend/tests/test_architecture.py
 
 This suite is the executable architecture contract. It verifies:
 
-- the twenty-edge dependency DAG over the nine enforced feature packages exactly
+- the dependency DAG over the nine enforced feature packages exactly
   (`analytics` is standalone, outside the enforced graph), not as a permissive subset;
 - no feature cycles;
 - cross-feature imports only through `public.py` or `worker.py`;
@@ -82,6 +82,20 @@ This suite is the executable architecture contract. It verifies:
 - model ownership and complete registry import;
 - reporting remains read-only;
 - legacy horizontal packages and active imports remain absent.
+
+For the 2026-10-29 Group 1 provider reconciliation, the reviewed facade whitelist
+adds only administration's `load_effective_access` / `lock_security_profile_rows`
+and notifications' `notification_predicate`. The exact dependency map remains
+unchanged. Keep symbol-list equality, platform independence, root-import and
+cycle checks intact; do not relax them to permit internal imports. The current
+[facade/provider map](./architecture-understanding.md#group-1-facade-and-provider-map-2026-10-29)
+explains why platform owns actor checks/generic lock orchestration while domain
+providers retain ORM and notification-content ownership.
+
+Focused local verification on 2026-10-29 executed the architecture command
+above: **17 passed**, with one ReportLab `ast.NameConstant` deprecation warning.
+Documentation, scoped Prettier and Markdown whitespace checks also passed.
+This verifies the architecture contract slice, not full Group 1 acceptance.
 
 When this suite changes, update the DAG and ownership tables in the current
 architecture documents in the same change.

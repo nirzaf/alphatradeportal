@@ -308,3 +308,22 @@ The catalog public facade exports `resolve_product_price` as a pure Decimal
 pricing policy for inventory checkout/reorder and reporting portal projections.
 The internal `pricing.py` implementation is shared through that facade; no new
 ORM models or feature dependency edges are exposed.
+
+## Group 1 facade/provider addendum (2026-10-29)
+
+This addendum records local source reconciliation, not a replacement for the
+historical closeout or its dated test results. Reusable actor authorization now
+lives in `platform/auth/security.py`; generic security-user lock orchestration
+lives in `platform/auth/policy.py`. Administration retains current-policy loading
+and ordered profile ORM locking, exposed only as `load_effective_access` and
+`lock_security_profile_rows` through `administration.public`. `main.py` registers
+those providers without importing administration internals. Notifications exposes
+`notification_predicate` through its public facade so reporting can share domain
+content filtering.
+
+The architecture whitelist intentionally adds these three exports only. The
+feature dependency map is unchanged by this move; platform still cannot import
+feature modules, and no cycle is introduced. The current
+[facade/provider map](./architecture-understanding.md#group-1-facade-and-provider-map-2026-10-29)
+and [evidence index](./system-model.evidence.md) own current rationale; functional
+and release evidence remains in [Access control](../ACCESS_CONTROL.md).

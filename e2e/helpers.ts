@@ -82,6 +82,7 @@ async function completePortalEmailVerification(
   purpose: string,
   requestedAfter: number,
   initialState?: PortalAuthState,
+  existingMessageIds?: ReadonlySet<string>,
 ): Promise<void> {
   const state = initialState ?? (await waitForPortalAuthState(page, /Platform overview|Overview/i));
   if (state === "portal") return;
@@ -91,12 +92,13 @@ async function completePortalEmailVerification(
   const verificationCode = page.getByLabel("Verification code", { exact: true });
   if (await sendButton.isVisible()) await sendButton.click();
   await expect(verificationCode).toBeVisible();
-  const code = await latestOtp(email, requestedAfter, purpose);
+  const code = await latestOtp(email, requestedAfter, purpose, existingMessageIds);
   await verificationCode.fill(code);
   await page.getByRole("button", { name: /Verify and continue/i }).click();
 }
 
 export async function browserAdminSignIn(page: Page, email: string): Promise<void> {
+  const existingMessageIds = await snapshotOtpMessageIds(email);
   const requestedAfter = Date.now() - 1_000;
   await browserSignIn(page, ADMIN_URL, email);
   const state = await waitForPortalAuthState(page, /Platform overview/i);
@@ -106,11 +108,13 @@ export async function browserAdminSignIn(page: Page, email: string): Promise<voi
     "admin-email-verification",
     requestedAfter,
     state,
+    existingMessageIds,
   );
   await expect(page.getByRole("heading", { name: "Platform overview" })).toBeVisible();
 }
 
 export async function browserSuperAdminSignIn(page: Page, email: string): Promise<void> {
+  const existingMessageIds = await snapshotOtpMessageIds(SUPER_ADMIN_OTP_EMAIL);
   const requestedAfter = Date.now() - 1_000;
   await browserSignIn(page, SUPER_ADMIN_URL, email);
   let state = await waitForPortalAuthState(page, /^Overview$/i);
@@ -125,6 +129,7 @@ export async function browserSuperAdminSignIn(page: Page, email: string): Promis
     "super-admin-email-verification",
     requestedAfter,
     state,
+    existingMessageIds,
   );
   await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
 }
@@ -161,10 +166,26 @@ function latestOtpFromLogs(recipient: string, requestedAfter: number, purpose?: 
   }).trim();
 }
 
+/** Snapshot before requesting an OTP: delivery timestamps can overlap successive logins. */
+export async function snapshotOtpMessageIds(recipient: string): Promise<ReadonlySet<string>> {
+  if (normalizedSource === "logs") return new Set();
+  const response = await fetch(`${MAILPIT_URL}/api/v1/messages`);
+  if (!response.ok) throw new Error("Unable to snapshot the isolated OTP mailbox");
+  const list = (await response.json()) as {
+    messages?: Array<{ ID: string; To?: Array<{ Address: string }> }>;
+  };
+  return new Set(
+    (list.messages ?? [])
+      .filter((item) => item.To?.some((address) => address.Address === recipient))
+      .map((item) => item.ID),
+  );
+}
+
 async function latestOtpFromMailPit(
   recipient: string,
   requestedAfter: number,
   timeoutMs = 10_000,
+  existingMessageIds?: ReadonlySet<string>,
 ): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -180,6 +201,7 @@ async function latestOtpFromMailPit(
       };
       const message = list.messages?.find(
         (item) =>
+          !existingMessageIds?.has(item.ID) &&
           Date.parse(item.Created ?? "") >= requestedAfter &&
           item.Subject?.toLowerCase().includes("verification code") &&
           item.To?.some((address) => address.Address === recipient),
@@ -200,6 +222,7 @@ export async function latestOtp(
   recipient: string,
   requestedAfter: number,
   purpose?: string,
+  existingMessageIds?: ReadonlySet<string>,
 ): Promise<string> {
   const deadline = Date.now() + 10_000;
   if (normalizedSource === "logs") {
@@ -216,7 +239,7 @@ export async function latestOtp(
   }
 
   if (normalizedSource === "mailpit") {
-    return latestOtpFromMailPit(recipient, requestedAfter);
+    return latestOtpFromMailPit(recipient, requestedAfter, 10_000, existingMessageIds);
   }
 
   while (Date.now() < deadline) {
@@ -228,7 +251,7 @@ export async function latestOtp(
     }
     try {
       const remaining = Math.max(500, deadline - Date.now());
-      return await latestOtpFromMailPit(recipient, requestedAfter, remaining);
+      return await latestOtpFromMailPit(recipient, requestedAfter, remaining, existingMessageIds);
     } catch {
       // continue polling both paths
     }

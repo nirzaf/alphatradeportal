@@ -1,3 +1,5 @@
+import { PermissionGate } from "@alphatrade/shared";
+import { useEffectiveAccess, AccessState } from "@alphatrade/shared";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { BrowserRouter, useInRouterContext, useLocation, useNavigate } from "react-router-dom";
@@ -291,16 +293,38 @@ function AdminDashboardContent({
     reviewIntent,
   } = queryState;
   const isCatalogStaff = user?.role === "catalog_staff";
-  const section =
-    isCatalogStaff && !["catalog", "media", "business-content"].includes(requestedSection)
-      ? "catalog"
-      : requestedSection;
+  const access = useEffectiveAccess();
+  const allowedSections: Record<AdminSection, boolean> = {
+    overview: access.can("reports.read"),
+    orders: access.can("orders.read"),
+    buyers: access.can("buyers.read"),
+    catalog: access.can("catalog.read"),
+    media: access.can("media.read"),
+    "business-content": access.can("business.settings.manage") || access.can("banners.write"),
+    staff: access.can("staff.read"),
+    manual: access.state === "ready" && !isCatalogStaff,
+  };
+  const hasExplicitSection = new URLSearchParams(location.search).has("section");
+  const entrySection = (
+    [
+      "overview",
+      "catalog",
+      "orders",
+      "buyers",
+      "media",
+      "business-content",
+      "staff",
+      "manual",
+    ] as AdminSection[]
+  ).find((value) => allowedSections[value]);
+  const section = !hasExplicitSection && entrySection ? entrySection : requestedSection;
+  const sectionAllowed = allowedSections[section];
   useEffect(() => {
-    if (isCatalogStaff && requestedSection !== section) {
+    if (!hasExplicitSection && section !== "overview" && access.state === "ready") {
       const query = updateAdminQuery(location.search, { section });
       navigate(`${location.pathname}?${query}`, { replace: true });
     }
-  }, [isCatalogStaff, requestedSection, section, location.pathname, location.search, navigate]);
+  }, [access.state, hasExplicitSection, section, location.pathname, location.search, navigate]);
   const reopenProductIdAfterEdit = useRef<number | null>(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState<EditingProduct | null>(null);
@@ -341,6 +365,7 @@ function AdminDashboardContent({
   });
   const [buyerActionId, setBuyerActionId] = useState<number | null>(null);
   const [actionError, setActionError] = useState("");
+  const [buyerCleanupPending, setBuyerCleanupPending] = useState(false);
   const [catalogError, setCatalogError] = useState("");
   // Success feedback (for example a generated SKU). Kept apart from catalogError
   // so it never renders in the error alert channel.
@@ -404,7 +429,7 @@ function AdminDashboardContent({
       status: buyerId ? "" : buyerStatus,
       buyerId,
     },
-    section === "buyers",
+    sectionAllowed && section === "buyers",
   );
   const orderQuery = useAdminOrders(
     {
@@ -414,7 +439,7 @@ function AdminDashboardContent({
       search: orderNumber ? "" : orderSearch.trim(),
       orderNumber: orderNumber || undefined,
     },
-    section === "orders",
+    sectionAllowed && section === "orders",
   );
   const catalogQuery = useAdminCatalog(
     {
@@ -424,9 +449,9 @@ function AdminDashboardContent({
       inStock: catalogStock,
       activity: catalogActivity,
     },
-    section === "catalog",
+    sectionAllowed && section === "catalog",
   );
-  const categoriesQuery = useAdminCategories(section === "catalog");
+  const categoriesQuery = useAdminCategories(sectionAllowed && section === "catalog");
   const categoryData = categoriesQuery.data;
   const categories = useMemo(() => categoryData ?? [], [categoryData]);
   const catalogProducts = catalogQuery.data?.items ?? [];
@@ -722,11 +747,20 @@ function AdminDashboardContent({
     status: "active" | "suspended" | "disabled" | "rejected",
     reason?: string,
   ) {
+    if (!access.can("buyers.manage")) return;
     if (buyerActionId !== null) return;
     setBuyerActionId(id);
     try {
       setActionError("");
-      await updateBuyerStatus(id, status, reason);
+      setBuyerCleanupPending(false);
+      const result = await updateBuyerStatus(id, status, reason);
+      if (
+        result &&
+        typeof result === "object" &&
+        "cleanup_status" in result &&
+        result.cleanup_status === "cleanup_pending"
+      )
+        setBuyerCleanupPending(true);
       await buyerQuery.refetch();
       await onPortalRefresh();
     } catch (error) {
@@ -753,6 +787,7 @@ function AdminDashboardContent({
 
   async function confirmBuyerStatus(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!access.can("buyers.manage")) return;
     if (!statusRequest || !statusReason.trim()) return;
     const request = statusRequest;
     setStatusRequest(null);
@@ -762,6 +797,7 @@ function AdminDashboardContent({
 
   async function handleAddProduct(e: React.SubmitEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!access.canAll("catalog.write", "catalog.prices.write", "inventory.adjust")) return;
     if (newProductId !== null || imageUploading || productSaving || productCreateInFlight.current)
       return;
     const errors = validateProductForm(newProduct);
@@ -1061,6 +1097,7 @@ function AdminDashboardContent({
   }
 
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!access.can("media.write")) return;
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
     if (newProduct.image_urls.length + pendingPreviews.length + files.length > 12) {
@@ -1124,6 +1161,7 @@ function AdminDashboardContent({
     event: React.SubmitEvent<HTMLFormElement>,
     parentId?: number | null,
   ) {
+    if (!access.can("categories.write")) return;
     event.preventDefault();
     const name = newCategoryName.trim();
     if (!name) return;
@@ -1151,6 +1189,7 @@ function AdminDashboardContent({
   }
 
   async function requestImageEnhancements(force = false, imageIds = selectedEnhancementIds) {
+    if (!access.can("media.write")) return;
     const productId = newProductId ?? editingProduct?.id;
     if (productSaving || !productId || enhancementActionRef.current || imageIds.length === 0)
       return;
@@ -1179,6 +1218,7 @@ function AdminDashboardContent({
   }
 
   async function reviewEnhancements(decision: "approve" | "reject", imageIds: number[]) {
+    if (!access.can("media.write")) return;
     const productId = newProductId ?? editingProduct?.id;
     if (productSaving || !productId || enhancementReviewAction || imageIds.length === 0) return;
     const generation = dialogGeneration.current;
@@ -1239,6 +1279,10 @@ function AdminDashboardContent({
   }
 
   function openEditProduct(product: AdminProductDetail, review: ImageReviewContext | null = null) {
+    if (
+      !["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"].some(access.can)
+    )
+      return;
     ++dialogGeneration.current;
     setCatalogError("");
     setProductValidationAttempt(0);
@@ -1389,25 +1433,30 @@ function AdminDashboardContent({
               </small>
             )}
           </div>
-          <IconButton
-            className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
-            type="button"
-            label={t("enhanceSelectedImages")}
-            tooltip={t("enhanceTriggerTooltip")}
-            icon={<Sparkles size={17} strokeWidth={2.2} />}
-            pending={enhancementAction}
-            pendingLabel={t("queueingEnhancement")}
-            disabled={
-              productSaving || enhancementLoading || enhancementAction || runnableItems.length === 0
-            }
-            data-processing={enhancementAction ? "true" : undefined}
-            onClick={() =>
-              void requestImageEnhancements(
-                requiresForce,
-                runnableItems.map((item) => item.imageId),
-              )
-            }
-          />
+          <PermissionGate permission="media.write">
+            <IconButton
+              className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50"
+              type="button"
+              label={t("enhanceSelectedImages")}
+              tooltip={t("enhanceTriggerTooltip")}
+              icon={<Sparkles size={17} strokeWidth={2.2} />}
+              pending={enhancementAction}
+              pendingLabel={t("queueingEnhancement")}
+              disabled={
+                productSaving ||
+                enhancementLoading ||
+                enhancementAction ||
+                runnableItems.length === 0
+              }
+              data-processing={enhancementAction ? "true" : undefined}
+              onClick={() =>
+                void requestImageEnhancements(
+                  requiresForce,
+                  runnableItems.map((item) => item.imageId),
+                )
+              }
+            />
+          </PermissionGate>
         </div>
         {enhancementLoading ? (
           <div className="text-xs text-purple-700 italic">{t("loadingImageEnhancements")}</div>
@@ -1488,42 +1537,46 @@ function AdminDashboardContent({
                   )}
                   {item.status === "pending_approval" && (
                     <div className="flex items-center gap-2 pt-1">
-                      <button
-                        type="button"
-                        className="flex-1 min-h-11 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
-                        ref={
-                          isRequestedReviewImage && imageReviewContext?.intent === "approve"
-                            ? reviewActionRef
-                            : undefined
-                        }
-                        data-review-action={
-                          isRequestedReviewImage && imageReviewContext?.intent === "approve"
-                            ? "approve"
-                            : undefined
-                        }
-                        disabled={productSaving || enhancementReviewAction}
-                        onClick={() => void reviewEnhancements("approve", [item.imageId])}
-                      >
-                        {t("approveEnhancedImage")}
-                      </button>
-                      <button
-                        type="button"
-                        className="flex-1 min-h-11 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                        ref={
-                          isRequestedReviewImage && imageReviewContext?.intent === "reject"
-                            ? reviewActionRef
-                            : undefined
-                        }
-                        data-review-action={
-                          isRequestedReviewImage && imageReviewContext?.intent === "reject"
-                            ? "reject"
-                            : undefined
-                        }
-                        disabled={productSaving || enhancementReviewAction}
-                        onClick={() => void reviewEnhancements("reject", [item.imageId])}
-                      >
-                        {t("rejectEnhancedImage")}
-                      </button>
+                      <PermissionGate permission="media.write">
+                        <button
+                          type="button"
+                          className="flex-1 min-h-11 rounded-lg bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
+                          ref={
+                            isRequestedReviewImage && imageReviewContext?.intent === "approve"
+                              ? reviewActionRef
+                              : undefined
+                          }
+                          data-review-action={
+                            isRequestedReviewImage && imageReviewContext?.intent === "approve"
+                              ? "approve"
+                              : undefined
+                          }
+                          disabled={productSaving || enhancementReviewAction}
+                          onClick={() => void reviewEnhancements("approve", [item.imageId])}
+                        >
+                          {t("approveEnhancedImage")}
+                        </button>
+                      </PermissionGate>
+                      <PermissionGate permission="media.write">
+                        <button
+                          type="button"
+                          className="flex-1 min-h-11 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          ref={
+                            isRequestedReviewImage && imageReviewContext?.intent === "reject"
+                              ? reviewActionRef
+                              : undefined
+                          }
+                          data-review-action={
+                            isRequestedReviewImage && imageReviewContext?.intent === "reject"
+                              ? "reject"
+                              : undefined
+                          }
+                          disabled={productSaving || enhancementReviewAction}
+                          onClick={() => void reviewEnhancements("reject", [item.imageId])}
+                        >
+                          {t("rejectEnhancedImage")}
+                        </button>
+                      </PermissionGate>
                     </div>
                   )}
                 </article>
@@ -1533,56 +1586,66 @@ function AdminDashboardContent({
         )}
         {pendingItems.length > 0 && (
           <div className="flex items-center gap-2.5 pt-1">
-            <button
-              type="button"
-              className="min-h-11 px-3.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
-              disabled={productSaving || enhancementReviewAction}
-              onClick={() =>
-                void reviewEnhancements(
-                  "approve",
-                  pendingItems.map((item) => item.imageId),
-                )
-              }
-            >
-              {t("approveAllEnhancedImages")}
-            </button>
-            <button
-              type="button"
-              className="min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-              disabled={productSaving || enhancementReviewAction}
-              onClick={() =>
-                void reviewEnhancements(
-                  "reject",
-                  pendingItems.map((item) => item.imageId),
-                )
-              }
-            >
-              {t("rejectAllEnhancedImages")}
-            </button>
+            <PermissionGate permission="media.write">
+              <button
+                type="button"
+                className="min-h-11 px-3.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600"
+                disabled={productSaving || enhancementReviewAction}
+                onClick={() =>
+                  void reviewEnhancements(
+                    "approve",
+                    pendingItems.map((item) => item.imageId),
+                  )
+                }
+              >
+                {t("approveAllEnhancedImages")}
+              </button>
+            </PermissionGate>
+            <PermissionGate permission="media.write">
+              <button
+                type="button"
+                className="min-h-11 px-3.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                disabled={productSaving || enhancementReviewAction}
+                onClick={() =>
+                  void reviewEnhancements(
+                    "reject",
+                    pendingItems.map((item) => item.imageId),
+                  )
+                }
+              >
+                {t("rejectAllEnhancedImages")}
+              </button>
+            </PermissionGate>
           </div>
         )}
         {failedItems.length > 0 && (
-          <button
-            onMouseEnter={() => void adminSectionPreload.overview()}
-            onFocus={() => void adminSectionPreload.overview()}
-            type="button"
-            className="text-xs font-bold text-purple-700 hover:underline border-0 bg-transparent cursor-pointer"
-            onClick={() =>
-              void requestImageEnhancements(
-                true,
-                failedItems.map((item) => item.imageId),
-              )
-            }
-            disabled={productSaving || enhancementAction}
-          >
-            {t("retryEnhancements")}
-          </button>
+          <PermissionGate permission="media.write">
+            <button
+              onMouseEnter={() => void adminSectionPreload.overview()}
+              onFocus={() => void adminSectionPreload.overview()}
+              type="button"
+              className="text-xs font-bold text-purple-700 hover:underline border-0 bg-transparent cursor-pointer"
+              onClick={() =>
+                void requestImageEnhancements(
+                  true,
+                  failedItems.map((item) => item.imageId),
+                )
+              }
+              disabled={productSaving || enhancementAction}
+            >
+              {t("retryEnhancements")}
+            </button>
+          </PermissionGate>
         )}
       </section>
     );
   }
 
   async function handleSaveEditProduct(e: React.SubmitEvent<HTMLFormElement>) {
+    if (
+      !["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"].some(access.can)
+    )
+      return;
     e.preventDefault();
     if (
       !editingProduct ||
@@ -1604,7 +1667,7 @@ function AdminDashboardContent({
     try {
       setCatalogError("");
       const stagedUrls = new Set(stagedUploads.map((upload) => upload.url));
-      const response = await patchProduct(editingProduct.id, {
+      const payload = {
         name: editingProduct.name,
         description: editingProduct.description ?? "",
         category: editingProduct.category,
@@ -1619,6 +1682,32 @@ function AdminDashboardContent({
         staged_upload_ids: stagedUploads.map((upload) => upload.id),
         expected_updated_at: editingProduct.updatedAt,
         localized: editingProduct.localized ?? undefined,
+      };
+      const permittedPayload = Object.fromEntries(
+        Object.entries(payload).filter(([key]) => {
+          if (key === "expected_updated_at") return true;
+          if (
+            [
+              "price",
+              "old_price",
+              "offer_price",
+              "offer_starts_at",
+              "offer_ends_at",
+              "price_unit",
+              "pieces_per_unit",
+              "custom_unit_label",
+            ].includes(key)
+          )
+            return access.can("catalog.prices.write");
+          if (["stock", "show_stock_to_buyers"].includes(key))
+            return access.can("inventory.adjust");
+          if (["image_urls", "staged_upload_ids"].includes(key)) return access.can("media.write");
+          return access.can("catalog.write");
+        }),
+      );
+      const response = await patchProduct(editingProduct.id, {
+        ...permittedPayload,
+        expected_updated_at: editingProduct.updatedAt,
       });
       queryClient.setQueryData(queryKeys.adminProduct(editingProduct.id), response.product);
       setStagedUploads([]);
@@ -1645,6 +1734,7 @@ function AdminDashboardContent({
   }
 
   async function handleEditImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!access.can("media.write")) return;
     if (!editingProduct) return;
     const files = Array.from(e.target.files ?? []);
     if (!files.length) return;
@@ -1710,6 +1800,7 @@ function AdminDashboardContent({
   }
 
   async function confirmProductStatus(event: React.SubmitEvent<HTMLFormElement>) {
+    if (!access.can("catalog.write")) return;
     event.preventDefault();
     if (!productStatusRequest || (!productStatusRequest.active && !productStatusReason.trim()))
       return;
@@ -1735,11 +1826,13 @@ function AdminDashboardContent({
   }
 
   async function toggleCategory(category: ProductCategory) {
+    if (!access.can("categories.write")) return;
     if (categoryActionId !== null) return;
     setCategoryToggleRequest(category);
   }
 
   async function confirmCategoryToggle() {
+    if (!access.can("categories.write")) return;
     const category = categoryToggleRequest;
     if (!category || categoryActionId !== null) return;
     setCategoryActionId(category.id);
@@ -1755,6 +1848,7 @@ function AdminDashboardContent({
   }
 
   async function handleDeleteCategory(category: ProductCategory) {
+    if (!access.can("categories.write")) return;
     if (categorySaving || categoryActionId !== null) return false;
     setCategoryActionId(category.id);
     setCatalogError("");
@@ -1778,6 +1872,7 @@ function AdminDashboardContent({
     localized: Partial<Record<Language, string>>,
     parentId?: number | null,
   ) {
+    if (!access.can("categories.write")) return;
     const trimmed = newName.trim();
     if (!trimmed || categoryActionId !== null) return;
     setCatalogError("");
@@ -1865,7 +1960,7 @@ function AdminDashboardContent({
             </button>
           )}
 
-          {!isCatalogStaff && (
+          {allowedSections.orders && (
             <button
               onMouseEnter={() => void adminSectionPreload.orders()}
               onFocus={() => void adminSectionPreload.orders()}
@@ -1887,7 +1982,7 @@ function AdminDashboardContent({
             </button>
           )}
 
-          {!isCatalogStaff && (
+          {allowedSections.buyers && (
             <button
               onMouseEnter={() => void adminSectionPreload.buyers()}
               onFocus={() => void adminSectionPreload.buyers()}
@@ -1909,63 +2004,79 @@ function AdminDashboardContent({
             </button>
           )}
 
-          <button
-            onMouseEnter={() => void adminSectionPreload.catalog()}
-            onFocus={() => void adminSectionPreload.catalog()}
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
-            } ${section === "catalog" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-            aria-current={section === "catalog" ? "page" : undefined}
-            aria-label={navCollapsed ? t("catalog") : undefined}
-            onClick={() => {
-              setSection("catalog");
-              onCloseNav();
-            }}
-            title={navCollapsed ? t("catalog") : undefined}
-          >
-            <Store size={17} aria-hidden="true" className="shrink-0" />
-            {!navCollapsed && <span>{t("catalog")}</span>}
-          </button>
+          {allowedSections["catalog"] && (
+            <button
+              onMouseEnter={() => void adminSectionPreload.catalog()}
+              onFocus={() => void adminSectionPreload.catalog()}
+              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                navCollapsed
+                  ? "size-11 mx-auto justify-center"
+                  : "w-full min-h-11 gap-3 px-3 py-2.5"
+              } ${section === "catalog" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+              aria-current={section === "catalog" ? "page" : undefined}
+              aria-label={navCollapsed ? t("catalog") : undefined}
+              onClick={() => {
+                setSection("catalog");
+                onCloseNav();
+              }}
+              title={navCollapsed ? t("catalog") : undefined}
+            >
+              <Store size={17} aria-hidden="true" className="shrink-0" />
+              {!navCollapsed && <span>{t("catalog")}</span>}
+            </button>
+          )}
 
-          <button
-            onMouseEnter={() => void adminSectionPreload.media()}
-            onFocus={() => void adminSectionPreload.media()}
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
-            } ${section === "media" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-            aria-current={section === "media" ? "page" : undefined}
-            aria-label={navCollapsed ? t("mediaGallery") : undefined}
-            onClick={() => {
-              setSection("media");
-              onCloseNav();
-            }}
-            title={navCollapsed ? t("mediaGallery") : undefined}
-          >
-            <Images size={17} aria-hidden="true" className="shrink-0" />
-            {!navCollapsed && <span>{t("mediaGallery")}</span>}
-          </button>
+          {allowedSections["media"] && (
+            <button
+              onMouseEnter={() => void adminSectionPreload.media()}
+              onFocus={() => void adminSectionPreload.media()}
+              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                navCollapsed
+                  ? "size-11 mx-auto justify-center"
+                  : "w-full min-h-11 gap-3 px-3 py-2.5"
+              } ${section === "media" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+              aria-current={section === "media" ? "page" : undefined}
+              aria-label={navCollapsed ? t("mediaGallery") : undefined}
+              onClick={() => {
+                setSection("media");
+                onCloseNav();
+              }}
+              title={navCollapsed ? t("mediaGallery") : undefined}
+            >
+              <Images size={17} aria-hidden="true" className="shrink-0" />
+              {!navCollapsed && <span>{t("mediaGallery")}</span>}
+            </button>
+          )}
 
-          <button
-            onMouseEnter={() => void adminSectionPreload["business-content"]()}
-            onFocus={() => void adminSectionPreload["business-content"]()}
-            className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-              navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"
-            } ${section === "business-content" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-            aria-current={section === "business-content" ? "page" : undefined}
-            aria-label={
-              navCollapsed ? t(isCatalogStaff ? "promoBanner" : "businessContent") : undefined
-            }
-            onClick={() => {
-              setSection("business-content");
-              onCloseNav();
-            }}
-            title={navCollapsed ? t(isCatalogStaff ? "promoBanner" : "businessContent") : undefined}
-          >
-            <Truck size={17} aria-hidden="true" className="shrink-0" />
-            {!navCollapsed && <span>{t(isCatalogStaff ? "promoBanner" : "businessContent")}</span>}
-          </button>
+          {allowedSections["business-content"] && (
+            <button
+              onMouseEnter={() => void adminSectionPreload["business-content"]()}
+              onFocus={() => void adminSectionPreload["business-content"]()}
+              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
+                navCollapsed
+                  ? "size-11 mx-auto justify-center"
+                  : "w-full min-h-11 gap-3 px-3 py-2.5"
+              } ${section === "business-content" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
+              aria-current={section === "business-content" ? "page" : undefined}
+              aria-label={
+                navCollapsed ? t(isCatalogStaff ? "promoBanner" : "businessContent") : undefined
+              }
+              onClick={() => {
+                setSection("business-content");
+                onCloseNav();
+              }}
+              title={
+                navCollapsed ? t(isCatalogStaff ? "promoBanner" : "businessContent") : undefined
+              }
+            >
+              <Truck size={17} aria-hidden="true" className="shrink-0" />
+              {!navCollapsed && (
+                <span>{t(isCatalogStaff ? "promoBanner" : "businessContent")}</span>
+              )}
+            </button>
+          )}
 
-          {!isCatalogStaff && (
+          {allowedSections.manual && (
             <button
               data-testid="admin-manual-nav"
               onMouseEnter={() => void adminSectionPreload.manual()}
@@ -1988,7 +2099,7 @@ function AdminDashboardContent({
             </button>
           )}
 
-          {!isCatalogStaff && (
+          {allowedSections.staff && (
             <button
               className={`flex items-center rounded-xl text-xs font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"} ${section === "staff" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
               aria-label={navCollapsed ? t("catalogStaff") : undefined}
@@ -2066,21 +2177,26 @@ function AdminDashboardContent({
             </div>
           }
         >
-          {section === "overview" && (
+          {access.state !== "ready" ? (
+            <AccessState state={access.state} onRetry={() => void access.refetch()} />
+          ) : !sectionAllowed ? (
+            <AccessState state="denied" />
+          ) : null}
+          {sectionAllowed && section === "overview" && (
             <OverviewSection
               portalData={portalData}
               initialLoading={portalInitialLoading}
               refreshing={isFetching && portalLastSuccessfulFetchAt !== null}
               summaryError={portalError}
               lastSuccessfulFetchAt={portalLastSuccessfulFetchAt}
-              buyerActivityEnabled={!isCatalogStaff}
+              buyerActivityEnabled={access.canAll("reports.read", "buyers.read")}
               onRefresh={onPortalRefresh}
               onOpenBuyers={openOverviewBuyerReview}
               onOpenSubmittedOrders={openSubmittedOrders}
             />
           )}
 
-          {section === "orders" && (
+          {sectionAllowed && section === "orders" && (
             <OrdersSection
               orders={orders}
               loading={ordersLoading}
@@ -2101,7 +2217,15 @@ function AdminDashboardContent({
             />
           )}
 
-          {section === "buyers" && (
+          {sectionAllowed && section === "buyers" && buyerCleanupPending && (
+            <p
+              role="status"
+              className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950"
+            >
+              {t("sessionCleanupPending")}
+            </p>
+          )}
+          {sectionAllowed && section === "buyers" && (
             <>
               {buyerId !== null && (
                 <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border border-brand/20 bg-brand/5 p-3 text-sm font-semibold text-slate-800">
@@ -2135,27 +2259,33 @@ function AdminDashboardContent({
             </>
           )}
 
-          {section === "media" && (
+          {sectionAllowed && section === "media" && (
             <MediaSection
               initialAssetId={mediaAssetId}
               onInitialAssetClear={clearMediaAssetSelection}
             />
           )}
 
-          {section === "manual" && <AdminUserManual onNavigate={setSection} />}
+          {sectionAllowed && section === "manual" && <AdminUserManual onNavigate={setSection} />}
 
-          {section === "staff" && !isCatalogStaff && <StaffSection />}
-          {section === "business-content" && isCatalogStaff && (
-            <BannerSection onDirtyChange={onBusinessContentDirtyChange} />
+          {sectionAllowed && section === "staff" && !isCatalogStaff && (
+            <StaffSection onDirtyChange={onBusinessContentDirtyChange} />
           )}
-          {section === "business-content" && !isCatalogStaff && (
-            <BusinessContentSection
-              onSaved={onPortalRefresh}
-              onDirtyChange={onBusinessContentDirtyChange}
-            />
-          )}
+          {sectionAllowed &&
+            section === "business-content" &&
+            !access.can("business.settings.manage") && (
+              <BannerSection onDirtyChange={onBusinessContentDirtyChange} />
+            )}
+          {sectionAllowed &&
+            section === "business-content" &&
+            access.can("business.settings.manage") && (
+              <BusinessContentSection
+                onSaved={onPortalRefresh}
+                onDirtyChange={onBusinessContentDirtyChange}
+              />
+            )}
 
-          {section === "catalog" && (
+          {sectionAllowed && section === "catalog" && (
             <>
               <CatalogSection
                 products={catalogProducts}
@@ -2216,348 +2346,358 @@ function AdminDashboardContent({
                 />
               )}
 
-              {showAddProduct && (
-                <Dialog
-                  kicker={t("newProduct")}
-                  title={newProductId ? t("reviewImageEnhancements") : t("addToCatalog")}
-                  closeLabel={imageUploading ? t("uploadInProgress") : t("close")}
-                  onClose={() => requestCloseProduct("add")}
-                >
-                  <form onSubmit={handleAddProduct} className="space-y-6">
-                    {productEditorError && (
-                      <div
-                        className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
-                        role="alert"
-                      >
-                        {productEditorError}
-                      </div>
-                    )}
-                    {productNotice && (
-                      <div
-                        className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold"
-                        role="status"
-                      >
-                        {productNotice}
-                      </div>
-                    )}
-                    <ProductFormFields
-                      value={newProduct}
-                      categories={categories}
-                      categoriesLoading={categoriesLoading}
-                      categoriesError={categoryLoadError}
-                      onRetryCategories={() => {
-                        void categoriesQuery.refetch();
-                      }}
-                      errors={productFormErrors}
-                      validationAttempt={productValidationAttempt}
-                      skuEditable={newProductId === null}
-                      skuAvailable={newProductId === null ? skuAvailable : null}
-                      disabled={newProductId !== null || productSaving}
-                      imageUploading={imageUploading}
-                      pendingPreviews={pendingPreviews}
-                      onFieldChange={(field, value) => {
-                        updateProductFormDirty(true);
-                        setNewProduct((product) => ({
-                          ...product,
-                          [field]: value,
-                          ...(field === "category"
-                            ? {
-                                additional_category_ids: product.additional_category_ids.filter(
-                                  (id) =>
-                                    categories.find((category) => category.id === id)?.name !==
-                                    value,
-                                ),
-                              }
-                            : {}),
-                        }));
-                        setProductFormErrors((errors) => ({
-                          ...errors,
-                          [field]: undefined,
-                        }));
-                      }}
-                      onPriceUnitChange={(price_unit: PriceUnit) => {
-                        updateProductFormDirty(true);
-                        setNewProduct((product) => ({
-                          ...product,
-                          price_unit,
-                          pieces_per_unit: piecesPerUnitForSelection(
+              {access.canAll("catalog.write", "catalog.prices.write", "inventory.adjust") &&
+                showAddProduct && (
+                  <Dialog
+                    kicker={t("newProduct")}
+                    title={newProductId ? t("reviewImageEnhancements") : t("addToCatalog")}
+                    closeLabel={imageUploading ? t("uploadInProgress") : t("close")}
+                    onClose={() => requestCloseProduct("add")}
+                  >
+                    <form onSubmit={handleAddProduct} className="space-y-6">
+                      {productEditorError && (
+                        <div
+                          className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
+                          role="alert"
+                        >
+                          {productEditorError}
+                        </div>
+                      )}
+                      {productNotice && (
+                        <div
+                          className="p-3 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-700 text-xs font-semibold"
+                          role="status"
+                        >
+                          {productNotice}
+                        </div>
+                      )}
+                      <ProductFormFields
+                        value={newProduct}
+                        categories={categories}
+                        categoriesLoading={categoriesLoading}
+                        categoriesError={categoryLoadError}
+                        onRetryCategories={() => {
+                          void categoriesQuery.refetch();
+                        }}
+                        errors={productFormErrors}
+                        validationAttempt={productValidationAttempt}
+                        skuEditable={newProductId === null}
+                        skuAvailable={newProductId === null ? skuAvailable : null}
+                        disabled={newProductId !== null || productSaving}
+                        imageUploading={imageUploading}
+                        pendingPreviews={pendingPreviews}
+                        onFieldChange={(field, value) => {
+                          updateProductFormDirty(true);
+                          setNewProduct((product) => ({
+                            ...product,
+                            [field]: value,
+                            ...(field === "category"
+                              ? {
+                                  additional_category_ids: product.additional_category_ids.filter(
+                                    (id) =>
+                                      categories.find((category) => category.id === id)?.name !==
+                                      value,
+                                  ),
+                                }
+                              : {}),
+                          }));
+                          setProductFormErrors((errors) => ({
+                            ...errors,
+                            [field]: undefined,
+                          }));
+                        }}
+                        onPriceUnitChange={(price_unit: PriceUnit) => {
+                          updateProductFormDirty(true);
+                          setNewProduct((product) => ({
+                            ...product,
                             price_unit,
-                            product.pieces_per_unit,
-                          ),
-                          custom_unit_label:
-                            price_unit === "custom"
-                              ? product.price_unit === "custom"
-                                ? product.custom_unit_label
-                                : ""
-                              : "",
-                        }));
-                        setProductFormErrors((errors) => ({ ...errors, price_unit: undefined }));
-                      }}
-                      onAdditionalCategoriesChange={(ids) => {
-                        updateProductFormDirty(true);
-                        setNewProduct((product) => ({ ...product, additional_category_ids: ids }));
-                        setProductFormErrors((errors) => ({
-                          ...errors,
-                          additional_category_ids: undefined,
-                        }));
-                      }}
-                      onLocalizedFieldChange={(language: Language, field, value) => {
-                        updateProductFormDirty(true);
-                        setNewProduct((product) => ({
-                          ...product,
-                          localized: {
-                            ...product.localized,
-                            [language]: { ...product.localized?.[language], [field]: value },
-                          },
-                        }));
-                      }}
-                      onToggleShowStock={(show) => {
-                        updateProductFormDirty(true);
-                        setNewProduct((product) => ({
-                          ...product,
-                          show_stock_to_buyers: show,
-                        }));
-                      }}
-                      onImageUpload={(event) => {
-                        updateProductFormDirty(true);
-                        handleImageUpload(event);
-                      }}
-                      onRemoveImage={(url) => {
-                        updateProductFormDirty(true);
-                        removeStagedImage(url);
-                        setNewProduct((product) => ({
-                          ...product,
-                          image_urls: product.image_urls.filter((image) => image !== url),
-                        }));
-                      }}
-                      onOpenMediaPicker={() => setPickerTarget("new")}
-                    />
-                    {newProductId !== null && renderEnhancementPanel()}
-                    <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-                      <button
-                        type="button"
-                        className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
-                        disabled={imageUploading || productSaving}
-                        onClick={() => requestCloseProduct("add")}
-                      >
-                        {newProductId ? t("close") : t("cancel")}
-                      </button>
-                      {newProductId === null && (
+                            pieces_per_unit: piecesPerUnitForSelection(
+                              price_unit,
+                              product.pieces_per_unit,
+                            ),
+                            custom_unit_label:
+                              price_unit === "custom"
+                                ? product.price_unit === "custom"
+                                  ? product.custom_unit_label
+                                  : ""
+                                : "",
+                          }));
+                          setProductFormErrors((errors) => ({ ...errors, price_unit: undefined }));
+                        }}
+                        onAdditionalCategoriesChange={(ids) => {
+                          updateProductFormDirty(true);
+                          setNewProduct((product) => ({
+                            ...product,
+                            additional_category_ids: ids,
+                          }));
+                          setProductFormErrors((errors) => ({
+                            ...errors,
+                            additional_category_ids: undefined,
+                          }));
+                        }}
+                        onLocalizedFieldChange={(language: Language, field, value) => {
+                          updateProductFormDirty(true);
+                          setNewProduct((product) => ({
+                            ...product,
+                            localized: {
+                              ...product.localized,
+                              [language]: { ...product.localized?.[language], [field]: value },
+                            },
+                          }));
+                        }}
+                        onToggleShowStock={(show) => {
+                          updateProductFormDirty(true);
+                          setNewProduct((product) => ({
+                            ...product,
+                            show_stock_to_buyers: show,
+                          }));
+                        }}
+                        onImageUpload={(event) => {
+                          updateProductFormDirty(true);
+                          handleImageUpload(event);
+                        }}
+                        onRemoveImage={(url) => {
+                          updateProductFormDirty(true);
+                          removeStagedImage(url);
+                          setNewProduct((product) => ({
+                            ...product,
+                            image_urls: product.image_urls.filter((image) => image !== url),
+                          }));
+                        }}
+                        onOpenMediaPicker={() => setPickerTarget("new")}
+                      />
+                      {newProductId !== null && renderEnhancementPanel()}
+                      <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                        <button
+                          type="button"
+                          className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+                          disabled={imageUploading || productSaving}
+                          onClick={() => requestCloseProduct("add")}
+                        >
+                          {newProductId ? t("close") : t("cancel")}
+                        </button>
+                        {newProductId === null && (
+                          <AsyncButton
+                            type="submit"
+                            className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors flex items-center gap-1.5"
+                            pending={productSaving}
+                            disabled={imageUploading || skuAvailable === false}
+                            pendingLabel={t("saving")}
+                          >
+                            <Plus size={14} aria-hidden="true" /> {t("saveProduct")}
+                          </AsyncButton>
+                        )}
+                      </div>
+                    </form>
+                  </Dialog>
+                )}
+              {["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"].some(
+                access.can,
+              ) &&
+                editingProduct && (
+                  <Dialog
+                    kicker={t("editProduct")}
+                    title={editingProduct.name}
+                    closeLabel={imageUploading ? t("uploadInProgress") : t("close")}
+                    onClose={() => requestCloseProduct("edit")}
+                  >
+                    <form onSubmit={handleSaveEditProduct} className="space-y-6">
+                      {(productEditorError || productDetailError) && (
+                        <div
+                          className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
+                          role="alert"
+                        >
+                          {productEditorError || productDetailError}
+                        </div>
+                      )}
+                      {productConflict && (
+                        <div
+                          role="group"
+                          aria-label={t("productEditConflict")}
+                          className="flex flex-wrap gap-3"
+                        >
+                          <button
+                            type="button"
+                            disabled={productDetailLoading || productSaving}
+                            onClick={async () => {
+                              const result = await editProductQuery.refetch();
+                              if (!result.data) return;
+                              await releaseStaged();
+                              openEditProduct(result.data);
+                            }}
+                          >
+                            {t("catalogReloadLatest")}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={productDetailLoading || productSaving}
+                            onClick={async () => {
+                              const result = await editProductQuery.refetch();
+                              if (!result.data?.updatedAt) return;
+                              setEditingProduct((current) =>
+                                current?.id === result.data?.id
+                                  ? { ...current, updatedAt: result.data.updatedAt }
+                                  : current,
+                              );
+                              setProductConflict(false);
+                              setCatalogError(t("catalogDraftReview"));
+                            }}
+                          >
+                            {t("catalogReapplyDraft")}
+                          </button>
+                        </div>
+                      )}
+                      <ProductFormFields
+                        value={{
+                          ...editingProduct,
+                          description: editingProduct.description ?? "",
+                          image_urls: editingProduct.images,
+                        }}
+                        categories={categories}
+                        categoriesLoading={categoriesLoading}
+                        categoriesError={categoryLoadError}
+                        onRetryCategories={() => {
+                          void categoriesQuery.refetch();
+                        }}
+                        errors={productFormErrors}
+                        validationAttempt={productValidationAttempt}
+                        skuEditable={false}
+                        disabled={productSaving || productDetailLoading || imageUploading}
+                        imagesLoading={productDetailLoading}
+                        imageUploading={imageUploading}
+                        imageAssets={imageEnhancements}
+                        pendingPreviews={pendingPreviews}
+                        onFieldChange={(field: ProductFormField, value) => {
+                          if (productSaving) return;
+                          updateProductFormDirty(true);
+                          setEditingProduct((product) =>
+                            product
+                              ? {
+                                  ...product,
+                                  [field]: value,
+                                  ...(field === "category"
+                                    ? {
+                                        additional_category_ids:
+                                          product.additional_category_ids.filter(
+                                            (id) =>
+                                              categories.find((category) => category.id === id)
+                                                ?.name !== value,
+                                          ),
+                                      }
+                                    : {}),
+                                }
+                              : null,
+                          );
+                          setProductFormErrors((errors) => ({
+                            ...errors,
+                            [field]: undefined,
+                          }));
+                        }}
+                        onPriceUnitChange={(price_unit: PriceUnit) => {
+                          if (productSaving) return;
+                          updateProductFormDirty(true);
+                          setEditingProduct((product) =>
+                            product
+                              ? {
+                                  ...product,
+                                  price_unit,
+                                  pieces_per_unit: piecesPerUnitForSelection(
+                                    price_unit,
+                                    product.pieces_per_unit,
+                                  ),
+                                  custom_unit_label:
+                                    price_unit === "custom"
+                                      ? product.price_unit === "custom"
+                                        ? product.custom_unit_label
+                                        : ""
+                                      : "",
+                                }
+                              : product,
+                          );
+                          setProductFormErrors((errors) => ({ ...errors, price_unit: undefined }));
+                        }}
+                        onAdditionalCategoriesChange={(ids) => {
+                          if (productSaving) return;
+                          updateProductFormDirty(true);
+                          setEditingProduct((product) =>
+                            product ? { ...product, additional_category_ids: ids } : null,
+                          );
+                          setProductFormErrors((errors) => ({
+                            ...errors,
+                            additional_category_ids: undefined,
+                          }));
+                        }}
+                        onLocalizedFieldChange={(language: Language, field, value) => {
+                          if (productSaving) return;
+                          updateProductFormDirty(true);
+                          setEditingProduct((product) =>
+                            product
+                              ? {
+                                  ...product,
+                                  localized: {
+                                    ...product.localized,
+                                    [language]: {
+                                      ...product.localized?.[language],
+                                      [field]: value,
+                                    },
+                                  },
+                                }
+                              : null,
+                          );
+                        }}
+                        onToggleShowStock={(show) => {
+                          if (productSaving) return;
+                          updateProductFormDirty(true);
+                          setEditingProduct((product) =>
+                            product ? { ...product, show_stock_to_buyers: show } : null,
+                          );
+                        }}
+                        onImageUpload={(event) => {
+                          if (productSaving) return;
+                          updateProductFormDirty(true);
+                          handleEditImageUpload(event);
+                        }}
+                        onRemoveImage={(url) => {
+                          if (productSaving) return;
+                          updateProductFormDirty(true);
+                          removeStagedImage(url);
+                          setEditingProduct((product) =>
+                            product
+                              ? {
+                                  ...product,
+                                  images: product.images.filter((image) => image !== url),
+                                }
+                              : null,
+                          );
+                        }}
+                        onOpenMediaPicker={() => {
+                          if (!productSaving) setPickerTarget("edit");
+                        }}
+                      />
+                      {renderEnhancementPanel()}
+                      <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
+                        <button
+                          type="button"
+                          className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
+                          disabled={imageUploading || productSaving}
+                          onClick={() => requestCloseProduct("edit")}
+                        >
+                          {t("cancel")}
+                        </button>
                         <AsyncButton
                           type="submit"
                           className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors flex items-center gap-1.5"
                           pending={productSaving}
-                          disabled={imageUploading || skuAvailable === false}
+                          disabled={productDetailLoading || imageUploading}
                           pendingLabel={t("saving")}
                         >
-                          <Plus size={14} aria-hidden="true" /> {t("saveProduct")}
+                          <Check size={14} aria-hidden="true" /> {t("saveChanges")}
                         </AsyncButton>
-                      )}
-                    </div>
-                  </form>
-                </Dialog>
-              )}
-              {editingProduct && (
-                <Dialog
-                  kicker={t("editProduct")}
-                  title={editingProduct.name}
-                  closeLabel={imageUploading ? t("uploadInProgress") : t("close")}
-                  onClose={() => requestCloseProduct("edit")}
-                >
-                  <form onSubmit={handleSaveEditProduct} className="space-y-6">
-                    {(productEditorError || productDetailError) && (
-                      <div
-                        className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs"
-                        role="alert"
-                      >
-                        {productEditorError || productDetailError}
                       </div>
-                    )}
-                    {productConflict && (
-                      <div
-                        role="group"
-                        aria-label={t("productEditConflict")}
-                        className="flex flex-wrap gap-3"
-                      >
-                        <button
-                          type="button"
-                          disabled={productDetailLoading || productSaving}
-                          onClick={async () => {
-                            const result = await editProductQuery.refetch();
-                            if (!result.data) return;
-                            await releaseStaged();
-                            openEditProduct(result.data);
-                          }}
-                        >
-                          {t("catalogReloadLatest")}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={productDetailLoading || productSaving}
-                          onClick={async () => {
-                            const result = await editProductQuery.refetch();
-                            if (!result.data?.updatedAt) return;
-                            setEditingProduct((current) =>
-                              current?.id === result.data?.id
-                                ? { ...current, updatedAt: result.data.updatedAt }
-                                : current,
-                            );
-                            setProductConflict(false);
-                            setCatalogError(t("catalogDraftReview"));
-                          }}
-                        >
-                          {t("catalogReapplyDraft")}
-                        </button>
-                      </div>
-                    )}
-                    <ProductFormFields
-                      value={{
-                        ...editingProduct,
-                        description: editingProduct.description ?? "",
-                        image_urls: editingProduct.images,
-                      }}
-                      categories={categories}
-                      categoriesLoading={categoriesLoading}
-                      categoriesError={categoryLoadError}
-                      onRetryCategories={() => {
-                        void categoriesQuery.refetch();
-                      }}
-                      errors={productFormErrors}
-                      validationAttempt={productValidationAttempt}
-                      skuEditable={false}
-                      disabled={productSaving || productDetailLoading || imageUploading}
-                      imagesLoading={productDetailLoading}
-                      imageUploading={imageUploading}
-                      imageAssets={imageEnhancements}
-                      pendingPreviews={pendingPreviews}
-                      onFieldChange={(field: ProductFormField, value) => {
-                        if (productSaving) return;
-                        updateProductFormDirty(true);
-                        setEditingProduct((product) =>
-                          product
-                            ? {
-                                ...product,
-                                [field]: value,
-                                ...(field === "category"
-                                  ? {
-                                      additional_category_ids:
-                                        product.additional_category_ids.filter(
-                                          (id) =>
-                                            categories.find((category) => category.id === id)
-                                              ?.name !== value,
-                                        ),
-                                    }
-                                  : {}),
-                              }
-                            : null,
-                        );
-                        setProductFormErrors((errors) => ({
-                          ...errors,
-                          [field]: undefined,
-                        }));
-                      }}
-                      onPriceUnitChange={(price_unit: PriceUnit) => {
-                        if (productSaving) return;
-                        updateProductFormDirty(true);
-                        setEditingProduct((product) =>
-                          product
-                            ? {
-                                ...product,
-                                price_unit,
-                                pieces_per_unit: piecesPerUnitForSelection(
-                                  price_unit,
-                                  product.pieces_per_unit,
-                                ),
-                                custom_unit_label:
-                                  price_unit === "custom"
-                                    ? product.price_unit === "custom"
-                                      ? product.custom_unit_label
-                                      : ""
-                                    : "",
-                              }
-                            : product,
-                        );
-                        setProductFormErrors((errors) => ({ ...errors, price_unit: undefined }));
-                      }}
-                      onAdditionalCategoriesChange={(ids) => {
-                        if (productSaving) return;
-                        updateProductFormDirty(true);
-                        setEditingProduct((product) =>
-                          product ? { ...product, additional_category_ids: ids } : null,
-                        );
-                        setProductFormErrors((errors) => ({
-                          ...errors,
-                          additional_category_ids: undefined,
-                        }));
-                      }}
-                      onLocalizedFieldChange={(language: Language, field, value) => {
-                        if (productSaving) return;
-                        updateProductFormDirty(true);
-                        setEditingProduct((product) =>
-                          product
-                            ? {
-                                ...product,
-                                localized: {
-                                  ...product.localized,
-                                  [language]: { ...product.localized?.[language], [field]: value },
-                                },
-                              }
-                            : null,
-                        );
-                      }}
-                      onToggleShowStock={(show) => {
-                        if (productSaving) return;
-                        updateProductFormDirty(true);
-                        setEditingProduct((product) =>
-                          product ? { ...product, show_stock_to_buyers: show } : null,
-                        );
-                      }}
-                      onImageUpload={(event) => {
-                        if (productSaving) return;
-                        updateProductFormDirty(true);
-                        handleEditImageUpload(event);
-                      }}
-                      onRemoveImage={(url) => {
-                        if (productSaving) return;
-                        updateProductFormDirty(true);
-                        removeStagedImage(url);
-                        setEditingProduct((product) =>
-                          product
-                            ? {
-                                ...product,
-                                images: product.images.filter((image) => image !== url),
-                              }
-                            : null,
-                        );
-                      }}
-                      onOpenMediaPicker={() => {
-                        if (!productSaving) setPickerTarget("edit");
-                      }}
-                    />
-                    {renderEnhancementPanel()}
-                    <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-slate-100">
-                      <button
-                        type="button"
-                        className="min-h-[40px] px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors"
-                        disabled={imageUploading || productSaving}
-                        onClick={() => requestCloseProduct("edit")}
-                      >
-                        {t("cancel")}
-                      </button>
-                      <AsyncButton
-                        type="submit"
-                        className="min-h-[40px] px-5 rounded-xl bg-brand hover:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors flex items-center gap-1.5"
-                        pending={productSaving}
-                        disabled={productDetailLoading || imageUploading}
-                        pendingLabel={t("saving")}
-                      >
-                        <Check size={14} aria-hidden="true" /> {t("saveChanges")}
-                      </AsyncButton>
-                    </div>
-                  </form>
-                </Dialog>
-              )}
-              {showCategories && (
+                    </form>
+                  </Dialog>
+                )}
+              {access.can("categories.write") && showCategories && (
                 <CategoryManagerDialog
                   categories={categories}
                   loading={categoriesLoading}
@@ -2581,7 +2721,7 @@ function AdminDashboardContent({
             </>
           )}
 
-          {selectedOrderId !== null && (
+          {access.can("orders.read") && selectedOrderId !== null && (
             <AdminOrderDetailModal
               orderId={selectedOrderId}
               onClose={() => {

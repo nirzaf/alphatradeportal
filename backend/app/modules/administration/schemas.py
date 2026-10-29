@@ -1,5 +1,6 @@
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+from uuid import UUID, uuid4
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -17,6 +18,10 @@ class SuperAdminUserOut(BaseModel):
     email_verified: bool = False
     mfa_enabled: bool = False
     session_count: int = 0
+    active_session_count: int = 0
+    verification_method: Literal["email_otp", "buyer_login"] | None = None
+    sessions_as_of: datetime | None = None
+    access_version: int | None = None
     last_active_at: datetime | None = None
 
 
@@ -35,21 +40,32 @@ class ReasonRequest(BaseModel):
     @field_validator("reason", "confirmation", mode="before")
     @classmethod
     def trim_nonblank_values(cls, value: str) -> str:
+        if not isinstance(value, str):
+            raise ValueError("must be text")
         normalized = value.strip()
         if not normalized:
             raise ValueError("must not be blank")
         return normalized
 
 
+class SessionRevokeRequest(ReasonRequest):
+    operation_id: UUID = Field(default_factory=uuid4)
+
+
 class StatusRequest(ReasonRequest):
+    expected_version: int | None = Field(default=None, strict=True, ge=1)
     status: Literal["active", "rejected", "suspended", "disabled"]
 
 
 class RoleRequest(ReasonRequest):
+    expected_version: int | None = Field(default=None, strict=True, ge=1)
     role: Literal["admin", "super_admin"]
 
 
 class BulkStatusRequest(StatusRequest):
+    expected_versions: dict[int, Annotated[int, Field(strict=True, ge=1)]] | None = Field(
+        default=None, max_length=100
+    )
     user_ids: list[int] = Field(min_length=1, max_length=100)
 
 

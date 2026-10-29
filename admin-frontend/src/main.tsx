@@ -1,3 +1,4 @@
+import { LogoutNotice } from "@alphatrade/shared";
 import { PwaBoundary } from "@alphatrade/shared/pwa";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -30,6 +31,7 @@ void initializeSupportSession("admin").then(() => {
                   enabled={import.meta.env.PROD && !import.meta.env.PWA_REMOVING}
                   release={import.meta.env.VITE_RELEASE_SHA}
                 >
+                  <LogoutNotice />
                   <App />
                 </PwaBoundary>
               </SupportSessionBoundary>

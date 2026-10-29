@@ -1,6 +1,16 @@
+import { listAccessRoles } from "@/api/access";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useCallback, useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BrowserRouter, useInRouterContext, useLocation, useSearchParams } from "react-router-dom";
+import {
+  BrowserRouter,
+  createBrowserRouter,
+  RouterProvider,
+  useBlocker,
+  useInRouterContext,
+  useLocation,
+  useSearchParams,
+} from "react-router-dom";
 import {
   Activity,
   Archive,
@@ -75,6 +85,13 @@ import {
   useSuperAdminUsers,
 } from "@/hooks/useSuperAdminData";
 
+const UserSecurityDetails = lazy(
+  () => import("@alphatrade/shared/components/common/UserSecurityDetails"),
+);
+const AccountSecurityPanel = lazy(
+  () => import("@alphatrade/shared/components/common/AccountSecurityPanel"),
+);
+
 const NotificationMenu = lazy(
   () => import("@alphatrade/shared/components/common/NotificationMenu"),
 );
@@ -97,9 +114,14 @@ const RecoveryPanel = lazy(loadRecoveryPanel);
 const FeedbackPanel = lazy(loadFeedbackPanel);
 const CockpitOverview = lazy(loadCockpitOverview);
 
+const loadAccessRolesSection = () => import("@/components/access/AccessRolesSection");
+const AccessRolesSection = lazy(loadAccessRolesSection);
+
 type Section =
   | "overview"
   | "users"
+  | "access-roles"
+  | "account-security"
   | "orders"
   | "database"
   | "logs"
@@ -112,6 +134,7 @@ type Section =
   | "feedback";
 type SuperAdminQueryUpdate = string | number | undefined;
 const sectionPreload: Partial<Record<Section, () => Promise<unknown>>> = {
+  "access-roles": loadAccessRolesSection,
   overview: loadCockpitOverview,
   database: loadDatabasePanel,
   logs: loadLogsPanel,
@@ -127,6 +150,8 @@ const sectionPreload: Partial<Record<Section, () => Promise<unknown>>> = {
 const sections: Section[] = [
   "overview",
   "users",
+  "access-roles",
+  "account-security",
   "orders",
   "database",
   "logs",
@@ -745,6 +770,25 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const { toast, showToast } = useToast();
   const queryClient = useQueryClient();
   const [searchParams, setSearchParams] = useSearchParams();
+  const [securityDirty, setSecurityDirty] = useState(false);
+  const securityDirtyRef = useRef(false);
+  const updateSecurityDirty = useCallback((dirty: boolean) => {
+    securityDirtyRef.current = dirty;
+    setSecurityDirty(dirty);
+  }, []);
+  const securityBlocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      securityDirtyRef.current && currentLocation.search !== nextLocation.search,
+  );
+  const selectedUserId = positiveSafeInteger(searchParams.get("securityUserId"));
+  const roleOptions = useInfiniteQuery({
+    queryKey: ["user-access-role-options"],
+    enabled: selectedUserId !== null,
+    initialPageParam: 1,
+    queryFn: ({ signal, pageParam }) => listAccessRoles({ page: pageParam, limit: 100 }, signal),
+    getNextPageParam: (last) => (last.page * last.limit < last.total ? last.page + 1 : undefined),
+    retry: false,
+  });
   const querySection = searchParams.get("section");
   const section: Section = isSection(querySection) ? querySection : "overview";
   const pageFromQuery = (key: string) => {
@@ -778,6 +822,15 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const [pendingSettingsRefresh, setPendingSettingsRefresh] = useState(false);
   const [action, setAction] = useState<PrivilegedAction | null>(null);
   const [actionError, setActionError] = useState("");
+  const [actionConflict, setActionConflict] = useState(false);
+  useEffect(() => {
+    setActionConflict(false);
+  }, [action?.title]);
+  const [securityWarning, setSecurityWarning] = useState<
+    "securityResetDeliveryPending" | "accessUnknown" | null
+  >(null);
+  const [uncertainResetTargets, setUncertainResetTargets] = useState<number[]>([]);
+  const [cleanupPending, setCleanupPending] = useState(false);
   const [reprocessDialogOpen, setReprocessDialogOpen] = useState(false);
   const [openAsPortal, setOpenAsPortal] = useState<"admin" | "buyer" | "catalog_staff" | null>(
     null,
@@ -938,16 +991,42 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   }, [settingsDirty]);
 
   const runAction = async (input: api.Confirmation) => {
-    if (!action || pending) return;
+    if (!action || pending || actionConflict) return;
     setPending(true);
     setError("");
     setActionError("");
     try {
-      await action.run(input);
+      const result = await action.run(input);
       setAction(null);
-      showToast(t("profileSaved"));
+      const cleanup =
+        typeof result === "object" && result !== null && "cleanup_status" in result
+          ? result.cleanup_status
+          : null;
+      setCleanupPending(cleanup === "cleanup_pending");
+      const notificationFailed =
+        typeof result === "object" &&
+        result !== null &&
+        "security_committed" in result &&
+        result.security_committed === true &&
+        "notification_sent" in result &&
+        result.notification_sent === false;
+      setSecurityWarning(notificationFailed ? "securityResetDeliveryPending" : null);
+      if (cleanup !== "cleanup_pending" && !notificationFailed) showToast(t("profileSaved"));
       await load();
     } catch (cause) {
+      if (cause instanceof RequestError && cause.status === 409 && action.versioned) {
+        setActionConflict(true);
+        setActionError(t("accessConflict"));
+        return;
+      }
+      if (cause instanceof RequestError && cause.code === "AUTH_SECURITY_OUTCOME_UNCONFIRMED") {
+        if (action.securityTargetId)
+          setUncertainResetTargets((current) => [...current, action.securityTargetId!]);
+        setAction(null);
+        setSecurityWarning("accessUnknown");
+        await load();
+        return;
+      }
       if (
         cause instanceof RequestError &&
         [
@@ -970,6 +1049,33 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
       setPending(false);
     }
   };
+  async function reloadActionVersion() {
+    if (!action?.versioned) return;
+    const spec = action.versioned;
+    const fresh = await usersQuery.refetch();
+    const ids = spec.kind === "bulk" ? spec.ids : [spec.id];
+    const rows = ids.map((id) => fresh.data?.items.find((row) => row.id === id));
+    if (fresh.isError || rows.some((row) => !row || !row.access_version)) {
+      setActionError(
+        "The target or version is unavailable. Close this dialog and refresh the directory.",
+      );
+      return;
+    }
+    const versions = Object.fromEntries(rows.map((row) => [String(row!.id), row!.access_version!]));
+    setAction({
+      ...action,
+      run: (input) =>
+        spec.kind === "bulk"
+          ? api.bulkStatusChange(ids, spec.value, input, versions)
+          : spec.kind === "status"
+            ? api.statusChange(spec.id, spec.value, input, versions[String(spec.id)])
+            : api.roleChange(spec.id, spec.value, input, versions[String(spec.id)]),
+    });
+    setActionConflict(false);
+    setActionError(
+      "Current versions reloaded. Review your reason and confirmation before submitting.",
+    );
+  }
   const userConfirmation = (row: api.ManagedUser) => row.email || `USER ${row.id}`;
   const allowedUserStatusTargets = (row: api.ManagedUser): string[] => {
     if (row.role !== "buyer") {
@@ -1086,6 +1192,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
   const navigation: Array<[Section, typeof Activity, string]> = [
     ["overview", Activity, t("overview")],
     ["users", Users, t("allUsers")],
+    ["access-roles", ShieldCheck, "Access roles"],
+    ["account-security", LockKeyhole, "My account security"],
     ["orders", ShoppingCart, t("orders")],
     ["database", Database, t("databaseOperations")],
     ["logs", ScrollText, t("liveLogs")],
@@ -1163,7 +1271,10 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           </button>
           <button
             type="button"
-            onClick={() => void logout()}
+            onClick={() => {
+              if (!securityDirty || window.confirm("Discard unsaved access changes and sign out?"))
+                void logout();
+            }}
             className="min-h-11 border-0 bg-transparent px-2 text-slate-500 flex items-center gap-1.5 text-xs font-bold hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
           >
             <LogOut size={16} aria-hidden="true" />
@@ -1265,6 +1376,26 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                 }}
               />
             )}
+            {securityWarning && (
+              <p
+                role="alert"
+                className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950"
+              >
+                {t(securityWarning)}
+              </p>
+            )}
+            {cleanupPending && (
+              <p
+                role="status"
+                className="mb-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950"
+              >
+                {t("sessionCleanupPending")}
+              </p>
+            )}
+            {section === "access-roles" && (
+              <AccessRolesSection onDirtyChange={updateSecurityDirty} />
+            )}
+            {section === "account-security" && <AccountSecurityPanel />}
             {section === "users" && (
               <>
                 <section className="overflow-hidden rounded-xl border border-border bg-white shadow-sm">
@@ -1341,11 +1472,27 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       {bulkStatusTargets.map((status) => (
                         <button
                           key={status}
+                          disabled={
+                            selectedUsers.length !== selected.length ||
+                            selectedUsers.some((row) => !row.access_version)
+                          }
                           onClick={() =>
                             setAction({
                               title: t("bulkUpdate"),
                               confirmation: `UPDATE ${selected.length} USERS`,
-                              run: (input) => api.bulkStatusChange(selected, status, input),
+                              versioned: { kind: "bulk", ids: [...selected], value: status },
+                              run: (input) =>
+                                api.bulkStatusChange(
+                                  selected,
+                                  status,
+                                  input,
+                                  Object.fromEntries(
+                                    selectedUsers.map((row) => [
+                                      String(row.id),
+                                      row.access_version!,
+                                    ]),
+                                  ),
+                                ),
                             })
                           }
                           className="min-h-11 px-2.5 rounded-lg border border-border bg-white text-ink-muted text-xs font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1.5"
@@ -1383,6 +1530,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                             <input
                               aria-label={`Select ${row.email || row.name}`}
                               type="checkbox"
+                              disabled={!row.access_version}
                               checked={selected.includes(row.id)}
                               onChange={(event) =>
                                 setSelected((current) =>
@@ -1403,7 +1551,19 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                             <small className="block truncate">{row.email}</small>
                             <small className="block truncate">
                               {row.email_verified ? t("emailVerified") : t("emailUnverified")} ·{" "}
-                              {row.session_count} {t("sessionsLabel")}
+                              {row.active_session_count == null
+                                ? t("securityUnavailable")
+                                : `${row.active_session_count} ${t("sessionsLabel")}`}
+                            </small>
+                            <small className="block">
+                              {row.verification_method === "email_otp"
+                                ? "Email OTP login"
+                                : row.verification_method === "buyer_login"
+                                  ? "Buyer login"
+                                  : "Verification method unavailable"}
+                              {row.sessions_as_of
+                                ? ` · As of ${formatDateTime(row.sessions_as_of)}`
+                                : ""}
                             </small>
                             {row.status_reason && (
                               <small className="block text-error">{row.status_reason}</small>
@@ -1443,7 +1603,7 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                       },
                       {
                         key: "mfa",
-                        label: t("mfa"),
+                        label: "Legacy TOTP enrollment",
                         render: (row) => (row.mfa_enabled ? t("enabled") : t("notEnrolled")),
                       },
                       {
@@ -1452,14 +1612,29 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                         render: (row) =>
                           row.id ? (
                             <div className="flex flex-wrap items-center gap-1.5">
+                              <button
+                                type="button"
+                                className="min-h-11 rounded-lg border border-border px-3 font-bold"
+                                onClick={() => updateRouteParams({ securityUserId: row.id! })}
+                              >
+                                User details
+                              </button>
                               {allowedUserStatusTargets(row).map((status) => (
                                 <button
                                   key={status}
+                                  disabled={!row.access_version}
                                   onClick={() =>
                                     setAction({
                                       title: `${t("status")}: ${status}`,
                                       confirmation: userConfirmation(row),
-                                      run: (input) => api.statusChange(row.id!, status, input),
+                                      versioned: { kind: "status", id: row.id!, value: status },
+                                      run: (input) =>
+                                        api.statusChange(
+                                          row.id!,
+                                          status,
+                                          input,
+                                          row.access_version!,
+                                        ),
                                     })
                                   }
                                   type="button"
@@ -1484,11 +1659,23 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                               {row.role === "admin" && (
                                 <button
                                   type="button"
+                                  disabled={!row.access_version}
                                   onClick={() =>
                                     setAction({
                                       title: t("promoteSuperAdmin"),
                                       confirmation: userConfirmation(row),
-                                      run: (input) => api.roleChange(row.id!, "super_admin", input),
+                                      versioned: {
+                                        kind: "role",
+                                        id: row.id!,
+                                        value: "super_admin",
+                                      },
+                                      run: (input) =>
+                                        api.roleChange(
+                                          row.id!,
+                                          "super_admin",
+                                          input,
+                                          row.access_version!,
+                                        ),
                                     })
                                   }
                                   className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
@@ -1500,11 +1687,19 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                               {row.role === "super_admin" && (
                                 <button
                                   type="button"
+                                  disabled={!row.access_version}
                                   onClick={() =>
                                     setAction({
                                       title: t("demoteAdmin"),
                                       confirmation: userConfirmation(row),
-                                      run: (input) => api.roleChange(row.id!, "admin", input),
+                                      versioned: { kind: "role", id: row.id!, value: "admin" },
+                                      run: (input) =>
+                                        api.roleChange(
+                                          row.id!,
+                                          "admin",
+                                          input,
+                                          row.access_version!,
+                                        ),
                                     })
                                   }
                                   className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
@@ -1514,9 +1709,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                 </button>
                               )}
                               <button
+                                disabled={uncertainResetTargets.includes(row.id!)}
                                 onClick={() =>
                                   setAction({
                                     title: t("resetMfa"),
+                                    securityTargetId: row.id!,
                                     confirmation: userConfirmation(row),
                                     run: (input) => api.mfaReset(row.id!, input),
                                   })
@@ -1528,9 +1725,11 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                 {t("resetMfa")}
                               </button>
                               <button
+                                disabled={uncertainResetTargets.includes(row.id!)}
                                 onClick={() =>
                                   setAction({
                                     title: t("resetPassword"),
+                                    securityTargetId: row.id!,
                                     confirmation: userConfirmation(row),
                                     run: (input) => api.passwordReset(row.id!, input),
                                   })
@@ -1541,22 +1740,10 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                                 <KeyRound size={15} aria-hidden="true" />
                                 {t("resetPassword")}
                               </button>
-                              <button
-                                onClick={() =>
-                                  setAction({
-                                    title: t("revokeSessions"),
-                                    confirmation: userConfirmation(row),
-                                    run: (input) => api.sessionsRevoke(row.id!, input),
-                                  })
-                                }
-                                type="button"
-                                className="min-h-11 px-2.5 rounded-md border border-border bg-white text-ink-muted text-[11px] font-extrabold hover:border-border-dark hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 flex items-center gap-1"
-                              >
-                                <LogOut size={15} aria-hidden="true" />
-                                {t("revokeSessions")}
-                              </button>
                             </div>
-                          ) : null,
+                          ) : (
+                            <span>{t("securityNoProfile")}</span>
+                          ),
                       },
                     ]}
                   />
@@ -2082,6 +2269,8 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
           action={action}
           pending={pending}
           error={actionError}
+          conflict={actionConflict}
+          onReload={action.versioned ? reloadActionVersion : undefined}
           onClose={() => {
             if (!pending) setAction(null);
           }}
@@ -2113,6 +2302,64 @@ function PortalContent({ user, onStepUpRequired }: { user: User; onStepUpRequire
                 {t("discardAndRefresh")}
               </button>
             </div>
+          </div>
+        </Dialog>
+      )}
+      {selectedUserId !== null && (
+        <Dialog
+          title="User security and access"
+          closeLabel={t("close")}
+          onClose={() => updateRouteParams({ securityUserId: undefined })}
+        >
+          {roleOptions.hasNextPage && (
+            <button
+              className="min-h-11 border rounded-lg px-4"
+              disabled={roleOptions.isFetchingNextPage}
+              onClick={() => void roleOptions.fetchNextPage()}
+            >
+              Load more assignable roles
+            </button>
+          )}
+          {roleOptions.isError && (
+            <p role="alert">
+              Access roles could not be loaded.{" "}
+              <button className="min-h-11 underline" onClick={() => void roleOptions.refetch()}>
+                Retry
+              </button>
+            </p>
+          )}
+          <UserSecurityDetails
+            key={selectedUserId}
+            target={{ kind: "super-admin", id: selectedUserId }}
+            roles={roleOptions.data?.pages.flatMap((page) => page.items) ?? []}
+            canEdit
+            onDirtyChange={updateSecurityDirty}
+          />
+        </Dialog>
+      )}
+      {securityBlocker.state === "blocked" && (
+        <Dialog
+          title="Unsaved access changes"
+          closeLabel={t("close")}
+          onClose={() => securityBlocker.reset()}
+        >
+          <p>Your draft has unsaved changes.</p>
+          <div className="flex gap-3">
+            <button
+              className="min-h-11 border rounded-lg px-4"
+              onClick={() => securityBlocker.reset()}
+            >
+              {t("cancel")}
+            </button>
+            <button
+              className="min-h-11 border rounded-lg px-4"
+              onClick={() => {
+                updateSecurityDirty(false);
+                securityBlocker.proceed();
+              }}
+            >
+              {t("discardChanges")}
+            </button>
           </div>
         </Dialog>
       )}
@@ -2178,9 +2425,11 @@ function Portal(props: { user: User; onStepUpRequired: () => void }) {
 }
 
 export default function App() {
-  return (
-    <BrowserRouter>
-      <AppContent />
-    </BrowserRouter>
-  );
+  const [router, setRouter] = useState<ReturnType<typeof createBrowserRouter> | null>(null);
+  useEffect(() => {
+    const instance = createBrowserRouter([{ path: "*", element: <AppContent /> }]);
+    setRouter(instance);
+    return () => instance.dispose();
+  }, []);
+  return router ? <RouterProvider router={router} /> : null;
 }

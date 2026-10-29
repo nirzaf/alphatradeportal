@@ -27,6 +27,7 @@ from app.modules.administration.runtime_settings import (
     invalidate_settings_cache,
 )
 from app.platform.auth.access import Admin, CatalogManager
+from app.platform.auth.policy import current_policy, require_permissions
 from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.settings.config import settings
@@ -93,6 +94,13 @@ async def get_admin_business_content(
 ) -> dict[str, Any]:
     values = await get_values(db)
     keys = BANNER_KEYS if _admin.role == "catalog_staff" else PUBLIC_CONTENT_KEYS
+    if _admin.role != "super_admin":
+        grants = (await current_policy(_admin, db))["result"].permissions
+        keys = tuple(
+            key
+            for key in keys
+            if ("banners.write" if key in BANNER_KEYS else "business.settings.manage") in grants
+        )
     return {
         "values": {key: values[key] for key in keys},
         "defaults": {key: SETTING_DEFAULTS[key] for key in keys},
@@ -115,6 +123,12 @@ async def patch_admin_business_content(
             status_code=422, detail=f"Unsupported content setting '{invalid_keys[0]}'"
         )
 
+    if admin.role != "super_admin":
+        required = {
+            "banners.write" if key in BANNER_KEYS else "business.settings.manage"
+            for key in body.values
+        }
+        await require_permissions(admin, db, *sorted(required))
     keys_to_update = tuple(body.values)
     existing_by_key = {}
     if keys_to_update:

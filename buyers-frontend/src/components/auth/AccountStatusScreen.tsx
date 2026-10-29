@@ -1,3 +1,4 @@
+import { AccountSecurityPanel } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
 import {
   AsyncButton,
@@ -75,6 +76,10 @@ export default function AccountStatusScreen({ status, reason, changedAt }: Accou
             {t("accountStatusSupportGuidance")}
           </p>
         )}
+        <details className="my-4">
+          <summary className="min-h-11 cursor-pointer font-bold">{t("securityTitle")}</summary>
+          <AccountSecurityPanel />
+        </details>
         <AsyncButton
           className="w-full min-h-[48px] rounded-xl font-bold text-sm cursor-pointer"
           type="button"

@@ -603,7 +603,8 @@ async def test_live_logs_use_incremental_cursor_deduplicate_window_and_audit(
 
 @pytest.mark.asyncio
 async def test_mutations_require_fresh_step_up_confirmation_and_reason(api_client, monkeypatch):
-    async def fake_invoke(*_args):
+    async def fake_invoke(*_args, payload):
+        assert payload["cutoff"]
         return None
 
     monkeypatch.setattr("app.modules.administration.router.auth_invoke", fake_invoke)
@@ -677,7 +678,9 @@ async def test_mutations_require_fresh_step_up_confirmation_and_reason(api_clien
 async def test_bulk_status_is_all_or_nothing_and_uses_one_revocation(api_client, monkeypatch):
     calls: list[list[str]] = []
 
-    async def fake_batch(auth_user_ids):
+    async def fake_batch(auth_user_ids, *, cutoffs):
+        assert set(cutoffs) == set(auth_user_ids)
+        assert all(datetime.fromisoformat(cutoff).tzinfo is not None for cutoff in cutoffs.values())
         calls.append(auth_user_ids)
 
     monkeypatch.setattr("app.modules.administration.router.revoke_sessions_batch", fake_batch)
@@ -706,7 +709,7 @@ async def test_bulk_status_is_all_or_nothing_and_uses_one_revocation(api_client,
         },
     )
     assert response.status_code == 200
-    assert response.json() == {"updated": 2}
+    assert response.json() == {"updated": 2, "cleanup_status": "success"}
     assert calls == [["bulk-one", "bulk-two"]]
     async with engine.connect() as connection:
         assert (
@@ -718,7 +721,8 @@ async def test_bulk_status_is_all_or_nothing_and_uses_one_revocation(api_client,
 
 @pytest.mark.asyncio
 async def test_concurrent_demotion_preserves_one_active_super_admin(api_client, monkeypatch):
-    async def fake_invoke(*_args):
+    async def fake_invoke(*_args, payload):
+        assert payload["cutoff"]
         return None
 
     monkeypatch.setattr("app.modules.administration.router.auth_invoke", fake_invoke)

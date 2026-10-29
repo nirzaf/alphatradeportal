@@ -24,6 +24,9 @@ class AuthenticatedUser:
     street_address: str | None = None
     business_type: str | None = None
     created_at: datetime | None = None
+    access_role_id: int | None = None
+    access_version: int = 1
+    sessions_valid_after: datetime | None = None
     last_active_at: datetime | None = None
     status_reason: str | None = None
     status_changed_at: datetime | None = None

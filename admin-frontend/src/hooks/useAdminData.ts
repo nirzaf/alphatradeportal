@@ -1,3 +1,4 @@
+import { useEffectiveAccess } from "@alphatrade/shared";
 import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -24,9 +25,10 @@ import { getMediaAsset, listMediaAssets, type ListMediaParams } from "@/api/medi
 import { getBusinessContent, type BusinessContentValues } from "@/api/businessContent";
 
 export function useAdminBuyerOrderingActivity(enabled: boolean) {
+  const access = useEffectiveAccess();
   return useQuery<AdminRetentionData, Error>({
     queryKey: queryKeys.adminBuyerOrderingActivity(),
-    enabled,
+    enabled: enabled && access.canAll("reports.read", "buyers.read"),
     staleTime: 15_000,
     retry: 0,
     queryFn: ({ signal }) => getAdminRetention(signal),
@@ -34,6 +36,7 @@ export function useAdminBuyerOrderingActivity(enabled: boolean) {
 }
 
 export function useAdminBuyers(filters: AdminBuyerFilters, enabled: boolean) {
+  const access = useEffectiveAccess();
   const queryFilters = {
     page: filters.page ?? 1,
     search: filters.search ?? "",
@@ -42,7 +45,7 @@ export function useAdminBuyers(filters: AdminBuyerFilters, enabled: boolean) {
   };
   return useQuery<AdminBuyerListResponse, Error>({
     queryKey: queryKeys.adminBuyers(queryFilters),
-    enabled,
+    enabled: enabled && access.can("buyers.read"),
     staleTime: 5_000,
     retry: 0,
     queryFn: ({ signal }) => getBuyers(queryFilters, signal),
@@ -50,6 +53,7 @@ export function useAdminBuyers(filters: AdminBuyerFilters, enabled: boolean) {
 }
 
 export function useAdminOrders(filters: AdminOrderFilters, enabled: boolean) {
+  const access = useEffectiveAccess();
   const queryFilters = {
     page: filters.page ?? 1,
     limit: filters.limit ?? 10,
@@ -59,7 +63,7 @@ export function useAdminOrders(filters: AdminOrderFilters, enabled: boolean) {
   };
   return useQuery<AdminOrderListResponse, Error>({
     queryKey: queryKeys.adminOrders(queryFilters),
-    enabled,
+    enabled: enabled && access.can("orders.read"),
     staleTime: 5_000,
     retry: 0,
     queryFn: ({ signal }) => listAdminOrders(queryFilters, signal),
@@ -84,6 +88,7 @@ export type AdminCatalogFilters = {
 };
 
 export function useAdminCatalog(filters: AdminCatalogFilters, enabled: boolean) {
+  const access = useEffectiveAccess();
   const search = useDebouncedValue(filters.search ?? "", 350);
   const queryFilters = {
     page: filters.page ?? 1,
@@ -94,7 +99,7 @@ export function useAdminCatalog(filters: AdminCatalogFilters, enabled: boolean) 
   } as const;
   return useQuery<AdminProductListResponse, Error>({
     queryKey: queryKeys.adminCatalog(queryFilters),
-    enabled,
+    enabled: enabled && access.can("catalog.read"),
     staleTime: 10_000,
     retry: 0,
     queryFn: ({ signal }) => listAdminProducts(queryFilters, signal),
@@ -102,9 +107,10 @@ export function useAdminCatalog(filters: AdminCatalogFilters, enabled: boolean) 
 }
 
 export function useAdminCategories(enabled: boolean) {
+  const access = useEffectiveAccess();
   return useQuery<ProductCategory[], Error>({
     queryKey: queryKeys.adminCategories(),
-    enabled,
+    enabled: enabled && access.can("catalog.read"),
     staleTime: 60_000,
     retry: 0,
     queryFn: ({ signal }) => listCategories(signal),
@@ -112,9 +118,10 @@ export function useAdminCategories(enabled: boolean) {
 }
 
 export function useAdminBusinessContent(enabled = true, refetchOnWindowFocus = true) {
+  const access = useEffectiveAccess();
   return useQuery<{ values: BusinessContentValues; defaults: BusinessContentValues }, Error>({
     queryKey: queryKeys.adminBusinessContent(),
-    enabled,
+    enabled: enabled && (access.can("business.settings.manage") || access.can("banners.write")),
     refetchOnWindowFocus,
     staleTime: 10_000,
     retry: 0,
@@ -123,9 +130,10 @@ export function useAdminBusinessContent(enabled = true, refetchOnWindowFocus = t
 }
 
 export function useAdminProduct(productId: number | null, enabled = true) {
+  const access = useEffectiveAccess();
   return useQuery<AdminProductDetail, Error>({
     queryKey: queryKeys.adminProduct(productId ?? 0),
-    enabled: enabled && productId !== null,
+    enabled: enabled && access.can("catalog.read") && productId !== null,
     staleTime: 30_000,
     retry: 0,
     queryFn: ({ signal }) => getProductDetail(productId as number, signal),
@@ -133,9 +141,10 @@ export function useAdminProduct(productId: number | null, enabled = true) {
 }
 
 export function useAdminImageEnhancements(productId: number | null, enabled = true) {
+  const access = useEffectiveAccess();
   return useQuery<{ items: ProductImageAsset[] }, Error>({
     queryKey: queryKeys.adminImageEnhancements(productId ?? 0),
-    enabled: enabled && productId !== null,
+    enabled: enabled && access.can("catalog.read") && productId !== null,
     staleTime: 2_000,
     retry: 0,
     refetchInterval: (query) =>
@@ -160,6 +169,7 @@ export type AdminMediaFilters = {
 };
 
 export function useAdminMedia(filters: AdminMediaFilters, enabled: boolean) {
+  const access = useEffectiveAccess();
   const search = useDebouncedValue(filters.search ?? "", 300);
   const queryFilters = {
     page: filters.page ?? 1,
@@ -170,7 +180,7 @@ export function useAdminMedia(filters: AdminMediaFilters, enabled: boolean) {
   } as const;
   return useQuery<MediaListResponse, Error>({
     queryKey: queryKeys.adminMedia(queryFilters),
-    enabled,
+    enabled: enabled && access.can("media.read"),
     staleTime: 10_000,
     retry: 0,
     queryFn: ({ signal }) => listMediaAssets(queryFilters, signal),
@@ -178,9 +188,10 @@ export function useAdminMedia(filters: AdminMediaFilters, enabled: boolean) {
 }
 
 export function useAdminMediaAsset(assetId: number | null, enabled = true) {
+  const access = useEffectiveAccess();
   return useQuery<MediaAssetItem, Error>({
     queryKey: queryKeys.adminMediaAsset(assetId ?? 0),
-    enabled: enabled && assetId !== null,
+    enabled: enabled && access.can("media.read") && assetId !== null,
     staleTime: 2_000,
     retry: 0,
     refetchInterval: (query) =>

@@ -57,7 +57,8 @@ if [ -n "${TEST_DATABASE_URL:-}" ]; then
   cd "$repo_dir"
   ENABLE_INVENTORY=true python3 -m pytest -m integration --junitxml="$artifact_dir/pytest.xml" backend/tests/integration
   AUTH_OTP_TEST_DATABASE_URL="$auth_database_url" \
-    pnpm --dir "$repo_dir" --filter alpha-trade-auth-service exec tsx --test --test-concurrency=1 test/buyer-auth.integration.test.ts
+    AUTH_G1_TEST_DATABASE_URL="$auth_database_url" \
+    pnpm --dir "$repo_dir" --filter alpha-trade-auth-service exec tsx --test --test-concurrency=1 test/buyer-auth.integration.test.ts test/group1-security.integration.test.ts
   exit 0
 fi
 
@@ -75,4 +76,5 @@ compose_build test-integration
 auth_otp_database_url="postgres://alphatrade_test:${TEST_DB_PASSWORD:-local-test-database-password}@test-db:5432/alphatrade_test"
 "${compose[@]}" run --rm --no-deps \
   -e AUTH_OTP_TEST_DATABASE_URL="$auth_otp_database_url" \
-  test-auth-migrate pnpm exec tsx --test --test-concurrency=1 test/buyer-auth.integration.test.ts
+  -e AUTH_G1_TEST_DATABASE_URL="$auth_otp_database_url" \
+  test-auth-migrate pnpm exec tsx --test --test-concurrency=1 test/buyer-auth.integration.test.ts test/group1-security.integration.test.ts

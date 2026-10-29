@@ -1,3 +1,4 @@
+import { PermissionGate } from "@alphatrade/shared";
 import {
   IconButton,
   Pagination,
@@ -108,20 +109,26 @@ export default function CatalogSection({
           <p className="text-sm text-slate-600 mt-1">{t("catalogManagementDesc")}</p>
         </div>
         <div className="flex items-center gap-2.5">
-          <button
-            className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center transition-colors cursor-pointer"
-            type="button"
-            onClick={onManageCategories}
+          <PermissionGate permission="categories.write">
+            <button
+              className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center transition-colors cursor-pointer"
+              type="button"
+              onClick={onManageCategories}
+            >
+              {t("manageCategories")}
+            </button>
+          </PermissionGate>
+          <PermissionGate
+            anyOf={["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"]}
           >
-            {t("manageCategories")}
-          </button>
-          <button
-            className="min-h-11 px-4 rounded-xl bg-brand text-white hover:bg-brand-dark font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-            type="button"
-            onClick={onAddProduct}
-          >
-            <Plus size={15} aria-hidden="true" /> {t("saveProduct")}
-          </button>
+            <button
+              className="min-h-11 px-4 rounded-xl bg-brand text-white hover:bg-brand-dark font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              type="button"
+              onClick={onAddProduct}
+            >
+              <Plus size={15} aria-hidden="true" /> {t("saveProduct")}
+            </button>
+          </PermissionGate>
         </div>
       </div>
 
@@ -310,13 +317,22 @@ export default function CatalogSection({
                       {t("clearFilters")}
                     </button>
                   )}
-                  <button
-                    type="button"
-                    className="min-h-11 px-3.5 rounded-xl bg-brand text-white hover:bg-brand-dark font-bold text-xs flex items-center gap-1.5 cursor-pointer"
-                    onClick={onAddProduct}
+                  <PermissionGate
+                    anyOf={[
+                      "catalog.write",
+                      "catalog.prices.write",
+                      "inventory.adjust",
+                      "media.write",
+                    ]}
                   >
-                    <Plus size={15} aria-hidden="true" /> {t("saveProduct")}
-                  </button>
+                    <button
+                      type="button"
+                      className="min-h-11 px-3.5 rounded-xl bg-brand text-white hover:bg-brand-dark font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                      onClick={onAddProduct}
+                    >
+                      <Plus size={15} aria-hidden="true" /> {t("saveProduct")}
+                    </button>
+                  </PermissionGate>
                 </div>
               </div>
             }
@@ -434,25 +450,43 @@ export default function CatalogSection({
                 label: t("actions"),
                 render: (product) => (
                   <div className="flex items-center gap-1.5">
-                    <IconButton
-                      className="size-11 rounded-xl"
-                      label={t("edit")}
-                      tooltip={t("editProductAction", { name: product.name })}
-                      icon={<Pencil size={14} />}
-                      onClick={() => onEditProduct(product)}
-                    />
-                    <IconButton
-                      className="size-11 rounded-xl"
-                      variant={product.active ? "danger" : "success"}
-                      label={product.active ? t("archive") : t("restore")}
-                      tooltip={
-                        product.active
-                          ? t("archiveProductAction", { name: product.name })
-                          : t("restoreProductAction", { name: product.name })
-                      }
-                      icon={product.active ? <Archive size={14} /> : <ArchiveRestore size={14} />}
-                      onClick={() => onStatus(product, !product.active)}
-                    />
+                    <PermissionGate
+                      anyOf={[
+                        "catalog.write",
+                        "catalog.prices.write",
+                        "inventory.adjust",
+                        "media.write",
+                      ]}
+                    >
+                      <IconButton
+                        className="size-11 rounded-xl"
+                        label={t("edit")}
+                        tooltip={t("editProductAction", { name: product.name })}
+                        icon={<Pencil size={14} />}
+                        onClick={() => onEditProduct(product)}
+                      />
+                    </PermissionGate>
+                    <PermissionGate
+                      anyOf={[
+                        "catalog.write",
+                        "catalog.prices.write",
+                        "inventory.adjust",
+                        "media.write",
+                      ]}
+                    >
+                      <IconButton
+                        className="size-11 rounded-xl"
+                        variant={product.active ? "danger" : "success"}
+                        label={product.active ? t("archive") : t("restore")}
+                        tooltip={
+                          product.active
+                            ? t("archiveProductAction", { name: product.name })
+                            : t("restoreProductAction", { name: product.name })
+                        }
+                        icon={product.active ? <Archive size={14} /> : <ArchiveRestore size={14} />}
+                        onClick={() => onStatus(product, !product.active)}
+                      />
+                    </PermissionGate>
                   </div>
                 ),
               },

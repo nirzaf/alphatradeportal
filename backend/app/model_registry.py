@@ -4,6 +4,11 @@ Alembic and startup import this module explicitly so platform database code does
 not need to know about business modules.
 """
 
+from app.modules.administration.access_models import (
+    AccessRole,
+    AccessRolePermission,
+    UserPermissionOverride,
+)
 from app.modules.administration.campaign_models import CampaignJob, CampaignRecipient
 from app.modules.administration.runtime_settings import SystemSetting
 from app.modules.analytics.models import CatalogAnalyticsEvent
@@ -43,6 +48,9 @@ from app.platform.observability.worker_heartbeat import WorkerHeartbeat
 from app.platform.storage.models import DerivedAssetCleanupJob
 
 __all__ = [
+    "AccessRole",
+    "AccessRolePermission",
+    "UserPermissionOverride",
     "AuditEvent",
     "CampaignJob",
     "CampaignRecipient",

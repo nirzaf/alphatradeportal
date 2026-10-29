@@ -1,0 +1,827 @@
+{
+  "GET /api/v1/health": {
+    "kind": "public",
+    "permissions": [],
+    "endpoint": "app.platform.http.health.health"
+  },
+  "GET /api/v1/health/live": {
+    "kind": "public",
+    "permissions": [],
+    "endpoint": "app.platform.http.health.health_live"
+  },
+  "GET /api/v1/health/ready": {
+    "kind": "public",
+    "permissions": [],
+    "endpoint": "app.platform.http.health.health_ready"
+  },
+  "GET /api/v1/system/logs/{correlation_id}": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.system_logs_router.system_logs_by_correlation"
+  },
+  "GET /api/v1/business-content": {
+    "kind": "public",
+    "permissions": [],
+    "endpoint": "app.modules.administration.business_content_router.get_public_business_content"
+  },
+  "GET /api/v1/admin/business-content": {
+    "kind": "business_content",
+    "permissions": [],
+    "endpoint": "app.modules.administration.business_content_router.get_admin_business_content"
+  },
+  "PATCH /api/v1/admin/business-content": {
+    "kind": "business_content",
+    "permissions": [],
+    "endpoint": "app.modules.administration.business_content_router.patch_admin_business_content"
+  },
+  "POST /api/v1/admin/business-content/broadcast": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "endpoint": "app.modules.administration.business_content_router.broadcast_promo_banner"
+  },
+  "POST /api/v1/admin/business-content/broadcast/preview": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "endpoint": "app.modules.administration.business_content_router.preview_promo_broadcast"
+  },
+  "GET /api/v1/admin/business-content/broadcast/{job_id}": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "endpoint": "app.modules.administration.business_content_router.get_promo_broadcast_job"
+  },
+  "GET /api/v1/users/me": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.users_router.me"
+  },
+  "GET /api/v1/users/active": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.users_router.active_me"
+  },
+  "PATCH /api/v1/users/me/profile": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.users_router.update_profile"
+  },
+  "GET /api/v1/admin/staff": {
+    "kind": "staff_security",
+    "permissions": ["staff.read"],
+    "endpoint": "app.modules.administration.staff_router.list_staff"
+  },
+  "POST /api/v1/admin/staff": {
+    "kind": "staff_security",
+    "permissions": ["staff.manage"],
+    "endpoint": "app.modules.administration.staff_router.create_staff"
+  },
+  "PATCH /api/v1/admin/staff/{staff_id}": {
+    "kind": "staff_security",
+    "permissions": ["staff.manage"],
+    "endpoint": "app.modules.administration.staff_router.update_staff"
+  },
+  "POST /api/v1/admin/staff/{staff_id}/password-reset": {
+    "kind": "staff_security",
+    "permissions": ["staff.manage"],
+    "endpoint": "app.modules.administration.staff_router.reset_staff_password"
+  },
+  "POST /api/v1/admin/staff/{staff_id}/invitation": {
+    "kind": "staff_security",
+    "permissions": ["staff.manage"],
+    "endpoint": "app.modules.administration.staff_router.resend_staff_invitation"
+  },
+  "GET /api/v1/buyer/saved-products": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.features_router.get_saved_products"
+  },
+  "POST /api/v1/buyer/saved-products/{product_id:int}": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.features_router.save_product"
+  },
+  "DELETE /api/v1/buyer/saved-products/{product_id:int}": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.features_router.unsave_product"
+  },
+  "POST /api/v1/buyer/saved-products/import": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.features_router.import_legacy_favorites"
+  },
+  "GET /api/v1/buyer/draft-cart": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.features_router.get_draft_cart"
+  },
+  "PUT /api/v1/buyer/draft-cart": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.features_router.save_draft_cart"
+  },
+  "DELETE /api/v1/buyer/draft-cart": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.features_router.delete_draft_cart"
+  },
+  "GET /api/v1/buyer/notification-preferences": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.features_router.get_notification_preferences"
+  },
+  "PATCH /api/v1/buyer/notification-preferences": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.features_router.patch_notification_preferences"
+  },
+  "GET /api/v1/onboarding/status": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.onboarding_router.onboarding_status"
+  },
+  "POST /api/v1/onboarding/profile": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.buyers.onboarding_router.create_profile"
+  },
+  "GET /api/v1/portal": {
+    "kind": "aggregate",
+    "permissions": [],
+    "endpoint": "app.modules.reporting.portal_router.get_portal_data"
+  },
+  "GET /api/v1/buyer/dashboard": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.reporting.portal_router.get_buyer_dashboard"
+  },
+  "GET /api/v1/admin/reporting/retention": {
+    "kind": "staff",
+    "permissions": ["reports.read", "buyers.read"],
+    "endpoint": "app.modules.reporting.portal_router.get_admin_retention"
+  },
+  "GET /api/v1/admin/buyers": {
+    "kind": "staff",
+    "permissions": ["buyers.read"],
+    "endpoint": "app.modules.reporting.admin_buyers_router.list_buyers"
+  },
+  "GET /api/v1/super-admin/cockpit/summary": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.reporting.cockpit_router.cockpit_summary"
+  },
+  "PATCH /api/v1/admin/buyers/{buyer_id}/status": {
+    "kind": "staff_security",
+    "permissions": ["buyers.manage"],
+    "endpoint": "app.modules.buyers.admin_router.update_buyer_status"
+  },
+  "POST /api/v1/admin/catalog": {
+    "kind": "product_fields",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.router.upsert_product"
+  },
+  "PUT /api/v1/admin/catalog": {
+    "kind": "product_fields",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.router.bulk_upsert_products"
+  },
+  "POST /api/v1/orders": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.orders.router.create_order"
+  },
+  "GET /api/v1/orders": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.orders.router.list_orders"
+  },
+  "GET /api/v1/orders/{order_number}": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.orders.router.order_detail"
+  },
+  "GET /api/v1/orders/{order_number}/reorder": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.orders.router.reorder_preview"
+  },
+  "POST /api/v1/orders/{order_number}/cancel": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.orders.router.cancel_order"
+  },
+  "GET /api/v1/orders/{order_number}/invoice": {
+    "kind": "signed_or_owned_invoice",
+    "permissions": [],
+    "endpoint": "app.modules.orders.router.download_order_invoice"
+  },
+  "GET /api/v1/invoices/{token}": {
+    "kind": "public",
+    "permissions": [],
+    "endpoint": "app.modules.orders.router.download_invoice_by_token"
+  },
+  "POST /api/v1/orders/{order_number}/claims": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.orders.claims_router.create_claim"
+  },
+  "GET /api/v1/claims": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.orders.claims_router.list_claims"
+  },
+  "GET /api/v1/claims/{claim_id}": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.orders.claims_router.get_claim"
+  },
+  "POST /api/v1/claims/{claim_id}/attachments": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.orders.claims_router.add_claim_attachment"
+  },
+  "GET /api/v1/claims/{claim_id}/attachments/{attachment_id}": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.orders.claims_router.download_claim_attachment"
+  },
+  "GET /api/v1/admin/claims/{claim_id}/attachments/{attachment_id}": {
+    "kind": "staff",
+    "permissions": ["orders.read"],
+    "endpoint": "app.modules.orders.claims_router.download_admin_claim_attachment"
+  },
+  "GET /api/v1/admin/claims": {
+    "kind": "staff",
+    "permissions": ["orders.read"],
+    "endpoint": "app.modules.orders.claims_router.list_admin_claims"
+  },
+  "GET /api/v1/admin/claims/{claim_id}": {
+    "kind": "staff",
+    "permissions": ["orders.read"],
+    "endpoint": "app.modules.orders.claims_router.get_admin_claim"
+  },
+  "PATCH /api/v1/admin/claims/{claim_id}": {
+    "kind": "staff",
+    "permissions": ["orders.manage"],
+    "endpoint": "app.modules.orders.claims_router.update_admin_claim"
+  },
+  "GET /api/v1/admin/orders": {
+    "kind": "staff",
+    "permissions": ["orders.read"],
+    "endpoint": "app.modules.orders.admin_router.list_orders_admin"
+  },
+  "GET /api/v1/admin/orders/{order_id}": {
+    "kind": "staff",
+    "permissions": ["orders.read"],
+    "endpoint": "app.modules.orders.admin_router.order_detail_admin"
+  },
+  "POST /api/v1/admin/orders/{order_id}/approve": {
+    "kind": "staff",
+    "permissions": ["orders.manage"],
+    "endpoint": "app.modules.orders.admin_router.approve_order"
+  },
+  "POST /api/v1/admin/orders/{order_id}/reject": {
+    "kind": "staff",
+    "permissions": ["orders.manage"],
+    "endpoint": "app.modules.orders.admin_router.reject_order"
+  },
+  "POST /api/v1/admin/orders/{order_id}/alter": {
+    "kind": "staff",
+    "permissions": ["orders.manage"],
+    "endpoint": "app.modules.orders.admin_router.alter_order"
+  },
+  "PATCH /api/v1/admin/orders/{order_id}/status": {
+    "kind": "staff",
+    "permissions": ["orders.manage"],
+    "endpoint": "app.modules.orders.admin_router.update_order_status"
+  },
+  "PUT /api/v1/admin/orders/{order_id}/items": {
+    "kind": "staff",
+    "permissions": ["orders.manage"],
+    "endpoint": "app.modules.orders.admin_router.update_fulfillment"
+  },
+  "POST /api/v1/admin/orders/{order_id}/shipment": {
+    "kind": "staff",
+    "permissions": ["orders.manage"],
+    "endpoint": "app.modules.orders.admin_router.record_shipment"
+  },
+  "GET /api/v1/catalog": {
+    "kind": "catalog",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.list_catalog"
+  },
+  "GET /api/v1/catalog/v2": {
+    "kind": "catalog",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.list_catalog_v2"
+  },
+  "GET /api/v1/catalog/categories": {
+    "kind": "catalog",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.list_catalog_categories"
+  },
+  "GET /api/v1/catalog/{product_id}": {
+    "kind": "catalog",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.catalog_detail"
+  },
+  "POST /api/v1/admin/products/bulk-upsert": {
+    "kind": "product_fields",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.bulk_upsert"
+  },
+  "GET /api/v1/admin/products": {
+    "kind": "staff",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.list_admin_products"
+  },
+  "GET /api/v1/admin/products/sku-availability": {
+    "kind": "staff",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.sku_availability"
+  },
+  "GET /api/v1/admin/products/{product_id}": {
+    "kind": "staff",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.get_admin_product"
+  },
+  "POST /api/v1/admin/products": {
+    "kind": "product_fields",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.create_product"
+  },
+  "PATCH /api/v1/admin/products/{product_id}": {
+    "kind": "product_fields",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.patch_product"
+  },
+  "PATCH /api/v1/admin/products/{product_id}/status": {
+    "kind": "product_fields",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.update_product_status"
+  },
+  "PUT /api/v1/admin/products/{product_id}": {
+    "kind": "product_fields",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.replace_product"
+  },
+  "POST /api/v1/admin/products/{product_id}/image-enhancements": {
+    "kind": "staff",
+    "permissions": ["media.write"],
+    "endpoint": "app.modules.catalog.products_router.queue_image_enhancements"
+  },
+  "POST /api/v1/admin/products/{product_id}/image-enhancements/review": {
+    "kind": "staff",
+    "permissions": ["media.write"],
+    "endpoint": "app.modules.catalog.products_router.review_image_enhancements"
+  },
+  "GET /api/v1/admin/products/{product_id}/image-enhancements": {
+    "kind": "staff",
+    "permissions": ["media.read"],
+    "endpoint": "app.modules.catalog.products_router.get_image_enhancements"
+  },
+  "GET /api/v1/admin/categories": {
+    "kind": "staff",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.products_router.list_admin_categories"
+  },
+  "POST /api/v1/admin/categories": {
+    "kind": "staff",
+    "permissions": ["categories.write"],
+    "endpoint": "app.modules.catalog.products_router.create_category"
+  },
+  "PATCH /api/v1/admin/categories/{category_id}": {
+    "kind": "staff",
+    "permissions": ["categories.write"],
+    "endpoint": "app.modules.catalog.products_router.patch_category"
+  },
+  "DELETE /api/v1/admin/categories/{category_id}": {
+    "kind": "staff",
+    "permissions": ["categories.write"],
+    "endpoint": "app.modules.catalog.products_router.delete_category"
+  },
+  "GET /api/v1/notifications/stream": {
+    "kind": "notifications",
+    "permissions": [],
+    "endpoint": "app.modules.notifications.router.stream_notifications"
+  },
+  "GET /api/v1/notifications": {
+    "kind": "notifications",
+    "permissions": [],
+    "endpoint": "app.modules.notifications.router.list_notifications"
+  },
+  "PATCH /api/v1/notifications/read": {
+    "kind": "notifications",
+    "permissions": [],
+    "endpoint": "app.modules.notifications.router.mark_notifications_read"
+  },
+  "PATCH /api/v1/notifications/{notification_id}/read": {
+    "kind": "notifications",
+    "permissions": [],
+    "endpoint": "app.modules.notifications.router.mark_read"
+  },
+  "GET /api/v1/notifications/stock-alerts": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.notifications.stock_alerts_router.list_stock_alerts"
+  },
+  "POST /api/v1/notifications/stock-alerts": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.notifications.stock_alerts_router.subscribe_stock_alert"
+  },
+  "DELETE /api/v1/notifications/stock-alerts/{product_id}": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.notifications.stock_alerts_router.remove_stock_alert"
+  },
+  "POST /api/v1/webhooks/usesend": {
+    "kind": "public",
+    "permissions": [],
+    "endpoint": "app.modules.notifications.webhook_router.receive_usesend_webhook"
+  },
+  "POST /api/v1/admin/upload/product-image": {
+    "kind": "staff",
+    "permissions": ["media.write"],
+    "endpoint": "app.modules.catalog.uploads_router.upload_product_image"
+  },
+  "POST /api/v1/admin/upload/product-images": {
+    "kind": "staff",
+    "permissions": ["media.write"],
+    "endpoint": "app.modules.catalog.uploads_router.upload_product_images"
+  },
+  "POST /api/v1/admin/upload/product-images/release": {
+    "kind": "staff",
+    "permissions": ["media.write"],
+    "endpoint": "app.modules.catalog.uploads_router.release_product_images"
+  },
+  "GET /api/v1/admin/media": {
+    "kind": "staff",
+    "permissions": ["media.read"],
+    "endpoint": "app.modules.media.router.list_media_assets"
+  },
+  "POST /api/v1/admin/media/upload": {
+    "kind": "staff",
+    "permissions": ["media.write"],
+    "endpoint": "app.modules.media.router.upload_media_assets"
+  },
+  "GET /api/v1/admin/media/{asset_id}": {
+    "kind": "staff",
+    "permissions": ["media.read"],
+    "endpoint": "app.modules.media.router.get_media_asset"
+  },
+  "PATCH /api/v1/admin/media/{asset_id}": {
+    "kind": "staff",
+    "permissions": ["media.write"],
+    "endpoint": "app.modules.media.router.update_media_asset"
+  },
+  "DELETE /api/v1/admin/media/{asset_id}": {
+    "kind": "staff",
+    "permissions": ["media.write"],
+    "endpoint": "app.modules.media.router.delete_media_asset"
+  },
+  "POST /api/v1/admin/media/{asset_id}/enhance": {
+    "kind": "staff",
+    "permissions": ["media.write"],
+    "endpoint": "app.modules.media.router.enhance_media_asset"
+  },
+  "POST /api/v1/admin/media/{asset_id}/enhance/apply": {
+    "kind": "staff",
+    "permissions": ["media.write"],
+    "endpoint": "app.modules.media.router.review_media_enhancement"
+  },
+  "POST /api/v1/admin/media/sync": {
+    "kind": "staff",
+    "permissions": ["media.write"],
+    "endpoint": "app.modules.media.router.sync_catalog_media"
+  },
+  "GET /api/v1/super-admin/database/entities": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.database_entities"
+  },
+  "GET /api/v1/super-admin/database/entities/{entity_key}/records": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.database_records"
+  },
+  "GET /api/v1/super-admin/users": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.list_users"
+  },
+  "PATCH /api/v1/super-admin/users/{user_id}/status": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.update_user_status"
+  },
+  "POST /api/v1/super-admin/users/{user_id}/mfa-reset": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.reset_user_mfa"
+  },
+  "POST /api/v1/super-admin/users/{user_id}/password-reset": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.emergency_password_reset"
+  },
+  "POST /api/v1/super-admin/users/{user_id}/sessions/revoke": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.revoke_user_sessions"
+  },
+  "PATCH /api/v1/super-admin/users/{user_id}/role": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.update_user_role"
+  },
+  "POST /api/v1/super-admin/users/bulk-status": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.bulk_update_status"
+  },
+  "POST /api/v1/super-admin/orders/{order_id}/override-decision": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.override_order_decision"
+  },
+  "GET /api/v1/super-admin/orders": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.list_eligible_orders"
+  },
+  "GET /api/v1/super-admin/settings": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.get_settings"
+  },
+  "PATCH /api/v1/super-admin/settings": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.patch_settings"
+  },
+  "GET /api/v1/super-admin/logs/sources": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.log_sources"
+  },
+  "GET /api/v1/super-admin/logs": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.logs"
+  },
+  "GET /api/v1/super-admin/logs/export": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.export_logs"
+  },
+  "GET /api/v1/super-admin/audit-logs": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.audit_logs"
+  },
+  "GET /api/v1/super-admin/audit-logs/export": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.export_audit_logs"
+  },
+  "GET /api/v1/super-admin/system/health": {
+    "kind": "public",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.system_health"
+  },
+  "GET /api/v1/super-admin/image-enhancements/usage": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.image_enhancement_usage"
+  },
+  "GET /api/v1/super-admin/image-enhancements/audit": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.image_enhancement_audit"
+  },
+  "POST /api/v1/super-admin/image-enhancements/reprocess": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.reprocess_image_enhancements"
+  },
+  "POST /api/v1/super-admin/maintenance/outbox/retry": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.router.retry_outbox"
+  },
+  "GET /api/v1/super-admin/communications/usage": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.communications_router.communication_usage"
+  },
+  "GET /api/v1/super-admin/communications/transactions": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.communications_router.mail_transactions"
+  },
+  "GET /api/v1/super-admin/backups/summary": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.recovery_router.backup_summary"
+  },
+  "GET /api/v1/super-admin/backups/jobs": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.recovery_router.backup_jobs"
+  },
+  "GET /api/v1/super-admin/backups/jobs/{job_id}": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.recovery_router.backup_job"
+  },
+  "GET /api/v1/super-admin/recovery-points": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.recovery_router.list_recovery_points"
+  },
+  "POST /api/v1/super-admin/backups/operations/{operation}": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.recovery_router.start_backup_operation"
+  },
+  "POST /api/v1/super-admin/restores/{recovery_point_id}/stage": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.recovery_router.stage_recovery_point"
+  },
+  "POST /api/v1/super-admin/restores/{job_id}/validate": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.recovery_router.validate_staged_restore"
+  },
+  "POST /api/v1/analytics/events": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.analytics.router.ingest_catalog_events"
+  },
+  "POST /api/v1/feedback": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.feedback.router.submit_buyer_feedback"
+  },
+  "POST /api/v1/admin/feedback": {
+    "kind": "staff",
+    "permissions": ["feedback.submit"],
+    "endpoint": "app.modules.feedback.router.submit_admin_feedback"
+  },
+  "GET /api/v1/super-admin/feedback": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.feedback.super_admin_router.list_feedback"
+  },
+  "GET /api/v1/super-admin/feedback/{feedback_id}": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.feedback.super_admin_router.get_feedback"
+  },
+  "PATCH /api/v1/super-admin/feedback/{feedback_id}": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.feedback.super_admin_router.update_feedback"
+  },
+  "DELETE /api/v1/super-admin/feedback/{feedback_id}": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.feedback.super_admin_router.delete_feedback"
+  },
+  "GET /api/v1/super-admin/feedback/{feedback_id}/attachments/{attachment_id}": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.feedback.super_admin_router.get_feedback_attachment"
+  },
+  "GET /api/v1/users/me/access": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.administration.access_router.my_access"
+  },
+  "GET /api/v1/super-admin/access/permissions": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.access_router.permission_catalog"
+  },
+  "GET /api/v1/super-admin/access/roles": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.access_router.list_access_roles"
+  },
+  "POST /api/v1/super-admin/access/roles": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.access_router.new_access_role"
+  },
+  "GET /api/v1/super-admin/access/roles/{role_id}": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.access_router.get_access_role"
+  },
+  "PATCH /api/v1/super-admin/access/roles/{role_id}": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.access_router.patch_access_role"
+  },
+  "POST /api/v1/super-admin/access/roles/{role_id}/archive": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.access_router.archive_access_role"
+  },
+  "GET /api/v1/super-admin/users/{user_id}/access": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.access_router.get_user_access"
+  },
+  "PUT /api/v1/super-admin/users/{user_id}/access": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.access_router.put_user_access"
+  },
+  "GET /api/v1/admin/staff/access-roles": {
+    "kind": "staff_security",
+    "permissions": ["staff.manage"],
+    "endpoint": "app.modules.administration.access_router.assignable_roles"
+  },
+  "GET /api/v1/admin/staff/{staff_id}/access": {
+    "kind": "staff_security",
+    "permissions": ["staff.manage"],
+    "endpoint": "app.modules.administration.access_router.get_staff_access"
+  },
+  "PUT /api/v1/admin/staff/{staff_id}/access": {
+    "kind": "staff_security",
+    "permissions": ["staff.manage"],
+    "endpoint": "app.modules.administration.access_router.put_staff_access"
+  },
+  "POST /api/v1/admin/staff/{staff_id}/lifecycle": {
+    "kind": "staff_security",
+    "permissions": ["staff.manage"],
+    "endpoint": "app.modules.administration.staff_router.staff_lifecycle"
+  },
+  "GET /api/v1/users/me/security": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.administration.user_security_router.own_security"
+  },
+  "GET /api/v1/users/me/sessions": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.administration.user_security_router.own_sessions"
+  },
+  "POST /api/v1/users/me/sessions/revoke-others": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.administration.user_security_router.revoke_own_other_sessions"
+  },
+  "POST /api/v1/users/me/sessions/{session_id}/revoke": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.administration.user_security_router.revoke_own_session"
+  },
+  "GET /api/v1/users/me/activity": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.administration.user_security_router.own_security_activity"
+  },
+  "GET /api/v1/super-admin/users/{user_id}/security": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.user_security_router.super_user_security"
+  },
+  "GET /api/v1/super-admin/users/{user_id}/sessions": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.user_security_router.super_user_sessions"
+  },
+  "POST /api/v1/super-admin/users/{user_id}/sessions/{session_id}/revoke": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.user_security_router.super_revoke_user_session"
+  },
+  "GET /api/v1/super-admin/users/{user_id}/activity": {
+    "kind": "fixed_super_admin",
+    "permissions": [],
+    "endpoint": "app.modules.administration.user_security_router.super_user_activity"
+  },
+  "GET /api/v1/admin/staff/{staff_id}/security": {
+    "kind": "staff_security",
+    "permissions": ["staff.read"],
+    "endpoint": "app.modules.administration.user_security_router.staff_security"
+  },
+  "GET /api/v1/admin/staff/{staff_id}/sessions": {
+    "kind": "staff_security",
+    "permissions": ["staff.sessions.read"],
+    "endpoint": "app.modules.administration.user_security_router.staff_sessions"
+  },
+  "POST /api/v1/admin/staff/{staff_id}/sessions/{session_id}/revoke": {
+    "kind": "staff_security",
+    "permissions": ["staff.sessions.revoke"],
+    "endpoint": "app.modules.administration.user_security_router.revoke_staff_session"
+  },
+  "GET /api/v1/admin/staff/{staff_id}/activity": {
+    "kind": "staff_security",
+    "permissions": ["staff.audit.read"],
+    "endpoint": "app.modules.administration.user_security_router.staff_activity"
+  }
+}

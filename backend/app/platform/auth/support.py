@@ -32,6 +32,7 @@ async def validate_support_grant(identity: dict[str, Any], db: AsyncSession) -> 
             JOIN portal_users target ON target.auth_user_id=v.value::jsonb->>'target_auth_id'
             WHERE v.expires_at > NOW() AND s.expires_at > NOW()
               AND s."superAdminVerifiedAt" BETWEEN NOW() - INTERVAL '7 days' AND NOW()
+              AND (actor.sessions_valid_after IS NULL OR s.created_at>actor.sessions_valid_after)
               AND actor.role='super_admin' AND actor.status='active'
               AND actor.id=:actor_id AND target.id=:target_id
               AND target.auth_user_id=:subject AND target.role=:role

@@ -37,6 +37,8 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
 # (section "ORM exports intentionally retained and why").
 EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
     "administration": {
+        "load_effective_access",
+        "lock_security_profile_rows",
         "AuditEvent",
         "AuthAdminServiceError",
         "AuthAuditLog",
@@ -136,6 +138,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "restore_archived_invoice_cache_asset",
     },
     "notifications": {
+        "notification_predicate",
         "CommunicationDeliveryEvent",
         "MailTransactionEvent",
         "USESEND_EVENT_TYPES",

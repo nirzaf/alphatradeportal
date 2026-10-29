@@ -12,6 +12,14 @@ This inventory separates HTTP wire contracts from intentional frontend view
 models. It prevents a handwritten UI type from being passed directly to
 `request<T>` when OpenAPI already owns a different serialized shape.
 
+Group 1 adds the access/security/session contracts described in
+[API](../API.md) and tracked in [Access control](../ACCESS_CONTROL.md). Shared security transport now lives in `packages/shared/src/api/access.ts`,
+Admin assignment/lifecycle in `admin-frontend/src/api/staff.ts`, and role
+management in `super-admin-frontend/src/api/access.ts`. Owning
+clients must use the existing authenticated transport, principal/cache fencing
+and generated contract workflow. Concurrent client/UI work is not acceptance
+evidence; do not infer browser or cross-subdomain behavior from this inventory.
+
 ## Classification
 
 - **A — generated directly:** the generated OpenAPI response is the value used

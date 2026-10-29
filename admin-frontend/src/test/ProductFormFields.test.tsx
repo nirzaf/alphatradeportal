@@ -591,3 +591,8 @@ it("labels scheduled offer inputs and links inline errors", () => {
   );
   cleanup();
 });
+
+vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
+  const { accessFixture } = await import("../../../packages/shared/test/accessFixture");
+  return { useEffectiveAccess: () => accessFixture() };
+});

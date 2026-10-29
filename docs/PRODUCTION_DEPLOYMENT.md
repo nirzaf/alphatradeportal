@@ -7,7 +7,7 @@ preservation, and rollback.
 
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `058_explicit_fulfillment`
+> **Backend migration head:** `059_staff_access_policy`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -180,7 +180,12 @@ provider webhook.
 ## Migration ownership
 
 Alembic owns portal tables and Better Auth owns auth-service schema changes.
-The repository source head is `058_explicit_fulfillment`. This source-controlled reference
+Migration 059 is also `high_risk`: it preserves staff restrictions/session
+cutoffs that older role-only code ignores. Automatic deployment must block newly
+staged 059; use the separately authorized procedure in
+[Deployment](./DEPLOYMENT.md#group-1-authorization-cutover-gate). No deployed
+enforcement-compatible source rollback has yet been demonstrated.
+The repository source head is `059_staff_access_policy`. This source-controlled reference
 does not prove the live database head; the live version must match the currently deployed
 commit. Migrations 053–055 are high-risk because older application code cannot interpret the
 expanded price-unit semantics or composition; automatic Release Gate/CD must block them and the
@@ -219,7 +224,7 @@ docker compose --env-file .env -p ckc \
   'SELECT version_num FROM alembic_version;'
 ```
 
-The source command must report `058_explicit_fulfillment`. Compare the live result with
+The source command must report `059_staff_access_policy`. Compare the live result with
 the deployed commit's migration head; it may remain at the prior head until the approved release
 has completed. Do not infer live state from this document.
 

@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 from typing import Annotated, Any, Awaitable, Callable
 
-from fastapi import Depends, HTTPException, status
-from sqlalchemy import String, column, select, table
+from fastapi import BackgroundTasks, Depends, HTTPException, Request, status
+from sqlalchemy import String, column, select, table, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.auth.jwt_verifier import CurrentIdentity
@@ -18,7 +18,9 @@ def register_user_loader(loader: UserLoader | None) -> None:
     _user_loader = loader
 
 
-async def resolve_current_portal_user(identity: CurrentIdentity, db: AsyncSession) -> Any:
+async def resolve_current_portal_user(
+    identity: CurrentIdentity, db: AsyncSession, request: Request | None = None
+) -> Any:
     auth_user_id = identity.get("sub")
     if not auth_user_id:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing subject")
@@ -65,6 +67,15 @@ async def resolve_current_portal_user(identity: CurrentIdentity, db: AsyncSessio
             actor_id=identity["support_actor_id"],
             support_session_id=identity["support_session_id"],
         )
+        if request is not None:
+            from app.platform.auth.route_policy import authorize_request_user
+
+            await authorize_request_user(user, identity, db, request)
+        return user
+    if request is not None:
+        from app.platform.auth.route_policy import authorize_request_user
+
+        await authorize_request_user(user, identity, db, request)
         return user
     now = datetime.now(timezone.utc)
     last_active_at = getattr(user, "last_active_at", None)
@@ -90,18 +101,39 @@ async def resolve_current_portal_user(identity: CurrentIdentity, db: AsyncSessio
     return user
 
 
+async def _activity_heartbeat(user_id: int) -> None:
+    # A separate best-effort transaction cannot pre-lock an actor row before
+    # security services acquire their documented ascending user-row locks.
+    try:
+        async with async_session() as db:
+            await db.execute(
+                text(
+                    "UPDATE portal_users SET last_active_at=NOW() WHERE id=:id AND (last_active_at IS NULL OR last_active_at < NOW()-INTERVAL '60 seconds')"
+                ),
+                {"id": user_id},
+            )
+            await db.commit()
+    except Exception as exc:
+        log_event(action="auth.activity_unavailable", level="WARN", error_type=type(exc).__name__)
+
+
 async def get_current_portal_user(
     identity: CurrentIdentity,
     db: Annotated[AsyncSession, Depends(get_db)],
+    request: Request,
+    background_tasks: BackgroundTasks,
 ) -> Any:
-    return await resolve_current_portal_user(identity, db)
+    user = await resolve_current_portal_user(identity, db, request)
+    if not identity.get("support_session_id"):
+        background_tasks.add_task(_activity_heartbeat, user.id)
+    return user
 
 
-async def get_current_stream_user(identity: CurrentIdentity) -> Any:
+async def get_current_stream_user(identity: CurrentIdentity, request: Request) -> Any:
     """Resolve and close the auth DB session before an SSE body starts."""
     async with async_session() as db:
         try:
-            user = await resolve_current_portal_user(identity, db)
+            user = await resolve_current_portal_user(identity, db, request)
             await db.commit()
             return user
         except Exception:

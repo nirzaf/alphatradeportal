@@ -2,6 +2,7 @@ import time
 
 import pytest
 from app.main import app
+from app.platform.auth.permissions import DEFAULT_PERMISSIONS
 from app.platform.database.database import engine
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
@@ -63,6 +64,22 @@ async def reset_database(monkeypatch):
             await connection.execute(
                 text(f"TRUNCATE TABLE {quoted_table_names} RESTART IDENTITY CASCADE")
             )
+        # The migrated system templates are authorization data, not an allow-all
+        # dependency override. Recreate their explicit seeds after fixture reset.
+        for persona, grants in DEFAULT_PERMISSIONS.items():
+            role_id = await connection.scalar(
+                text(
+                    "INSERT INTO access_roles (key,name,normalized_name,base_role,is_system) VALUES (:key,:name,:name,:persona,true) RETURNING id"
+                ),
+                {"key": "system_" + persona, "name": "default " + persona, "persona": persona},
+            )
+            for code in sorted(grants):
+                await connection.execute(
+                    text(
+                        "INSERT INTO access_role_permissions(access_role_id,permission_code) VALUES (:role,:code)"
+                    ),
+                    {"role": role_id, "code": code},
+                )
         await connection.execute(
             text("""
             INSERT INTO portal_users (business_name,contact_name,email,auth_user_id,role,status,language_preference)

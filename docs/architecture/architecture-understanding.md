@@ -10,7 +10,7 @@ refresh or check this model lives in
 >
 > **Last code audit:** 2026-09-03 on current `main`
 >
-> **Backend migration head:** `058_explicit_fulfillment`
+> **Backend migration head:** `059_staff_access_policy`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -114,7 +114,7 @@ feedback       -> buyers, notifications
 inventory      -> catalog
 media          -> catalog
 notifications  -> none
-orders         -> buyers, inventory, media, notifications
+orders         -> buyers, catalog, inventory, media, notifications
 reporting      -> buyers, catalog, notifications, orders
 ```
 
@@ -126,6 +126,39 @@ as equality, reject cycles and internal cross-module imports, pin facade
 exports, verify model ownership, keep reporting read-only, forbid the removed
 `app/config.py`, `app/database.py`, and `app/dependencies.py` compatibility
 aliases, and enforce clean app/worker composition roots.
+
+### Group 1 facade and provider map (2026-10-29)
+
+| Responsibility                                                                                    | Reusable platform entry                                                          | Feature-owned provider / public export                                                  | Composition or consumer                                              |
+| ------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Current security actor, support prohibition, persona/OTP/elevation and optional permission checks | `platform/auth/security.py::authorize_security_actor`                            | No feature provider; composes existing platform gates                                   | Administration security services and other guarded domain operations |
+| Request-local effective access                                                                    | `platform/auth/policy.py::register_policy_loader` / `current_policy`             | `administration.public.load_effective_access`, implemented in `access_policy.py`        | `main.py` registers the provider                                     |
+| Security transaction lock and ordered profile locking                                             | `platform/auth/policy.py::lock_security_users` / `register_security_user_locker` | `administration.public.lock_security_profile_rows`, implemented in `access_policy.py`   | `main.py` registers the row-lock provider                            |
+| Domain-filtered notification contents                                                             | Existing notification and aggregate query paths                                  | `notifications.public.notification_predicate`, implemented in `notifications/access.py` | Notifications and reporting use the reviewed facade                  |
+
+`authorize_security_actor` is domain-neutral platform policy rather than an
+administration service dependency. `lock_security_users` acquires the exclusive
+policy advisory lock and passes sorted distinct actor/target profile IDs to the
+registered domain locker; administration retains ORM profile-row locking and
+current-policy data ownership. Missing loader/locker registration returns
+`503 ACCESS_POLICY_UNAVAILABLE`. The existing lock ordering and transactional
+business/audit boundaries remain intact.
+
+The FastAPI composition root imports the two administration providers through
+`administration.public` and registers them without importing `access_policy.py`
+or `access_service.py` directly. Platform auth has no feature-module imports.
+`notification_predicate` keeps notification entity-to-domain mapping with its
+owner and lets reporting apply the same filter before aggregate/count queries;
+inbox visibility alone is not permission to read every notification's contents.
+
+`EXPECTED_PUBLIC_EXPORTS` in `test_architecture.py` intentionally gains only
+`load_effective_access`, `lock_security_profile_rows` and
+`notification_predicate` for this reconciliation. This is a reviewed symbol
+contract extension, not permission to import domain internals or arbitrary new
+exports. `EXPECTED_MODULE_DEPENDENCIES` is unchanged by the move, including its
+existing Buyer/Order catalog edges; no feature cycle is introduced. These are
+source-reviewed boundaries; final local verification and external release acceptance are recorded in
+[Access control](../ACCESS_CONTROL.md).
 
 ## 4. Authentication and authorization flow
 
@@ -149,6 +182,46 @@ Evidence: [auth policy](../../backend/app/platform/auth/access.py),
 [JWT verification](../../backend/app/platform/auth/jwt_verifier.py),
 [auth application](../../auth-service/src/app.ts), and
 [Better Auth configuration](../../auth-service/src/auth-factory.ts).
+
+### Group 1 policy and normal-session extension
+
+The local Group 1 implementation separates portal persona from an assigned staff
+access role. `permissions.py` owns finite keys/prerequisites and explicit defaults;
+`policy.py` receives the application-owned loader and ordered profile locker
+through `administration.public` registration in `main.py`; `security.py` owns
+the reusable actor check. Administration
+owns roles, overrides, lifecycle and versioned management. `route_policy.py` uses
+a complete exact-method inventory; reporting selects authorized query groups
+before data access, and catalog guards effective field changes.
+
+Normal JWTs bind to a live owned auth session and profile cutoff even for Buyer
+requests; profile-less onboarding remains possible with a live auth identity.
+`user_security_router.py` and `user_security_service.py` project safe self/target
+security data; separate grants gate cross-user sessions and activity. The auth
+bridge in `session-management.ts` owns session mutation and sanitized inventory.
+Its reads happen after closing the business read transaction; provider calls do
+not run under policy/user locks. Profile-less summary identifiers and profile
+fields are nullable, with no fabricated portal user.
+
+Migration 059 seeds immutable defaults and the shared SQL evaluator. Both Python
+and auth provisioning use the policy-lock contract (6401042901), user rows in
+ascending order, then role rows; security takes exclusive, guarded business writes
+shared. Heartbeats use a separate deferred transaction. Local concurrency, UI,
+contracts and migration/unsafe-rollback guard tests passed in final phase/full
+CI; live cutover, production RP/compatible recovery and physical/non-Chromium
+proof remain outside this local verification.
+[Access control](../ACCESS_CONTROL.md) owns G1-001–060 and supplied focused
+evidence; [Deployment](../DEPLOYMENT.md) gates recovery-controlled activation.
+
+Credential-security commands also cross the existing internal auth boundary:
+`user_security_service.py::credential_security_bridge` closes the business read
+transaction, then auth-service locks/rechecks sponsor/target scope and recent
+proof and atomically commits cutoff/version, session revocation and security
+audit before provider delivery. FastAPI emits no duplicate local security audit.
+Receipts distinguish security committed with notification unavailable from
+`AUTH_SECURITY_OUTCOME_UNCONFIRMED`; see [API](../API.md).
+The recorded-actions read model counts actual emitted `BUSINESS_ACTIONS` writer
+events, separately from target security history and notification receipts.
 
 ## 5. Order and inventory lifecycle
 
@@ -241,7 +314,7 @@ Evidence: [worker root](../../backend/app/worker.py),
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`058_explicit_fulfillment`**. Migration 025 adds
+The current Alembic head is **`059_staff_access_policy`**. Migration 025 adds
 the foundational database checks for:
 
 - valid order and email/SMS outbox states;
@@ -452,6 +525,9 @@ The deploy wrapper then:
    post-activation gate fails.
 
 This is automatic **source rollback**, not an automatic database downgrade.
+For Group 1/migration 059, it additionally requires proven authorization
+compatibility: older role-only code cannot be restored after restrictions are
+assigned. No deployed enforcement-compatible rollback target has been established.
 Evidence: [CI workflow](../../.github/workflows/ci.yml),
 [CD workflow](../../.github/workflows/cd.yml), and
 [deploy wrapper](../../infra/github-runners/deploy-commit).

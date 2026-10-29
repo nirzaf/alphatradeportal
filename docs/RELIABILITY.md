@@ -7,7 +7,7 @@ triage guide ([Debugging](./DEBUGGING.md)).
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `058_explicit_fulfillment`
+> **Backend migration head:** `059_staff_access_policy`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -62,6 +62,75 @@ use the Buyer dashboard support route and the Admin portal, but backend
 ownership and Buyer-only mutation checks remain active on every request. The
 full browser procedure is documented in [Portal access](./PORTAL_ACCESS.md).
 
+## Group 1 authorization consistency
+
+Local staff permissions fail closed for invalid assignments, unknown keys and
+unavailable policy authority. Exact method/path inventory rejects unknown routes;
+aggregate queries and effective product-field changes have separate guards.
+The advisory transaction lock 6401042901 is exclusive for security/policy writes
+and shared for guarded business mutations, before ascending user rows then role
+rows. The deferred heartbeat avoids taking an actor row before this lock.
+Business policy/audit changes commit together; auth session mutation/audit belong
+to the auth-service transaction. Provider I/O occurs outside business locks.
+
+Normal JWTs, including Buyer/profile-less identities, require an owned live
+session newer than the profile cutoff when present. Staff suspension/reactivation
+advances the cutoff atomically; post-commit cleanup is bounded to it. Cleanup
+failure remains visible and never restores access. Session-list and mutation
+bridge failures use `AUTH_SESSION_UNAVAILABLE` and
+`AUTH_SESSION_OUTCOME_UNCONFIRMED`; summaries expose unavailable rather than
+zero when session reads fail. A bulk revoke retry must retain its command
+snapshot, never recompute a wider cutoff. The existing Super Admin all-session
+revoke accepts optional UUID `operation_id` plus reason/confirmation and returns
+the auth-owned action receipt. A server-generated default preserves legacy input;
+new clients always supply a stable UUID for replay reconciliation. Changed
+status/role and bulk paths, including Buyer-target status, expose `cleanup_status`
+(`success`, `cleanup_pending`, `not_required`). Same-state non-Buyer status/role
+branches still omit it at this checkpoint. Catalog Staff
+lifecycle uses `pending` rather than `cleanup_pending`; clients must respect each
+contract. Forced-reset source is now reconciled through the credential-security
+bridge. Final `E2E_RETRIES=0 pnpm run test:ci` and `pnpm run check:phase` completed
+with EXIT 0 on application `f28870ef9388`. Actual final counts: 1,469 backend
+units, 249 backend PG, 55 auth PG, 209 Chromium browser and 15 built-PWA tests;
+root changed-line coverage 88% (6,474 lines, 769 missing). The final source
+`b22df2c67492` adds only an actual-059 rollback guard after root unit selection,
+covered separately by 67 passing policy/migration tests. Prior fixture/timezone/
+TypeScript/browser expectation failures were corrected and superseded. Both auth
+coverage helper modes passed without lowering thresholds. These are verified
+local guarantees; production cutover/RP/rollback, physical devices and
+non-Chromium acceptance remain separate in [Access control](./ACCESS_CONTROL.md).
+
+Credential-security commands commit sponsor/target revalidation, cutoff/version,
+captured-session revocation and auth audit in the auth transaction before mail.
+FastAPI writes no duplicate security audit. A valid public receipt with
+`security_committed:true, notification_sent:false` is a known partial outcome;
+committed security effects stay enforced despite delivery failure. An unconfirmed
+receipt returns `503 AUTH_SECURITY_OUTCOME_UNCONFIRMED` and requires state
+reconciliation. The recorded-actions metric separately uses actual emitted
+`BUSINESS_ACTIONS` names, including media-asset, product archive/restore and Admin
+business-content events, rather than invented action labels or auth receipts.
+
+Legacy Super Admin supplied versions are checked under locks; one stale bulk
+entry conflicts before any partial state/audit/cleanup effects. Omitted versions
+retain legacy compatibility; only the explicitly tightened Catalog Staff status
+PATCH requires missing-version 428. Custom role/access no-ops return 422 before
+version increment/audit, while old unchanged Super Admin status remains a no-op.
+Known auth denials retain safe code/status; unknown staff creation uses
+`STAFF_CREATION_OUTCOME_UNCONFIRMED`, with null invitation outcome distinct from
+known failed mail. The final unit, real-PG and browser results cover these refinements.
+
+The read-only activation preflight requires both `--writers-confirmed` and
+`--rollback-enforcement-confirmed`, false by default. A missing assertion blocks
+activation diagnostics; supplying it does not perform writer discovery or prove
+recovery. [Deployment](./DEPLOYMENT.md#group-1-authorization-cutover-gate) owns
+operator prerequisites.
+
+Migration 059 is high risk and recovery-controlled; old role-only source rollback
+can restore forbidden privileges. [Access control](./ACCESS_CONTROL.md) owns
+the precise defaults, schemas, concurrency decisions, supplied focused test
+evidence and still-open acceptance gates. These changes are Verified locally; no production deployment or deployed
+enforcement-compatible rollback artifact is implied.
+
 ## Agent and release evidence invariants
 
 The repository's fast `check:agent` gate validates its own tooling and the
@@ -111,7 +180,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The expected result is `058_explicit_fulfillment`.
+The expected result is `059_staff_access_policy`.
 
 Product price-unit checks admit legacy `each`, `10pc`, `12pc`, `24pc`, `40pc`,
 `60pc` and configurable `pcs`, `card`, `case`, `box`, `bottle`, `pack`,
@@ -152,7 +221,7 @@ acceptance for the same scoped key.
 
 Production CD starts migration services through Compose dependencies. It does
 not create a pre-migration dump or run a downgrade. Production migrations must
-remain compatible with the previous release until source rollback is no longer
+retain schema and authorization compatibility with the selected rollback release until source rollback is no longer
 needed, or a separately approved database recovery plan must exist.
 
 ## Realtime notification delivery

@@ -473,7 +473,7 @@ describe("admin application workflows", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  it("restricts Catalog Staff deep links to catalog without loading Admin data", async () => {
+  it("shows a useful forbidden state for Catalog Staff deep links without loading Admin data", async () => {
     authState.role = "catalog_staff";
     window.history.replaceState({}, "", "/?section=buyers");
     render(
@@ -481,8 +481,11 @@ describe("admin application workflows", () => {
         <App />
       </LanguageProvider>,
     );
-    await screen.findByRole("button", { name: "Add product" });
-    await waitFor(() => expect(window.location.search).toContain("section=catalog"));
+    await screen.findByText(
+      "You do not have access to this section. Choose an available section from the menu.",
+    );
+    expect(window.location.search).toContain("section=buyers");
+    expect(listAdminProducts).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Buyer management" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Order management" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Catalog Staff" })).toBeNull();
@@ -1976,4 +1979,15 @@ describe("admin application workflows", () => {
       else expect(payload).not.toHaveProperty("offer_price");
     },
   );
+});
+
+vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
+  const { accessFixture, baselineAdminPermissions, baselineCatalogPermissions } =
+    await import("../../../packages/shared/test/accessFixture");
+  return {
+    useEffectiveAccess: () =>
+      accessFixture(
+        authState.role === "catalog_staff" ? baselineCatalogPermissions : baselineAdminPermissions,
+      ),
+  };
 });

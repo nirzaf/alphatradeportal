@@ -1,3 +1,4 @@
+import { PermissionGate } from "@alphatrade/shared";
 import type { ReactNode } from "react";
 import { IconButton, localizeStatus, type PortalData, useLanguage } from "@alphatrade/shared";
 import { useAdminBuyerOrderingActivity } from "@/hooks/useAdminData";
@@ -302,14 +303,16 @@ export default function OverviewSection({
                             : formatNumber(stats.submittedOrders)}
                         </strong>
                       </div>
-                      <button
-                        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-ink transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                        type="button"
-                        onClick={onOpenSubmittedOrders}
-                      >
-                        {t("viewSubmittedOrders")}
-                        <ArrowRight size={15} aria-hidden="true" />
-                      </button>
+                      <PermissionGate permission="orders.read">
+                        <button
+                          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-ink transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          type="button"
+                          onClick={onOpenSubmittedOrders}
+                        >
+                          {t("viewSubmittedOrders")}
+                          <ArrowRight size={15} aria-hidden="true" />
+                        </button>
+                      </PermissionGate>
                     </div>
                   )}
 
@@ -332,14 +335,16 @@ export default function OverviewSection({
                           {formatNumber(stats.pendingBuyers)}
                         </strong>
                       </div>
-                      <button
-                        className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-ink transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                        type="button"
-                        onClick={onOpenBuyers}
-                      >
-                        {t("reviewBuyerAccounts")}
-                        <ArrowRight size={15} aria-hidden="true" />
-                      </button>
+                      <PermissionGate permission="buyers.read">
+                        <button
+                          className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-ink transition-colors hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                          type="button"
+                          onClick={onOpenBuyers}
+                        >
+                          {t("reviewBuyerAccounts")}
+                          <ArrowRight size={15} aria-hidden="true" />
+                        </button>
+                      </PermissionGate>
                     </div>
                   )}
                 </div>
@@ -364,248 +369,257 @@ export default function OverviewSection({
             ))}
           </div>
 
-          <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
-            <section
-              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
-              aria-labelledby="buyer-ordering-activity-heading"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <h2
-                    id="buyer-ordering-activity-heading"
-                    className="text-lg font-extrabold text-ink"
-                  >
-                    {t("buyerOrderingActivity")}
-                  </h2>
-                  <p className="mt-1 text-sm leading-5 text-slate-600">
-                    {t("buyerOrderingActivityDefinition")}
-                  </p>
+          <PermissionGate allOf={["reports.read", "buyers.read"]}>
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-2">
+              <section
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
+                aria-labelledby="buyer-ordering-activity-heading"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h2
+                      id="buyer-ordering-activity-heading"
+                      className="text-lg font-extrabold text-ink"
+                    >
+                      {t("buyerOrderingActivity")}
+                    </h2>
+                    <p className="mt-1 text-sm leading-5 text-slate-600">
+                      {t("buyerOrderingActivityDefinition")}
+                    </p>
+                  </div>
+                  {buyerActivityRefreshing && (
+                    <span className="shrink-0 text-xs font-semibold text-slate-600" role="status">
+                      {t("refreshing")}
+                    </span>
+                  )}
                 </div>
-                {buyerActivityRefreshing && (
-                  <span className="shrink-0 text-xs font-semibold text-slate-600" role="status">
-                    {t("refreshing")}
-                  </span>
-                )}
-              </div>
 
-              {buyerActivityError && (
-                <div
-                  className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
-                  role="alert"
-                >
-                  <p>
-                    {buyerActivity
-                      ? buyerActivityLastSuccessfulFetchAt !== null
-                        ? t("buyerActivityRefreshFailed", {
-                            date: formatDateTime(new Date(buyerActivityLastSuccessfulFetchAt)),
-                          })
-                        : buyerActivitySummary
+                {buyerActivityError && (
+                  <div
+                    className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                    role="alert"
+                  >
+                    <p>
+                      {buyerActivity
+                        ? buyerActivityLastSuccessfulFetchAt !== null
                           ? t("buyerActivityRefreshFailed", {
-                              date: formatDateTime(new Date(buyerActivitySummary.asOfUtc)),
+                              date: formatDateTime(new Date(buyerActivityLastSuccessfulFetchAt)),
                             })
-                          : t("buyerActivityUnavailable")
-                      : t("buyerActivityLoadFailed")}
-                  </p>
-                  <button
-                    className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg border border-red-300 bg-white px-3 font-semibold text-red-800 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
-                    type="button"
-                    onClick={() => void buyerActivityQuery.refetch()}
-                  >
-                    <RefreshCw size={15} aria-hidden="true" />
-                    {t("retry")}
-                  </button>
-                </div>
-              )}
-
-              {buyerActivityLoading && !buyerActivity && (
-                <div
-                  className="mt-4 grid grid-cols-3 gap-2"
-                  role="status"
-                  aria-busy="true"
-                  aria-label={t("loadingBuyerActivity")}
-                >
-                  {Array.from({ length: 3 }, (_, index) => (
-                    <div
-                      className="h-24 rounded-xl bg-slate-100 motion-safe:animate-pulse"
-                      key={index}
-                    />
-                  ))}
-                </div>
-              )}
-
-              {!buyerActivityLoading &&
-                (!buyerActivity || !buyerActivitySummary) &&
-                !buyerActivityError && (
-                  <p
-                    className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700"
-                    role="status"
-                  >
-                    {t("buyerActivityUnavailable")}
-                  </p>
+                          : buyerActivitySummary
+                            ? t("buyerActivityRefreshFailed", {
+                                date: formatDateTime(new Date(buyerActivitySummary.asOfUtc)),
+                              })
+                            : t("buyerActivityUnavailable")
+                        : t("buyerActivityLoadFailed")}
+                    </p>
+                    <button
+                      className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg border border-red-300 bg-white px-3 font-semibold text-red-800 hover:bg-red-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-700"
+                      type="button"
+                      onClick={() => void buyerActivityQuery.refetch()}
+                    >
+                      <RefreshCw size={15} aria-hidden="true" />
+                      {t("retry")}
+                    </button>
+                  </div>
                 )}
 
-              {buyerActivitySummary && (
-                <>
-                  <p className="mt-4 text-xs text-slate-600">
-                    {t("asOfUtc", { date: formatUtcDateTime(buyerActivitySummary.asOfUtc) })}
-                  </p>
-                  <dl className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
-                    {[
-                      [7, buyerActivitySummary.buyersOrdered7],
-                      [30, buyerActivitySummary.buyersOrdered30],
-                      [90, buyerActivitySummary.buyersOrdered90],
-                    ].map(([days, count]) => (
+                {buyerActivityLoading && !buyerActivity && (
+                  <div
+                    className="mt-4 grid grid-cols-3 gap-2"
+                    role="status"
+                    aria-busy="true"
+                    aria-label={t("loadingBuyerActivity")}
+                  >
+                    {Array.from({ length: 3 }, (_, index) => (
                       <div
-                        className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"
-                        key={days}
-                      >
-                        <dt className="text-xs font-semibold leading-5 text-slate-600">
-                          {t("buyersOrderedInDays", { count: Number(days) })}
-                        </dt>
-                        <dd className="mt-1 font-display text-2xl font-extrabold tabular-nums text-ink">
-                          {formatNumber(Number(count))}
-                        </dd>
-                      </div>
+                        className="h-24 rounded-xl bg-slate-100 motion-safe:animate-pulse"
+                        key={index}
+                      />
                     ))}
-                  </dl>
-                </>
-              )}
-            </section>
+                  </div>
+                )}
 
-            <section
-              className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
-              aria-labelledby="recent-buyers-heading"
-            >
-              <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-                <div>
-                  <h2 id="recent-buyers-heading" className="text-lg font-extrabold text-ink">
-                    {t("recentBuyers")}
-                  </h2>
-                  <p className="mt-1 text-sm text-slate-600">{t("recentBuyersScope")}</p>
-                </div>
-                <button
-                  className="inline-flex min-h-11 items-center gap-2 self-start rounded-lg px-2 text-sm font-semibold text-brand-dark hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:self-auto"
-                  type="button"
-                  onClick={onOpenBuyers}
-                >
-                  {t("viewAllBuyers")}
-                  <ArrowRight size={15} aria-hidden="true" />
-                </button>
-              </div>
+                {!buyerActivityLoading &&
+                  (!buyerActivity || !buyerActivitySummary) &&
+                  !buyerActivityError && (
+                    <p
+                      className="mt-4 rounded-xl bg-slate-50 p-3 text-sm text-slate-700"
+                      role="status"
+                    >
+                      {t("buyerActivityUnavailable")}
+                    </p>
+                  )}
 
-              {recentBuyers.length > 0 ? (
-                <>
-                  <ul className="mt-4 space-y-2 xl:hidden">
-                    {recentBuyers.map((buyer) => (
-                      <li className="rounded-xl border border-slate-200 p-3" key={buyer.id}>
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="truncate text-sm font-bold text-ink">{buyer.business}</p>
-                            <p className="truncate text-xs text-slate-600">{buyer.contact}</p>
-                          </div>
-                          <span className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700">
-                            {localizeStatus(buyer.status, language)}
-                          </span>
+                {buyerActivitySummary && (
+                  <>
+                    <p className="mt-4 text-xs text-slate-600">
+                      {t("asOfUtc", { date: formatUtcDateTime(buyerActivitySummary.asOfUtc) })}
+                    </p>
+                    <dl className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                      {[
+                        [7, buyerActivitySummary.buyersOrdered7],
+                        [30, buyerActivitySummary.buyersOrdered30],
+                        [90, buyerActivitySummary.buyersOrdered90],
+                      ].map(([days, count]) => (
+                        <div
+                          className="rounded-xl border border-slate-200 bg-slate-50/60 p-3"
+                          key={days}
+                        >
+                          <dt className="text-xs font-semibold leading-5 text-slate-600">
+                            {t("buyersOrderedInDays", { count: Number(days) })}
+                          </dt>
+                          <dd className="mt-1 font-display text-2xl font-extrabold tabular-nums text-ink">
+                            {formatNumber(Number(count))}
+                          </dd>
                         </div>
-                        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
-                          <div>
-                            <dt className="text-slate-600">{t("ordersInLast7Days")}</dt>
-                            <dd className="font-semibold tabular-nums text-ink">
-                              {metricValue(buyer.orders7)}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-slate-600">{t("ordersInLast30Days")}</dt>
-                            <dd className="font-semibold tabular-nums text-ink">
-                              {metricValue(buyer.orders30)}
-                            </dd>
-                          </div>
-                          <div>
-                            <dt className="text-slate-600">{t("ordersInLast90Days")}</dt>
-                            <dd className="font-semibold tabular-nums text-ink">
-                              {metricValue(buyer.orders90)}
-                            </dd>
-                          </div>
-                          <div className="min-w-0">
-                            <dt className="text-slate-600">{t("latestOrder")}</dt>
-                            <dd className="truncate font-semibold text-ink">
-                              {buyer.lastOrderAt
-                                ? formatDateTime(buyer.lastOrderAt)
-                                : t("noRecordedOrders")}
-                            </dd>
-                          </div>
-                          <div className="min-w-0">
-                            <dt className="text-slate-600">{t("lastRecordedActivity")}</dt>
-                            <dd className="truncate font-semibold text-ink">
-                              {buyer.lastActiveAt
-                                ? formatDateTime(buyer.lastActiveAt)
-                                : t("notRecorded")}
-                            </dd>
-                          </div>
-                        </dl>
-                      </li>
-                    ))}
-                  </ul>
+                      ))}
+                    </dl>
+                  </>
+                )}
+              </section>
 
-                  <div className="mt-4 hidden overflow-hidden rounded-xl border border-slate-200 xl:block">
-                    <table className="w-full table-fixed border-collapse text-left text-sm">
-                      <thead>
-                        <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
-                          <th className="w-[25%] p-3">{t("buyer")}</th>
-                          <th className="w-[12%] p-3">{t("status")}</th>
-                          <th className="w-[20%] p-3">{t("orders7d30d90d")}</th>
-                          <th className="w-[22%] p-3">{t("latestOrder")}</th>
-                          <th className="w-[21%] p-3">{t("lastRecordedActivity")}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {recentBuyers.map((buyer) => (
-                          <tr className="align-top" key={buyer.id}>
-                            <td className="p-3">
-                              <p className="truncate text-xs font-bold text-ink">
+              <section
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs sm:p-5"
+                aria-labelledby="recent-buyers-heading"
+              >
+                <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+                  <div>
+                    <h2 id="recent-buyers-heading" className="text-lg font-extrabold text-ink">
+                      {t("recentBuyers")}
+                    </h2>
+                    <p className="mt-1 text-sm text-slate-600">{t("recentBuyersScope")}</p>
+                  </div>
+                  <PermissionGate permission="buyers.read">
+                    <button
+                      className="inline-flex min-h-11 items-center gap-2 self-start rounded-lg px-2 text-sm font-semibold text-brand-dark hover:bg-red-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand sm:self-auto"
+                      type="button"
+                      onClick={onOpenBuyers}
+                    >
+                      {t("viewAllBuyers")}
+                      <ArrowRight size={15} aria-hidden="true" />
+                    </button>
+                  </PermissionGate>
+                </div>
+
+                {recentBuyers.length > 0 ? (
+                  <>
+                    <ul className="mt-4 space-y-2 xl:hidden">
+                      {recentBuyers.map((buyer) => (
+                        <li className="rounded-xl border border-slate-200 p-3" key={buyer.id}>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <p className="truncate text-sm font-bold text-ink">
                                 {buyer.business}
                               </p>
                               <p className="truncate text-xs text-slate-600">{buyer.contact}</p>
-                            </td>
-                            <td className="p-3 text-xs text-slate-700">
+                            </div>
+                            <span className="shrink-0 rounded-full border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700">
                               {localizeStatus(buyer.status, language)}
-                            </td>
-                            <td className="p-3 text-xs tabular-nums text-ink">
-                              <span className="sr-only">
-                                {t("orders7d30d90dValues", {
-                                  seven: metricValue(buyer.orders7),
-                                  thirty: metricValue(buyer.orders30),
-                                  ninety: metricValue(buyer.orders90),
-                                })}
-                              </span>
-                              <span aria-hidden="true">
-                                {metricValue(buyer.orders7)} / {metricValue(buyer.orders30)} /{" "}
+                            </span>
+                          </div>
+                          <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                            <div>
+                              <dt className="text-slate-600">{t("ordersInLast7Days")}</dt>
+                              <dd className="font-semibold tabular-nums text-ink">
+                                {metricValue(buyer.orders7)}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt className="text-slate-600">{t("ordersInLast30Days")}</dt>
+                              <dd className="font-semibold tabular-nums text-ink">
+                                {metricValue(buyer.orders30)}
+                              </dd>
+                            </div>
+                            <div>
+                              <dt className="text-slate-600">{t("ordersInLast90Days")}</dt>
+                              <dd className="font-semibold tabular-nums text-ink">
                                 {metricValue(buyer.orders90)}
-                              </span>
-                            </td>
-                            <td className="p-3 text-xs text-slate-700">
-                              {buyer.lastOrderAt
-                                ? formatDateTime(buyer.lastOrderAt)
-                                : t("noRecordedOrders")}
-                            </td>
-                            <td className="p-3 text-xs text-slate-700">
-                              {buyer.lastActiveAt
-                                ? formatDateTime(buyer.lastActiveAt)
-                                : t("notRecorded")}
-                            </td>
+                              </dd>
+                            </div>
+                            <div className="min-w-0">
+                              <dt className="text-slate-600">{t("latestOrder")}</dt>
+                              <dd className="truncate font-semibold text-ink">
+                                {buyer.lastOrderAt
+                                  ? formatDateTime(buyer.lastOrderAt)
+                                  : t("noRecordedOrders")}
+                              </dd>
+                            </div>
+                            <div className="min-w-0">
+                              <dt className="text-slate-600">{t("lastRecordedActivity")}</dt>
+                              <dd className="truncate font-semibold text-ink">
+                                {buyer.lastActiveAt
+                                  ? formatDateTime(buyer.lastActiveAt)
+                                  : t("notRecorded")}
+                              </dd>
+                            </div>
+                          </dl>
+                        </li>
+                      ))}
+                    </ul>
+
+                    <div className="mt-4 hidden overflow-hidden rounded-xl border border-slate-200 xl:block">
+                      <table className="w-full table-fixed border-collapse text-left text-sm">
+                        <thead>
+                          <tr className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-700">
+                            <th className="w-[25%] p-3">{t("buyer")}</th>
+                            <th className="w-[12%] p-3">{t("status")}</th>
+                            <th className="w-[20%] p-3">{t("orders7d30d90d")}</th>
+                            <th className="w-[22%] p-3">{t("latestOrder")}</th>
+                            <th className="w-[21%] p-3">{t("lastRecordedActivity")}</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </>
-              ) : buyerActivityLoading ? null : buyerActivityError ? null : (
-                <p className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-700" role="status">
-                  {t("noRecentBuyers")}
-                </p>
-              )}
-            </section>
-          </div>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {recentBuyers.map((buyer) => (
+                            <tr className="align-top" key={buyer.id}>
+                              <td className="p-3">
+                                <p className="truncate text-xs font-bold text-ink">
+                                  {buyer.business}
+                                </p>
+                                <p className="truncate text-xs text-slate-600">{buyer.contact}</p>
+                              </td>
+                              <td className="p-3 text-xs text-slate-700">
+                                {localizeStatus(buyer.status, language)}
+                              </td>
+                              <td className="p-3 text-xs tabular-nums text-ink">
+                                <span className="sr-only">
+                                  {t("orders7d30d90dValues", {
+                                    seven: metricValue(buyer.orders7),
+                                    thirty: metricValue(buyer.orders30),
+                                    ninety: metricValue(buyer.orders90),
+                                  })}
+                                </span>
+                                <span aria-hidden="true">
+                                  {metricValue(buyer.orders7)} / {metricValue(buyer.orders30)} /{" "}
+                                  {metricValue(buyer.orders90)}
+                                </span>
+                              </td>
+                              <td className="p-3 text-xs text-slate-700">
+                                {buyer.lastOrderAt
+                                  ? formatDateTime(buyer.lastOrderAt)
+                                  : t("noRecordedOrders")}
+                              </td>
+                              <td className="p-3 text-xs text-slate-700">
+                                {buyer.lastActiveAt
+                                  ? formatDateTime(buyer.lastActiveAt)
+                                  : t("notRecorded")}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </>
+                ) : buyerActivityLoading ? null : buyerActivityError ? null : (
+                  <p
+                    className="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-700"
+                    role="status"
+                  >
+                    {t("noRecentBuyers")}
+                  </p>
+                )}
+              </section>
+            </div>
+          </PermissionGate>
         </>
       )}
     </div>

@@ -1,7 +1,8 @@
+import QueryProvider from "../src/query/QueryProvider";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import ProfileModal from "../src/components/common/ProfileModal";
-import { LanguageProvider } from "../src/i18n";
+import { LanguageProvider as BaseLanguageProvider } from "../src/i18n";
 import type { User } from "../src/types";
 
 const mocks = vi.hoisted(() => ({
@@ -372,3 +373,11 @@ describe("profile draft and OTP recovery", () => {
     );
   });
 });
+
+function LanguageProvider(props: React.ComponentProps<typeof BaseLanguageProvider>) {
+  return (
+    <BaseLanguageProvider {...props}>
+      <QueryProvider>{props.children}</QueryProvider>
+    </BaseLanguageProvider>
+  );
+}

@@ -3,7 +3,7 @@ from datetime import timedelta
 from typing import Annotated, Awaitable, Callable
 
 from fastapi import Depends, HTTPException, status
-from sqlalchemy import DateTime, String, column, func, select, table
+from sqlalchemy import DateTime, String, column, func, select, table, true
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.platform.auth.dependencies import get_current_portal_user, get_current_stream_user
@@ -21,6 +21,7 @@ AUTH_SESSIONS = table(
     column("id", String),
     column("user_id", String),
     column("expires_at", DateTime(timezone=True)),
+    column("created_at", DateTime(timezone=True)),
     column("mfaVerifiedAt", DateTime(timezone=True)),
     column("superAdminVerifiedAt", DateTime(timezone=True)),
 )
@@ -108,6 +109,9 @@ async def _require_live_staff_session(
                 AUTH_SESSIONS.c.id == session_id,
                 AUTH_SESSIONS.c.user_id == current_user.auth_user_id,
                 AUTH_SESSIONS.c.expires_at > func.now(),
+                AUTH_SESSIONS.c.created_at > current_user.sessions_valid_after
+                if getattr(current_user, "sessions_valid_after", None) is not None
+                else true(),
                 AUTH_SESSIONS.c.mfaVerifiedAt.is_not(None),
             )
         )
@@ -134,6 +138,9 @@ async def _require_live_super_admin_session(
                 AUTH_SESSIONS.c.id == session_id,
                 AUTH_SESSIONS.c.user_id == current_user.auth_user_id,
                 AUTH_SESSIONS.c.expires_at > func.now(),
+                AUTH_SESSIONS.c.created_at > current_user.sessions_valid_after
+                if getattr(current_user, "sessions_valid_after", None) is not None
+                else true(),
                 verified_at <= func.now(),
                 verified_at > func.now() - timedelta(seconds=SUPER_ADMIN_ELEVATION_TTL_SECONDS),
             )

@@ -1,3 +1,4 @@
+import { useEffectiveAccess } from "@alphatrade/shared";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -50,6 +51,7 @@ export default function OrdersSection({
   selectedClaimId,
   onClearSelectedClaim,
 }: Props) {
+  const access = useEffectiveAccess();
   const { t, language, formatCurrency, formatDate, formatNumber } = useLanguage();
   const safeOrders = orders || [];
   const [claims, setClaims] = useState<AdminClaim[]>([]);
@@ -111,6 +113,7 @@ export default function OrdersSection({
     claimId: number,
     nextStatus: "under_review" | "approved" | "rejected" | "cancelled",
   ) {
+    if (!access.can("orders.manage")) return;
     const action = `${claimId}:${nextStatus}`;
     if (claimAction) return;
     setClaimAction(action);
@@ -434,7 +437,7 @@ export default function OrdersSection({
                       </p>
                       {claim.notes && <p className="mt-2 text-xs text-slate-700">{claim.notes}</p>}
                     </div>
-                    {actions.length > 0 && (
+                    {access.can("orders.manage") && actions.length > 0 && (
                       <div className="flex flex-wrap gap-2">
                         {actions.map(([status, label]) => (
                           <AsyncButton

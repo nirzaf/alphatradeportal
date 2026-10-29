@@ -132,7 +132,10 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
       0,
     );
     await staffPage.goto(`${ADMIN_URL}/?section=staff`);
-    await expect(staffPage).toHaveURL(/section=catalog/);
+    await expect(staffPage).toHaveURL(/section=staff/);
+    await expect(staffPage.getByRole("alert")).toContainText(
+      "You do not have access to this section",
+    );
     await staffPage.goto(BUYER_URL);
     await expect(
       staffPage.getByRole("heading", { name: "Catalog Staff", exact: true }),
@@ -254,23 +257,47 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
       },
     });
     expect(published.status()).toBe(200);
-    const staffCard = page.getByRole("article").filter({ hasText: email });
-    await staffCard.getByRole("button", { name: "Disable account", exact: true }).click();
-    const disableDialog = page.getByRole("dialog", { name: "Disable Catalog Staff account?" });
-    await disableDialog.getByRole("button", { name: "Disable account", exact: true }).click();
-    await expect(staffCard).toContainText("Disabled");
-    const revoked = await staffContext.request.get(`${API_URL}/api/v1/admin/products`, { headers });
-    expect(revoked.status()).toBe(403);
-    await staffCard.getByRole("button", { name: "Reactivate account", exact: true }).click();
-    const activateDialog = page.getByRole("dialog", { name: "Reactivate Catalog Staff account?" });
-    await activateDialog.getByRole("button", { name: "Reactivate account", exact: true }).click();
-    await expect(staffCard).toContainText("Active");
-    // A staff account-management attempt cannot change its own role or status.
+    // Ownership denial is tested while the signed session is still valid;
+    // after restriction, the stronger live-session gate rejects the old JWT.
     const escalation = await staffContext.request.patch(
       `${API_URL}/api/v1/admin/staff/${staffId}`,
       { headers, data: { role: "admin" } },
     );
     expect(escalation.status()).toBe(403);
+    // Completing setup is a security mutation and advances access_version.
+    // Review the current account snapshot before opening a lifecycle command.
+    const currentStaff = page.waitForResponse(
+      (response) =>
+        response.url().endsWith("/admin/staff") && response.request().method() === "GET",
+    );
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
+    expect((await currentStaff).status()).toBe(200);
+    const staffCard = page.getByRole("article").filter({ hasText: email });
+    await staffCard.getByRole("button", { name: "Disable account", exact: true }).click();
+    const disableDialog = page.getByRole("dialog", { name: "Disable Catalog Staff account?" });
+    await expect(
+      disableDialog.getByRole("button", { name: "Disable account", exact: true }),
+    ).toBeDisabled();
+    await disableDialog
+      .getByLabel("Reason (10–500 characters)")
+      .fill("Disable isolated staff after reviewed access change");
+    await disableDialog.getByRole("button", { name: "Disable account", exact: true }).click();
+    await expect(staffCard).toContainText("Disabled");
+    const revoked = await staffContext.request.get(`${API_URL}/api/v1/admin/products`, { headers });
+    expect(revoked.status()).toBe(401);
+    expect((await revoked.json()).detail).toBe("SESSION_REVOKED");
+    await staffCard.getByRole("button", { name: "Reactivate account", exact: true }).click();
+    const activateDialog = page.getByRole("dialog", { name: "Reactivate Catalog Staff account?" });
+    await activateDialog
+      .getByLabel("Reason (10–500 characters)")
+      .fill("Reactivate isolated staff with a required fresh login");
+    await activateDialog.getByRole("button", { name: "Reactivate account", exact: true }).click();
+    await expect(staffCard).toContainText("Active");
+    const oldSessionAfterRestore = await staffContext.request.get(
+      `${API_URL}/api/v1/admin/products`,
+      { headers },
+    );
+    expect(oldSessionAfterRestore.status()).toBe(401);
     const resent = page.waitForResponse((response) =>
       response.url().endsWith(`/admin/staff/${staffId}/invitation`),
     );
@@ -289,7 +316,7 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
     const resetGate = await staffContext.request.get(`${API_URL}/api/v1/admin/products`, {
       headers,
     });
-    expect(resetGate.status()).toBe(403);
+    expect(resetGate.status()).toBe(401);
   } finally {
     await staffContext.close();
   }

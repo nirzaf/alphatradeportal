@@ -1,5 +1,9 @@
 """Public façade for the administration module."""
 
+from app.modules.administration.access_policy import (
+    load_effective_access,
+    lock_security_profile_rows,
+)
 from app.modules.administration.database_inspector import get_entity, inspect_records, list_entities
 from app.modules.administration.runtime_settings import (
     DEFAULT_ENHANCEMENT_PROMPT,
@@ -29,6 +33,8 @@ from app.platform.auth.admin_client import (
 from app.platform.observability.audit import AuditEvent, record_event
 
 __all__ = [
+    "load_effective_access",
+    "lock_security_profile_rows",
     "AuditEvent",
     "AuthAdminServiceError",
     "AuthAuditLog",

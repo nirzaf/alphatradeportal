@@ -5,12 +5,18 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.modules.administration import (
+    access_router,
+    recovery_router,
+    staff_router,
+    user_security_router,
+)
 from app.modules.administration import business_content_router as business_content
 from app.modules.administration import communications_router as communications
-from app.modules.administration import recovery_router, staff_router
 from app.modules.administration import router as super_admin
 from app.modules.administration import system_logs_router as system_logs
 from app.modules.administration.public import get_values as admin_get_values
+from app.modules.administration.public import load_effective_access, lock_security_profile_rows
 from app.modules.analytics import router as analytics
 from app.modules.buyers import admin_router as buyers
 from app.modules.buyers import features_router as buyer_features
@@ -38,6 +44,7 @@ from app.modules.reporting import admin_buyers_router as reporting_admin_buyers
 from app.modules.reporting import cockpit_router as reporting_cockpit
 from app.modules.reporting import portal_router as portal
 from app.platform.auth.dependencies import register_user_loader
+from app.platform.auth.policy import register_policy_loader, register_security_user_locker
 from app.platform.concurrency import close_cpu_executor
 from app.platform.database.database import engine
 from app.platform.http.client import close_http_clients
@@ -71,6 +78,8 @@ except Exception as exc:
 
 # Register domain providers with platform infrastructure
 register_user_loader(load_user_for_auth)
+register_policy_loader(load_effective_access)
+register_security_user_locker(lock_security_profile_rows)
 register_settings_provider(admin_get_values)
 register_notification_writer(create_notification)
 register_image_enhancement_notifier(notify_image_enhancement_ready)
@@ -125,6 +134,8 @@ app.include_router(system_logs.router)
 app.include_router(business_content.router)
 app.include_router(users.router)
 app.include_router(staff_router.router)
+app.include_router(access_router.router)
+app.include_router(user_security_router.router)
 app.include_router(buyer_features.router)
 app.include_router(onboarding.router)
 app.include_router(portal.router)

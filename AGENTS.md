@@ -63,7 +63,7 @@ Buyer dashboard through its dedicated support access dependency; Buyer-only owne
 routes remain Buyer-only. Endpoint reference: [docs/API.md](docs/API.md) and
 [docs/PORTAL_ACCESS.md](docs/PORTAL_ACCESS.md).
 -Backend schema migrations live in `backend/app/migrations` (Alembic, repository head
-`058_explicit_fulfillment`, config `backend/alembic.ini`); migration 033 replaces legacy
+`059_staff_access_policy`, config `backend/alembic.ini`); migration 033 replaces legacy
 catalog categories and reassigns existing products; migration 044 persists image-provider
 provenance; migration 045 hardens image-queue claims, immutable source identity, candidate
 cleanup, and worker heartbeat metadata; migration 046 adds Buyer saved products, draft carts,
@@ -77,6 +77,15 @@ snapshots, backfills only product piece counts, and remains high-risk/recovery-c
 migration 056 adds bounded image-enhancement diagnostics without retaining provider messages,
 prompts, credentials, or image content; migration 057 drops three provably redundant indexes and
 indexes both audit tables' newest-first order.
+Migration 059 adds finite staff access roles/overrides, security versions and normal-session
+cutoffs plus the shared SQL permission evaluator. It is `high_risk`, requires a
+verified Recovery Point and rejects authorization compatibility with an older
+role-only release. Current Group 1 implementation/acceptance and writer-drain
+requirements are owned by [docs/ACCESS_CONTROL.md](docs/ACCESS_CONTROL.md).
+Final Group 1 local phase/full CI passed on application `f28870ef9388`; source
+`b22df2c67492` adds only the separately verified rollback test. Local completion
+does not establish production cutover, Recovery Point or device acceptance.
+
 `auth:migrate` first performs the fail-closed Better Auth 1.7 credential-account issuer
 backfill, then runs the version-matched `auth` CLI schema migration and the repository auth
 helpers.
@@ -164,6 +173,14 @@ The all/blocking E2E container includes it; normal navigation tests use developm
 servers and explicitly exclude this dedicated suite. PWA bundle/icon/precache
 budgets are enforced by `pnpm run check:bundle-size` after production builds.
 
+Root `pnpm run test:coverage` now delegates auth coverage to
+`scripts/run-auth-coverage.sh`: by default it provisions a disposable project
+from existing test Compose DB/migration services and runs real auth PG cases;
+an explicit isolated `TEST_DATABASE_URL` uses equivalent migrations there.
+Report copying/validation supports a remote Docker daemon and preserves failure
+status. Local `pnpm run test:auth` retains optional-PG behavior. Coverage floors,
+80% changed-line policy, production resources and Compose topology are unchanged.
+
 ## Common Workflows
 
 All commands below are declared verbatim in the listed manifests.
@@ -197,7 +214,7 @@ All commands below are declared verbatim in the listed manifests.
 | `pnpm run backup:postgres` / `backup:media` / `backup:media:reconcile` / `backup:verify` / `backup:verify:media-references` / `backup:health`                                    | root `package.json`            | Encrypted off-host PostgreSQL archive, append-preserving RustFS media backup, one-way verification, DB-to-storage reference checks, and stale-status failure                                                                                                                                                                                                             |
 | `pnpm run test:affected -- --base <git-ref> [--dry-run]`                                                                                                                         | root `package.json`            | Select conservative local checks from changed paths; advisory only and never a replacement for the full release gate                                                                                                                                                                                                                                                     |
 | `pnpm run test:e2e:logs-otp`                                                                                                                                                     | root `package.json`            | Run Playwright E2E browser journeys reading traced OTPs from logs                                                                                                                                                                                                                                                                                                        |
-| `pnpm run test:coverage`                                                                                                                                                         | root `package.json`            | Run test suites and verify coverage floors                                                                                                                                                                                                                                                                                                                               |
+| `pnpm run test:coverage`                                                                                                                                                         | root `package.json`            | Run test suites and verify coverage floors; auth coverage provisions isolated PostgreSQL test/migration resources                                                                                                                                                                                                                                                        |
 | `pnpm run test:ci`                                                                                                                                                               | root `package.json`            | Full local release gate: documentation, build, coverage, integration, and E2E                                                                                                                                                                                                                                                                                            |
 | `pnpm run test:operational`                                                                                                                                                      | root `package.json`            | Automated PostgreSQL backup and restore verification drill                                                                                                                                                                                                                                                                                                               |
 | `pnpm run diagnose -- [--production] [--correlation-id ID] [--order-id ID] [--job-id ID]`                                                                                        | root `package.json`            | Read-only sanitized human diagnostics; the trusted production workflow additionally uses fixed-schema `--incident-json`, bounded `--since-seconds`, and private atomic `--output-file`                                                                                                                                                                                   |

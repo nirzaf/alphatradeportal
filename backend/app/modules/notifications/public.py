@@ -1,5 +1,6 @@
 """Public façade for the notifications module."""
 
+from app.modules.notifications.access import notification_predicate
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.image_enhancement_ready import notify_image_enhancement_ready
 from app.modules.notifications.localization import (
@@ -31,6 +32,7 @@ from app.modules.notifications.usesend_webhook import USESEND_EVENT_TYPES
 notification_listener = _notification_listener
 
 __all__ = [
+    "notification_predicate",
     "EmailOutbox",
     "CommunicationDeliveryEvent",
     "MailTransactionEvent",

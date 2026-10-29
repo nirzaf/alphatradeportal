@@ -14,6 +14,7 @@ vi.mock("@alphatrade/shared/auth", () => ({
   ),
 }));
 vi.mock("@alphatrade/shared", () => ({
+  LogoutNotice: () => null,
   QueryProvider: ({ children }: { children: ReactNode }) => (
     <div data-provider="query">{children}</div>
   ),

@@ -5,7 +5,7 @@ built as a multi-service Docker stack with a shared package for cross-portal
 code.
 
 > **Last code audit:** 2026-10-19
-> **Backend repository migration head:** `058_explicit_fulfillment`
+> **Backend repository migration head:** `059_staff_access_policy`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
 ## Where to read next
@@ -173,6 +173,13 @@ coverage, PostgreSQL integration, and blocking Playwright.
 blocking gate, the navigation gate family, the Playwright suites, and the
 coverage floors; [`AGENTS.md`](AGENTS.md) lists all commands verbatim.
 
+Root `pnpm run test:coverage` provisions isolated PostgreSQL test resources for
+the auth suite through `scripts/run-auth-coverage.sh` and existing test Compose
+migration services (or uses an explicitly supplied isolated `TEST_DATABASE_URL`).
+It copies/validates auth coverage reports for the unchanged package and diff
+coverage gates. Local `pnpm run test:auth` retains optional-PG behavior; a no-DB
+pass does not prove the PostgreSQL coverage path.
+
 Run `pnpm run test:ci` locally before pushing, and deploy only the exact commit
 that passed. Apply Alembic through the current head before recreating the API
 service.
@@ -180,8 +187,9 @@ service.
 ### Disposable test stacks
 
 - **Isolation.** Docker-backed commands use only `docker-compose.test.yml` under
-  the fixed `alphatrade-test` project name and generate fresh database and
-  service credentials for each run. PostgreSQL, Mailpit, and RustFS use
+  isolated test project names and test-only database/service credentials.
+  Auth coverage uses its own unique project and ephemeral DB port, with cleanup
+  restricted to that run's resources. PostgreSQL, Mailpit, and RustFS use
   disposable storage and test-only credentials.
 - **Provider proofs.** A deterministic failing Resend endpoint proves automatic
   SMTP fallback through Mailpit. Gemini workers do not start.
@@ -309,12 +317,20 @@ is summarized here. Two behaviors are worth knowing before you read either:
 Schema ownership is the same: per-table columns, constraints, and migration
 history belong to `backend/app/migrations/versions/` and
 [`docs/PROJECT_FEATURES.md`](docs/PROJECT_FEATURES.md) §14. Alembic owns the
-portal schema through head `058_explicit_fulfillment`; Better Auth owns
+portal schema through head `059_staff_access_policy`; Better Auth owns
 `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`, `auth_jwks`,
 `auth_two_factor` (legacy compatibility TOTP data, not the current staff login
 gate), and `auth_super_admin_challenges`. Canonical actor permissions and
 account/order/inventory/invoice side effects are documented in
 [`docs/BUSINESS_LIFECYCLES.md`](docs/BUSINESS_LIFECYCLES.md).
+
+Group 1 user management/RBAC is **Verified locally**: final `pnpm run test:ci`
+and `pnpm run check:phase` passed for application `f28870ef9388`; final source
+`b22df2c67492` adds one independently verified rollback-guard test. The indexed
+[Access control](docs/ACCESS_CONTROL.md) register maps all 60 tasks and six
+checklist requirements to source/tests. Production cutover, live writer drain,
+verified Recovery Point/compatible rollback, physical devices and non-Chromium
+acceptance remain separate. No production deployment was performed.
 
 ## Authentication
 
