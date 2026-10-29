@@ -1125,7 +1125,7 @@ origin-scoped manifests, branded icons and prompt-controlled service workers.
 Only generated JS/CSS, HTML, manifest and an explicit icon/logo list are precached;
 API responses, invoices, remote media, credentials and business records are never
 runtime-cached or queued. A connection boundary hides business screens until
-session revalidation; existing drafts remain in memory. App options provides
+session revalidation; existing drafts remain in memory. App options in the page footer provides
 installation guidance and waiting-update controls. Manual activation requires a
 signed-out, untouched form state, no pending mutation and exclusive ownership of
 the origin's app-window lock. Browsers without Web Locks update after all app

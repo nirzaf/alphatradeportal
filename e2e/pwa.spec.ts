@@ -154,6 +154,9 @@ for (const portal of portals) {
         expect(box).not.toBeNull();
         expect(box!.x).toBeGreaterThanOrEqual(0);
         expect(box!.x + box!.width).toBeLessThanOrEqual(width);
+        const contentBox = await page.locator("[data-release]").boundingBox();
+        expect(contentBox).not.toBeNull();
+        expect(box!.y).toBeGreaterThanOrEqual(contentBox!.y + contentBox!.height);
         await summary.press("Enter");
       }
       await page.setViewportSize({ width: 360, height: 740 });
