@@ -180,7 +180,7 @@ remaining groups carry forward the earlier review, not new completion claims.
 
 - [ ] **Scope & acceptance** — Assign an owner, priority, and measurable acceptance criteria to each selected feature before implementation.
   - **Status: Missing** — The checklist is a draft and does not assign owners, priority, or measurable acceptance criteria to each selected feature.
-  - **Evidence:** `docs/alphatradecentre-feature-requirements-and-implementation-checklist.md`; `docs/ACCESS_CONTROL.md`
+  - **Evidence:** `docs/ALPHATRADECENTRE-FEATURE-REQUIREMENTS-AND-IMPLEMENTATION-CHECKLIST.md`; `docs/ACCESS_CONTROL.md`
 - [ ] **Security & correctness** — Verify permission boundaries, customer-specific prices, audit history, transaction safety, and failure recovery end to end.
   - **Status: Partial** — Security, pricing, transaction, and audit code/tests exist, but Group 1 access work is in flight and this review did not run full integration/E2E acceptance.
   - **Evidence:** `backend/app/platform/auth/`; `backend/app/modules/catalog/pricing.py`; `backend/app/modules/inventory/services.py`; `backend/tests/test_inventory_lifecycle.py`
