@@ -1001,8 +1001,10 @@ perform load tests against production.
 ## Progressive Web App delivery and recovery
 
 Each portal serves its own `/sw.js`, `/manifest.webmanifest` and icons. The
-Nginx static snippets use exact file handling and revalidation for worker and
-manifest; missing worker/manifest variants return 404. API locations retain
+Nginx static snippets use exact file handling, `no-store` for the worker, and revalidation for
+the manifest; missing worker/manifest variants return 404. The worker uses
+`no-store` because CDN Browser Cache TTL settings can override a zero max-age.
+Verify its public response after deployment, as well as the origin response. API locations retain
 precedence. Workbox is inlined into the worker, with no runtime API/media caches.
 The bundle gate validates emitted precaches and icons. Run `pnpm run test:pwa`
 for isolated two-version production builds, offline/upgrade/rollback and worker
