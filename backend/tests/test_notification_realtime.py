@@ -249,13 +249,13 @@ async def test_stream_auth_closes_lookup_session_before_return(monkeypatch):
     monkeypatch.setattr(auth_dependencies, "_user_loader", load_user)
 
     from app.main import app
-    from fastapi.routing import APIRoute
+    from fastapi.routing import APIRoute, iter_route_contexts
     from starlette.requests import Request
 
     route = next(
         route
-        for route in app.routes
-        if isinstance(route, APIRoute) and route.path == "/api/v1/notifications/stream"
+        for route in iter_route_contexts(app.routes)
+        if isinstance(route.route, APIRoute) and route.path == "/api/v1/notifications/stream"
     )
     request = Request(
         {"type": "http", "method": "GET", "path": route.path, "route": route, "headers": []}

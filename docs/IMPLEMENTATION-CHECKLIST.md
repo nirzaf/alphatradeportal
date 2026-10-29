@@ -215,7 +215,7 @@ partially verified/external scenarios. This is not production deployment evidenc
 
 - [ ] **Scope & acceptance** — Assign an owner, priority, and measurable acceptance criteria to each selected feature before implementation.
   - **Status: Partial** — Groups 1 and 2 have explicit task and measurable acceptance registers, while Groups 3–8 remain planning backlog items without assigned owners, priority, or acceptance criteria.
-  - **Evidence:** `docs/ALPHATRADECENTRE-FEATURE-REQUIREMENTS-AND-IMPLEMENTATION-CHECKLIST.md`; `docs/ACCESS_CONTROL.md`; `docs/REPORTING_SALES_TARGETS.md`
+  - **Evidence:** `docs/IMPLEMENTATION-CHECKLIST.md`; `docs/ACCESS_CONTROL.md`; `docs/REPORTING_SALES_TARGETS.md`
 - [ ] **Security & correctness** — Verify permission boundaries, customer-specific prices, audit history, transaction safety, and failure recovery end to end.
   - **Status: Partial** — Security, permission boundaries, audit history and transaction safety have executed local Group 1/2 evidence; final target recovery browser checks passed, while customer-specific pricing/remaining group workflows are not yet implemented.
   - **Evidence:** `backend/app/platform/auth/`; `backend/app/modules/catalog/pricing.py`; `backend/app/modules/inventory/services.py`; `backend/tests/integration/test_group1_security_review.py`; `backend/tests/integration/test_sales_security_review.py`

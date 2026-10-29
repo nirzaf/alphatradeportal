@@ -17,6 +17,7 @@ import {
   expectedWorkerContainerName,
   extractTemplateMatrixNames,
   findBareNpmCommands,
+  findOrderDiagramDrift,
   findCompetingHeadClaims,
   findTemplateCountClaims,
   findTrackedCountClaims,
@@ -307,23 +308,32 @@ for (const [name, statuses] of [
   }
 }
 
-const businessFlow = readFileSync(
-  resolve(repositoryRoot, "docs/architecture/business-flow.dot"),
-  "utf8",
+// Retired DOT outputs are not authoritative. Compare the maintained lifecycle
+// diagram with the actual Python policy, including explicit override edges.
+const executableOrderEdges = JSON.parse(
+  execFileSync(
+    "python3",
+    [
+      "-c",
+      `
+import ast, json, sys
+tree = ast.parse(open(sys.argv[1], encoding="utf-8").read())
+values = {}
+for node in tree.body:
+    target = node.target if isinstance(node, ast.AnnAssign) else node.targets[0] if isinstance(node, ast.Assign) else None
+    if isinstance(target, ast.Name) and target.id in {"ORDER_TRANSITIONS", "ORDER_OVERRIDE_TRANSITIONS"}:
+        values[target.id] = ast.literal_eval(node.value)
+edges = [(a,b) for a,targets in values["ORDER_TRANSITIONS"].items() for b in targets]
+edges.extend(values["ORDER_OVERRIDE_TRANSITIONS"])
+print(json.dumps(sorted(edges)))
+`,
+      resolve(repositoryRoot, "backend/app/modules/orders/state_machine.py"),
+    ],
+    { encoding: "utf8" },
+  ),
 );
-if (/dispatched\s*->\s*cancelled/.test(businessFlow)) {
-  failures.push("docs/architecture/business-flow.dot: forbidden dispatched -> cancelled edge");
-}
-for (const requiredEdge of [
-  "submitted -> approved",
-  "submitted -> rejected_order",
-  "approved -> processing",
-  "processing -> dispatched",
-  "dispatched -> delivered",
-]) {
-  if (!businessFlow.includes(requiredEdge)) {
-    failures.push(`docs/architecture/business-flow.dot: missing required edge ${requiredEdge}`);
-  }
+for (const issue of findOrderDiagramDrift(lifecycleDocument, executableOrderEdges)) {
+  failures.push(`docs/BUSINESS_LIFECYCLES.md: ${issue}`);
 }
 
 const vectorConfig = readFileSync(

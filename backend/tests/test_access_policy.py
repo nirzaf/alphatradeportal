@@ -15,7 +15,7 @@ from app.platform.auth.permissions import (
 )
 from app.platform.auth.route_policy import ROUTE_INVENTORY, request_policy
 from fastapi import HTTPException
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from starlette.requests import Request
 
 from .conftest import FakeResult, FakeSession
@@ -24,8 +24,8 @@ from .conftest import FakeResult, FakeSession
 def test_every_runtime_route_method_has_an_exact_policy_and_endpoint():
     actual = {
         f"{method} {route.path}": route.endpoint.__module__ + "." + route.endpoint.__name__
-        for route in app.routes
-        if isinstance(route, APIRoute)
+        for route in iter_route_contexts(app.routes)
+        if isinstance(route.route, APIRoute)
         for method in route.methods or []
     }
     assert set(actual) == set(ROUTE_INVENTORY)

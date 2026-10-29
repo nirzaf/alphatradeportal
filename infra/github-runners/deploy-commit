@@ -31,6 +31,11 @@ release_sha="$1"
 archive_hash="$2"
 base_domain="$3"
 remote_archive="$4"
+umask 077
+# The explicit recovery operator and ordinary CD share this host lock. A
+# recovery fence must not race another release rebuilding/restarting writers.
+exec 9>/run/lock/alphatrade-deploy.lock
+flock -n 9 || { echo "Another AlphaTrade deployment/recovery operator is active." >&2; exit 1; }
 app_dir="/opt/ckc"
 stage_root="/opt/ckc-deploy-staging"
 stage_dir="$stage_root/$release_sha"

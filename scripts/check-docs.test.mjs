@@ -17,6 +17,7 @@ import {
   expectedWorkerContainerName,
   extractTemplateMatrixNames,
   findBareNpmCommands,
+  findOrderDiagramDrift,
   findCompetingHeadClaims,
   findTemplateCountClaims,
   findTrackedCountClaims,
@@ -26,6 +27,50 @@ import {
 
 const repositoryRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relativePath) => readFileSync(resolve(repositoryRoot, relativePath), "utf8");
+
+describe("maintained order lifecycle diagram", () => {
+  const diagram = (edges) => `\`\`\`mermaid\nstateDiagram-v2\n${edges.join("\n")}\n\`\`\``;
+  const expected = [
+    ["submitted", "approved"],
+    ["dispatched", "delivered"],
+  ];
+  it("rejects unsupported cancellation after dispatch", () => {
+    assert.deepEqual(
+      findOrderDiagramDrift(
+        diagram(["submitted --> approved", "dispatched --> delivered", "dispatched --> cancelled"]),
+        expected,
+      ),
+      ["unsupported dispatched -> cancelled"],
+    );
+  });
+  it("reports missing executable edges instead of silently skipping retired artifacts", () => {
+    assert.deepEqual(findOrderDiagramDrift(diagram(["submitted --> approved"]), expected), [
+      "missing dispatched -> delivered",
+    ]);
+    assert.deepEqual(findOrderDiagramDrift("no diagram", expected), [
+      "missing maintained order state diagram",
+    ]);
+  });
+  it("accepts explicit policy overrides without inventing normal transitions", () => {
+    assert.deepEqual(
+      findOrderDiagramDrift(
+        diagram(["submitted --> approved", "dispatched --> delivered", "rejected --> approved"]),
+        [...expected, ["rejected", "approved"]],
+      ),
+      [],
+    );
+  });
+  it("ignores buyer labels containing the word submitted", () => {
+    const buyer = diagram(["Registered --> Pending: business profile submitted"]);
+    assert.deepEqual(
+      findOrderDiagramDrift(
+        buyer + "\n" + diagram(["submitted --> approved", "dispatched --> delivered"]),
+        expected,
+      ),
+      [],
+    );
+  });
+});
 
 describe("derived documentation facts", () => {
   it("derives every supervised worker loop from the composition root", () => {

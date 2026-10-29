@@ -1,5 +1,23 @@
 # Test Automation Status
 
+Recovery tooling iteration on 2026-10-29 added negative forward-only plan/evidence
+and writer-observation regressions. Real Docker network/container observations
+passed in disposable local environments. An earlier synthetic archive-engine
+probe also passed, but archive-verifier code was deferred when the operator
+selected no database restoration. None of these probes qualifies an actual
+production archive restore or a live cutover.
+Exact results are retained under `test-artifacts/recovery-release/` during the
+implementation. The pinned Python 3.12/FastAPI 0.162 environment passed the current
+phase gate, including Ruff and Pyright with zero findings. Full local CI and the
+forward-migration/fallback rehearsal remain separate release gates; the production
+cutover has not occurred.
+
+The hosted Release Gate for `94e9f46a` exposed test compatibility differences:
+FastAPI 0.162 included-router contexts, a flattened Docker Alembic path, absent
+Git history in the integration image, and a missing measurement directory.
+Focused corrections preserve coverage floors, policy checks and all test cases;
+they are not a passing rerun of that hosted Release Gate.
+
 > **Status:** Current implementation record
 > **Last code audit:** 2026-09-09
 
@@ -56,7 +74,9 @@ The actual serializer fixture passed LibreOfficeDev 26.8.0.0.alpha0 default
 headless Calc import to XLSX/XML: 10 data rows, 0 formula cells, untrusted names
 stored as text, multilingual/quote/multiline retained. Excel/Google Sheets and CSV
 re-save protection were not exercised. Round-trip/universal spreadsheet safety
-is not guaranteed. No Group 2 commit/push/deployment/production operation occurred.
+is not guaranteed. That local review preceded Group 2 commit/push `94e9f46a`; it did not perform
+a production deployment. The hosted failure and current corrective verification
+are recorded above.
 
 Group 1 results below are historical candidate evidence, not Group 2 final CI.
 

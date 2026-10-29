@@ -25,15 +25,15 @@ from app.platform.auth import policy
 from app.platform.auth.permissions import DEFAULT_PERMISSIONS, PERMISSIONS
 from app.platform.auth.route_policy import ROUTE_INVENTORY, request_policy
 from fastapi import HTTPException
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 from sqlalchemy.exc import SQLAlchemyError
 from starlette.requests import Request
 
 
 def test_inventory_covers_actual_registered_methods_including_hidden_routes():
     actual = {}
-    for route in app.routes:
-        if not isinstance(route, APIRoute):
+    for route in iter_route_contexts(app.routes):
+        if not isinstance(route.route, APIRoute):
             # Only FastAPI's own documentation endpoints are excluded.
             assert route.path in {"/openapi.json", "/docs", "/docs/oauth2-redirect", "/redoc"}
             continue
