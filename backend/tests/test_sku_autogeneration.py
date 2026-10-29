@@ -97,7 +97,7 @@ def _create_session(*, category_name="GENERAL HOUSEHOLDS", existing_sku=None):
         FakeResult(rows=[]),
         FakeResult(rows=[]),
     ]
-    return FakeSession(results), category
+    return FakeSession(results, users=[make_user(role="admin")]), category
 
 
 def _bulk_session(*, existing=None, categories=None):
@@ -106,12 +106,15 @@ def _bulk_session(*, existing=None, categories=None):
             FakeResult(rows=[make_product(sku=sku) for sku in (existing or [])]),
             FakeResult(rows=list(categories or [])),
             FakeResult(rows=[]),
-        ]
+        ],
+        users=[make_user(role="admin")],
     )
 
 
 @pytest.mark.asyncio
 async def test_create_product_generates_sku_when_omitted(monkeypatch):
+    actor = make_user(role="admin")
+
     async def no_op(*_args, **_kwargs):
         return None
 
@@ -122,7 +125,7 @@ async def test_create_product_generates_sku_when_omitted(monkeypatch):
     monkeypatch.setattr(products, "generate_unique_sku", fake_generate)
     session, _ = _create_session()
     result = await products.create_product(
-        ProductCreate(**create_payload()), request(), session, make_user(role="admin")
+        ProductCreate(**create_payload()), request(), session, actor
     )
     assert result["product"]["sku"] == "ATC-GH-261013-GEN001"
     created = session.added[0]
@@ -132,6 +135,8 @@ async def test_create_product_generates_sku_when_omitted(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_create_product_preserves_explicit_sku_and_conflicts(monkeypatch):
+    actor = make_user(role="admin")
+
     async def no_op(*_args, **_kwargs):
         return None
 
@@ -145,7 +150,7 @@ async def test_create_product_preserves_explicit_sku_and_conflicts(monkeypatch):
         ProductCreate(**create_payload(sku="  TEA-100  ")),
         request(),
         session,
-        make_user(role="admin"),
+        actor,
     )
     assert result["product"]["sku"] == "TEA-100"
 
@@ -155,7 +160,7 @@ async def test_create_product_preserves_explicit_sku_and_conflicts(monkeypatch):
             ProductCreate(**create_payload(sku="TEA-100")),
             request(),
             conflict_session,
-            make_user(role="admin"),
+            actor,
         )
     assert error.value.status_code == 409
     assert error.value.detail == "SKU_ALREADY_EXISTS"
@@ -163,6 +168,7 @@ async def test_create_product_preserves_explicit_sku_and_conflicts(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_bulk_upsert_generates_missing_skus(monkeypatch):
+    actor = make_user(role="admin")
     generated = iter(["ATC-GH-261013-BULK01", "ATC-TOY-261013-BULK02"])
 
     async def fake_generate(_db, _category, **_kwargs):
@@ -186,7 +192,7 @@ async def test_bulk_upsert_generates_missing_skus(monkeypatch):
             ProductCreate(**create_payload(sku="KEEP-1", name="Two", category="TOYS")),
         ]
     )
-    result = await execute_bulk_upsert(body, request(), session, make_user(role="admin"))
+    result = await execute_bulk_upsert(body, request(), session, actor)
     assert result == {"ok": True, "created": 2, "updated": 0}
     skus = sorted(p.sku for p in session.added if isinstance(p, Product))
     assert skus == ["ATC-GH-261013-BULK01", "KEEP-1"]
@@ -194,6 +200,7 @@ async def test_bulk_upsert_generates_missing_skus(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_replace_product_blank_sku_keeps_existing():
+    actor = make_user(role="admin")
     product = make_product(sku="KEEP-1")
     product.updated_at = datetime.now(timezone.utc)
     category = ProductCategory(id=1, name="Beverages", active=True)
@@ -201,6 +208,12 @@ async def test_replace_product_blank_sku_keeps_existing():
     class ReplaceSession(FakeSession):
         async def execute(self, statement, **kwargs):
             statement_str = str(statement)
+            if (
+                "FROM portal_users" in statement_str
+                or "FROM access_role_permissions" in statement_str
+                or "FROM user_permission_overrides" in statement_str
+            ):
+                return await super().execute(statement, **kwargs)
             self.statements.append(statement)
             if "FROM product_categories" in statement_str:
                 return FakeResult(rows=[category])
@@ -217,7 +230,7 @@ async def test_replace_product_blank_sku_keeps_existing():
     )
     assert body.sku is None
     result = await products.replace_product(
-        product.id, body, request(), ReplaceSession([]), make_user(role="admin")
+        product.id, body, request(), ReplaceSession([], users=[actor]), actor
     )
     assert result["product"]["sku"] == "KEEP-1"
     assert product.sku == "KEEP-1"
@@ -296,6 +309,7 @@ async def test_generator_skips_reserved_and_stored_candidates_and_exhausts(monke
 
 @pytest.mark.asyncio
 async def test_bulk_generation_excludes_explicit_and_earlier_generated_skus(monkeypatch):
+    actor = make_user(role="admin")
     from app.modules.catalog import sku as generator
 
     candidates = iter(["EXPLICIT", "GENERATED-A", "GENERATED-A", "GENERATED-B"])
@@ -320,7 +334,7 @@ async def test_bulk_generation_excludes_explicit_and_earlier_generated_skus(monk
             ProductCreate(**create_payload(sku=" ")),
         ]
     )
-    result = await execute_bulk_upsert(body, request(), session, make_user(role="admin"))
+    result = await execute_bulk_upsert(body, request(), session, actor)
     assert result["created"] == 3
     assert {p.sku for p in session.added if isinstance(p, Product)} == {
         "GENERATED-A",
@@ -368,6 +382,7 @@ async def test_explicit_insert_never_retries_and_preserves_error_type(monkeypatc
 
 @pytest.mark.asyncio
 async def test_legacy_create_uses_shared_generator_and_emits_correlated_log(monkeypatch):
+    actor = make_user(role="admin")
     from app.modules.catalog import router as legacy
     from app.modules.catalog.schemas import ProductCreate as LegacyCreate
 
@@ -384,15 +399,13 @@ async def test_legacy_create_uses_shared_generator_and_emits_correlated_log(monk
     monkeypatch.setattr(legacy, "enhancement_status", no_op)
     monkeypatch.setattr(legacy, "log_event", lambda **event: events.append(event))
     session, _ = _create_session()
-    result = await legacy.upsert_product(
-        LegacyCreate(**create_payload()), session, make_user(role="admin")
-    )
+    result = await legacy.upsert_product(LegacyCreate(**create_payload()), session, actor)
     assert result.ok
     assert session.added[0].sku == "ATC-GH-261014-ABCDEF"
     generated = [event for event in events if event["action"] == "product.sku_generated"]
     assert len(generated) == 1
     assert generated[0]["category"] == "GENERAL HOUSEHOLDS"
-    assert generated[0]["actor_user_id"] == make_user(role="admin").id
+    assert generated[0]["actor_user_id"] == actor.id
 
 
 def test_generated_sku_input_schema_is_optional_but_not_nullable():

@@ -47,6 +47,21 @@ Authoritative sources:
 [`auth-service/src/otp-delivery.ts`](../auth-service/src/otp-delivery.ts), and
 [`auth-service/src/phone.ts`](../auth-service/src/phone.ts).
 
+## Group 1 onboarding compatibility
+
+The local normal-session extension verifies owned, unexpired auth-session binding
+before onboarding, without requiring a portal profile to exist. Own security
+summary/profile fields are nullable when no portal profile exists; there is no
+fabricated role or portal ID. Profile-dependent activity remains unavailable
+until profile creation. Buyer ownership, verification and duplicate-identity
+rules below retain their existing owners.
+
+Staff provisioning separately assigns an approved Catalog Staff access role in
+the auth-owned identity/credential/profile/audit transaction and rechecks current
+sponsor authority there. Mail outcome is separate from creation. These Group 1
+contracts remain Partially Verified; [Access control](./ACCESS_CONTROL.md) tracks
+atomic-provisioning, invitation failure and onboarding regression acceptance.
+
 ## 2. Duplicate-account guarantees
 
 ### 2.1 Existing identity

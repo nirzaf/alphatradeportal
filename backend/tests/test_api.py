@@ -56,17 +56,65 @@ def test_users_me_returns_linked_portal_user(client, valid_identity):
     )
 
 
-def test_users_me_updates_last_active_timestamp(client, valid_identity):
+@pytest.mark.parametrize("support", [False, True])
+def test_users_me_heartbeat_uses_separate_transaction_and_skips_support_targets(
+    client, valid_identity, monkeypatch, support
+):
+    from app.platform.auth import dependencies
+    from fastapi import BackgroundTasks
+
     old_activity = datetime.now(timezone.utc) - timedelta(minutes=10)
     user = make_user()
     user.last_active_at = old_activity
     queue_session(client, FakeResult(user))
+    events = []
+    schedule = BackgroundTasks.add_task
+
+    def record_schedule(tasks, func, *args, **kwargs):
+        assert events == []
+        events.append("scheduled")
+        schedule(tasks, func, *args, **kwargs)
+
+    monkeypatch.setattr(BackgroundTasks, "add_task", record_schedule)
+    if support:
+
+        async def support_identity(_token):
+            return {
+                "sub": user.auth_user_id,
+                "support_session_id": "00000000-0000-0000-0000-000000000001",
+                "support_actor_id": 9,
+                "support_target_id": user.id,
+                "support_role": "buyer",
+            }
+
+        monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", support_identity)
+
+    class HeartbeatSession(FakeSession):
+        async def execute(self, statement, params=None):
+            assert str(statement).startswith("UPDATE portal_users SET last_active_at=NOW()")
+            assert params == {"id": user.id}
+            assert "INTERVAL '60 seconds'" in str(statement)
+            events.append("update")
+            return FakeResult()
+
+        async def commit(self):
+            events.append("commit")
+
+    class HeartbeatContext:
+        async def __aenter__(self):
+            events.append("open")
+            return HeartbeatSession([])
+
+        async def __aexit__(self, *_args):
+            events.append("close")
+
+    monkeypatch.setattr(dependencies, "async_session", HeartbeatContext)
 
     response = client.get("/api/users/me", headers={"Authorization": "Bearer valid-token"})
 
     assert response.status_code == 200
-    assert user.last_active_at is not None
-    assert user.last_active_at > old_activity
+    assert events == ([] if support else ["scheduled", "open", "update", "commit", "close"])
+    assert user.last_active_at == old_activity
 
 
 def test_health_returns_correlation_id_headers(client):

@@ -137,7 +137,7 @@ its own email-OTP session. Buyer support never accepts the Catalog Staff role.
   Mutations additionally require a fresh 15-minute step-up timestamp. Missing, expired, or
   insufficiently fresh elevation fails with the corresponding
   `SUPER_ADMIN_ELEVATION_REQUIRED`, `SUPER_ADMIN_ELEVATION_EXPIRED`, or
-  `SUPER_ADMIN_STEP_UP_REQUIRED` code. Mutation bodies require `reason`
+  `SUPER_ADMIN_STEP_UP_REQUIRED` code. Existing privileged user-management mutation bodies require `reason`
   (10–500 characters) and `confirmation`; mismatches return
   `422 CONFIRMATION_MISMATCH`.
   Elevation is obtained via an OTP email flow. After successful Super Admin
@@ -164,6 +164,187 @@ Buyer profile. Unverified email, another role, or an already-linked profile
 returns `409 PROFILE_IDENTITY_CONFLICT`; no role, status, or credentials are
 changed by this self-service attachment. The current subject's existing profile
 remains idempotent.
+
+## Group 1 access and security APIs (verified locally)
+
+The following routes are implemented through `administration/access_router.py`,
+`staff_router.py` and `user_security_router.py`. Final generated contracts,
+phase/full CI, real PostgreSQL and browser journeys passed on application
+`f28870ef9388`; final source `b22df2c67492` adds only the independently verified
+rollback test. This is local verification, not deployment.
+[Access control](./ACCESS_CONTROL.md) owns finite keys/defaults, delegation,
+G1-001–060 and open acceptance evidence.
+
+Normal bearer tokens require an owned, live, unexpired auth-session row newer
+than `sessions_valid_after` where a cutoff exists, including Buyer/profile-less
+identities. Normal binding uses `SESSION_REQUIRED` / `SESSION_REVOKED`, retaining
+staff variants when the verified identity carries a recognized staff-role hint;
+independent staff proof checks also retain `STAFF_SESSION_REQUIRED` /
+`STAFF_SESSION_REVOKED`. The Catalog Staff browser journey specifically verifies
+HTTP 401 `SESSION_REVOKED` for its old JWT. A display role alone does not determine
+the error family. Support uses its separate validated grant chain, cannot call
+security/session/activity administration, and receives target business access
+without security grants/override details.
+
+| Method    | Path (all under `/api/v1`)                                  | Authorization / contract                                                                       |
+| --------- | ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| GET       | `/users/me/access`                                          | Current profile; effective access, role/version, exceptions, restrictions and `as_of`          |
+| GET       | `/users/me/security`                                        | Own live normal identity; safe summary, including profile-less onboarding                      |
+| GET       | `/users/me/sessions`                                        | Own live normal identity; paginated safe session DTO                                           |
+| POST      | `/users/me/sessions/revoke-others`                          | Own sessions; preserve current session                                                         |
+| POST      | `/users/me/sessions/{session_id}/revoke`                    | Owned non-secret session ID; current-session result explicit                                   |
+| GET       | `/users/me/activity`                                        | Own profile required; profile-less returns `PORTAL_PROFILE_REQUIRED`                           |
+| GET       | `/super-admin/access/permissions`                           | Elevated Super Admin; registry version, keys, personas, prerequisites and new-capability flags |
+| GET/POST  | `/super-admin/access/roles`                                 | Elevated read; recent step-up create                                                           |
+| GET/PATCH | `/super-admin/access/roles/{role_id}`                       | Elevated read; recent step-up versioned edit                                                   |
+| POST      | `/super-admin/access/roles/{role_id}/archive`               | Recent step-up; reject system/assigned roles                                                   |
+| GET/PUT   | `/super-admin/users/{user_id}/access`                       | Elevated read; recent step-up replace ordinary staff access                                    |
+| GET       | `/super-admin/users/{user_id}/security`                     | Elevated targeted profile summary                                                              |
+| GET       | `/super-admin/users/{user_id}/sessions`                     | Elevated targeted safe session list                                                            |
+| POST      | `/super-admin/users/{user_id}/sessions/{session_id}/revoke` | Recent step-up, reason, operation ID and confirmation                                          |
+| GET       | `/super-admin/users/{user_id}/activity`                     | Elevated scoped security events                                                                |
+| GET       | `/admin/staff/access-roles`                                 | `staff.manage`; delegation-filtered Catalog Staff templates                                    |
+| GET/PUT   | `/admin/staff/{staff_id}/access`                            | `staff.manage`; write additionally requires recent OTP and delegation checks                   |
+| POST      | `/admin/staff/{staff_id}/lifecycle`                         | `staff.manage`, recent OTP, reason and expected version                                        |
+| GET       | `/admin/staff/{staff_id}/security`                          | `staff.read`; independent session/activity grants filter fields at the server                  |
+| GET       | `/admin/staff/{staff_id}/sessions`                          | `staff.sessions.read`                                                                          |
+| POST      | `/admin/staff/{staff_id}/sessions/{session_id}/revoke`      | `staff.sessions.revoke`, recent OTP, reason and operation ID                                   |
+| GET       | `/admin/staff/{staff_id}/activity`                          | `staff.audit.read`; scoped allowlisted events                                                  |
+
+Recent Admin OTP means verification within 15 minutes; stale verification returns
+`403 ADMIN_STEP_UP_REQUIRED`. It strengthens new sensitive security actions,
+not every ordinary business request. Super Admin retains its existing elevation
+and step-up errors. Staff-target endpoints reject non-Catalog-Staff targets and
+support impersonation. Role-definition writes remain Super Admin only.
+
+New role/policy commands forbid unknown JSON fields. Names are trimmed 1–80,
+descriptions at most 300, reasons 10–500. `expected_version` is a positive strict
+integer; stale writes return `409 ACCESS_VERSION_CONFLICT`. Role creation accepts
+`name`, `base_role` (`admin`/`catalog_staff`), `description`, `permissions`, `reason`.
+PATCH changes provided fields; null name/permissions and empty updates are invalid.
+Access PUT requires `access_role_id`, full `overrides` array, `expected_version`
+and reason. Empty overrides removes all prior exceptions. Unknown/duplicate keys,
+ceiling or prerequisite violations return `422 INVALID_PERMISSION_SET`.
+
+Role errors include `404 ACCESS_ROLE_NOT_FOUND`, `409 ACCESS_ROLE_NAME_EXISTS`,
+`ACCESS_ROLE_IN_USE` / `ACCESS_ROLE_ARCHIVED`, and
+`422 SYSTEM_ACCESS_ROLE_IMMUTABLE`. Delegation failures use
+`403 DELEGATION_NOT_ALLOWED`; invalid stored policy denies staff access with
+`ACCESS_POLICY_INVALID`, and unavailable policy loading uses
+`503 ACCESS_POLICY_UNAVAILABLE`. Unclassified method/path requests use
+`503 ACCESS_ROUTE_UNCLASSIFIED`. Preserve the existing safe error envelope and
+request/correlation IDs.
+
+Self-session commands require UUID `operation_id` and may use the default
+self-service reason. Target commands require a reason; Super Admin target revoke
+also requires confirmation (`USER <portal id>` or the target email). The auth
+owner records the original command snapshot/receipt; a reused operation ID with
+different intent returns `SESSION_OPERATION_CONFLICT`. Do not automatically
+retry a bulk revoke using a new ID/cutoff after an unknown result.
+`SessionActionOut` contains `outcome`, `revoked_count`, `current_session_revoked`,
+`cutoff`, `operation_id`; its outcome vocabulary is `success`, `cleanup_pending`,
+`unknown`. Transport or malformed-response failures return
+`503 AUTH_SESSION_OUTCOME_UNCONFIRMED` for writes or `AUTH_SESSION_UNAVAILABLE`
+for reads; neither proves no remote effects occurred.
+
+Session lists return `{items,total,active_session_count,as_of,page,limit}` with
+25 default / 100 maximum. Rows contain only `id`, `created_at`, `expires_at`,
+`is_current`, `portal_access_valid`, `verification_state` and `device_label`.
+IDs are not session cookie tokens. Counts exclude expired/cutoff-invalid sessions;
+portal eligibility and OTP/elevation are separate fields, not online presence.
+
+`UserSecurityOut` has nullable `id`, `name`, `email`, `portal_role`, `status` and
+`access` for a profile-less own identity. It never fabricates a portal ID. It
+includes `last_active_at`, nullable `active_session_count`, nullable
+`audited_actions_30d`, `as_of`, and `sessions_availability` /
+`activity_availability` (`available`, `not_authorized`, `unavailable`). A default
+Admin may see staff profile data without session/activity counts. A failed
+session read is unavailable, not zero. Activity lists contain bounded event ID,
+source, outcome, timestamp, actor/target IDs and redacted reason, excluding raw
+previous/new audit payloads; recorded-action counts are actor-based allowlisted
+30-day business events and distinct from target security history.
+`BUSINESS_ACTIONS` is matched to current emitted writer events, including
+`media_asset_updated`, `media_assets_uploaded`, `product_archived`,
+`product_restored` and `admin_business_content_changed`; arbitrary event aliases
+and auth security/notification receipts do not inflate the metric.
+
+Legacy `GET /admin/staff` remains an array; creation adds optional `access_role_id`
+without changing `invitation_sent`. Legacy status PATCH now requires
+`expected_version` and reason, otherwise `428 SECURITY_PRECONDITION_REQUIRED`;
+name-only compatibility remains. Lifecycle replies include cutoff/version and
+`cleanup_status` (`success`, `pending`, `not_required`). Existing privileged
+persona routes are not replaced by these APIs. The existing
+`POST /api/v1/super-admin/users/{user_id}/sessions/revoke` accepts optional UUID
+`operation_id` with reason/confirmation and returns `{ok, ...SessionActionOut}`
+from the auth-owned all-session command receipt. A server UUID default preserves
+legacy inputs. New clients always supply and retain one stable operation UUID
+for replay reconciliation; omission on a later request creates a new operation.
+`ok` reflects confirmed success; unconfirmed outcomes are not a local success.
+Changed status/role responses, including Buyer-target status, expose
+`cleanup_status` (`success`, `cleanup_pending`, `not_required`); bulk status
+includes it beside `updated`. Buyer initial approval and no-op transitions return
+`not_required` for cleanup. Same-state non-Buyer status and role branches still
+return only `{ok:true}` at this checkpoint. These values differ from the Catalog
+Staff lifecycle `pending` vocabulary.
+
+The Super Admin directory retains total stored `session_count` and legacy TOTP
+`mfa_enabled` for compatibility, and now adds `active_session_count`,
+`sessions_as_of` and `verification_method` (`email_otp`, `buyer_login`, or null).
+The active count filters expiry and profile cutoff; the method identifies the
+mechanism, not proof that a specific session passed OTP. Neither count means
+online presence. Directory/detail agreement and UI labels still need acceptance.
+
+Scoped auth activity uses exact stored event names including `sessions_revoked`,
+`catalog_staff_invitation_rotated` and `emergency_password_reset`. The complete
+server allowlist is `AUTH_SECURITY_EVENTS` in `user_security_service.py`; these
+are not UI aliases or additional business-action counts.
+
+Legacy Super Admin status/role mutations accept optional `expected_version`,
+using nullable user-list `access_version`. Bulk status accepts optional
+`expected_versions` with exactly the distinct requested user IDs; malformed maps
+or a scalar bulk version return `422 BULK_EXPECTED_VERSIONS_REQUIRED`. Under-lock
+stale detection returns `409 ACCESS_VERSION_CONFLICT` before any partial state,
+cleanup or audit effects. Omitted versions preserve old Super Admin inputs;
+updated clients must supply versions. The explicit legacy Catalog Staff PATCH
+428 requirement does not extend to these Super Admin routes. Current client source maps `access_version` and supplies single/bulk versions;
+stale-version/exact-map real-PG tests and the role/lifecycle browser journeys
+passed. The earlier read/draft-only parent IAB session remains a narrower scope.
+
+Unchanged custom-role edits and identical access assignment/override replacement
+return `422 EMPTY_SECURITY_UPDATE` without version increment/audit; version
+preconditions still apply. Unchanged old Super Admin status remains an accepted
+no-op without a state-change audit. Known allowlisted auth denials preserve their
+401/403/404/409/422/428 code/status. Other unconfirmed failures retain their safe
+503 outcome; they do not imply rollback.
+
+Staff creation uses `503 STAFF_CREATION_OUTCOME_UNCONFIRMED` for network or invalid
+receipt/profile confirmation. A valid creation with no Boolean `invitationSent`
+returns `invitation_sent:null`; do not infer false or repeat creation. A known
+failure is false and a known successful mail result is true.
+
+Forced reset responses on `/api/v1/super-admin/users/{user_id}/password-reset`,
+`/mfa-reset` and Admin `/api/v1/admin/staff/{staff_id}/password-reset` now use the
+credential-security bridge. The auth owner atomically locks/rechecks sponsor,
+target, scope and recent verification, updates cutoff/version, revokes the
+captured session cohort and appends the security audit before delivery.
+FastAPI does not append a duplicate local audit. Email/recovery uses the existing
+flow after commit; the receipt does not assert that a new password was chosen.
+
+A valid public receipt is `{ok,security_committed:true,notification_sent,cutoff,revoked_count}`.
+`ok:false,security_committed:true,notification_sent:false` reports committed
+security effects with failed/unconfirmed notification, not a rolled-back reset.
+A lost/malformed/unconfirmed security receipt returns
+`503 AUTH_SECURITY_OUTCOME_UNCONFIRMED`; do not treat it as known no-effect or
+blindly retry. The final phase and full CI contract checks passed for the final application
+OpenAPI/types.
+Reconfirm source-to-OpenAPI export freshness and regenerate/recheck the contract
+after subsequent credential/session schema edits; the contract check alone does
+not prove that runtime routes were exported.
+
+The internal-only bridge is `POST /internal/auth/users/:authUserId/sessions/query`
+and `/sessions/revoke` in auth-service. It checks the internal credential plus
+current sponsor/session/target scope; FastAPI validates its sanitized DTO. It is
+not a public FastAPI endpoint and is absent from FastAPI OpenAPI.
 
 ## Endpoint inventory
 
@@ -553,8 +734,8 @@ the seven-day session elevation expires.
 | GET    | `/api/v1/super-admin/users`                                              | List users with search, status filter, pagination                                                                                                                                                                                                                                                                                                                    |
 | PATCH  | `/api/v1/super-admin/users/{user_id}/status`                             | Change user status (active/suspended/disabled)                                                                                                                                                                                                                                                                                                                       |
 | POST   | `/api/v1/super-admin/users/{user_id}/mfa-reset`                          | Reset a user's MFA (revokes sessions)                                                                                                                                                                                                                                                                                                                                |
-| POST   | `/api/v1/super-admin/users/{user_id}/password-reset`                     | Send a one-time password-reset link and revoke sessions                                                                                                                                                                                                                                                                                                              |
-| POST   | `/api/v1/super-admin/users/{user_id}/sessions/revoke`                    | Revoke all sessions for a user                                                                                                                                                                                                                                                                                                                                       |
+| POST   | `/api/v1/super-admin/users/{user_id}/password-reset`                     | Auth-owned atomic security cutoff/audit before recovery delivery; receipt separates security_committed from notification_sent                                                                                                                                                                                                                                        |
+| POST   | `/api/v1/super-admin/users/{user_id}/sessions/revoke`                    | Reason/confirmation plus optional operation_id (server UUID default); new clients supply stable UUID; returns ok and action receipt                                                                                                                                                                                                                                  |
 | PATCH  | `/api/v1/super-admin/users/{user_id}/role`                               | Promote active Admin to Super Admin or demote Super Admin to Admin                                                                                                                                                                                                                                                                                                   |
 | POST   | `/api/v1/super-admin/users/bulk-status`                                  | Bulk status change (up to 100 users)                                                                                                                                                                                                                                                                                                                                 |
 | GET    | `/api/v1/super-admin/orders`                                             | List all orders with search, status filtering, pagination, and override impact preview for approved/rejected orders                                                                                                                                                                                                                                                  |
@@ -739,7 +920,7 @@ cannot be reconstructed from the stored error code alone.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `058_explicit_fulfillment`. Migration 013 adds
+- The backend schema head is `059_staff_access_policy`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -819,10 +1000,13 @@ the queue retain the model persisted when they were created.
 
 Active Admins with email OTP and elevated Super Admins own `/api/v1/admin/staff`:
 `GET` lists Catalog Staff; `POST` creates an active fixed-role account from
-`name`, `email`, and an initial 8–20-character password; `PATCH /{staff_id}`
-changes `name` and/or `status` (`active` or `disabled`);
-`POST /{staff_id}/password-reset` requests existing auth-service reset mail.
-Role changes and other fields are rejected. Duplicate email returns 409.
+`name`, `email`, an initial 8–20-character password and optional approved
+`access_role_id`. Legacy `PATCH /{staff_id}` preserves name-only updates;
+status changes (`active`/`disabled`) require reason, expected version and recent
+OTP or return the documented 428. The lifecycle endpoint additionally supports
+suspension. Password reset uses the sponsored auth-owned security receipt.
+Persona escalation remains rejected; duplicate email returns 409. The finite
+permissions/delegation and exact outcome contracts above also apply.
 
 Catalog Staff use the Admin email OTP gate and can call catalog/product/category,
 product-upload and media APIs. `/admin/business-content` returns and accepts only
@@ -835,8 +1019,9 @@ Catalog Staff onboarding sends `catalog-staff-welcome` to the account email with
 password and Admin portal link. Staff must verify email OTP and replace the temporary password
 through `/api/auth/catalog-staff/complete-password` before catalog access. Admins can resend
 through `POST /api/v1/admin/staff/{staff_id}/invitation`; this rotates credentials and revokes
-sessions. Creation reports `invitation_sent`; a failed email is never presented as a successful
-invitation. Migration 048 adds `portal_users.password_change_required` without changing existing
+sessions. Creation reports `invitation_sent`: true/false only for known mail outcomes,
+null when unavailable. Unknown creation receipts require reconciliation, not a
+blind second creation. Migration 048 adds `portal_users.password_change_required` without changing existing
 accounts.
 
 `POST /api/v1/admin/feedback` accepts Catalog Staff with completed password setup,

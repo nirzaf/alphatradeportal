@@ -1,7 +1,7 @@
 from datetime import datetime
 
 import httpx  # noqa: F401 - retained as the test/provider patch seam
-from sqlalchemy import JSON, BigInteger, DateTime, String, func
+from sqlalchemy import JSON, BigInteger, DateTime, Index, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.platform.database.database import Base
@@ -12,6 +12,15 @@ from app.platform.settings.config import settings
 
 class AuthAuditLog(Base):
     __tablename__ = "auth_audit_logs"
+    __table_args__ = (
+        Index(
+            "ux_auth_audit_session_operation",
+            "auth_user_id",
+            text("(metadata->>'operation_id')"),
+            unique=True,
+            postgresql_where=text("event_type='session_command'"),
+        ),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     auth_user_id: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
@@ -29,7 +38,7 @@ class AuthAdminServiceError(RuntimeError):
     pass
 
 
-async def invoke(auth_user_id: str, action: str) -> None:
+async def invoke(auth_user_id: str, action: str, *, payload: dict | None = None) -> None:
     url = f"{settings.auth_service_url}/internal/auth/users/{auth_user_id}/{action}"
     headers = {
         "x-internal-auth-admin-token": settings.internal_auth_admin_token,
@@ -46,7 +55,13 @@ async def invoke(auth_user_id: str, action: str) -> None:
         component="auth_admin_service",
     )
     client = await get_http_client("auth-admin", timeout=10.0)
-    response = await client.post(url, headers=headers)
+    try:
+        if payload is None:
+            response = await client.post(url, headers=headers)
+        else:
+            response = await client.post(url, headers=headers, json=payload)
+    except httpx.HTTPError as exc:
+        raise AuthAdminServiceError("Authentication service action is unconfirmed") from exc
     if response.status_code >= 400:
         log_event(
             action="auth.admin.action.failed",
@@ -72,7 +87,9 @@ async def invoke(auth_user_id: str, action: str) -> None:
     )
 
 
-async def revoke_sessions_batch(auth_user_ids: list[str]) -> None:
+async def revoke_sessions_batch(
+    auth_user_ids: list[str], *, cutoffs: dict[str, str] | None = None
+) -> None:
     if not auth_user_ids:
         return
     url = f"{settings.auth_service_url}/internal/auth/users/revoke-sessions"
@@ -93,7 +110,10 @@ async def revoke_sessions_batch(auth_user_ids: list[str]) -> None:
     response = await client.post(
         url,
         headers=headers,
-        json={"authUserIds": auth_user_ids},
+        json={
+            "authUserIds": auth_user_ids,
+            **({"cutoffs": cutoffs} if cutoffs is not None else {}),
+        },
     )
     if response.status_code >= 400:
         log_event(

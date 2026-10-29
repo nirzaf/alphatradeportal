@@ -131,3 +131,8 @@ describe("useAdminData", () => {
     expect(adminApi.getAdminRetention).toHaveBeenCalledWith(expect.any(AbortSignal));
   });
 });
+
+vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
+  const { accessFixture } = await import("../../../packages/shared/test/accessFixture");
+  return { useEffectiveAccess: () => accessFixture() };
+});

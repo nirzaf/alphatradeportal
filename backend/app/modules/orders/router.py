@@ -57,6 +57,7 @@ from app.modules.orders.schemas import (
 from app.platform.auth.access import require_active_user, require_buyer_owner, require_role
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import oauth2_scheme, verify_access_token
+from app.platform.auth.policy import require_permissions
 from app.platform.concurrency import run_cpu_bound
 from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.pagination import page_params
@@ -719,6 +720,8 @@ async def download_order_invoice(
                 raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied")
         elif authenticated_user.role in {"admin", "super_admin"}:
             await require_role("admin")(authenticated_user, identity, db)
+            if authenticated_user.role == "admin":
+                await require_permissions(authenticated_user, db, "orders.read")
         else:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN, detail="INSUFFICIENT_PERMISSION"

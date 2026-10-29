@@ -15,6 +15,10 @@ export type ManagedUser = {
   email_verified: boolean;
   mfa_enabled: boolean;
   session_count: number;
+  access_version?: number | null;
+  active_session_count?: number | null;
+  verification_method?: "email_otp" | "buyer_login" | null;
+  sessions_as_of?: string | null;
   last_active_at?: string | null;
 };
 export type Audit = {
@@ -313,6 +317,10 @@ export const users = (filters: UserFilters = {}, options?: RequestInit) =>
       email_verified: user.email_verified,
       mfa_enabled: user.mfa_enabled,
       session_count: user.session_count,
+      access_version: user.access_version ?? null,
+      active_session_count: user.active_session_count ?? null,
+      verification_method: user.verification_method ?? null,
+      sessions_as_of: user.sessions_as_of ?? null,
       last_active_at: user.last_active_at ?? null,
     })),
   }));
@@ -426,36 +434,67 @@ export const recoveryJob = (jobId: string, options?: RequestInit) =>
 
 const confirmedBody = (confirmation: Confirmation, extra: Record<string, unknown> = {}) =>
   JSON.stringify({ ...extra, ...confirmation });
-export const statusChange = (id: number, status: string, confirmation: Confirmation) =>
+export const statusChange = (
+  id: number,
+  status: string,
+  confirmation: Confirmation,
+  expectedVersion?: number,
+) =>
   request(`/super-admin/users/${id}/status`, {
     method: "PATCH",
-    body: confirmedBody(confirmation, { status }),
+    body: confirmedBody(confirmation, {
+      status,
+      ...(expectedVersion === undefined ? {} : { expected_version: expectedVersion }),
+    }),
   });
-export const roleChange = (id: number, role: string, confirmation: Confirmation) =>
+export const roleChange = (
+  id: number,
+  role: string,
+  confirmation: Confirmation,
+  expectedVersion?: number,
+) =>
   request(`/super-admin/users/${id}/role`, {
     method: "PATCH",
-    body: confirmedBody(confirmation, { role }),
+    body: confirmedBody(confirmation, {
+      role,
+      ...(expectedVersion === undefined ? {} : { expected_version: expectedVersion }),
+    }),
   });
-export const bulkStatusChange = (userIds: number[], status: string, confirmation: Confirmation) =>
+export const bulkStatusChange = (
+  userIds: number[],
+  status: string,
+  confirmation: Confirmation,
+  expectedVersions?: Record<string, number>,
+) =>
   request("/super-admin/users/bulk-status", {
     method: "POST",
-    body: confirmedBody(confirmation, { user_ids: userIds, status }),
+    body: confirmedBody(confirmation, {
+      user_ids: userIds,
+      status,
+      ...(expectedVersions === undefined ? {} : { expected_versions: expectedVersions }),
+    }),
   });
 export const mfaReset = (id: number, confirmation: Confirmation) =>
   request(`/super-admin/users/${id}/mfa-reset`, {
     method: "POST",
+    noAutomaticRetry: true,
     body: confirmedBody(confirmation),
   });
 export const passwordReset = (id: number, confirmation: Confirmation) =>
   request(`/super-admin/users/${id}/password-reset`, {
     method: "POST",
+    noAutomaticRetry: true,
     body: confirmedBody(confirmation),
   });
-export const sessionsRevoke = (id: number, confirmation: Confirmation) =>
-  request(`/super-admin/users/${id}/sessions/revoke`, {
-    method: "POST",
-    body: confirmedBody(confirmation),
-  });
+export const sessionsRevoke = (id: number, confirmation: Confirmation & { operation_id: string }) =>
+  request<{ ok: boolean } & import("@alphatrade/shared/api").SessionResult>(
+    `/super-admin/users/${id}/sessions/revoke`,
+    {
+      method: "POST",
+      noAutomaticRetry: true,
+      body: confirmedBody(confirmation),
+    },
+  );
 export const overrideOrder = (id: number, decision: string, confirmation: Confirmation) =>
   request(`/super-admin/orders/${id}/override-decision`, {
     method: "POST",

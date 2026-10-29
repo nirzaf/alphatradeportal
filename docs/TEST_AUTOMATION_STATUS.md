@@ -10,6 +10,60 @@ boundary. It does not define runtime invariants
 pre-change planning documents remain historical discovery artifacts; they are not
 release evidence.
 
+## Group 1 final local verification — 2026-10-29
+
+**Verified locally.** `E2E_RETRIES=0 pnpm run test:ci` and
+`pnpm run check:phase` both completed with EXIT 0 on the uncommitted `main`
+candidate. Application snapshot `f28870ef9388`; final source `b22df2c67492`
+adds only a rollback-guard test after root unit selection. Its independent
+67-test access-policy/migration cohort passed. No application source changed
+between these snapshots and no deployment was performed.
+
+| Completed gate/suite                       | Actual result                                                        |
+| ------------------------------------------ | -------------------------------------------------------------------- |
+| Root full CI                               | PASS, EXIT 0; builds, contracts, coverage, integration and browsers  |
+| Final phase                                | PASS, EXIT 0; quality, typechecks, docs, contracts and i18n          |
+| Backend non-integration                    | 1,469 passed, 261 deselected; one ReportLab deprecation warning      |
+| Buyer / Admin / Super Admin / shared       | 178 / 206 / 102 / 293 passed                                         |
+| Auth coverage suite                        | 143 passed, 0 failed, 0 skipped                                      |
+| Migrated backend PG / auth PG              | 249 / 55 passed; auth 0 failed / 0 skipped                           |
+| Built PWA                                  | 15 passed                                                            |
+| Full Chromium Playwright                   | 209 passed, zero retries                                             |
+| Root changed-line coverage                 | 88%; 6,474 measured lines, 769 missing; required 80% unchanged       |
+| Native Group 1/catalog/navigation          | 21 passed, zero retries (5 Group 1, 1 catalog, 15 navigation)        |
+| Supplemental access-policy/migration tests | 67 passed, including actual-059 unsafe rollback guard                |
+| Auth helper Compose / explicit isolated DB | Both passed; 92.16% overall auth lines and 95.44% auth changed lines |
+
+The earlier fixture, timezone, TypeScript and catalog error-code failures were
+corrected and superseded by the final green gates. The actual catalog JWT
+revocation assertion is HTTP 401 `SESSION_REVOKED`. The earlier no-DB coverage
+measurement of 32.21% exposed the required-runner gap, now corrected through
+real PG provisioning without reducing coverage thresholds. Counts across cohorts
+overlap and must not be summed into a distinct total.
+
+The integration launcher includes the auth Group 1 suite with
+`AUTH_G1_TEST_DATABASE_URL` in both explicit-test-DB and Compose paths. The tests
+retain cryptographic JWT, live-session, profile, OTP and mutation verification.
+The completed E1–E5 journeys exercise saved-role conflict, independent sessions,
+reason/version lifecycle, invitation/setup/delegation/reactivation and target
+revocation, and 390px Tamil/support API denial. Existing navigation and support
+regressions also passed. Parent IAB and the frontend artifact verify draft,
+focus/cancel, logout/refresh and English/Tamil local layouts. Transient live-HMR
+context errors recovered; the subsequent frozen-source browser gates passed.
+
+Detailed 60-task and acceptance pointers are owned by
+[Access control](./ACCESS_CONTROL.md). Local evidence artifacts remain ignored:
+`test-artifacts/group1/final-verification.json`, `candidate-source-manifest.json`
+and frontend/security progress reports. Canonical evidence uses commands and
+short candidate fingerprints, not machine-specific temporary links.
+
+Production writer drain/cutover approval, verified production Recovery Point and
+enforcement-compatible rollback release, physical devices and non-Chromium
+engines remain **UNVERIFIED externally**. Passing local gates does not mean
+production deployment or acceptance. Parent reruns documentation/static checks
+after final prose reconciliation; no application-source rerun is implied by
+Markdown-only edits.
+
 ## Blocking gates
 
 Super Admin unit coverage includes direct operational-filter URLs, applied versus
@@ -240,6 +294,40 @@ Coverage floors are intentionally conservative and must never be raised above
 the measured baseline in the same change. New or changed executable lines must
 maintain at least 80% diff coverage. Floors are ratcheted upward only after a
 successful release-gate baseline is recorded.
+
+### Auth PostgreSQL coverage execution contract
+
+Root `pnpm run test:coverage` invokes `scripts/run-auth-coverage.sh` from
+`scripts/run-coverage.sh` for auth coverage. Without `TEST_DATABASE_URL`, the
+launcher provisions a unique disposable Compose project using the existing
+`docker-compose.test.yml` database and migration services, with an ephemeral
+published DB port. It applies backend and auth migrations before running the
+auth coverage suite with `AUTH_OTP_TEST_DATABASE_URL`, `AUTH_G1_TEST_DATABASE_URL`
+and `SUPPORT_TEST_DATABASE_URL`. An explicitly supplied `TEST_DATABASE_URL` uses
+the caller's isolated test DB after equivalent migrations; it does not select a
+production target automatically.
+
+The Compose branch keeps the stopped coverage container until `docker cp`
+retrieves `cobertura-coverage.xml`, supporting a separate CI Docker daemon without
+relying on a host bind mount. It clears the stale host report before the run,
+validates measured XML/source files, and rebases only the report source root to
+`auth-service/coverage/cobertura-coverage.xml` for host source/diff checks. It does
+not rewrite measured filenames/hits. Test failure remains failure even if a
+report is copied successfully. Traps remove this run's container, Compose volumes
+and temporary directory and preserve failure diagnostics in
+`test-artifacts/coverage/auth`.
+
+This is isolated test-resource provisioning; the Compose topology and production
+resources are unchanged. Auth's 65% line / 55% branch floors and root 80%
+changed-line requirement remain intact. Both the Compose and explicit isolated-DB paths passed 143 auth tests with no
+failures/skips and matching 92.16% overall reports. Auth changed-line coverage
+was 95.44%. The final aggregate root run also passed, with 88% changed-line
+coverage; no coverage threshold was weakened.
+
+Local `pnpm run test:auth` keeps optional-PG behavior. Without the dedicated test
+DB variables, its PostgreSQL cases may skip; this local pass is not equivalent
+to the root coverage/release execution. Existing disposable-resource boundaries
+remain in force.
 
 ## Operational boundary
 

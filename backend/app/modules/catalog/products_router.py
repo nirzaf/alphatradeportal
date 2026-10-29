@@ -31,6 +31,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from app.modules.catalog.access import authorize_product_changes
 from app.modules.catalog.admin_schemas import (
     AdminBulkResponse,
     AdminCategoryCreatedResponse,
@@ -94,6 +95,7 @@ from app.modules.catalog.validation import (
 )
 from app.platform.auth.access import require_active_user, require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
+from app.platform.auth.policy import require_permissions
 from app.platform.database.pagination import page_params
 from app.platform.database.search import LIKE_ESCAPE, SEARCH_MAX_LENGTH, contains_pattern
 from app.platform.observability.audit import record_event as record_audit_event
@@ -1209,6 +1211,7 @@ async def create_product(
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
+    await authorize_product_changes(db, admin, body.model_dump(), None)
     request_id = request.headers.get("x-request-id")
     log_event(
         action="product.create.started",
@@ -1498,6 +1501,10 @@ async def patch_product(
     else:
         selected_additional_categories = None
     validate_projected_product(updates, previous=product)
+    permission_projection = dict(updates)
+    if requested_additional_ids is not None:
+        permission_projection["additional_category_ids"] = requested_additional_ids
+    await authorize_product_changes(db, admin, permission_projection, product)
     requested_images = updates.pop("image_urls", None)
     upload_ids = updates.pop("staged_upload_ids", [])
     staged_records = await inspect_uploads(db, actor_user_id=admin.id, upload_ids=upload_ids)
@@ -1565,6 +1572,8 @@ async def update_product_status(
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_catalog_manager)],
 ) -> dict[str, Any]:
+    if admin.role != "super_admin":
+        await require_permissions(admin, db, "catalog.write")
     request_id = request.headers.get("x-request-id")
     log_event(
         action="product.update_status.started",
@@ -1727,6 +1736,20 @@ async def replace_product(
     projected_images = normalized_image_urls(
         [*body.image_urls, *[record.public_url for record in staged_records]], body.image_url
     )
+    permission_projection = dict(projected)
+    permission_projection.pop("active", None)  # Replacement does not change archival state.
+    permission_projection.pop("additional_category_ids", None)
+    permission_projection["sku"] = _normalize_supplied_sku(body.sku) or product.sku
+    permission_projection["old_price"] = (
+        body.old_price
+    )  # Actual replacement, not validation-only basis.
+    permission_projection["image_urls"] = projected_images
+    permission_projection["image_url"] = projected_images[0] if projected_images else None
+    if selected_additional_categories is not None:
+        permission_projection["additional_category_ids"] = [
+            item.id for item in selected_additional_categories
+        ]
+    await authorize_product_changes(db, admin, permission_projection, product)
     await lock_gallery_objects(db, projected_images)
     replacement_sku = _normalize_supplied_sku(body.sku) or product.sku
     if replacement_sku != product.sku:
@@ -2025,7 +2048,9 @@ async def execute_bulk_upsert(
         (
             await db.execute(
                 select(Product)
-                .options(selectinload(Product.additional_category_links))
+                .options(
+                    selectinload(Product.additional_category_links), selectinload(Product.images)
+                )
                 .where(Product.sku.in_(explicit_skus))
             )
         )
@@ -2068,7 +2093,9 @@ async def execute_bulk_upsert(
         (
             await db.execute(
                 select(Product)
-                .options(selectinload(Product.additional_category_links))
+                .options(
+                    selectinload(Product.additional_category_links), selectinload(Product.images)
+                )
                 .where(Product.sku.in_(explicit_skus))
                 .order_by(Product.id)
                 .with_for_update()
@@ -2252,6 +2279,17 @@ async def execute_bulk_upsert(
                 selected_additional_categories,
             )
         )
+    for _, row, product, values, records, image_urls, selected_categories in projections:
+        permission_projection = dict(values)
+        if selected_categories is not None:
+            permission_projection["additional_category_ids"] = [
+                item.id for item in selected_categories
+            ]
+        if image_urls is not None:
+            permission_projection["image_urls"] = image_urls
+        if records:
+            permission_projection["staged_upload_ids"] = row.staged_upload_ids
+        await authorize_product_changes(db, admin, permission_projection, product)
     image_rows: dict[str, int] = {}
     for row_index, (_, _, _, _, _, gallery, _) in enumerate(projections):
         for url in gallery or []:

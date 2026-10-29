@@ -67,7 +67,8 @@ async function createHarness(options: HarnessOptions = {}) {
     attempts: number;
     consumed: boolean;
   }> = [];
-  let portalRole = options.portalRole ?? "super_admin";
+  let portalRole =
+    options.portalRole ?? (options.catalogStaffSetup ? "catalog_staff" : "super_admin");
   let portalStatus = "active";
   let staffPasswordPending = true;
   let failSms = options.failSms ?? false;
@@ -83,7 +84,36 @@ async function createHarness(options: HarnessOptions = {}) {
   };
 
   const portalDatabase = {
+    async connect() {
+      return { ...portalDatabase, release() {} };
+    },
     async query<T = unknown>(sql: string, values: unknown[] = []) {
+      if (["BEGIN", "COMMIT", "ROLLBACK"].includes(sql) || sql.includes("pg_advisory_xact_lock"))
+        return { rows: [] as T[], rowCount: 0 };
+      if (sql.startsWith("SELECT to_char(clock_timestamp()"))
+        return { rows: [{ cutoff: new Date().toISOString() }] as T[], rowCount: 1 };
+      if (sql.startsWith("SELECT s.id,s.user_id,p.role")) {
+        const row = database
+          .prepare(
+            'SELECT id,user_id,"mfaVerifiedAt","superAdminVerifiedAt" FROM auth_sessions WHERE id=? AND user_id=? AND expires_at>?',
+          )
+          .get(values[0], values[1], Date.now()) as object | undefined;
+        return {
+          rows: row
+            ? ([
+                {
+                  ...row,
+                  role: portalRole,
+                  status: portalStatus,
+                  password_change_required: options.catalogStaffSetup && staffPasswordPending,
+                  cutoff_valid: true,
+                  policy_valid: true,
+                },
+              ] as T[])
+            : [],
+          rowCount: row ? 1 : 0,
+        };
+      }
       if (sql === "SELECT 1") {
         if (options.hangReadinessDatabase) await new Promise<never>(() => undefined);
         if (options.failReadinessDatabase) throw new Error("DATABASE_UNAVAILABLE");
@@ -1368,6 +1398,9 @@ test(
       await setup.query(`
         CREATE TABLE ${schema}.portal_users (
           auth_user_id text PRIMARY KEY,
+          sessions_valid_after timestamptz,
+          password_change_required boolean DEFAULT false,
+          id bigint GENERATED ALWAYS AS IDENTITY,
           role text NOT NULL,
           status text NOT NULL,
           contact_name text,
@@ -1378,6 +1411,7 @@ test(
           id text PRIMARY KEY,
           user_id text NOT NULL,
           expires_at timestamptz NOT NULL,
+          created_at timestamptz DEFAULT NOW(),
           "mfaVerifiedAt" timestamptz,
           "superAdminVerifiedAt" timestamptz
         );
@@ -1413,6 +1447,9 @@ test(
       options: `-c search_path=${schema}`,
     });
     try {
+      await pool.query(
+        "CREATE FUNCTION access_effective_permissions(bigint) RETURNS text[] LANGUAGE sql AS $$ SELECT ARRAY[]::text[] $$",
+      );
       const userId = randomUUID();
       const sessionId = randomUUID();
       const email = "otp-admin@example.test";
@@ -1427,19 +1464,11 @@ test(
         [sessionId, userId],
       );
 
-      let activeBarrier:
-        { remaining: number; promise: Promise<void>; release: () => void } | undefined;
       const database = {
+        async connect() {
+          return pool.connect();
+        },
         async query<T = unknown>(sql: string, values: readonly unknown[] = []) {
-          if (sql.startsWith("WITH candidate AS MATERIALIZED") && activeBarrier) {
-            const barrier = activeBarrier;
-            barrier.remaining -= 1;
-            if (barrier.remaining === 0) {
-              activeBarrier = undefined;
-              barrier.release();
-            }
-            await barrier.promise;
-          }
           const result = await pool.query(sql, [...values] as never[]);
           return { rows: result.rows as T[], rowCount: result.rowCount };
         },
@@ -1517,19 +1546,11 @@ test(
         return { id: challenge.rows[0].id, code: deliveredCodes.at(-1)! };
       }
 
-      function armVerificationBarrier(parties: number) {
-        let release!: () => void;
-        const promise = new Promise<void>((resolve) => {
-          release = resolve;
-        });
-        activeBarrier = { remaining: parties, promise, release };
-      }
-
       const first = await issueOtp();
       const crossPurpose = await post("/api/auth/super-admin/verify-otp", { code: first.code });
       assert.equal(crossPurpose.status, 403);
 
-      armVerificationBarrier(2);
+      // POLICY_LOCK serializes the competing requests on dedicated clients.
       const correctRacers = await Promise.all([
         post("/api/auth/admin/verify-otp", { code: first.code }),
         post("/api/auth/admin/verify-otp", { code: first.code }),
@@ -1565,7 +1586,7 @@ test(
       ];
       assert.notEqual(wrongCodes[0], second.code);
       assert.notEqual(wrongCodes[1], second.code);
-      armVerificationBarrier(2);
+      // POLICY_LOCK serializes the competing requests on dedicated clients.
       const wrongRacers = await Promise.all(
         wrongCodes.map((code) => post("/api/auth/admin/verify-otp", { code })),
       );
@@ -1711,8 +1732,8 @@ test("support bearers cannot call auth account-security endpoints", async (t) =>
   assert.equal(response.payload?.error, "SUPPORT_AUTH_ACTION_UNAVAILABLE");
 });
 
-test("staff creation reports welcome delivery failure without leaking the temporary password in audit", async (t) => {
-  const h = await createHarness({ failStaffInvitation: true });
+test("staff provisioning rejects the legacy actor-ID-only assertion", async (t) => {
+  const h = await createHarness();
   t.after(() => h.database.close());
   const result = await h.postWithHeaders(
     "/internal/auth/catalog-staff",
@@ -1720,38 +1741,8 @@ test("staff creation reports welcome delivery failure without leaking the tempor
     undefined,
     new Headers({ "x-internal-auth-admin-token": "admin-token" }),
   );
-  assert.equal(result.response.status, 201);
-  assert.equal(result.payload?.invitationSent, false);
-  assert.equal(h.mailCalls[0]?.template, "catalog-staff-welcome");
-  assert.equal(h.mailCalls[0]?.to, "staff@example.test");
-  assert.ok(!JSON.stringify(h.auditPayloads).includes("TemporaryPass12!"));
-});
-
-test("staff welcome delivery succeeds and resend reports provider failures", async (t) => {
-  for (const fail of [false, true]) {
-    const h = await createHarness({ failStaffInvitation: fail });
-    t.after(() => h.database.close());
-    const headers = new Headers({ "x-internal-auth-admin-token": "admin-token" });
-    const created = await h.postWithHeaders(
-      "/internal/auth/catalog-staff",
-      { name: "Staff", email: "staff@example.test", password: "TemporaryPass12!", actorId: 1 },
-      undefined,
-      headers,
-    );
-    assert.equal(created.payload?.invitationSent, !fail);
-    const resend = await h.postWithHeaders(
-      "/internal/auth/users/staff-id/staff-invitation",
-      {},
-      undefined,
-      headers,
-    );
-    assert.equal(resend.response.status, fail ? 503 : 200);
-    assert.equal(resend.payload?.ok, !fail);
-    assert.equal(
-      (await h.post("/internal/auth/users/staff-id/staff-invitation", {})).response.status,
-      401,
-    );
-  }
+  assert.equal(result.response.status, 422);
+  assert.equal(h.mailCalls.length, 0);
 });
 
 test("staff password setup verifies current credentials, rejects reuse and persists the new password", async (t) => {

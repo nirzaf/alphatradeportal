@@ -1,7 +1,9 @@
+import { transferableAbortController } from "node:util";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { LanguageProvider as BaseLanguageProvider, QueryProvider } from "@alphatrade/shared";
+import { RequestError } from "@alphatrade/shared/api";
 import type { NotificationDestination } from "@alphatrade/shared/api";
 import App from "@/App";
 import * as api from "@/api/superAdmin";
@@ -89,6 +91,7 @@ vi.mock("@/api/superAdmin", () => ({
     items: [
       {
         id: 1,
+        access_version: 1,
         auth_user_id: "u1",
         name: "Buyer",
         email: "buyer@example.test",
@@ -411,6 +414,9 @@ vi.mock("@/components/FeedbackPanel", () => ({
 
 describe("super-admin portal", () => {
   beforeEach(() => {
+    const controller = transferableAbortController();
+    vi.stubGlobal("AbortController", controller.constructor);
+    vi.stubGlobal("AbortSignal", controller.signal.constructor);
     vi.clearAllMocks();
     notificationState.unreadCount = undefined;
     window.localStorage.clear();
@@ -1209,5 +1215,84 @@ describe("super-admin portal", () => {
       }),
     );
     window.history.replaceState(null, "", "/");
+  });
+  it("sends server versions and preserves a conflict draft until explicit reload and review", async () => {
+    window.history.replaceState(null, "", "/?section=users");
+    const row = {
+      id: 1,
+      auth_user_id: "version-target",
+      access_version: 4,
+      name: "Versioned Buyer",
+      business_name: null,
+      email: "versioned@example.test",
+      role: "buyer",
+      status: "active",
+      email_verified: true,
+      mfa_enabled: false,
+      session_count: 0,
+    };
+    vi.mocked(api.users).mockResolvedValue({
+      items: [row],
+      totalCount: 1,
+      page: 1,
+      limit: 10,
+      nextPage: null,
+    });
+    vi.mocked(api.statusChange).mockRejectedValueOnce(
+      new RequestError("stale", 409, "ACCESS_VERSION_CONFLICT"),
+    );
+    render(
+      <LanguageProvider fixedLanguage="en">
+        <App />
+      </LanguageProvider>,
+    );
+    const record = (
+      await screen.findByText("versioned@example.test", { selector: "small" })
+    ).closest("tr")!;
+    fireEvent.click(within(record).getByRole("button", { name: "Suspended" }));
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(within(dialog).getByLabelText("Reason for this privileged action"), {
+      target: { value: "Reviewed account restriction reason" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Type versioned@example.test to confirm"), {
+      target: { value: "versioned@example.test" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(api.statusChange).toHaveBeenCalledWith(
+        1,
+        "suspended",
+        { reason: "Reviewed account restriction reason", confirmation: "versioned@example.test" },
+        4,
+      ),
+    );
+    expect(
+      (within(dialog).getByLabelText("Reason for this privileged action") as HTMLTextAreaElement)
+        .value,
+    ).toContain("Reviewed account");
+    vi.mocked(api.users).mockResolvedValue({
+      items: [{ ...row, access_version: 5 }],
+      totalCount: 1,
+      page: 1,
+      limit: 10,
+      nextPage: null,
+    });
+    fireEvent.click(await within(dialog).findByRole("button", { name: "Reload current version" }));
+    await waitFor(() =>
+      expect(
+        (within(dialog).getByRole("button", { name: "Confirm" }) as HTMLButtonElement).disabled,
+      ).toBe(true),
+    );
+    vi.mocked(api.statusChange).mockResolvedValue({ ok: true, cleanup_status: "cleanup_pending" });
+    fireEvent.click(within(dialog).getByLabelText("Review changes"));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await waitFor(() =>
+      expect(api.statusChange).toHaveBeenLastCalledWith(1, "suspended", expect.any(Object), 5),
+    );
+    expect(
+      await screen.findByText(
+        "Access was restricted; session cleanup is pending. Refresh to check progress.",
+      ),
+    ).toBeTruthy();
   });
 });

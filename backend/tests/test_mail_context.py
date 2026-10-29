@@ -1,3 +1,5 @@
+from unittest.mock import AsyncMock
+
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.platform.email.service import send_business_mail
 
@@ -17,10 +19,12 @@ async def _admin_identity(_token):
 
 def test_buyer_status_email_includes_decision_reason(client, monkeypatch):
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", _admin_identity)
+    revoke = AsyncMock(return_value=None)
+    monkeypatch.setattr("app.modules.buyers.lifecycle.auth_invoke", revoke)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     buyer = make_user(user_id=1)
     buyer.status = "pending_approval"
-    session = FakeSession([FakeResult(admin), FakeResult("admin-session"), FakeResult(buyer)])
+    session = FakeSession([FakeResult(admin), FakeResult("admin-session")], users=[admin, buyer])
     client.sessions.append(session)
 
     response = client.patch(
@@ -30,6 +34,12 @@ def test_buyer_status_email_includes_decision_reason(client, monkeypatch):
     )
 
     assert response.status_code == 200
+    assert response.json() == {"ok": True, "cleanup_status": "success"}
+    revoke.assert_awaited_once_with(
+        buyer.auth_user_id,
+        "revoke-sessions",
+        payload={"cutoff": buyer.sessions_valid_after.isoformat()},
+    )
     deliveries = [entry for entry in session.added if isinstance(entry, EmailOutbox)]
     assert len(deliveries) == 1
     assert deliveries[0].template == "application-rejected"
@@ -151,10 +161,12 @@ def test_business_mail_resolves_and_verifies_private_json_attachment(monkeypatch
 
 def test_previously_suspended_buyer_receives_reactivation_email(client, monkeypatch):
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", _admin_identity)
+    revoke = AsyncMock(return_value=None)
+    monkeypatch.setattr("app.modules.buyers.lifecycle.auth_invoke", revoke)
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     buyer = make_user(user_id=1)
     buyer.status = "suspended"
-    session = FakeSession([FakeResult(admin), FakeResult("admin-session"), FakeResult(buyer)])
+    session = FakeSession([FakeResult(admin), FakeResult("admin-session")], users=[admin, buyer])
     client.sessions.append(session)
 
     response = client.patch(
@@ -164,6 +176,12 @@ def test_previously_suspended_buyer_receives_reactivation_email(client, monkeypa
     )
 
     assert response.status_code == 200
+    assert response.json() == {"ok": True, "cleanup_status": "success"}
+    revoke.assert_awaited_once_with(
+        buyer.auth_user_id,
+        "revoke-sessions",
+        payload={"cutoff": buyer.sessions_valid_after.isoformat()},
+    )
     deliveries = [entry for entry in session.added if isinstance(entry, EmailOutbox)]
     assert deliveries[0].template == "account-reactivated"
 
@@ -179,7 +197,7 @@ def test_initial_buyer_approval_does_not_mark_auth_email_verified(client, monkey
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     buyer = make_user(user_id=1)
     buyer.status = "pending_approval"
-    session = FakeSession([FakeResult(admin), FakeResult("admin-session"), FakeResult(buyer)])
+    session = FakeSession([FakeResult(admin), FakeResult("admin-session")], users=[admin, buyer])
     client.sessions.append(session)
 
     response = client.patch(
@@ -189,6 +207,7 @@ def test_initial_buyer_approval_does_not_mark_auth_email_verified(client, monkey
     )
 
     assert response.status_code == 200
+    assert response.json() == {"ok": True, "cleanup_status": "not_required"}
     assert buyer.status == "active"
     assert auth_actions == []
     assert any(

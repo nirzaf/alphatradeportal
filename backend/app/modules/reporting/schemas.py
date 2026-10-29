@@ -102,6 +102,7 @@ class PortalResponse(BaseModel):
     orders: list[OrderRow]
     stats: PortalStats | None
     unreadNotifications: int = 0
+    availability: dict[str, str] = Field(default_factory=dict)
 
 
 class SpendingMonth(BaseModel):

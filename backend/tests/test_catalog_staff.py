@@ -1,10 +1,13 @@
 """Restricted role boundary and immediate account lifecycle enforcement."""
 
+from datetime import datetime, timezone
 from unittest.mock import AsyncMock, Mock
 
+import httpx
 import pytest
 from app.main import app
 from app.modules.administration import business_content_router, staff_router
+from app.modules.administration.access_models import UserPermissionOverride
 from app.modules.administration.content_schemas import BusinessContentPatch
 from app.modules.reporting.portal_router import get_portal_data
 from app.platform.auth.access import require_catalog_manager, require_role
@@ -66,13 +69,14 @@ def test_inactive_staff_denied_even_with_existing_valid_mfa_session(client, stat
 
 @pytest.mark.asyncio
 async def test_staff_banner_payload_excludes_other_business_settings(monkeypatch):
+    actor = make_user(role="catalog_staff")
     from app.modules.administration.runtime_settings import SETTING_DEFAULTS
 
     monkeypatch.setattr(
         business_content_router, "get_values", AsyncMock(return_value=SETTING_DEFAULTS)
     )
     data = await business_content_router.get_admin_business_content(
-        FakeSession([]), make_user(role="catalog_staff")
+        FakeSession([], users=[actor]), actor
     )
     assert set(data["values"]) == set(business_content_router.BANNER_KEYS)
     assert "finance_contact_message" not in data["values"]
@@ -110,41 +114,125 @@ def test_staff_creation_and_update_refuse_role_escalation():
 
 
 @pytest.mark.asyncio
-async def test_staff_edit_cannot_target_an_administrator():
-    db = FakeSession([FakeResult(value=None)])
+@pytest.mark.parametrize("change_status", [False, True])
+async def test_staff_edit_cannot_target_an_administrator(change_status):
+    actor = make_user(user_id=9, role="admin")
+    target = make_user(user_id=1, role="admin")
+    results = [FakeResult("admin-session")]
+    if change_status:
+        results.append(FakeResult(datetime.now(timezone.utc)))
+    db = FakeSession(results, users=[actor, target])
+    patch = (
+        staff_router.StaffPatch(
+            status="disabled", expected_version=1, reason="Attempted administrator restriction"
+        )
+        if change_status
+        else staff_router.StaffPatch(name="Attempted administrator edit")
+    )
     with pytest.raises(HTTPException) as error:
         await staff_router.update_staff(
             1,
-            staff_router.StaffPatch(status="disabled"),
+            patch,
             Request({"type": "http", "headers": []}),
-            make_user(role="admin"),
+            actor,
+            {"sub": actor.auth_user_id, "mfa": True, "session_id": "admin-session"},
             db,
         )
     assert error.value.status_code == 404
-    assert "catalog_staff" in str(db.statements[0].compile(compile_kwargs={"literal_binds": True}))
+    assert error.value.detail == "STAFF_NOT_FOUND"
+    assert target.contact_name == "Test Buyer"
+    assert target.status == "active"
+    assert target.access_version == 1
+    assert db.added == []
 
 
 @pytest.mark.asyncio
 async def test_staff_can_publish_banner_with_audit(monkeypatch):
+    actor = make_user(role="catalog_staff")
     from app.modules.administration.runtime_settings import SETTING_DEFAULTS
 
     monkeypatch.setattr(
         business_content_router, "get_values", AsyncMock(return_value=SETTING_DEFAULTS)
     )
     monkeypatch.setattr(business_content_router, "invalidate_settings_cache", Mock())
-    db = FakeSession([FakeResult(rows=[])])
+    db = FakeSession([FakeResult(rows=[])], users=[actor])
     result = await business_content_router.patch_admin_business_content(
         BusinessContentPatch(
             values={"promo_banner_active": False}, reason="Staff banner publication test"
         ),
         Request({"type": "http", "headers": []}),
         db,
-        make_user(role="catalog_staff"),
+        actor,
     )
     assert set(result["values"]) == set(business_content_router.BANNER_KEYS)
     assert any(
         getattr(item, "event_type", None) == "admin_business_content_changed" for item in db.added
     )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("policy_fault", "detail"),
+    [
+        ("missing_profile", "ACCESS_POLICY_INVALID"),
+        ("missing_assignment", "ACCESS_POLICY_INVALID"),
+        ("missing_role", "ACCESS_POLICY_INVALID"),
+        ("archived_role", "ACCESS_POLICY_INVALID"),
+        ("mismatched_persona", "ACCESS_POLICY_INVALID"),
+        ("unknown_grant", "ACCESS_POLICY_INVALID"),
+        ("unknown_override", "ACCESS_POLICY_INVALID"),
+        ("explicit_deny", "INSUFFICIENT_PERMISSION"),
+        ("empty_grants", "INSUFFICIENT_PERMISSION"),
+    ],
+)
+async def test_banner_mutation_fails_closed_with_missing_invalid_or_restricted_policy(
+    policy_fault, detail
+):
+    actor = make_user(role="catalog_staff")
+    business_result = FakeResult(rows=[])
+    db = FakeSession([business_result], users=[actor])
+    role_id = actor.access_role_id
+    if policy_fault == "missing_profile":
+        db.users.clear()
+    elif policy_fault == "missing_assignment":
+        actor.access_role_id = None
+    elif policy_fault == "missing_role":
+        db.access_roles.pop(role_id)
+    elif policy_fault == "archived_role":
+        db.access_roles[role_id].archived_at = db.clock_timestamp
+    elif policy_fault == "mismatched_persona":
+        db.access_roles[role_id].base_role = "admin"
+    elif policy_fault == "unknown_grant":
+        db.role_grants[role_id].append("unknown.permission")
+    elif policy_fault == "empty_grants":
+        db.role_grants[role_id] = []
+    else:
+        db.permission_overrides[actor.id] = [
+            UserPermissionOverride(
+                user_id=actor.id,
+                permission_code=(
+                    "unknown.permission" if policy_fault == "unknown_override" else "banners.write"
+                ),
+                effect="deny",
+                reason="Explicit test restriction",
+                changed_by=9,
+            )
+        ]
+
+    with pytest.raises(HTTPException) as denied:
+        await business_content_router.patch_admin_business_content(
+            BusinessContentPatch(
+                values={"promo_banner_active": False}, reason="Attempt restricted banner update"
+            ),
+            Request({"type": "http", "headers": []}),
+            db,
+            actor,
+        )
+
+    assert denied.value.status_code == 403
+    assert denied.value.detail == detail
+    assert db.added == []
+    assert db.results == [business_result]
 
 
 @pytest.mark.asyncio
@@ -215,19 +303,92 @@ async def test_verified_support_grant_replaces_only_staff_own_otp_session_proof(
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status", [200, 503])
-async def test_admin_resends_invitation_and_provider_failure_is_reported(monkeypatch, status):
+@pytest.mark.parametrize(
+    ("status", "credential_rotated", "invitation_sent"),
+    [(200, True, True), (503, True, False), (503, False, False)],
+)
+async def test_admin_resends_invitation_and_provider_failure_is_reported(
+    monkeypatch, status, credential_rotated, invitation_sent
+):
+    actor = make_user(user_id=9, role="admin")
     staff = make_user(role="catalog_staff")
-    client = Mock(post=AsyncMock(return_value=Mock(status_code=status)))
+    identity = {"sub": actor.auth_user_id, "mfa": True, "session_id": "admin-session"}
+    db = FakeSession(
+        [FakeResult("admin-session"), FakeResult(datetime.now(timezone.utc)), FakeResult(staff)],
+        users=[actor, staff],
+    )
+    client = Mock(
+        post=AsyncMock(
+            return_value=httpx.Response(
+                status,
+                json={"credentialRotated": credential_rotated, "invitationSent": invitation_sent},
+            )
+        )
+    )
+    audit = AsyncMock()
     monkeypatch.setattr(staff_router, "get_http_client", AsyncMock(return_value=client))
-    monkeypatch.setattr(staff_router, "record_event", AsyncMock())
-    if status == 200:
-        assert await staff_router.resend_staff_invitation(
-            staff.id, make_user(role="admin"), FakeSession([FakeResult(staff)])
-        ) == {"ok": True}
+    monkeypatch.setattr(staff_router, "record_event", audit)
+    if credential_rotated:
+        result = await staff_router.resend_staff_invitation(staff.id, actor, identity, db)
+        assert result == {
+            "ok": invitation_sent,
+            "credential_rotated": True,
+            "invitation_sent": invitation_sent,
+        }
+        audit.assert_awaited_once()
+        assert audit.await_args.kwargs["actor_id"] == actor.id
+        assert audit.await_args.kwargs["target_id"] == staff.id
+        assert audit.await_args.kwargs["new"] == {
+            "credential_rotated": True,
+            "invitation_sent": invitation_sent,
+        }
     else:
         with pytest.raises(HTTPException) as error:
-            await staff_router.resend_staff_invitation(
-                staff.id, make_user(role="admin"), FakeSession([FakeResult(staff)])
-            )
-        assert error.value.detail == "STAFF_INVITATION_UNAVAILABLE"
+            await staff_router.resend_staff_invitation(staff.id, actor, identity, db)
+        assert error.value.status_code == 503
+        assert error.value.detail == "STAFF_INVITATION_OUTCOME_UNCONFIRMED"
+        audit.assert_not_awaited()
+    client.post.assert_awaited_once()
+    assert client.post.await_args.kwargs["json"] == {
+        "actorId": actor.id,
+        "actorSessionId": identity["session_id"],
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("notification_sent", [True, False])
+async def test_staff_password_reset_forwards_identity_and_auth_owned_receipt(
+    monkeypatch, notification_sent
+):
+    actor = make_user(user_id=9, role="admin")
+    staff = make_user(role="catalog_staff")
+    identity = {"sub": actor.auth_user_id, "mfa": True, "session_id": "admin-session"}
+    db = FakeSession([FakeResult(staff)])
+    receipt = {
+        "ok": notification_sent,
+        "security_committed": True,
+        "notification_sent": notification_sent,
+        "cutoff": db.clock_timestamp.isoformat(),
+        "revoked_count": 2,
+    }
+    bridge = AsyncMock(return_value=receipt)
+    audit = AsyncMock()
+    monkeypatch.setattr(staff_router, "credential_security_bridge", bridge)
+    monkeypatch.setattr(staff_router, "record_event", audit)
+
+    result = await staff_router.reset_staff_password(staff.id, actor, identity, db)
+
+    assert result == receipt
+    bridge.assert_awaited_once_with(
+        db,
+        identity=identity,
+        actor=actor,
+        target=staff,
+        scope="staff",
+        action="password-reset",
+        reason="Admin requested staff password recovery",
+    )
+    query = db.statements[0].compile(compile_kwargs={"literal_binds": True})
+    assert "portal_users.role = 'catalog_staff'" in str(query)
+    audit.assert_not_awaited()
+    assert db.added == []

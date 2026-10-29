@@ -188,6 +188,17 @@ Production CD still waits for the successful push-triggered workflow. Browser
 E2E is also the documented local pre-release check; the local command is
 `pnpm run test:e2e:blocking`.
 
+Auth coverage in the root gate now uses `scripts/run-auth-coverage.sh` with a
+unique test Compose project and existing DB/migration services. It retains the
+stopped coverage container long enough to retrieve reports through `docker cp`,
+so a separate Docker daemon does not require a shared host bind mount. Report
+source roots are validated/rebased for the host without rewriting measured hits;
+failed tests/report retrieval remain blocking. Cleanup is restricted to the
+launcher project/container/temporary data. This changes test provisioning, not
+production topology, credentials or coverage thresholds. Local `test:auth`
+continues to allow optional-PG runs; the root coverage path supplies real test DB
+variables. See [Test automation](./TEST_AUTOMATION_STATUS.md#auth-postgresql-coverage-execution-contract).
+
 The separate [`quarantine.yml`](../.github/workflows/quarantine.yml) workflow
 is scheduled or manually dispatched and remains warn-only. It is deliberately
 not part of the Release Gate workflow, so a quarantine run cannot delay or

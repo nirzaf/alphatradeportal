@@ -1,4 +1,6 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { recordRecoveryDelivery } from "./recovery-delivery.js";
+import { normalSessionState, portalAccessValid } from "./normal-session.js";
 import { jwt, phoneNumber, twoFactor } from "better-auth/plugins";
 import { isSyntheticPhoneEmail, normalizeSriLankanMobile } from "./phone.js";
 import type { SmsGateway } from "./sms.js";
@@ -61,8 +63,8 @@ export function buildJwtPayload(raw: unknown, now = Date.now()) {
     email_verified: user.emailVerified === true,
     phone_number: asNullableString(user.phoneNumber),
     phone_number_verified: user.phoneNumberVerified === true,
-    mfa: timestampMillis(mfaVerifiedAt) > 0,
-    super_admin_elevated: elevatedUntil > now,
+    mfa: timestampMillis(mfaVerifiedAt) > 0 && timestampMillis(mfaVerifiedAt) <= now,
+    super_admin_elevated: elevatedAt > 0 && elevatedAt <= now && elevatedUntil > now,
     super_admin_elevated_at: elevatedAt ? Math.floor(elevatedAt / 1000) : undefined,
     super_admin_elevated_until: elevatedUntil ? Math.floor(elevatedUntil / 1000) : undefined,
   };
@@ -152,7 +154,9 @@ export function createAuthService(options: AuthFactoryOptions) {
       revokeSessionsOnPasswordReset: true,
       sendResetPassword: async ({ user, url }) => {
         if (isSyntheticPhoneEmail(user.email)) return;
-        await options.sendPasswordResetMail(user.email, { name: user.name, url });
+        await recordRecoveryDelivery(() =>
+          options.sendPasswordResetMail(user.email, { name: user.name, url }),
+        );
       },
       onPasswordReset: async ({ user }) => {
         if (isSyntheticPhoneEmail(user.email)) return;
@@ -187,7 +191,36 @@ export function createAuthService(options: AuthFactoryOptions) {
           issuer: options.jwtIssuer,
           audience: options.jwtAudience,
           expirationTime: "10m",
-          definePayload: buildJwtPayload,
+          definePayload: async (raw) => {
+            const state = await normalSessionState(
+              options.portalDatabase,
+              raw.user.id,
+              raw.session.id,
+            );
+            const payload = buildJwtPayload({
+              ...raw,
+              session: {
+                ...raw.session,
+                mfaVerifiedAt: state.mfaVerifiedAt,
+                superAdminVerifiedAt: state.superAdminVerifiedAt,
+              },
+            });
+            const valid = portalAccessValid(state);
+            // Status/setup screens and profile-less onboarding still need their
+            // identity token. OTP completion stays accurate so the portal can
+            // advance to password setup; it is not a business-access grant.
+            return {
+              ...payload,
+              portal_access_valid: valid,
+              ...(!valid
+                ? {
+                    super_admin_elevated: false,
+                    super_admin_elevated_at: undefined,
+                    super_admin_elevated_until: undefined,
+                  }
+                : {}),
+            };
+          },
         },
       }),
       phoneNumber({
@@ -230,7 +263,9 @@ export function createAuthService(options: AuthFactoryOptions) {
         },
         sendPasswordResetOTP: async ({ phoneNumber: destination, code }) => {
           options.traceOtp?.({ purpose: "buyer-password-reset", recipient: destination, code });
-          await options.smsGateway.sendOtp(destination, code, "password-reset");
+          await recordRecoveryDelivery(() =>
+            options.smsGateway.sendOtp(destination, code, "password-reset"),
+          );
         },
         callbackOnVerification: async ({ phoneNumber: verifiedPhone, user }) => {
           await syncPortalIdentity(options.portalDatabase, {

@@ -1,3 +1,5 @@
+import { useEffectiveAccess } from "@alphatrade/shared";
+import { PermissionGate } from "@alphatrade/shared";
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -96,6 +98,7 @@ export default function MediaSection({
   onInitialAssetClear?: () => void;
 }) {
   const { t, language, formatDate } = useLanguage();
+  const access = useEffectiveAccess();
   const { toast, toastVariant, showToast } = useToast();
   const queryClient = useQueryClient();
 
@@ -223,6 +226,7 @@ export default function MediaSection({
   }
 
   async function handleSyncCatalog() {
+    if (!access.can("media.write")) return;
     setIsSyncing(true);
     setError("");
     try {
@@ -263,6 +267,7 @@ export default function MediaSection({
   }
 
   async function handleFileUpload(files: FileList | File[]) {
+    if (!access.can("media.write")) return;
     const fileArray = Array.from(files);
     if (!fileArray.length) return;
     setIsUploading(true);
@@ -284,6 +289,7 @@ export default function MediaSection({
   }
 
   async function handleSaveDetails() {
+    if (!access.can("media.write")) return;
     if (!selectedAsset || isSavingDetails) return;
     setIsSavingDetails(true);
     setDetailsError("");
@@ -311,6 +317,7 @@ export default function MediaSection({
   }
 
   async function handleConfirmDelete() {
+    if (!access.can("media.write")) return;
     const ids = pendingDeletionIds;
     if (!ids?.length || isDeleting) return;
     setIsDeleting(true);
@@ -331,6 +338,7 @@ export default function MediaSection({
   }
 
   async function handleTriggerEnhance(id: number) {
+    if (!access.can("media.write")) return;
     setIsEnhancing(true);
     setEnhanceError("");
     try {
@@ -352,6 +360,7 @@ export default function MediaSection({
   }
 
   async function handleReviewEnhance(id: number, decision: "approve" | "revert") {
+    if (!access.can("media.write")) return;
     try {
       const expected =
         selectedAsset?.id === id &&
@@ -419,6 +428,10 @@ export default function MediaSection({
         }
       }}
       onDrop={(e) => {
+        if (!access.can("media.write")) {
+          e.preventDefault();
+          return;
+        }
         e.preventDefault();
         setIsDragOver(false);
         if (e.dataTransfer.files) void handleFileUpload(e.dataTransfer.files);
@@ -449,41 +462,47 @@ export default function MediaSection({
 
         <div className="flex w-full items-center justify-end gap-2 flex-wrap sm:w-auto">
           {selectedIds.length > 0 && (
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-              onClick={() => requestDelete(selectedIds)}
-            >
-              <Trash2 size={14} aria-hidden="true" /> {t("bulkDelete")} ({selectedIds.length})
-            </button>
+            <PermissionGate permission="media.write">
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                onClick={() => requestDelete(selectedIds)}
+              >
+                <Trash2 size={14} aria-hidden="true" /> {t("bulkDelete")} ({selectedIds.length})
+              </button>
+            </PermissionGate>
           )}
 
-          <button
-            type="button"
-            className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-            onClick={handleSyncCatalog}
-            disabled={isSyncing}
-            title={t("syncFromCatalog")}
-            aria-label={t("syncFromCatalog")}
-          >
-            <RefreshCw
-              size={16}
-              className={isSyncing ? "animate-spin text-brand" : ""}
-              aria-hidden="true"
-            />
-            <span className="sr-only">{isSyncing ? t("syncing") : t("syncFromCatalog")}</span>
-          </button>
+          <PermissionGate permission="media.write">
+            <button
+              type="button"
+              className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              onClick={handleSyncCatalog}
+              disabled={isSyncing}
+              title={t("syncFromCatalog")}
+              aria-label={t("syncFromCatalog")}
+            >
+              <RefreshCw
+                size={16}
+                className={isSyncing ? "animate-spin text-brand" : ""}
+                aria-hidden="true"
+              />
+              <span className="sr-only">{isSyncing ? t("syncing") : t("syncFromCatalog")}</span>
+            </button>
+          </PermissionGate>
 
-          <button
-            type="button"
-            className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-            onClick={() => setShowCamera(true)}
-            title={t("takePhoto")}
-            aria-label={t("takePhoto")}
-          >
-            <Camera size={16} aria-hidden="true" />
-            <span className="sr-only">{t("takePhoto")}</span>
-          </button>
+          <PermissionGate permission="media.write">
+            <button
+              type="button"
+              className="size-11 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 grid place-items-center cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              onClick={() => setShowCamera(true)}
+              title={t("takePhoto")}
+              aria-label={t("takePhoto")}
+            >
+              <Camera size={16} aria-hidden="true" />
+              <span className="sr-only">{t("takePhoto")}</span>
+            </button>
+          </PermissionGate>
 
           <button
             type="button"
@@ -636,26 +655,30 @@ export default function MediaSection({
                 >
                   <Upload size={15} aria-hidden="true" /> {t("uploadFiles")}
                 </button>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                  onClick={() => setShowCamera(true)}
-                >
-                  <Camera size={15} aria-hidden="true" /> {t("takePhoto")}
-                </button>
-                <button
-                  type="button"
-                  className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                  onClick={handleSyncCatalog}
-                  disabled={isSyncing}
-                >
-                  <RefreshCw
-                    size={15}
-                    className={isSyncing ? "animate-spin" : ""}
-                    aria-hidden="true"
-                  />{" "}
-                  {isSyncing ? t("syncing") : t("syncFromCatalog")}
-                </button>
+                <PermissionGate permission="media.write">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    onClick={() => setShowCamera(true)}
+                  >
+                    <Camera size={15} aria-hidden="true" /> {t("takePhoto")}
+                  </button>
+                </PermissionGate>
+                <PermissionGate permission="media.write">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1.5 min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                    onClick={handleSyncCatalog}
+                    disabled={isSyncing}
+                  >
+                    <RefreshCw
+                      size={15}
+                      className={isSyncing ? "animate-spin" : ""}
+                      aria-hidden="true"
+                    />{" "}
+                    {isSyncing ? t("syncing") : t("syncFromCatalog")}
+                  </button>
+                </PermissionGate>
               </div>
             </div>
           ) : viewMode === "grid" ? (
@@ -1003,19 +1026,21 @@ export default function MediaSection({
                     </div>
 
                     {selectedAsset.enhancementStatus !== "failed" && (
-                      <button
-                        type="button"
-                        className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
-                        disabled={
-                          isEnhancing ||
-                          ["queued", "processing"].includes(selectedAsset.enhancementStatus)
-                        }
-                        onClick={() => void handleTriggerEnhance(selectedAsset.id)}
-                        title={t("enhanceWithAI")}
-                        aria-label={t("enhanceWithAI")}
-                      >
-                        <Sparkles size={15} aria-hidden="true" />
-                      </button>
+                      <PermissionGate permission="media.write">
+                        <button
+                          type="button"
+                          className="size-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white grid place-items-center cursor-pointer transition-colors disabled:opacity-50 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
+                          disabled={
+                            isEnhancing ||
+                            ["queued", "processing"].includes(selectedAsset.enhancementStatus)
+                          }
+                          onClick={() => void handleTriggerEnhance(selectedAsset.id)}
+                          title={t("enhanceWithAI")}
+                          aria-label={t("enhanceWithAI")}
+                        >
+                          <Sparkles size={15} aria-hidden="true" />
+                        </button>
+                      </PermissionGate>
                     )}
                   </div>
 
@@ -1061,40 +1086,46 @@ export default function MediaSection({
                   </div>
 
                   {enhancementRetryAllowed && (
-                    <button
-                      type="button"
-                      className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-purple-300 bg-white px-4 text-xs font-bold text-purple-800 transition-colors hover:bg-purple-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 disabled:opacity-50"
-                      disabled={isEnhancing}
-                      onClick={() => void handleTriggerEnhance(selectedAsset.id)}
-                    >
-                      <RefreshCw
-                        className={isEnhancing ? "animate-spin" : ""}
-                        size={14}
-                        aria-hidden="true"
-                      />
-                      {t("retryImageEnhancement")}
-                    </button>
+                    <PermissionGate permission="media.write">
+                      <button
+                        type="button"
+                        className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-purple-300 bg-white px-4 text-xs font-bold text-purple-800 transition-colors hover:bg-purple-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2 disabled:opacity-50"
+                        disabled={isEnhancing}
+                        onClick={() => void handleTriggerEnhance(selectedAsset.id)}
+                      >
+                        <RefreshCw
+                          className={isEnhancing ? "animate-spin" : ""}
+                          size={14}
+                          aria-hidden="true"
+                        />
+                        {t("retryImageEnhancement")}
+                      </button>
+                    </PermissionGate>
                   )}
 
                   {selectedAsset.enhancementStatus === "ready" && selectedAsset.enhancedUrl && (
-                    <button
-                      type="button"
-                      className="w-full min-h-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
-                      onClick={() => void handleReviewEnhance(selectedAsset.id, "approve")}
-                    >
-                      <Check size={14} aria-hidden="true" /> {t("applyEnhancement")}
-                    </button>
+                    <PermissionGate permission="media.write">
+                      <button
+                        type="button"
+                        className="w-full min-h-11 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-600 focus-visible:ring-offset-2"
+                        onClick={() => void handleReviewEnhance(selectedAsset.id, "approve")}
+                      >
+                        <Check size={14} aria-hidden="true" /> {t("applyEnhancement")}
+                      </button>
+                    </PermissionGate>
                   )}
 
                   {selectedAsset.enhancedUrl && (
                     <div className="flex justify-end pt-1">
-                      <button
-                        type="button"
-                        className="min-h-11 px-3 text-[11px] font-bold text-red-600 hover:underline border-0 bg-transparent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 rounded-lg"
-                        onClick={() => void handleReviewEnhance(selectedAsset.id, "revert")}
-                      >
-                        {t("revertEnhancement")}
-                      </button>
+                      <PermissionGate permission="media.write">
+                        <button
+                          type="button"
+                          className="min-h-11 px-3 text-[11px] font-bold text-red-600 hover:underline border-0 bg-transparent cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 rounded-lg"
+                          onClick={() => void handleReviewEnhance(selectedAsset.id, "revert")}
+                        >
+                          {t("revertEnhancement")}
+                        </button>
+                      </PermissionGate>
                     </div>
                   )}
                 </div>
@@ -1177,14 +1208,16 @@ export default function MediaSection({
                       {detailsError}
                     </p>
                   )}
-                  <button
-                    type="button"
-                    className="w-full min-h-11 rounded-xl bg-brand-btn hover:bg-brand-btn-hover text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                    disabled={isSavingDetails}
-                    onClick={handleSaveDetails}
-                  >
-                    {isSavingDetails ? t("saving") : t("saveDetails")}
-                  </button>
+                  <PermissionGate permission="media.write">
+                    <button
+                      type="button"
+                      className="w-full min-h-11 rounded-xl bg-brand-btn hover:bg-brand-btn-hover text-white font-bold text-xs cursor-pointer disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                      disabled={isSavingDetails}
+                      onClick={handleSaveDetails}
+                    >
+                      {isSavingDetails ? t("saving") : t("saveDetails")}
+                    </button>
+                  </PermissionGate>
 
                   <button
                     type="button"
@@ -1201,13 +1234,15 @@ export default function MediaSection({
                     {copiedUrl ? t("copiedToClipboard") : t("copyImageUrl")}
                   </button>
 
-                  <button
-                    type="button"
-                    className="w-full min-h-11 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                    onClick={() => requestDelete([selectedAsset.id])}
-                  >
-                    <Trash2 size={14} aria-hidden="true" /> {t("deleteMedia")}
-                  </button>
+                  <PermissionGate permission="media.write">
+                    <button
+                      type="button"
+                      className="w-full min-h-11 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                      onClick={() => requestDelete([selectedAsset.id])}
+                    >
+                      <Trash2 size={14} aria-hidden="true" /> {t("deleteMedia")}
+                    </button>
+                  </PermissionGate>
                 </div>
               </div>
             </aside>

@@ -4,8 +4,10 @@ import httpx
 import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.platform.auth.jwks_cache import JwksCache, JwksUnavailable
+from app.platform.auth.normal_session import validate_normal_session
 from app.platform.auth.support import validate_support_grant
 from app.platform.database.database import async_session
 from app.platform.settings.config import settings
@@ -33,10 +35,14 @@ async def verify_access_token(token: str) -> dict[str, Any]:
         subject = payload.get("sub")
         if not isinstance(subject, str) or not subject:
             raise ValueError("Missing subject")
-        if "support_session_id" in payload:
-            async with async_session() as db:
+        async with async_session() as db:
+            if "support_session_id" in payload:
                 await validate_support_grant(payload, db)
+            else:
+                await validate_normal_session(payload, db)
         return payload
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=503, detail="AUTH_SESSION_UNAVAILABLE") from exc
     except (
         jwt.PyJWTError,
         KeyError,

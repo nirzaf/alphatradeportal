@@ -17,6 +17,13 @@ FastAPI and backend background workers dispatch emails asynchronously through th
 Outbox pattern by calling `POST /internal/mail/send` on the auth service with `template`, `to`,
 and `data` JSON payloads.
 
+Forced password/MFA-reset notifications run after the auth-owned sponsored
+security transaction commits its cutoff/version, session changes and audit.
+Delivery failure leaves those security effects committed. The public
+`security_committed` / `notification_sent` receipt and unknown-outcome errors
+are owned by [API](./API.md); delivery metadata is distinct from the original
+security audit and must not inflate recorded business-action metrics.
+
 ## Cross-cutting rendering and event contracts
 
 ### Null-safe rendering contract
@@ -370,6 +377,14 @@ Admin dashboard sign-in link. Email OTP and replacement of the temporary passwor
 are mandatory before catalog access. Temporary passwords are never written to audit
 logs or stored in plaintext. If delivery fails, the account remains gated and Admins
 can resend; resending rotates the password and revokes existing sessions.
+
+Group 1 retains this welcome template and existing verification/reset ownership;
+no new permission policy is granted by an email link. Account creation with its
+access assignment must be atomic before provider delivery. `invitation_sent`
+continues to report the mail result independently of committed identity state;
+failed delivery/rotation must not be described as an account rollback or retried
+as new account creation. [Access control](./ACCESS_CONTROL.md) records the local
+implementation and still-open invitation/setup failure acceptance.
 
 ## 3. Data Fields Summary Matrix
 

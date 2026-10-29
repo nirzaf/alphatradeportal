@@ -1,7 +1,8 @@
+import AccountSecurityPanel from "./AccountSecurityPanel";
+import { isSupportSession } from "../../auth/support-session";
 import Dialog from "./Dialog";
 import { localizeErrorCode, useLanguage, type TranslationKey } from "../../i18n";
 import {
-  authClient,
   requestBuyerEmailVerification,
   sendPhoneOtp,
   verifyPhoneOtp,
@@ -57,7 +58,7 @@ export default function ProfileModal({ user, onClose }: Props) {
   const [initialForm, setInitialForm] = useState(() => profileFormFromUser(user));
   const previousUser = useRef(user);
   const [saving, setSaving] = useState(false);
-  const [revoking, setRevoking] = useState(false);
+
   const [phoneDraft, setPhoneDraft] = useState("");
   const [phoneOtp, setPhoneOtp] = useState("");
   const [phoneStep, setPhoneStep] = useState<"idle" | "verify">("idle");
@@ -125,21 +126,6 @@ export default function ProfileModal({ user, onClose }: Props) {
   function clearFeedback() {
     setRequestError("");
     setStatusMessage("");
-  }
-
-  async function revokeOtherSessions() {
-    if (revoking) return;
-    setRevoking(true);
-    clearFeedback();
-    try {
-      const result = await authClient.revokeSessions();
-      if (result.error) setRequestError(t("sessionsRevokeFailed"));
-      else setStatusMessage(t("sessionsRevoked"));
-    } catch {
-      setRequestError(t("sessionsRevokeFailed"));
-    } finally {
-      setRevoking(false);
-    }
   }
 
   async function saveProfile(event: React.SubmitEvent<HTMLFormElement>) {
@@ -225,8 +211,7 @@ export default function ProfileModal({ user, onClose }: Props) {
       phoneSaving ||
       phoneSavingRef.current ||
       emailSaving ||
-      emailSavingRef.current ||
-      revoking
+      emailSavingRef.current
     )
       return;
     if (profileDirty) {
@@ -585,18 +570,11 @@ export default function ProfileModal({ user, onClose }: Props) {
           </form>
         )}
 
+        {user.id > 0 && !isSupportSession() && <AccountSecurityPanel />}
         <div className="flex justify-end gap-2 border-t border-border pt-[15px]">
           <button
             type="button"
-            disabled={revoking}
-            onClick={() => void revokeOtherSessions()}
-            className="border border-border bg-white text-ink-muted rounded-md px-3.5 py-2.5 text-xs disabled:opacity-60 cursor-pointer"
-          >
-            {revoking ? t("submitting") : t("signOutOtherSessions")}
-          </button>
-          <button
-            type="button"
-            disabled={saving || phoneSaving || emailSaving || revoking}
+            disabled={saving || phoneSaving || emailSaving}
             onClick={requestClose}
             className="border border-border bg-white text-ink-muted rounded-md px-3.5 py-2.5 text-xs cursor-pointer disabled:opacity-60"
           >

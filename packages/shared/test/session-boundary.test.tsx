@@ -1,3 +1,4 @@
+import { clearLogoutIntent, hasLogoutIntent } from "../src/auth/logout-intent";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, useQueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -5,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const authMocks = vi.hoisted(() => ({
   getSession: vi.fn(),
   signOut: vi.fn(),
+  signInEmail: vi.fn(),
   verifyAdminOtp: vi.fn(),
   verifySuperAdminOtp: vi.fn(),
 }));
@@ -26,6 +28,7 @@ vi.mock("../src/auth/auth-client", () => ({
   authClient: {
     getSession: authMocks.getSession,
     signOut: authMocks.signOut,
+    signIn: { email: authMocks.signInEmail, phoneNumber: authMocks.signInEmail },
   },
   getLastAuthResponseMetadata: vi.fn(() => null),
   requestAdminOtp: vi.fn(),
@@ -75,11 +78,21 @@ function QueryClientCapture() {
 }
 
 function BoundaryHarness() {
-  const { user, logout, verifySuperAdminOtp, authReadState, refreshUser } = useAuth();
+  const {
+    user,
+    logout,
+    logoutUnconfirmed,
+    login,
+    verifySuperAdminOtp,
+    authReadState,
+    refreshUser,
+  } = useAuth();
 
   return (
     <>
       <output aria-label="current-user">{user?.email ?? "signed-out"}</output>
+      <output aria-label="remote-signout">{logoutUnconfirmed ? "unconfirmed" : "confirmed"}</output>
+      <button onClick={() => void login("buyer@example.com", "password")}>Explicit login</button>
       <output aria-label="user-status">{user?.status ?? "none"}</output>
       <output aria-label="auth-read-state">{authReadState}</output>
       <button type="button" onClick={() => void refreshUser()}>
@@ -115,7 +128,9 @@ function renderBoundary() {
 
 describe("authenticated session boundary", () => {
   beforeEach(() => {
+    clearLogoutIntent();
     sessionStorage.clear();
+    authMocks.signInEmail.mockReset().mockResolvedValue({ data: {}, error: null });
     authMocks.getSession.mockReset();
     authMocks.signOut.mockReset().mockResolvedValue({ data: null, error: null });
     authMocks.verifyAdminOtp.mockReset().mockResolvedValue(undefined);
@@ -145,6 +160,7 @@ describe("authenticated session boundary", () => {
   });
 
   afterEach(() => {
+    clearLogoutIntent();
     sessionStorage.clear();
     cleanup();
     document.body.removeAttribute("data-logout-error");
@@ -340,5 +356,59 @@ describe("authenticated session boundary", () => {
     await expect(settled).resolves.toBe("cancelled");
     expect(aborted).toBe(true);
     expect(queryClient.getQueryData(["slow-private-data"])).toBeUndefined();
+  });
+  it.each(["resolved-error", "exception"])(
+    "retains logout intent across a remount after %s and permits deliberate login",
+    async (failure) => {
+      if (failure === "resolved-error")
+        authMocks.signOut.mockResolvedValue({ error: { message: "unavailable" } });
+      else authMocks.signOut.mockRejectedValue(new Error("offline"));
+      const view = renderBoundary();
+      await waitFor(() =>
+        expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email),
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+      await waitFor(() =>
+        expect(screen.getByLabelText("current-user").textContent).toBe("signed-out"),
+      );
+      expect(hasLogoutIntent()).toBe(true);
+      expect(screen.getByLabelText("remote-signout").textContent).toBe("unconfirmed");
+      view.unmount();
+      apiMocks.getMe.mockClear();
+      authMocks.getSession.mockClear();
+      renderBoundary();
+      await waitFor(() =>
+        expect(screen.getByLabelText("current-user").textContent).toBe("signed-out"),
+      );
+      expect(authMocks.getSession).not.toHaveBeenCalled();
+      expect(apiMocks.getMe).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Explicit login" }));
+      await waitFor(() =>
+        expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email),
+      );
+      expect(hasLogoutIntent()).toBe(false);
+    },
+  );
+  it("ignores a late remote logout completion after a deliberate new login", async () => {
+    let finish!: (value: unknown) => void;
+    authMocks.signOut.mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+    );
+    renderBoundary();
+    await waitFor(() =>
+      expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Logout" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("current-user").textContent).toBe("signed-out"),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Explicit login" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email),
+    );
+    await act(async () => finish({ data: null, error: null }));
+    expect(screen.getByLabelText("current-user").textContent).toBe(buyer.email);
   });
 });

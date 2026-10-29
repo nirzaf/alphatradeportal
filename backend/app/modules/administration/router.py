@@ -11,10 +11,13 @@ from typing import Annotated, Any, AsyncIterator, Literal
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
-from sqlalchemy import String, and_, func, literal_column, or_, select, text
+from sqlalchemy import String, and_, delete, func, literal_column, or_, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.administration.access_models import AccessRole, UserPermissionOverride
+from app.modules.administration.access_schemas import RevokeSessionCommand, SessionActionOut
+from app.modules.administration.access_service import authorize_security_actor, ensure_version
 from app.modules.administration.audit_log_access import audit_log_access as _audit_log_access
 from app.modules.administration.database_inspector import get_entity, inspect_records, list_entities
 from app.modules.administration.runtime_settings import (
@@ -40,10 +43,15 @@ from app.modules.administration.schemas import (
     OrderDecisionOverride,
     ReasonRequest,
     RoleRequest,
+    SessionRevokeRequest,
     SettingPatch,
     StatusRequest,
     SuperAdminUserList,
     SuperAdminUserOut,
+)
+from app.modules.administration.user_security_service import (
+    credential_security_bridge,
+    session_bridge,
 )
 from app.modules.buyers.public import (
     BuyerLifecycleError,
@@ -76,11 +84,14 @@ from app.platform.auth.admin_client import (
     invoke as auth_invoke,
 )
 from app.platform.auth.identity import AuthenticatedUser
+from app.platform.auth.jwt_verifier import CurrentIdentity
+from app.platform.auth.policy import current_policy, policy_lock
 from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.search import LIKE_ESCAPE, SEARCH_MAX_LENGTH, contains_pattern
 from app.platform.observability import audit as audit_service
 from app.platform.observability.audit import AuditEvent
 from app.platform.observability.observability import log_event
+from app.platform.observability.redaction import redact_sensitive
 from app.platform.settings.config import settings
 from app.platform.settings.runtime_values import (
     get_image_provider_api_key,
@@ -462,10 +473,32 @@ async def database_records(
     )
 
 
-async def _lock_super_admin_changes(db: AsyncSession) -> None:
+async def _lock_super_admin_changes(
+    db: AsyncSession, *, actor_id: int | None = None, target_ids: list[int] | None = None
+) -> None:
+    # Policy serialization precedes the retained last-Super-Admin lock and
+    # ascending profile locks. No provider call occurs before these commit.
+    await policy_lock(db, exclusive=True)
     await db.execute(
         text("SELECT pg_advisory_xact_lock(:lock_id)"), {"lock_id": SUPER_ADMIN_LOCK_ID}
     )
+    if actor_id is not None:
+        identity = db.info.get("request_identity")
+        if not isinstance(identity, dict):
+            raise HTTPException(status_code=503, detail="ACCESS_CONTEXT_REQUIRED")
+        users = list(
+            (
+                await db.execute(
+                    select(User)
+                    .where(User.id.in_(sorted({actor_id, *(target_ids or [])})))
+                    .order_by(User.id)
+                    .with_for_update()
+                    .execution_options(populate_existing=True)
+                )
+            ).scalars()
+        )
+        actor = next((user for user in users if user.id == actor_id), None)
+        await authorize_security_actor(actor, identity, db, recent=True, super_only=True)
 
 
 async def _get_user(db: AsyncSession, user_id: int) -> User:
@@ -524,25 +557,22 @@ async def _require_user_confirmation(db: AsyncSession, target: User, actual: str
     _require_confirmation(actual, *values)
 
 
-async def _revoke_sessions(target: User) -> None:
-    if not target.auth_user_id:
-        return
-    try:
-        await auth_invoke(target.auth_user_id, "revoke-sessions")
-    except AuthAdminServiceError as exc:
-        raise HTTPException(status_code=502, detail="AUTH_SERVICE_ACTION_FAILED") from exc
-
-
 async def _revoke_sessions_after_status_commit(
     target: User,
     *,
     request_id: str | None,
-) -> None:
+) -> str:
     """Best-effort defense in depth after portal status is authoritative."""
     if not target.auth_user_id:
-        return
+        return "not_required"
     try:
-        await auth_invoke(target.auth_user_id, "revoke-sessions")
+        if target.sessions_valid_after is None:
+            raise AuthAdminServiceError("Captured cutoff missing")
+        await auth_invoke(
+            target.auth_user_id,
+            "revoke-sessions",
+            payload={"cutoff": target.sessions_valid_after.isoformat()},
+        )
     except (AuthAdminServiceError, httpx.HTTPError) as exc:
         log_event(
             action="account.sessions.revoke_failed",
@@ -554,6 +584,8 @@ async def _revoke_sessions_after_status_commit(
             request_id=request_id,
             error_type=type(exc).__name__,
         )
+        return "cleanup_pending"
+    return "success"
 
 
 @router.get("/users", response_model=SuperAdminUserList)
@@ -585,7 +617,12 @@ async def list_users(
     base = f"""
       FROM auth_users a
       LEFT JOIN portal_users p ON p.auth_user_id = a.id
-      LEFT JOIN (SELECT user_id, COUNT(*) AS session_count FROM auth_sessions GROUP BY user_id) s ON s.user_id = a.id
+      LEFT JOIN (
+        SELECT sessions.user_id, COUNT(*) AS session_count,
+          COUNT(*) FILTER (WHERE sessions.expires_at>NOW() AND (profile.sessions_valid_after IS NULL OR sessions.created_at>profile.sessions_valid_after)) AS active_session_count
+        FROM auth_sessions sessions LEFT JOIN portal_users profile ON profile.auth_user_id=sessions.user_id
+        GROUP BY sessions.user_id
+      ) s ON s.user_id = a.id
       {where}
     """
     total = (await db.execute(text(f"SELECT COUNT(*) {base}"), params)).scalar_one()
@@ -596,12 +633,15 @@ async def list_users(
       SELECT p.id, a.id AS auth_user_id,
              CASE WHEN a.email LIKE '%@phone.invalid' THEN NULL ELSE a.email END AS email,
              COALESCE(p.contact_name, a.name) AS name,
-             p.business_name, p.role, p.status, p.status_reason, p.status_changed_at,
+             p.business_name, p.role, p.status, p.status_reason, p.status_changed_at, p.access_version,
              COALESCE(a.email_verified,false) AS email_verified,
              COALESCE(a."twoFactorEnabled",false) AS mfa_enabled, COALESCE(s.session_count,0) AS session_count,
+             COALESCE(s.active_session_count,0) AS active_session_count,
+             CASE WHEN p.role IN ('admin','catalog_staff','super_admin') THEN 'email_otp' WHEN p.role='buyer' THEN 'buyer_login' ELSE NULL END AS verification_method,
+             NOW() AS sessions_as_of,
              p.last_active_at
       {base}
-      ORDER BY COALESCE(p.last_active_at, p.created_at, a.created_at) DESC
+      ORDER BY COALESCE(p.last_active_at, p.created_at, a.created_at) DESC, a.id DESC
       LIMIT :limit OFFSET :offset
     """),
                 params,
@@ -627,13 +667,15 @@ async def update_user_status(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
-) -> dict[str, bool]:
-    await _lock_super_admin_changes(db)
+) -> dict[str, Any]:
+    await _lock_super_admin_changes(db, actor_id=super_admin.id, target_ids=[user_id])
     target = (
         await db.execute(select(User).where(User.id == user_id).with_for_update())
     ).scalar_one_or_none()
     if target is None:
         raise HTTPException(status_code=404, detail="User not found")
+    if body.expected_version is not None:
+        ensure_version(target.access_version, body.expected_version)
     await _require_user_confirmation(db, target, body.confirmation)
     request_id = request.headers.get("x-request-id")
     if target.role == "buyer":
@@ -652,12 +694,12 @@ async def update_user_status(
             status_code = 422 if error.code.startswith("BUYER_STATUS_REASON") else 409
             raise HTTPException(status_code=status_code, detail=error.code) from error
         await db.commit()
-        await revoke_buyer_sessions_after_commit(
+        cleanup = await revoke_buyer_sessions_after_commit(
             transition,
             buyer_id=target.id,
             request_id=request_id,
         )
-        return {"ok": True}
+        return {"ok": True, "cleanup_status": cleanup}
 
     if body.status == "rejected":
         raise HTTPException(status_code=422, detail="REJECTED_STATUS_IS_BUYER_ONLY")
@@ -668,7 +710,13 @@ async def update_user_status(
         return {"ok": True}
     target.status = body.status
     target.status_reason = body.reason.strip() if body.status in {"suspended", "disabled"} else None
-    target.status_changed_at = datetime.now(timezone.utc)
+    cutoff = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+    target.status_changed_at = cutoff
+    target.sessions_valid_after = cutoff
+    target.access_version = (target.access_version or 1) + 1
+    if body.status == "active" and target.role in {"admin", "catalog_staff"}:
+        if not (await current_policy(target, db, refresh=True))["result"].valid:
+            raise HTTPException(status_code=409, detail="ACCESS_POLICY_INVALID")
     await audit_service.record_event(
         db,
         event_type="super_admin_user_status_changed",
@@ -688,16 +736,18 @@ async def update_user_status(
             actor_user_id=super_admin.id,
             event_type="super_admin_status_changed",
             outcome="success",
-            metadata_json={
-                "previous_status": previous,
-                "status": body.status,
-                "reason": body.reason,
-            },
+            metadata_json=redact_sensitive(
+                {
+                    "previous_status": previous,
+                    "status": body.status,
+                    "reason": body.reason,
+                }
+            ),
         )
     )
     await db.commit()
-    await _revoke_sessions_after_status_commit(target, request_id=request_id)
-    return {"ok": True}
+    cleanup = await _revoke_sessions_after_status_commit(target, request_id=request_id)
+    return {"ok": True, "cleanup_status": cleanup}
 
 
 @router.post("/users/{user_id}/mfa-reset")
@@ -705,28 +755,24 @@ async def reset_user_mfa(
     user_id: int,
     body: ReasonRequest,
     request: Request,
+    identity: CurrentIdentity,
     db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
-) -> dict[str, bool]:
+) -> dict[str, Any]:
     target = await _get_user(db, user_id)
     await _require_user_confirmation(db, target, body.confirmation)
     await _guard_target(super_admin, target, db, "mfa_reset")
     if not target.auth_user_id:
         raise HTTPException(status_code=409, detail="AUTH_IDENTITY_REQUIRED")
-    try:
-        await auth_invoke(target.auth_user_id, "reset-mfa")
-    except AuthAdminServiceError as exc:
-        raise HTTPException(status_code=502, detail="AUTH_SERVICE_ACTION_FAILED") from exc
-    await audit_service.record_event(
+    return await credential_security_bridge(
         db,
-        event_type="super_admin_mfa_reset",
-        actor_id=super_admin.id,
-        target_type="portal_user",
-        target_id=target.id,
+        identity=identity,
+        actor=super_admin,
+        target=target,
+        scope="super_admin",
+        action="reset-mfa",
         reason=body.reason,
-        request_id=request.headers.get("x-request-id"),
     )
-    return {"ok": True}
 
 
 @router.post("/users/{user_id}/password-reset")
@@ -734,50 +780,51 @@ async def emergency_password_reset(
     user_id: int,
     body: ReasonRequest,
     request: Request,
+    identity: CurrentIdentity,
     db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
-) -> dict[str, bool]:
+) -> dict[str, Any]:
     target = await _get_user(db, user_id)
     await _require_user_confirmation(db, target, body.confirmation)
     if not target.auth_user_id:
         raise HTTPException(status_code=409, detail="AUTH_IDENTITY_REQUIRED")
-    try:
-        await auth_invoke(target.auth_user_id, "password-reset")
-    except AuthAdminServiceError as exc:
-        raise HTTPException(status_code=502, detail="AUTH_SERVICE_ACTION_FAILED") from exc
-    await audit_service.record_event(
+    return await credential_security_bridge(
         db,
-        event_type="super_admin_password_reset",
-        actor_id=super_admin.id,
-        target_type="portal_user",
-        target_id=target.id,
+        identity=identity,
+        actor=super_admin,
+        target=target,
+        scope="super_admin",
+        action="password-reset",
         reason=body.reason,
-        request_id=request.headers.get("x-request-id"),
     )
-    return {"ok": True}
 
 
 @router.post("/users/{user_id}/sessions/revoke")
 async def revoke_user_sessions(
     user_id: int,
-    body: ReasonRequest,
+    body: SessionRevokeRequest,
     request: Request,
+    identity: CurrentIdentity,
     db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
-) -> dict[str, bool]:
+) -> dict[str, Any]:
     target = await _get_user(db, user_id)
     await _require_user_confirmation(db, target, body.confirmation)
-    await _revoke_sessions(target)
-    await audit_service.record_event(
+    result = await session_bridge(
         db,
-        event_type="super_admin_sessions_revoked",
-        actor_id=super_admin.id,
-        target_type="portal_user",
-        target_id=target.id,
-        reason=body.reason,
-        request_id=request.headers.get("x-request-id"),
+        identity=identity,
+        actor=super_admin,
+        target=target,
+        scope="super_admin",
+        command=RevokeSessionCommand(
+            operation_id=body.operation_id, reason=body.reason, confirmation=body.confirmation
+        ),
+        mode="all",
     )
-    return {"ok": True}
+    assert isinstance(result, SessionActionOut)
+    # Auth owner has already persisted the authoritative command receipt and audit
+    # atomically. Do not report an unconfirmed remote outcome as a local success.
+    return {"ok": result.outcome == "success", **result.model_dump(mode="json")}
 
 
 @router.patch("/users/{user_id}/role")
@@ -787,17 +834,37 @@ async def update_user_role(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
-) -> dict[str, bool]:
-    await _lock_super_admin_changes(db)
+) -> dict[str, Any]:
+    await _lock_super_admin_changes(db, actor_id=super_admin.id, target_ids=[user_id])
     target = await _get_user(db, user_id)
+    if body.expected_version is not None:
+        ensure_version(target.access_version, body.expected_version)
     await _require_user_confirmation(db, target, body.confirmation)
     if body.role == "super_admin" and (target.role != "admin" or target.status != "active"):
         raise HTTPException(status_code=422, detail="ONLY_ACTIVE_ADMINS_CAN_BE_PROMOTED")
     if body.role == "admin":
         await _guard_target(super_admin, target, db, "demote")
     previous = target.role
+    if previous == body.role:
+        return {"ok": True}
     target.role = body.role
-    await _revoke_sessions(target)
+    if body.role == "super_admin":
+        target.access_role_id = None
+    else:
+        target.access_role_id = (
+            await db.execute(
+                select(AccessRole.id).where(
+                    AccessRole.key == "system_admin",
+                    AccessRole.is_system.is_(True),
+                    AccessRole.archived_at.is_(None),
+                )
+            )
+        ).scalar_one()
+    await db.execute(
+        delete(UserPermissionOverride).where(UserPermissionOverride.user_id == target.id)
+    )
+    target.access_version = (target.access_version or 1) + 1
+    target.sessions_valid_after = (await db.execute(select(func.clock_timestamp()))).scalar_one()
     await audit_service.record_event(
         db,
         event_type="super_admin_role_changed",
@@ -809,7 +876,11 @@ async def update_user_role(
         reason=body.reason,
         request_id=request.headers.get("x-request-id"),
     )
-    return {"ok": True}
+    await db.commit()
+    cleanup = await _revoke_sessions_after_status_commit(
+        target, request_id=request.headers.get("x-request-id")
+    )
+    return {"ok": True, "cleanup_status": cleanup}
 
 
 @router.post("/users/bulk-status")
@@ -818,17 +889,28 @@ async def bulk_update_status(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     super_admin: RecentSuperAdmin,
-) -> dict[str, int]:
+) -> dict[str, Any]:
     unique_ids = sorted(set(body.user_ids))
     _require_confirmation(body.confirmation, f"UPDATE {len(unique_ids)} USERS")
-    await _lock_super_admin_changes(db)
+    await _lock_super_admin_changes(db, actor_id=super_admin.id, target_ids=unique_ids)
     targets = (
-        (await db.execute(select(User).where(User.id.in_(unique_ids)).with_for_update()))
+        (
+            await db.execute(
+                select(User).where(User.id.in_(unique_ids)).order_by(User.id).with_for_update()
+            )
+        )
         .scalars()
         .all()
     )
     if len(targets) != len(unique_ids):
         raise HTTPException(status_code=404, detail="One or more users were not found")
+    if body.expected_version is not None:
+        raise HTTPException(status_code=422, detail="BULK_EXPECTED_VERSIONS_REQUIRED")
+    if body.expected_versions is not None:
+        if set(body.expected_versions) != set(unique_ids):
+            raise HTTPException(status_code=422, detail="BULK_EXPECTED_VERSIONS_REQUIRED")
+        for target in targets:
+            ensure_version(target.access_version, body.expected_versions[target.id])
     restrictive_change = body.status in {"suspended", "disabled"}
     affected_active_super_admins = [
         target for target in targets if target.role == "super_admin" and target.status == "active"
@@ -842,6 +924,7 @@ async def bulk_update_status(
         raise HTTPException(status_code=422, detail="REJECTED_STATUS_IS_BUYER_ONLY")
     request_id = request.headers.get("x-request-id")
     auth_user_ids: list[str] = []
+    cutoffs: dict[str, str] = {}
     updated = 0
     for target in targets:
         if restrictive_change:
@@ -864,7 +947,10 @@ async def bulk_update_status(
             if transition.changed:
                 updated += 1
                 if transition.revoke_sessions and transition.auth_user_id:
+                    if transition.sessions_valid_after is None:
+                        raise RuntimeError("Captured lifecycle cutoff missing")
                     auth_user_ids.append(transition.auth_user_id)
+                    cutoffs[transition.auth_user_id] = transition.sessions_valid_after.isoformat()
             continue
 
         if target.status == body.status:
@@ -874,10 +960,20 @@ async def bulk_update_status(
         target.status_reason = (
             body.reason.strip() if body.status in {"suspended", "disabled"} else None
         )
-        target.status_changed_at = datetime.now(timezone.utc)
+        cutoff = (await db.execute(select(func.clock_timestamp()))).scalar_one()
+        target.status_changed_at = cutoff
+        target.sessions_valid_after = cutoff
+        target.access_version = (target.access_version or 1) + 1
+        if (
+            body.status == "active"
+            and target.role in {"admin", "catalog_staff"}
+            and not (await current_policy(target, db, refresh=True))["result"].valid
+        ):
+            raise HTTPException(status_code=409, detail="ACCESS_POLICY_INVALID")
         updated += 1
         if target.auth_user_id:
             auth_user_ids.append(target.auth_user_id)
+            cutoffs[target.auth_user_id] = cutoff.isoformat()
         await audit_service.record_event(
             db,
             event_type="super_admin_bulk_status_changed",
@@ -891,9 +987,11 @@ async def bulk_update_status(
         )
 
     await db.commit()
+    cleanup = "success" if auth_user_ids else "not_required"
     try:
-        await revoke_sessions_batch(auth_user_ids)
+        await revoke_sessions_batch(auth_user_ids, cutoffs=cutoffs)
     except (AuthAdminServiceError, httpx.HTTPError) as exc:
+        cleanup = "cleanup_pending"
         log_event(
             action="accounts.sessions.bulk_revoke_failed",
             status=502,
@@ -904,7 +1002,7 @@ async def bulk_update_status(
             request_id=request_id,
             error_type=type(exc).__name__,
         )
-    return {"updated": updated}
+    return {"updated": updated, "cleanup_status": cleanup}
 
 
 @router.post("/orders/{order_id}/override-decision")

@@ -1,7 +1,9 @@
 import { createHash, createHmac, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { randomUUID } from "node:crypto";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
-import { credentialAccountIdentity } from "./account-identity.js";
+import { observeRecoveryDelivery } from "./recovery-delivery.js";
+import { normalSessionState, portalAccessValid } from "./normal-session.js";
+import { createStaffManagementRoutes } from "./staff-management.js";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import type { config as productionConfig } from "./config.js";
@@ -25,6 +27,19 @@ import type {
 import { communicationAlreadyAccepted } from "./delivery-ledger.js";
 import { SUPER_ADMIN_ELEVATION_TTL_SECONDS } from "./auth-policy.js";
 import { assertAuthJwtCapability, type AuthService } from "./auth-factory.js";
+import {
+  createSessionManagementRoutes,
+  cleanupSessionSnapshot,
+  authorizeStaffSponsor,
+  authorizeSessionSponsor,
+  safeReason,
+  type SponsorContext,
+  parseCutoff,
+  inAuthTransaction,
+  POLICY_LOCK,
+  SessionPolicyError,
+  type AuthDatabase as SessionDatabase,
+} from "./session-management.js";
 import { createSupportSessionRoutes } from "./support-sessions.js";
 
 type CorrelationContext = {
@@ -46,6 +61,7 @@ type DatabaseQueryResult<T> = {
 type EmailOtpPurpose = "admin-email-verification" | "super-admin-email-verification";
 
 type AuthDatabase = {
+  connect?: SessionDatabase["connect"];
   query: <T = unknown>(
     text: string,
     values?: readonly unknown[],
@@ -280,6 +296,7 @@ export function createAuthApp({
     config.internalAuthAdminToken,
     config.smtp.password,
     config.mail?.resendApiKey,
+    config.mail?.usesendApiKey,
     config.sms?.textLkApiToken,
   ].filter((value): value is string => typeof value === "string" && value.length >= 4);
 
@@ -490,6 +507,7 @@ export function createAuthApp({
   ): Promise<SessionSnapshot | null> {
     const result = await auth.api.getSession({ headers: c.req.raw.headers });
     if (!isSessionSnapshot(result)) return null;
+    await normalSessionState(database, result.user.id, result.session.id);
     if (result.user.id) {
       await syncPortalIdentityWithRetry(
         database,
@@ -534,12 +552,14 @@ export function createAuthApp({
     code: string,
   ): Promise<boolean> {
     const suppliedHash = codeHash(sessionId, purpose, code);
-    const result = await database.query<{
-      code_valid: boolean;
-      session_updated: boolean;
-      audit_recorded: boolean;
-    }>(
-      `WITH candidate AS MATERIALIZED (
+    const result = await inAuthTransaction(database, async (db) => {
+      await db.query("SELECT pg_advisory_xact_lock($1)", [POLICY_LOCK]);
+      return db.query<{
+        code_valid: boolean;
+        session_updated: boolean;
+        audit_recorded: boolean;
+      }>(
+        `WITH candidate AS MATERIALIZED (
          SELECT challenge.id, challenge.user_id, challenge.session_id
          FROM auth_super_admin_challenges AS challenge
          JOIN portal_users AS profile
@@ -550,6 +570,7 @@ export function createAuthApp({
            ON active_session.id = challenge.session_id
           AND active_session.user_id = challenge.user_id
           AND active_session.expires_at > NOW()
+          AND (profile.sessions_valid_after IS NULL OR active_session.created_at>profile.sessions_valid_after)
          WHERE challenge.user_id = $1
            AND challenge.session_id = $2
            AND challenge.code_hash LIKE $4
@@ -588,8 +609,9 @@ export function createAuthApp({
               EXISTS (SELECT 1 FROM updated_session) AS session_updated,
               EXISTS (SELECT 1 FROM inserted_audit) AS audit_recorded
        FROM updated_challenge`,
-      [userId, sessionId, suppliedHash, `${purpose}:%`, [...expectedRoles], eventType],
-    );
+        [userId, sessionId, suppliedHash, `${purpose}:%`, [...expectedRoles], eventType],
+      );
+    });
     const outcome = result.rows[0];
     if (outcome?.code_valid && outcome.session_updated && outcome.audit_recorded) return true;
     await auditAuthEvent(userId, eventType, "failure");
@@ -671,6 +693,113 @@ export function createAuthApp({
         return c.json({ error: "SUPPORT_AUTH_ACTION_UNAVAILABLE" }, 403);
     }
     return next();
+  });
+  // Native session lists expose bearer-capable cookie tokens in Better Auth
+  // 1.7.2, and native revocations lack our atomic audit/snapshot contract.
+  const idSessionRoutes = new Set([
+    "/api/auth/list-sessions",
+    "/api/auth/revoke-session",
+    "/api/auth/revoke-sessions",
+    "/api/auth/revoke-other-sessions",
+  ]);
+  const publicAuthPaths = new Set([
+    "/api/auth/sign-out",
+    "/api/auth/sign-in/email",
+    "/api/auth/sign-in/phone-number",
+    "/api/auth/sign-up/email",
+    "/api/auth/buyer/register",
+    "/api/auth/phone-number/send-otp",
+    "/api/auth/phone-number/verify",
+    "/api/auth/request-password-reset",
+    "/api/auth/reset-password",
+    "/api/auth/phone-number/request-password-reset",
+    "/api/auth/phone-number/reset-password",
+    "/api/auth/verify-email",
+    "/api/auth/send-verification-email",
+    "/api/auth/jwks",
+    "/api/auth/ok",
+    "/api/auth/error",
+    "/api/auth/two-factor/verify-totp",
+    "/api/auth/two-factor/verify-backup-code",
+  ]);
+  const identityOnlyPaths = new Set(["/api/auth/get-session", "/api/auth/token"]);
+  const setupPaths = new Set([
+    "/api/auth/admin/request-otp",
+    "/api/auth/admin/verify-otp",
+    "/api/auth/catalog-staff/complete-password",
+  ]);
+  app.use("/api/auth/*", async (c, next) => {
+    if (c.req.method === "OPTIONS" || c.req.path === "/api/auth/support/end") return next();
+    if (
+      c.req.path.startsWith("/api/auth/two-factor/") &&
+      !["/api/auth/two-factor/verify-totp", "/api/auth/two-factor/verify-backup-code"].includes(
+        c.req.path,
+      )
+    )
+      return c.json({ error: "Not found" }, 404);
+    if (idSessionRoutes.has(c.req.path))
+      return c.json({ error: "ID_BASED_SESSION_API_REQUIRED" }, 404);
+    const phoneUpdate =
+      c.req.path === "/api/auth/phone-number/verify" &&
+      asRecord(
+        await c.req.raw
+          .clone()
+          .json()
+          .catch(() => null),
+      )?.updatePhoneNumber === true;
+    if (publicAuthPaths.has(c.req.path) && !phoneUpdate) return next();
+    try {
+      const current = await auth.api.getSession({ headers: c.req.raw.headers });
+      if (!isSessionSnapshot(current)) return next();
+      const state = await normalSessionState(database, current.user.id, current.session.id);
+      if (identityOnlyPaths.has(c.req.path)) return next();
+      if (state.role === "catalog_staff" && state.status === "active" && setupPaths.has(c.req.path))
+        return next();
+      // Valid profile-less identities retain the existing onboarding operations.
+      if (
+        !state.role &&
+        ["/api/auth/buyer/add-email", "/api/auth/buyer/request-email-verification"].includes(
+          c.req.path,
+        )
+      )
+        return next();
+      if (!portalAccessValid(state))
+        return c.json(
+          {
+            error: state.password_change_required
+              ? "STAFF_PASSWORD_CHANGE_REQUIRED"
+              : "PORTAL_ACCESS_RESTRICTED",
+          },
+          403,
+        );
+      if (
+        ["admin", "catalog_staff"].includes(state.role ?? "") &&
+        !setupPaths.has(c.req.path) &&
+        (!state.mfaVerifiedAt || new Date(state.mfaVerifiedAt).getTime() > Date.now())
+      )
+        return c.json({ error: "ADMIN_MFA_REQUIRED" }, 403);
+      if (
+        state.role === "super_admin" &&
+        !["/api/auth/super-admin/request-otp", "/api/auth/super-admin/verify-otp"].includes(
+          c.req.path,
+        )
+      ) {
+        const elevatedAt = state.superAdminVerifiedAt
+          ? new Date(state.superAdminVerifiedAt).getTime()
+          : 0;
+        if (
+          !elevatedAt ||
+          elevatedAt > Date.now() ||
+          elevatedAt < Date.now() - SUPER_ADMIN_ELEVATION_TTL_SECONDS * 1000
+        )
+          return c.json({ error: "SUPER_ADMIN_ELEVATION_REQUIRED" }, 403);
+      }
+      return next();
+    } catch (error) {
+      if ((error as { status?: string }).status === "UNAUTHORIZED")
+        return c.json({ error: "SESSION_REVOKED" }, 401);
+      return c.json({ error: "AUTH_SESSION_UNAVAILABLE" }, 503);
+    }
   });
   app.route("/api/auth/support", createSupportSessionRoutes({ auth, database, ...config }));
 
@@ -1102,7 +1231,7 @@ export function createAuthApp({
       JOIN auth_sessions s ON s.user_id=a.user_id
       WHERE a.user_id=$1 AND a.provider_id='credential' AND a.issuer='local:credential'
         AND p.role='catalog_staff' AND p.status='active' AND p.password_change_required=true
-        AND s.id=$2 AND s."mfaVerifiedAt" IS NOT NULL AND s.expires_at>NOW()`,
+        AND s.id=$2 AND s."mfaVerifiedAt" BETWEEN 'epoch'::timestamptz AND NOW() AND s.expires_at>NOW() AND (p.sessions_valid_after IS NULL OR s.created_at>p.sessions_valid_after)`,
       [current.user.id, current.session.id],
     );
     const credential = record.rows[0];
@@ -1110,129 +1239,62 @@ export function createAuthApp({
     if (!(await verifyPassword({ hash: credential.password, password: body.currentPassword })))
       return c.json({ error: "INVALID_CURRENT_PASSWORD" }, 422);
     const password = await hashPassword(body.newPassword);
-    const changed = await database.query<{ id: number }>(
-      `
+    const changed = await inAuthTransaction(database, async (db) => {
+      await db.query("SELECT pg_advisory_xact_lock($1)", [POLICY_LOCK]);
+      const cutoff = (
+        await db.query<{ cutoff: string }>(
+          `SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cutoff`,
+        )
+      ).rows[0].cutoff;
+      return db.query<{ id: number }>(
+        `
       WITH profile AS (
-        SELECT id FROM portal_users WHERE auth_user_id=$1 AND role='catalog_staff' AND status='active' AND password_change_required=true AND EXISTS(SELECT 1 FROM auth_sessions WHERE user_id=$1 AND id=$2 AND "mfaVerifiedAt" IS NOT NULL AND expires_at>NOW()) FOR UPDATE
+        SELECT id FROM portal_users WHERE auth_user_id=$1 AND role='catalog_staff' AND status='active' AND password_change_required=true AND EXISTS(SELECT 1 FROM auth_sessions WHERE user_id=$1 AND id=$2 AND "mfaVerifiedAt" BETWEEN 'epoch'::timestamptz AND NOW() AND expires_at>NOW() AND (portal_users.sessions_valid_after IS NULL OR created_at>portal_users.sessions_valid_after)) FOR UPDATE
       ), changed AS (
         UPDATE auth_accounts SET password=$3,updated_at=NOW() WHERE user_id=$1 AND provider_id='credential' AND issuer='local:credential' AND password=$4 AND EXISTS(SELECT 1 FROM profile) RETURNING user_id
       ), completed AS (
-        UPDATE portal_users SET password_change_required=false WHERE id IN (SELECT id FROM profile) AND EXISTS(SELECT 1 FROM changed) RETURNING id
+        UPDATE portal_users SET password_change_required=false,access_version=access_version+1 WHERE id IN (SELECT id FROM profile) AND EXISTS(SELECT 1 FROM changed) RETURNING id
       ), revoked AS (
-        DELETE FROM auth_sessions WHERE user_id IN (SELECT user_id FROM changed) AND id<>$2
+        DELETE FROM auth_sessions WHERE user_id IN (SELECT user_id FROM changed) AND id<>$2 AND created_at<=$5::timestamptz
+      ), audit AS (
+        INSERT INTO auth_audit_logs(auth_user_id,portal_user_id,actor_user_id,event_type,outcome,metadata)
+        SELECT $1,id,id,'catalog_staff_password_completed','success',json_build_object('cutoff',$5::text) FROM completed
       ) SELECT id FROM completed`,
-      [current.user.id, current.session.id, password, credential.password],
-    );
+        [current.user.id, current.session.id, password, credential.password, cutoff],
+      );
+    });
     if (!changed.rows[0]) return c.json({ error: "STAFF_PASSWORD_SETUP_UNAVAILABLE" }, 409);
-    await auditAuthEvent(current.user.id, "catalog_staff_password_completed", "success");
     return c.json({ ok: true });
   });
 
-  app.post("/internal/auth/catalog-staff", async (c) => {
-    if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
-      return c.json({ error: "UNAUTHORIZED" }, 401);
-    const body = await c.req.json<{
-      name: string;
-      email: string;
-      password: string;
-      actorId: number;
-    }>();
-    if (
-      typeof body.name !== "string" ||
-      !body.name.trim() ||
-      body.name.length > 120 ||
-      typeof body.email !== "string" ||
-      body.email.length > 190 ||
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(body.email) ||
-      typeof body.password !== "string" ||
-      body.password.length < PASSWORD_MIN_LENGTH ||
-      body.password.length > PASSWORD_MAX_LENGTH ||
-      !Number.isSafeInteger(body.actorId)
-    )
-      return c.json({ error: "INVALID_STAFF" }, 422);
-    const id = randomUUID();
-    const account = credentialAccountIdentity(id);
-    const password = await hashPassword(body.password);
-    try {
-      // A single statement keeps authentication, credential and portal profile creation atomic.
-      // Only a currently active Admin can sponsor this fixed, restricted role.
-      const result = await database.query<{ id: number }>(
-        `
-        WITH sponsor AS (
-          SELECT id FROM portal_users WHERE id=$1 AND role IN ('admin','super_admin') AND status='active' FOR SHARE
-        ), identity AS (
-          INSERT INTO auth_users (id,name,email,email_verified,created_at,updated_at)
-          SELECT $2,$3,$4,true,NOW(),NOW() FROM sponsor RETURNING id
-        ), credential AS (
-          INSERT INTO auth_accounts (id,user_id,account_id,provider_id,issuer,password,created_at,updated_at)
-          SELECT $5,id,$2,$6,$7,$8,NOW(),NOW() FROM identity RETURNING user_id
-        ), profile AS (
-          INSERT INTO portal_users (auth_user_id,business_name,contact_name,email,role,status,language_preference,password_change_required)
-          SELECT user_id,'Catalog Staff',$3,$4,'catalog_staff','active','en',true FROM credential RETURNING id
-        ), audit AS (
-          INSERT INTO auth_audit_logs (auth_user_id,portal_user_id,actor_user_id,event_type,outcome)
-          SELECT $2,id,$1,'catalog_staff_created','success' FROM profile
-        ) SELECT id FROM profile`,
-        [
-          body.actorId,
-          id,
-          body.name.trim(),
-          body.email.trim().toLowerCase(),
-          randomUUID(),
-          account.providerId,
-          account.issuer,
-          password,
-        ],
-      );
-      if (!result.rows[0]) return c.json({ error: "FORBIDDEN" }, 403);
-      const invitationSent = await sendStaffInvitation(
-        id,
-        body.name.trim(),
-        body.email.trim().toLowerCase(),
-        body.password,
-      );
-      return c.json({ id: Number(result.rows[0].id), invitationSent }, 201);
-    } catch (error) {
-      if ((error as { code?: string }).code === "23505")
-        return c.json({ error: "EMAIL_ALREADY_EXISTS" }, 409);
-      throw error;
-    }
-  });
-
-  app.post("/internal/auth/users/:authUserId/staff-invitation", async (c) => {
-    if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
-      return c.json({ error: "UNAUTHORIZED" }, 401);
-    const userId = c.req.param("authUserId");
-    const temporaryPassword = randomBytes(12).toString("base64url");
-    const password = await hashPassword(temporaryPassword);
-    const result = await database.query<{ name: string; email: string }>(
-      `
-      WITH profile AS (
-        UPDATE portal_users SET password_change_required=true WHERE auth_user_id=$1 AND role='catalog_staff' AND status='active' RETURNING auth_user_id,contact_name,email
-      ), credential AS (
-        UPDATE auth_accounts SET password=$2,updated_at=NOW() WHERE user_id IN (SELECT auth_user_id FROM profile) AND provider_id='credential' AND issuer='local:credential' RETURNING user_id
-      ), revoked AS (
-        DELETE FROM auth_sessions WHERE user_id IN (SELECT user_id FROM credential)
-      ) SELECT contact_name AS name,email FROM profile WHERE EXISTS(SELECT 1 FROM credential)`,
-      [userId, password],
-    );
-    if (!result.rows[0]) return c.json({ error: "STAFF_NOT_FOUND" }, 404);
-    const sent = await sendStaffInvitation(
-      userId,
-      result.rows[0].name,
-      result.rows[0].email,
-      temporaryPassword,
-    );
-    return c.json({ ok: sent }, sent ? 200 : 503);
-  });
+  app.route(
+    "/internal/auth",
+    createSessionManagementRoutes(database, internalAuthorized, (value) =>
+      redactString(value, configuredSecrets),
+    ),
+  );
+  app.route(
+    "/internal/auth",
+    createStaffManagementRoutes(database, internalAuthorized, sendStaffInvitation),
+  );
 
   app.post("/internal/auth/users/:authUserId/revoke-sessions", async (c) => {
     if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
       return c.json({ error: "Unauthorized" }, 401);
     const authUserId = c.req.param("authUserId");
-    await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
-    await auditAuthEvent(authUserId, "sessions_revoked", "success");
-    return c.json({ ok: true });
+    try {
+      const body = asRecord(await c.req.json().catch(() => null));
+      if (!body || Object.keys(body).some((key) => key !== "cutoff"))
+        return c.json({ error: "INVALID_SESSION_CUTOFF" }, 422);
+      const cutoff = parseCutoff(body.cutoff);
+      const revoked = await inAuthTransaction(database, (db) =>
+        cleanupSessionSnapshot(db, [authUserId], cutoff),
+      );
+      return c.json({ ok: true, revoked, cutoff });
+    } catch (error) {
+      if (error instanceof SessionPolicyError) return c.json({ error: error.code }, error.status);
+      return c.json({ error: "AUTH_SESSION_OUTCOME_UNCONFIRMED" }, 503);
+    }
   });
 
   app.post("/internal/auth/users/:authUserId/verify-email", async (c) => {
@@ -1261,48 +1323,166 @@ export function createAuthApp({
   app.post("/internal/auth/users/revoke-sessions", async (c) => {
     if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
       return c.json({ error: "Unauthorized" }, 401);
-    const body = (await c.req.json().catch(() => ({}))) as { authUserIds?: unknown };
-    const authUserIds = Array.isArray(body.authUserIds)
-      ? [
-          ...new Set(
-            body.authUserIds.filter(
-              (value): value is string => typeof value === "string" && value.length > 0,
-            ),
-          ),
-        ]
-      : [];
-    if (authUserIds.length === 0 || authUserIds.length > 100)
-      return c.json({ error: "Invalid user list" }, 422);
-    await database.query(
-      `WITH requested(auth_user_id) AS (SELECT unnest($1::text[])),
-          deleted AS (DELETE FROM auth_sessions WHERE user_id IN (SELECT auth_user_id FROM requested))
-     INSERT INTO auth_audit_logs (auth_user_id,event_type,outcome,created_at)
-     SELECT auth_user_id,'sessions_revoked','success',NOW() FROM requested`,
-      [authUserIds],
-    );
-    return c.json({ ok: true, revoked: authUserIds.length });
+    try {
+      const body = asRecord(await c.req.json().catch(() => null));
+      if (
+        !body ||
+        Object.keys(body).some((key) => !["authUserIds", "cutoffs"].includes(key)) ||
+        !Array.isArray(body.authUserIds) ||
+        !body.authUserIds.length ||
+        body.authUserIds.length > 100 ||
+        body.authUserIds.some(
+          (id) => typeof id !== "string" || !/^[A-Za-z0-9._:-]{1,128}$/.test(id),
+        )
+      )
+        return c.json({ error: "INVALID_SESSION_COMMAND" }, 422);
+      const ids = [...new Set(body.authUserIds as string[])];
+      const supplied = asRecord(body.cutoffs);
+      if (
+        !supplied ||
+        Array.isArray(body.cutoffs) ||
+        Object.keys(supplied).length !== ids.length ||
+        ids.some((id) => !(id in supplied))
+      )
+        return c.json({ error: "INVALID_SESSION_CUTOFF" }, 422);
+      const cutoffs = Object.fromEntries(ids.map((id) => [id, parseCutoff(supplied[id])]));
+      await inAuthTransaction(database, (db) => cleanupSessionSnapshot(db, ids, cutoffs));
+      return c.json({ ok: true, revoked: ids.length });
+    } catch (error) {
+      if (error instanceof SessionPolicyError) return c.json({ error: error.code }, error.status);
+      return c.json({ error: "AUTH_SESSION_OUTCOME_UNCONFIRMED" }, 503);
+    }
   });
+
+  async function credentialSecurityCommand(c: Context<AuthEnvironment>, resetMfa: boolean) {
+    const body = asRecord(await c.req.json().catch(() => null));
+    const required = ["actorId", "actorSessionId", "scope", "reason"];
+    if (!body || required.some((key) => !(key in body)))
+      throw new SessionPolicyError("SECURITY_PRECONDITION_REQUIRED", 428);
+    if (
+      Array.isArray(body) ||
+      Object.keys(body).some((key) => !required.includes(key)) ||
+      !Number.isSafeInteger(body.actorId) ||
+      Number(body.actorId) <= 0 ||
+      typeof body.actorSessionId !== "string" ||
+      !/^[A-Za-z0-9._:-]{1,128}$/.test(body.actorSessionId) ||
+      !["staff", "super_admin"].includes(String(body.scope))
+    )
+      throw new SessionPolicyError("INVALID_SECURITY_COMMAND", 422);
+    if (resetMfa && body.scope !== "super_admin")
+      throw new SessionPolicyError("INSUFFICIENT_PERMISSION", 403);
+    const ctx: SponsorContext = {
+      actorId: body.actorId as number,
+      actorSessionId: body.actorSessionId,
+      scope: body.scope as SponsorContext["scope"],
+    };
+    const reason = redactString(safeReason(body.reason, false), configuredSecrets),
+      authUserId = c.req.param("authUserId") ?? "";
+    if (!/^[A-Za-z0-9._:-]{1,128}$/.test(authUserId))
+      throw new SessionPolicyError("INVALID_SECURITY_COMMAND", 422);
+    return inAuthTransaction(database, async (db) => {
+      const proof =
+        ctx.scope === "staff"
+          ? await authorizeStaffSponsor(db, ctx, authUserId)
+          : await authorizeSessionSponsor(db, authUserId, ctx, true);
+      // Staff scope limits the target class. The shared sponsor check also
+      // permits a recent elevated Super Admin on canonical Admin staff routes.
+      if (resetMfa && Number(proof.actor!.id) === Number(proof.target!.id))
+        throw new SessionPolicyError("SUPER_ADMIN_SELF_ACTION_FORBIDDEN", 409);
+      const identity = (
+        await db.query<{ email: string; name: string; phone_number: string | null }>(
+          "SELECT email,name,phone_number FROM auth_users WHERE id=$1 FOR UPDATE",
+          [authUserId],
+        )
+      ).rows[0];
+      if (!identity) throw new SessionPolicyError("AUTH_IDENTITY_REQUIRED", 404);
+      // Validate that recovery is possible before making any security change.
+      if (!resetMfa && isSyntheticPhoneEmail(identity.email) && !identity.phone_number)
+        throw new SessionPolicyError("RECOVERY_UNAVAILABLE", 409);
+      const changed = (
+        await db.query<{ cutoff: string; access_version: number }>(
+          `UPDATE portal_users SET sessions_valid_after=GREATEST(sessions_valid_after,clock_timestamp()),access_version=access_version+1 WHERE id=$1 RETURNING to_char(sessions_valid_after AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cutoff,access_version`,
+          [proof.target!.id],
+        )
+      ).rows[0];
+      if (resetMfa) {
+        await db.query('DELETE FROM auth_two_factor WHERE "userId"=$1', [authUserId]);
+        await db.query(
+          'UPDATE auth_users SET "twoFactorEnabled"=false,updated_at=NOW() WHERE id=$1',
+          [authUserId],
+        );
+      }
+      const revoked = await db.query(
+        "DELETE FROM auth_sessions WHERE user_id=$1 AND created_at<=$2 RETURNING id",
+        [authUserId, changed.cutoff],
+      );
+      await db.query(
+        "INSERT INTO auth_audit_logs(auth_user_id,portal_user_id,actor_user_id,event_type,outcome,metadata) VALUES($1,$2,$3,$4,'success',$5::json)",
+        [
+          authUserId,
+          proof.target!.id,
+          proof.actor!.id,
+          resetMfa ? "mfa_reset" : "emergency_password_reset",
+          JSON.stringify({
+            reason,
+            scope: ctx.scope,
+            cutoff: changed.cutoff,
+            revoked_count: revoked.rows.length,
+            previous_access_version: changed.access_version - 1,
+            access_version: changed.access_version,
+            request_id: redactString(resolveRequestContext(c).requestId, configuredSecrets),
+            source: "sponsored_security_command",
+          }),
+        ],
+      );
+      return {
+        ...identity,
+        role: proof.target!.role,
+        cutoff: changed.cutoff,
+        revoked_count: revoked.rows.length,
+      };
+    });
+  }
 
   app.post("/internal/auth/users/:authUserId/reset-mfa", async (c) => {
     if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
-      return c.json({ error: "Unauthorized" }, 401);
-    const authUserId = c.req.param("authUserId");
-    const identity = await database.query<{ email: string; name: string }>(
-      "SELECT email,name FROM auth_users WHERE id=$1",
-      [authUserId],
-    );
-    if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
-    await database.query('DELETE FROM auth_two_factor WHERE "userId"=$1', [authUserId]);
-    await database.query(
-      'UPDATE auth_users SET "twoFactorEnabled"=false, updated_at=NOW() WHERE id=$1',
-      [authUserId],
-    );
-    await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
-    if (!isSyntheticPhoneEmail(identity.rows[0].email)) {
-      await sendTemplateMail("mfa-reset", identity.rows[0].email, { name: identity.rows[0].name });
+      return c.json({ error: "UNAUTHORIZED" }, 401);
+    let committed: Awaited<ReturnType<typeof credentialSecurityCommand>>;
+    try {
+      committed = await credentialSecurityCommand(c, true);
+    } catch (error) {
+      if (error instanceof SessionPolicyError) return c.json({ error: error.code }, error.status);
+      return c.json({ error: "AUTH_SECURITY_OUTCOME_UNCONFIRMED" }, 503);
     }
-    await auditAuthEvent(authUserId, "mfa_reset", "success");
-    return c.json({ ok: true });
+    const receipt = {
+      securityCommitted: true,
+      credentialsReset: true,
+      cutoff: committed.cutoff,
+      revoked_count: committed.revoked_count,
+    };
+    try {
+      if (!isSyntheticPhoneEmail(committed.email))
+        await sendTemplateMail("mfa-reset", committed.email, { name: committed.name });
+      return c.json({
+        ok: true,
+        ...receipt,
+        notificationSent: !isSyntheticPhoneEmail(committed.email),
+      });
+    } catch {
+      await auditAuthEvent(c.req.param("authUserId"), "mfa_reset_notification", "failure", {
+        reason: "delivery_unavailable",
+        cutoff: committed.cutoff,
+      });
+      return c.json(
+        {
+          ok: false,
+          ...receipt,
+          notificationSent: false,
+          error: "SECURITY_NOTIFICATION_UNAVAILABLE",
+        },
+        503,
+      );
+    }
   });
 
   async function verifyBuyerEmailToken(
@@ -1385,37 +1565,78 @@ export function createAuthApp({
 
   app.post("/internal/auth/users/:authUserId/password-reset", async (c) => {
     if (!internalAuthorized(c.req.header("x-internal-auth-admin-token")))
-      return c.json({ error: "Unauthorized" }, 401);
-    const authUserId = c.req.param("authUserId");
-    const identity = await database.query<{ email: string; phone_number: string | null }>(
-      "SELECT email,phone_number FROM auth_users WHERE id=$1",
-      [authUserId],
-    );
-    if (!identity.rows[0]) return c.json({ error: "Not found" }, 404);
-    const profile = await database.query<{ role: string }>(
-      "SELECT role FROM portal_users WHERE auth_user_id=$1",
-      [authUserId],
-    );
-    const role = profile.rows[0]?.role;
+      return c.json({ error: "UNAUTHORIZED" }, 401);
+    let committed: Awaited<ReturnType<typeof credentialSecurityCommand>>;
+    try {
+      committed = await credentialSecurityCommand(c, false);
+    } catch (error) {
+      if (error instanceof SessionPolicyError) return c.json({ error: error.code }, error.status);
+      return c.json({ error: "AUTH_SECURITY_OUTCOME_UNCONFIRMED" }, 503);
+    }
+    const receipt = {
+      securityCommitted: true,
+      cutoff: committed.cutoff,
+      revoked_count: committed.revoked_count,
+    };
     const portalBaseUrl =
-      role === "super_admin"
+      committed.role === "super_admin"
         ? config.superAdminBaseUrl
-        : role === "admin" || role === "catalog_staff"
+        : ["admin", "catalog_staff"].includes(committed.role)
           ? config.adminBaseUrl
           : config.buyerBaseUrl;
-    if (isSyntheticPhoneEmail(identity.rows[0].email)) {
-      if (!identity.rows[0].phone_number) return c.json({ error: "Recovery unavailable" }, 409);
-      await auth.api.requestPasswordResetPhoneNumber({
-        body: { phoneNumber: identity.rows[0].phone_number },
+    try {
+      const outcome = await observeRecoveryDelivery(async () => {
+        if (isSyntheticPhoneEmail(committed.email))
+          return auth.api.requestPasswordResetPhoneNumber({
+            body: { phoneNumber: committed.phone_number! },
+          });
+        return auth.api.requestPasswordReset({
+          body: { email: committed.email, redirectTo: `${portalBaseUrl}/reset-password` },
+        });
       });
-    } else {
-      await auth.api.requestPasswordReset({
-        body: { email: identity.rows[0].email, redirectTo: `${portalBaseUrl}/reset-password` },
-      });
+      if (outcome !== "accepted") {
+        await auditAuthEvent(
+          c.req.param("authUserId"),
+          "emergency_password_reset_notification",
+          "failure",
+          {
+            reason: outcome === "failed" ? "delivery_unavailable" : "delivery_unconfirmed",
+            cutoff: committed.cutoff,
+          },
+        );
+        return c.json(
+          {
+            ok: false,
+            ...receipt,
+            recoveryRequested: outcome === "failed" ? false : null,
+            notificationSent: outcome === "failed" ? false : null,
+            error:
+              outcome === "failed"
+                ? "RECOVERY_DELIVERY_UNAVAILABLE"
+                : "RECOVERY_DELIVERY_UNCONFIRMED",
+          },
+          503,
+        );
+      }
+      return c.json({ ok: true, ...receipt, recoveryRequested: true, notificationSent: true });
+    } catch {
+      await auditAuthEvent(
+        c.req.param("authUserId"),
+        "emergency_password_reset_notification",
+        "failure",
+        { reason: "delivery_unavailable", cutoff: committed.cutoff },
+      );
+      return c.json(
+        {
+          ok: false,
+          ...receipt,
+          recoveryRequested: false,
+          notificationSent: false,
+          error: "RECOVERY_DELIVERY_UNAVAILABLE",
+        },
+        503,
+      );
     }
-    await database.query("DELETE FROM auth_sessions WHERE user_id=$1", [authUserId]);
-    await auditAuthEvent(authUserId, "emergency_password_reset", "success");
-    return c.json({ ok: true });
   });
 
   // Authenticator TOTP is legacy: accounts already enrolled may still finish a

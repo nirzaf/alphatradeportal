@@ -19,6 +19,29 @@ identity and leave that cookie unchanged.
 | Admin       | `https://admin.${BASE_DOMAIN}`      | `http://localhost:5174`   |
 | Super Admin | `https://superadmin.${BASE_DOMAIN}` | `http://localhost:5175`   |
 
+## Group 1 policy integration
+
+The local Group 1 implementation adds current effective staff permissions on top
+of existing role/status/OTP/first-password/ownership gates. The role descriptions
+below are default ceilings; custom restrictions also apply during support access.
+Support uses the target grants and cannot access role, credential, session or
+security-summary/activity administration. It never inherits operator business
+privileges or inflates target activity.
+
+Normal JWTs now bind to their owned live auth session and profile cutoff, including
+Buyer and profile-less onboarding sessions. Support keeps the separate validated
+operator/grant/target chain. Own security/session APIs reject support context.
+Admin cross-user session and activity reads require independent grants absent from
+the default Admin seed; `staff.read` alone is insufficient. New sensitive staff
+security writes require Admin email OTP within 15 minutes; this does not change
+the freshness requirement of every ordinary business request.
+
+[Access control](./ACCESS_CONTROL.md) owns permission/delegation defaults,
+nullable profile-less security summaries and the G1 acceptance gaps. These local
+changes are Verified locally by the final 249 backend/55 auth PG and 209
+Chromium browser suites, including support security denial and cross-portal
+isolation. Production-origin, physical-device and non-Chromium proof is separate.
+
 ## Super Admin support access
 
 The navigation rail keeps **Support access** reachable independently of its
@@ -110,7 +133,8 @@ to this continuation or to the operator's normal cookie.
   `support_session_ended`. Business audit events retain the operator as actor
   and record target ID/support-session ID in metadata. Support reads do not
   update the target's Last Active timestamp. No password or target OTP is used.
-- Existing auth tables are reused; there is no database-schema migration.
+- The support handoff itself reuses existing auth tables. Group 1 separately adds
+  staff policy and session cutoffs in migration 059; see [Access control](./ACCESS_CONTROL.md).
 
 ## Browser and AI-agent procedure
 

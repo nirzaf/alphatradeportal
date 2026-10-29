@@ -295,7 +295,11 @@ async def test_role_changes_apply_to_next_event_without_reassigning_history(mixe
         await emit_event(db, "new_order", buyer_id, supervisor_id)
     promoted_id = min(admin_ids)
     async with async_session.begin() as db:
-        await db.execute(update(User).where(User.id == promoted_id).values(role="super_admin"))
+        await db.execute(
+            update(User)
+            .where(User.id == promoted_id)
+            .values(role="super_admin", access_role_id=None)
+        )
         await db.execute(update(User).where(User.id == supervisor_id).values(role="admin"))
     async with async_session.begin() as db:
         await emit_event(db, "order_cancelled", buyer_id, supervisor_id)

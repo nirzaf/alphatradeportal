@@ -7,7 +7,8 @@ import httpx
 import pytest
 from app.modules.administration import router as administration_router
 from app.modules.administration.router import _require_confirmation
-from app.modules.administration.schemas import StatusRequest
+from app.modules.administration.schemas import ReasonRequest, StatusRequest
+from app.modules.buyers.lifecycle import BuyerTransitionResult
 from app.modules.catalog.models import (
     Product,
     ProductImage,
@@ -382,6 +383,54 @@ def _request() -> Request:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("handler", "action"),
+    [
+        (administration_router.reset_user_mfa, "reset-mfa"),
+        (administration_router.emergency_password_reset, "password-reset"),
+    ],
+)
+@pytest.mark.parametrize("notification_sent", [True, False])
+async def test_super_admin_credential_handlers_forward_reason_and_auth_owned_receipt(
+    monkeypatch, handler, action, notification_sent
+):
+    actor = make_user(user_id=9, role="super_admin")
+    target = make_user(user_id=1, role="admin")
+    identity = {"sub": actor.auth_user_id, "session_id": "super-admin-session"}
+    body = ReasonRequest(
+        reason="  Security recovery requested by verified account owner  ",
+        confirmation="USER 1",
+    )
+    db = FakeSession([FakeResult(target)])
+    receipt = {
+        "ok": notification_sent,
+        "security_committed": True,
+        "notification_sent": notification_sent,
+        "cutoff": db.clock_timestamp.isoformat(),
+        "revoked_count": 2,
+    }
+    bridge = AsyncMock(return_value=receipt)
+    audit = AsyncMock()
+    monkeypatch.setattr(administration_router, "credential_security_bridge", bridge)
+    monkeypatch.setattr(administration_router.audit_service, "record_event", audit)
+
+    result = await handler(target.id, body, _request(), identity, db, actor)
+
+    assert result == receipt
+    bridge.assert_awaited_once_with(
+        db,
+        identity=identity,
+        actor=actor,
+        target=target,
+        scope="super_admin",
+        action=action,
+        reason="Security recovery requested by verified account owner",
+    )
+    audit.assert_not_awaited()
+    assert db.added == []
+
+
+@pytest.mark.asyncio
 async def test_super_admin_buyer_status_uses_canonical_lifecycle(monkeypatch):
     buyer = make_user(user_id=1, status="pending_approval")
     actor = make_user(user_id=9, role="super_admin", status="active")
@@ -393,12 +442,14 @@ async def test_super_admin_buyer_status_uses_canonical_lifecycle(monkeypatch):
 
     async def transition(*_args, **kwargs):
         calls.append(kwargs)
-        return SimpleNamespace(changed=True, revoke_sessions=True, auth_user_id=buyer.auth_user_id)
+        return BuyerTransitionResult(True, "pending_approval", "active", buyer.auth_user_id, False)
+
+    cleanup = AsyncMock(return_value="not_required")
 
     monkeypatch.setattr(administration_router, "_lock_super_admin_changes", no_op)
     monkeypatch.setattr(administration_router, "_require_user_confirmation", no_op)
     monkeypatch.setattr(administration_router, "transition_buyer_account", transition)
-    monkeypatch.setattr(administration_router, "revoke_buyer_sessions_after_commit", no_op)
+    monkeypatch.setattr(administration_router, "revoke_buyer_sessions_after_commit", cleanup)
 
     response = await administration_router.update_user_status(
         1,
@@ -407,7 +458,9 @@ async def test_super_admin_buyer_status_uses_canonical_lifecycle(monkeypatch):
         db,
         actor,
     )
-    assert response == {"ok": True}
+    assert response == {"ok": True, "cleanup_status": "not_required"}
+    cleanup.assert_awaited_once()
+    assert cleanup.await_args.kwargs == {"buyer_id": buyer.id, "request_id": "req-status"}
     assert calls[0]["actor_role"] == "super_admin"
     assert calls[0]["request_id"] == "req-status"
 
@@ -475,6 +528,7 @@ async def test_super_admin_nonbuyer_restriction_persists_reason_audit_and_revoca
 
     async def revoke(target):
         calls.append({"revoked": target.id})
+        return "success"
 
     monkeypatch.setattr(administration_router, "_lock_super_admin_changes", no_op)
     monkeypatch.setattr(administration_router, "_require_user_confirmation", no_op)
@@ -494,9 +548,11 @@ async def test_super_admin_nonbuyer_restriction_persists_reason_audit_and_revoca
         db,
         actor,
     )
-    assert response == {"ok": True}
+    assert response == {"ok": True, "cleanup_status": "success"}
     assert admin.status == "disabled"
     assert admin.status_reason == "Access removed by security review"
+    assert admin.sessions_valid_after == db.clock_timestamp
+    assert admin.access_version == 2
     assert any(call.get("event_type") == "super_admin_user_status_changed" for call in calls)
     assert {"revoked": 2} in calls
 
@@ -509,15 +565,26 @@ def test_super_admin_status_reason_rejects_whitespace_only_input():
 @pytest.mark.asyncio
 async def test_post_commit_status_revocation_treats_transport_failure_as_best_effort(monkeypatch):
     target = make_user(user_id=2, role="admin", status="disabled")
+    target.sessions_valid_after = datetime(2026, 10, 29, tzinfo=timezone.utc)
+    attempts = []
 
-    async def unavailable(*_args, **_kwargs):
+    async def unavailable(*args, **kwargs):
+        attempts.append((args, kwargs))
         raise httpx.ConnectError(
             "auth unavailable",
             request=httpx.Request("POST", "http://auth.test/revoke"),
         )
 
     monkeypatch.setattr(administration_router, "auth_invoke", unavailable)
-    await administration_router._revoke_sessions_after_status_commit(
+    cleanup = await administration_router._revoke_sessions_after_status_commit(
         target,
         request_id="req-transport",
     )
+    assert cleanup == "cleanup_pending"
+    assert attempts == [
+        (
+            (target.auth_user_id, "revoke-sessions"),
+            {"payload": {"cutoff": target.sessions_valid_after.isoformat()}},
+        )
+    ]
+    assert target.status == "disabled"

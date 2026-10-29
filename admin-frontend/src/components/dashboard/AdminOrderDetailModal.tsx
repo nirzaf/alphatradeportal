@@ -1,3 +1,4 @@
+import { useEffectiveAccess } from "@alphatrade/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { OrderDetail } from "@alphatrade/shared";
 import {
@@ -60,6 +61,7 @@ function modificationReasonLabelKey(code: string): TranslationKey {
 
 export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
+  const access = useEffectiveAccess();
   const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [error, setError] = useState("");
   const [loadingDetail, setLoadingDetail] = useState(true);
@@ -135,6 +137,7 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   }, [loadDetail]);
 
   async function run(action: () => Promise<unknown>) {
+    if (!access.can("orders.manage")) return;
     setBusy(true);
     setError("");
     try {
@@ -209,11 +212,12 @@ export default function AdminOrderDetailModal({ orderId, onClose, onMutated }: P
   }
 
   const status = detail.status;
-  const modifiable = status === "submitted";
-  const fulfillmentEditable = status === "approved" || status === "processing";
+  const modifiable = access.can("orders.manage") && status === "submitted";
+  const fulfillmentEditable =
+    access.can("orders.manage") && (status === "approved" || status === "processing");
   const fulfillmentVisible =
     fulfillmentEditable || status === "dispatched" || status === "delivered";
-  const options = STATUS_OPTIONS[status] ?? [];
+  const options = access.can("orders.manage") ? (STATUS_OPTIONS[status] ?? []) : [];
   function handleSaveAlterations() {
     if (!detail || !isItemsModified) return;
     const payloadItems = detail.items.map((item) => ({

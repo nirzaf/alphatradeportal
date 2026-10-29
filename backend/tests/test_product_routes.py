@@ -312,7 +312,7 @@ async def test_inactive_category_rejects_product_create_move_or_restore():
                 price=Decimal("10.00"),
             ),
             request(),
-            FakeSession([FakeResult(inactive)]),
+            FakeSession([FakeResult(inactive)], users=[admin]),
             admin,
         )
     assert create_error.value.detail == "CATEGORY_INACTIVE"
@@ -328,7 +328,8 @@ async def test_inactive_category_rejects_product_create_move_or_restore():
                     FakeResult(active_product),
                     FakeResult(rows=[inactive]),
                     FakeResult(active_product),
-                ]
+                ],
+                users=[admin],
             ),
             admin,
         )
@@ -347,7 +348,8 @@ async def test_inactive_category_rejects_product_create_move_or_restore():
                     FakeResult(archived_product),
                     FakeResult(rows=[inactive]),
                     FakeResult(archived_product),
-                ]
+                ],
+                users=[admin],
             ),
             admin,
         )
@@ -359,7 +361,7 @@ async def test_bulk_upsert_rejects_duplicates_then_creates_and_updates_atomicall
     admin = make_user(role="admin")
     duplicate = BulkProductsRequest(products=[product_body("DUP"), product_body("DUP")])
     with pytest.raises(HTTPException) as error:
-        await bulk_upsert(duplicate, request(), FakeSession([]), admin)
+        await bulk_upsert(duplicate, request(), FakeSession([], users=[admin]), admin)
     assert error.value.status_code == 422
 
     async def no_op(*_args, **_kwargs):
@@ -374,7 +376,8 @@ async def test_bulk_upsert_rejects_duplicates_then_creates_and_updates_atomicall
             FakeResult(rows=[existing]),
             FakeResult(rows=[active_category]),
             FakeResult(rows=[existing]),
-        ]
+        ],
+        users=[admin],
     )
     result = await bulk_upsert(
         BulkProductsRequest(products=[product_body("EXISTING"), product_body("NEW")]),
@@ -461,6 +464,8 @@ def test_product_validation_trims_required_values_and_rejects_zero_price():
 
 @pytest.mark.asyncio
 async def test_product_patch_persists_description(monkeypatch):
+    actor = make_user(role="admin")
+
     async def no_op(*_args, **_kwargs):
         return None
 
@@ -474,8 +479,10 @@ async def test_product_patch_persists_description(monkeypatch):
             description="  Updated product description  ", expected_updated_at=product.updated_at
         ),
         request(),
-        FakeSession([FakeResult(product), FakeResult(rows=[category]), FakeResult(product)]),
-        make_user(role="admin"),
+        FakeSession(
+            [FakeResult(product), FakeResult(rows=[category]), FakeResult(product)], users=[actor]
+        ),
+        actor,
     )
     assert product.description == "Updated product description"
     assert result["product"]["description"] == "Updated product description"
@@ -650,7 +657,8 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
                 FakeResult(product),
                 FakeResult(rows=[ProductCategory(id=1, name="Beverages", active=True)]),
                 FakeResult(product),
-            ]
+            ],
+            users=[admin],
         ),
         admin,
     )
@@ -669,7 +677,8 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
                 FakeResult(optional_pack_product),
                 FakeResult(rows=[active_category]),
                 FakeResult(optional_pack_product),
-            ]
+            ],
+            users=[admin],
         ),
         admin,
     )
@@ -697,7 +706,8 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
                     FakeResult(inactive_product_with_archived_assignment),
                     FakeResult(rows=[active_category, inactive_additional_category]),
                     FakeResult(inactive_product_with_archived_assignment),
-                ]
+                ],
+                users=[admin],
             ),
             admin,
         )
@@ -709,7 +719,8 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
             products.ProductStatusUpdate(active=True),
             request(),
             FakeSession(
-                [FakeResult(product), FakeResult(rows=[active_category]), FakeResult(product)]
+                [FakeResult(product), FakeResult(rows=[active_category]), FakeResult(product)],
+                users=[admin],
             ),
             admin,
         )
@@ -717,6 +728,7 @@ async def test_product_archive_and_restore_require_a_ready_product(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_full_replace_persists_localized_and_commercial_fields_without_restoring(monkeypatch):
+    actor = make_user(role="admin")
     product = make_product()
     product.active = False
     product.low_stock_threshold = 4
@@ -754,8 +766,10 @@ async def test_full_replace_persists_localized_and_commercial_fields_without_res
             expected_updated_at=product.updated_at,
         ),
         request(),
-        FakeSession([FakeResult(product), FakeResult(rows=[category]), FakeResult(product)]),
-        make_user(role="admin"),
+        FakeSession(
+            [FakeResult(product), FakeResult(rows=[category]), FakeResult(product)], users=[actor]
+        ),
+        actor,
     )
     assert result["product"]["localized"] == {"ta": {"name": "தேநீர்"}}
     assert (

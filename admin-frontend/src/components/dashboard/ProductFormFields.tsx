@@ -1,3 +1,4 @@
+import { useEffectiveAccess } from "@alphatrade/shared";
 import {
   categoryPathLabel,
   isPriceUnit,
@@ -168,6 +169,24 @@ export default function ProductFormFields({
   onRemoveImage,
   onOpenMediaPicker,
 }: Props) {
+  const access = useEffectiveAccess();
+  const canChangeField = (field: string) =>
+    access.can(
+      [
+        "price",
+        "old_price",
+        "offer_price",
+        "offer_starts_at",
+        "offer_ends_at",
+        "price_unit",
+        "pieces_per_unit",
+        "custom_unit_label",
+      ].includes(field)
+        ? "catalog.prices.write"
+        : ["stock", "show_stock_to_buyers"].includes(field)
+          ? "inventory.adjust"
+          : "catalog.write",
+    );
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const start = colomboInputToUtc(value.offer_starts_at ?? "");
   const end = colomboInputToUtc(value.offer_ends_at ?? "");
@@ -311,6 +330,7 @@ export default function ProductFormFields({
           aria-invalid={Boolean(errors.sku) || skuAvailable === false}
           readOnly={!skuEditable}
           className={`w-full rounded-xl border ${errors.sku || skuAvailable === false ? "border-red-300" : "border-slate-300"} ${!skuEditable ? "bg-slate-100 text-slate-500 cursor-not-allowed" : "bg-white text-ink"} px-3.5 py-2.5 text-xs placeholder:text-slate-400 focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/20 focus-visible:outline-none transition-colors`}
+          disabled={!canChangeField("sku")}
         />
         {errors.sku && (
           <small id="product-sku-error" className="block text-xs font-semibold text-red-600 mt-1">
@@ -370,6 +390,7 @@ export default function ProductFormFields({
             aria-describedby={localizedError("name") ? "product-name-error" : undefined}
             required={editorLanguage === "en"}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+            disabled={!access.can("catalog.write")}
           />
           {localizedError("name") && (
             <small
@@ -397,6 +418,7 @@ export default function ProductFormFields({
                 : "product-description-hint"
             }
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors resize-y"
+            disabled={!access.can("catalog.write")}
           />
           {localizedError("description") && (
             <small
@@ -424,6 +446,7 @@ export default function ProductFormFields({
             value={localizedField("pack")}
             onChange={(event) => updateLocalized("pack", event.target.value)}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink"
+            disabled={!access.can("catalog.write")}
           />
           {localizedError("pack") && (
             <small id="product-localized-pack-error" role="alert">
@@ -514,7 +537,7 @@ export default function ProductFormFields({
                   value={
                     categoryLineage.valid ? (categoryLineage.root?.name ?? "") : value.category
                   }
-                  disabled={categoryControlsDisabled}
+                  disabled={categoryControlsDisabled || !canChangeField("category")}
                   aria-invalid={Boolean(errors.category)}
                   aria-describedby={[
                     "product-category-hint",
@@ -601,7 +624,7 @@ export default function ProductFormFields({
                     aria-label={t("subcategoryOptional")}
                     autoComplete="off"
                     value={categoryLineage.child?.name ?? ""}
-                    disabled={categoryControlsDisabled}
+                    disabled={categoryControlsDisabled || !canChangeField("category")}
                     onChange={(event) =>
                       onFieldChange("category", event.target.value || categoryLineage.root!.name)
                     }
@@ -650,7 +673,7 @@ export default function ProductFormFields({
                     aria-label={t("specificSubcategoryOptional")}
                     autoComplete="off"
                     value={categoryLineage.leaf?.name ?? ""}
-                    disabled={categoryControlsDisabled}
+                    disabled={categoryControlsDisabled || !canChangeField("category")}
                     onChange={(event) =>
                       onFieldChange("category", event.target.value || categoryLineage.child!.name)
                     }
@@ -781,6 +804,7 @@ export default function ProductFormFields({
               errors.additional_category_ids ? "additional-categories-error" : undefined
             }
             className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none"
+            disabled={!access.can("catalog.write")}
           />
           {errors.additional_category_ids && (
             <p
@@ -810,7 +834,7 @@ export default function ProductFormFields({
                   <input
                     type="checkbox"
                     checked={selected}
-                    disabled={!active && !selected}
+                    disabled={(!active && !selected) || !access.can("catalog.write")}
                     onChange={(event) => {
                       const next = new Set(value.additional_category_ids);
                       if (event.target.checked) next.add(category.id);
@@ -845,6 +869,7 @@ export default function ProductFormFields({
           aria-invalid={Boolean(errors.pack)}
           aria-describedby={errors.pack ? "product-pack-error" : undefined}
           className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+          disabled={!canChangeField("pack")}
         />
         {errors.pack && (
           <small id="product-pack-error" className="mt-1 block text-xs font-semibold text-red-600">
@@ -869,6 +894,7 @@ export default function ProductFormFields({
             aria-describedby={errors.price ? "product-price-error" : undefined}
             required
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+            disabled={!canChangeField("price")}
           />
           {errors.price && (
             <small
@@ -900,6 +926,7 @@ export default function ProductFormFields({
               .join(" ")}
             required
             className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+            disabled={!canChangeField("price_unit")}
           >
             {value.price_unit !== "each" &&
               !["pcs", "card", "case", "box", "bottle", "pack", "bundle", "custom"].includes(
@@ -958,6 +985,7 @@ export default function ProductFormFields({
                 aria-invalid={Boolean(errors.pieces_per_unit)}
                 aria-describedby={errors.pieces_per_unit ? "pieces-per-unit-error" : undefined}
                 className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+                disabled={!canChangeField("pieces_per_unit")}
               />
               {errors.pieces_per_unit && (
                 <small
@@ -983,6 +1011,7 @@ export default function ProductFormFields({
                   aria-invalid={Boolean(errors.custom_unit_label)}
                   aria-describedby={errors.custom_unit_label ? "custom-unit-name-error" : undefined}
                   className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3.5 text-xs text-ink focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+                  disabled={!canChangeField("custom_unit_label")}
                 />
                 {errors.custom_unit_label && (
                   <small
@@ -1038,6 +1067,7 @@ export default function ProductFormFields({
             aria-invalid={Boolean(errors.stock)}
             aria-describedby={errors.stock ? "product-stock-error" : undefined}
             className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+            disabled={!canChangeField("stock")}
           />
           {errors.stock && (
             <small
@@ -1078,6 +1108,7 @@ export default function ProductFormFields({
                 aria-invalid={Boolean(errors[field])}
                 aria-describedby={errors[field] ? `product-${field}-error` : undefined}
                 className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs focus-visible:ring-2 focus-visible:ring-brand"
+                disabled={!canChangeField(field)}
               />
               {errors[field] && (
                 <small id={`product-${field}-error`} role="alert" className="block text-red-600">
@@ -1140,6 +1171,7 @@ export default function ProductFormFields({
                 aria-invalid={Boolean(errors[field])}
                 aria-describedby={errors[field] ? `product-${field}-error` : undefined}
                 className="w-full min-h-11 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink focus-visible:ring-2 focus-visible:ring-brand"
+                disabled={!canChangeField(field)}
               />
               {errors[field] && (
                 <small
@@ -1163,6 +1195,7 @@ export default function ProductFormFields({
             checked={value.show_stock_to_buyers}
             onChange={(event) => onToggleShowStock?.(event.target.checked)}
             className="mt-0.5 size-4 rounded border-slate-300 text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+            disabled={!canChangeField("show_stock_to_buyers")}
           />
           <div className="space-y-0.5">
             <span className="block text-xs font-bold text-slate-800">{t("showStockToBuyers")}</span>
@@ -1199,7 +1232,7 @@ export default function ProductFormFields({
               accept="image/jpeg,image/png,image/webp,image/avif"
               multiple
               onChange={onImageUpload}
-              disabled={imageUploading}
+              disabled={imageUploading || !access.can("media.write")}
               className="sr-only"
             />
           </label>

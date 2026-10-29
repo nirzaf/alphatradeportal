@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `058_explicit_fulfillment`
+> **Backend migration head:** `059_staff_access_policy`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -44,6 +44,39 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
   lifecycle. Application and worker startup wait for this one-shot initializer
   to complete successfully. Artifacts are retrieved only through authenticated
   Super Admin endpoints.
+
+## Group 1 authorization cutover gate
+
+The local repository head `059_staff_access_policy` is high risk, requires a
+verified Recovery Point and declares the previous role-only application
+incompatible. The automatic release path must block this newly staged revision.
+This documentation update authorizes no production operation.
+
+Before any separately authorized rollout, complete the acceptance register in
+[Access control](./ACCESS_CONTROL.md), drain old auth/backend/profile writers,
+and prove policy-aware atomic provisioning/backfill with representative prior
+data and concurrent creation. The read-only diagnostic is
+`PYTHONPATH=backend python3 -m app.modules.administration.access_preflight`.
+Both `--writers-confirmed` and `--rollback-enforcement-confirmed` default to
+false and are required for a passed preflight. Supply the first only after
+separate operator checks establish that all old writers are drained, and the
+second only after proving a recovery-controlled rollback retains policy and
+session-cutoff enforcement. Missing assertions return
+`WRITER_COMPATIBILITY_UNVERIFIED` and `ROLLBACK_ENFORCEMENT_UNVERIFIED`,
+respectively. The diagnostic cannot discover processes or rehearse recovery;
+setting its flags is not that proof. A passed diagnostic alone is not activation
+approval.
+
+Identify and retain the last successful production source release for the rollback
+window, separately from verified DB/media Recovery Point evidence. After
+restrictive assignments, the retained role-only source may be unusable for
+application rollback: schema compatibility does not retain enforcement. No
+deployed enforcement-compatible rollback artifact has yet been demonstrated.
+The automatic/manual source rollback procedures below apply only after proving
+that the selected source retains policy and session-cutoff enforcement. Otherwise
+keep traffic and writers fenced until compatible enforcement or an approved
+recovery plan is available; never silently broaden access. Preserve the `l4l`
+exclusion.
 
 ## Release authority and trigger
 
@@ -193,7 +226,7 @@ PYTHONPATH=backend python3 scripts/migration_head.py
 pnpm run check:migrations
 ```
 
-The head must be `058_explicit_fulfillment`, and the migration-safety command
+The head must be `059_staff_access_policy`, and the migration-safety command
 must return a JSON result with `"status": "passed"`. Revisions 001–045 are
 frozen by `backend/app/migrations/safety-baseline.json`; every later revision
 must carry the literal safety declaration described below.
@@ -428,7 +461,7 @@ done
 "${COMPOSE[@]}" logs --no-color --tail=100 worker worker-media worker-maintenance
 ```
 
-The migration query must return `058_explicit_fulfillment`.
+The migration query must return `059_staff_access_policy`.
 
 The backend image installs only the hashed `backend/requirements.txt` lock with
 `--require-hashes`, so it contains exactly the dependency versions the Release

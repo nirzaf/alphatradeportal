@@ -1,3 +1,9 @@
+import {
+  UserSecurityDetails,
+  SecurityStepUp,
+  useEffectiveAccess,
+  securityErrorKey,
+} from "@alphatrade/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
@@ -10,12 +16,14 @@ import {
   resendStaffInvitation,
   resetStaffPassword,
   updateStaff,
+  listStaffAccessRoles,
+  transitionStaff,
   type CatalogStaff,
 } from "@/api/staff";
 
 const STAFF_QUERY_KEY = ["admin", "catalog-staff"] as const;
 
-type StaffAction = "disable" | "activate" | "reset" | "resend";
+type StaffAction = "suspend" | "disable" | "activate" | "reset" | "resend";
 type Confirmation = { action: StaffAction; staff: CatalogStaff };
 type PendingOperation = { action: string; staffId?: number } | null;
 type Notice = {
@@ -35,10 +43,13 @@ function getRequestErrorKey(error: unknown): TranslationKey {
       return "staffTargetChanged";
     case "AUTH_SERVICE_UNAVAILABLE":
       return "staffAuthUnavailable";
+    case "STAFF_INVITATION_OUTCOME_UNCONFIRMED":
+      return "staffActionOutcomeUnknown";
     case "STAFF_INVITATION_UNAVAILABLE":
       return "staffInvitationRotationPartial";
     case "SUPPORT_SECURITY_ACTION_FORBIDDEN":
       return "staffSupportRestricted";
+    case "ADMIN_STEP_UP_REQUIRED":
     case "ADMIN_MFA_REQUIRED":
     case "SUPER_ADMIN_STEP_UP_REQUIRED":
     case "SUPER_ADMIN_ELEVATION_REQUIRED":
@@ -55,15 +66,48 @@ function isInvitationPartialFailure(error: unknown) {
   return error instanceof RequestError && error.code === "STAFF_INVITATION_UNAVAILABLE";
 }
 
-export default function StaffSection() {
+export default function StaffSection({
+  onDirtyChange,
+}: {
+  onDirtyChange?: (dirty: boolean) => void;
+}) {
   const { t } = useLanguage();
+  const access = useEffectiveAccess();
+  const canManage = access.can("staff.manage");
+  const principal = access.principalKey;
+  const currentPrincipal = useRef(principal);
+  currentPrincipal.current = principal;
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+  const staffQueryKey = [...STAFF_QUERY_KEY, principal];
+  const [rolePage, setRolePage] = useState(1);
+  const rolesQuery = useQuery({
+    queryKey: ["staff-access-roles", access.principalKey, rolePage],
+    enabled: canManage,
+    retry: false,
+    queryFn: ({ signal }) => listStaffAccessRoles(rolePage, signal),
+  });
+  const [selectedRoleId, setSelectedRoleId] = useState("");
+  const defaultRoleAssignable =
+    rolesQuery.data?.items.some((role) => role.key === "system_catalog_staff") ?? false;
+  const [securityDirty, setSecurityDirty] = useState(false);
+  const [lifecycleReason, setLifecycleReason] = useState("");
+  const [stepUp, setStepUp] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const activeTab =
     new URLSearchParams(location.search).get("staffTab") === "create" ? "create" : "manage";
   const query = useQuery({
-    queryKey: STAFF_QUERY_KEY,
+    queryKey: staffQueryKey,
+    enabled: access.can("staff.read"),
+    retry: false,
+    refetchOnWindowFocus: "always",
     queryFn: ({ signal }) => listStaff(signal),
   });
 
@@ -71,7 +115,9 @@ export default function StaffSection() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "disabled">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "active" | "suspended" | "disabled">(
+    "all",
+  );
   const [editing, setEditing] = useState<CatalogStaff | null>(null);
   const [editName, setEditName] = useState("");
   const [editError, setEditError] = useState<TranslationKey | null>(null);
@@ -79,10 +125,39 @@ export default function StaffSection() {
   const [confirmationError, setConfirmationError] = useState<TranslationKey | null>(null);
   const [pending, setPending] = useState<PendingOperation>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [uncertainResetId, setUncertainResetId] = useState<number | null>(null);
+  const [uncertainInvitationId, setUncertainInvitationId] = useState<number | null>(null);
   const [createdContext, setCreatedContext] = useState<CatalogStaff | null>(null);
   const [createError, setCreateError] = useState<TranslationKey | null>(null);
   const operationInFlight = useRef(false);
+  useEffect(() => {
+    operationInFlight.current = false;
+    setPending(null);
+    setName("");
+    setEmail("");
+    setPassword("");
+    setEditing(null);
+    setConfirmation(null);
+    setNotice(null);
+    setCreateError(null);
+    setStepUp(false);
+    setUncertainResetId(null);
+    setUncertainInvitationId(null);
+    setSelectedRoleId("");
+    setSecurityDirty(false);
+  }, [principal]);
 
+  const detailId = Number(new URLSearchParams(location.search).get("staffId")) || null;
+  const setDetail = (id: number | null) => {
+    const params = new URLSearchParams(location.search);
+    if (id) params.set("staffId", String(id));
+    else params.delete("staffId");
+    navigate({ pathname: location.pathname, search: params.toString() });
+  };
+  useEffect(() => {
+    onDirtyChange?.(securityDirty || Boolean(name || email || password));
+    return () => onDirtyChange?.(false);
+  }, [securityDirty, name, email, password, onDirtyChange]);
   const staffUrl = (tab: "manage" | "create") => {
     const params = new URLSearchParams(location.search);
     params.set("section", "staff");
@@ -121,7 +196,7 @@ export default function StaffSection() {
   }, [createdContext?.id, search, staff, statusFilter]);
 
   function replaceCachedStaff(updated: CatalogStaff) {
-    queryClient.setQueryData<CatalogStaff[]>(STAFF_QUERY_KEY, (current) => {
+    queryClient.setQueryData<CatalogStaff[]>(staffQueryKey, (current) => {
       if (!current) return [updated];
       const found = current.some((person) => person.id === updated.id);
       return found
@@ -134,6 +209,7 @@ export default function StaffSection() {
     target: Pick<CatalogStaff, "id" | "name" | "email">,
     successMessage: TranslationKey,
   ) {
+    const operationPrincipal = principal;
     setNotice({
       staffId: target.id,
       staffName: target.name,
@@ -142,6 +218,7 @@ export default function StaffSection() {
       tone: "success",
     });
     const result = await query.refetch();
+    if (!alive.current || currentPrincipal.current !== operationPrincipal) return;
     if (result.isError) {
       setNotice({
         staffId: target.id,
@@ -171,13 +248,27 @@ export default function StaffSection() {
       setCreateError("staffNameTooShort");
       return;
     }
+    if (
+      !canManage ||
+      (!selectedRoleId && !defaultRoleAssignable) ||
+      (selectedRoleId && !rolesQuery.data?.items.some((role) => role.id === Number(selectedRoleId)))
+    )
+      return;
     if (!beginOperation("create")) return;
     setCreateError(null);
     setNotice(null);
+    const operationPrincipal = principal;
     try {
-      const created = await createStaff({ name: name.trim(), email: email.trim(), password });
+      const created = await createStaff({
+        name: name.trim(),
+        email: email.trim(),
+        password,
+        ...(selectedRoleId ? { access_role_id: Number(selectedRoleId) } : {}),
+      });
+      if (!alive.current || currentPrincipal.current !== operationPrincipal) return;
       replaceCachedStaff(created);
       setCreatedContext(created);
+      setSelectedRoleId("");
       setName("");
       setEmail("");
       setPassword("");
@@ -208,38 +299,92 @@ export default function StaffSection() {
           tone: "warning",
         });
       }
+      onDirtyChange?.(false);
       navigate(staffUrl("manage"), { replace: true });
       await query.refetch();
     } catch (error) {
+      if (!alive.current || currentPrincipal.current !== operationPrincipal) return;
+      setStepUp(securityErrorKey(error) === "accessStepUp");
       setCreateError(getRequestErrorKey(error));
     } finally {
-      endOperation();
+      if (alive.current && currentPrincipal.current === operationPrincipal) endOperation();
     }
   }
 
   function openConfirmation(action: StaffAction, person: CatalogStaff) {
     setConfirmationError(null);
+    setLifecycleReason("");
+    setStepUp(false);
     setConfirmation({ action, staff: person });
   }
 
   async function submitConfirmation() {
-    if (!confirmation || !beginOperation(confirmation.action, confirmation.staff.id)) return;
+    if (
+      !canManage ||
+      !confirmation ||
+      ((confirmation.action === "disable" ||
+        confirmation.action === "activate" ||
+        confirmation.action === "suspend") &&
+        (lifecycleReason.trim().length < 10 || !confirmation.staff.access_version)) ||
+      !beginOperation(confirmation.action, confirmation.staff.id)
+    )
+      return;
     setConfirmationError(null);
     const { action, staff: target } = confirmation;
+    const operationPrincipal = principal;
     try {
-      if (action === "disable" || action === "activate") {
-        const updated = await updateStaff(target.id, {
-          status: action === "disable" ? "disabled" : "active",
+      if (action === "disable" || action === "activate" || action === "suspend") {
+        const updated = await transitionStaff(target.id, {
+          expected_version: target.access_version!,
+          status: action === "disable" ? "disabled" : action === "suspend" ? "suspended" : "active",
+          reason: lifecycleReason.trim(),
         });
-        replaceCachedStaff(updated);
+        if (!alive.current || currentPrincipal.current !== operationPrincipal) return;
+        replaceCachedStaff({ ...target, ...updated });
+        if (updated.cleanup_status === "pending") {
+          setConfirmation(null);
+          setNotice({ staffId: target.id, message: "sessionCleanupPending", tone: "warning" });
+          await query.refetch();
+          return;
+        }
       } else if (action === "reset") {
-        await resetStaffPassword(target.id);
+        const reset = await resetStaffPassword(target.id);
+        if (!alive.current || currentPrincipal.current !== operationPrincipal) return;
+        if (reset.security_committed && reset.notification_sent === false) {
+          setConfirmation(null);
+          setNotice({
+            staffId: target.id,
+            message: "securityResetDeliveryPending",
+            tone: "warning",
+          });
+          await query.refetch();
+          return;
+        }
       } else {
-        await resendStaffInvitation(target.id);
+        const invitation = await resendStaffInvitation(target.id);
+        if (!alive.current || currentPrincipal.current !== operationPrincipal) return;
+        setPassword("");
         replaceCachedStaff({ ...target, password_change_required: true });
+        if (invitation.credential_rotated && invitation.invitation_sent === false) {
+          setConfirmation(null);
+          setNotice({
+            staffId: target.id,
+            message: "staffInvitationRotationPartial",
+            tone: "warning",
+          });
+          await query.refetch();
+          return;
+        }
+        if (invitation.ok === false) {
+          setConfirmationError("staffActionOutcomeUnknown");
+          await query.refetch();
+          return;
+        }
       }
+      if (!alive.current || currentPrincipal.current !== operationPrincipal) return;
       setConfirmation(null);
       const successMessage: Record<StaffAction, TranslationKey> = {
+        suspend: "accountSuspendedTitle",
         disable: "staffAccountDisabled",
         activate: "staffAccountActivated",
         reset: "staffResetSent",
@@ -247,16 +392,38 @@ export default function StaffSection() {
       };
       await refreshAfterMutation(target, successMessage[action]);
     } catch (error) {
+      if (!alive.current || currentPrincipal.current !== operationPrincipal) return;
+      if (error instanceof RequestError && error.code === "AUTH_SECURITY_OUTCOME_UNCONFIRMED") {
+        setUncertainResetId(target.id);
+        setConfirmation(null);
+        setNotice({ staffId: target.id, message: "staffActionOutcomeUnknown", tone: "warning" });
+        await query.refetch();
+        return;
+      }
+      if (error instanceof RequestError && error.code === "STAFF_INVITATION_OUTCOME_UNCONFIRMED") {
+        setPassword("");
+        setUncertainInvitationId(target.id);
+        setConfirmation(null);
+        setNotice({ staffId: target.id, message: "staffActionOutcomeUnknown", tone: "warning" });
+        await query.refetch();
+        return;
+      }
+      const securityKey = securityErrorKey(error);
+      setStepUp(securityKey === "accessStepUp");
       setConfirmationError(
         action === "resend" && isInvitationPartialFailure(error)
           ? "staffInvitationRotationPartial"
-          : getRequestErrorKey(error),
+          : securityKey === "accessConflict" || securityKey === "accessStepUp"
+            ? securityKey
+            : getRequestErrorKey(error),
       );
-      if (error instanceof RequestError && error.code === "STAFF_NOT_FOUND") {
+      if (
+        error instanceof RequestError &&
+        (error.code === "STAFF_NOT_FOUND" || error.status === 409)
+      )
         void query.refetch();
-      }
     } finally {
-      endOperation();
+      if (alive.current && currentPrincipal.current === operationPrincipal) endOperation();
     }
   }
 
@@ -266,20 +433,23 @@ export default function StaffSection() {
       setEditError("staffNameTooShort");
       return;
     }
-    if (!editing || !beginOperation("edit", editing.id)) return;
+    if (!canManage || !editing || !beginOperation("edit", editing.id)) return;
     setEditError(null);
+    const operationPrincipal = principal;
     try {
       const updated = await updateStaff(editing.id, { name: editName.trim() });
+      if (!alive.current || currentPrincipal.current !== operationPrincipal) return;
       replaceCachedStaff(updated);
       setEditing(null);
       await refreshAfterMutation(updated, "staffUpdated");
     } catch (error) {
+      if (!alive.current || currentPrincipal.current !== operationPrincipal) return;
       setEditError(getRequestErrorKey(error));
       if (error instanceof RequestError && error.code === "STAFF_NOT_FOUND") {
         void query.refetch();
       }
     } finally {
-      endOperation();
+      if (alive.current && currentPrincipal.current === operationPrincipal) endOperation();
     }
   }
 
@@ -306,20 +476,22 @@ export default function StaffSection() {
         >
           {t("staffManageTab")}
         </Link>
-        <Link
-          to={staffUrl("create")}
-          className={tabClass(activeTab === "create")}
-          aria-current={activeTab === "create" ? "page" : undefined}
-        >
-          {t("staffAddTab")}
-        </Link>
+        {canManage && (
+          <Link
+            to={staffUrl("create")}
+            className={tabClass(activeTab === "create")}
+            aria-current={activeTab === "create" ? "page" : undefined}
+          >
+            {t("staffAddTab")}
+          </Link>
+        )}
       </nav>
 
       <div
         role="region"
         aria-label={activeTab === "manage" ? t("staffManageTab") : t("staffAddTab")}
       >
-        {activeTab === "create" ? (
+        {activeTab === "create" && canManage ? (
           <div className="space-y-4">
             <div>
               <h3 className="text-lg font-extrabold text-slate-900">{t("staffAddTab")}</h3>
@@ -340,6 +512,14 @@ export default function StaffSection() {
                   </Link>
                 )}
               </div>
+            )}
+            {stepUp && (
+              <SecurityStepUp
+                onVerified={() => {
+                  setStepUp(false);
+                  setCreateError(null);
+                }}
+              />
             )}
             <form
               className="grid gap-4 sm:grid-cols-2"
@@ -382,9 +562,54 @@ export default function StaffSection() {
                 />
               </label>
               <p className="self-center text-sm text-slate-600">{t("staffPasswordHint")}</p>
+              <label className="space-y-1 text-sm font-semibold">
+                <span>{t("accessRole")}</span>
+                <select
+                  className={fieldClass}
+                  value={selectedRoleId}
+                  disabled={rolesQuery.isError || rolesQuery.isPending}
+                  onChange={(event) => setSelectedRoleId(event.target.value)}
+                >
+                  <option value="">{t("accessInherit")}</option>
+                  {rolesQuery.data?.items.map((role) => (
+                    <option key={role.id} value={role.id}>
+                      {role.name} · {t("accessVersion")} {role.version}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {rolesQuery.isError && <p role="alert">{t("accessUnavailable")}</p>}
+              {rolesQuery.data && rolesQuery.data.total > rolesQuery.data.limit && (
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    className="min-h-11 border rounded-lg px-4"
+                    disabled={rolePage === 1}
+                    onClick={() => setRolePage(rolePage - 1)}
+                  >
+                    {t("paginationPrevious")}
+                  </button>
+                  <button
+                    type="button"
+                    className="min-h-11 border rounded-lg px-4"
+                    disabled={rolePage * rolesQuery.data.limit >= rolesQuery.data.total}
+                    onClick={() => setRolePage(rolePage + 1)}
+                  >
+                    {t("paginationNext")}
+                  </button>
+                </div>
+              )}
+
               <div className="sm:col-span-2">
                 <AsyncButton
                   type="submit"
+                  disabled={
+                    !canManage ||
+                    stepUp ||
+                    rolesQuery.isError ||
+                    rolesQuery.isPending ||
+                    (!selectedRoleId && !defaultRoleAssignable)
+                  }
                   pending={pending?.action === "create"}
                   pendingLabel={t("submitting")}
                 >
@@ -524,6 +749,7 @@ export default function StaffSection() {
                       <option value="all">{t("allStatuses")}</option>
                       <option value="active">{t("active")}</option>
                       <option value="disabled">{t("staffDisabled")}</option>
+                      <option value="suspended">{t("suspended")}</option>
                     </select>
                   </label>
                 </div>
@@ -554,7 +780,11 @@ export default function StaffSection() {
                             <span
                               className={`inline-flex min-h-8 items-center rounded-full px-3 text-xs font-bold ${person.status === "active" ? "bg-emerald-50 text-emerald-800" : "bg-slate-100 text-slate-700"}`}
                             >
-                              {person.status === "active" ? t("active") : t("staffDisabled")}
+                              {person.status === "active"
+                                ? t("active")
+                                : person.status === "suspended"
+                                  ? t("suspended")
+                                  : t("staffDisabled")}
                             </span>
                             <span className="inline-flex min-h-8 items-center rounded-full bg-blue-50 px-3 text-xs font-semibold text-blue-900">
                               {person.password_change_required === true
@@ -565,49 +795,72 @@ export default function StaffSection() {
                             </span>
                           </div>
                         </div>
-                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                          <button
-                            type="button"
-                            className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60"
-                            disabled={pending !== null}
-                            onClick={() => {
-                              setEditing(person);
-                              setEditName(person.name);
-                              setEditError(null);
-                            }}
-                          >
-                            {t("edit")}
-                          </button>
-                          <button
-                            type="button"
-                            className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60"
-                            disabled={pending !== null}
-                            onClick={() => openConfirmation("reset", person)}
-                          >
-                            {t("resetPassword")}
-                          </button>
-                          <button
-                            type="button"
-                            className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60"
-                            disabled={pending !== null}
-                            onClick={() =>
-                              openConfirmation(
-                                person.status === "active" ? "disable" : "activate",
-                                person,
-                              )
-                            }
-                          >
-                            {person.status === "active" ? t("disableStaff") : t("reactivateStaff")}
-                          </button>
-                          <button
-                            type="button"
-                            className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50"
-                            disabled={pending !== null || person.status !== "active"}
-                            onClick={() => openConfirmation("resend", person)}
-                          >
-                            {t("staffResendInvitation")}
-                          </button>
-                        </div>
+                        <button
+                          className="min-h-11 rounded-lg border px-4"
+                          onClick={() => setDetail(person.id)}
+                        >
+                          {t("securityTitle")}
+                        </button>
+                        {canManage && (
+                          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+                            <button
+                              type="button"
+                              className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60"
+                              disabled={pending !== null}
+                              onClick={() => {
+                                setEditing(person);
+                                setEditName(person.name);
+                                setEditError(null);
+                              }}
+                            >
+                              {t("edit")}
+                            </button>
+                            <button
+                              type="button"
+                              className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60"
+                              disabled={pending !== null || uncertainResetId === person.id}
+                              onClick={() => openConfirmation("reset", person)}
+                            >
+                              {t("resetPassword")}
+                            </button>
+                            <button
+                              type="button"
+                              className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:opacity-60"
+                              disabled={pending !== null}
+                              onClick={() =>
+                                openConfirmation(
+                                  person.status === "active" ? "disable" : "activate",
+                                  person,
+                                )
+                              }
+                            >
+                              {person.status === "active"
+                                ? t("disableStaff")
+                                : t("reactivateStaff")}
+                            </button>
+                            <button
+                              type="button"
+                              className="min-h-11 rounded-xl border border-slate-300 px-3 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand disabled:cursor-not-allowed disabled:opacity-50"
+                              disabled={
+                                pending !== null ||
+                                person.status !== "active" ||
+                                uncertainInvitationId === person.id
+                              }
+                              onClick={() => openConfirmation("resend", person)}
+                            >
+                              {t("staffResendInvitation")}
+                            </button>
+                            {person.status === "active" && (
+                              <button
+                                className="min-h-11 rounded-lg border px-4"
+                                disabled={pending !== null}
+                                onClick={() => openConfirmation("suspend", person)}
+                              >
+                                {t("staffSuspend")}
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </article>
                     ))}
                   </div>
@@ -623,7 +876,18 @@ export default function StaffSection() {
         )}
       </div>
 
-      {editing && (
+      {detailId !== null && (
+        <Dialog title={t("securityTitle")} closeLabel={t("close")} onClose={() => setDetail(null)}>
+          <UserSecurityDetails
+            key={detailId}
+            target={{ kind: "staff", id: detailId }}
+            roles={rolesQuery.data?.items ?? []}
+            canEdit={canManage}
+            onDirtyChange={setSecurityDirty}
+          />
+        </Dialog>
+      )}
+      {editing && canManage && (
         <Dialog
           title={t("editStaff")}
           closeLabel={t("close")}
@@ -684,7 +948,9 @@ export default function StaffSection() {
       {confirmation && (
         <Dialog
           title={t(
-            `staffConfirm${confirmation.action[0].toUpperCase()}${confirmation.action.slice(1)}Title` as TranslationKey,
+            confirmation.action === "suspend"
+              ? "staffSuspend"
+              : (`staffConfirm${confirmation.action[0].toUpperCase()}${confirmation.action.slice(1)}Title` as TranslationKey),
           )}
           closeLabel={t("close")}
           onClose={() => {
@@ -700,13 +966,51 @@ export default function StaffSection() {
             </div>
             <p className="text-sm leading-6 text-slate-700">
               {t(
-                `staffConfirm${confirmation.action[0].toUpperCase()}${confirmation.action.slice(1)}Help` as TranslationKey,
+                confirmation.action === "suspend"
+                  ? "accountSuspendedDesc"
+                  : (`staffConfirm${confirmation.action[0].toUpperCase()}${confirmation.action.slice(1)}Help` as TranslationKey),
               )}
             </p>
             {confirmation.action === "reset" && confirmation.staff.status !== "active" && (
               <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
                 {t("staffResetDisabledNote")}
               </p>
+            )}
+            {["activate", "disable", "suspend"].includes(confirmation.action) && (
+              <label className="block">
+                {t("accessReason")}
+                <textarea
+                  className="block w-full min-h-24 border rounded-lg p-3"
+                  minLength={10}
+                  maxLength={500}
+                  value={lifecycleReason}
+                  onChange={(event) => setLifecycleReason(event.target.value)}
+                />
+              </label>
+            )}
+            {!canManage && <p role="alert">{t("securityNotAuthorized")}</p>}
+            {confirmationError === "accessConflict" && (
+              <button
+                className="min-h-11 border rounded-lg px-4"
+                onClick={async () => {
+                  const result = await query.refetch();
+                  const current = result.data?.find((item) => item.id === confirmation.staff.id);
+                  if (current) {
+                    setConfirmation({ ...confirmation, staff: current });
+                    setConfirmationError(null);
+                  }
+                }}
+              >
+                {t("accessReload")}
+              </button>
+            )}
+            {stepUp && (
+              <SecurityStepUp
+                onVerified={() => {
+                  setStepUp(false);
+                  setConfirmationError(null);
+                }}
+              />
             )}
             {confirmationError && (
               <p
@@ -719,6 +1023,12 @@ export default function StaffSection() {
             <div className="flex flex-wrap gap-2">
               <AsyncButton
                 type="button"
+                disabled={
+                  !canManage ||
+                  stepUp ||
+                  (["activate", "disable", "suspend"].includes(confirmation.action) &&
+                    lifecycleReason.trim().length < 10)
+                }
                 pending={pending?.action === confirmation.action}
                 pendingLabel={t("submitting")}
                 onClick={() => void submitConfirmation()}
@@ -726,6 +1036,7 @@ export default function StaffSection() {
                 {t(
                   (
                     {
+                      suspend: "staffSuspend",
                       disable: "disableStaff",
                       activate: "reactivateStaff",
                       reset: "resetPassword",

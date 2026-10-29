@@ -86,6 +86,15 @@ Pull-request CI never deploys. The runner trust boundary is documented separatel
 | Local `pnpm run test:operational`         | Isolated PostgreSQL dump/restore and current migration head; test RustFS/reference checks when Docker is available                          | Production backup, Neon, SharePoint credentials, provider recovery                                  |
 | Production CD                             | Exact-source validation, staged build, activation, migration/startup, and bounded health gates                                              | Automatic database backup/downgrade, worker progress, complete business smoke test                  |
 
+The root coverage gate now invokes `scripts/run-auth-coverage.sh` for genuine
+auth PostgreSQL coverage. Its default path provisions a unique disposable project
+using existing test Compose DB/migration services, then copies and validates the
+report for host source/diff checks. The 80% changed-line policy and package floors
+remain unchanged; local `test:auth` still has optional-PG behavior. The workflow
+and production topology are unchanged. See
+[Test automation](./TEST_AUTOMATION_STATUS.md#auth-postgresql-coverage-execution-contract)
+for the execution and evidence boundary.
+
 The release gate is mandatory before pushing a production candidate:
 
 ```bash

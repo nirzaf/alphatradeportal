@@ -1,3 +1,4 @@
+import { PermissionGate } from "@alphatrade/shared";
 import {
   Pagination,
   ResponsiveTable,
@@ -217,93 +218,103 @@ export default function BuyersSection({
                   {isPendingApproval(buyer.status) && (
                     <>
                       <Tooltip label={t("approveBuyerAction", { name: buyer.business })}>
-                        <button
-                          type="button"
-                          className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                          disabled={actionId !== null}
-                          onClick={() =>
-                            onBuyerStatus(buyer.id, "active", buyer.business, buyer.status)
-                          }
-                        >
-                          {actionId === buyer.id ? (
-                            <Loader2 size={13} className="animate-spin" aria-hidden="true" />
-                          ) : (
-                            <Check size={13} aria-hidden="true" />
-                          )}
-                          {actionId === buyer.id ? t("submitting") : t("approve")}
-                        </button>
+                        <PermissionGate permission="buyers.manage">
+                          <button
+                            type="button"
+                            className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                            disabled={actionId !== null}
+                            onClick={() =>
+                              onBuyerStatus(buyer.id, "active", buyer.business, buyer.status)
+                            }
+                          >
+                            {actionId === buyer.id ? (
+                              <Loader2 size={13} className="animate-spin" aria-hidden="true" />
+                            ) : (
+                              <Check size={13} aria-hidden="true" />
+                            )}
+                            {actionId === buyer.id ? t("submitting") : t("approve")}
+                          </button>
+                        </PermissionGate>
                       </Tooltip>
                       <Tooltip label={t("rejectBuyerAction", { name: buyer.business })}>
-                        <button
-                          type="button"
-                          className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                          disabled={actionId !== null}
-                          onClick={() =>
-                            onBuyerStatus(buyer.id, "rejected", buyer.business, buyer.status)
-                          }
-                        >
-                          <X size={13} aria-hidden="true" />
-                          {t("reject")}
-                        </button>
+                        <PermissionGate permission="buyers.manage">
+                          <button
+                            type="button"
+                            className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                            disabled={actionId !== null}
+                            onClick={() =>
+                              onBuyerStatus(buyer.id, "rejected", buyer.business, buyer.status)
+                            }
+                          >
+                            <X size={13} aria-hidden="true" />
+                            {t("reject")}
+                          </button>
+                        </PermissionGate>
                       </Tooltip>
                     </>
                   )}
                   {buyer.status === "active" && (
                     <Tooltip label={t("suspendBuyerAction", { name: buyer.business })}>
-                      <button
-                        type="button"
-                        className="size-11 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
-                        disabled={actionId !== null}
-                        onClick={() =>
-                          onBuyerStatus(buyer.id, "suspended", buyer.business, buyer.status)
-                        }
-                        aria-label={t("suspendBuyerAction", { name: buyer.business })}
-                        title={t("suspendBuyerAction", { name: buyer.business })}
-                      >
-                        {actionId === buyer.id ? (
-                          <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                        ) : (
-                          <UserX size={14} aria-hidden="true" />
-                        )}
-                        <span className="sr-only">
-                          {actionId === buyer.id ? t("submitting") : t("suspend")}
-                        </span>
-                      </button>
+                      <PermissionGate permission="buyers.manage">
+                        <button
+                          type="button"
+                          className="size-11 rounded-xl bg-red-50 text-red-700 hover:bg-red-100 border border-red-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+                          disabled={actionId !== null}
+                          onClick={() =>
+                            onBuyerStatus(buyer.id, "suspended", buyer.business, buyer.status)
+                          }
+                          aria-label={t("suspendBuyerAction", { name: buyer.business })}
+                          title={t("suspendBuyerAction", { name: buyer.business })}
+                        >
+                          {actionId === buyer.id ? (
+                            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                          ) : (
+                            <UserX size={14} aria-hidden="true" />
+                          )}
+                          <span className="sr-only">
+                            {actionId === buyer.id ? t("submitting") : t("suspend")}
+                          </span>
+                        </button>
+                      </PermissionGate>
                     </Tooltip>
                   )}
                   {["active", "suspended"].includes(buyer.status) && (
-                    <button
-                      type="button"
-                      className="min-h-11 rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
-                      disabled={actionId !== null}
-                      onClick={() =>
-                        onBuyerStatus(buyer.id, "disabled", buyer.business, buyer.status)
-                      }
-                    >
-                      {t("disable")}
-                    </button>
+                    <PermissionGate permission="buyers.manage">
+                      <button
+                        type="button"
+                        className="min-h-11 rounded-xl border border-slate-300 px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                        disabled={actionId !== null}
+                        onClick={() =>
+                          onBuyerStatus(buyer.id, "disabled", buyer.business, buyer.status)
+                        }
+                      >
+                        {t("disable")}
+                      </button>
+                    </PermissionGate>
                   )}
                   {["suspended", "disabled", "rejected"].includes(buyer.status) && (
                     <Tooltip label={t("reactivateBuyerAction", { name: buyer.business })}>
-                      <button
-                        type="button"
-                        className="size-11 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
-                        disabled={actionId !== null}
-                        onClick={() =>
-                          onBuyerStatus(buyer.id, "active", buyer.business, buyer.status)
-                        }
-                        aria-label={t("reactivateBuyerAction", { name: buyer.business })}
-                        title={t("reactivateBuyerAction", { name: buyer.business })}
-                      >
-                        {actionId === buyer.id ? (
-                          <Loader2 size={14} className="animate-spin" aria-hidden="true" />
-                        ) : (
-                          <RotateCcw size={14} aria-hidden="true" />
-                        )}
-                        <span className="sr-only">
-                          {actionId === buyer.id ? t("submitting") : t("reactivate")}
-                        </span>
-                      </button>
+                      <PermissionGate permission="buyers.manage">
+                        <button
+                          type="button"
+                          className="size-11 rounded-xl bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 grid place-items-center cursor-pointer transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                          disabled={actionId !== null}
+                          onClick={() =>
+                            onBuyerStatus(buyer.id, "active", buyer.business, buyer.status)
+                          }
+                          aria-label={t("reactivateBuyerAction", { name: buyer.business })}
+                          title={t("reactivateBuyerAction", { name: buyer.business })}
+                        >
+                          {actionId === buyer.id ? (
+                            <Loader2 size={14} className="animate-spin" aria-hidden="true" />
+                          ) : (
+                            <RotateCcw size={14} aria-hidden="true" />
+                          )}
+                          <span className="sr-only">
+                            {actionId === buyer.id ? t("submitting") : t("reactivate")}
+                          </span>
+                        </button>
+                      </PermissionGate>
                     </Tooltip>
                   )}
                 </div>

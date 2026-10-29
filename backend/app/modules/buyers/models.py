@@ -52,6 +52,15 @@ class User(Base):
     password_change_required: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
     )
+    access_role_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("access_roles.id"), nullable=True, index=True
+    )
+    access_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    sessions_valid_after: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     status_reason: Mapped[str | None] = mapped_column(String(500), nullable=True)
     status_changed_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
@@ -68,6 +77,7 @@ class User(Base):
     last_active_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
+        CheckConstraint("access_version > 0", name="user_access_version"),
         CheckConstraint(
             "status IN ('email_unverified','pending','pending_approval','active','rejected','suspended','disabled')",
             name="valid_status",

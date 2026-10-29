@@ -470,3 +470,8 @@ describe("admin UI release coverage", () => {
     await waitFor(() => expect(mediaMocks.deleteMediaAsset).toHaveBeenCalledWith(asset.id));
   });
 });
+
+vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
+  const { accessFixture } = await import("../../../packages/shared/test/accessFixture");
+  return { useEffectiveAccess: () => accessFixture() };
+});

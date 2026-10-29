@@ -1,3 +1,4 @@
+import { PermissionGate } from "@alphatrade/shared";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Dialog,
@@ -165,15 +166,19 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
         className="w-[min(960px,calc(100%-32px))] max-h-[min(92dvh,880px)]"
         headerActions={
           product ? (
-            <button
-              type="button"
-              className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-xl bg-brand hover:bg-brand-dark active:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs"
-              onClick={() => onEdit(product, null)}
+            <PermissionGate
+              anyOf={["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"]}
             >
-              <Edit3 size={14} aria-hidden="true" />
-              <span className="hidden sm:inline">{t("editProductActionLabel")}</span>
-              <span className="sm:hidden">{t("edit")}</span>
-            </button>
+              <button
+                type="button"
+                className="inline-flex items-center gap-1.5 min-h-11 px-3.5 rounded-xl bg-brand hover:bg-brand-dark active:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs"
+                onClick={() => onEdit(product, null)}
+              >
+                <Edit3 size={14} aria-hidden="true" />
+                <span className="hidden sm:inline">{t("editProductActionLabel")}</span>
+                <span className="sm:hidden">{t("edit")}</span>
+              </button>
+            </PermissionGate>
           ) : undefined
         }
       >
@@ -671,13 +676,17 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
               >
                 <ArrowLeft size={15} aria-hidden="true" /> {t("backToCatalog")}
               </button>
-              <button
-                type="button"
-                className="inline-flex items-center gap-1.5 min-h-11 px-4.5 rounded-xl bg-brand hover:bg-brand-dark active:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-                onClick={() => onEdit(product, null)}
+              <PermissionGate
+                anyOf={["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"]}
               >
-                <Edit3 size={15} aria-hidden="true" /> {t("editProductActionLabel")}
-              </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1.5 min-h-11 px-4.5 rounded-xl bg-brand hover:bg-brand-dark active:bg-brand-dark text-white font-bold text-xs cursor-pointer transition-colors shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                  onClick={() => onEdit(product, null)}
+                >
+                  <Edit3 size={15} aria-hidden="true" /> {t("editProductActionLabel")}
+                </button>
+              </PermissionGate>
             </div>
           </div>
         )}

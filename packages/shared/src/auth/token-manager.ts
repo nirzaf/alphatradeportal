@@ -1,6 +1,8 @@
 import { authClient } from "./auth-client";
 import { getSupportToken, isSupportSession, supportClaims } from "./support-session";
 
+import { hasLogoutIntent } from "./logout-intent";
+
 type TokenResponse = Awaited<ReturnType<typeof authClient.token>>;
 type AccessTokenPrincipal = { subject: string; sessionId: string | null };
 
@@ -97,6 +99,7 @@ export async function getAccessToken(
   allowPrincipalTransition = false,
 ): Promise<string | null> {
   if (isSupportSession()) return getSupportToken();
+  if (hasLogoutIntent()) return null;
   if (principalTransitionPending && !allowPrincipalTransition)
     throw new AccessTokenPrincipalChangedError();
   if (!force && accessToken && accessTokenExpiresAt > Date.now() + 30_000) return accessToken;

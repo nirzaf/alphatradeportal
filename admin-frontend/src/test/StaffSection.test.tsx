@@ -13,12 +13,15 @@ const staffApi = vi.hoisted(() => ({
   resendStaffInvitation: vi.fn(),
   resetStaffPassword: vi.fn(),
   updateStaff: vi.fn(),
+  listStaffAccessRoles: vi.fn(),
+  transitionStaff: vi.fn(),
 }));
 
 vi.mock("@/api/staff", () => staffApi);
 
 const activeStaff: CatalogStaff = {
   id: 7,
+  access_version: 3,
   name: "Catalog Operator",
   email: "operator@example.test",
   role: "catalog_staff",
@@ -68,6 +71,18 @@ describe("Catalog Staff account management", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     staffApi.listStaff.mockResolvedValue([activeStaff]);
+    staffApi.listStaffAccessRoles.mockResolvedValue({
+      items: [{ id: 1, key: "system_catalog_staff", name: "Default Catalog Staff", version: 1 }],
+      total: 1,
+      page: 1,
+      limit: 100,
+    });
+    staffApi.transitionStaff.mockResolvedValue({
+      id: 7,
+      status: "disabled",
+      access_version: 4,
+      cleanup_status: "success",
+    });
     staffApi.createStaff.mockResolvedValue({ ...activeStaff, id: 9, invitation_sent: true });
     staffApi.updateStaff.mockImplementation(async (id: number, patch: Partial<CatalogStaff>) => ({
       ...(id === disabledStaff.id ? disabledStaff : activeStaff),
@@ -135,9 +150,20 @@ describe("Catalog Staff account management", () => {
 
     fireEvent.click(within(row as HTMLElement).getByRole("button", { name: "Disable account" }));
     const confirmDialog = screen.getByRole("dialog", { name: "Disable Catalog Staff account?" });
+    expect(
+      (within(confirmDialog).getByRole("button", { name: "Disable account" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    fireEvent.change(within(confirmDialog).getByLabelText("Reason (10–500 characters)"), {
+      target: { value: "Operational restriction review" },
+    });
     fireEvent.click(within(confirmDialog).getByRole("button", { name: "Disable account" }));
     await waitFor(() =>
-      expect(staffApi.updateStaff).toHaveBeenCalledWith(7, { status: "disabled" }),
+      expect(staffApi.transitionStaff).toHaveBeenCalledWith(7, {
+        expected_version: 3,
+        status: "disabled",
+        reason: "Operational restriction review",
+      }),
     );
     expect(
       await screen.findByText(
@@ -242,5 +268,113 @@ describe("Catalog Staff account management", () => {
       within(createdRow as HTMLElement).getByRole("button", { name: "Resend invitation" }),
     ).toBeTruthy();
     expect(staffApi.createStaff).toHaveBeenCalledTimes(1);
+  });
+});
+
+vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
+  const { accessFixture } = await import("../../../packages/shared/test/accessFixture");
+  return { useEffectiveAccess: () => accessFixture() };
+});
+
+describe("invitation outcome reconciliation", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    staffApi.listStaff.mockResolvedValue([activeStaff]);
+    staffApi.listStaffAccessRoles.mockResolvedValue({
+      items: [{ id: 1, key: "system_catalog_staff", name: "Default Catalog Staff", version: 1 }],
+      total: 1,
+      page: 1,
+      limit: 100,
+    });
+  });
+  afterEach(() => cleanup());
+  it("warns when credential rotation succeeded but invitation delivery failed", async () => {
+    staffApi.resendStaffInvitation.mockResolvedValue({
+      ok: false,
+      credential_rotated: true,
+      invitation_sent: false,
+    });
+    renderStaff();
+    const row = (await screen.findByText(activeStaff.email!)).closest("article")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Resend invitation" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Rotate password and resend",
+      }),
+    );
+    await waitFor(() => expect(staffApi.resendStaffInvitation).toHaveBeenCalledOnce());
+    expect(
+      await screen.findByText(
+        /The temporary password may have rotated and sessions may be revoked/,
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Invitation sent.")).toBeNull();
+  });
+  it("blocks a duplicate rotation after an unconfirmed outcome and refreshes current state", async () => {
+    staffApi.resendStaffInvitation.mockRejectedValue(
+      new RequestError("unknown", 503, "STAFF_INVITATION_OUTCOME_UNCONFIRMED"),
+    );
+    renderStaff();
+    const row = (await screen.findByText(activeStaff.email!)).closest("article")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Resend invitation" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Rotate password and resend",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      (within(row).getByRole("button", { name: "Resend invitation" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(staffApi.resendStaffInvitation).toHaveBeenCalledOnce();
+    expect(staffApi.listStaff.mock.calls.length).toBeGreaterThan(1);
+  });
+});
+
+describe("forced reset outcomes", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    staffApi.listStaff.mockResolvedValue([activeStaff]);
+    staffApi.listStaffAccessRoles.mockResolvedValue({ items: [], total: 0, page: 1, limit: 100 });
+  });
+  afterEach(() => cleanup());
+  it("warns that security committed when its notification was not delivered", async () => {
+    staffApi.resetStaffPassword.mockResolvedValue({
+      ok: false,
+      security_committed: true,
+      notification_sent: false,
+      revoked_count: 1,
+      cutoff: "2026-10-29T12:00:00Z",
+    });
+    renderStaff();
+    const row = (await screen.findByText(activeStaff.email!)).closest("article")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Send password reset" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Send password reset" }),
+    );
+    expect(
+      await screen.findByText(
+        "Security reset committed. The notification email was not delivered. Review the account before requesting another reset.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText("Password reset email requested.")).toBeNull();
+  });
+  it("prevents a second reset after an unknown security outcome", async () => {
+    staffApi.resetStaffPassword.mockRejectedValue(
+      new RequestError("unknown", 503, "AUTH_SECURITY_OUTCOME_UNCONFIRMED"),
+    );
+    renderStaff();
+    const row = (await screen.findByText(activeStaff.email!)).closest("article")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Send password reset" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", { name: "Send password reset" }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(
+      (within(row).getByRole("button", { name: "Send password reset" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(staffApi.resetStaffPassword).toHaveBeenCalledOnce();
   });
 });

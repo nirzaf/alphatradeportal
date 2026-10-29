@@ -1,3 +1,4 @@
+import { useEffectiveAccess } from "@alphatrade/shared";
 import StaffPasswordScreen from "./components/auth/StaffPasswordScreen";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -83,6 +84,7 @@ function AccessDeniedScreen({ onLogout }: { onLogout: () => void }) {
 function AppContent() {
   const { t } = useLanguage();
   const { user, loading: authLoading, authReadState, refreshUser, mfaEnabled, logout } = useAuth();
+  const access = useEffectiveAccess();
   const claims = getAccessTokenClaims();
   const superAdminElevated =
     claims.super_admin_elevated === true &&
@@ -95,20 +97,29 @@ function AppContent() {
     lastSuccessfulFetchAt: portalLastSuccessfulFetchAt,
     error,
     refetch,
-  } = usePortalData(canLoadAdminPortal, true, user?.role === "catalog_staff");
+  } = usePortalData(
+    canLoadAdminPortal && access.can("reports.read"),
+    true,
+    user?.role === "catalog_staff",
+  );
   const { toast, showToast } = useToast();
   const location = useLocation();
   const navigate = useNavigate();
   const currentSection = readAdminQuery(new URLSearchParams(location.search)).section;
   const [businessContentDirty, setBusinessContentDirty] = useState(false);
+  const dirtyRef = useRef(false);
+  const updateDirty = useCallback((dirty: boolean) => {
+    dirtyRef.current = dirty;
+    setBusinessContentDirty(dirty);
+  }, []);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
   const [logoutError, setLogoutError] = useState("");
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
-      businessContentDirty &&
+      dirtyRef.current &&
       (currentLocation.pathname !== nextLocation.pathname ||
-        readAdminQuery(new URLSearchParams(nextLocation.search)).section !== "business-content"),
+        currentLocation.search !== nextLocation.search),
   );
 
   function cancelNavigation() {
@@ -284,7 +295,7 @@ function AppContent() {
         >
           <AdminDashboard
             user={user}
-            onBusinessContentDirtyChange={setBusinessContentDirty}
+            onBusinessContentDirtyChange={updateDirty}
             portalData={portalData}
             isFetching={isFetching}
             portalInitialLoading={portalInitialLoading}
@@ -348,7 +359,7 @@ function AppContent() {
       )}
 
       {showProfileModal && <ProfileModal user={user} onClose={() => setShowProfileModal(false)} />}
-      {showFeedbackDialog && (
+      {access.can("feedback.submit") && showFeedbackDialog && (
         <Suspense fallback={null}>
           <FeedbackDialog
             open

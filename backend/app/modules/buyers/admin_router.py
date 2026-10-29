@@ -1,7 +1,6 @@
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.buyers.lifecycle import (
@@ -9,10 +8,12 @@ from app.modules.buyers.lifecycle import (
     revoke_buyer_sessions_after_commit,
     transition_buyer_account,
 )
-from app.modules.buyers.models import User
 from app.modules.buyers.schemas import BuyerStatusUpdate
 from app.platform.auth.access import require_role
 from app.platform.auth.identity import AuthenticatedUser
+from app.platform.auth.jwt_verifier import CurrentIdentity
+from app.platform.auth.policy import lock_security_users
+from app.platform.auth.security import authorize_security_actor
 from app.platform.database.database import get_commit_before_response_db
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
@@ -41,19 +42,18 @@ async def update_buyer_status(
     request: Request,
     db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[AuthenticatedUser, Depends(require_role("admin"))],
-) -> dict[str, bool]:
+    identity: CurrentIdentity,
+) -> dict[str, Any]:
     if body.id != buyer_id:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="BUYER_ID_MISMATCH",
         )
-    buyer = (
-        await db.execute(
-            select(User).where(User.id == buyer_id, User.role == "buyer").with_for_update()
-        )
-    ).scalar_one_or_none()
-    if buyer is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="BUYER_NOT_FOUND")
+    users = await lock_security_users(db, admin.id, buyer_id)
+    await authorize_security_actor(users.get(admin.id), identity, db, "buyers.manage")
+    buyer = users.get(buyer_id)
+    if buyer is None or buyer.role != "buyer":
+        raise HTTPException(status_code=404, detail="BUYER_NOT_FOUND")
 
     request_id = request.headers.get("x-request-id")
     try:
@@ -73,9 +73,9 @@ async def update_buyer_status(
     # Portal status, audits, notification, and outboxes become authoritative
     # before the best-effort remote session cleanup.
     await db.commit()
-    await revoke_buyer_sessions_after_commit(
+    cleanup = await revoke_buyer_sessions_after_commit(
         transition,
         buyer_id=buyer.id,
         request_id=request_id,
     )
-    return {"ok": True}
+    return {"ok": True, "cleanup_status": cleanup}

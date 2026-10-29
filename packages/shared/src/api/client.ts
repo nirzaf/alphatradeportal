@@ -99,6 +99,8 @@ export function isAbortError(cause: unknown, signal?: AbortSignal | null): boole
 export type RequestOptions = RequestInit & {
   /** Keep non-critical telemetry from changing the authenticated app session. */
   suppressUnauthorizedRedirect?: boolean;
+  /** Security commands retain their operation ID and require deliberate retry. */
+  noAutomaticRetry?: boolean;
   /** Only /users/me may set this while AuthContext rehydrates a detected identity change. */
   allowAuthPrincipalTransition?: boolean;
 };
@@ -139,8 +141,12 @@ async function executeRequest(
   policy: TransportPolicy,
   retried: boolean,
 ): Promise<Response> {
-  const { suppressUnauthorizedRedirect, allowAuthPrincipalTransition, ...fetchOptions } =
-    options ?? {};
+  const {
+    suppressUnauthorizedRedirect,
+    allowAuthPrincipalTransition,
+    noAutomaticRetry,
+    ...fetchOptions
+  } = options ?? {};
   const allowPrincipalTransitionForRequest =
     allowAuthPrincipalTransition === true && path === "/users/me";
   const token = allowPrincipalTransitionForRequest
@@ -185,7 +191,7 @@ async function executeRequest(
     await resetSessionQueryCache();
     throw new RequestError("Support session ended", 401);
   }
-  if (response.status === 401 && !retried) {
+  if (response.status === 401 && !retried && !noAutomaticRetry) {
     return executeRequest(path, options, policy, true);
   }
   if (response.status === 401) {
@@ -206,6 +212,8 @@ async function executeRequest(
     }
     throw new RequestError("Unauthorized", 401);
   }
+  if (response.status === 403 && path !== "/users/me/access")
+    window.dispatchEvent(new Event("atc:access-denied"));
   if (!response.ok) {
     const error = await parseError(response, policy.fallbackMessage);
     recordApiFailure({

@@ -106,7 +106,7 @@ export default function SuperAdminNavigation({
     },
     {
       label: "Administration",
-      keys: ["audit", "database", "settings", "recovery"],
+      keys: ["access-roles", "account-security", "audit", "database", "settings", "recovery"],
     },
   ];
 

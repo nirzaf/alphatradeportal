@@ -17,6 +17,7 @@ const EMPTY_PORTAL_DATA: PortalData = {
 function normalizePortalData(data: Partial<PortalData> | undefined): PortalData {
   return {
     products: [],
+    availability: data?.availability,
     spendingSummary: data?.spendingSummary,
     categories: Array.isArray(data?.categories) ? data.categories : [],
     categoryHierarchy: Array.isArray(data?.categoryHierarchy) ? data.categoryHierarchy : [],

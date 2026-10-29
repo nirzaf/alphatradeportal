@@ -487,7 +487,7 @@ describe("Dashboard campaign navigation", () => {
       );
       await waitFor(() => expect(window.location.search).toBe(target));
       await screen.findByText(direction === "back" ? "Overview destination" : "Orders destination");
-      expect(unloadIsBlocked()).toBe(false);
+      await waitFor(() => expect(unloadIsBlocked()).toBe(false));
       // No synthetic duplicate entries: the opposite traversal returns to the clean editor.
       window.history[direction === "back" ? "forward" : "back"]();
       await screen.findByLabelText("Promotional Banner Image URL");
@@ -532,4 +532,9 @@ describe("Dashboard campaign navigation", () => {
     expect(await screen.findByText("Overview destination")).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
+});
+
+vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
+  const { accessFixture } = await import("../../../packages/shared/test/accessFixture");
+  return { useEffectiveAccess: () => accessFixture() };
 });

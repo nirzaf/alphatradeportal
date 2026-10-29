@@ -84,3 +84,8 @@ describe("AdminHeader notifications", () => {
     expect(within(notificationButton).getByText("1")).toBeTruthy();
   });
 });
+
+vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
+  const { accessFixture } = await import("../../../packages/shared/test/accessFixture");
+  return { useEffectiveAccess: () => accessFixture() };
+});

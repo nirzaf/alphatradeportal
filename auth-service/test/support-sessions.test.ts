@@ -302,6 +302,9 @@ test(
     INSERT INTO auth_sessions VALUES ('operator-session','operator',NOW()+INTERVAL '1 day',NOW()-INTERVAL '1 second');
     INSERT INTO auth_verifications VALUES ('ordinary-otp','other-identifier','not-json',NOW()+INTERVAL '1 day',NOW(),NOW());
     INSERT INTO auth_verifications VALUES ('ordinary-support-name','support-unrelated@example.test','not-json',NOW()+INTERVAL '1 day',NOW(),NOW());
+    ALTER TABLE portal_users ADD COLUMN password_change_required boolean NOT NULL DEFAULT false;
+    ALTER TABLE portal_users ADD COLUMN sessions_valid_after timestamptz;
+    ALTER TABLE auth_sessions ADD COLUMN created_at timestamptz NOT NULL DEFAULT NOW();
   `);
     const h = harness(db as Rows);
 
@@ -419,6 +422,25 @@ test(
       await h.post("end", {}, "http://127.0.0.1:5174", "test-signed-token");
       assert.equal((await db.query("SELECT count(*) FROM auth_sessions")).rows[0].count, "1");
     });
+
+    await t.test(
+      "operator cutoff blocks both new grants and pending handoff exchange",
+      async () => {
+        const start = await h.post("start", input);
+        assert.equal(start.status, 200);
+        const { code } = await start.json();
+        await db.query("UPDATE portal_users SET sessions_valid_after=clock_timestamp() WHERE id=1");
+        assert.equal((await h.post("start", input)).status, 403);
+        assert.equal(
+          (await h.post("exchange", { code, portal: "buyer" }, "http://127.0.0.1:5173")).status,
+          401,
+        );
+        await db.query("UPDATE portal_users SET sessions_valid_after=NULL WHERE id=1");
+        await db.query(
+          "UPDATE auth_verifications SET created_at=NOW()-INTERVAL '2 minutes' WHERE identifier LIKE 'support-%'",
+        );
+      },
+    );
 
     await t.test("expired codes and other operator sessions cannot consume a grant", async () => {
       const start = await h.post("start", input);

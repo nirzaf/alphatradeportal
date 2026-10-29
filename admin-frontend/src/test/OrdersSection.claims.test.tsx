@@ -131,3 +131,8 @@ it("shows claim evidence in this tab only when the browser blocks the new tab", 
 
   await waitFor(() => expect(assign).toHaveBeenCalledWith("blob:damage"));
 });
+
+vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
+  const { accessFixture } = await import("../../../packages/shared/test/accessFixture");
+  return { useEffectiveAccess: () => accessFixture() };
+});

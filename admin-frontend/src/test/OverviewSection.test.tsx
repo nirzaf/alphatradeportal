@@ -228,3 +228,8 @@ describe("Admin dashboard overview", () => {
     expect(screen.getAllByText(/Oct 19, 2026/).length).toBeGreaterThan(0);
   });
 });
+
+vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
+  const { accessFixture } = await import("../../../packages/shared/test/accessFixture");
+  return { useEffectiveAccess: () => accessFixture() };
+});

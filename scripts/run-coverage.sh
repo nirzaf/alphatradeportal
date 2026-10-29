@@ -31,7 +31,7 @@ pnpm --filter alpha-trade-portal run test:coverage
 pnpm --filter alpha-trade-admin run test:coverage
 pnpm --filter alpha-trade-super-admin run test:coverage
 pnpm --filter @alphatrade/shared run test:coverage
-pnpm --filter alpha-trade-auth-service run test:coverage
+bash "$repo_dir/scripts/run-auth-coverage.sh"
 
 if git rev-parse --verify origin/main >/dev/null 2>&1; then
   coverage_reports=(

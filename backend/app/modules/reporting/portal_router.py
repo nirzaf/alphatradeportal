@@ -14,7 +14,7 @@ from app.modules.catalog.public import (
     project_categories,
     resolve_product_price,
 )
-from app.modules.notifications.public import Notification
+from app.modules.notifications.public import Notification, notification_predicate
 from app.modules.reporting.buyer_spending import get_buyer_spending_summary
 from app.modules.reporting.models import RetentionSnapshot
 from app.modules.reporting.schemas import (
@@ -30,6 +30,7 @@ from app.modules.reporting.schemas import (
 )
 from app.platform.auth.access import ActiveUser, require_buyer_portal_access, require_role
 from app.platform.auth.identity import AuthenticatedUser
+from app.platform.auth.policy import current_policy
 from app.platform.database.database import get_db
 from app.platform.observability.observability import log_event
 from app.platform.settings.runtime_values import get_runtime_values
@@ -43,6 +44,7 @@ async def _build_portal_data(
     *,
     include_products: bool,
     staff_view: bool | None = None,
+    permissions: frozenset[str] | None = None,
 ) -> PortalResponse:
     is_staff = current_user.role in {"admin", "super_admin"} if staff_view is None else staff_view
     runtime_values = await get_runtime_values(db)
@@ -72,7 +74,10 @@ async def _build_portal_data(
         .scalars()
         .all()
     )
-    category_records = list((await db.execute(select(ProductCategory))).scalars().all())
+    catalog_allowed = not is_staff or permissions is None or "catalog.read" in permissions
+    category_records = (
+        list((await db.execute(select(ProductCategory))).scalars().all()) if catalog_allowed else []
+    )
     category_hierarchy = [
         row
         for row in project_categories(
@@ -134,10 +139,15 @@ async def _build_portal_data(
         for category in category_records
     ]
 
+    visible_notifications = await notification_predicate(db, current_user)
     unread_result = await db.execute(
         select(func.count())
         .select_from(Notification)
-        .where(Notification.user_id == current_user.id, Notification.read_at.is_(None))
+        .where(
+            Notification.user_id == current_user.id,
+            Notification.read_at.is_(None),
+            visible_notifications,
+        )
     )
     unread_notifications = int(unread_result.scalar_one())
 
@@ -147,7 +157,9 @@ async def _build_portal_data(
     retention: list[RetentionRow] = []
     user_retention: list[UserRetentionRow] = []
 
-    if is_staff:
+    orders_allowed = not is_staff or permissions is None or "orders.read" in permissions
+    order_result = None
+    if is_staff and orders_allowed:
         order_query = """
             SELECT o.order_number AS id,
                    TO_CHAR(o.created_at, 'DD Mon YYYY') AS date,
@@ -165,7 +177,7 @@ async def _build_portal_data(
             LIMIT 100
         """
         order_result = await db.execute(text(order_query))
-    else:
+    elif not is_staff:
         order_query = """
             SELECT o.order_number AS id,
                    TO_CHAR(o.created_at, 'DD Mon YYYY') AS date,
@@ -187,10 +199,15 @@ async def _build_portal_data(
             text(order_query),
             {"buyer_id": current_user.id},
         )
-    orders = [OrderRow(**dict(row._mapping)) for row in order_result.all()]
+    orders = (
+        [OrderRow(**dict(row._mapping)) for row in order_result.all()]
+        if order_result is not None
+        else []
+    )
 
     stats = None
-    if is_staff:
+    reports_allowed = is_staff and (permissions is None or "reports.read" in permissions)
+    if reports_allowed:
         stats_result = await db.execute(
             text("""
             SELECT
@@ -233,6 +250,13 @@ async def _build_portal_data(
         orders=orders,
         stats=stats,
         unreadNotifications=unread_notifications,
+        availability={
+            "catalog": "available" if catalog_allowed else "not_authorized",
+            "orders": "available" if orders_allowed else "not_authorized",
+            "reports": "available" if reports_allowed else "not_authorized",
+        }
+        if is_staff
+        else {},
     )
 
 
@@ -246,7 +270,14 @@ async def get_portal_data(
         return PortalResponse(
             products=[], categories=[], retention=[], userRetention=[], orders=[], stats=None
         )
-    return await _build_portal_data(db, current_user, include_products=True)
+    permissions = (
+        (await current_policy(current_user, db))["result"].permissions
+        if current_user.role == "admin"
+        else None
+    )
+    return await _build_portal_data(
+        db, current_user, include_products=True, permissions=permissions
+    )
 
 
 @router.get("/buyer/dashboard", response_model=BuyerDashboardResponse)

@@ -1,3 +1,4 @@
+import QueryProvider from "../src/query/QueryProvider";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -24,7 +25,7 @@ vi.mock("../src/auth/token-manager", () => ({
 import { RequestError, request } from "../src/api/client";
 import { getCatalogProduct } from "../src/api/catalog";
 import { ErrorBoundary } from "../src";
-import { LanguageProvider, useLanguage } from "../src/i18n";
+import { LanguageProvider as BaseLanguageProvider, useLanguage } from "../src/i18n";
 import AsyncButton from "../src/components/common/AsyncButton";
 import AsyncState from "../src/components/common/AsyncState";
 import BrandLogo from "../src/components/common/BrandLogo";
@@ -575,3 +576,11 @@ describe("shared control-plane support", () => {
     expect(COVERAGE_COMPONENTS).toHaveLength(14);
   });
 });
+
+function LanguageProvider(props: React.ComponentProps<typeof BaseLanguageProvider>) {
+  return (
+    <BaseLanguageProvider {...props}>
+      <QueryProvider>{props.children}</QueryProvider>
+    </BaseLanguageProvider>
+  );
+}

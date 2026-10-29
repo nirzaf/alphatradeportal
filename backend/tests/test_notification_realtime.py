@@ -73,7 +73,7 @@ async def test_mark_read_wakes_only_an_unread_to_read_transition(monkeypatch):
             return Result()
 
     monkeypatch.setattr(realtime, "publish_notification_changed", publish)
-    user = SimpleNamespace(id=42)
+    user = SimpleNamespace(id=42, role="buyer")
 
     assert await notification_router.mark_read(7, Session(), user) == {"ok": True}
     assert notification.read_at is not None
@@ -209,6 +209,10 @@ async def test_stream_auth_closes_lookup_session_before_return(monkeypatch):
     class Session:
         committed = False
         rolled_back = False
+        info = None
+
+        def __init__(self):
+            self.info = {}
 
         async def flush(self):
             return None
@@ -244,7 +248,19 @@ async def test_stream_auth_closes_lookup_session_before_return(monkeypatch):
     monkeypatch.setattr(auth_dependencies, "async_session", lambda: context)
     monkeypatch.setattr(auth_dependencies, "_user_loader", load_user)
 
-    user = await auth_dependencies.get_current_stream_user({"sub": "auth-12"})
+    from app.main import app
+    from fastapi.routing import APIRoute
+    from starlette.requests import Request
+
+    route = next(
+        route
+        for route in app.routes
+        if isinstance(route, APIRoute) and route.path == "/api/v1/notifications/stream"
+    )
+    request = Request(
+        {"type": "http", "method": "GET", "path": route.path, "route": route, "headers": []}
+    )
+    user = await auth_dependencies.get_current_stream_user({"sub": "auth-12"}, request)
 
     assert user.id == 12
     assert context.closed is True

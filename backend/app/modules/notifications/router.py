@@ -6,12 +6,13 @@ import binascii
 import json
 import math
 from datetime import datetime, timezone
-from typing import Annotated, AsyncIterator
+from typing import Annotated, AsyncIterator, Awaitable, Callable
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy import and_, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.notifications.access import ENTITY_PERMISSIONS, notification_predicate
 from app.modules.notifications.models import Notification
 from app.modules.notifications.realtime import (
     NOTIFICATION_EVENT,
@@ -43,6 +44,7 @@ async def _notification_stream(
     *,
     user_id: int,
     max_lifetime_seconds: int,
+    validate: Callable[[], Awaitable[bool]] | None = None,
 ) -> AsyncIterator[str]:
     queue = notification_broker.subscribe(user_id)
     started_at = asyncio.get_running_loop().time()
@@ -59,9 +61,13 @@ async def _notification_stream(
                     queue.get(), timeout=min(NOTIFICATION_STREAM_HEARTBEAT_SECONDS, remaining)
                 )
             except asyncio.TimeoutError:
+                if validate is not None and not await validate():
+                    return
                 yield ": keep-alive\n\n"
                 continue
             if await request.is_disconnected():
+                return
+            if validate is not None and not await validate():
                 return
             yield _sse_event()
     finally:
@@ -76,11 +82,37 @@ async def stream_notifications(
 ):
     from fastapi.responses import StreamingResponse
 
+    from app.platform.auth.dependencies import resolve_current_portal_user
+    from app.platform.auth.normal_session import validate_normal_session
+    from app.platform.auth.policy import current_policy
+    from app.platform.auth.support import validate_support_grant
+    from app.platform.database.database import async_session
+
+    async def validate() -> bool:
+        try:
+            async with async_session() as db:
+                if identity.get("support_session_id"):
+                    await validate_support_grant(identity, db)
+                else:
+                    await validate_normal_session(identity, db)
+                current = await resolve_current_portal_user(identity, db, request)
+                if current.id != user.id:
+                    return False
+                if current.role in {"admin", "catalog_staff"}:
+                    policy = await current_policy(current, db)
+                    return policy["result"].valid and bool(
+                        set(ENTITY_PERMISSIONS.values()) & policy["result"].permissions
+                    )
+                return True
+        except Exception:
+            return False
+
     return StreamingResponse(
         _notification_stream(
             request,
             user_id=int(user.id),
             max_lifetime_seconds=stream_lifetime_seconds(identity),
+            validate=validate,
         ),
         media_type="text/event-stream",
         headers={
@@ -132,7 +164,8 @@ async def list_notifications(
         except (ValueError, TypeError, KeyError, binascii.Error, json.JSONDecodeError):
             raise HTTPException(status_code=422, detail="Invalid notification cursor") from None
 
-    matching_predicates = [Notification.user_id == user.id]
+    visibility = await notification_predicate(db, user)
+    matching_predicates = [Notification.user_id == user.id, visibility]
     if unreadOnly:
         matching_predicates.append(Notification.read_at.is_(None))
     predicates = list(matching_predicates)
@@ -156,7 +189,7 @@ async def list_notifications(
         await db.execute(
             select(func.count())
             .select_from(Notification)
-            .where(Notification.user_id == user.id, Notification.read_at.is_(None))
+            .where(Notification.user_id == user.id, Notification.read_at.is_(None), visibility)
         )
     ).scalar_one()
     result = await db.execute(
@@ -299,6 +332,7 @@ async def mark_notifications_read(
     db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     user: Annotated[AuthenticatedUser, Depends(require_active_user)],
 ) -> NotificationReadBatchResponse:
+    visibility = await notification_predicate(db, user)
     requested_ids = list(dict.fromkeys(body.ids))
     owned_ids = list(
         (
@@ -306,6 +340,7 @@ async def mark_notifications_read(
                 select(Notification.id).where(
                     Notification.user_id == user.id,
                     Notification.id.in_(requested_ids),
+                    visibility,
                 )
             )
         ).scalars()
@@ -317,6 +352,7 @@ async def mark_notifications_read(
                 Notification.user_id == user.id,
                 Notification.id.in_(owned_ids),
                 Notification.read_at.is_(None),
+                visibility,
             )
             .values(read_at=datetime.now(timezone.utc))
             .returning(Notification.id)
@@ -333,6 +369,7 @@ async def mark_notifications_read(
             .where(
                 Notification.user_id == user.id,
                 Notification.read_at.is_(None),
+                visibility,
             )
         )
     ).scalar_one()
@@ -349,9 +386,10 @@ async def mark_read(
     db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     user: Annotated[AuthenticatedUser, Depends(require_active_user)],
 ) -> dict[str, bool]:
+    visibility = await notification_predicate(db, user)
     result = await db.execute(
         select(Notification)
-        .where(Notification.id == notification_id, Notification.user_id == user.id)
+        .where(Notification.id == notification_id, Notification.user_id == user.id, visibility)
         .with_for_update()
     )
     notification = result.scalar_one_or_none()

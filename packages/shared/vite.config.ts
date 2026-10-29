@@ -13,6 +13,16 @@ export default defineConfig({
     setupFiles: ["./test/setup.ts"],
     coverage: {
       include: [
+        "src/api/access.ts",
+        "src/hooks/useEffectiveAccess.ts",
+        "src/auth/logout-intent.ts",
+        "src/components/common/AccountSecurityPanel.tsx",
+        "src/components/common/AccessState.tsx",
+        "src/components/common/LogoutNotice.tsx",
+        "src/components/common/PermissionGate.tsx",
+        "src/components/common/SecurityStepUp.tsx",
+        "src/components/common/UserAccessEditor.tsx",
+        "src/components/common/UserSecurityDetails.tsx",
         "src/index.ts",
         "src/pwa/**/*.ts",
         "src/pwa/**/*.tsx",

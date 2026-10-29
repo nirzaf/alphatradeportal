@@ -174,3 +174,8 @@ describe("ProductDetailModal", () => {
     expect(onEdit).toHaveBeenCalledOnce();
   });
 });
+
+vi.mock("../../../packages/shared/src/hooks/useEffectiveAccess", async () => {
+  const { accessFixture } = await import("../../../packages/shared/test/accessFixture");
+  return { useEffectiveAccess: () => accessFixture() };
+});

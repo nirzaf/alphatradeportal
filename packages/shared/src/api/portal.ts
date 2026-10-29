@@ -159,6 +159,7 @@ function mapBuyerDashboard(response: BuyerDashboardWire): BuyerDashboardView {
 
 function mapPortal(response: PortalWire): PortalData {
   return {
+    availability: response.availability ?? {},
     products: (response.products ?? []).map(mapProduct),
     categories: response.categories ?? [],
     categoryHierarchy: response.categoryHierarchy ?? [],

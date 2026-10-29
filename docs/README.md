@@ -1,7 +1,7 @@
 # Documentation handbook
 
 > **Last code audit:** 2026-10-19
-> **Backend migration head:** `058_explicit_fulfillment`
+> **Backend migration head:** `059_staff_access_policy`
 
 This handbook is the single index for every tracked Markdown file. It says how
 much to trust each document, which document owns each subject, and what must
@@ -48,6 +48,10 @@ section that answers it today.
 | May I rename a section, a document, or move content?                  | This handbook, Writing rules                                                                                           |
 | Is a production fact stated here still true?                          | Source-of-truth order below; never treat a dated document as live evidence                                             |
 
+For Group 1 user management, finite staff permissions, session security and the
+60-task acceptance register, start at [Access control](./ACCESS_CONTROL.md). Its
+local implementation and verification labels do not certify a deployed release.
+
 ## Code path to owning documents
 
 Use this table when you arrive from a file rather than a question. It is keyed by
@@ -61,10 +65,10 @@ is the executable authority, which always outranks prose.
 | `backend/app/modules/catalog/`                                        | `validation.py`, `service.py`, `products_router.py`          | §7, [`API.md`](./API.md), [`CATALOG_ROBUSTNESS.md`](./CATALOG_ROBUSTNESS.md)                                                                             |
 | `backend/app/modules/inventory/`                                      | `services.py`                                                | §7.2, [`EDGE_CASE_ANALYSIS_AND_HANDLING.md`](./EDGE_CASE_ANALYSIS_AND_HANDLING.md)                                                                       |
 | `backend/app/modules/buyers/`                                         | `lifecycle.py`, `onboarding_router.py`, `features_router.py` | §6, §8.4, [`REGISTRATION_EDGE_CASES.md`](./REGISTRATION_EDGE_CASES.md)                                                                                   |
-| `backend/app/modules/administration/`                                 | `router.py`, `recovery_router.py`, `runtime_settings.py`     | §10.3, [`PORTAL_ACCESS.md`](./PORTAL_ACCESS.md)                                                                                                          |
+| `backend/app/modules/administration/`                                 | `router.py`, `recovery_router.py`, `runtime_settings.py`     | §10.3, [`PORTAL_ACCESS.md`](./PORTAL_ACCESS.md), [Access control](./ACCESS_CONTROL.md)                                                                   |
 | `backend/app/modules/notifications/`                                  | `outbox.py`, `realtime.py`, `router.py`                      | §11, [`RELIABILITY.md`](./RELIABILITY.md)                                                                                                                |
 | `backend/app/modules/feedback/`, `media/`, `reporting/`, `analytics/` | each package's service module                                | [`PORTAL_FEEDBACK.md`](./PORTAL_FEEDBACK.md), [`BUYER_CATALOG_ANALYTICS.md`](./BUYER_CATALOG_ANALYTICS.md), §10.3                                        |
-| `backend/app/platform/auth/`                                          | `access.py`, `dependencies.py`, `jwt_verifier.py`            | §5, §10.3, [`PORTAL_ACCESS.md`](./PORTAL_ACCESS.md)                                                                                                      |
+| `backend/app/platform/auth/`                                          | `access.py`, `dependencies.py`, `jwt_verifier.py`            | §5, §10.3, [`PORTAL_ACCESS.md`](./PORTAL_ACCESS.md), [Access control](./ACCESS_CONTROL.md)                                                               |
 | `backend/app/platform/settings/`                                      | `config.py`, `runtime_values.py`                             | §7, [`PRODUCTION_DEPLOYMENT.md`](./PRODUCTION_DEPLOYMENT.md)                                                                                             |
 | `backend/app/migrations/versions/`                                    | the revision files themselves                                | §14, [`RELIABILITY.md`](./RELIABILITY.md) release safety                                                                                                 |
 | `auth-service/src/`                                                   | `auth-factory.ts`, `mailer.ts`, `templates.ts`               | §5, [`EMAIL_TEMPLATES.md`](./EMAIL_TEMPLATES.md)                                                                                                         |
@@ -120,19 +124,21 @@ fails when a tracked file is missing from this catalog.
 
 ### Product and business rules
 
-| Document                                                   | Classification | Covers                                                                                   | Update when                                                                               |
-| ---------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| [Project features](./PROJECT_FEATURES.md)                  | Canonical      | Product contract, status matrix (§22), navigation guide (§24), feature-to-file map (§23) | Any user-visible feature or ownership path changes                                        |
-| [Business lifecycles](./BUSINESS_LIFECYCLES.md)            | Canonical      | Actor permissions and state transitions for accounts, orders, inventory, invoices        | Account, order, inventory, invoice, catalog, communication, or security lifecycle changes |
-| [Category hierarchy](./CATEGORY_HIERARCHY.md)              | Current        | Three-level category model and product assignment                                        | Category schema, assignment, or navigation behavior changes                               |
-| [Catalog robustness](./CATALOG_ROBUSTNESS.md)              | Current        | Catalog write integrity and security decisions                                           | Catalog write paths, validation, or authorization change                                  |
-| [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md)    | Current        | Privacy-safe event ingestion, retention, and aggregate Grafana reporting                 | Analytics route, migration, worker, or dashboard changes                                  |
-| [Scheduled product offers](./SCHEDULED_PRODUCT_OFFERS.md)  | Current        | One-window offer policy, UTC contract, and checkout safety                               | Offer schema, pricing, or checkout behavior changes                                       |
-| [SKU auto-generation](./SKU_AUTO_GENERATION_USER_STORY.md) | Current        | Implemented SKU generation specification and acceptance criteria                         | Acceptance criteria or SKU rules change                                                   |
-| [Registration edge cases](./REGISTRATION_EDGE_CASES.md)    | Current        | Buyer identity and duplicate-account guarantees                                          | Registration, normalization, OTP, onboarding, or profile linking changes                  |
-| [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md) | Current        | Cross-domain resilience for ordering, inventory, uploads, messaging, concurrency         | Ordering, inventory, upload, messaging, or concurrency semantics change                   |
-| [Portal feedback](./PORTAL_FEEDBACK.md)                    | Current        | Buyer/Admin feedback, transactional notice, and Super Admin review                       | Feedback routes, model, outbox template, filters, or review workflow change               |
-| [Email templates](./EMAIL_TEMPLATES.md)                    | Current        | Mail and SMS message catalog and delivery ownership                                      | Template keys, fields, subjects, channels, or provider routing change                     |
+| Document                                                                                              | Classification | Covers                                                                                   | Update when                                                                               |
+| ----------------------------------------------------------------------------------------------------- | -------------- | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| [Project features](./PROJECT_FEATURES.md)                                                             | Canonical      | Product contract, status matrix (§22), navigation guide (§24), feature-to-file map (§23) | Any user-visible feature or ownership path changes                                        |
+| [AlphaTradeCentre checklist](./alphatradecentre-feature-requirements-and-implementation-checklist.md) | Current        | Group 1 locally verified requirements; Groups 2–8 source-review/planning backlog         | Scope or acceptance evidence changes                                                      |
+| [Business lifecycles](./BUSINESS_LIFECYCLES.md)                                                       | Canonical      | Actor permissions and state transitions for accounts, orders, inventory, invoices        | Account, order, inventory, invoice, catalog, communication, or security lifecycle changes |
+| [Category hierarchy](./CATEGORY_HIERARCHY.md)                                                         | Current        | Three-level category model and product assignment                                        | Category schema, assignment, or navigation behavior changes                               |
+| [Catalog robustness](./CATALOG_ROBUSTNESS.md)                                                         | Current        | Catalog write integrity and security decisions                                           | Catalog write paths, validation, or authorization change                                  |
+| [Buyer catalog analytics](./BUYER_CATALOG_ANALYTICS.md)                                               | Current        | Privacy-safe event ingestion, retention, and aggregate Grafana reporting                 | Analytics route, migration, worker, or dashboard changes                                  |
+| [Scheduled product offers](./SCHEDULED_PRODUCT_OFFERS.md)                                             | Current        | One-window offer policy, UTC contract, and checkout safety                               | Offer schema, pricing, or checkout behavior changes                                       |
+| [SKU auto-generation](./SKU_AUTO_GENERATION_USER_STORY.md)                                            | Current        | Implemented SKU generation specification and acceptance criteria                         | Acceptance criteria or SKU rules change                                                   |
+| [Access control](./ACCESS_CONTROL.md)                                                                 | Current        | Group 1 permission defaults, delegation, task/acceptance register and cutover gaps       | Staff policy, sessions, security APIs, authorization or acceptance evidence changes       |
+| [Registration edge cases](./REGISTRATION_EDGE_CASES.md)                                               | Current        | Buyer identity and duplicate-account guarantees                                          | Registration, normalization, OTP, onboarding, or profile linking changes                  |
+| [Edge-case handling](./EDGE_CASE_ANALYSIS_AND_HANDLING.md)                                            | Current        | Cross-domain resilience for ordering, inventory, uploads, messaging, concurrency         | Ordering, inventory, upload, messaging, or concurrency semantics change                   |
+| [Portal feedback](./PORTAL_FEEDBACK.md)                                                               | Current        | Buyer/Admin feedback, transactional notice, and Super Admin review                       | Feedback routes, model, outbox template, filters, or review workflow change               |
+| [Email templates](./EMAIL_TEMPLATES.md)                                                               | Current        | Mail and SMS message catalog and delivery ownership                                      | Template keys, fields, subjects, channels, or provider routing change                     |
 
 ### API and contracts
 
@@ -294,6 +300,10 @@ column in the same change.
 | AWS monitoring or cloud credentials                  | `AWS_MONITORING.md`, `DEPLOYMENT.md`, `PRODUCTION_DEPLOYMENT.md`, `VPS-INFRASTRUCTURE.md`, CI/CD docs                                                                                                                       |
 | Root or workspace script                             | `AGENTS.md` (command authority), root README scripts table, `TEST_AUTOMATION_STATUS.md`, affected-selector runbook                                                                                                          |
 | Any tracked Markdown file added, renamed, or removed | This catalog, every inbound link, and `scripts/check-docs.mjs` when the file is gate-named                                                                                                                                  |
+
+Authorization policy, security-session or staff lifecycle changes additionally
+require [Access control](./ACCESS_CONTROL.md), `API.md`, `PORTAL_ACCESS.md`,
+`PROJECT_FEATURES.md` §22/§24, reliability, deployment and architecture review.
 
 ## Validation
 

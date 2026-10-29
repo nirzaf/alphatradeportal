@@ -2,7 +2,7 @@
 
 > **Authority:** current executable lifecycle reference.
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `058_explicit_fulfillment`
+> **Backend migration head:** `059_staff_access_policy`
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
@@ -18,6 +18,19 @@ contracts ([API guide](./API.md)) or per-feature implementation status
 | Admin         | Reviews Buyer accounts and orders, alters quantities, records fulfilment and shipment details, and manages catalog publication. An email-OTP-verified Admin session is required.                                                                                                             |
 | Super Admin   | Uses recent elevated access for exceptional Buyer administration, approved/rejected order-decision overrides, and support reproduction in the Buyer dashboard/catalog and Admin portal. Cross-portal support access does not impersonate another Buyer or relax Buyer-only ownership checks. |
 | System worker | Drains durable communication outboxes, runs catalog analytics retention and private feedback-artifact cleanup, runs product/media/upload work, expires submitted-order reservations, removes archived invoice cache objects, and commits bounded mail-transaction retention batches.         |
+
+### Staff policy and lifecycle integration
+
+The actor table describes default authority. Current ordinary staff operations
+also require effective permission, while Buyer ownership and Super Admin
+elevation remain independent. Group 1 staff lifecycle is owned by
+`administration/staff_service.py`: reasoned, versioned suspend/disable/reactivate
+changes atomically update status, session cutoff and audit. Reactivation requires
+a valid assigned role and fresh login; captured-cutoff cleanup follows commit
+and may remain pending. Legacy status PATCH cannot bypass these preconditions.
+Buyer account transitions continue through the canonical Buyer lifecycle below.
+See [Access control](./ACCESS_CONTROL.md) for the local Partially Verified
+contract, defaults and remaining concurrency/browser acceptance.
 
 ## 2. Buyer identity lifecycle
 
@@ -57,6 +70,17 @@ Same-status requests are no-ops: they do not change `status_changed_at`, revoke
 sessions, or create audit/notification/outbox rows. Restrictive states persist
 `status_reason`; a transition to `active` clears it. Unknown or unlisted
 transitions fail closed.
+
+The canonical Buyer transition service now advances `sessions_valid_after` and
+`access_version` for a restrictive transition and restoration from a restrictive
+state to active. Post-commit cleanup uses that captured cutoff; a delayed cleanup
+cannot delete a newer login. Initial approval from pending/pending-approval or
+email-unverified states preserves the existing session; same-state requests do
+not advance the cutoff. Physical cleanup failure is logged while the committed
+cutoff remains authoritative. Buyer-target Super Admin status replies expose
+`cleanup_status`: `success`, `cleanup_pending` or `not_required`. No-op and
+initial approval transitions need no session cleanup. See
+[Access control](./ACCESS_CONTROL.md) for the shared outcome contracts.
 
 ## 4. Verification and approval are independent
 

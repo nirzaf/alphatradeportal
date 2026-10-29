@@ -216,6 +216,8 @@ async def test_public_business_content_supports_etag_revalidation(monkeypatch):
 async def test_business_content_patch_fetches_existing_settings_once(monkeypatch):
     class BusinessContentSession(FakeSession):
         async def execute(self, statement, *args, **kwargs):
+            if "FROM system_settings" not in str(statement):
+                return await super().execute(statement, *args, **kwargs)
             self.statements.append(statement)
             if not self.results:
                 raise AssertionError("Unexpected business-content query")
@@ -223,7 +225,7 @@ async def test_business_content_patch_fetches_existing_settings_once(monkeypatch
 
     admin = make_user(role="admin")
     existing = SystemSetting(key="delivery_headline", value_json="Old", updated_by=admin.id)
-    session = BusinessContentSession([FakeResult(rows=[existing])])
+    session = BusinessContentSession([FakeResult(rows=[existing])], users=[admin])
     monkeypatch.setattr(business_content_router, "record_audit_event", AsyncMock())
     monkeypatch.setattr(
         business_content_router,
@@ -243,5 +245,6 @@ async def test_business_content_patch_fetches_existing_settings_once(monkeypatch
     )
 
     assert existing.value_json == "Updated"
+    assert sum("FROM system_settings" in str(statement) for statement in session.statements) == 1
     assert len(session.added) == 1
     assert result["values"]["delivery_headline"] == "Updated"
