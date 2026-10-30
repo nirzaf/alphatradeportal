@@ -43,6 +43,12 @@ type Props = {
   onPage: (page: number) => void;
   onManageCategories: () => void;
   onAddProduct: () => void;
+  onImport?: () => void;
+  selectedProductIds?: ReadonlySet<string>;
+  onToggleSelection?: (product: AdminProductDetail, selected: boolean) => void;
+  onClearSelection?: () => void;
+  onBulkEdit?: () => void;
+  selectionLocked?: boolean;
   onOpenProduct: (product: AdminProductDetail) => void;
   onEditProduct: (product: AdminProductDetail) => void;
   onStatus: (product: AdminProductDetail, active: boolean) => void;
@@ -69,6 +75,12 @@ export default function CatalogSection({
   onPage,
   onManageCategories,
   onAddProduct,
+  onImport,
+  selectedProductIds,
+  onToggleSelection,
+  onClearSelection,
+  onBulkEdit,
+  selectionLocked,
   onOpenProduct,
   onEditProduct,
   onStatus,
@@ -78,6 +90,27 @@ export default function CatalogSection({
   const hasFilters = Boolean(search.trim() || category || inStock || activity !== "active");
   const pageStart = totalCount === 0 ? 0 : (page - 1) * 10 + 1;
   const pageEnd = Math.min(page * 10, totalCount);
+
+  function selectionControl(product: AdminProductDetail) {
+    const selected = selectedProductIds?.has(String(product.id)) ?? false;
+    const eligible =
+      Number.isSafeInteger(product.id) && product.id > 0 && Boolean(product.updatedAt);
+    return (
+      <label className="inline-flex min-h-11 min-w-11 items-center justify-center">
+        <input
+          type="checkbox"
+          className="size-5 rounded text-brand focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+          aria-label={t("bulkSelectProduct", { name: product.name })}
+          title={eligible ? undefined : t("bulkSelectionUnavailable")}
+          disabled={
+            selectionLocked || !eligible || (!selected && (selectedProductIds?.size ?? 0) >= 500)
+          }
+          checked={selected}
+          onChange={(event) => onToggleSelection?.(product, event.target.checked)}
+        />
+      </label>
+    );
+  }
 
   function imageUrlsFor(product: AdminProductDetail) {
     return Array.from(
@@ -108,7 +141,26 @@ export default function CatalogSection({
           </h1>
           <p className="text-sm text-slate-600 mt-1">{t("catalogManagementDesc")}</p>
         </div>
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          {onBulkEdit && (
+            <button
+              type="button"
+              className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-brand"
+              disabled={!selectedProductIds?.size}
+              onClick={onBulkEdit}
+            >
+              {t("bulkEditSelected")}
+            </button>
+          )}
+          {onImport && (
+            <button
+              className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-brand"
+              type="button"
+              onClick={onImport}
+            >
+              {t("catalogImport")}
+            </button>
+          )}
           <PermissionGate permission="categories.write">
             <button
               className="min-h-11 px-4 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center transition-colors cursor-pointer"
@@ -131,6 +183,28 @@ export default function CatalogSection({
           </PermissionGate>
         </div>
       </div>
+
+      {onToggleSelection && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <span role="status">
+            {t("bulkSelectedCount", { count: selectedProductIds?.size ?? 0 })}
+          </span>
+          {(selectedProductIds?.size ?? 0) > 0 && (
+            <button
+              type="button"
+              className="min-h-11 font-semibold text-brand-dark underline disabled:opacity-50"
+              disabled={selectionLocked}
+              onClick={onClearSelection}
+            >
+              {t("bulkClearSelection")}
+            </button>
+          )}
+          {selectionLocked && <span>{t("bulkLocked")}</span>}
+          {products.some(
+            (product) => !Number.isSafeInteger(product.id) || product.id <= 0 || !product.updatedAt,
+          ) && <span>{t("bulkSelectionUnavailable")}</span>}
+        </div>
+      )}
 
       <section
         className="flex items-center gap-3 p-4 rounded-2xl border border-slate-200 bg-white shadow-xs"
@@ -337,6 +411,9 @@ export default function CatalogSection({
               </div>
             }
             columns={[
+              ...(onToggleSelection
+                ? [{ key: "select", label: t("bulkSelect"), render: selectionControl }]
+                : []),
               {
                 key: "name",
                 label: t("productName"),
@@ -514,6 +591,7 @@ export default function CatalogSection({
                   onOpen={onOpenProduct}
                   onEdit={onEditProduct}
                   onStatus={onStatus}
+                  selection={onToggleSelection ? selectionControl(product) : undefined}
                 />
               ))}
             </div>

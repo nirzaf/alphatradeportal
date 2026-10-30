@@ -14,14 +14,14 @@ from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
 
 
-def _query_operation(statement: str) -> str:
-    tokens = statement.strip().split(maxsplit=1)
+def _query_operation(statement: str | None) -> str:
+    tokens = (statement or "").strip().split(maxsplit=1)
     return tokens[0].lower() if tokens else "unknown"
 
 
-def _query_table(statement: str) -> str:
+def _query_table(statement: str | None) -> str:
     match = re.search(
-        r"\b(?:from|into|update|table)\s+([a-zA-Z_][a-zA-Z0-9_]*)", statement, re.IGNORECASE
+        r"\b(?:from|into|update|table)\s+([a-zA-Z_][a-zA-Z0-9_]*)", statement or "", re.IGNORECASE
     )
     if match:
         return match.group(1).lower()

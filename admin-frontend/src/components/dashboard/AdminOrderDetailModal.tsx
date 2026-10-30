@@ -1,3 +1,5 @@
+import PhysicalReturnsPanel from "./orders/PhysicalReturnsPanel";
+import OrderActivityPanel from "./orders/OrderActivityPanel";
 import SalesAttributionPanel from "./sales/SalesAttributionPanel";
 import SalesAdjustmentsPanel from "./sales/SalesAdjustmentsPanel";
 import { useEffectiveAccess } from "@alphatrade/shared";
@@ -70,18 +72,57 @@ export default function AdminOrderDetailModal({
 }: Props) {
   const { t, language, formatCurrency, formatNumber, formatDate } = useLanguage();
   const access = useEffectiveAccess();
-  const dirtyParts = useRef({ attribution: false, adjustments: false });
+  const dirtyParts = useRef({
+    attribution: false,
+    adjustments: false,
+    activity: false,
+    returns: false,
+  });
   const attributionDirty = useCallback(
     (dirty: boolean) => {
       dirtyParts.current.attribution = dirty;
-      onDirtyChange?.(dirty || dirtyParts.current.adjustments);
+      onDirtyChange?.(
+        dirty ||
+          dirtyParts.current.adjustments ||
+          dirtyParts.current.activity ||
+          dirtyParts.current.returns,
+      );
     },
     [onDirtyChange],
   );
   const adjustmentsDirty = useCallback(
     (dirty: boolean) => {
       dirtyParts.current.adjustments = dirty;
-      onDirtyChange?.(dirty || dirtyParts.current.attribution);
+      onDirtyChange?.(
+        dirty ||
+          dirtyParts.current.attribution ||
+          dirtyParts.current.activity ||
+          dirtyParts.current.returns,
+      );
+    },
+    [onDirtyChange],
+  );
+  const activityDirty = useCallback(
+    (dirty: boolean) => {
+      dirtyParts.current.activity = dirty;
+      onDirtyChange?.(
+        dirty ||
+          dirtyParts.current.attribution ||
+          dirtyParts.current.adjustments ||
+          dirtyParts.current.returns,
+      );
+    },
+    [onDirtyChange],
+  );
+  const returnsDirty = useCallback(
+    (dirty: boolean) => {
+      dirtyParts.current.returns = dirty;
+      onDirtyChange?.(
+        dirty ||
+          dirtyParts.current.attribution ||
+          dirtyParts.current.adjustments ||
+          dirtyParts.current.activity,
+      );
     },
     [onDirtyChange],
   );
@@ -307,6 +348,16 @@ export default function AdminOrderDetailModal({
               orderId={orderId}
               currency={detail.currency ?? "LKR"}
               items={detail.items.map((item) => ({ id: item.id, name: item.name }))}
+            />
+          )}
+
+          {status === "delivered" && (
+            <PhysicalReturnsPanel
+              orderId={orderId}
+              onDirtyChange={returnsDirty}
+              productNames={Object.fromEntries(
+                detail.items.map((item) => [String(item.product_id), item.name]),
+              )}
             />
           )}
 
@@ -887,42 +938,49 @@ export default function AdminOrderDetailModal({
             </form>
           )}
 
-          {/* Status Timeline History */}
-          {detail.history.length > 0 && (
-            <div>
-              <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-2">
-                {t("statusHistory")}
-              </span>
-              <div className="space-y-2 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600">
-                {detail.history.map((entry, index) => (
-                  <div key={index} className="flex items-start gap-1.5 flex-wrap">
-                    <b className="text-ink">{localizeStatus(entry.to_status, language)}</b>
-                    {entry.from_status && entry.from_status !== entry.to_status ? (
-                      <span className="text-slate-400">
-                        ({localizeStatus(entry.from_status, language)} →)
-                      </span>
-                    ) : null}
-                    <span className="text-slate-400">·</span>
-                    <span className="text-slate-500 tabular-nums">
-                      {formatDate(entry.created_at)}
-                    </span>
-                    {entry.actor_role && (
-                      <span className="px-1.5 py-0.5 rounded-md bg-slate-200/80 text-[10px] font-bold text-slate-700 uppercase">
-                        {entry.actor_role === "super_admin"
-                          ? t("systemAdministrator")
-                          : entry.actor_role === "admin"
-                            ? t("administrator")
-                            : entry.actor_role === "buyer"
-                              ? t("buyer")
-                              : entry.actor_role}
-                      </span>
-                    )}
-                    {entry.reason && <p className="w-full text-slate-600 mt-0.5">{entry.reason}</p>}
+          <OrderActivityPanel
+            orderId={orderId}
+            onDirtyChange={activityDirty}
+            fallback={
+              detail.history.length > 0 ? (
+                <div>
+                  <span className="block text-xs font-extrabold tracking-[0.14em] uppercase text-brand-dark mb-2">
+                    {t("statusHistory")}
+                  </span>
+                  <div className="space-y-2 p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-600">
+                    {detail.history.map((entry, index) => (
+                      <div key={index} className="flex items-start gap-1.5 flex-wrap">
+                        <b className="text-ink">{localizeStatus(entry.to_status, language)}</b>
+                        {entry.from_status && entry.from_status !== entry.to_status ? (
+                          <span className="text-slate-400">
+                            ({localizeStatus(entry.from_status, language)} →)
+                          </span>
+                        ) : null}
+                        <span className="text-slate-400">·</span>
+                        <span className="text-slate-500 tabular-nums">
+                          {formatDate(entry.created_at)}
+                        </span>
+                        {entry.actor_role && (
+                          <span className="px-1.5 py-0.5 rounded-md bg-slate-200/80 text-[10px] font-bold text-slate-700 uppercase">
+                            {entry.actor_role === "super_admin"
+                              ? t("systemAdministrator")
+                              : entry.actor_role === "admin"
+                                ? t("administrator")
+                                : entry.actor_role === "buyer"
+                                  ? t("buyer")
+                                  : entry.actor_role}
+                          </span>
+                        )}
+                        {entry.reason && (
+                          <p className="w-full text-slate-600 mt-0.5">{entry.reason}</p>
+                        )}
+                      </div>
+                    ))}
                   </div>
-                ))}
-              </div>
-            </div>
-          )}
+                </div>
+              ) : null
+            }
+          />
 
           <div className="flex justify-end pt-2 border-t border-slate-100">
             <button

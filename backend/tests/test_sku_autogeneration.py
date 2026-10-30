@@ -87,7 +87,7 @@ async def test_generate_unique_sku_skips_taken_values():
     assert SKU_PATTERN.match(generated)
 
 
-def _create_session(*, category_name="GENERAL HOUSEHOLDS", existing_sku=None):
+def _create_session(*, category_name="GENERAL HOUSEHOLDS", existing_sku=None, explicit=False):
     category = ProductCategory(id=1, name=category_name, active=True)
     results = [
         FakeResult(category),
@@ -97,6 +97,8 @@ def _create_session(*, category_name="GENERAL HOUSEHOLDS", existing_sku=None):
         FakeResult(rows=[]),
         FakeResult(rows=[]),
     ]
+    if explicit or existing_sku is not None:
+        results[0], results[1] = results[1], results[0]
     return FakeSession(results, users=[make_user(role="admin")]), category
 
 
@@ -145,7 +147,7 @@ async def test_create_product_preserves_explicit_sku_and_conflicts(monkeypatch):
 
     monkeypatch.setattr(products, "record_audit_event", no_op)
     monkeypatch.setattr(products, "generate_unique_sku", fail_generate)
-    session, _ = _create_session()
+    session, _ = _create_session(explicit=True)
     result = await products.create_product(
         ProductCreate(**create_payload(sku="  TEA-100  ")),
         request(),
@@ -206,14 +208,19 @@ async def test_replace_product_blank_sku_keeps_existing():
     category = ProductCategory(id=1, name="Beverages", active=True)
 
     class ReplaceSession(FakeSession):
-        async def execute(self, statement, **kwargs):
+        async def execute(self, statement, *args, **kwargs):
             statement_str = str(statement)
             if (
-                "FROM portal_users" in statement_str
+                statement_str.startswith("SELECT pg_advisory_xact_lock")
+                or (
+                    getattr(statement, "is_update", False)
+                    and statement.table.name == "pricing_revision"
+                )
+                or "FROM portal_users" in statement_str
                 or "FROM access_role_permissions" in statement_str
                 or "FROM user_permission_overrides" in statement_str
             ):
-                return await super().execute(statement, **kwargs)
+                return await super().execute(statement, *args, **kwargs)
             self.statements.append(statement)
             if "FROM product_categories" in statement_str:
                 return FakeResult(rows=[category])
@@ -416,3 +423,8 @@ def test_generated_sku_input_schema_is_optional_but_not_nullable():
         assert "sku" not in schema.get("required", [])
         assert schema["properties"]["sku"]["type"] == "string"
         assert "anyOf" not in schema["properties"]["sku"]
+
+
+@pytest.fixture(autouse=True)
+def inventory_creation_unit_boundary(catalog_inventory_boundary):
+    return catalog_inventory_boundary

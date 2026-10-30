@@ -77,6 +77,13 @@ def admin_identity(monkeypatch):
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
     monkeypatch.setattr("app.modules.orders.router.verify_access_token", fake_verify)
 
+    async def fence(db, identifiers, **kwargs):
+        for identifier in identifiers:
+            db.info[("inventory_order_scope", identifier)] = True
+        return identifiers
+
+    monkeypatch.setattr("app.modules.orders.admin_router.fence_order_inventory_effects", fence)
+
 
 AUTH = {"Authorization": "Bearer valid-token"}
 

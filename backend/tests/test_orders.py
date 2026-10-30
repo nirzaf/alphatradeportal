@@ -9,6 +9,7 @@ quantity rules, and price change warnings.
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from app.modules.catalog.models import Product
@@ -25,12 +26,51 @@ from sqlalchemy.exc import IntegrityError
 from .conftest import FakeResult, FakeSession, make_user
 
 
+@pytest.fixture(autouse=True)
+def lifecycle_inventory_boundaries(monkeypatch):
+    """Route units inspect delegation; migrated PG owns allocation/concurrency proof."""
+
+    async def fence(db, identifiers, **kwargs):
+        for identifier in identifiers:
+            db.info[("inventory_order_scope", identifier)] = True
+        return identifiers
+
+    for module in (
+        "app.modules.orders.router",
+        "app.modules.orders.admin_router",
+        "app.modules.orders.lifecycle",
+    ):
+        monkeypatch.setattr(module + ".fence_order_inventory_effects", fence)
+    for name in ("release_order_inventory", "dispatch_order_inventory", "resize_order_inventory"):
+        monkeypatch.setattr("app.modules.inventory.services." + name, AsyncMock())
+
+
 @pytest.fixture
 def buyer_identity(monkeypatch):
     async def fake_verify(_token):
         return {"sub": "auth-1", "email": "buyer@example.com", "mfa": False}
 
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
+    # These route-unit tests simulate persistence and inspect the owning adapter
+    # boundary. Real authorization/locks/quantities run in migrated PostgreSQL.
+    monkeypatch.setattr(
+        "app.modules.orders.router.new_order_inventory_id", AsyncMock(return_value=100)
+    )
+    # This fixture already substitutes JWT verification; real post-fence live
+    # session checks run with signed tokens in the PostgreSQL pricing cohort.
+    monkeypatch.setattr("app.modules.orders.router.validate_normal_session", AsyncMock())
+    monkeypatch.setattr(
+        "app.modules.orders.router.load_pricing_context", AsyncMock(return_value=None)
+    )
+    monkeypatch.setattr("app.modules.orders.router.prepare_order_reservation", AsyncMock())
+    monkeypatch.setattr("app.modules.orders.router.reserve_stock_for_items", AsyncMock())
+
+    async def assign_row_ids(db):
+        for index, row in enumerate(db.added, start=1):
+            if isinstance(row, (Order, OrderItem)) and row.id is None:
+                row.id = index
+
+    monkeypatch.setattr(FakeSession, "flush", assign_row_ids)
 
 
 @pytest.fixture
@@ -62,6 +102,11 @@ def make_product(
         old_price=None,
         stock=stock,
         reserved_stock=reserved,
+        non_sellable_stock=0,
+        inventory_initialized=True,
+        inventory_unit_version=1,
+        price_unit="each",
+        pieces_per_unit=1,
         minimum_order=minimum_order,
         order_increment=increment,
         active=True,
@@ -206,7 +251,9 @@ def test_create_order_hides_exact_stock_when_buyer_visibility_is_disabled(
     assert error["data"]["requested_quantity"] == 3
 
 
-def test_create_order_reserves_stock_when_inventory_enabled(client, buyer_identity, monkeypatch):
+def test_create_order_passes_persisted_lines_to_reservation_adapter(
+    client, buyer_identity, monkeypatch
+):
     monkeypatch.setattr(settings, "enable_inventory", True)
     buyer = make_user()
     product = make_product(stock=10)
@@ -218,10 +265,18 @@ def test_create_order_reserves_stock_when_inventory_enabled(client, buyer_identi
     )
 
     assert response.status_code == 200
-    assert product.reserved_stock == 4
-    assert product.stock == 10  # on-hand untouched until shipment
+    assert product.reserved_stock == 0  # no old counter-only submission effect
+    assert product.stock == 10
     order = next(item for item in order_session.added if isinstance(item, Order))
     assert order.inventory_reservation_active is True
+    from app.modules.orders import router as order_router
+
+    call = order_router.reserve_stock_for_items.await_args
+    assert call.kwargs["order_id"] == order.id
+    assert call.kwargs["actor_id"] == buyer.id
+    assert [
+        (item.order_item_id, item.product_id, item.quantity) for item in call.kwargs["items"]
+    ] == [(next(row.id for row in order_session.added if isinstance(row, OrderItem)), 10, 4)]
 
 
 def test_create_order_enforces_order_increment(client, buyer_identity):
@@ -304,7 +359,12 @@ def test_create_order_rejects_same_price_count_change_and_snapshots_without_mult
     warning = stale_quote.json()["data"]["priceWarnings"][0]
     assert warning["expected_pieces_per_unit"] == 24
     assert warning["current_pieces_per_unit"] == 36
-    assert not any(isinstance(item, Order) for item in product_session.added)
+    # A private header may be flushed to establish lock order, but rejected
+    # pricing must not reach persisted lines or the inventory posting boundary.
+    assert not any(isinstance(item, OrderItem) for item in product_session.added)
+    from app.modules.orders import router as order_router
+
+    order_router.reserve_stock_for_items.assert_not_awaited()
 
     queue(client, FakeSession([FakeResult(buyer)]), product_session)
     confirmed = client.post(
@@ -771,7 +831,6 @@ def test_admin_cancel_releases_persisted_reservation_after_runtime_flag_is_disab
         [
             FakeResult(order),
             FakeResult(rows=[item]),
-            FakeResult(rows=[product]),
             FakeResult(buyer_row),
         ]
     )
@@ -786,7 +845,7 @@ def test_admin_cancel_releases_persisted_reservation_after_runtime_flag_is_disab
     assert response.status_code == 200
     assert order.status == "cancelled"
     assert order.cancel_reason == "Buyer requested"
-    assert product.reserved_stock == 0
+    assert product.reserved_stock == 5  # adapter mocked; no legacy counter effect
     assert product.stock == 10  # on-hand stock is untouched by cancellation
     assert order.inventory_reservation_active is False
 
@@ -810,7 +869,6 @@ def test_dispatch_deducts_on_hand_stock_when_inventory_enabled(client, admin_ide
         [
             FakeResult(order),
             FakeResult(rows=[item]),
-            FakeResult(rows=[product]),
             FakeResult(buyer_row),
         ]
     )
@@ -824,8 +882,8 @@ def test_dispatch_deducts_on_hand_stock_when_inventory_enabled(client, admin_ide
 
     assert response.status_code == 200
     assert order.status == "dispatched"
-    assert product.stock == 5
-    assert product.reserved_stock == 0
+    assert product.stock == 10  # adapter mocked
+    assert product.reserved_stock == 5  # adapter mocked; no legacy counter effect
     assert order.inventory_reservation_active is False
 
 
@@ -852,7 +910,6 @@ def test_admin_alter_order_reduces_quantity_and_releases_inventory(
         [
             FakeResult(order),
             FakeResult(rows=[item]),
-            FakeResult(rows=[product]),
             FakeResult(buyer_row),
         ]
     )
@@ -875,7 +932,10 @@ def test_admin_alter_order_reduces_quantity_and_releases_inventory(
     assert item.line_total == Decimal("400.00")
     assert order.total_amount == Decimal("400.00")
     assert order.item_count == 4
-    assert product.reserved_stock == 4  # 10 - (10 - 4) = 4
+    assert product.reserved_stock == 10  # no old counter-only resize
+    from app.modules.inventory import services as inventory
+
+    assert inventory.resize_order_inventory.await_args.kwargs["quantities"] == {item.id: 4}
     history = [h for h in order_session.added if isinstance(h, OrderStatusHistory)]
     assert history == []  # quantity adjustments are audited, not fake status transitions
 
@@ -905,14 +965,12 @@ def test_admin_alter_order_removes_item(client, admin_identity, monkeypatch):
         product_name="Rice",
         sku="SKU-11",
     )
-    product1 = make_product(product_id=10, stock=20, reserved=5)
     product2 = make_product(product_id=11, stock=10, reserved=2)
     buyer_row = make_user(user_id=1)
     order_session = FakeSession(
         [
             FakeResult(order),
             FakeResult(rows=[item1, item2]),
-            FakeResult(rows=[product1, product2]),
             FakeResult(buyer_row),
         ]
     )
@@ -929,7 +987,10 @@ def test_admin_alter_order_removes_item(client, admin_identity, monkeypatch):
     )
 
     assert response.status_code == 200
-    assert product2.reserved_stock == 0
+    assert product2.reserved_stock == 2  # no old counter-only removal
+    from app.modules.inventory import services as inventory
+
+    assert inventory.resize_order_inventory.await_args.kwargs["quantities"] == {item2.id: 0}
     assert order.item_count == 5
     assert order.total_amount == Decimal("500.00")
 
@@ -980,9 +1041,9 @@ def test_buyer_cancel_submitted_order_releases_inventory_and_notifies_admins(
 
     order_session = FakeSession(
         [
-            FakeResult(order),  # _get_owned_order
+            FakeResult(order),  # initial ownership lookup
+            FakeResult(order),  # locked refresh after fence
             FakeResult(rows=[item]),  # transition_order -> order_items
-            FakeResult(rows=[product]),  # apply_transition_stock_effects -> product lookup
             FakeResult(buyer),  # lifecycle communication preferences
             FakeResult(rows=[admin]),  # _notify_admins_cancelled_order
         ]
@@ -1001,7 +1062,7 @@ def test_buyer_cancel_submitted_order_releases_inventory_and_notifies_admins(
     assert data["status"] == "cancelled"
     assert order.status == "cancelled"
     assert order.cancel_reason == "Customer requested change of plan"
-    assert product.reserved_stock == 0  # 5 - 5 = 0 released!
+    assert product.reserved_stock == 5  # real allocation effect is covered in PostgreSQL
 
     # Check history record
     history = [h for h in order_session.added if isinstance(h, OrderStatusHistory)]
@@ -1029,6 +1090,7 @@ def test_buyer_can_cancel_approved_or_processing_order(client, buyer_identity):
     order_session = FakeSession(
         [
             FakeResult(order),
+            FakeResult(order),
             FakeResult(rows=[]),
             FakeResult(buyer),
         ]
@@ -1049,7 +1111,7 @@ def test_buyer_can_cancel_approved_or_processing_order(client, buyer_identity):
 def test_buyer_cannot_cancel_dispatched_order(client, buyer_identity):
     buyer = make_user(user_id=1, role="buyer")
     order = make_order(order_id=11, buyer_id=1, status="dispatched")
-    order_session = FakeSession([FakeResult(order)])
+    order_session = FakeSession([FakeResult(order), FakeResult(order)])
     queue(client, FakeSession([FakeResult(buyer)]), order_session)
 
     response = client.post(
@@ -1119,7 +1181,6 @@ def test_record_shipment_with_dispatched_status_uses_canonical_lifecycle(
         [
             FakeResult(order),
             FakeResult(rows=[order_item]),
-            FakeResult(rows=[product]),
             FakeResult(buyer),
         ]
     )
@@ -1138,8 +1199,8 @@ def test_record_shipment_with_dispatched_status_uses_canonical_lifecycle(
     assert response.status_code == 200
     assert order.status == "dispatched"
     assert order_item.fulfilled_quantity == 3
-    assert product.stock == 7
-    assert product.reserved_stock == 0
+    assert product.stock == 10  # adapter mocked
+    assert product.reserved_stock == 5  # adapter mocked; no legacy counter effect
     assert len([item for item in order_session.added if isinstance(item, OrderStatusHistory)]) == 1
     assert len([item for item in order_session.added if isinstance(item, Notification)]) == 1
     assert len([item for item in order_session.added if isinstance(item, EmailOutbox)]) == 1

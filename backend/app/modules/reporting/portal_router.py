@@ -11,8 +11,9 @@ from app.modules.catalog.public import (
     ProductCategory,
     ProductImage,
     effective_category_condition,
+    load_catalog_prices,
+    load_pricing_context,
     project_categories,
-    resolve_product_price,
 )
 from app.modules.notifications.public import Notification, notification_predicate
 from app.modules.reporting.buyer_spending import get_buyer_spending_summary
@@ -49,6 +50,9 @@ async def _build_portal_data(
     is_staff = current_user.role in {"admin", "super_admin"} if staff_view is None else staff_view
     runtime_values = await get_runtime_values(db)
     enable_inventory = bool(runtime_values.get("enable_inventory", False))
+    pricing_context = (
+        await load_pricing_context(db, current_user) if not is_staff and include_products else None
+    )
     # Staff catalog management is server-paginated. Avoid transferring the old
     # 1,000-row bootstrap payload to the Admin SPA on every portal refresh.
     product_records = (
@@ -98,8 +102,13 @@ async def _build_portal_data(
                 category_localized[category.name] = category.localized
     products = []
     as_of = datetime.now(timezone.utc)
+    prices = (
+        await load_catalog_prices(db, pricing_context, product_records, as_of=as_of)
+        if pricing_context is not None
+        else {}
+    )
     for product in product_records:
-        pricing = resolve_product_price(product, as_of)
+        pricing, quantity_available = prices[product.id]
         images = product.preferred_image_urls
         show_stock = bool(getattr(product, "show_stock_to_buyers", False))
         is_in_stock = (product.available_stock > 0) if enable_inventory else True
@@ -116,6 +125,8 @@ async def _build_portal_data(
             "piecesPerUnit": getattr(product, "pieces_per_unit", 1) or 1,
             "customUnitLabel": getattr(product, "custom_unit_label", None),
             "price": pricing.effective_price,
+            "pricedForQuantity": pricing.priced_for_quantity,
+            "quantityPricingAvailable": quantity_available,
             "oldPrice": pricing.comparison_price,
             "stock": (product.available_stock if enable_inventory else product.stock)
             if show_stock
@@ -221,7 +232,7 @@ async def _build_portal_data(
                 (SELECT COUNT(*) FROM products
                   WHERE active=true
                     AND CASE WHEN :enable_inventory
-                             THEN stock - reserved_stock > 0
+                             THEN stock - reserved_stock - non_sellable_stock > 0
                              ELSE stock > 0
                         END) AS "inStockProducts"
         """),

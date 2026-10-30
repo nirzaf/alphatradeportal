@@ -67,6 +67,8 @@ function mapProduct(product: ProductRowWire): Product {
     piecesPerUnit: readPiecesPerUnit(product.piecesPerUnit, priceUnit),
     customUnitLabel: product.customUnitLabel ?? null,
     price: Number(product.price),
+    pricedForQuantity: product.pricedForQuantity ?? product.min ?? 1,
+    quantityPricingAvailable: product.quantityPricingAvailable ?? false,
     oldPrice: product.oldPrice == null ? undefined : Number(product.oldPrice),
     stock,
     inStock: product.inStock ?? (stock === null || stock > 0),

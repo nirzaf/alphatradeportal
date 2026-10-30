@@ -11,6 +11,11 @@ from .conftest import FakeResult, FakeRow, FakeSession, make_user, queue_session
 
 
 @pytest.fixture(autouse=True)
+def isolated_portal_read_policy(catalog_read_pricing_boundary):
+    return catalog_read_pricing_boundary
+
+
+@pytest.fixture(autouse=True)
 def fresh_readiness_cache():
     health.readiness_cache.clear()
     yield

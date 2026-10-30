@@ -2,7 +2,13 @@ import { PermissionGate } from "@alphatrade/shared";
 import { useEffectiveAccess, AccessState } from "@alphatrade/shared";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { BrowserRouter, useInRouterContext, useLocation, useNavigate } from "react-router-dom";
+import {
+  BrowserRouter,
+  Link,
+  useInRouterContext,
+  useLocation,
+  useNavigate,
+} from "react-router-dom";
 import {
   AsyncButton,
   Dialog,
@@ -16,6 +22,7 @@ import {
 } from "@alphatrade/shared";
 import type { Language, PortalData, ProductImageAsset, PriceUnit, User } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
+import { getAccessTokenClaims } from "@alphatrade/shared/auth";
 import { updateBuyerStatus } from "@/api/buyers";
 import {
   checkSkuAvailability,
@@ -31,6 +38,7 @@ import {
 } from "@/api/catalog";
 import { uploadMediaFiles } from "@/api/media";
 import type { AdminProductDetail, ProductCategory, StagedProductUpload } from "@/api/catalog";
+import type { SelectedCatalogProduct } from "@/api/catalogImports";
 import {
   useAdminCategories,
   useAdminCatalog,
@@ -77,6 +85,9 @@ const loadAdminUserManual = () => import("../manual/AdminUserManual");
 const loadBusinessContentSection = () => import("./BusinessContentSection");
 const BuyersSection = lazy(loadBuyersSection);
 const CatalogSection = lazy(loadCatalogSection);
+const CatalogImportDialog = lazy(() => import("./catalog/CatalogImportDialog"));
+const CatalogBulkEditDialog = lazy(() => import("./catalog/CatalogBulkEditDialog"));
+const CustomerCategoriesPanel = lazy(() => import("./pricing/CustomerCategoriesPanel"));
 const CategoryManagerDialog = lazy(() => import("./CategoryManagerDialog"));
 const OrdersSection = lazy(loadOrdersSection);
 const OverviewSection = lazy(loadOverviewSection);
@@ -89,6 +100,10 @@ const loadStaffSection = () => import("./StaffSection");
 const StaffSection = lazy(loadStaffSection);
 const loadSalesSection = () => import("./sales/SalesSection");
 const SalesSection = lazy(loadSalesSection);
+const loadInventorySection = () => import("./inventory/InventorySection");
+const InventorySection = lazy(loadInventorySection);
+const loadTasksSection = () => import("./tasks/TasksSection");
+const TasksSection = lazy(loadTasksSection);
 const BannerSection = lazy(() => import("./BannerSection"));
 
 type Props = {
@@ -116,6 +131,8 @@ const adminSectionPreload: Record<AdminSection, () => Promise<unknown>> = {
   "business-content": loadBusinessContentSection,
   staff: loadStaffSection,
   sales: loadSalesSection,
+  inventory: loadInventorySection,
+  tasks: loadTasksSection,
 };
 import { colomboInputToUtc, utcToColomboInput } from "./scheduledOfferForm";
 
@@ -285,6 +302,7 @@ function AdminDashboardContent({
     orderPage,
     orderNumber,
     claimId,
+    catalogView,
     catalogSearch,
     catalogCategory,
     catalogStock,
@@ -297,12 +315,30 @@ function AdminDashboardContent({
   } = queryState;
   const isCatalogStaff = user?.role === "catalog_staff";
   const access = useEffectiveAccess();
+  const taskScope = JSON.stringify([
+    access.principalKey,
+    access.data?.portal_role ?? null,
+    access.data?.access_version ?? null,
+    [...(access.data?.effective_permissions ?? [])].sort(),
+    Boolean(getAccessTokenClaims().support_session_id),
+  ]);
+  const previousTaskScope = useRef(taskScope);
+  useEffect(() => {
+    const previous = previousTaskScope.current;
+    if (previous !== taskScope || access.state === "denied") {
+      void queryClient.cancelQueries({ queryKey: ["admin", "tasks", previous] });
+      queryClient.removeQueries({ queryKey: ["admin", "tasks", previous] });
+      previousTaskScope.current = taskScope;
+    }
+  }, [access.state, queryClient, taskScope]);
   const allowedSections: Record<AdminSection, boolean> = {
     overview: access.can("reports.read"),
     sales: access.can("reports.read"),
+    inventory: access.can("inventory.read"),
+    tasks: access.can("tasks.read"),
     orders: access.can("orders.read"),
     buyers: access.can("buyers.read"),
-    catalog: access.can("catalog.read"),
+    catalog: access.can("catalog.read") || access.can("buyers.read"),
     media: access.can("media.read"),
     "business-content": access.can("business.settings.manage") || access.can("banners.write"),
     staff: access.can("staff.read"),
@@ -313,6 +349,8 @@ function AdminDashboardContent({
     [
       "overview",
       "catalog",
+      "inventory",
+      "tasks",
       "orders",
       "buyers",
       "media",
@@ -323,6 +361,9 @@ function AdminDashboardContent({
   ).find((value) => allowedSections[value]);
   const section = !hasExplicitSection && entrySection ? entrySection : requestedSection;
   const sectionAllowed = allowedSections[section];
+  const pricingView =
+    catalogView === "commercialPricing" ||
+    (!access.can("catalog.read") && access.can("buyers.read"));
   useEffect(() => {
     if (!hasExplicitSection && section !== "overview" && access.state === "ready") {
       const query = updateAdminQuery(location.search, { section });
@@ -361,6 +402,38 @@ function AdminDashboardContent({
   const uploadController = useRef<AbortController | null>(null);
   const dialogGeneration = useRef(0);
   const [showCategories, setShowCategories] = useState(false);
+  const [showCatalogImport, setShowCatalogImport] = useState(false);
+  const [catalogImportMounted, setCatalogImportMounted] = useState(false);
+  const [showCatalogBulk, setShowCatalogBulk] = useState(false);
+  const [catalogBulkMounted, setCatalogBulkMounted] = useState(false);
+  const [bulkSelectionLocked, setBulkSelectionLocked] = useState(false);
+  const [selectedCatalogProducts, setSelectedCatalogProducts] = useState<SelectedCatalogProduct[]>(
+    [],
+  );
+  const selectionScope = JSON.stringify([
+    access.principalKey,
+    user?.role ?? null,
+    access.data?.access_version ?? null,
+    [...(access.data?.effective_permissions ?? [])].sort(),
+    Boolean(getAccessTokenClaims().support_session_id),
+  ]);
+  const previousSelectionScope = useRef(selectionScope);
+  const selectionScopeCurrent = previousSelectionScope.current === selectionScope;
+  const visibleSelection = selectionScopeCurrent ? selectedCatalogProducts : [];
+  useEffect(() => {
+    if (previousSelectionScope.current !== selectionScope) {
+      previousSelectionScope.current = selectionScope;
+      setSelectedCatalogProducts([]);
+      setBulkSelectionLocked(false);
+      setShowCatalogBulk(false);
+    }
+  }, [selectionScope]);
+  useEffect(() => {
+    if (section !== "catalog" || pricingView) {
+      setShowCatalogImport(false);
+      setShowCatalogBulk(false);
+    }
+  }, [section, pricingView]);
   const [newCategoryName, setNewCategoryName] = useState("");
   const [newCategoryLocalized, setNewCategoryLocalized] = useState<Record<Language, string>>({
     en: "",
@@ -453,9 +526,11 @@ function AdminDashboardContent({
       inStock: catalogStock,
       activity: catalogActivity,
     },
-    sectionAllowed && section === "catalog",
+    sectionAllowed && section === "catalog" && !pricingView && access.can("catalog.read"),
   );
-  const categoriesQuery = useAdminCategories(sectionAllowed && section === "catalog");
+  const categoriesQuery = useAdminCategories(
+    sectionAllowed && section === "catalog" && !pricingView && access.can("catalog.read"),
+  );
   const categoryData = categoriesQuery.data;
   const categories = useMemo(() => categoryData ?? [], [categoryData]);
   const catalogProducts = catalogQuery.data?.items ?? [];
@@ -1917,7 +1992,9 @@ function AdminDashboardContent({
         inert={isMobileViewport && !navOpen ? true : undefined}
         tabIndex={-1}
       >
-        <div className={`space-y-1.5 overflow-x-hidden ${navCollapsed ? "p-2" : "p-3"}`}>
+        <div
+          className={`min-h-0 space-y-1.5 overflow-x-hidden overflow-y-auto ${navCollapsed ? "p-2" : "p-3"}`}
+        >
           <div
             className={`flex items-center mb-2 border-b border-slate-100 ${navCollapsed ? "justify-center py-2" : "justify-between px-3 py-3"}`}
           >
@@ -1977,6 +2054,42 @@ function AdminDashboardContent({
             >
               <BarChart3 size={18} aria-hidden="true" />
               {!navCollapsed && t("salesTitle")}
+            </button>
+          )}
+          {allowedSections.inventory && (
+            <button
+              type="button"
+              onClick={() => {
+                setSection("inventory");
+                onCloseNav();
+              }}
+              onMouseEnter={() => void adminSectionPreload.inventory()}
+              onFocus={() => void adminSectionPreload.inventory()}
+              className={`flex items-center rounded-xl text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"} ${section === "inventory" ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-100"}`}
+              aria-current={section === "inventory" ? "page" : undefined}
+              aria-label={t("inventoryTitle")}
+              title={navCollapsed ? t("inventoryTitle") : undefined}
+            >
+              <ClipboardList size={17} aria-hidden="true" className="shrink-0" />
+              {!navCollapsed && t("inventoryTitle")}
+            </button>
+          )}
+          {allowedSections.tasks && (
+            <button
+              type="button"
+              onClick={() => {
+                setSection("tasks");
+                onCloseNav();
+              }}
+              onMouseEnter={() => void adminSectionPreload.tasks()}
+              onFocus={() => void adminSectionPreload.tasks()}
+              className={`flex items-center rounded-xl text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"} ${section === "tasks" ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-100"}`}
+              aria-current={section === "tasks" ? "page" : undefined}
+              aria-label={t("tasksTitle")}
+              title={navCollapsed ? t("tasksTitle") : undefined}
+            >
+              <ClipboardList size={17} aria-hidden="true" className="shrink-0" />
+              {!navCollapsed && t("tasksTitle")}
             </button>
           )}
           {allowedSections.orders && (
@@ -2186,6 +2299,20 @@ function AdminDashboardContent({
 
       {/* Main Content Area */}
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full">
+        {queryState.taskReturn &&
+          queryState.taskId &&
+          section !== "tasks" &&
+          access.can("tasks.read") && (
+            <Link
+              className="mb-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand underline"
+              to={{
+                pathname: location.pathname,
+                search: `?${updateAdminQuery(location.search, { section: "tasks", taskReturn: undefined })}`,
+              }}
+            >
+              {t("tasksContextReturn")}
+            </Link>
+          )}
         <Suspense
           fallback={
             <div
@@ -2220,6 +2347,12 @@ function AdminDashboardContent({
               onOpenOrder={setSelectedOrderId}
               onDirtyChange={onBusinessContentDirtyChange}
             />
+          )}
+          {sectionAllowed && section === "inventory" && (
+            <InventorySection onDirtyChange={onBusinessContentDirtyChange} />
+          )}
+          {sectionAllowed && section === "tasks" && (
+            <TasksSection scope={taskScope} onDirtyChange={onBusinessContentDirtyChange} />
           )}
           {sectionAllowed && section === "orders" && (
             <OrdersSection
@@ -2312,6 +2445,37 @@ function AdminDashboardContent({
             )}
 
           {sectionAllowed && section === "catalog" && (
+            <nav className="mb-4 flex flex-wrap gap-2" aria-label={t("catalogManagement")}>
+              {access.can("catalog.read") && (
+                <Link
+                  className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 text-sm font-semibold aria-[current=page]:bg-slate-100"
+                  to={{
+                    pathname: location.pathname,
+                    search: `?${updateAdminQuery(location.search, { catalogView: "products" })}`,
+                  }}
+                  aria-current={!pricingView ? "page" : undefined}
+                >
+                  {t("catalog")}
+                </Link>
+              )}
+              {access.can("buyers.read") && (
+                <Link
+                  className="inline-flex min-h-11 items-center rounded-xl border border-slate-300 px-4 text-sm font-semibold aria-[current=page]:bg-slate-100"
+                  to={{
+                    pathname: location.pathname,
+                    search: `?${updateAdminQuery(location.search, { catalogView: "commercialPricing", productId: undefined })}`,
+                  }}
+                  aria-current={pricingView ? "page" : undefined}
+                >
+                  {t("commercialPricing")}
+                </Link>
+              )}
+            </nav>
+          )}
+          {sectionAllowed && section === "catalog" && pricingView && (
+            <CustomerCategoriesPanel onDirtyChange={onBusinessContentDirtyChange} />
+          )}
+          {sectionAllowed && section === "catalog" && !pricingView && (
             <>
               <CatalogSection
                 products={catalogProducts}
@@ -2334,6 +2498,66 @@ function AdminDashboardContent({
                 onPage={(page) => {
                   updateQuery({ catalogPage: page });
                 }}
+                {...(access.state === "ready" &&
+                !getAccessTokenClaims().support_session_id &&
+                access.can("catalog.read") &&
+                (access.can("catalog.write") ||
+                  access.can("catalog.prices.write") ||
+                  access.can("inventory.adjust"))
+                  ? {
+                      onImport: () => {
+                        setCatalogImportMounted(true);
+                        setShowCatalogImport(true);
+                      },
+                    }
+                  : {})}
+                {...(access.state === "ready" &&
+                !getAccessTokenClaims().support_session_id &&
+                access.can("catalog.read") &&
+                (access.can("catalog.write") ||
+                  access.can("catalog.prices.write") ||
+                  access.can("inventory.adjust"))
+                  ? {
+                      selectedProductIds: new Set(
+                        visibleSelection.map((product) => product.product_id),
+                      ),
+                      selectionLocked: selectionScopeCurrent && bulkSelectionLocked,
+                      onClearSelection: () => setSelectedCatalogProducts([]),
+                      onToggleSelection: (product: AdminProductDetail, selected: boolean) => {
+                        if (
+                          !selectionScopeCurrent ||
+                          bulkSelectionLocked ||
+                          !Number.isSafeInteger(product.id) ||
+                          !product.updatedAt
+                        )
+                          return;
+                        setSelectedCatalogProducts((current) => {
+                          const id = String(product.id);
+                          if (!selected) return current.filter((item) => item.product_id !== id);
+                          if (
+                            current.length >= 500 ||
+                            current.some((item) => item.product_id === id)
+                          )
+                            return current;
+                          return [
+                            ...current,
+                            {
+                              product_id: id,
+                              expected_updated_at: product.updatedAt!,
+                              name: product.name,
+                              sku: product.sku,
+                              active: product.active,
+                              inventoryInitialized: product.inventoryInitialized,
+                            },
+                          ];
+                        });
+                      },
+                      onBulkEdit: () => {
+                        setCatalogBulkMounted(true);
+                        setShowCatalogBulk(true);
+                      },
+                    }
+                  : {})}
                 onManageCategories={() => setShowCategories(true)}
                 onAddProduct={() => {
                   dialogGeneration.current += 1;
@@ -2931,6 +3155,35 @@ function AdminDashboardContent({
         )}
       </main>
 
+      <Suspense fallback={null}>
+        {catalogBulkMounted && (
+          <CatalogBulkEditDialog
+            open={showCatalogBulk && section === "catalog" && !pricingView}
+            selected={visibleSelection}
+            onClose={() => setShowCatalogBulk(false)}
+            onPendingChange={setBulkSelectionLocked}
+            onDenied={() => {
+              setSelectedCatalogProducts([]);
+              setBulkSelectionLocked(false);
+            }}
+            onComplete={() => {
+              setSelectedCatalogProducts([]);
+              void Promise.allSettled([refreshCatalog(), onPortalRefresh()]);
+            }}
+          />
+        )}
+      </Suspense>
+      <Suspense fallback={null}>
+        {catalogImportMounted && (
+          <CatalogImportDialog
+            open={showCatalogImport && section === "catalog" && !pricingView}
+            onClose={() => setShowCatalogImport(false)}
+            onComplete={() => {
+              void Promise.allSettled([refreshCatalog(), onPortalRefresh()]);
+            }}
+          />
+        )}
+      </Suspense>
       <Suspense fallback={null}>
         {pickerTarget !== null && (
           <MediaPickerModal

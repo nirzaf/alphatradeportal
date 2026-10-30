@@ -15,8 +15,13 @@ const orderApi = vi.hoisted(() => ({
 }));
 vi.mock("@/api/adminOrderDetail", () => orderApi);
 // These domain panels have their own query-provider and permission tests.
+vi.mock("@/components/dashboard/orders/PhysicalReturnsPanel", () => ({ default: () => null }));
 vi.mock("@/components/dashboard/sales/SalesAttributionPanel", () => ({ default: () => null }));
 vi.mock("@/components/dashboard/sales/SalesAdjustmentsPanel", () => ({ default: () => null }));
+
+vi.mock("@/components/dashboard/orders/OrderActivityPanel", () => ({
+  default: ({ fallback }: { fallback?: React.ReactNode }) => <>{fallback}</>,
+}));
 
 const submittedOrder = {
   id: 21,

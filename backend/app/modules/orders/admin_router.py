@@ -16,7 +16,10 @@ from sqlalchemy import func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.buyers.public import User
-from app.modules.inventory.public import InventoryError, release_reservations_for_items
+from app.modules.inventory.public import (
+    fence_order_inventory_effects,
+    release_reservations_for_items,
+)
 from app.modules.notifications.public import create_notification, queue_email
 from app.modules.orders.detail import build_order_detail
 from app.modules.orders.lifecycle import OrderLifecycleError, transition_order_lifecycle
@@ -280,7 +283,13 @@ async def approve_order(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Approve a submitted order (`submitted` → `approved`)."""
-    result = await db.execute(select(Order).where(Order.id == order_id).with_for_update())
+    await fence_order_inventory_effects(db, [order_id], actor_id=admin.id, action=None)
+    result = await db.execute(
+        select(Order)
+        .where(Order.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -304,7 +313,13 @@ async def reject_order(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="A rejection reason is required",
         )
-    result = await db.execute(select(Order).where(Order.id == order_id).with_for_update())
+    await fence_order_inventory_effects(db, [order_id], actor_id=admin.id, action="release")
+    result = await db.execute(
+        select(Order)
+        .where(Order.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -322,7 +337,13 @@ async def alter_order(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Modify submitted order items (partial quantity reduction / complete removal)."""
-    result = await db.execute(select(Order).where(Order.id == order_id).with_for_update())
+    await fence_order_inventory_effects(db, [order_id], actor_id=admin.id, action="resize")
+    result = await db.execute(
+        select(Order)
+        .where(Order.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -354,7 +375,6 @@ async def alter_order(
         select(OrderItem)
         .where(OrderItem.order_id == order.id)
         .order_by(OrderItem.product_id, OrderItem.id)
-        .with_for_update()
     )
     current_items = items_result.scalars().all()
     items_by_id = {item.id: item for item in current_items}
@@ -392,6 +412,28 @@ async def alter_order(
         )
         _validate_reason(item_code, item_custom, label=f"Item '{item.product_name or item.sku}'")
 
+    released_items = [
+        {
+            "order_item_id": alt.item_id,
+            "product_id": items_by_id[alt.item_id].product_id,
+            "quantity": items_by_id[alt.item_id].quantity - alt.quantity,
+            "final_quantity": alt.quantity,
+        }
+        for alt in body.items
+        if alt.quantity < items_by_id[alt.item_id].quantity
+    ]
+    if released_items:
+        await release_reservations_for_items(
+            db,
+            released_items,
+            order_id=order.id,
+            actor_id=admin.id,
+            request_id=request.headers.get("x-request-id"),
+            enable_inventory=bool(order.inventory_reservation_active),
+        )
+        if order.inventory_reservation_active:
+            await db.refresh(order, attribute_names=["inventory_effect_version"])
+
     previous_snapshot = [
         {
             "id": item.id,
@@ -408,7 +450,6 @@ async def alter_order(
     ]
     previous_total = order.total_amount
     changes_made: list[str] = []
-    released_items: list[dict[str, Any]] = []
 
     for alt in body.items:
         item = items_by_id[alt.item_id]
@@ -419,13 +460,6 @@ async def alter_order(
             alt.reason_code, alt.custom_reason, body.reason_code, body.custom_reason or body.reason
         )
         prev_qty = item.quantity
-        diff = prev_qty - alt.quantity
-
-        if diff > 0:
-            released_items.append(
-                {"product_id": item.product_id, "quantity": diff, "fulfilled_quantity": 0}
-            )
-
         if alt.quantity == 0:
             changes_made.append(f"Removed '{item.product_name or item.sku}' (was {prev_qty})")
             db.add(
@@ -477,23 +511,6 @@ async def alter_order(
             detail="No item quantities were changed or removed",
         )
 
-    if released_items:
-        try:
-            await release_reservations_for_items(
-                db,
-                released_items,
-                enable_inventory=bool(order.inventory_reservation_active),
-            )
-        except InventoryError as error:
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail={
-                    "code": error.code,
-                    "detail": error.code,
-                    "message": "The order reservation changed; refresh and try again",
-                },
-            ) from error
-
     # Recalculate remaining items
     remaining_items = list(items_by_id.values())
     if not remaining_items:
@@ -501,6 +518,9 @@ async def alter_order(
         # submitted -> rejected terminal transition.
         from decimal import Decimal
 
+        # Resize already cleared every owned allocation before line deletion;
+        # terminal lifecycle must not post a second full release.
+        order.inventory_reservation_active = False
         order.total_amount = Decimal("0.00")
         order.item_count = 0
         order.rejection_reason = formatted_reason
@@ -631,7 +651,22 @@ async def update_order_status(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Update the fulfilment status of an approved order (processing/dispatched/delivered/cancelled)."""
-    result = await db.execute(select(Order).where(Order.id == order_id).with_for_update())
+    await fence_order_inventory_effects(
+        db,
+        [order_id],
+        actor_id=admin.id,
+        action="dispatch"
+        if body.status == "dispatched"
+        else "release"
+        if body.status == "cancelled"
+        else None,
+    )
+    result = await db.execute(
+        select(Order)
+        .where(Order.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")
@@ -649,6 +684,7 @@ async def update_fulfillment(
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
     """Edit fulfillment quantities before dispatch (spec §10.2)."""
+    await fence_order_inventory_effects(db, [order_id], actor_id=admin.id, action=None)
     result = await db.execute(
         select(Order)
         .where(Order.id == order_id)
@@ -724,7 +760,22 @@ async def record_shipment(
     db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
     admin: Annotated[User, Depends(require_role("admin"))],
 ) -> dict[str, Any]:
-    result = await db.execute(select(Order).where(Order.id == order_id).with_for_update())
+    await fence_order_inventory_effects(
+        db,
+        [order_id],
+        actor_id=admin.id,
+        action="dispatch"
+        if body.status == "dispatched"
+        else "release"
+        if body.status == "cancelled"
+        else None,
+    )
+    result = await db.execute(
+        select(Order)
+        .where(Order.id == order_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
     order = result.scalar_one_or_none()
     if order is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Order not found")

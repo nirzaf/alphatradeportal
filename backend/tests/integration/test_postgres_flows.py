@@ -47,6 +47,7 @@ async def submit(api_client, *, quantity: int, key: str):
     )
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_concurrent_orders_do_not_oversell(api_client):
     first, second = await asyncio.gather(
         submit(api_client, quantity=6, key="stock-race-a"),
@@ -58,6 +59,7 @@ async def test_concurrent_orders_do_not_oversell(api_client):
     assert await scalar("SELECT count(*) FROM orders") == 1
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_concurrent_idempotency_replays_the_winner(api_client):
     first, second = await asyncio.gather(
         submit(api_client, quantity=2, key="same-submission"),
@@ -70,6 +72,7 @@ async def test_concurrent_idempotency_replays_the_winner(api_client):
     assert await scalar("SELECT count(*) FROM idempotency_keys") == 1
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_retention_purges_only_expired_idempotency_keys_in_bounded_batches(api_client):
     for key in ("expired-a", "expired-b", "still-live"):
         assert (await submit(api_client, quantity=1, key=key)).status_code == 200
@@ -113,7 +116,9 @@ async def test_retention_purges_only_expired_idempotency_keys_in_bounded_batches
     )
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_order_side_effects_commit_together(api_client):
+    before_audits = await scalar("SELECT count(*) FROM audit_events")
     response = await submit(api_client, quantity=2, key="atomic-order")
     assert response.status_code == 200
 
@@ -132,7 +137,7 @@ async def test_order_side_effects_commit_together(api_client):
         "order_status_history": 1,
         "notifications": 2,
         "email_outbox": 2,
-        "audit_events": 1,
+        "audit_events": before_audits + 2,  # reservation + order submission
     }
     async with async_session() as session:
         recipients = (
@@ -224,11 +229,13 @@ async def test_media_metadata_update_rolls_back_when_audit_fails(api_client, mon
     )
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_database_failure_rolls_back_every_order_side_effect(api_client, monkeypatch):
     async def fail_audit(*_args, **_kwargs):
         raise RuntimeError("forced audit failure")
 
     monkeypatch.setattr("app.modules.orders.router.record_audit_event", fail_audit)
+    before_audits = await scalar("SELECT count(*) FROM audit_events")
     response = await submit(api_client, quantity=2, key="rollback-order")
     assert response.status_code == 500
     for table in [
@@ -236,10 +243,10 @@ async def test_database_failure_rolls_back_every_order_side_effect(api_client, m
         "order_status_history",
         "notifications",
         "email_outbox",
-        "audit_events",
         "idempotency_keys",
     ]:
         assert await scalar(f"SELECT count(*) FROM {table}") == 0
+    assert await scalar("SELECT count(*) FROM audit_events") == before_audits
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
 
 
@@ -276,10 +283,12 @@ async def test_buyer_lifecycle_outbox_failure_rolls_back_transition(api_client, 
         assert await scalar(f"SELECT count(*) FROM {table}") == 0
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_order_lifecycle_outbox_failure_rolls_back_transition(api_client, monkeypatch):
     created = await submit(api_client, quantity=2, key="approval-outbox-rollback")
     assert created.status_code == 200
     order_id = await scalar("SELECT id FROM orders")
+    before_audits = await scalar("SELECT count(*) FROM audit_events")
 
     async def fail_outbox(*_args, **_kwargs):
         raise RuntimeError("forced order outbox failure")
@@ -297,7 +306,7 @@ async def test_order_lifecycle_outbox_failure_rolls_back_transition(api_client, 
     # add none of its own durable effects.
     assert await scalar("SELECT count(*) FROM notifications") == 2
     assert await scalar("SELECT count(*) FROM email_outbox") == 2
-    assert await scalar("SELECT count(*) FROM audit_events") == 1
+    assert await scalar("SELECT count(*) FROM audit_events") == before_audits
 
 
 async def test_database_constraints_reject_invalid_product_and_order_state(api_client):
@@ -351,6 +360,7 @@ async def test_database_pool_exhaustion_and_slow_queries_are_bounded():
         await bounded_query.dispose()
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_cancellation_releases_reservation_once(api_client):
     created = await submit(api_client, quantity=4, key="cancel-once")
     assert created.status_code == 200
@@ -379,6 +389,7 @@ async def test_cancellation_releases_reservation_once(api_client):
     assert await scalar("SELECT count(*) FROM media_assets WHERE status='archived'") == 1
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_concurrent_cancellation_releases_reservation_exactly_once(api_client):
     created = await submit(api_client, quantity=4, key="concurrent-cancel")
     assert created.status_code == 200
@@ -403,6 +414,7 @@ async def test_concurrent_cancellation_releases_reservation_exactly_once(api_cli
     )
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_reservation_expiry_uses_persisted_order_marker_not_runtime_flag(api_client):
     owned = await submit(api_client, quantity=2, key="expiry-marker-true")
     assert owned.status_code == 200
@@ -487,6 +499,7 @@ async def test_reservation_expiry_uses_persisted_order_marker_not_runtime_flag(a
     ("fulfilled_quantity", "expected_stock", "expected_fulfilled"),
     [(None, 6, 4), (0, 10, 0), (3, 7, 3)],
 )
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_dispatch_persists_actual_quantity_and_clears_full_reservation(
     api_client, fulfilled_quantity, expected_stock, expected_fulfilled
 ):
@@ -541,6 +554,7 @@ async def test_dispatch_persists_actual_quantity_and_clears_full_reservation(
     )
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_fulfillment_update_serializes_with_dispatch(api_client):
     created = await submit(api_client, quantity=4, key="fulfillment-dispatch-race")
     assert created.status_code == 200
@@ -583,6 +597,7 @@ async def test_fulfillment_update_serializes_with_dispatch(api_client):
     assert await scalar("SELECT reserved_stock FROM products WHERE sku='INT-TEA'") == 0
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_approved_order_alteration_conflicts_without_commercial_or_invoice_changes(
     api_client,
 ):

@@ -7,8 +7,13 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.inventory.public import (
+    fence_order_inventory_effects,
+    prepare_order_inventory_batch,
+)
 from app.modules.orders.lifecycle import transition_order_lifecycle
 from app.modules.orders.models import Order
+from app.platform.auth.policy import policy_lock
 from app.platform.database.database import async_session
 from app.platform.observability.observability import context as observability_context
 from app.platform.observability.observability import log_event, new_correlation_id
@@ -29,10 +34,11 @@ async def release_expired_reservations(
     effective_now = now or datetime.now(timezone.utc)
     cutoff = effective_now - timedelta(days=settings.reservation_expiry_days)
     limit = batch_size or settings.reservation_expiry_batch_size
-    orders = (
+    await policy_lock(db)
+    candidates = list(
         (
-            await db.execute(
-                select(Order)
+            await db.scalars(
+                select(Order.id)
                 .where(
                     Order.status == "submitted",
                     Order.created_at <= cutoff,
@@ -40,11 +46,31 @@ async def release_expired_reservations(
                 )
                 .order_by(Order.created_at, Order.id)
                 .limit(limit)
-                .with_for_update(skip_locked=True)
             )
+        ).all()
+    )
+    claimed = await fence_order_inventory_effects(
+        db, candidates, actor_id=None, action="release", skip_locked=True
+    )
+    orders = (
+        list(
+            (
+                await db.scalars(
+                    select(Order)
+                    .where(
+                        Order.id.in_(claimed),
+                        Order.status == "submitted",
+                        Order.created_at <= cutoff,
+                        Order.inventory_reservation_active.is_(True),
+                    )
+                    .order_by(Order.id)
+                    .with_for_update(skip_locked=True)
+                    .execution_options(populate_existing=True)
+                )
+            ).all()
         )
-        .scalars()
-        .all()
+        if claimed
+        else []
     )
     if not orders:
         log_event(
@@ -61,6 +87,7 @@ async def release_expired_reservations(
         return 0
 
     order_ids = [order.id for order in orders]
+    await prepare_order_inventory_batch(db, order_ids)
     for order in orders:
         await transition_order_lifecycle(
             db,
