@@ -24,35 +24,35 @@ The initial inspection used `94e9f46a7ca560e5e7bfab5637ee059ebdf2f78c`. Main adv
 
 “Implemented / SOUND” means the opened source satisfies the stated narrow requirement with no evidenced change needed here; it does not certify unexecuted runtime or production acceptance. “Missing” is scoped to the opened owning model, public composition and client surface, not a claim that every repository byte was executed.
 
-| Feature | Atomic requirement | Status | Evidence | Action |
-| --- | --- | --- | --- | --- |
-| 01 · G5-06 | Persist order transition, role, reason and time | Implemented / SOUND | `backend/app/modules/orders/models.py:148-164`; `backend/app/modules/orders/lifecycle.py:295-318` | Preserve; no replacement history system. |
-| 01 · G5-06 | Show the responsible person without exposing unrelated account data | Partial / PARTIAL | `backend/app/modules/orders/detail.py:20-108` projects role/reason/time, not a named operator; `admin-frontend/src/api/adminOrderDetail.ts:1-5` uses the shared order projection. | T002–T003, T005. Separate admin projection. |
-| 01 · G5-06 | Append private operational notes with accountable authorship | Missing / PARTIAL parent | `backend/app/modules/orders/schemas.py:100-149` contains shared order notes/history, not an admin-only notes command; `backend/app/modules/orders/admin_router.py:145-240` has list/detail. | T002, T004–T005. Do not repurpose buyer notes. |
-| 02 · G3-02 | Warehouse/zone/floor/bin identity, hierarchy and active state | Missing / MISSING | `backend/app/modules/inventory/models.py:1-21` contains only StockAdjustment; `backend/app/model_registry.py:1-97`; `backend/app/main.py:135-169` has no location entry point. | T006–T008. |
-| 02 · G3-02 | Trace balances to real or explicitly unallocated locations | Missing / MISSING | `backend/app/modules/catalog/models.py:66-103` stores product totals only. | T009–T011, T017–T018. |
-| 03 · G3-03 | Maintain atomic product reservations and shipped deductions | Implemented / SOUND | `backend/app/modules/inventory/services.py:336-444`; `backend/tests/test_inventory_lifecycle.py:52-119` | Preserve semantics while adding location/ledger effects. |
-| 03 · G3-03 | Persist receipt, reservation, release, transfer, pick, dispatch and correction facts | Missing / MISSING | `backend/app/modules/inventory/services.py:361-444` changes counters and emits logs; `backend/app/modules/inventory/models.py:1-21` is not a general movement ledger. | T009–T015. |
-| 04 · G3-01 | Expose on-hand/reserved and conditional exact buyer stock | Implemented / SOUND | `backend/app/modules/catalog/models.py:66-103`; `backend/app/modules/catalog/products_router.py:185-245` | Preserve existing visibility permission. |
-| 04 · G3-01 | Exclude non-sellable stock consistently from availability | Partial / PARTIAL | `backend/app/modules/catalog/models.py:101-103`; `backend/app/modules/buyers/features_router.py:30-94`; `backend/app/modules/reporting/portal_router.py:209-240` use stock minus reserved. | T009, T016–T018. |
-| 05 · G3-04 | Protect product edits with permissions, version preconditions and audit | Implemented / SOUND | `backend/app/modules/catalog/products_router.py:1446-1566`; `backend/app/modules/catalog/access.py:10-65` | Preserve; change only stock-write ownership. |
-| 05 · G3-04 | Require reasoned inventory corrections and independent approval | Partial / PARTIAL | `backend/app/modules/inventory/models.py:8-21`; `backend/app/modules/catalog/products_router.py:1526-1552` uses product projection writes rather than an adjustment command. | T015, T019–T021. |
-| 06 · G3-08 | Count sessions, baseline versions, variance and atomic reconciliation | Partial / PARTIAL | `backend/app/modules/inventory/models.py:1-21`; `backend/app/modules/inventory/services.py:336-539` has order effects, not cycle-count state. | T022–T025. |
-| 07 · G5-01 | Preserve guarded delivery/cancellation and reservation ownership | Implemented / SOUND | `backend/app/modules/orders/lifecycle.py:168-318`; `backend/tests/test_inventory_lifecycle.py:69-119` | No replacement order state machine. |
-| 07 · G5-01 | Receive, quarantine, inspect, restock or write off returned goods | Partial / PARTIAL | `backend/app/modules/orders/claims_router.py:583-650` resolves claims and notifications without physical receipt; `backend/app/modules/orders/models.py:291-320` defines report-only reductions separately. | T026–T030. |
-| 08 · G4-02 | Retain free-text business type and staff sales attribution | Implemented / SOUND | `backend/app/modules/buyers/models.py:75-103` | Do not reinterpret these fields as a pricing tier. |
-| 08 · G4-02 | Approved commercial categories and versioned buyer assignments | Partial / PARTIAL | `backend/app/modules/buyers/models.py:39-103`; `backend/app/modules/catalog/models.py:28-103` lack the requested category assignment model. | T031–T034. |
-| 09 · G4-03 | Resolve base and scheduled offers with explicit UTC windows | Implemented / SOUND | `backend/app/modules/catalog/pricing.py:10-67` | Preserve as inputs to contextual pricing. |
-| 09 · G4-03 | Apply buyer/category quantity bands consistently | Partial / PARTIAL | `backend/app/modules/catalog/pricing.py:34-48` has no buyer/quantity context; `backend/app/modules/catalog/service.py:585-655,755-815`; `buyers-frontend/src/components/catalog/CartDrawer.tsx:260-340` quotes product details without quantities. | T035–T040. |
-| 10 · G4-06 | Validate and atomically apply JSON product batches | Implemented / SOUND | `backend/app/modules/catalog/products_router.py:1971-2017,2240-2476`; `backend/app/modules/catalog/router.py:156-220` delegates compatibility writes. | Reuse validation and mutation ownership. |
-| 10 · G4-06 | Parse CSV/XLSX, map columns, preview and replay safely | Partial / PARTIAL | `backend/app/modules/catalog/products_router.py:1971-2006` accepts JSON products; `backend/requirements.in:1-19` declares no spreadsheet parser. | T041–T046. |
-| 11 · G4-07 | Preview only intended field changes and retain per-row outcomes | Partial / PARTIAL | `backend/app/modules/catalog/products_router.py:2240-2476` supports projections and aggregate audit, but not an immutable reviewed edit plan. | T043, T047–T049. |
-| 11 · G4-07 | Prevent catalog bulk operations from bypassing inventory policy | Partial / PARTIAL | `backend/app/modules/catalog/products_router.py:2110-2160,2345-2375`; `backend/app/modules/catalog/router.py:156-205` forward stock fields. | T015, T045, T048–T049. |
-| 12 · G6-01 | Assign internal tasks to eligible staff with due dates and priorities | Missing / MISSING | `backend/app/model_registry.py:1-97`; `backend/app/main.py:135-169`; `admin-frontend/src/components/dashboard/adminDashboardQuery.ts:1-24` do not compose an internal-task model/route/section. | T050–T052. |
-| 13 · G6-03 | Enforce versioned task state transitions and accountable history | Missing / MISSING | Same explicit composition boundaries: `backend/app/model_registry.py:1-97`; `backend/app/main.py:135-169`. | T053–T054. |
-| 14 · G6-02 | Link tasks to authorized orders/products/locations | Missing / MISSING | `backend/app/model_registry.py:1-97`; `admin-frontend/src/components/dashboard/adminDashboardQuery.ts:37-70` has business selectors but no task links. | T055–T057. |
-| 15 · G8-02 | Cache static assets and block unsafe offline business actions | Implemented / SOUND | `buyers-frontend/vite.config.ts:46-60`; `packages/shared/src/pwa/PwaBoundary.tsx:183-205,279-313` | Preserve static service-worker allowlist and revalidation boundary. |
-| 15 · G8-02 | Show an approved non-sensitive read view while offline | Partial / PARTIAL | `packages/shared/src/pwa/PwaBoundary.tsx:279-313` shows connection controls while hiding application content; public delivery text is available at `backend/app/modules/administration/business_content_router.py:39-87`. | T058–T059. Public delivery guide only. |
+| Feature    | Atomic requirement                                                                   | Status                   | Evidence                                                                                                                                                                                                                                           | Action                                                              |
+| ---------- | ------------------------------------------------------------------------------------ | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| 01 · G5-06 | Persist order transition, role, reason and time                                      | Implemented / SOUND      | `backend/app/modules/orders/models.py:148-164`; `backend/app/modules/orders/lifecycle.py:295-318`                                                                                                                                                  | Preserve; no replacement history system.                            |
+| 01 · G5-06 | Show the responsible person without exposing unrelated account data                  | Partial / PARTIAL        | `backend/app/modules/orders/detail.py:20-108` projects role/reason/time, not a named operator; `admin-frontend/src/api/adminOrderDetail.ts:1-5` uses the shared order projection.                                                                  | T002–T003, T005. Separate admin projection.                         |
+| 01 · G5-06 | Append private operational notes with accountable authorship                         | Missing / PARTIAL parent | `backend/app/modules/orders/schemas.py:100-149` contains shared order notes/history, not an admin-only notes command; `backend/app/modules/orders/admin_router.py:145-240` has list/detail.                                                        | T002, T004–T005. Do not repurpose buyer notes.                      |
+| 02 · G3-02 | Warehouse/zone/floor/bin identity, hierarchy and active state                        | Missing / MISSING        | `backend/app/modules/inventory/models.py:1-21` contains only StockAdjustment; `backend/app/model_registry.py:1-97`; `backend/app/main.py:135-169` has no location entry point.                                                                     | T006–T008.                                                          |
+| 02 · G3-02 | Trace balances to real or explicitly unallocated locations                           | Missing / MISSING        | `backend/app/modules/catalog/models.py:66-103` stores product totals only.                                                                                                                                                                         | T009–T011, T017–T018.                                               |
+| 03 · G3-03 | Maintain atomic product reservations and shipped deductions                          | Implemented / SOUND      | `backend/app/modules/inventory/services.py:336-444`; `backend/tests/test_inventory_lifecycle.py:52-119`                                                                                                                                            | Preserve semantics while adding location/ledger effects.            |
+| 03 · G3-03 | Persist receipt, reservation, release, transfer, pick, dispatch and correction facts | Missing / MISSING        | `backend/app/modules/inventory/services.py:361-444` changes counters and emits logs; `backend/app/modules/inventory/models.py:1-21` is not a general movement ledger.                                                                              | T009–T015.                                                          |
+| 04 · G3-01 | Expose on-hand/reserved and conditional exact buyer stock                            | Implemented / SOUND      | `backend/app/modules/catalog/models.py:66-103`; `backend/app/modules/catalog/products_router.py:185-245`                                                                                                                                           | Preserve existing visibility permission.                            |
+| 04 · G3-01 | Exclude non-sellable stock consistently from availability                            | Partial / PARTIAL        | `backend/app/modules/catalog/models.py:101-103`; `backend/app/modules/buyers/features_router.py:30-94`; `backend/app/modules/reporting/portal_router.py:209-240` use stock minus reserved.                                                         | T009, T016–T018.                                                    |
+| 05 · G3-04 | Protect product edits with permissions, version preconditions and audit              | Implemented / SOUND      | `backend/app/modules/catalog/products_router.py:1446-1566`; `backend/app/modules/catalog/access.py:10-65`                                                                                                                                          | Preserve; change only stock-write ownership.                        |
+| 05 · G3-04 | Require reasoned inventory corrections and independent approval                      | Partial / PARTIAL        | `backend/app/modules/inventory/models.py:8-21`; `backend/app/modules/catalog/products_router.py:1526-1552` uses product projection writes rather than an adjustment command.                                                                       | T015, T019–T021.                                                    |
+| 06 · G3-08 | Count sessions, baseline versions, variance and atomic reconciliation                | Partial / PARTIAL        | `backend/app/modules/inventory/models.py:1-21`; `backend/app/modules/inventory/services.py:336-539` has order effects, not cycle-count state.                                                                                                      | T022–T025.                                                          |
+| 07 · G5-01 | Preserve guarded delivery/cancellation and reservation ownership                     | Implemented / SOUND      | `backend/app/modules/orders/lifecycle.py:168-318`; `backend/tests/test_inventory_lifecycle.py:69-119`                                                                                                                                              | No replacement order state machine.                                 |
+| 07 · G5-01 | Receive, quarantine, inspect, restock or write off returned goods                    | Partial / PARTIAL        | `backend/app/modules/orders/claims_router.py:583-650` resolves claims and notifications without physical receipt; `backend/app/modules/orders/models.py:291-320` defines report-only reductions separately.                                        | T026–T030.                                                          |
+| 08 · G4-02 | Retain free-text business type and staff sales attribution                           | Implemented / SOUND      | `backend/app/modules/buyers/models.py:75-103`                                                                                                                                                                                                      | Do not reinterpret these fields as a pricing tier.                  |
+| 08 · G4-02 | Approved commercial categories and versioned buyer assignments                       | Partial / PARTIAL        | `backend/app/modules/buyers/models.py:39-103`; `backend/app/modules/catalog/models.py:28-103` lack the requested category assignment model.                                                                                                        | T031–T034.                                                          |
+| 09 · G4-03 | Resolve base and scheduled offers with explicit UTC windows                          | Implemented / SOUND      | `backend/app/modules/catalog/pricing.py:10-67`                                                                                                                                                                                                     | Preserve as inputs to contextual pricing.                           |
+| 09 · G4-03 | Apply buyer/category quantity bands consistently                                     | Partial / PARTIAL        | `backend/app/modules/catalog/pricing.py:34-48` has no buyer/quantity context; `backend/app/modules/catalog/service.py:585-655,755-815`; `buyers-frontend/src/components/catalog/CartDrawer.tsx:260-340` quotes product details without quantities. | T035–T040.                                                          |
+| 10 · G4-06 | Validate and atomically apply JSON product batches                                   | Implemented / SOUND      | `backend/app/modules/catalog/products_router.py:1971-2017,2240-2476`; `backend/app/modules/catalog/router.py:156-220` delegates compatibility writes.                                                                                              | Reuse validation and mutation ownership.                            |
+| 10 · G4-06 | Parse CSV/XLSX, map columns, preview and replay safely                               | Partial / PARTIAL        | `backend/app/modules/catalog/products_router.py:1971-2006` accepts JSON products; `backend/requirements.in:1-19` declares no spreadsheet parser.                                                                                                   | T041–T046.                                                          |
+| 11 · G4-07 | Preview only intended field changes and retain per-row outcomes                      | Partial / PARTIAL        | `backend/app/modules/catalog/products_router.py:2240-2476` supports projections and aggregate audit, but not an immutable reviewed edit plan.                                                                                                      | T043, T047–T049.                                                    |
+| 11 · G4-07 | Prevent catalog bulk operations from bypassing inventory policy                      | Partial / PARTIAL        | `backend/app/modules/catalog/products_router.py:2110-2160,2345-2375`; `backend/app/modules/catalog/router.py:156-205` forward stock fields.                                                                                                        | T015, T045, T048–T049.                                              |
+| 12 · G6-01 | Assign internal tasks to eligible staff with due dates and priorities                | Missing / MISSING        | `backend/app/model_registry.py:1-97`; `backend/app/main.py:135-169`; `admin-frontend/src/components/dashboard/adminDashboardQuery.ts:1-24` do not compose an internal-task model/route/section.                                                    | T050–T052.                                                          |
+| 13 · G6-03 | Enforce versioned task state transitions and accountable history                     | Missing / MISSING        | Same explicit composition boundaries: `backend/app/model_registry.py:1-97`; `backend/app/main.py:135-169`.                                                                                                                                         | T053–T054.                                                          |
+| 14 · G6-02 | Link tasks to authorized orders/products/locations                                   | Missing / MISSING        | `backend/app/model_registry.py:1-97`; `admin-frontend/src/components/dashboard/adminDashboardQuery.ts:37-70` has business selectors but no task links.                                                                                             | T055–T057.                                                          |
+| 15 · G8-02 | Cache static assets and block unsafe offline business actions                        | Implemented / SOUND      | `buyers-frontend/vite.config.ts:46-60`; `packages/shared/src/pwa/PwaBoundary.tsx:183-205,279-313`                                                                                                                                                  | Preserve static service-worker allowlist and revalidation boundary. |
+| 15 · G8-02 | Show an approved non-sensitive read view while offline                               | Partial / PARTIAL        | `packages/shared/src/pwa/PwaBoundary.tsx:279-313` shows connection controls while hiding application content; public delivery text is available at `backend/app/modules/administration/business_content_router.py:39-87`.                          | T058–T059. Public delivery guide only.                              |
 
 ## 3. Confirmed Findings
 
@@ -75,15 +75,15 @@ The initial inspection used `94e9f46a7ca560e5e7bfab5637ee059ebdf2f78c`. Main adv
 
 No implementation task is justified by an unconfirmed defect hypothesis. The following seven questions concern environment equivalence, business approval or missing operational facts. Defaults make local implementation deterministic; a release gate is not waived by choosing a default.
 
-| ID | Open question | Recommended default for the agent | Impact / closure condition |
-| --- | --- | --- | --- |
-| OQ-01 | Does the executing disk checkout match the audited source, including uncommitted work? | P0: inspect disk, fetch without reset, record HEAD/origin/main/diff, reopen all affected files and compare against this SHA. Do not apply tasks blindly to drift. | All execution is conditional on disk reconciliation. Preserve peer edits; update this spec's evidence when behavior changed. |
-| OQ-02 | Has the canonical exclusion of locations and tiers been superseded? | Treat this request as authorization to specify, not deploy, the expansion. Use the bounded location and pricing contracts here for local development. | Product-owner approval is required before changing canonical release scope or enabling these capabilities in production. Other phases need not wait. |
-| OQ-03 | What are the actual physical opening allocations and legacy unit facts? | Preserve numeric product counters in an explicitly virtual UNALLOCATED bin; never invent real bins, missing delivered quantities or unit conversions. Refuse a mismatched reservation backfill. | Physical allocation/count acceptance is operational input. An unknown historical return unit is blocked, not guessed. |
-| OQ-04 | Which customer/quantity/offer price wins? | Lowest eligible price; one non-stacked winner. Resolve each target's highest eligible quantity band first. Tie order: buyer rule, category rule, active offer, base. | Fixtures and implementation use this default. Obtain business acceptance before granting production pricing-management access. |
-| OQ-05 | Is independent stock approval feasible for the operator team? | Every correction/count application requires an active, authorized approver different from its proposer/counter. No Super Admin self-approval exception. Ordinary documented receipts/transfers do not require a second approval. | Until two authorized people are available, proposals remain unapplied. Do not add a silent bypass for small teams. |
-| OQ-06 | Which read content may be retained offline? | Buyer portal public delivery/pickup guide only; whitelist in T058, 24-hour TTL, no prices, orders, reports, personal contacts or account-specific fields. | Security/product acceptance is required for that whitelist. Private offline catalogs or reports need a separate specification. |
-| OQ-07 | Does “no external dependencies” allow a local XLSX parser? | Yes, consistent with the supplied checklist's dependency definition. Add only openpyxl 3.1.5, defusedxml 0.7.1 and its pinned et-xmlfile 2.0.0 dependency. | No Microsoft account/API is needed. If policy forbids new local packages, defer XLSX explicitly; do not mark the full import requirement complete with CSV alone. |
+| ID    | Open question                                                                          | Recommended default for the agent                                                                                                                                                                                                | Impact / closure condition                                                                                                                                        |
+| ----- | -------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| OQ-01 | Does the executing disk checkout match the audited source, including uncommitted work? | P0: inspect disk, fetch without reset, record HEAD/origin/main/diff, reopen all affected files and compare against this SHA. Do not apply tasks blindly to drift.                                                                | All execution is conditional on disk reconciliation. Preserve peer edits; update this spec's evidence when behavior changed.                                      |
+| OQ-02 | Has the canonical exclusion of locations and tiers been superseded?                    | Treat this request as authorization to specify, not deploy, the expansion. Use the bounded location and pricing contracts here for local development.                                                                            | Product-owner approval is required before changing canonical release scope or enabling these capabilities in production. Other phases need not wait.              |
+| OQ-03 | What are the actual physical opening allocations and legacy unit facts?                | Preserve numeric product counters in an explicitly virtual UNALLOCATED bin; never invent real bins, missing delivered quantities or unit conversions. Refuse a mismatched reservation backfill.                                  | Physical allocation/count acceptance is operational input. An unknown historical return unit is blocked, not guessed.                                             |
+| OQ-04 | Which customer/quantity/offer price wins?                                              | Lowest eligible price; one non-stacked winner. Resolve each target's highest eligible quantity band first. Tie order: buyer rule, category rule, active offer, base.                                                             | Fixtures and implementation use this default. Obtain business acceptance before granting production pricing-management access.                                    |
+| OQ-05 | Is independent stock approval feasible for the operator team?                          | Every correction/count application requires an active, authorized approver different from its proposer/counter. No Super Admin self-approval exception. Ordinary documented receipts/transfers do not require a second approval. | Until two authorized people are available, proposals remain unapplied. Do not add a silent bypass for small teams.                                                |
+| OQ-06 | Which read content may be retained offline?                                            | Buyer portal public delivery/pickup guide only; whitelist in T058, 24-hour TTL, no prices, orders, reports, personal contacts or account-specific fields.                                                                        | Security/product acceptance is required for that whitelist. Private offline catalogs or reports need a separate specification.                                    |
+| OQ-07 | Does “no external dependencies” allow a local XLSX parser?                             | Yes, consistent with the supplied checklist's dependency definition. Add only openpyxl 3.1.5, defusedxml 0.7.1 and its pinned et-xmlfile 2.0.0 dependency.                                                                       | No Microsoft account/API is needed. If policy forbids new local packages, defer XLSX explicitly; do not mark the full import requirement complete with CSV alone. |
 
 **Hypotheses not promoted into tasks:** current production migration state, current external-provider readiness, all-device PWA compatibility, runtime latency, historical stock accuracy and the latest release run's success. None was established by this audit.
 
@@ -95,20 +95,20 @@ The implementing agent must run read-only `git status --short --branch`, `git re
 
 ### P1 — Existing conventions verified from source
 
-| Boundary | Established convention / requirement | Evidence |
-| --- | --- | --- |
-| Backend composition | Register router entry points in the composition root and models in model discovery. | `backend/app/main.py:135-169`; `backend/app/model_registry.py:1-97` |
-| Module boundaries | Public facades and exact export allowlists; no feature dependency cycles. | `backend/tests/test_architecture.py:14-213`; `backend/app/modules/inventory/public.py:1-23`; `backend/app/modules/catalog/public.py:1-58` |
-| Transaction ownership | AsyncSession; function-scoped commit-before-response for successful mutations; rollback on errors. | `backend/app/platform/database/database.py:175-214` |
-| Authorization | Finite permission registry, live session/OTP/elevation, request inventory and policy lock before business locks. | `backend/app/platform/auth/policy.py:15-55`; `backend/app/platform/auth/route_policy.py:13-77` |
-| Audit | Redacted, same-transaction business audit; support actor attribution. | `backend/app/platform/observability/audit.py:18-75` |
-| UI routing | Admin section/query state is URL-authoritative; owning clients use the shared request layer. | `admin-frontend/src/components/dashboard/adminDashboardQuery.ts:1-90`; `admin-frontend/src/api/adminOrderDetail.ts:1-82` |
-| UI shell | Lazy feature sections and shared controls exist. | `admin-frontend/src/components/dashboard/AdminDashboard.tsx:1-120` |
-| Localization | Buyer/Admin English/Tamil/Sinhala parity; actual dictionary modules export en/ta/si and translations.ts aggregates them. Super Admin remains English-only. | `AGENTS.md:156-165`; `packages/shared/src/i18n/translations.ts:1-5`; `packages/shared/src/i18n/translations/en.ts:1-12`; `packages/shared/src/i18n/translations/ta.ts:1-8`; `packages/shared/src/i18n/translations/si.ts:1-8` |
-| Test data | Integration setup seeds real database users, sessions, roles and product data; default grants are explicit. | `backend/tests/integration/conftest.py:1-160` |
-| Migration head | 060 follows 059 and is recovery-controlled; do not rewrite either. | `backend/app/migrations/versions/060_sales_reporting_targets.py:10-24` |
-| Documentation | Use the current shortened checklist path and index tracked Markdown. | `docs/README.md:125-147` |
-| Commands | Use existing root gates, not invented service scripts. | `package.json:22-103` |
+| Boundary              | Established convention / requirement                                                                                                                       | Evidence                                                                                                                                                                                                                      |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Backend composition   | Register router entry points in the composition root and models in model discovery.                                                                        | `backend/app/main.py:135-169`; `backend/app/model_registry.py:1-97`                                                                                                                                                           |
+| Module boundaries     | Public facades and exact export allowlists; no feature dependency cycles.                                                                                  | `backend/tests/test_architecture.py:14-213`; `backend/app/modules/inventory/public.py:1-23`; `backend/app/modules/catalog/public.py:1-58`                                                                                     |
+| Transaction ownership | AsyncSession; function-scoped commit-before-response for successful mutations; rollback on errors.                                                         | `backend/app/platform/database/database.py:175-214`                                                                                                                                                                           |
+| Authorization         | Finite permission registry, live session/OTP/elevation, request inventory and policy lock before business locks.                                           | `backend/app/platform/auth/policy.py:15-55`; `backend/app/platform/auth/route_policy.py:13-77`                                                                                                                                |
+| Audit                 | Redacted, same-transaction business audit; support actor attribution.                                                                                      | `backend/app/platform/observability/audit.py:18-75`                                                                                                                                                                           |
+| UI routing            | Admin section/query state is URL-authoritative; owning clients use the shared request layer.                                                               | `admin-frontend/src/components/dashboard/adminDashboardQuery.ts:1-90`; `admin-frontend/src/api/adminOrderDetail.ts:1-82`                                                                                                      |
+| UI shell              | Lazy feature sections and shared controls exist.                                                                                                           | `admin-frontend/src/components/dashboard/AdminDashboard.tsx:1-120`                                                                                                                                                            |
+| Localization          | Buyer/Admin English/Tamil/Sinhala parity; actual dictionary modules export en/ta/si and translations.ts aggregates them. Super Admin remains English-only. | `AGENTS.md:156-165`; `packages/shared/src/i18n/translations.ts:1-5`; `packages/shared/src/i18n/translations/en.ts:1-12`; `packages/shared/src/i18n/translations/ta.ts:1-8`; `packages/shared/src/i18n/translations/si.ts:1-8` |
+| Test data             | Integration setup seeds real database users, sessions, roles and product data; default grants are explicit.                                                | `backend/tests/integration/conftest.py:1-160`                                                                                                                                                                                 |
+| Migration head        | 060 follows 059 and is recovery-controlled; do not rewrite either.                                                                                         | `backend/app/migrations/versions/060_sales_reporting_targets.py:10-24`                                                                                                                                                        |
+| Documentation         | Use the current shortened checklist path and index tracked Markdown.                                                                                       | `docs/README.md:125-147`                                                                                                                                                                                                      |
+| Commands              | Use existing root gates, not invented service scripts.                                                                                                     | `package.json:22-103`                                                                                                                                                                                                         |
 
 ### P2 — Release-entry conditions
 
@@ -130,16 +130,16 @@ Before a phase is deployed, its required grants must be explicitly assigned by a
 
 **C05 — Internal capability set.** Add only the following codes; all are `new_capability=true` and absent from immutable default grants. Existing capabilities retain their meaning. SQL evaluator and Python registry must be equivalent.
 
-| NEW code | Persona ceiling | Required existing/new codes | Use |
-| --- | --- | --- | --- |
-| inventory.locations.manage | admin, catalog_staff | inventory.read | Location master changes. |
-| inventory.count | admin, catalog_staff | inventory.read | Create and submit counts. |
-| inventory.approve | admin | inventory.read | Apply/reject another person's adjustment/count; inspect return disposition. |
-| customer.categories.manage | admin | buyers.read | Commercial category definitions and buyer assignments. |
-| pricing.rules.manage | admin | catalog.prices.write, buyers.read | Buyer/category price rules. |
-| tasks.read | admin, catalog_staff | none | Own assigned tasks, or all tasks when tasks.manage is effective. |
-| tasks.update | admin, catalog_staff | tasks.read | Own allowed task transitions. |
-| tasks.manage | admin | tasks.read, tasks.update | Create, assign, edit, reopen and link tasks. |
+| NEW code                   | Persona ceiling      | Required existing/new codes       | Use                                                                         |
+| -------------------------- | -------------------- | --------------------------------- | --------------------------------------------------------------------------- |
+| inventory.locations.manage | admin, catalog_staff | inventory.read                    | Location master changes.                                                    |
+| inventory.count            | admin, catalog_staff | inventory.read                    | Create and submit counts.                                                   |
+| inventory.approve          | admin                | inventory.read                    | Apply/reject another person's adjustment/count; inspect return disposition. |
+| customer.categories.manage | admin                | buyers.read                       | Commercial category definitions and buyer assignments.                      |
+| pricing.rules.manage       | admin                | catalog.prices.write, buyers.read | Buyer/category price rules.                                                 |
+| tasks.read                 | admin, catalog_staff | none                              | Own assigned tasks, or all tasks when tasks.manage is effective.            |
+| tasks.update               | admin, catalog_staff | tasks.read                        | Own allowed task transitions.                                               |
+| tasks.manage               | admin                | tasks.read, tasks.update          | Create, assign, edit, reopen and link tasks.                                |
 
 Existing `inventory.adjust` authorizes documented receipts/transfers and adjustment proposals, `inventory.read` authorizes new stock reads, `orders.read` authorizes admin order activity/return reads, and `orders.manage` plus `inventory.adjust` authorizes physical return receipt and order picking. New sensitive writes reject support sessions using the existing request-inventory support prohibition; read paths retain the effective supported user's scope. Super Admin still requires existing live elevation and cannot self-approve inventory.
 
@@ -179,26 +179,25 @@ Changing the selling-unit composition requires all balances/reservations/picks t
 
 **C10 — Test fixture contract.** Use fictional operator A, independent operator B, buyer X, buyer Y and Catalog Staff S. Product P starts on-hand20/reserved 0/non-sellable0 at BIN-A with selling unit 12pc. Unless a test overrides it, tracking is enabled and grants are explicit. Unknown historical facts are null, never synthesized. Use real PostgreSQL transactions for row-lock, uniqueness, rollback and migration tests. Existing integration resets seed direct product rows (`backend/tests/integration/conftest.py:125-160`); extend that fixture to initialize the new ledger through its test-safe initializer, not by bypassing auth on endpoints.
 
-
 ### 6.2 Execution index
 
-| Order | Parent feature | State | Implementation tasks |
-| --- | --- | --- | --- |
-| 01 | G5-06 — Order traceability | PARTIAL | T002–T005 |
-| 02 | G3-02 — Physical location hierarchy | MISSING | T006–T008, T009–T011, T017–T018 |
-| 03 | G3-03 — Stock movement records | MISSING | T009–T015 |
-| 04 | G3-01 — Inventory visibility | PARTIAL | T009, T016–T018 |
-| 05 | G3-04 — Stock adjustment tool | PARTIAL | T015, T019–T021 |
-| 06 | G3-08 — Reconciliation and audit | PARTIAL | T022–T025 |
-| 07 | G5-01 — Order lifecycle / physical returns | PARTIAL | T026–T030 |
-| 08 | G4-02 — Customer categories | PARTIAL | T031–T034 |
-| 09 | G4-03 — Tiered pricing rules | PARTIAL | T035–T040 |
-| 10 | G4-06 — Bulk product imports | PARTIAL | T041–T046 |
-| 11 | G4-07 — Controlled bulk edits | PARTIAL | T043, T047–T049 |
-| 12 | G6-01 — Task delegation | MISSING | T050–T052 |
-| 13 | G6-03 — Task status tracking | MISSING | T053–T054 |
-| 14 | G6-02 — Business context links | MISSING | T055–T057 |
-| 15 | G8-02 — Offline-friendly read experience | PARTIAL | T058–T059 |
+| Order | Parent feature                             | State   | Implementation tasks            |
+| ----- | ------------------------------------------ | ------- | ------------------------------- |
+| 01    | G5-06 — Order traceability                 | PARTIAL | T002–T005                       |
+| 02    | G3-02 — Physical location hierarchy        | MISSING | T006–T008, T009–T011, T017–T018 |
+| 03    | G3-03 — Stock movement records             | MISSING | T009–T015                       |
+| 04    | G3-01 — Inventory visibility               | PARTIAL | T009, T016–T018                 |
+| 05    | G3-04 — Stock adjustment tool              | PARTIAL | T015, T019–T021                 |
+| 06    | G3-08 — Reconciliation and audit           | PARTIAL | T022–T025                       |
+| 07    | G5-01 — Order lifecycle / physical returns | PARTIAL | T026–T030                       |
+| 08    | G4-02 — Customer categories                | PARTIAL | T031–T034                       |
+| 09    | G4-03 — Tiered pricing rules               | PARTIAL | T035–T040                       |
+| 10    | G4-06 — Bulk product imports               | PARTIAL | T041–T046                       |
+| 11    | G4-07 — Controlled bulk edits              | PARTIAL | T043, T047–T049                 |
+| 12    | G6-01 — Task delegation                    | MISSING | T050–T052                       |
+| 13    | G6-03 — Task status tracking               | MISSING | T053–T054                       |
+| 14    | G6-02 — Business context links             | MISSING | T055–T057                       |
+| 15    | G8-02 — Offline-friendly read experience   | PARTIAL | T058–T059                       |
 
 T001 is the shared prerequisite; T060–T062 integrate and verify only this selected scope. Each task's cited source describes its current state; C01–C10 and D01–D08 define required NEW behavior. No execution follows from a hypothesis or a historical checkbox.
 
@@ -230,7 +229,6 @@ Implement C05 exactly, bump registry version to 3 and retain every existing gran
 
 **Binary acceptance:** New capabilities and prerequisites are identical in both evaluators; unchanged defaults confer none of them; denied new actions produce no mutation.
 
-
 ### T002 — Add future actor snapshots and private order-note persistence
 
 **Requirement served:** G5-06  
@@ -258,7 +256,6 @@ Apply D02: nullable name/operator snapshots on existing history; a separate appe
 `test_notes_are_not_in_shared_order_projection`: buyer detail JSON has no notes collection or operator fields.
 
 **Binary acceptance:** Old order history and buyer notes survive unchanged; new private notes cannot enter the shared buyer contract.
-
 
 ### T003 — Capture accountable operators and expose an admin-only activity projection
 
@@ -290,7 +287,6 @@ NEW GET `/api/v1/admin/orders/{order_id}/activity`, `orders.read`, no-store. Joi
 
 **Binary acceptance:** Authorized admin activity has truthful actor provenance, stable pagination and bounded reads; buyer response shape remains unchanged.
 
-
 ### T004 — Implement append-only operational notes with actor-bound replay
 
 **Requirement served:** G5-06  
@@ -317,7 +313,6 @@ NEW `async append_order_note(db, order_id:int, actor:AuthenticatedUser, body:Not
 `test_note_permission_and_support_denial`: reports-only, buyer, support session each denied with zero inserts.
 
 **Binary acceptance:** Notes are private, append-only and exactly-once per authorized operation; terminal order state is unchanged.
-
 
 ### T005 — Add the admin activity and operational-note interface
 
@@ -347,7 +342,6 @@ Typed owning client uses generated schemas and shared request. `OrderActivityPan
 
 **Binary acceptance:** Activity and note editor satisfy C04; no stale-user content, hidden write permission or automatic POST retry.
 
-
 ### T006 — Create bounded physical-location master data
 
 **Requirement served:** G3-02  
@@ -374,7 +368,6 @@ Implement D03 location fields and parent-kind checks. Four levels only: warehous
 `test_system_unallocated_chain_is_unique_and_not_physical`: exactly one protected virtual bin; no real-location seeds.
 
 **Binary acceptance:** Only a valid four-level tree can be persisted; no fabricated physical allocation is introduced.
-
 
 ### T007 — Implement location commands and scoped reads
 
@@ -403,7 +396,6 @@ NEW GET/POST `/api/v1/admin/inventory/locations`; PATCH `/api/v1/admin/inventory
 
 **Binary acceptance:** Location writes are versioned/audited; races cannot create invalid ancestry or archive live stock.
 
-
 ### T008 — Expose location management without expanding unrelated navigation
 
 **Requirement served:** G3-02  
@@ -430,7 +422,6 @@ Add one Inventory section with Locations and later Balances/Movements/Adjustment
 `location_conflict_preserves_name_draft`; `virtual_location_cannot_be_edited`; `locations_reflow_at_360px_and_restore_focus`.
 
 **Binary acceptance:** Locations can be read/managed by the correct grants; URL Back/refresh and mobile keyboard behavior remain correct.
-
 
 ### T009 — Add inventory balance, operation, movement and allocation persistence
 
@@ -460,7 +451,6 @@ Implement D03 exactly. Add product non_sellable_stock, inventory_unit_version an
 
 **Binary acceptance:** Schema adds a constrained ledger without rewriting existing quantities or historical order snapshots.
 
-
 ### T010 — Implement the single inventory posting primitive
 
 **Requirement served:** G3-03  
@@ -486,7 +476,6 @@ NEW `async post_inventory_command(db:AsyncSession, *, operation_id:UUID, actor_i
 `test_over_reserved_or_negative_command_is_all_or_nothing`: invalid second line leaves first unchanged.
 
 **Binary acceptance:** Every successful command satisfies C06 after commit; every rejected or failed command leaves all business state unchanged.
-
 
 ### T011 — Initialize legacy stock without inventing physical history
 
@@ -514,7 +503,6 @@ The NEW script defaults to read-only JSON plan; explicit `--apply` is operator-c
 `test_bootstrap_never_assigns_real_bins_or_infers_legacy_damage`: no real location and legacy provenance retained.
 
 **Binary acceptance:** An independently reconciled baseline preserves every legacy numeric counter; mismatches and unknown physical placement are not disguised.
-
 
 ### T012 — Integrate order creation with location-aware reservations
 
@@ -545,7 +533,6 @@ NEW `async reserve_order_inventory(db, *, order_id:int, items:list[ReservationDe
 
 **Binary acceptance:** Order creation and inventory reservation are one atomic effect; existing idempotency and inventory-disabled semantics remain intact.
 
-
 ### T013 — Integrate every existing reservation-release and dispatch path
 
 **Requirement served:** G3-03  
@@ -574,7 +561,6 @@ Keep order-owned lifecycle decisions and pass exact order/line IDs into inventor
 `test_ledger_exception_rolls_back_order_status_and_invoice_effects`.
 
 **Binary acceptance:** All lifecycle effects reconcile with allocations and preserve existing shipped-quantity, flag-change and no-op behavior.
-
 
 ### T014 — Implement documented receipts, free transfers and order-owned picking
 
@@ -605,7 +591,6 @@ NEW POST `/api/v1/admin/inventory/receipts` and `/transfers`, inventory.adjust; 
 
 **Binary acceptance:** Receipt/transfer/pick effects are replay-safe and traceable, with no unowned consumption of reserved goods.
 
-
 ### T015 — Fence legacy stock writes and initialize newly created products
 
 **Requirement served:** G3-03/G3-04/G4-07  
@@ -635,7 +620,6 @@ For an existing product, reject an effective stock change from canonical PATCH/P
 
 **Binary acceptance:** No production catalog path can change tracked stock without an inventory operation; creation remains compatible and atomic.
 
-
 ### T016 — Unify sellable availability without exposing hidden stock
 
 **Requirement served:** G3-01  
@@ -662,7 +646,6 @@ Use C06 available quantity in every inspected Python and SQL read that decides a
 `test_inventory_disabled_semantics_unchanged`.
 
 **Binary acceptance:** Catalog, draft, checkout, bootstrap KPI and existing subscription decisions agree on sellable availability; no restricted quantity is exposed.
-
 
 ### T017 — Expose bounded inventory balances and movement history
 
@@ -691,7 +674,6 @@ NEW GET `/api/v1/admin/inventory/balances` and `/movements`, inventory.read. Bal
 
 **Binary acceptance:** Read models are bounded, permission-aware and reconcile with committed ledger/balance facts.
 
-
 ### T018 — Complete the inventory quantity and history interface
 
 **Requirement served:** G3-01  
@@ -718,7 +700,6 @@ Show on-hand, reserved, non-sellable and available as separate labeled values in
 `inventory_mobile_keyboard_and_empty_error_states`.
 
 **Binary acceptance:** Authorized staff can distinguish stock states and audit movements without incorrect totals or unsafe write retries.
-
 
 ### T019 — Persist reason-coded adjustment proposals
 
@@ -748,7 +729,6 @@ Implement D04 proposal/header/line contracts and extend, rather than erase, the 
 
 **Binary acceptance:** Every proposed correction has a bounded reason, explicit location/deltas and versioned preview, with no immediate stock effect.
 
-
 ### T020 — Apply or reject stock corrections with independent approval
 
 **Requirement served:** G3-04  
@@ -777,7 +757,6 @@ NEW GET/POST `/api/v1/admin/inventory/adjustments`; GET `/{id}`; POST `/{id}/dec
 
 **Binary acceptance:** Only a different authorized person can apply the exact reviewed correction once; stale or terminal proposals are not overwritten.
 
-
 ### T021 — Provide adjustment preview, approval and recovery UX
 
 **Requirement served:** G3-04  
@@ -802,7 +781,6 @@ Add proposed/applied/rejected/cancelled list and exact before/delta/after review
 `adjustment_access_revocation_clears_pending_sensitive_data`.
 
 **Binary acceptance:** UI accurately distinguishes proposal from applied stock and cannot encourage self-approval or stale corrections.
-
 
 ### T022 — Add inventory count sessions and immutable baselines
 
@@ -829,7 +807,6 @@ Implement D04: one bin per count, explicit selected product set ≤500, immutabl
 `test_count_schema_does_not_change_existing_balances`.
 
 **Binary acceptance:** Count persistence distinguishes unknown counts from zero and preserves the exact stock baseline used for review.
-
 
 ### T023 — Create, record and submit count variances
 
@@ -858,7 +835,6 @@ NEW GET/POST `/api/v1/admin/inventory/counts`; GET `/{id}`; PUT `/{id}/lines`; P
 
 **Binary acceptance:** Only a complete count against an unchanged baseline can enter submitted state; no stock changes occur during recording.
 
-
 ### T024 — Apply counts atomically through the inventory ledger
 
 **Requirement served:** G3-08  
@@ -886,7 +862,6 @@ NEW POST `/api/v1/admin/inventory/counts/{id}/decision` and `/cancel`. Apply req
 
 **Binary acceptance:** A count changes exactly its approved variance once and cannot consume reservations or overwrite intervening movements.
 
-
 ### T025 — Provide count entry and reconciliation review
 
 **Requirement served:** G3-08  
@@ -911,7 +886,6 @@ One-bin count form with explicit product selection and separate counted sellable
 `count_grid_keyboard_and_360px_layout`.
 
 **Binary acceptance:** Operators can record and approve an explicit complete count without ambiguous blanks or silent stale overwrites.
-
 
 ### T026 — Persist physical return authorizations, receipts and dispositions
 
@@ -940,7 +914,6 @@ Implement D05, with one return authorization per approved claim, individual clai
 
 **Binary acceptance:** Physical return facts are separate from claim decisions and financial/report-only adjustments.
 
-
 ### T027 — Authorize bounded returns against known delivered quantities
 
 **Requirement served:** G5-01  
@@ -967,7 +940,6 @@ NEW GET/POST `/api/v1/admin/orders/{order_id}/returns`; GET `/api/v1/admin/retur
 `test_authorization_is_replay_safe_and_has_no_inventory_effect`.
 
 **Binary acceptance:** Every authorization is bounded by approved, known delivered goods without inventing historical facts.
-
 
 ### T028 — Receive returned goods into non-sellable quarantine
 
@@ -996,7 +968,6 @@ NEW POST `/api/v1/admin/returns/{id}/receipts`, orders.manage+inventory.adjust, 
 
 **Binary acceptance:** Only physically recorded, bounded receipts increase stock, always in quarantine and exactly once.
 
-
 ### T029 — Inspect, restock, write off and close physical returns
 
 **Requirement served:** G5-01  
@@ -1022,7 +993,6 @@ NEW POST `/api/v1/admin/returns/{id}/inspections`, inventory.approve+orders.mana
 `test_physical_return_preserves_invoice_order_total_and_sales_adjustments`.
 
 **Binary acceptance:** Every received unit is either still quarantined, restocked or written off once; commercial records remain untouched.
-
 
 ### T030 — Add the order-owned physical-return interface
 
@@ -1050,7 +1020,6 @@ Show approved claim selection and known maximum returnable units; do not allow a
 `inspector_cannot_inspect_own_receipt`; `return_controls_keyboard_mobile_localized`.
 
 **Binary acceptance:** Return operators can complete the physical workflow without implying a refund or duplicating stock on retry.
-
 
 ### T031 — Add commercial customer categories without repurposing buyer profiles
 
@@ -1080,7 +1049,6 @@ Commercial category data is owned by catalog; administration coordinates user el
 
 **Binary acceptance:** Pricing categories are independent, versioned commercial data and do not change existing identity or reporting fields.
 
-
 ### T032 — Implement commercial category management and truthful eligibility
 
 **Requirement served:** G4-02  
@@ -1106,7 +1074,6 @@ NEW GET/POST `/api/v1/admin/customer-categories`; PATCH `/{id}`. Reads require b
 `test_category_same_value_patch_is_noop`.
 
 **Binary acceptance:** Only authorized managers can create/change usable categories; active assignments are not silently invalidated.
-
 
 ### T033 — Implement versioned buyer category assignment
 
@@ -1135,7 +1102,6 @@ NEW GET/PUT `/api/v1/admin/buyers/{buyer_id}/price-category`. GET buyers.read; P
 
 **Binary acceptance:** Buyer category changes are deliberate, isolated and versioned; historic orders and authority remain unchanged.
 
-
 ### T034 — Expose commercial categories and buyer assignment controls
 
 **Requirement served:** G4-02  
@@ -1163,7 +1129,6 @@ Use one Pricing subview under catalog/commercial management, not separate naviga
 
 **Binary acceptance:** Managers can distinguish and change commercial categories without altering unrelated buyer attributes.
 
-
 ### T035 — Persist contextual price bands and revisioned commercial context
 
 **Requirement served:** G4-03  
@@ -1190,7 +1155,6 @@ Implement D06 rule table: exactly one buyer/category target, positive min_quanti
 `test_no_historical_price_or_unit_snapshot_backfill`.
 
 **Binary acceptance:** Rules have unambiguous scope, exact prices and durable identities; historical order prices are not rewritten.
-
 
 ### T036 — Manage contextual rules with exact authorization and monotonic bands
 
@@ -1221,7 +1185,6 @@ NEW GET/POST `/api/v1/admin/pricing-rules`; PATCH `/{id}`. All require pricing.r
 
 **Binary acceptance:** Only authorized managers can change valid contextual rules; concurrent pricing cannot produce a mixed commercial context.
 
-
 ### T037 — Implement one deterministic buyer/quantity price resolver
 
 **Requirement served:** G4-03  
@@ -1249,7 +1212,6 @@ NEW pure `resolve_context_price(product, *, as_of:datetime, quantity:int, buyer_
 
 **Binary acceptance:** SQL and Python produce the same exact price and source for every fixture; rules never stack or cross buyers.
 
-
 ### T038 — Propagate contextual prices through all buyer catalog read surfaces
 
 **Requirement served:** G4-03  
@@ -1276,7 +1238,6 @@ Thread one request-derived PricingContext through cards, detail, compatibility l
 `test_staff_catalog_base_view_does_not_leak_buyer_contract_prices`.
 
 **Binary acceptance:** Every buyer catalog surface uses the same authorized minimum-quantity price; sorting/cursors cannot mix principals or price revisions.
-
 
 ### T039 — Add quantity-aware quotes and revalidate contextual pricing at submission
 
@@ -1307,7 +1268,6 @@ NEW POST `/api/v1/buyer/pricing/quote`, buyer-owned read, PriceQuoteIn, private/
 
 **Binary acceptance:** Quoted quantity prices are consistent, and submit cannot silently use stale or another buyer's pricing; replay preserves the original order.
 
-
 ### T040 — Make buyer cart review quantity-aware without unsafe automatic resubmission
 
 **Requirement served:** G4-03  
@@ -1336,7 +1296,6 @@ Replace quantity-blind review hydration with the owning bulk quote client; retai
 
 **Binary acceptance:** Cart review reflects the actual selected quantities and never auto-submits, rekeys or silently reprices an uncertain order.
 
-
 ### T041 — Add only the pinned local workbook parsers
 
 **Requirement served:** G4-06  
@@ -1360,7 +1319,6 @@ Propose local runtime dependencies openpyxl==3.1.5, defusedxml==0.7.1 and et-xml
 `test_parser_import_fails_closed_without_xml_guard`: missing guard yields controlled startup/import readiness error, not unsafe fallback.
 
 **Binary acceptance:** Only the three approved local additions and their integrity hashes change; no external API configuration or unrelated upgrades are introduced.
-
 
 ### T042 — Implement bounded CSV and XLSX decoding
 
@@ -1388,7 +1346,6 @@ NEW `backend/tests/test_internal_catalog_import_parser.py`.
 
 **Binary acceptance:** Both formats yield bounded raw rows or deterministic errors without evaluating formulas, following links or retaining an uploaded file.
 
-
 ### T043 — Persist immutable reviewed import and bulk-edit plans
 
 **Requirement served:** G4-06/G4-07  
@@ -1399,7 +1356,7 @@ NEW `backend/tests/test_internal_catalog_import_parser.py`.
 
 NEW `backend/app/modules/catalog/import_models.py` (`CatalogChangePlan`, `CatalogChangePlanRow`).
 NEW `backend/app/migrations/versions/067_catalog_change_plans.py` (D07).
-MODIFY `backend/app/model_registry.py` (model imports and __all__).
+MODIFY `backend/app/model_registry.py` (model imports and **all**).
 NEW `backend/tests/integration/test_internal_catalog_change_plans.py`.
 
 **Current behavior / confirmed source:** `backend/app/modules/catalog/products_router.py:1971-2017,2240-2476`; `backend/app/model_registry.py:1-97`.
@@ -1415,7 +1372,6 @@ Implement D07. A plan is actor-owned, expires24h after creation, and is immutabl
 `test_plan_count_and_payload_caps`; `test_067_migration_preserves_catalog`.
 
 **Binary acceptance:** Commit inputs can be reconstructed exactly from an immutable actor-owned plan; no business product changes occur when a plan is stored.
-
 
 ### T044 — Build column mapping and authoritative import previews
 
@@ -1447,7 +1403,6 @@ NEW POST /api/v1/admin/catalog-imports/preview accepts multipart file plus a JSO
 
 **Binary acceptance:** An operator can inspect every intended change/error using stable row numbers and a hash-bound plan before any business write.
 
-
 ### T045 — Commit an import plan atomically with exact replay
 
 **Requirement served:** G4-06  
@@ -1475,7 +1430,6 @@ NEW POST /api/v1/admin/catalog-change-plans/{plan_id}/commit uses PlanCommit. C0
 `test_permission_revoked_after_preview_denies_without_bytes_or_writes`.
 
 **Binary acceptance:** Exactly the reviewed plan is committed once, or no row is changed; uncertain outcomes never create a second batch.
-
 
 ### T046 — Deliver the import mapping, preview and recovery UI
 
@@ -1507,7 +1461,6 @@ E2E `import_preview_commit_replay_and_invalid_batch` with two creates and one up
 
 **Binary acceptance:** Import is usable with keyboard and 360px layout, exposes the actual server preview, and handles failure/retry without claiming uncommitted success.
 
-
 ### T047 — Create sparse controlled bulk-edit previews
 
 **Requirement served:** G4-07  
@@ -1534,7 +1487,6 @@ NEW POST /api/v1/admin/catalog-bulk-edits/preview. `mode:catalog|inventory_propo
 `test_same_field_values_are_not_fabricated_mutations`.
 
 **Binary acceptance:** Every batch shows only intended changes; a stock-correction batch can create approval proposals but cannot apply inventory.
-
 
 ### T048 — Commit bulk catalog changes or adjustment proposals through owning services
 
@@ -1564,7 +1516,6 @@ Catalog mode uses T045 exact plan/version/replay rules with per-row audit. Inven
 
 **Binary acceptance:** Bulk edits cannot bypass independent inventory approval or domain ownership; replay is safe in both modes.
 
-
 ### T049 — Add bounded selection and explicit bulk-edit confirmation UI
 
 **Requirement served:** G4-07  
@@ -1592,7 +1543,6 @@ Keep explicit ID selection with a visible selected count; clear selections on pr
 `test_bulk_conflict_requires_new_preview`.
 
 **Binary acceptance:** Operators can review a bounded batch and distinguish applied catalog changes from inventory awaiting approval.
-
 
 ### T050 — Add a minimal assigned-task model and immutable history
 
@@ -1622,7 +1572,6 @@ Implement D08 with task title/description/assignee/creator/priority/due_at/statu
 
 **Binary acceptance:** A constrained internal task exists independently from orders and stock, with immutable history and no implicit permission grants.
 
-
 ### T051 — Implement permission-scoped task creation, reassignment and basic reads
 
 **Requirement served:** G6-01  
@@ -1650,7 +1599,6 @@ NEW /api/v1/admin/tasks: GET bounded basic list and POST TaskCreate; GET/PATCH /
 `test_no_email_or_auth_id_in_assignee_picker`.
 
 **Binary acceptance:** Only managers delegate/edit tasks, and ordinary staff see only currently assigned tasks without gaining linked-business permissions.
-
 
 ### T052 — Expose basic delegation and assigned-task detail
 
@@ -1681,7 +1629,6 @@ Add a tasks section visible only with tasks.read; manager-only Create/Reassign c
 
 **Binary acceptance:** Delegation is usable through existing admin navigation without exposing manager controls or adding Category B task features.
 
-
 ### T053 — Enforce the task state machine and accountable transitions
 
 **Requirement served:** G6-03  
@@ -1710,7 +1657,6 @@ NEW POST /api/v1/admin/tasks/{task_id}/transitions. Allowed pending→in_progres
 
 **Binary acceptance:** Every transition is authorized, versioned and audited, with explicit reopen semantics and no business-domain side effects.
 
-
 ### T054 — Add state actions and compact task history
 
 **Requirement served:** G6-03  
@@ -1738,7 +1684,6 @@ Only render the server-permitted next actions for current task status and curren
 
 **Binary acceptance:** UI action availability agrees with the state machine and never treats a rejected transition as success.
 
-
 ### T055 — Add typed business-context slots to tasks
 
 **Requirement served:** G6-02  
@@ -1765,7 +1710,6 @@ Use nullable real FKs, one order/product/location slot per task; not arbitrary U
 `test_empty_context_is_valid`.
 
 **Binary acceptance:** Task context cannot reference a nonexistent record or an unchecked arbitrary destination.
-
 
 ### T056 — Authorize task-context links without broadening assignee access
 
@@ -1795,7 +1739,6 @@ NEW PUT /api/v1/admin/tasks/{task_id}/context uses TaskContextPut, tasks.manage 
 
 **Binary acceptance:** Task linkage never becomes an alternative authorization path into another module.
 
-
 ### T057 — Add authorized context picking and navigation
 
 **Requirement served:** G6-02  
@@ -1823,7 +1766,6 @@ Manager context fields use bounded owning readers and server validation. For ord
 `test_context_picker_uses_only_owning_authorized_readers`.
 
 **Binary acceptance:** Users can navigate permitted context and cannot learn or execute restricted business operations through tasks.
-
 
 ### T058 — Cache only a sanitized public delivery guide
 
@@ -1853,7 +1795,6 @@ Only after OQ06 approval, cache a derived public object, never the full API resp
 `test_no_identity_or_price_can_be_persisted`.
 
 **Binary acceptance:** The only new persisted offline content is a strictly bounded, expiring public delivery guide.
-
 
 ### T059 — Expose public offline reading without unlocking business screens
 
@@ -1885,7 +1826,6 @@ E2E `public_guide_offline_cold_launch_then_authenticated_reconnect` plus retaine
 
 **Binary acceptance:** An approved public read view works offline while all existing business authorization, mutation and worker-update restrictions remain intact.
 
-
 ### T060 — Verify cross-feature conservation, privacy and retry journeys
 
 **Requirement served:** G3-01/G3-02/G3-03/G3-04/G3-08/G4-02/G4-03/G4-06/G4-07/G5-01/G5-06/G6-01/G6-02/G6-03/G8-02  
@@ -1915,7 +1855,6 @@ E2E `inventory_return_pricing_import_task_and_offline_journey` with separate ope
 
 **Binary acceptance:** All listed end-to-end assertions pass with no cross-domain side effects, overselling, duplicate effects, private-data leaks or lost-operation recovery.
 
-
 ### T061 — Integrate exact contracts, localization and owning documentation
 
 **Requirement served:** ALL CATEGORY A  
@@ -1942,7 +1881,6 @@ Generated route/schema set equals new routers; denied routes have explicit polic
 
 **Binary acceptance:** Contracts, policy evaluators, owning docs and translations agree with the actual implementation and leave external features explicitly unimplemented.
 
-
 ### T062 — Qualify the exact candidate and prepare a reversible operational handoff
 
 **Requirement served:** ALL CATEGORY A  
@@ -1968,23 +1906,22 @@ The handoff identifies exact commit/worktree fingerprint, commands, results, mig
 
 **Binary acceptance:** A single-source candidate has passing required gates and a truthful handoff; production activation is separately authorized and no old incompatible writer is used as rollback.
 
-
 ## 7. Data / Migration Plan
 
 ### 7.1 Revision and release ordering
 
 All paths in this subsection are **NEW proposed migration files**, not current repository files. The opened current revision is `060_sales_reporting_targets` (`backend/app/migrations/versions/060_sales_reporting_targets.py:10-24`). Recheck the actual disk head under P0; never create a second head or reuse an already-applied revision. The initial proposed chain is:
 
-| Revision file | Parent | Contract | Deployment boundary |
-| --- | --- | --- | --- |
-| `backend/app/migrations/versions/061_internal_feature_access.py` | 060_sales_reporting_targets | D01 | Permission registry and SQL evaluator move together; no automatic grants. |
-| `backend/app/migrations/versions/062_order_activity.py` | 061_internal_feature_access | D02 | Nullable historical metadata; new private notes. |
-| `backend/app/migrations/versions/063_inventory_ledger.py` | 062_order_activity | D03 | High-risk coordinated stock-writer cutover and opening reconciliation. |
-| `backend/app/migrations/versions/064_inventory_workflows.py` | 063_inventory_ledger | D04 | New approval/count workflows; no legacy adjustment reinterpretation. |
-| `backend/app/migrations/versions/065_physical_returns.py` | 064_inventory_workflows | D05 | Empty physical-return tables; no automatic claim conversion. |
-| `backend/app/migrations/versions/066_customer_pricing.py` | 065_physical_returns | D06 | Empty commercial categories/rules, revision seed only; no historical repricing. |
-| `backend/app/migrations/versions/067_catalog_change_plans.py` | 066_customer_pricing | D07 | New actor-owned preview evidence; existing products unchanged. |
-| `backend/app/migrations/versions/068_internal_tasks.py` | 067_catalog_change_plans | D08 | Empty task tables; no invented assignments. |
+| Revision file                                                    | Parent                      | Contract | Deployment boundary                                                             |
+| ---------------------------------------------------------------- | --------------------------- | -------- | ------------------------------------------------------------------------------- |
+| `backend/app/migrations/versions/061_internal_feature_access.py` | 060_sales_reporting_targets | D01      | Permission registry and SQL evaluator move together; no automatic grants.       |
+| `backend/app/migrations/versions/062_order_activity.py`          | 061_internal_feature_access | D02      | Nullable historical metadata; new private notes.                                |
+| `backend/app/migrations/versions/063_inventory_ledger.py`        | 062_order_activity          | D03      | High-risk coordinated stock-writer cutover and opening reconciliation.          |
+| `backend/app/migrations/versions/064_inventory_workflows.py`     | 063_inventory_ledger        | D04      | New approval/count workflows; no legacy adjustment reinterpretation.            |
+| `backend/app/migrations/versions/065_physical_returns.py`        | 064_inventory_workflows     | D05      | Empty physical-return tables; no automatic claim conversion.                    |
+| `backend/app/migrations/versions/066_customer_pricing.py`        | 065_physical_returns        | D06      | Empty commercial categories/rules, revision seed only; no historical repricing. |
+| `backend/app/migrations/versions/067_catalog_change_plans.py`    | 066_customer_pricing        | D07      | New actor-owned preview evidence; existing products unchanged.                  |
+| `backend/app/migrations/versions/068_internal_tasks.py`          | 067_catalog_change_plans    | D08      | Empty task tables; no invented assignments.                                     |
 
 The task dependency graph describes implementation dependencies; migration numbering is a single linear history. Independent feature branches are not authorized by this specification. If the executing worktree already has a newer migration, reconcile names and parents before implementing; do not run a migration just to find out.
 
@@ -2536,23 +2473,23 @@ After any new ledger/return/price facts exist, do not restore an old counter-onl
 
 ### 8.1 Existing locked runtime — retain, do not upgrade for this scope
 
-| Dependency | Verified resolved version | Existing source |
-| --- | --- | --- |
-| FastAPI | 0.162.0 | `backend/requirements.txt:513-516` |
-| SQLAlchemy | 2.1.6 | `backend/requirements.txt:1844-1852` |
-| Pydantic | 2.14.1 | `backend/requirements.txt:1366-1373` |
-| Alembic | 1.20.1 | `backend/requirements.txt:7-10` |
-| asyncpg | 0.32.0 | `backend/requirements.txt:30-33` |
-| React / React DOM | 19.2.8 | `pnpm-lock.yaml:160-242` |
-| React Router DOM | 7.18.4 | `pnpm-lock.yaml:160-242` |
-| TypeScript | 5.9.3 | `pnpm-lock.yaml:160-242` |
-| Vite | 6.4.3 | `pnpm-lock.yaml:160-242` |
-| Tailwind CSS | 4.3.3 | `pnpm-lock.yaml:160-242` |
-| vite-plugin-pwa | 2.0.0 | `pnpm-lock.yaml:160-242` |
-| Workbox window/build | 7.4.1 | `pnpm-lock.yaml:160-242` |
-| Vitest | 3.2.7 | `pnpm-lock.yaml:160-242` |
-| Better Auth | 1.7.2 | `pnpm-lock.yaml:160-242` |
-| Hono | 4.13.13 | `pnpm-lock.yaml:160-242` |
+| Dependency           | Verified resolved version | Existing source                      |
+| -------------------- | ------------------------- | ------------------------------------ |
+| FastAPI              | 0.162.0                   | `backend/requirements.txt:513-516`   |
+| SQLAlchemy           | 2.1.6                     | `backend/requirements.txt:1844-1852` |
+| Pydantic             | 2.14.1                    | `backend/requirements.txt:1366-1373` |
+| Alembic              | 1.20.1                    | `backend/requirements.txt:7-10`      |
+| asyncpg              | 0.32.0                    | `backend/requirements.txt:30-33`     |
+| React / React DOM    | 19.2.8                    | `pnpm-lock.yaml:160-242`             |
+| React Router DOM     | 7.18.4                    | `pnpm-lock.yaml:160-242`             |
+| TypeScript           | 5.9.3                     | `pnpm-lock.yaml:160-242`             |
+| Vite                 | 6.4.3                     | `pnpm-lock.yaml:160-242`             |
+| Tailwind CSS         | 4.3.3                     | `pnpm-lock.yaml:160-242`             |
+| vite-plugin-pwa      | 2.0.0                     | `pnpm-lock.yaml:160-242`             |
+| Workbox window/build | 7.4.1                     | `pnpm-lock.yaml:160-242`             |
+| Vitest               | 3.2.7                     | `pnpm-lock.yaml:160-242`             |
+| Better Auth          | 1.7.2                     | `pnpm-lock.yaml:160-242`             |
+| Hono                 | 4.13.13                   | `pnpm-lock.yaml:160-242`             |
 
 The table is source provenance, not a claim these packages were installed or executed here. Reopen lockfiles in P0. Use API forms already exercised in the source where possible: async SQLAlchemy session/row locks, supported Pydantic validation, the function-scoped commit dependency, owning request clients and shared React controls. Do not introduce a new ORM, state-management framework, queue, database, scheduler or dependency-injection container.
 
@@ -2583,23 +2520,23 @@ An executor must not convert these source inspections into “tests passed.” E
 
 Run from the actual repository root unless the command states otherwise. First inspect the command definition in the current manifest; the cited baseline definitions are `package.json:35-41,58,67-85,98-102`.
 
-| Stage | Command / action | Required result |
-| --- | --- | --- |
-| Disk baseline | `git status --short --branch`; `git rev-parse HEAD`; `git rev-parse origin/main`; `git diff --name-only` | Identify exact source and peer edits. No reset/cleanup of other work. |
-| Parser lock only | `pnpm run lock:py` | Proposed exact parser versions resolve with hashes; existing unrelated pins unchanged. Review diff before proceeding. |
-| Fast source gate | `pnpm run check:agent` | Exit0; no disabled checks or new unrelated violations. |
-| Focused pure units | `PYTHONPATH=backend python -m pytest backend/tests/test_internal_import_dependency_contract.py backend/tests/test_internal_catalog_import_parser.py backend/tests/test_internal_context_pricing.py backend/tests/test_internal_task_states.py` | Exit0 and all requested inputs/outputs asserted; use the repository's isolated environment. |
-| Integration / migration | `pnpm run test:integration` | Exit0 against disposable PostgreSQL only; includes new files and existing Group1/2 regressions. Verify no production DATABASE_URL is selected. |
-| Generated OpenAPI | `PYTHONPATH=backend python3 scripts/export_openapi.py` | Only intended route/schema changes; hidden routes remain explicitly inventoried. |
-| Shared contract | `pnpm run check:api-contract` | Exit0; generated types agree with APIs after the repository's documented generation workflow. |
-| Localized UI | `pnpm run check:i18n` | Exit0; exact EN/TA/SI keys and placeholder parity. |
-| Documentation | `pnpm run check:docs` | Exit0; current filename/index, relative links and migration-head references valid. |
-| Broad quality | `pnpm run check:phase` | Exit0, with no weaker coverage/type/lint policy. |
-| Service regressions | `pnpm run test` | Exit0; existing sound behavior preserved. |
-| Production builds | `pnpm run build` | Exit0; all owning clients compile with generated types. |
-| Browser critical journeys | `pnpm run test:e2e:blocking` | Exit0 with required no-retry policy; actual denied and allowed actors, lost-response recovery and mobile dialogs. |
-| Built PWA | `pnpm run test:pwa` | Exit0; existing static-cache/update/removal cases plus approved public-guide behavior. |
-| Candidate release gate | `pnpm run test:ci` | Exit0 on the same final candidate, or a precisely recorded blocker; never substitute an older/composite run for current evidence. |
+| Stage                     | Command / action                                                                                                                                                                                                                               | Required result                                                                                                                                |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Disk baseline             | `git status --short --branch`; `git rev-parse HEAD`; `git rev-parse origin/main`; `git diff --name-only`                                                                                                                                       | Identify exact source and peer edits. No reset/cleanup of other work.                                                                          |
+| Parser lock only          | `pnpm run lock:py`                                                                                                                                                                                                                             | Proposed exact parser versions resolve with hashes; existing unrelated pins unchanged. Review diff before proceeding.                          |
+| Fast source gate          | `pnpm run check:agent`                                                                                                                                                                                                                         | Exit0; no disabled checks or new unrelated violations.                                                                                         |
+| Focused pure units        | `PYTHONPATH=backend python -m pytest backend/tests/test_internal_import_dependency_contract.py backend/tests/test_internal_catalog_import_parser.py backend/tests/test_internal_context_pricing.py backend/tests/test_internal_task_states.py` | Exit0 and all requested inputs/outputs asserted; use the repository's isolated environment.                                                    |
+| Integration / migration   | `pnpm run test:integration`                                                                                                                                                                                                                    | Exit0 against disposable PostgreSQL only; includes new files and existing Group1/2 regressions. Verify no production DATABASE_URL is selected. |
+| Generated OpenAPI         | `PYTHONPATH=backend python3 scripts/export_openapi.py`                                                                                                                                                                                         | Only intended route/schema changes; hidden routes remain explicitly inventoried.                                                               |
+| Shared contract           | `pnpm run check:api-contract`                                                                                                                                                                                                                  | Exit0; generated types agree with APIs after the repository's documented generation workflow.                                                  |
+| Localized UI              | `pnpm run check:i18n`                                                                                                                                                                                                                          | Exit0; exact EN/TA/SI keys and placeholder parity.                                                                                             |
+| Documentation             | `pnpm run check:docs`                                                                                                                                                                                                                          | Exit0; current filename/index, relative links and migration-head references valid.                                                             |
+| Broad quality             | `pnpm run check:phase`                                                                                                                                                                                                                         | Exit0, with no weaker coverage/type/lint policy.                                                                                               |
+| Service regressions       | `pnpm run test`                                                                                                                                                                                                                                | Exit0; existing sound behavior preserved.                                                                                                      |
+| Production builds         | `pnpm run build`                                                                                                                                                                                                                               | Exit0; all owning clients compile with generated types.                                                                                        |
+| Browser critical journeys | `pnpm run test:e2e:blocking`                                                                                                                                                                                                                   | Exit0 with required no-retry policy; actual denied and allowed actors, lost-response recovery and mobile dialogs.                              |
+| Built PWA                 | `pnpm run test:pwa`                                                                                                                                                                                                                            | Exit0; existing static-cache/update/removal cases plus approved public-guide behavior.                                                         |
+| Candidate release gate    | `pnpm run test:ci`                                                                                                                                                                                                                             | Exit0 on the same final candidate, or a precisely recorded blocker; never substitute an older/composite run for current evidence.              |
 
 The direct unit command above covers only pure tests; it does not replace the repository-owned integration wrapper or its shared test-database isolation rules. Integration fixtures may truncate only their disposable test database. Never run fixture cleanup against development data that must be retained or against production.
 
@@ -2622,18 +2559,18 @@ The direct unit command above covers only pure tests; it does not replace the re
 
 ### 10.1 Implementation and activation waves
 
-| Wave | Tasks | Must be true before release |
-| --- | --- | --- |
-| W0 — evidence and access | P0, T001 | Actual disk facts reconciled; product decisions recorded; registry parity and no automatic grant. |
-| W1 — order accountability | T002–T005 | Private admin activity separated from buyer schema; audit and note replay pass. |
-| W2 — location/ledger foundation | T006–T018 | Complete writer conversion, isolated bootstrap rehearsal, conservation/race tests and approved real-location plan. Never deploy only schema plus half the writers. |
-| W3 — correction/reconciliation | T019–T025 | Independent approval works; counts fail closed on baseline drift; no catalog bypass. |
-| W4 — physical returns | T026–T030 | Known delivery/unit facts, quarantine and partial disposition caps, no financial side effects. |
-| W5 — commercial categories/pricing | T031–T040 | Pricing business default approved; old orders unchanged; all buyer read/quote/write/cache surfaces agree. |
-| W6 — imports/bulk | T041–T049 | Parser protections, full preview/commit atomicity and adjustment-only stock corrections. |
-| W7 — internal tasks | T050–T057 | Ownership, versioned transitions and linked-context redaction pass. May be developed earlier once dependencies exist. |
-| W8 — public offline reading | T058–T059 | Public whitelist approved; business screens remain locked offline; PWA regressions pass. |
-| W9 — integrated candidate | T060–T062 | Exact candidate checks, migration compatibility and separate operator handoff. |
+| Wave                               | Tasks     | Must be true before release                                                                                                                                        |
+| ---------------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| W0 — evidence and access           | P0, T001  | Actual disk facts reconciled; product decisions recorded; registry parity and no automatic grant.                                                                  |
+| W1 — order accountability          | T002–T005 | Private admin activity separated from buyer schema; audit and note replay pass.                                                                                    |
+| W2 — location/ledger foundation    | T006–T018 | Complete writer conversion, isolated bootstrap rehearsal, conservation/race tests and approved real-location plan. Never deploy only schema plus half the writers. |
+| W3 — correction/reconciliation     | T019–T025 | Independent approval works; counts fail closed on baseline drift; no catalog bypass.                                                                               |
+| W4 — physical returns              | T026–T030 | Known delivery/unit facts, quarantine and partial disposition caps, no financial side effects.                                                                     |
+| W5 — commercial categories/pricing | T031–T040 | Pricing business default approved; old orders unchanged; all buyer read/quote/write/cache surfaces agree.                                                          |
+| W6 — imports/bulk                  | T041–T049 | Parser protections, full preview/commit atomicity and adjustment-only stock corrections.                                                                           |
+| W7 — internal tasks                | T050–T057 | Ownership, versioned transitions and linked-context redaction pass. May be developed earlier once dependencies exist.                                              |
+| W8 — public offline reading        | T058–T059 | Public whitelist approved; business screens remain locked offline; PWA regressions pass.                                                                           |
+| W9 — integrated candidate          | T060–T062 | Exact candidate checks, migration compatibility and separate operator handoff.                                                                                     |
 
 Waves are a recommended execution order, not a promise that one giant release is safest. Deliver reviewed vertical slices after their complete release barriers; task dependencies permit development of the independent public-guide or task core without waiting for unrelated imports. Do not activate a child capability before its required schema/write/permission contracts exist.
 
