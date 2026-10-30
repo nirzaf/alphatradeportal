@@ -263,6 +263,7 @@ async def test_put_and_bulk_require_explicit_legacy_comparison_clear(api_client)
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("legacy_buyer_session")
 async def test_effective_sql_sort_buckets_and_global_cursor_boundary(api_client, monkeypatch):
     start = datetime.now(timezone.utc) + timedelta(minutes=5)
     end = start + timedelta(hours=1)
