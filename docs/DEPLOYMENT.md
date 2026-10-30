@@ -104,6 +104,14 @@ never deploy. Manual Production CD is an outage-recovery path: it requires a
 40-character SHA and the workflow itself verifies a successful manual Release
 Gate for that same SHA before the production runner is allowed to proceed.
 
+This runbook owns release, verification, preservation and rollback. Production
+variables, providers and the service/health matrix are owned by
+[Production configuration reference](./PRODUCTION_DEPLOYMENT.md), host topology
+and isolation by [VPS infrastructure](./VPS-INFRASTRUCTURE.md), and workflow
+triggers and the workflow inventory by
+[GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md). Those documents link here
+for the procedure instead of copying it.
+
 ## CI, local, and CD scope
 
 | Gate                                 | Current scope                                                                                                                                                                      |

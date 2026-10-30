@@ -9,7 +9,11 @@ This document describes the infrastructure expected from repository
 configuration. Container IDs, uptimes, host resources, firewall state,
 certificate expiry, tunnel IDs, and deployed release values are runtime
 observations and must be captured when needed; they are not made current by this
-file.
+file. Production variables, providers and the service/health matrix are owned by
+[Production configuration reference](./PRODUCTION_DEPLOYMENT.md), and the release,
+verification, recovery and rollback procedure by
+[Deployment](./DEPLOYMENT.md); this document names the host boundary those
+documents act on.
 
 ## Host ownership boundary
 
