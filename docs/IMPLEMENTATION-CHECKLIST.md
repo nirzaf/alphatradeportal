@@ -616,10 +616,11 @@ tests, with the same separately verified opt-in PWA case skipped. The separate `
 passed, including the shared, Buyer, Admin, Super Admin and auth suites. The frontend bundle-budget check
 also passed. The previous `check:phase` passed its agent and migration checks, then
 failed because Prettier reported the supplied backlog specification. Another
-documentation commit has formatted that file. A fresh phase check stopped in its
-agent documentation test because concurrent working-tree edits removed the
-verification-log index entry while the log remains tracked. Those edits are outside
-this task's commit; the exact committed candidate still requires phase qualification.
+documentation commit has formatted that file. A subsequent phase check stopped
+when concurrent working-tree edits removed a tracked verification-log index entry;
+after restoring that entry without discarding the other edits, `check:phase` passed
+on the shared working tree. The exact committed candidate still requires its own
+qualification because the worktree contains separate documentation edits.
 Public liveness reported
 production source `fad70ddc`; the latest fully successful Production CD run reported
 `1b65314f`. Neither observation alone establishes a schema-compatible rollback or
