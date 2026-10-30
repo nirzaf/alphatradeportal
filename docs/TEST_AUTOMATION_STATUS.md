@@ -74,6 +74,13 @@ boundary. It does not define runtime invariants
 pre-change planning documents remain historical discovery artifacts; they are not
 release evidence.
 
+Requirement wording and acceptance status for a capability are owned by
+[Implementation checklist](./IMPLEMENTATION-CHECKLIST.md); the Group 1 task and
+acceptance register by [Access control](./ACCESS_CONTROL.md), the Group 2 register
+by [Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md), and current product
+behavior by [Project features](./PROJECT_FEATURES.md) §22.4. Those documents link
+to the gate results recorded here instead of restating them.
+
 ## Group 2 current local verification
 
 Pre-recovery-patch `pnpm run check:phase` and full `pnpm run test:ci` v2 passed

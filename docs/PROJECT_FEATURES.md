@@ -1226,6 +1226,12 @@ production-release evidence.
 Group 1 finite RBAC remains Partially Verified in §22.4. Its task-by-task and
 acceptance register is owned by [Access control](./ACCESS_CONTROL.md).
 
+Requirement wording and its acceptance status are owned by
+[Implementation checklist](./IMPLEMENTATION-CHECKLIST.md), and dated gate results
+by [Test automation status](./TEST_AUTOMATION_STATUS.md). This matrix records the
+behavior of the current checkout and links to those owners; it does not restate
+their registers.
+
 ### 22.1 Current-release behavior notes
 
 **Installable portal shells (PWA).** Buyer, Admin and Super Admin have distinct
