@@ -309,6 +309,7 @@ async def test_order_lifecycle_outbox_failure_rolls_back_transition(api_client, 
     assert await scalar("SELECT count(*) FROM audit_events") == before_audits
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_database_constraints_reject_invalid_product_and_order_state(api_client):
     with pytest.raises(IntegrityError):
         async with async_session.begin() as session:
@@ -661,6 +662,7 @@ async def test_bulk_import_rejects_duplicate_skus_without_writes(api_client):
     assert await scalar("SELECT count(*) FROM products WHERE sku='DUPLICATE-SKU'") == 0
 
 
+@pytest.mark.usefixtures("ledger_virtual_locations")
 async def test_sinhala_and_tamil_profile_round_trip(api_client):
     response = await api_client.patch(
         "/api/users/me/profile",

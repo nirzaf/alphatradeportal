@@ -23,11 +23,11 @@ vi.mock("../src/pwa/registration", () => ({
   registerPortalWorker: state.register,
   reloadPortal: state.reload,
 }));
-function mount(enabled = true, draft = "preserved") {
+function mount(enabled = true, draft = "preserved", publicOfflineContent?: React.ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
-      <PwaBoundary enabled={enabled}>
+      <PwaBoundary enabled={enabled} publicOfflineContent={publicOfflineContent}>
         <input aria-label="Draft" defaultValue={draft} />
         <button>Submit order</button>
       </PwaBoundary>
@@ -76,6 +76,19 @@ describe("PWA safety boundary", () => {
     expect((screen.getByRole("textbox", { name: "Draft" }) as HTMLInputElement).value).toBe(
       "preserved",
     );
+  });
+  it("renders optional public content separately while keeping business controls blocked", async () => {
+    mount(true, "preserved", <button>Read public guide</button>);
+    expect(screen.queryByRole("button", { name: "Read public guide" })).toBeNull();
+    act(() => window.dispatchEvent(new Event("offline")));
+    expect(screen.getByRole("button", { name: "Read public guide" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Submit order" })).toBeNull();
+    act(() => window.dispatchEvent(new Event("online")));
+    expect(screen.queryByRole("button", { name: "Submit order" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Retry connection" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Submit order" })).toBeTruthy());
+    expect(state.refreshUser).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: "Read public guide" })).toBeNull();
   });
   it("never activates automatically and defers updates for an authenticated user", async () => {
     state.user = { id: 1 };

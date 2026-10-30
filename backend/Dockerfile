@@ -65,6 +65,11 @@ COPY backend/requirements-test.txt ./requirements-test.txt
 RUN pip install --no-cache-dir --require-hashes -r requirements-test.txt
 COPY pytest.ini .
 COPY backend/tests/ ./backend/tests/
+# Migration regression fixtures load the revision files relative to backend/tests,
+# while the runtime application itself lives at /code/app.
+COPY backend/app/migrations/ ./backend/app/migrations/
+COPY scripts/initialize_inventory_ledger.py ./scripts/initialize_inventory_ledger.py
+COPY scripts/seed-test-inventory.py ./scripts/seed-test-inventory.py
 RUN chown -R appuser:appgroup /code
 
 USER appuser

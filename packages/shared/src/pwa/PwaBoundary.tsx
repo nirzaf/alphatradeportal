@@ -13,7 +13,12 @@ type InstallPrompt = Event & {
 };
 const windowLock = "alphatrade-pwa-window";
 
-type PwaProps = { children: ReactNode; enabled: boolean; release?: string };
+type PwaProps = {
+  children: ReactNode;
+  enabled: boolean;
+  release?: string;
+  publicOfflineContent?: ReactNode;
+};
 function hasUnfinishedSurface() {
   return (
     Boolean(document.querySelector('[role="dialog"], [aria-busy="true"]')) ||
@@ -28,7 +33,7 @@ function hasUnfinishedSurface() {
 export function PwaBoundary(props: PwaProps) {
   return props.enabled ? <EnabledPwaBoundary {...props} /> : props.children;
 }
-function EnabledPwaBoundary({ children, enabled, release }: PwaProps) {
+function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }: PwaProps) {
   const { t } = useLanguage();
   const { user, loading, refreshUser, authReadState } = useAuth();
   const client = useQueryClient();
@@ -308,6 +313,7 @@ function EnabledPwaBoundary({ children, enabled, release }: PwaProps) {
             </Button>
           )}
           {authReadState === "unavailable" && <p role="status">{t("pwaUnavailable")}</p>}
+          {!updating && !requestingUpdate && publicOfflineContent}
         </main>
       )}
       {!blocked && (
@@ -346,7 +352,7 @@ function EnabledPwaBoundary({ children, enabled, release }: PwaProps) {
                     )}
                   </p>
                 ))}
-              <p>{t("pwaShellOnly")}</p>
+              <p>{t(publicOfflineContent ? "pwaShellAndGuide" : "pwaShellOnly")}</p>
               {waiting && (
                 <Button type="button" variant="secondary" onClick={() => setLater(false)}>
                   {t("pwaUpdateAvailable")}

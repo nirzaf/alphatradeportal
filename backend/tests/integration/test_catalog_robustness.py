@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import pytest
 from app.modules.catalog import products_router as products
@@ -10,10 +11,35 @@ from app.modules.catalog.uploads import claim_uploads, release_pending_uploads
 from app.platform.database.database import async_session
 from sqlalchemy import select, text
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("ledger_virtual_locations")]
 ADMIN = {"Authorization": "Bearer admin-token"}
 BUYER = {"Authorization": "Bearer buyer-token"}
 BASE = "/api/v1/admin/products"
+
+
+@pytest.fixture
+async def empty_ledger_product(ledger_virtual_locations):
+    from app.modules.inventory.bootstrap import initialize_product_inventory, read_opening_products
+
+    async with async_session.begin() as session:
+        await session.execute(text("UPDATE products SET stock=0 WHERE id=1"))
+    async with async_session.begin() as session:
+        opening = (await read_opening_products(session, product_id=1))[0]
+        await initialize_product_inventory(session, opening)
+    return ledger_virtual_locations
+
+
+@pytest.fixture
+async def sixty_unit_buyer(ledger_virtual_locations, legacy_buyer_session):
+    from app.modules.inventory.bootstrap import initialize_product_inventory, read_opening_products
+
+    async with async_session.begin() as session:
+        await session.execute(
+            text("UPDATE products SET price_unit='60pc', pieces_per_unit=60 WHERE id=1")
+        )
+    async with async_session.begin() as session:
+        opening = (await read_opening_products(session, product_id=1))[0]
+        await initialize_product_inventory(session, opening)
 
 
 async def detail(client):
@@ -63,34 +89,46 @@ async def test_edit_contract_precision_nulls_and_image_only_version(api_client):
 
 async def test_two_editors_with_same_token_have_one_committed_winner(api_client, monkeypatch):
     original = await detail(api_client)
-    both_snapshots = asyncio.Event()
-    snapshots = 0
+    first_snapshot = asyncio.Event()
+    resume = asyncio.Event()
     read = products._get_product_or_404
 
     async def barrier(db, product_id, *, for_update=False):
-        nonlocal snapshots
         result = await read(db, product_id, for_update=for_update)
-        if not for_update:
-            snapshots += 1
-            if snapshots == 2:
-                both_snapshots.set()
-            await asyncio.wait_for(both_snapshots.wait(), 10)
+        if not for_update and not first_snapshot.is_set():
+            first_snapshot.set()
+            await asyncio.wait_for(resume.wait(), 10)
         return result
 
     monkeypatch.setattr(products, "_get_product_or_404", barrier)
-    responses = await asyncio.wait_for(
-        asyncio.gather(
-            *[
-                api_client.patch(
-                    f"{BASE}/1",
-                    headers=ADMIN,
-                    json={"name": name, "expected_updated_at": original["updatedAt"]},
+
+    async def edit(name):
+        return await api_client.patch(
+            f"{BASE}/1",
+            headers=ADMIN,
+            json={"name": name, "expected_updated_at": original["updatedAt"]},
+        )
+
+    first = asyncio.create_task(edit("Editor A"))
+    await asyncio.wait_for(first_snapshot.wait(), 10)
+    second = asyncio.create_task(edit("Editor B"))
+    try:
+        async with async_session() as observer:
+            for _ in range(200):
+                waiting = await observer.scalar(
+                    text(
+                        "SELECT count(*) FROM pg_locks WHERE database=(SELECT oid FROM pg_database "
+                        "WHERE datname=current_database()) AND pid<>pg_backend_pid() "
+                        "AND locktype='advisory' AND NOT granted"
+                    )
                 )
-                for name in ["Editor A", "Editor B"]
-            ]
-        ),
-        20,
-    )
+                if waiting:
+                    break
+                await asyncio.sleep(0.01)
+            assert waiting and not second.done()
+    finally:
+        resume.set()
+    responses = await asyncio.wait_for(asyncio.gather(first, second), 20)
     assert sorted(r.status_code for r in responses) == [200, 409], [r.text for r in responses]
     winner = next(r.json()["product"] for r in responses if r.status_code == 200)
     assert (await detail(api_client))["name"] == winner["name"]
@@ -102,21 +140,16 @@ async def test_two_editors_with_same_token_have_one_committed_winner(api_client,
         ).scalar_one() == 1
 
 
-async def test_put_rechecks_reservations_after_snapshot(api_client, monkeypatch):
+@pytest.mark.usefixtures("ledger_buyer_session")
+async def test_catalog_stock_write_cannot_consume_a_live_order_reservation(api_client):
     original = await detail(api_client)
-    read = products._get_product_or_404
-    changed = False
-
-    async def reserve_after_read(db, product_id, *, for_update=False):
-        nonlocal changed
-        result = await read(db, product_id, for_update=for_update)
-        if not for_update and not changed:
-            changed = True
-            async with async_session.begin() as other:
-                await other.execute(text("UPDATE products SET reserved_stock=8 WHERE id=1"))
-        return result
-
-    monkeypatch.setattr(products, "_get_product_or_404", reserve_after_read)
+    reserved = await api_client.post(
+        "/api/v1/orders",
+        headers=BUYER,
+        json={"items": [{"product_id": 1, "quantity": 8}]},
+    )
+    assert reserved.status_code == 200, reserved.text
+    original = await detail(api_client)
     response = await api_client.put(
         f"{BASE}/1",
         headers=ADMIN,
@@ -130,8 +163,16 @@ async def test_put_rechecks_reservations_after_snapshot(api_client, monkeypatch)
         },
     )
     assert response.status_code == 409, response.text
-    assert response.json()["code"] == "STOCK_BELOW_RESERVED"
+    assert response.json()["code"] == "USE_INVENTORY_ADJUSTMENT"
     assert (await detail(api_client))["stock"] == 10
+    async with async_session() as session:
+        assert await session.scalar(text("SELECT reserved_stock FROM products WHERE id=1")) == 8
+        assert (
+            await session.scalar(
+                text("SELECT sum(quantity) FROM reservation_allocations WHERE product_id=1")
+            )
+            == 8
+        )
 
 
 async def test_legacy_feed_preserves_commercial_content_and_canonical_bulk_rolls_back(api_client):
@@ -542,64 +583,66 @@ async def test_restore_and_category_rename_follow_same_lock_order(api_client, mo
 async def test_bulk_new_sku_unique_race_returns_row_conflict_and_rolls_back(
     api_client, monkeypatch
 ):
-    await api_client.post(
-        "/api/v1/admin/categories", headers=ADMIN, json={"name": "Other race category"}
-    )
-    both_locked = asyncio.Event()
-    count = 0
+    prepared = asyncio.Event()
+    resume = asyncio.Event()
     inspect = products.inspect_uploads
 
     async def barrier(db, **kwargs):
-        nonlocal count
         result = await inspect(db, **kwargs)
-        count += 1
-        if count == 2:
-            both_locked.set()
-        await asyncio.wait_for(both_locked.wait(), 10)
+        prepared.set()
+        await asyncio.wait_for(resume.wait(), 10)
         return result
 
     monkeypatch.setattr(products, "inspect_uploads", barrier)
-    responses = await asyncio.wait_for(
-        asyncio.gather(
-            *[
-                api_client.post(
-                    f"{BASE}/bulk-upsert",
-                    headers=ADMIN,
-                    json={
-                        "products": [
-                            {
-                                "sku": f"BEFORE-{index}",
-                                "name": "Earlier row",
-                                "category": category,
-                                "price": "1.00",
-                            },
-                            {
-                                "sku": "UNIQUE-RACE",
-                                "name": "Same SKU",
-                                "category": category,
-                                "price": "1.00",
-                            },
-                        ]
+    pending = asyncio.create_task(
+        api_client.post(
+            f"{BASE}/bulk-upsert",
+            headers=ADMIN,
+            json={
+                "products": [
+                    {
+                        "sku": "BEFORE-RACE",
+                        "name": "Earlier row",
+                        "category": "GENERAL HOUSEHOLDS",
+                        "price": "1.00",
                     },
-                )
-                for index, category in enumerate(["GENERAL HOUSEHOLDS", "Other race category"])
-            ]
-        ),
-        20,
+                    {
+                        "sku": "UNIQUE-RACE",
+                        "name": "Same SKU",
+                        "category": "GENERAL HOUSEHOLDS",
+                        "price": "1.00",
+                    },
+                ]
+            },
+        )
     )
-    assert sorted(r.status_code for r in responses) == [200, 409], [r.text for r in responses]
-    failed = next(r for r in responses if r.status_code == 409)
+    await asyncio.wait_for(prepared.wait(), 10)
+    try:
+        # A non-cooperating external database writer wins after the preflight.
+        # The database uniqueness constraint must still roll back the whole batch.
+        async with async_session.begin() as session:
+            await session.execute(
+                text(
+                    "INSERT INTO products(sku,name,category,description,pack,price,stock,reserved_stock,"
+                    "order_increment,minimum_order,active) VALUES "
+                    "('UNIQUE-RACE','External winner','GENERAL HOUSEHOLDS','','',1,0,0,1,1,true)"
+                )
+            )
+    finally:
+        resume.set()
+    failed = await asyncio.wait_for(pending, 20)
+    assert failed.status_code == 409, failed.text
     assert failed.json()["code"] == "SKU_ALREADY_EXISTS"
     assert failed.json()["data"]["errors"][0]["row"] == 1
     async with async_session() as session:
         assert (
             await session.execute(text("SELECT count(*) FROM products WHERE sku LIKE 'BEFORE-%'"))
-        ).scalar_one() == 1
+        ).scalar_one() == 0
         assert (
             await session.execute(
                 text("SELECT count(*) FROM audit_events WHERE event_type='product_bulk_import'")
             )
-        ).scalar_one() == 1
+        ).scalar_one() == 0
 
 
 async def test_failed_commit_rolls_back_product_gallery_claim_and_audit(api_client, monkeypatch):
@@ -916,7 +959,10 @@ async def test_sixty_character_sku_survives_audited_product_writes(api_client):
     assert too_long.status_code == 422
 
 
-async def test_price_unit_edit_requires_review_and_legacy_bulk_preserves_existing_unit(api_client):
+@pytest.mark.usefixtures("legacy_buyer_session")
+async def test_price_unit_edit_requires_review_and_legacy_bulk_preserves_existing_unit(
+    api_client, empty_ledger_product
+):
     original = await detail(api_client)
     assert original["priceUnit"] == "each"
     changed = await api_client.patch(
@@ -953,8 +999,25 @@ async def test_price_unit_edit_requires_review_and_legacy_bulk_preserves_existin
     assert legacy_bulk.status_code == 200, legacy_bulk.text
     assert (await detail(api_client))["priceUnit"] == "12pc"
 
-    async with async_session.begin() as session:
-        await session.execute(text("UPDATE products SET reserved_stock=1 WHERE id=1"))
+    receipt = await api_client.post(
+        "/api/v1/admin/inventory/receipts",
+        headers=ADMIN,
+        json={
+            "operation_id": str(uuid4()),
+            "product_id": "1",
+            "location_id": str(empty_ledger_product),
+            "quantity": 2,
+            "non_sellable": False,
+            "expected_balance_version": 0,
+            "reason": "Receive stock for unit reservation test",
+            "reference": "QA-UNIT-RECEIPT",
+        },
+    )
+    assert receipt.status_code == 200, receipt.text
+    reserved = await api_client.post(
+        "/api/v1/orders", headers=BUYER, json={"items": [{"product_id": 1, "quantity": 1}]}
+    )
+    assert reserved.status_code == 200, reserved.text
     latest = await detail(api_client)
     reserved_change = await api_client.patch(
         f"{BASE}/1",
@@ -971,6 +1034,7 @@ async def test_price_unit_edit_requires_review_and_legacy_bulk_preserves_existin
     assert (await detail(api_client))["priceUnit"] == "12pc"
 
 
+@pytest.mark.usefixtures("empty_ledger_product")
 async def test_extended_price_units_round_trip_and_older_bulk_omissions_preserve_them(api_client):
     original = await detail(api_client)
     changed = await api_client.patch(
@@ -1059,12 +1123,8 @@ async def test_extended_price_units_round_trip_and_older_bulk_omissions_preserve
     assert sixty["stock"] == latest["stock"]
 
 
+@pytest.mark.usefixtures("sixty_unit_buyer")
 async def test_price_unit_checkout_conflict_and_order_snapshot(api_client):
-    async with async_session.begin() as session:
-        await session.execute(
-            text("UPDATE products SET price_unit='60pc', pieces_per_unit=60 WHERE id=1")
-        )
-
     stale_unit = await api_client.post(
         "/api/v1/orders",
         headers=BUYER,

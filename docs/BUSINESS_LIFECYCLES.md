@@ -863,3 +863,13 @@ price and context metadata unchanged; server-side submission remains authoritati
 An uncertain order submission stays locked to the exact original key/body and is
 never silently re-quoted or rekeyed. Price/unit conflict returns the Buyer to fresh
 review. The old order and invoice snapshots are unaffected.
+
+Internal task delegation is separate from the linked business record. An authorized
+manager creates and assigns a task to eligible staff; the assignee can make the
+server-permitted state transitions, while reopening a completed task requires a
+manager and a reason. History and exact operation receipts are retained. Linking an
+order, product or location requires both manager and assignee to have the owning
+read permission, and a later loss of that permission redacts its identifying
+details. Task transitions and links do not change the linked order, inventory or
+other business outcome. The local cross-feature PostgreSQL and browser tests verify
+this boundary; production activation remains separately gated.

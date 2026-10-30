@@ -14,7 +14,7 @@ from app.modules.inventory import services
 from app.platform.database.database import engine
 from sqlalchemy.exc import IntegrityError
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("ledger_virtual_locations")]
 ADMIN = {"Authorization": "Bearer admin-token"}
 BUYER = {"Authorization": "Bearer buyer-token"}
 BASE = "/api/v1/admin/products"
@@ -53,6 +53,7 @@ async def schedule(client, start, end):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_offer_reads_sort_facets_cursor_checkout_and_history(api_client, monkeypatch):
     start = datetime.now(timezone.utc) + timedelta(minutes=5)
     end = start + timedelta(hours=1)
