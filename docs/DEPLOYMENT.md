@@ -6,7 +6,7 @@ the configuration reference ([Production deployment](./PRODUCTION_DEPLOYMENT.md)
 and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)).
 
 > **Status:** Current production release runbook
-> **Last code audit:** 2026-09-03
+> **Last code audit:** 2026-10-30
 > **Backend migration head:** `068_internal_tasks`
 > **Documentation map:** [Documentation handbook](./README.md)
 
@@ -977,13 +977,12 @@ default 180), `MAIL_TRANSACTION_CLEANUP_INTERVAL_SECONDS`,
 `MAIL_TRANSACTION_CLEANUP_BATCH_SIZE`, and `MAIL_TRANSACTION_CLEANUP_MAX_BATCHES_PER_CYCLE`;
 each bounded SQL batch commits independently.
 
-- `MAIL_FALLBACK_PROVIDER=resend` requires `RESEND_API_KEY`.
-- `MAIL_PROVIDER=resend` requires `RESEND_API_KEY`.
-- `MAIL_PROVIDER=smtp` requires `SMTP_PASSWORD`.
-- An SMTP fallback is operational only when its credentials are configured;
-  Compose permits an empty fallback password.
-- Production SMTP policy should explicitly set TLS verification values; current
-  Compose defaults are not a security guarantee.
+The remaining provider requirements — `MAIL_FALLBACK_PROVIDER=resend`,
+`MAIL_PROVIDER=resend`, `MAIL_PROVIDER=smtp`, the SMTP fallback credential rule
+and the production TLS verification policy — are owned by the
+[Production configuration reference](./PRODUCTION_DEPLOYMENT.md#mail); this
+runbook does not restate them.
+
 - `SMS_PROVIDER=textlk` requires its token and sender ID.
 - `OTP_TRACE_ENABLED` is forbidden in production.
 

@@ -1,7 +1,7 @@
 # VPS infrastructure and isolation model
 
 > **Status:** Current source-controlled topology; live state requires observation
-> **Last code audit:** 2026-09-03
+> **Last code audit:** 2026-10-30
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -177,12 +177,9 @@ autovacuum tuning, I/O timing, and `pg_stat_statements`. These values are
 configuration expectations, not proof that the live container is using them.
 
 Verify runtime values only through read-only SQL and record the observation
-time. The current Alembic head is derived from source with:
-
-```bash
-cd /opt/ckc
-PYTHONPATH=backend python3 scripts/migration_head.py
-```
+time. Deriving the current Alembic head from source is part of the release
+pre-flight sequence owned by
+[`DEPLOYMENT.md`](./DEPLOYMENT.md#pre-release-checks).
 
 ## Health model
 
