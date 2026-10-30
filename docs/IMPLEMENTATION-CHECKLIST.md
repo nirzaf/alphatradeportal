@@ -621,6 +621,8 @@ when concurrent working-tree edits removed a tracked verification-log index entr
 after restoring that entry without discarding the other edits, `check:phase` passed
 on the shared working tree. The exact committed candidate still requires its own
 qualification because the worktree contains separate documentation edits.
+The four pure test files named in the implementation specification were also run
+after commit `3e589821`: all 85 tests passed in the pinned Python environment.
 Public liveness reported
 production source `fad70ddc`; the latest fully successful Production CD run reported
 `1b65314f`. Neither observation alone establishes a schema-compatible rollback or
