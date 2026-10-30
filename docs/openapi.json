@@ -29409,7 +29409,7 @@
               "$ref": "#/components/schemas/ReturnAuthorizeLine"
             },
             "type": "array",
-            "maxItems": 500,
+            "maxItems": 100,
             "minItems": 1,
             "title": "Lines"
           }
@@ -29774,7 +29774,7 @@
               "$ref": "#/components/schemas/ReturnReceiveLine"
             },
             "type": "array",
-            "maxItems": 500,
+            "maxItems": 100,
             "minItems": 1,
             "title": "Lines"
           }

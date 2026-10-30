@@ -7,13 +7,19 @@ import { savePublicGuide } from "@/pwa/publicOfflineGuide";
 const content = {
   delivery_enabled: true,
   pickup_enabled: false,
-  delivery_headline: "Public delivery",
-  delivery_coverage: "Islandwide",
-  delivery_metro_dispatch: "Metro dispatch",
-  delivery_outstation_dispatch: "Other districts",
-  delivery_self_pickup: "Weekdays",
+  delivery_headline: "Islandwide wholesale delivery",
+  delivery_coverage:
+    "We deliver to all 25 districts in Sri Lanka with reliable wholesale logistics.",
+  delivery_metro_dispatch: "Metro dispatch: 24 to 48 hours for Western & Central provinces.",
+  delivery_outstation_dispatch:
+    "Outstation dispatch: 48 to 72 hours for Northern, Eastern & Southern provinces.",
+  delivery_self_pickup: "Self-pickup: Central Warehouse pickup available on weekdays.",
   localized: {
-    delivery_headline: { en: "Public delivery", ta: "பொது விநியோகம்", si: "පොදු බෙදාහැරීම" },
+    delivery_headline: {
+      en: "Islandwide wholesale delivery",
+      ta: "இலங்கை முழுவதும் மொத்த விநியோகம்",
+      si: "දිවයින පුරා තොග බෙදාහැරීම",
+    },
   },
 };
 afterEach(() => {
@@ -32,9 +38,9 @@ it("opens only the public guide and restores focus when closed", async () => {
   fireEvent.click(trigger);
   expect(screen.getByText(/may be out of date/i)).toBeTruthy();
   expect(screen.getByText(/Saved .* UTC/)).toBeTruthy();
-  expect(screen.getByText("Islandwide")).toBeTruthy();
+  expect(screen.getByText(content.delivery_coverage)).toBeTruthy();
   expect(screen.queryByRole("button", { name: /order|checkout|login/i })).toBeNull();
-  expect(document.activeElement?.textContent).toBe("Public delivery");
+  expect(document.activeElement?.textContent).toBe("Islandwide wholesale delivery");
   fireEvent.click(screen.getByRole("button", { name: "Close delivery guide" }));
   await waitFor(() =>
     expect(document.activeElement).toBe(
@@ -54,8 +60,8 @@ it("does not offer an expired guide", () => {
 });
 
 it.each([
-  ["ta", "பொது விநியோகம்"],
-  ["si", "පොදු බෙදාහැරීම"],
+  ["ta", "இலங்கை முழுவதும் மொத்த விநியோகம்"],
+  ["si", "දිවයින පුරා තොග බෙදාහැරීම"],
 ] as const)("renders approved %s content", (language, title) => {
   expect(savePublicGuide(content, Date.now())).toBe(true);
   render(

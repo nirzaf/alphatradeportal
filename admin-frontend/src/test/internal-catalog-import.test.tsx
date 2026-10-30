@@ -1,7 +1,9 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { LanguageProvider } from "@alphatrade/shared";
+import { LanguageProvider, type Language, type TranslationKey } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
+import { translate } from "@alphatrade/shared/i18n";
+import { clearAccessToken, setAccessToken } from "../../../packages/shared/src/auth/token-manager";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ChangePlan, CommitReceipt } from "@/api/catalogImports";
@@ -89,25 +91,29 @@ function Harness({ done }: { done: () => void }) {
     </>
   );
 }
-function setup() {
+function setup(language: Language = "en") {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   clients.push(client);
   const done = vi.fn();
   const view = render(
     <QueryClientProvider client={client}>
-      <LanguageProvider fixedLanguage="en">
+      <LanguageProvider fixedLanguage={language}>
         <Harness done={done} />
       </LanguageProvider>
     </QueryClientProvider>,
   );
   return { ...view, client, done };
 }
-function chooseMapping() {
-  fireEvent.change(screen.getByLabelText("CSV or Excel file"), {
+function chooseMapping(language: Language = "en") {
+  fireEvent.change(screen.getByLabelText(translate(language, "importFile")), {
     target: { files: [new File(["SKU\nATC-1"], "test.csv", { type: "text/csv" })] },
   });
-  fireEvent.change(screen.getByLabelText("File column header 1"), { target: { value: "SKU" } });
-  fireEvent.change(screen.getByLabelText("Product field 1"), { target: { value: "sku" } });
+  fireEvent.change(screen.getByLabelText(`${translate(language, "importSourceHeader")} 1`), {
+    target: { value: "SKU" },
+  });
+  fireEvent.change(screen.getByLabelText(`${translate(language, "importTarget")} 1`), {
+    target: { value: "sku" },
+  });
 }
 async function preview() {
   chooseMapping();
@@ -134,7 +140,110 @@ afterEach(() => {
   cleanup();
   clients.forEach((client) => client.clear());
   clients = [];
+  clearAccessToken();
   vi.restoreAllMocks();
+});
+
+const previewErrors: [string, TranslationKey, number][] = [
+  ["IMPORT_MAPPING_INVALID", "importPreviewMappingInvalid", 422],
+  ["IMPORT_ENCODING_INVALID", "importEncodingInvalid", 422],
+  ["IMPORT_FILE_INVALID", "importParseFileInvalid", 422],
+  ["IMPORT_FORMAT_UNSUPPORTED", "importFormatUnsupported", 422],
+  ["IMPORT_FORMULA_FORBIDDEN", "importFormulaForbidden", 422],
+  ["IMPORT_HEADER_INVALID", "importHeaderInvalid", 422],
+  ["IMPORT_LIMIT_EXCEEDED", "importLimitExceeded", 413],
+  ["IMPORT_PARSER_UNAVAILABLE", "importParserUnavailable", 503],
+  ["IMPORT_SHEET_REQUIRED", "importSheetRequired", 422],
+  ["UNRECOGNIZED_PRIVATE_CODE", "importFailed", 422],
+  ["__proto__", "importFailed", 422],
+];
+
+it.each(["en", "ta", "si"] as const)(
+  "shows localized, safe preview errors for parser responses in %s",
+  async (language) => {
+    setup(language);
+    chooseMapping(language);
+    for (const [code, key, status] of previewErrors) {
+      mocks.preview.mockRejectedValueOnce(
+        new RequestError("PRIVATE_SERVER_MESSAGE", status, code, {
+          row: "PRIVATE_ROW_VALUE",
+          filename: "PRIVATE_FILENAME",
+          errors: [{ field: "PRIVATE_FIELD", message: "PRIVATE_DETAIL" }],
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: translate(language, "importPreview") }));
+      await waitFor(() =>
+        expect(screen.getByRole("alert").textContent).toBe(translate(language, key)),
+      );
+      expect(screen.getByRole("alert").textContent).not.toMatch(/PRIVATE_|IMPORT_/);
+      expect(
+        screen.queryByRole("heading", { name: translate(language, "importReview") }),
+      ).toBeNull();
+    }
+  },
+);
+
+it("falls back safely for unexpected errors without exposing their message", async () => {
+  setup();
+  chooseMapping();
+  mocks.preview.mockRejectedValueOnce(new Error("PRIVATE_UNEXPECTED_DETAIL"));
+  fireEvent.click(screen.getByRole("button", { name: "Review preview" }));
+  expect((await screen.findByRole("alert")).textContent).toBe(translate("en", "importFailed"));
+});
+
+it.each([401, 403])("closes the dialog rather than displaying a %s denial", async (status) => {
+  setup();
+  chooseMapping();
+  mocks.preview.mockRejectedValueOnce(
+    new RequestError("PRIVATE_DENIAL", status, "IMPORT_HEADER_INVALID"),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Review preview" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByText(/PRIVATE_DENIAL/)).toBeNull();
+});
+
+it.each(["normalized", "nested"])(
+  "localizes a %s backend response through the real import transport",
+  async (shape) => {
+    const { previewCatalogImport } =
+      await vi.importActual<typeof import("@/api/catalogImports")>("@/api/catalogImports");
+    mocks.preview.mockImplementationOnce(previewCatalogImport);
+    setAccessToken(`x.${btoa(JSON.stringify({ exp: Date.now() / 1000 + 3600 }))}.x`);
+    const code = "IMPORT_FORMULA_FORBIDDEN";
+    const response =
+      shape === "normalized"
+        ? { code, detail: code, message: "PRIVATE_BACKEND_MESSAGE", data: { row: "PRIVATE_ROW" } }
+        : { detail: { code, message: "PRIVATE_BACKEND_MESSAGE", row: "PRIVATE_ROW" } };
+    const fetch = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify(response), { status: 422 }));
+    setup();
+    chooseMapping();
+    fireEvent.click(screen.getByRole("button", { name: "Review preview" }));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      translate("en", "importFormulaForbidden"),
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("dialog").textContent).not.toMatch(/PRIVATE_|IMPORT_FORMULA_FORBIDDEN/);
+  },
+);
+
+it("allows correcting the requested Excel sheet and previewing again", async () => {
+  setup();
+  chooseMapping();
+  fireEvent.change(screen.getByLabelText("CSV or Excel file"), {
+    target: { files: [new File(["workbook"], "test.xlsx")] },
+  });
+  mocks.preview.mockRejectedValueOnce(new RequestError("private", 422, "IMPORT_SHEET_REQUIRED"));
+  fireEvent.click(screen.getByRole("button", { name: "Review preview" }));
+  await screen.findByText(translate("en", "importSheetRequired"));
+  fireEvent.change(screen.getByLabelText("Excel sheet name (when needed)"), {
+    target: { value: "Products" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Review preview" }));
+  await screen.findByRole("heading", { name: "Review import" });
+  expect(mocks.preview.mock.calls[1][1].sheet).toBe("Products");
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 it("maps only explicitly chosen fields before asking for the server preview", async () => {

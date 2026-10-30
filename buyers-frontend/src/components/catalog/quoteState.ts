@@ -1,11 +1,32 @@
 import type { PriceQuote } from "@/api/pricing";
+import type { Product } from "@alphatrade/shared";
 
-/** Identity and all quantities determine which asynchronous response is usable. */
-export function quoteKey(buyerId: number | undefined, cart: Record<number, number>): string {
+function unitBasis(product: Product | undefined) {
+  return product
+    ? [product.priceUnit, product.piecesPerUnit ?? null, product.customUnitLabel ?? null]
+    : null;
+}
+
+/** Identity, quantities and observed unit composition determine response usability. */
+export function quoteKey(
+  buyerId: number | undefined,
+  cart: Record<number, number>,
+  getProduct: (id: number) => Product | undefined,
+  catalog: Product[],
+): string {
+  const catalogById = new Map(catalog.map((product) => [product.id, product]));
   return JSON.stringify([
     buyerId ?? null,
     Object.entries(cart)
-      .map(([id, quantity]) => [Number(id), quantity] as const)
+      .map(([id, quantity]) => {
+        const productId = Number(id);
+        return [
+          productId,
+          quantity,
+          unitBasis(getProduct(productId)),
+          unitBasis(catalogById.get(productId)),
+        ] as const;
+      })
       .sort(([a], [b]) => a - b),
   ]);
 }

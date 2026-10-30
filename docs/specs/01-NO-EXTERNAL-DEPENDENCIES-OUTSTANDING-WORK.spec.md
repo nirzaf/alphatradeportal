@@ -116,6 +116,15 @@ Before a phase is deployed, its required grants must be explicitly assigned by a
 
 ## 6. Tasks
 
+> **Current local status — 30 October 2026:** Each task below records implementation
+> evidence against the current checkout. “Completed locally” means the task has
+> implementation and scoped recorded verification, not that its release or every
+> acceptance variant is approved. Tasks with a follow-up remain open until the
+> current changes and their full acceptance criteria are verified. T062 is pending.
+> The [implementation register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register)
+> owns dated test results and operational blockers. The original audit and proposed
+> contracts below remain historical baseline material.
+
 ### 6.1 Normative shared implementation contracts — all NEW behavior unless cited
 
 **Contracts apply to every task by identifier. They are specifications, not claims that these APIs or schemas already exist. NEW/MODIFY refers to the audited baseline; a NEW file mentioned in a later task is extended after its creating task. No existing route or library API is implied by a NEW contract.**
@@ -203,6 +212,8 @@ T001 is the shared prerequisite; T060–T062 integrate and verify only this sele
 
 ### T001 — Register the selected internal capabilities without broadening defaults
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/platform/auth/permissions.py`, `backend/tests/test_internal_capabilities.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G3-02/G3-04/G3-08/G4-02/G4-03/G6-01/G6-03/G6-02  
 **Dependencies:** P0 and the applicable OQ approval/default only  
 **Risk:** H — authorization registry parity and default access
@@ -231,6 +242,8 @@ Implement C05 exactly, bump registry version to 3 and retain every existing gran
 
 ### T002 — Add future actor snapshots and private order-note persistence
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/orders/models.py`, `backend/tests/integration/test_internal_order_activity.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G5-06  
 **Dependencies:** T001  
 **Risk:** M — buyer/admin privacy boundary
@@ -258,6 +271,8 @@ Apply D02: nullable name/operator snapshots on existing history; a separate appe
 **Binary acceptance:** Old order history and buyer notes survive unchanged; new private notes cannot enter the shared buyer contract.
 
 ### T003 — Capture accountable operators and expose an admin-only activity projection
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/orders/lifecycle.py`, `backend/tests/integration/test_internal_order_activity.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G5-06  
 **Dependencies:** T002  
@@ -289,6 +304,8 @@ NEW GET `/api/v1/admin/orders/{order_id}/activity`, `orders.read`, no-store. Joi
 
 ### T004 — Implement append-only operational notes with actor-bound replay
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/orders/activity_service.py`, `backend/tests/integration/test_internal_order_activity.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G5-06  
 **Dependencies:** T003  
 **Risk:** M — private content and uncertain outcomes
@@ -315,6 +332,8 @@ NEW `async append_order_note(db, order_id:int, actor:AuthenticatedUser, body:Not
 **Binary acceptance:** Notes are private, append-only and exactly-once per authorized operation; terminal order state is unchanged.
 
 ### T005 — Add the admin activity and operational-note interface
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `admin-frontend/src/api/orderActivity.ts`, `admin-frontend/src/test/OrderActivityPanel.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G5-06  
 **Dependencies:** T004  
@@ -344,6 +363,8 @@ Typed owning client uses generated schemas and shared request. `OrderActivityPan
 
 ### T006 — Create bounded physical-location master data
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/location_models.py`, `backend/tests/integration/test_internal_locations.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G3-02  
 **Dependencies:** T001  
 **Risk:** H — foundation for location balances
@@ -370,6 +391,8 @@ Implement D03 location fields and parent-kind checks. Four levels only: warehous
 **Binary acceptance:** Only a valid four-level tree can be persisted; no fabricated physical allocation is introduced.
 
 ### T007 — Implement location commands and scoped reads
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/location_service.py`, `backend/tests/integration/test_internal_locations.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G3-02  
 **Dependencies:** T006  
@@ -398,6 +421,8 @@ NEW GET/POST `/api/v1/admin/inventory/locations`; PATCH `/api/v1/admin/inventory
 
 ### T008 — Expose location management without expanding unrelated navigation
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `admin-frontend/src/api/inventory.ts`, `admin-frontend/src/test/internal-locations.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G3-02  
 **Dependencies:** T007  
 **Risk:** M — role and URL-state integration
@@ -424,6 +449,8 @@ Add one Inventory section with Locations and later Balances/Movements/Adjustment
 **Binary acceptance:** Locations can be read/managed by the correct grants; URL Back/refresh and mobile keyboard behavior remain correct.
 
 ### T009 — Add inventory balance, operation, movement and allocation persistence
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/ledger_models.py`, `backend/tests/integration/test_internal_inventory_ledger.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G3-03/G3-01  
 **Dependencies:** T006  
@@ -453,6 +480,8 @@ Implement D03 exactly. Add product non_sellable_stock, inventory_unit_version an
 
 ### T010 — Implement the single inventory posting primitive
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/ledger_schemas.py`, `backend/tests/integration/test_internal_inventory_ledger.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G3-03  
 **Dependencies:** T009  
 **Risk:** H — atomicity, idempotency and lock ordering
@@ -478,6 +507,8 @@ NEW `async post_inventory_command(db:AsyncSession, *, operation_id:UUID, actor_i
 **Binary acceptance:** Every successful command satisfies C06 after commit; every rejected or failed command leaves all business state unchanged.
 
 ### T011 — Initialize legacy stock without inventing physical history
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `scripts/initialize_inventory_ledger.py`, `backend/tests/integration/conftest.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G3-02/G3-03  
 **Dependencies:** T010  
@@ -505,6 +536,8 @@ The NEW script defaults to read-only JSON plan; explicit `--apply` is operator-c
 **Binary acceptance:** An independently reconciled baseline preserves every legacy numeric counter; mismatches and unknown physical placement are not disguised.
 
 ### T012 — Integrate order creation with location-aware reservations
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/services.py`, `backend/tests/test_inventory_lifecycle.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G3-03  
 **Dependencies:** T011  
@@ -535,6 +568,8 @@ NEW `async reserve_order_inventory(db, *, order_id:int, items:list[ReservationDe
 
 ### T013 — Integrate every existing reservation-release and dispatch path
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/services.py`, `backend/tests/test_inventory_lifecycle.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G3-03  
 **Dependencies:** T012  
 **Risk:** H — lifecycle parity and release-on-flag-change
@@ -563,6 +598,8 @@ Keep order-owned lifecycle decisions and pass exact order/line IDs into inventor
 **Binary acceptance:** All lifecycle effects reconcile with allocations and preserve existing shipped-quantity, flag-change and no-op behavior.
 
 ### T014 — Implement documented receipts, free transfers and order-owned picking
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/movement_service.py`, `backend/tests/integration/test_internal_inventory_movements.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G3-03  
 **Dependencies:** T013, T007  
@@ -593,6 +630,8 @@ NEW POST `/api/v1/admin/inventory/receipts` and `/transfers`, inventory.adjust; 
 
 ### T015 — Fence legacy stock writes and initialize newly created products
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/catalog/products_router.py`, `backend/tests/test_architecture.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G3-03/G3-04/G4-07  
 **Dependencies:** T014  
 **Risk:** H — eliminate alternate stock writers without a module cycle
@@ -622,6 +661,8 @@ For an existing product, reject an effective stock change from canonical PATCH/P
 
 ### T016 — Unify sellable availability without exposing hidden stock
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/catalog/models.py`, `backend/tests/integration/test_internal_stock_projection.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G3-01  
 **Dependencies:** T015  
 **Risk:** H — inconsistent stock consumers can reintroduce overselling
@@ -648,6 +689,8 @@ Use C06 available quantity in every inspected Python and SQL read that decides a
 **Binary acceptance:** Catalog, draft, checkout, bootstrap KPI and existing subscription decisions agree on sellable availability; no restricted quantity is exposed.
 
 ### T017 — Expose bounded inventory balances and movement history
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/read_schemas.py`, `backend/tests/integration/test_internal_inventory_reads.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G3-01/G3-08  
 **Dependencies:** T016  
@@ -676,6 +719,8 @@ NEW GET `/api/v1/admin/inventory/balances` and `/movements`, inventory.read. Bal
 
 ### T018 — Complete the inventory quantity and history interface
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `admin-frontend/src/components/dashboard/inventory/BalancesPanel.tsx`, `admin-frontend/src/test/internal-inventory-ui.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G3-01  
 **Dependencies:** T017, T008  
 **Risk:** M — unit labels and stale data
@@ -702,6 +747,8 @@ Show on-hand, reserved, non-sellable and available as separate labeled values in
 **Binary acceptance:** Authorized staff can distinguish stock states and audit movements without incorrect totals or unsafe write retries.
 
 ### T019 — Persist reason-coded adjustment proposals
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/workflow_models.py`, `backend/tests/integration/test_internal_inventory_adjustments.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G3-04  
 **Dependencies:** T018  
@@ -731,6 +778,8 @@ Implement D04 proposal/header/line contracts and extend, rather than erase, the 
 
 ### T020 — Apply or reject stock corrections with independent approval
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/adjustment_service.py`, `backend/tests/integration/test_internal_inventory_adjustments.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G3-04  
 **Dependencies:** T019  
 **Risk:** H — dual control and stale balances
@@ -759,6 +808,8 @@ NEW GET/POST `/api/v1/admin/inventory/adjustments`; GET `/{id}`; POST `/{id}/dec
 
 ### T021 — Provide adjustment preview, approval and recovery UX
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `admin-frontend/src/components/dashboard/inventory/AdjustmentsPanel.tsx`, `admin-frontend/src/test/internal-adjustments.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G3-04  
 **Dependencies:** T020  
 **Risk:** M — operator confirmation and retry identity
@@ -783,6 +834,8 @@ Add proposed/applied/rejected/cancelled list and exact before/delta/after review
 **Binary acceptance:** UI accurately distinguishes proposal from applied stock and cannot encourage self-approval or stale corrections.
 
 ### T022 — Add inventory count sessions and immutable baselines
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/workflow_models.py`, `backend/tests/integration/test_internal_inventory_counts.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G3-08  
 **Dependencies:** T020  
@@ -809,6 +862,8 @@ Implement D04: one bin per count, explicit selected product set ≤500, immutabl
 **Binary acceptance:** Count persistence distinguishes unknown counts from zero and preserves the exact stock baseline used for review.
 
 ### T023 — Create, record and submit count variances
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/count_service.py`, `backend/tests/integration/test_internal_inventory_counts.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G3-08  
 **Dependencies:** T022  
@@ -837,6 +892,8 @@ NEW GET/POST `/api/v1/admin/inventory/counts`; GET `/{id}`; PUT `/{id}/lines`; P
 
 ### T024 — Apply counts atomically through the inventory ledger
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/inventory/count_service.py`, `backend/tests/integration/test_internal_inventory_counts.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G3-08  
 **Dependencies:** T023  
 **Risk:** H — physical reconciliation integrity
@@ -864,6 +921,8 @@ NEW POST `/api/v1/admin/inventory/counts/{id}/decision` and `/cancel`. Apply req
 
 ### T025 — Provide count entry and reconciliation review
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `admin-frontend/src/components/dashboard/inventory/CountsPanel.tsx`, `admin-frontend/src/test/internal-counts.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G3-08  
 **Dependencies:** T024  
 **Risk:** M — entry errors and completeness
@@ -888,6 +947,8 @@ One-bin count form with explicit product selection and separate counted sellable
 **Binary acceptance:** Operators can record and approve an explicit complete count without ambiguous blanks or silent stale overwrites.
 
 ### T026 — Persist physical return authorizations, receipts and dispositions
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/orders/return_models.py`, `backend/tests/integration/test_internal_physical_returns.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G5-01  
 **Dependencies:** T024  
@@ -916,6 +977,8 @@ Implement D05, with one return authorization per approved claim, individual clai
 
 ### T027 — Authorize bounded returns against known delivered quantities
 
+**Status:** Implemented locally; follow-up in progress. **Evidence:** `backend/app/modules/orders/return_service.py`, `backend/tests/test_physical_return_validation.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register). The 100-line and duplicate-code correction is in the current uncommitted worktree.
+
 **Requirement served:** G5-01  
 **Dependencies:** T026  
 **Risk:** H — duplicate claims and over-return
@@ -942,6 +1005,8 @@ NEW GET/POST `/api/v1/admin/orders/{order_id}/returns`; GET `/api/v1/admin/retur
 **Binary acceptance:** Every authorization is bounded by approved, known delivered goods without inventing historical facts.
 
 ### T028 — Receive returned goods into non-sellable quarantine
+
+**Status:** Implemented locally; follow-up in progress. **Evidence:** `backend/app/modules/orders/return_service.py`, `backend/tests/test_physical_return_validation.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register). The 100-line and duplicate-code correction is in the current uncommitted worktree.
 
 **Requirement served:** G5-01  
 **Dependencies:** T027, T014  
@@ -970,6 +1035,8 @@ NEW POST `/api/v1/admin/returns/{id}/receipts`, orders.manage+inventory.adjust, 
 
 ### T029 — Inspect, restock, write off and close physical returns
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/orders/return_service.py`, `backend/tests/integration/test_internal_physical_returns.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G5-01  
 **Dependencies:** T028  
 **Risk:** H — disposition and accounting separation
@@ -995,6 +1062,8 @@ NEW POST `/api/v1/admin/returns/{id}/inspections`, inventory.approve+orders.mana
 **Binary acceptance:** Every received unit is either still quarantined, restocked or written off once; commercial records remain untouched.
 
 ### T030 — Add the order-owned physical-return interface
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `admin-frontend/src/api/physicalReturns.ts`, `admin-frontend/src/test/internal-returns.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G5-01  
 **Dependencies:** T029, T005  
@@ -1022,6 +1091,8 @@ Show approved claim selection and known maximum returnable units; do not allow a
 **Binary acceptance:** Return operators can complete the physical workflow without implying a refund or duplicating stock on retry.
 
 ### T031 — Add commercial customer categories without repurposing buyer profiles
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/catalog/customer_pricing_models.py`, `backend/tests/integration/test_internal_customer_categories.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G4-02  
 **Dependencies:** T001  
@@ -1051,6 +1122,8 @@ Commercial category data is owned by catalog; administration coordinates user el
 
 ### T032 — Implement commercial category management and truthful eligibility
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/administration/customer_category_router.py`, `backend/tests/integration/test_internal_customer_categories.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G4-02  
 **Dependencies:** T031  
 **Risk:** M — scope approval and archived categories
@@ -1076,6 +1149,8 @@ NEW GET/POST `/api/v1/admin/customer-categories`; PATCH `/{id}`. Reads require b
 **Binary acceptance:** Only authorized managers can create/change usable categories; active assignments are not silently invalidated.
 
 ### T033 — Implement versioned buyer category assignment
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/administration/customer_category_service.py`, `backend/tests/integration/test_internal_customer_categories.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G4-02  
 **Dependencies:** T032  
@@ -1104,6 +1179,8 @@ NEW GET/PUT `/api/v1/admin/buyers/{buyer_id}/price-category`. GET buyers.read; P
 
 ### T034 — Expose commercial categories and buyer assignment controls
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `admin-frontend/src/api/customerPricing.ts`, `admin-frontend/src/test/internal-customer-categories.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G4-02  
 **Dependencies:** T033  
 **Risk:** M — avoid confusing business type and price tier
@@ -1131,6 +1208,8 @@ Use one Pricing subview under catalog/commercial management, not separate naviga
 
 ### T035 — Persist contextual price bands and revisioned commercial context
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/catalog/customer_pricing_models.py`, `backend/tests/integration/test_internal_context_pricing.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G4-03  
 **Dependencies:** T033  
 **Risk:** H — exact money, unit basis and rule uniqueness
@@ -1157,6 +1236,8 @@ Implement D06 rule table: exactly one buyer/category target, positive min_quanti
 **Binary acceptance:** Rules have unambiguous scope, exact prices and durable identities; historical order prices are not rewritten.
 
 ### T036 — Manage contextual rules with exact authorization and monotonic bands
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/administration/pricing_router.py`, `backend/tests/integration/test_internal_context_pricing.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G4-03  
 **Dependencies:** T035  
@@ -1187,6 +1268,8 @@ NEW GET/POST `/api/v1/admin/pricing-rules`; PATCH `/{id}`. All require pricing.r
 
 ### T037 — Implement one deterministic buyer/quantity price resolver
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/catalog/customer_pricing.py`, `backend/tests/test_architecture.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G4-03  
 **Dependencies:** T036  
 **Risk:** H — price correctness
@@ -1214,6 +1297,8 @@ NEW pure `resolve_context_price(product, *, as_of:datetime, quantity:int, buyer_
 
 ### T038 — Propagate contextual prices through all buyer catalog read surfaces
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/catalog/service.py`, `backend/tests/integration/test_internal_context_catalog.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G4-03  
 **Dependencies:** T037, T016  
 **Risk:** H — pagination and cache isolation
@@ -1240,6 +1325,8 @@ Thread one request-derived PricingContext through cards, detail, compatibility l
 **Binary acceptance:** Every buyer catalog surface uses the same authorized minimum-quantity price; sorting/cursors cannot mix principals or price revisions.
 
 ### T039 — Add quantity-aware quotes and revalidate contextual pricing at submission
+
+**Status:** Implemented locally; follow-up in progress. **Evidence:** `backend/app/modules/catalog/quote_router.py`, `backend/tests/integration/test_internal_context_checkout.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register). The duplicate-line quote correction is in the current uncommitted worktree.
 
 **Requirement served:** G4-03  
 **Dependencies:** T038, T013  
@@ -1270,6 +1357,8 @@ NEW POST `/api/v1/buyer/pricing/quote`, buyer-owned read, PriceQuoteIn, private/
 
 ### T040 — Make buyer cart review quantity-aware without unsafe automatic resubmission
 
+**Status:** Implemented locally; follow-up in progress. **Evidence:** `buyers-frontend/src/api/pricing.ts`, `buyers-frontend/src/test/checkout-metadata.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register). The unit-change invalidation correction is in the current uncommitted worktree.
+
 **Requirement served:** G4-03  
 **Dependencies:** T039  
 **Risk:** H — stale quote and duplicate order UX
@@ -1298,6 +1387,8 @@ Replace quantity-blind review hydration with the owning bulk quote client; retai
 
 ### T041 — Add only the pinned local workbook parsers
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/requirements.in`, `backend/tests/test_internal_import_dependency_contract.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G4-06  
 **Dependencies:** T040  
 **Risk:** M — untrusted document parser supply chain
@@ -1321,6 +1412,8 @@ Propose local runtime dependencies openpyxl==3.1.5, defusedxml==0.7.1 and et-xml
 **Binary acceptance:** Only the three approved local additions and their integrity hashes change; no external API configuration or unrelated upgrades are introduced.
 
 ### T042 — Implement bounded CSV and XLSX decoding
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/catalog/import_parser.py`, `backend/tests/test_internal_catalog_import_parser.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G4-06  
 **Dependencies:** T041  
@@ -1348,6 +1441,8 @@ NEW `backend/tests/test_internal_catalog_import_parser.py`.
 
 ### T043 — Persist immutable reviewed import and bulk-edit plans
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/catalog/import_models.py`, `backend/tests/integration/test_internal_catalog_change_plans.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G4-06/G4-07  
 **Dependencies:** T042  
 **Risk:** M — preview/commit integrity
@@ -1374,6 +1469,8 @@ Implement D07. A plan is actor-owned, expires24h after creation, and is immutabl
 **Binary acceptance:** Commit inputs can be reconstructed exactly from an immutable actor-owned plan; no business product changes occur when a plan is stored.
 
 ### T044 — Build column mapping and authoritative import previews
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/catalog/import_schemas.py`, `backend/tests/integration/test_internal_catalog_import_preview.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G4-06  
 **Dependencies:** T043, T015, T037  
@@ -1405,6 +1502,8 @@ NEW POST /api/v1/admin/catalog-imports/preview accepts multipart file plus a JSO
 
 ### T045 — Commit an import plan atomically with exact replay
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/catalog/import_service.py`, `backend/tests/integration/test_internal_catalog_import_commit.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G4-06  
 **Dependencies:** T044  
 **Risk:** H — batch atomicity and duplicate products
@@ -1432,6 +1531,8 @@ NEW POST /api/v1/admin/catalog-change-plans/{plan_id}/commit uses PlanCommit. C0
 **Binary acceptance:** Exactly the reviewed plan is committed once, or no row is changed; uncertain outcomes never create a second batch.
 
 ### T046 — Deliver the import mapping, preview and recovery UI
+
+**Status:** Implemented locally; follow-up in progress. **Evidence:** `admin-frontend/src/api/catalogImports.ts`, `admin-frontend/src/test/internal-catalog-import.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register). Localized parser-error guidance is in the current uncommitted worktree.
 
 **Requirement served:** G4-06  
 **Dependencies:** T045  
@@ -1463,6 +1564,8 @@ E2E `import_preview_commit_replay_and_invalid_batch` with two creates and one up
 
 ### T047 — Create sparse controlled bulk-edit previews
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/catalog/bulk_edit_schemas.py`, `backend/tests/integration/test_internal_catalog_bulk_edit.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G4-07  
 **Dependencies:** T043, T045  
 **Risk:** M — unintended field defaults
@@ -1489,6 +1592,8 @@ NEW POST /api/v1/admin/catalog-bulk-edits/preview. `mode:catalog|inventory_propo
 **Binary acceptance:** Every batch shows only intended changes; a stock-correction batch can create approval proposals but cannot apply inventory.
 
 ### T048 — Commit bulk catalog changes or adjustment proposals through owning services
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/catalog/import_service.py`, `backend/tests/integration/test_internal_bulk_inventory_boundary.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G4-07  
 **Dependencies:** T047, T020  
@@ -1518,6 +1623,8 @@ Catalog mode uses T045 exact plan/version/replay rules with per-row audit. Inven
 
 ### T049 — Add bounded selection and explicit bulk-edit confirmation UI
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `admin-frontend/src/components/dashboard/catalog/CatalogBulkEditDialog.tsx`, `admin-frontend/src/test/internal-catalog-bulk-edit.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G4-07  
 **Dependencies:** T048  
 **Risk:** M — misleading batch status
@@ -1545,6 +1652,8 @@ Keep explicit ID selection with a visible selected count; clear selections on pr
 **Binary acceptance:** Operators can review a bounded batch and distinguish applied catalog changes from inventory awaiting approval.
 
 ### T050 — Add a minimal assigned-task model and immutable history
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/tasks/models.py`, `backend/tests/test_architecture.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G6-01/G6-03  
 **Dependencies:** T001  
@@ -1574,6 +1683,8 @@ Implement D08 with task title/description/assignee/creator/priority/due_at/statu
 
 ### T051 — Implement permission-scoped task creation, reassignment and basic reads
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/tasks/service.py`, `backend/tests/integration/test_internal_task_authorization.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G6-01  
 **Dependencies:** T050  
 **Risk:** H — horizontal privilege escalation
@@ -1601,6 +1712,8 @@ NEW /api/v1/admin/tasks: GET bounded basic list and POST TaskCreate; GET/PATCH /
 **Binary acceptance:** Only managers delegate/edit tasks, and ordinary staff see only currently assigned tasks without gaining linked-business permissions.
 
 ### T052 — Expose basic delegation and assigned-task detail
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `admin-frontend/src/api/tasks.ts`, `admin-frontend/src/test/internal-tasks-delegation.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G6-01  
 **Dependencies:** T051  
@@ -1631,6 +1744,8 @@ Add a tasks section visible only with tasks.read; manager-only Create/Reassign c
 
 ### T053 — Enforce the task state machine and accountable transitions
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/tasks/state_machine.py`, `backend/tests/test_internal_task_states.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G6-03  
 **Dependencies:** T051  
 **Risk:** M — stale transitions and hidden automation
@@ -1659,6 +1774,8 @@ NEW POST /api/v1/admin/tasks/{task_id}/transitions. Allowed pending→in_progres
 
 ### T054 — Add state actions and compact task history
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `admin-frontend/src/api/tasks.ts`, `admin-frontend/src/test/internal-task-states.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G6-03  
 **Dependencies:** T052, T053  
 **Risk:** M — stale capability presentation
@@ -1686,6 +1803,8 @@ Only render the server-permitted next actions for current task status and curren
 
 ### T055 — Add typed business-context slots to tasks
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/tasks/models.py`, `backend/tests/integration/test_internal_task_context_schema.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G6-02  
 **Dependencies:** T050, T006  
 **Risk:** M — invalid or leaking cross-domain references
@@ -1712,6 +1831,8 @@ Use nullable real FKs, one order/product/location slot per task; not arbitrary U
 **Binary acceptance:** Task context cannot reference a nonexistent record or an unchecked arbitrary destination.
 
 ### T056 — Authorize task-context links without broadening assignee access
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `backend/app/modules/tasks/service.py`, `backend/tests/integration/test_internal_task_context_security.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G6-02  
 **Dependencies:** T051, T053, T055, T017  
@@ -1741,6 +1862,8 @@ NEW PUT /api/v1/admin/tasks/{task_id}/context uses TaskContextPut, tasks.manage 
 
 ### T057 — Add authorized context picking and navigation
 
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `admin-frontend/src/api/tasks.ts`, `admin-frontend/src/test/internal-task-context.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
+
 **Requirement served:** G6-02  
 **Dependencies:** T054, T056  
 **Risk:** M — unsafe navigation and indirect data leakage
@@ -1768,6 +1891,8 @@ Manager context fields use bounded owning readers and server validation. For ord
 **Binary acceptance:** Users can navigate permitted context and cannot learn or execute restricted business operations through tasks.
 
 ### T058 — Cache only a sanitized public delivery guide
+
+**Status:** Implemented locally; follow-up in progress. **Evidence:** `buyers-frontend/src/pwa/publicOfflineGuide.ts`, `buyers-frontend/src/test/public-offline-guide.test.ts`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register). Offline storage now accepts only exact finite field/language-specific default wording and rejects editable alternatives; business review of that wording and current-candidate acceptance remain outstanding.
 
 **Requirement served:** G8-02  
 **Dependencies:** P0 and the applicable OQ approval/default only  
@@ -1797,6 +1922,8 @@ Only after OQ06 approval, cache a derived public object, never the full API resp
 **Binary acceptance:** The only new persisted offline content is a strictly bounded, expiring public delivery guide.
 
 ### T059 — Expose public offline reading without unlocking business screens
+
+**Status:** Completed locally (implementation and scoped verification). **Evidence:** `packages/shared/src/pwa/PwaBoundary.tsx`, `buyers-frontend/src/test/public-offline-reading.test.tsx`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** G8-02  
 **Dependencies:** T058  
@@ -1828,6 +1955,8 @@ E2E `public_guide_offline_cold_launch_then_authenticated_reconnect` plus retaine
 
 ### T060 — Verify cross-feature conservation, privacy and retry journeys
 
+**Status:** Implemented locally; follow-up in progress. **Evidence:** `backend/tests/integration/test_internal_features_workflows.py`, `e2e/internal-features.spec.ts`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register). Prior focused journeys do not qualify the current changes or close the T058 privacy follow-up.
+
 **Requirement served:** G3-01/G3-02/G3-03/G3-04/G3-08/G4-02/G4-03/G4-06/G4-07/G5-01/G5-06/G6-01/G6-02/G6-03/G8-02  
 **Dependencies:** T005, T018, T021, T025, T030, T034, T040, T046, T049, T057, T059  
 **Risk:** H — end-to-end integration
@@ -1857,6 +1986,8 @@ E2E `inventory_return_pricing_import_task_and_offline_journey` with separate ope
 
 ### T061 — Integrate exact contracts, localization and owning documentation
 
+**Status:** Implemented locally; follow-up in progress. **Evidence:** `backend/tests/test_architecture.py`, `backend/tests/integration/test_internal_features_workflows.py`; [dated task register](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register). Contract and localization changes require verification with the current candidate and outstanding cross-feature acceptance.
+
 **Requirement served:** ALL CATEGORY A  
 **Dependencies:** T060  
 **Risk:** M — contract drift and permission inconsistencies
@@ -1882,6 +2013,8 @@ Generated route/schema set equals new routers; denied routes have explicit polic
 **Binary acceptance:** Contracts, policy evaluators, owning docs and translations agree with the actual implementation and leave external features explicitly unimplemented.
 
 ### T062 — Qualify the exact candidate and prepare a reversible operational handoff
+
+**Status:** Pending — exact-current-candidate qualification and operational handoff. **Evidence:** `backend/tests/integration/test_internal_features_workflows.py`; [candidate gate and handoff record](../IMPLEMENTATION-CHECKLIST.md#sequential-category-a-execution-register).
 
 **Requirement served:** ALL CATEGORY A  
 **Dependencies:** T061  

@@ -34,7 +34,7 @@ function createSubmissionKey(): string {
 }
 
 export default function CartDrawer({
-  products: _products,
+  products,
   user,
   onClose,
   showToast,
@@ -71,7 +71,7 @@ export default function CartDrawer({
   const [quotePending, setQuotePending] = useState(false);
   const [quote, setQuote] = useState<Product[] | null>(null);
   const [priceQuote, setPriceQuote] = useState<PriceQuote | null>(null);
-  const currentQuoteKey = quoteKey(buyerId, cart);
+  const currentQuoteKey = quoteKey(buyerId, cart, getProduct, products);
   const currentQuoteKeyRef = useRef(currentQuoteKey);
   currentQuoteKeyRef.current = currentQuoteKey;
   const acceptedQuoteKey = useRef<string | null>(null);
@@ -342,7 +342,6 @@ export default function CartDrawer({
         )
       )
         throw new Error("Invalid quote");
-      refreshProductDetails(fresh);
       const priced = fresh.map((product) => {
         const line = quoteResponse.items.find((item) => item.product_id === String(product.id))!;
         if (
@@ -379,6 +378,32 @@ export default function CartDrawer({
             ]
           : [];
       });
+      // CartContext chooses the newest of catalog/draft and refreshed details. Bind
+      // the accepted quote to that post-refresh basis, not the pre-refresh basis.
+      const refreshedById = new Map(fresh.map((product) => [product.id, product]));
+      const projectedProduct = (id: number) => {
+        const current = getProduct(id);
+        const next = refreshedById.get(id);
+        return next &&
+          (!current ||
+            (Date.parse(next.asOfUtc ?? "") || 0) >= (Date.parse(current.asOfUtc ?? "") || 0))
+          ? next
+          : current;
+      };
+      if (
+        fresh.some((product) => {
+          const projected = projectedProduct(product.id);
+          return (
+            !projected ||
+            product.priceUnit !== projected.priceUnit ||
+            product.piecesPerUnit !== projected.piecesPerUnit ||
+            (product.customUnitLabel ?? null) !== (projected.customUnitLabel ?? null)
+          );
+        })
+      )
+        throw new Error("Quote unit changed");
+      acceptedQuoteKey.current = quoteKey(buyerId, cart, projectedProduct, products);
+      refreshProductDetails(fresh);
       setPriceQuote(quoteResponse);
       setQuote(priced);
       setQuoteChanges(changedLines);
@@ -386,7 +411,8 @@ export default function CartDrawer({
         forceChanged || changedLines.length > 0 ? t("checkoutPriceChanged") + reference : "",
       );
     } catch {
-      if (!controller.signal.aborted) setOrderError(t("checkoutQuoteFailed") + reference);
+      if (!controller.signal.aborted && currentQuoteKeyRef.current === startedKey)
+        setOrderError(t("checkoutQuoteFailed") + reference);
     } finally {
       if (quoteController.current === controller) {
         if (!controller.signal.aborted) setQuotePending(false);

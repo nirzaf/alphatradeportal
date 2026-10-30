@@ -58,6 +58,32 @@ function errorLabel(code: string): TranslationKey {
   return "importFieldError";
 }
 
+// Only recognize codes emitted by the import preview. Never render server-provided details.
+function previewErrorLabel(code: string | null): TranslationKey {
+  switch (code) {
+    case "IMPORT_MAPPING_INVALID":
+      return "importPreviewMappingInvalid";
+    case "IMPORT_ENCODING_INVALID":
+      return "importEncodingInvalid";
+    case "IMPORT_FILE_INVALID":
+      return "importParseFileInvalid";
+    case "IMPORT_FORMAT_UNSUPPORTED":
+      return "importFormatUnsupported";
+    case "IMPORT_FORMULA_FORBIDDEN":
+      return "importFormulaForbidden";
+    case "IMPORT_HEADER_INVALID":
+      return "importHeaderInvalid";
+    case "IMPORT_LIMIT_EXCEEDED":
+      return "importLimitExceeded";
+    case "IMPORT_PARSER_UNAVAILABLE":
+      return "importParserUnavailable";
+    case "IMPORT_SHEET_REQUIRED":
+      return "importSheetRequired";
+    default:
+      return "importFailed";
+  }
+}
+
 function displayValue(value: unknown): string {
   if (value === null || value === undefined) return "—";
   return typeof value === "object" ? JSON.stringify(value) : String(value);
@@ -145,10 +171,7 @@ export default function CatalogImportDialog({ open, onClose, onComplete }: Props
       else
         persist({
           ...savedRef.current,
-          message:
-            error instanceof RequestError && error.code === "IMPORT_MAPPING_INVALID"
-              ? "importMappingInvalid"
-              : "importFailed",
+          message: previewErrorLabel(error instanceof RequestError ? error.code : null),
         });
     } finally {
       finish(controller);

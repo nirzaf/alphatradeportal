@@ -2521,6 +2521,23 @@ export const en = {
   importWarnings:
     "Existing stock corrections require inventory approval. Images use the existing media controls.",
   importMappingInvalid: "Enter unique source headers and product fields before previewing.",
+  importPreviewMappingInvalid:
+    "Check that mapped headers match the file and that it contains at least one data row. Review the mapping and try again.",
+  importEncodingInvalid: "Save the CSV as UTF-8, then select it again and retry.",
+  importParseFileInvalid:
+    "The file could not be read. Check the CSV formatting or Excel sheet name, or save a new CSV or XLSX and try again.",
+  importFormatUnsupported:
+    "Use a plain CSV or table-only XLSX. Remove unsupported workbook features; for CSV, leave the Excel sheet name blank.",
+  importFormulaForbidden:
+    "The Excel file contains formulas. Replace formulas with their values, save the file and retry.",
+  importHeaderInvalid:
+    "Check the first row has unique, non-empty headers and that data does not extend beyond them. Correct the file and retry.",
+  importLimitExceeded:
+    "The file exceeds an import limit. Use at most 8 MiB, 5,000 data rows, 64 columns, 10,000 characters per cell and 20 sheets. Simplify or split the file and retry.",
+  importParserUnavailable:
+    "The Excel reader is temporarily unavailable. Try again later or contact support; a CSV may be used instead.",
+  importSheetRequired:
+    "This workbook has multiple non-empty sheets. Enter the exact Excel sheet name and retry.",
   importStatusPending: "The plan is still awaiting commit. You may retry the same operation.",
   importOtherOperation:
     "This plan was committed by a different operation. Review the recorded result.",
