@@ -37,7 +37,7 @@ for (const portal of portals) {
         const snapshot = await page.evaluate(() =>
           localStorage.getItem("atc:public-offline-guide:v1")!,
         );
-        expect(snapshot).toContain("Synthetic public delivery");
+        expect(snapshot).toContain("Islandwide wholesale delivery");
         for (const forbidden of ["support_mobile", "private@example.test", "99999", "promo_banner"])
           expect(snapshot).not.toContain(forbidden);
         await context.setOffline(true);
@@ -45,7 +45,7 @@ for (const portal of portals) {
         await expect(page.getByRole("heading", { name: "Connection required" })).toBeVisible();
         await page.getByRole("button", { name: "Read saved delivery guide" }).click();
         await expect(
-          page.getByRole("heading", { name: "Synthetic public delivery" }),
+          page.getByRole("heading", { name: "Islandwide wholesale delivery" }),
         ).toBeVisible();
         await expect(page.getByText(/may be out of date/i)).toBeVisible();
         await expect(page.locator('[data-release="pwa-test-a"]')).toBeHidden();

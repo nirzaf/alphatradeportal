@@ -1521,7 +1521,7 @@ Physical-return authorization/read API (T027, locally staged):
 - GET /api/v1/admin/orders/{order_id}/returns returns a bounded stable newest-first
   page (default 25, maximum 100), with line_count batched in the list query.
 - POST /api/v1/admin/orders/{order_id}/returns accepts ReturnAuthorize:
-  operation_id, approved same-order claim_id, reason (10–500), and 1–500 distinct
+  operation_id, approved same-order claim_id, reason (10–500), and 1–100 distinct
   {claim_item_id, quantity} lines with positive strict integer quantities.
 - GET /api/v1/admin/returns/{return_id} returns current header/line facts from one
   joined snapshot. IDs use canonical positive bigint decimal strings. All three
@@ -1562,10 +1562,11 @@ Physical return receipts (T028, locally staged): POST
 /api/v1/admin/returns/{return_id}/receipts requires orders.manage plus inventory.adjust,
 current session/OTP/elevation and support-write refusal before replay. ReturnReceive
 accepts operation_id, expected_version, trimmed 10–500-character reason, 1–120-character
-reference and 1–500 explicit {return_line_id, location_id, quantity,
+reference and 1–100 explicit {return_line_id, location_id, quantity,
 expected_balance_version} rows. Quantity is positive strict integer; the balance
-version may be zero only for an absent balance. Duplicate line/location pairs and
-unknown fields are refused. Actor and frozen unit basis come from server-owned facts.
+version may be zero only for an absent balance. Duplicate authorization lines or
+receipt line/location pairs return 422 DUPLICATE_LINE; unknown fields are refused.
+Actor and frozen unit basis come from server-owned facts.
 
 The route is private/no-store and commits before success. Order root and return
 header serialize quantity/version decisions. C03 is preserved: sealed line identity
@@ -1885,8 +1886,9 @@ T039 quantity quote and order pricing (locally staged):
 - POST /api/v1/buyer/pricing/quote accepts1–100 strict canonical product ID and
   positive integer quantity pairs. Unknown fields, Buyer/category selectors and
   invalid inputs return422 INPUT_INVALID without reflecting submitted values.
-  Duplicate product IDs are summed before purchase-rule validation and selection;
-  the private/no-store response has one row per product, exact two-decimal LKR
+  Each submitted line must meet its product's minimum and increment and the
+  checkout line limit. Duplicate product quantities are summed for the product
+  maximum and pricing-band selection. The private/no-store response has one row per product, exact two-decimal LKR
   strings, a total, actual quantity, unit composition/version, winning source and
   rule/version (when present), revision and UTC offer boundary. It does not reserve
   stock, mutate price rules, create an order, or guarantee price or availability.

@@ -1,6 +1,8 @@
 """Commercial fences and request-scoped deterministic context-price resolution."""
 
+import asyncio
 import hashlib
+import weakref
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -27,9 +29,11 @@ from sqlalchemy import (
     text,
     update,
 )
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import aliased
 from sqlalchemy.orm.attributes import InstrumentedAttribute
+from sqlalchemy.pool import NullPool
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.modules.catalog.customer_pricing_models import (
@@ -45,11 +49,46 @@ from app.modules.catalog.pricing import (
     effective_price_expression,
     resolve_product_price,
 )
+from app.platform.auth.access import (
+    _require_live_staff_session,
+    _require_live_super_admin_session,
+    _require_valid_super_admin_elevation,
+    require_active_user,
+)
+from app.platform.auth.normal_session import validate_normal_session
+from app.platform.auth.policy import current_policy
+from app.platform.auth.support import validate_support_grant
+from app.platform.settings.config import settings
 
 # Adjacent but distinct from policy.POLICY_LOCK=6401042901. Policy is always
 # acquired first; shared reads/checkout and exclusive commercial writers use
 # this one transaction fence before product/rule row locks. No session locks.
 PRICING_CONTEXT_LOCK = 6401042902
+
+# A request holds its ordinary connection and pricing fence while checking fresh
+# authority. A bounded, separate unpooled connection budget avoids pool starvation
+# when many requests simultaneously wait for post-fence checks. This adds at
+# most five short-lived database connections per application process.
+_authority_engine = create_async_engine(
+    settings.database_url,
+    poolclass=NullPool,
+    connect_args={
+        "timeout": settings.database_connect_timeout_seconds,
+        "command_timeout": settings.database_command_timeout_seconds,
+        "server_settings": {"application_name": settings.database_application_name},
+    },
+)
+_authority_session = async_sessionmaker(_authority_engine, expire_on_commit=False)
+_authority_slots: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Semaphore] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+def _authority_limiter() -> asyncio.Semaphore:
+    loop = asyncio.get_running_loop()
+    if loop not in _authority_slots:
+        _authority_slots[loop] = asyncio.Semaphore(5)
+    return _authority_slots[loop]
 
 
 async def lock_pricing_operation(db: AsyncSession, operation: UUID) -> None:
@@ -327,11 +366,11 @@ def resolve_context_price(
 
 
 async def load_pricing_context(db: AsyncSession, actor: Any, *, fence_held=False) -> PricingContext:
-    """Derive from the effective authenticated actor only. Staff never get buyer rules.
+    """Revalidate request authority after the pricing wait, then derive its snapshot.
 
-    Auth dependencies own normal/support session validity. Callers claiming an
-    already-held fence must have acquired it before any buyer/order/product lock.
-    No auth directory or buyer implementation is imported into catalog.
+    The independent transaction gives session/grant expiry a fresh PostgreSQL clock
+    and cannot acquire the earlier policy fence after the pricing fence. Callers
+    holding that fence already must have acquired it before domain row locks.
     """
     _positive_integer(actor.id, 9223372036854775807)
     if (
@@ -341,7 +380,52 @@ async def load_pricing_context(db: AsyncSession, actor: Any, *, fence_held=False
         raise HTTPException(403, detail={"code": "INSUFFICIENT_PERMISSION"})
     if not fence_held:
         await lock_pricing_context(db, shared=True)
-    buyer = actor.id if actor.role == "buyer" else None
+    identity = db.info.get("request_identity")
+    if not isinstance(identity, dict):
+        raise HTTPException(401, detail="SESSION_REQUIRED")
+    actor_id, actor_role = actor.id, actor.role
+    try:
+        async with _authority_limiter(), _authority_session() as auth_db:
+            policy = await current_policy(actor, auth_db, refresh=True)
+            profile = policy["user"]
+            if (
+                profile is None
+                or profile.id != actor_id
+                or profile.role != actor_role
+                or profile.auth_user_id != identity.get("sub")
+            ):
+                raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
+            await require_active_user(profile)
+            if identity.get("support_session_id"):
+                await validate_support_grant(identity, auth_db)
+                if (
+                    identity.get("support_target_id") != actor_id
+                    or identity.get("support_role") != actor_role
+                ):
+                    raise HTTPException(401, detail="SUPPORT_TARGET_CHANGED")
+            else:
+                await validate_normal_session(identity, auth_db)
+            if actor_role == "super_admin":
+                _require_valid_super_admin_elevation(identity)
+                await _require_live_super_admin_session(profile, identity, auth_db)
+            elif actor_role in {"admin", "catalog_staff"}:
+                if profile.password_change_required:
+                    raise HTTPException(403, detail="PASSWORD_CHANGE_REQUIRED")
+                if identity.get("mfa") is not True:
+                    raise HTTPException(403, detail="ADMIN_MFA_REQUIRED")
+                await _require_live_staff_session(profile, identity, auth_db)
+                if not policy["result"].valid or "catalog.read" not in policy["result"].permissions:
+                    raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
+    except SQLAlchemyError as error:
+        raise HTTPException(503, detail="AUTH_SESSION_UNAVAILABLE") from error
+    return await _load_pricing_context_snapshot(db, actor_id, actor_role)
+
+
+async def _load_pricing_context_snapshot(
+    db: AsyncSession, actor_id: int, actor_role: str
+) -> PricingContext:
+    """Read a previously authorized actor's context under the caller's fence."""
+    buyer = actor_id if actor_role == "buyer" else None
     row = (
         await db.execute(
             select(
@@ -364,7 +448,7 @@ async def load_pricing_context(db: AsyncSession, actor: Any, *, fence_held=False
     if row.category_id is not None and row.active is not True:
         raise HTTPException(409, detail={"code": "CATALOG_PRICE_CONTEXT_CHANGED"})
     return PricingContext(
-        principal_id=actor.id,
+        principal_id=actor_id,
         buyer_id=buyer,
         category_id=row.category_id,
         assignment_version=row.assignment_version or 0,

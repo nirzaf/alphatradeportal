@@ -45,11 +45,15 @@ for (const [index, portal] of [
             content: {
               delivery_enabled: true,
               pickup_enabled: true,
-              delivery_headline: "Synthetic public delivery",
-              delivery_coverage: "Islandwide",
-              delivery_metro_dispatch: "Metro dispatch",
-              delivery_outstation_dispatch: "Other districts",
-              delivery_self_pickup: "Weekday pickup",
+              // Exercise the exact backend defaults allowed by the offline validator.
+              delivery_headline: "Islandwide wholesale delivery",
+              delivery_coverage:
+                "We deliver to all 25 districts in Sri Lanka with reliable wholesale logistics.",
+              delivery_metro_dispatch:
+                "Metro dispatch: 24 to 48 hours for Western & Central provinces.",
+              delivery_outstation_dispatch:
+                "Outstation dispatch: 48 to 72 hours for Northern, Eastern & Southern provinces.",
+              delivery_self_pickup: "Self-pickup: Central Warehouse pickup available on weekdays.",
               localized: {},
               support_mobile_number: "+94 77 123 4567",
               finance_contact_message: "private@example.test",

@@ -3,9 +3,11 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.orders.activity_router import ActivityRoute, _order_id
+from app.modules.orders.activity_router import _order_id
 from app.modules.orders.return_schemas import (
     PhysicalReturnOut,
     PhysicalReturnPage,
@@ -34,7 +36,30 @@ from app.modules.orders.return_service import (
 from app.platform.auth.access import CatalogManager
 from app.platform.database.database import get_commit_before_response_db, get_db
 
-router = APIRouter(prefix="/api/v1/admin", tags=["physical-returns"], route_class=ActivityRoute)
+
+class PhysicalReturnRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+        has_command_lines = self.endpoint.__name__ in {"post_return", "post_return_receipt_route"}
+
+        async def validate_request(request: Request):
+            try:
+                return await handler(request)
+            except RequestValidationError as exc:
+                duplicate = has_command_lines and any(
+                    error.get("type") == "duplicate_line" and error.get("loc") == ("body",)
+                    for error in exc.errors()
+                )
+                code = "DUPLICATE_LINE" if duplicate else "INPUT_INVALID"
+                # Never expose private command bodies or validation details.
+                raise HTTPException(422, detail={"code": code}) from exc
+
+        return validate_request
+
+
+router = APIRouter(
+    prefix="/api/v1/admin", tags=["physical-returns"], route_class=PhysicalReturnRoute
+)
 
 
 @router.get("/orders/{order_id}/returns", response_model=PhysicalReturnPage)

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LanguageProvider, QueryProvider, type Product } from "@alphatrade/shared";
 import { CartProvider, useCart } from "@/contexts/CartContext";
@@ -31,11 +31,24 @@ const products: Product[] = [
     images: [],
   },
 ];
-function Checkout({ street, catalog = products }: { street: string; catalog?: Product[] }) {
+function Checkout({
+  street,
+  catalog = products,
+  refreshProduct,
+}: {
+  street: string;
+  catalog?: Product[];
+  refreshProduct?: Product;
+}) {
   const cart = useCart();
   return (
     <>
       <button onClick={() => cart.add(1)}>Seed</button>
+      {refreshProduct && (
+        <button onClick={() => cart.refreshProductDetails([refreshProduct])}>
+          Refresh product
+        </button>
+      )}
       <CartDrawer
         products={catalog}
         user={{ street_address: street, city: "Colombo", district: "Colombo", province: "Western" }}
@@ -49,10 +62,12 @@ function View({
   street = "Original",
   catalog = products,
   buyerId,
+  refreshProduct,
 }: {
   street?: string;
   catalog?: Product[];
   buyerId?: number;
+  refreshProduct?: Product;
 }) {
   return (
     <LanguageProvider>
@@ -62,7 +77,7 @@ function View({
           buyerId={buyerId}
           checkoutDefaults={{ deliveryAddress: street, billingAddress: street }}
         >
-          <Checkout street={street} catalog={catalog} />
+          <Checkout street={street} catalog={catalog} refreshProduct={refreshProduct} />
         </CartProvider>
       </QueryProvider>
     </LanguageProvider>
@@ -379,6 +394,145 @@ it("ignores an old quote when the cart quantity changes while it is in flight", 
   finish!(null as never);
   await waitFor(() => expect(screen.queryByText("Standard price")).toBeNull());
   expect(submitOrder).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["selling unit", { priceUnit: "12pc" as const, piecesPerUnit: 12 }],
+  ["piece count", { priceUnit: "custom" as const, piecesPerUnit: 24, customUnitLabel: "Box" }],
+  ["custom label", { priceUnit: "custom" as const, piecesPerUnit: 12, customUnitLabel: "Tray" }],
+])("invalidates a received quote after a cart product's %s changes", async (_field, change) => {
+  const original: Product = {
+    ...products[0],
+    priceUnit: "custom",
+    piecesPerUnit: 12,
+    customUnitLabel: "Box",
+  };
+  const updated: Product = { ...original, ...change };
+  vi.mocked(getCatalogProduct).mockResolvedValue(original);
+  const view = render(<View catalog={[original]} />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await screen.findByText("Standard price");
+
+  vi.mocked(getCatalogProduct).mockResolvedValue(updated);
+  view.rerender(<View catalog={[updated]} />);
+  expect(screen.queryByText("Standard price")).toBeNull();
+  expect(submitOrder).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await screen.findByText("Standard price");
+  expect(submitOrder).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(1));
+  const sent = vi.mocked(submitOrder).mock.calls[0][0];
+  expect(Array.isArray(sent) ? sent[0] : sent.items[0]).toMatchObject({
+    expected_price_unit: updated.priceUnit,
+    expected_pieces_per_unit: updated.piecesPerUnit,
+  });
+});
+
+it("aborts an old unit quote and ignores its late failure while a fresh review is pending", async () => {
+  const updated: Product = { ...products[0], priceUnit: "12pc", piecesPerUnit: 12 };
+  let failOld: ((error: Error) => void) | undefined;
+  let finishNew: (() => void) | undefined;
+  let oldSignal: AbortSignal | undefined;
+  vi.mocked(quotePrices)
+    .mockImplementationOnce(async (_items, signal) => {
+      oldSignal = signal;
+      return await new Promise((_resolve, reject) => {
+        failOld = reject;
+      });
+    })
+    .mockImplementationOnce(async (items) => {
+      const result = await quoteFromDetails(items, async () => updated);
+      return await new Promise((resolve) => {
+        finishNew = () => resolve(result);
+      });
+    });
+  const view = render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await waitFor(() => expect(failOld).toBeDefined());
+  vi.mocked(getCatalogProduct).mockResolvedValue(updated);
+  view.rerender(<View catalog={[updated]} />);
+  expect(oldSignal?.aborted).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(finishNew).toBeDefined());
+  await act(async () => failOld!(new Error("late failure")));
+  expect(
+    screen.queryByText("Unable to refresh all cart prices. Try again before confirming."),
+  ).toBeNull();
+  expect((screen.getByRole("button", { name: /submitting/i }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  await act(async () => finishNew!());
+  await screen.findByText("Standard price");
+  expect(submitOrder).not.toHaveBeenCalled();
+});
+
+it("ignores a late successful quote for an old cart-context unit, even after a new quote finishes", async () => {
+  const updated: Product = { ...products[0], priceUnit: "12pc", piecesPerUnit: 12 };
+  let finishOld: (() => void) | undefined;
+  let oldSignal: AbortSignal | undefined;
+  vi.mocked(quotePrices).mockImplementationOnce(async (items, signal) => {
+    oldSignal = signal;
+    const result = await quoteFromDetails(items, async () => products[0]);
+    return await new Promise((resolve) => {
+      finishOld = () => resolve(result);
+    });
+  });
+  render(<View refreshProduct={updated} />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await waitFor(() => expect(finishOld).toBeDefined());
+  vi.mocked(getCatalogProduct).mockResolvedValue(updated);
+  fireEvent.click(screen.getByText("Refresh product"));
+  expect(oldSignal?.aborted).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await screen.findByText("Standard price");
+  await act(async () => finishOld!());
+  expect(submitOrder).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(1));
+  const sent = vi.mocked(submitOrder).mock.calls[0][0];
+  expect(Array.isArray(sent) ? sent[0] : sent.items[0]).toMatchObject({
+    expected_price_unit: "12pc",
+    expected_pieces_per_unit: 12,
+  });
+});
+
+it("accepts changed fresh unit details only after displaying them for explicit review", async () => {
+  const updated: Product = { ...products[0], priceUnit: "12pc", piecesPerUnit: 12 };
+  vi.mocked(getCatalogProduct).mockResolvedValue(updated);
+  render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await screen.findByText("Standard price");
+  expect(screen.getByText(/A price or price unit changed/i)).toBeTruthy();
+  expect(submitOrder).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(1));
+  const sent = vi.mocked(submitOrder).mock.calls[0][0];
+  expect(Array.isArray(sent) ? sent[0] : sent.items[0]).toMatchObject({
+    expected_price_unit: "12pc",
+    expected_pieces_per_unit: 12,
+  });
+});
+
+it("retains the exact unresolved submission across a cart product unit change", async () => {
+  vi.mocked(submitOrder).mockRejectedValue(new Error("unknown outcome"));
+  const view = render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await screen.findByText("Standard price");
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await screen.findByRole("button", { name: /retry same order/i });
+  const original = vi.mocked(submitOrder).mock.calls[0];
+  const quoteCount = vi.mocked(quotePrices).mock.calls.length;
+  view.rerender(<View catalog={[{ ...products[0], priceUnit: "12pc", piecesPerUnit: 12 }]} />);
+  fireEvent.click(screen.getByRole("button", { name: /retry same order/i }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(submitOrder).mock.calls[1]).toEqual(original);
+  expect(quotePrices).toHaveBeenCalledTimes(quoteCount);
 });
 
 it("clears another buyer's quote and unresolved submission on identity change", async () => {

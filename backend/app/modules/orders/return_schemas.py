@@ -15,6 +15,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic_core import PydanticCustomError
 
 from app.modules.inventory.public import InventoryOperation, Quantity, Version
 
@@ -37,12 +38,12 @@ class ReturnAuthorizeLine(BaseModel):
 
 class ReturnAuthorize(InventoryOperation):
     claim_id: ReturnId
-    lines: list[ReturnAuthorizeLine] = Field(min_length=1, max_length=500)
+    lines: list[ReturnAuthorizeLine] = Field(min_length=1, max_length=100)
 
     @model_validator(mode="after")
     def unique_lines(self) -> Self:
         if len({line.claim_item_id for line in self.lines}) != len(self.lines):
-            raise ValueError("INPUT_INVALID")
+            raise PydanticCustomError("duplicate_line", "DUPLICATE_LINE")
         return self
 
 
@@ -57,7 +58,7 @@ class ReturnReceiveLine(BaseModel):
 class ReturnReceive(InventoryOperation):
     expected_version: Version
     reference: StrictStr
-    lines: list[ReturnReceiveLine] = Field(min_length=1, max_length=500)
+    lines: list[ReturnReceiveLine] = Field(min_length=1, max_length=100)
 
     @field_validator("reference", mode="before")
     @classmethod
@@ -72,7 +73,7 @@ class ReturnReceive(InventoryOperation):
     @model_validator(mode="after")
     def unique_lines(self) -> Self:
         if len({(line.return_line_id, line.location_id) for line in self.lines}) != len(self.lines):
-            raise ValueError("INPUT_INVALID")
+            raise PydanticCustomError("duplicate_line", "DUPLICATE_LINE")
         return self
 
 

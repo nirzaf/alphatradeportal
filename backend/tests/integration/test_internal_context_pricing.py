@@ -1393,6 +1393,18 @@ async def context_book(actors):
     }
 
 
+async def load_test_pricing_context(db, actor):
+    # Pure resolver tests supply a synthetic principal and hold their own fence.
+    # Signed HTTP tests exercise the separate post-wait authorization boundary.
+    from app.modules.catalog.customer_pricing import (
+        _load_pricing_context_snapshot,
+        lock_pricing_context,
+    )
+
+    await lock_pricing_context(db, shared=True)
+    return await _load_pricing_context_snapshot(db, actor.id, actor.role)
+
+
 def context_actor(identity, role="buyer"):
     from app.platform.auth.identity import AuthenticatedUser
 
@@ -1412,7 +1424,6 @@ async def test_sql_python_context_price_parity(context_book, quantity, boundary,
     from app.modules.catalog.customer_pricing import (
         _context_price_sql,
         load_context_rules,
-        load_pricing_context,
         resolve_context_price,
     )
     from app.modules.catalog.models import Product
@@ -1436,7 +1447,7 @@ async def test_sql_python_context_price_parity(context_book, quantity, boundary,
         seconds={"before": -3601, "start": -3600, "last": 3599, "end": 3600}[boundary]
     )
     async with async_session() as db, db.begin():
-        context = await load_pricing_context(db, context_actor(context_book["buyer"]))
+        context = await load_test_pricing_context(db, context_actor(context_book["buyer"]))
         product = await db.scalar(select(Product).where(Product.id == context_book["product"]))
         bands = (await load_context_rules(db, context, {product.id: quantity}))[product.id]
         python = resolve_context_price(
@@ -1469,14 +1480,13 @@ async def test_other_buyer_rule_never_enters_batch_or_sql_candidates(context_boo
     from app.modules.catalog.customer_pricing import (
         context_price_expression,
         load_context_rules,
-        load_pricing_context,
     )
     from app.modules.catalog.models import Product
     from app.platform.database.database import async_session
     from sqlalchemy import select
 
     async with async_session() as db, db.begin():
-        first = await load_pricing_context(db, context_actor(context_book["buyer"]))
+        first = await load_test_pricing_context(db, context_actor(context_book["buyer"]))
         selected = (await load_context_rules(db, first, {context_book["product"]: 10}))[
             context_book["product"]
         ]
@@ -1492,7 +1502,7 @@ async def test_other_buyer_rule_never_enters_batch_or_sql_candidates(context_boo
             ).where(Product.id == context_book["product"])
         )
         assert value == Decimal("80.00")
-        other = await load_pricing_context(db, context_actor(context_book["other"]))
+        other = await load_test_pricing_context(db, context_actor(context_book["other"]))
         assert other.category_id is None and other.assignment_version == 0
         selected = (await load_context_rules(db, other, {context_book["product"]: 10}))[
             context_book["product"]
@@ -1515,7 +1525,6 @@ async def test_staff_context_is_base_offer_even_with_an_accidental_mapping(
     from app.modules.catalog.customer_pricing import (
         context_price_expression,
         load_context_rules,
-        load_pricing_context,
     )
     from app.modules.catalog.models import Product
     from app.platform.database.database import async_session
@@ -1533,7 +1542,9 @@ async def test_staff_context_is_base_offer_even_with_an_accidental_mapping(
             },
         )
     async with async_session() as db, db.begin():
-        context = await load_pricing_context(db, context_actor(actors["integration-admin"], role))
+        context = await load_test_pricing_context(
+            db, context_actor(actors["integration-admin"], role)
+        )
         assert (
             context.buyer_id is None
             and context.category_id is None
@@ -1560,7 +1571,7 @@ async def test_staff_context_is_base_offer_even_with_an_accidental_mapping(
 async def test_batch_rule_reads_are_fixed_and_quantity_availability_includes_future_bands(
     context_book,
 ):
-    from app.modules.catalog.customer_pricing import load_context_rules, load_pricing_context
+    from app.modules.catalog.customer_pricing import load_context_rules
     from app.platform.database.database import async_session
     from sqlalchemy import event
 
@@ -1570,7 +1581,7 @@ async def test_batch_rule_reads_are_fixed_and_quantity_availability_includes_fut
             {"id": context_book["buyer_rule"]},
         )
     async with async_session() as db, db.begin():
-        context = await load_pricing_context(db, context_actor(context_book["buyer"]))
+        context = await load_test_pricing_context(db, context_actor(context_book["buyer"]))
         statements = []
 
         def observed(*args):
@@ -1600,12 +1611,11 @@ async def test_duplicate_lines_choose_aggregate_context_band(context_book):
     from app.modules.catalog.customer_pricing import (
         aggregate_pricing_quantities,
         load_context_rules,
-        load_pricing_context,
     )
     from app.platform.database.database import async_session
 
     async with async_session() as db, db.begin():
-        context = await load_pricing_context(db, context_actor(context_book["buyer"]))
+        context = await load_test_pricing_context(db, context_actor(context_book["buyer"]))
         quantities = aggregate_pricing_quantities(
             [(context_book["product"], 4), (context_book["product"], 6)]
         )
@@ -1620,7 +1630,6 @@ async def test_greatest_eligible_equal_price_band_retains_its_own_identity(conte
     from app.modules.catalog.customer_pricing import (
         _context_price_sql,
         load_context_rules,
-        load_pricing_context,
     )
     from app.modules.catalog.models import Product
     from app.platform.database.database import async_session
@@ -1639,7 +1648,7 @@ async def test_greatest_eligible_equal_price_band_retains_its_own_identity(conte
             {"id": context_book["category_rule"]},
         )
     async with async_session() as db, db.begin():
-        context = await load_pricing_context(db, context_actor(context_book["buyer"]))
+        context = await load_test_pricing_context(db, context_actor(context_book["buyer"]))
         bands = (await load_context_rules(db, context, {context_book["product"]: 10}))[
             context_book["product"]
         ]
@@ -1657,7 +1666,6 @@ async def test_sql_invalid_selected_unit_is_unavailable_never_silent_base_fallba
     from app.modules.catalog.customer_pricing import (
         _context_price_sql,
         load_context_rules,
-        load_pricing_context,
         resolve_context_price,
     )
     from app.modules.catalog.models import Product
@@ -1672,7 +1680,7 @@ async def test_sql_invalid_selected_unit_is_unavailable_never_silent_base_fallba
             {"id": context_book["product"]},
         )
     async with async_session() as db, db.begin():
-        context = await load_pricing_context(db, context_actor(context_book["buyer"]))
+        context = await load_test_pricing_context(db, context_actor(context_book["buyer"]))
         bands = (await load_context_rules(db, context, {context_book["product"]: 10}))[
             context_book["product"]
         ]
@@ -1698,11 +1706,11 @@ async def test_sql_invalid_selected_unit_is_unavailable_never_silent_base_fallba
 async def test_stale_context_revision_is_rejected_by_batch_loader(context_book):
     from dataclasses import replace
 
-    from app.modules.catalog.customer_pricing import load_context_rules, load_pricing_context
+    from app.modules.catalog.customer_pricing import load_context_rules
     from app.platform.database.database import async_session
 
     async with async_session() as db, db.begin():
-        context = await load_pricing_context(db, context_actor(context_book["buyer"]))
+        context = await load_test_pricing_context(db, context_actor(context_book["buyer"]))
         with pytest.raises(HTTPException) as error:
             await load_context_rules(
                 db,
@@ -1719,7 +1727,6 @@ async def test_multi_product_batch_uses_two_queries_and_preserves_unit_basis(con
     from app.modules.catalog.customer_pricing import (
         context_price_expression,
         load_context_rules,
-        load_pricing_context,
         resolve_context_price,
     )
     from app.modules.catalog.models import Product
@@ -1748,7 +1755,7 @@ async def test_multi_product_batch_uses_two_queries_and_preserves_unit_basis(con
             )
             products[identity] = (unit, pieces, label, 3)
     async with async_session() as db, db.begin():
-        context = await load_pricing_context(db, context_actor(context_book["buyer"]))
+        context = await load_test_pricing_context(db, context_actor(context_book["buyer"]))
         statements = []
 
         def observed(*args):

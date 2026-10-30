@@ -16,7 +16,7 @@ from app.modules.catalog.customer_pricing import (
 from app.modules.catalog.customer_pricing_schemas import PriceQuoteIn, PriceQuoteLine, PriceQuoteOut
 from app.modules.catalog.hierarchy import effective_category_condition
 from app.modules.catalog.models import Product, ProductCategory
-from app.platform.auth.access import require_role
+from app.platform.auth.access import require_buyer_owner
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.database.database import get_db
 
@@ -28,8 +28,11 @@ async def quote_buyer_prices(
     body: PriceQuoteIn,
     response: Response,
     db: Annotated[AsyncSession, Depends(get_db)],
-    buyer: Annotated[AuthenticatedUser, Depends(require_role("buyer"))],
+    buyer: Annotated[AuthenticatedUser, Depends(require_buyer_owner)],
 ) -> PriceQuoteOut:
+    # Checkout limits each submitted line, not the combined product quantity.
+    if any(item.quantity > 100000 for item in body.items):
+        raise HTTPException(422, detail={"code": "INPUT_INVALID"})
     context = await load_pricing_context(db, buyer)
     as_of = datetime.now(timezone.utc)
     try:
@@ -53,15 +56,19 @@ async def quote_buyer_prices(
     ).all()
     if len(products) != len(quantities):
         raise HTTPException(404, detail={"code": "PRODUCT_NOT_FOUND"})
-    # Validate the aggregate purchase rules before returning an authoritative price.
+    # Checkout preserves submitted lines and validates each line's MOQ and increment.
+    # Pricing bands and the per-product maximum instead use the combined quantity.
+    products_by_id = {product.id: product for product in products}
+    for item in body.items:
+        product = products_by_id[int(item.product_id)]
+        if (
+            item.quantity < product.minimum_order
+            or (item.quantity - product.minimum_order) % product.order_increment
+        ):
+            raise HTTPException(422, detail={"code": "QUANTITY_INVALID"})
     for product in products:
         quantity = quantities[product.id]
-        if (
-            quantity < product.minimum_order
-            or (quantity - product.minimum_order) % product.order_increment
-            or product.max_quantity is not None
-            and quantity > product.max_quantity
-        ):
+        if product.max_quantity is not None and quantity > product.max_quantity:
             raise HTTPException(422, detail={"code": "QUANTITY_INVALID"})
     prices = await load_quantity_prices(db, context, products, quantities, as_of=as_of)
     rows = []
