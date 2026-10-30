@@ -651,6 +651,95 @@ Quantity, stock, and totals remain in sellable units with no piece conversion.
 Invoice PDFs use the immutable stored snapshot and remain neutral about
 unknown historical composition.
 
+### Private Admin order activity
+
+`GET /api/v1/admin/orders/{order_id}/activity` requires the live Admin/elevated
+Super Admin boundary and `orders.read` (the elevated security plane retains its
+existing rules). Buyer and Catalog Staff access are denied. The canonical positive
+decimal order ID is bounded by PostgreSQL bigint; `page` defaults to 1 and `limit`
+to 25 (maximum 100). Nonexistent orders return 404. Responses are private/no-store.
+
+The independent `ActivityPage` combines status history and private notes, ordered
+by UTC timestamp descending, source kind ascending, then source ID descending.
+It contains rows, total_count, page and limit. Source IDs and person IDs are
+strings. Actor/operator projections contain only ID, display name, current status
+when available and name provenance: captured, current_profile or unknown. Emails,
+phones, auth/session/support-grant identifiers are excluded. Historical names are
+not backfilled; future transitions and submissions capture names in their owning
+transaction, including the real support operator when present. Read queries batch
+profile joins; they never repair historical records. The shared Buyer order detail
+schema remains unchanged.
+
+`POST /api/v1/admin/orders/{order_id}/notes` requires `orders.manage` and rejects
+support sessions before replay/mutation. The body has only `body` (trimmed plaintext,
+1–2000 characters, no NUL) and a canonical lowercase UUID `operation_id`. Unknown
+fields are rejected. Validation responses for this private activity router do not
+echo note input. Service exceptions use coded detail dictionaries; the established
+HTTP handler exposes the code and legacy detail string plus a safe message/trace ID.
+
+The command refreshes authority under the policy fence, locks the operation UUID
+and order, then creates one note and one same-transaction audit containing only
+note/order IDs and body length. Function-scoped transaction ownership commits
+before success bytes. Response fields are string note/order IDs, operation_id,
+created_at, status=recorded and replayed. An exact authorized retry returns the
+same ID with replayed=true; changed text/order or another actor using that UUID
+returns OPERATION_CONFLICT without note content. Current permission/session checks
+precede replay. Terminal orders accept contextual notes without state, stock,
+invoice or delivery effects. There is no edit/delete command, notification fanout,
+attachment or automatic mutation replay.
+
+The Admin order dialog now includes the private activity panel (T005), with
+permission-gated read/editor controls, localized name-provenance labels, pagination,
+and plain-text notes. An unresolved note body/UUID is sealed in the existing
+memory-only QueryClient through same-identity close/reopen; explicit retry reuses
+both. Principal/access changes clear it. Ordinary network failures retain the draft;
+authorization failures hide the private content. Successful submission invalidates
+only the selected order activity. No reconnect-triggered POST is introduced.
+
+### Inactive inventory location master (T006–T007)
+
+`GET /api/v1/admin/inventory/locations` requires inventory.read through the existing
+live staff/elevated Super Admin gate. It lists roots when parent_id is absent, or
+immediate children of a canonical decimal parent_id. Search (maximum 120 characters)
+is a literal name/code substring, with page ≥1 and limit 1–100. include_inactive
+opts into archived rows. Response IDs are decimal strings; rows include bounded
+path labels/IDs, localized labels, active/version and the virtual-system flag. A
+selected parent is returned even when it has no children; missing parents return
+RESOURCE_NOT_FOUND. Private/no-store applies to all three methods.
+
+`POST` on that collection requires inventory.locations.manage (not granted by
+default) and rejects support sessions. LocationCreate accepts canonical operation_id,
+four-level kind, nullable canonical parent_id for warehouses only, normalized
+uppercase code, name and optional ta/si labels. Parent/code/ancestry/system identity
+cannot later change. Root-to-parent locks serialize sibling/archive races; one
+same-transaction audit accompanies a successful create. Exact authorized UUID retry
+returns its immutable creation receipt (id, version=1, status=created, operation_id,
+replayed), even when the current node has subsequently been renamed. Another actor
+or changed semantic body conflicts without exposing its result.
+
+`PATCH /api/v1/admin/inventory/locations/{location_id}` requires the same write
+capability and support prohibition. It accepts expected_version plus a nonempty
+subset of name/localized/active; null or immutable-field patches are invalid. It
+returns id/version/status=recorded. Stale versions fail VERSION_CONFLICT; virtual
+nodes fail LOCATION_SYSTEM_PROTECTED; descendants, nonzero balances and existing
+allocations prevent archive with LOCATION_IN_USE.
+Other coded conflicts include LOCATION_PARENT_INVALID, LOCATION_PARENT_INACTIVE,
+LOCATION_CODE_EXISTS and OPERATION_CONFLICT. No hard-delete route exists. Request
+validation does not echo supplied values.
+
+The Admin Inventory → Locations UI owns locationParent/locationSearch/locationPage
+in URL state and omits the default inventoryTab=locations. It preserves unrelated
+query namespaces and uses canonical bigint text IDs throughout. Conflict/uncertain
+edit responses retain fields and require an explicit latest-version read before
+resubmission; uncertain creates seal the exact operation/body for manual retry.
+No reconnect POST or durable client storage is introduced. Virtual nodes have no
+edit control and remain protected by the API independently.
+
+This stage does not activate location stock. Balance/allocation archive guards
+exist in T009; unfinished count/return guards and actual receipt races join the
+master guard when their owning later tasks land;
+the complete inventory writer/reconciliation wave is required before release.
+
 ### Notifications
 
 The notification rows in PostgreSQL are the durable source of truth. The SSE
@@ -920,7 +1009,7 @@ cannot be reconstructed from the stored error code alone.
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are
   deployment-only.
-- The backend schema head is `060_sales_reporting_targets`. Migration 013 adds
+- The backend schema head is `062_order_activity`. Migration 013 adds
   administrator-owned staged upload lifecycle records; migration 014 adds the
   product update timestamp used to reject stale concurrent edits; migration 015
   adds correlation fields used by the transactional outbox and trace logging;
@@ -1100,3 +1189,740 @@ Export is bounded CSV generated before response, private/no-store/nosniff, with 
 silent truncation. Exact response schemas/error codes and compatibility routes
 are checked against generated contracts by the passing final phase gate; post-recovery-patch final
 phase/build/coverage and blocking-browser/PWA checks passed as composite evidence.
+
+Inventory persistence note (T009): the repository schema now contains inactive
+location balances, operation receipts, immutable movements and order-line allocations.
+At the T009 checkpoint it had no balance/movement/receipt HTTP API; T014 below now
+adds documented receipt/transfer/picking commands. Existing products remain
+inventory_initialized=false with unchanged stock/reserved and unknown historical
+facts. New inventory reads must distinguish this from observed zero stock when
+introduced. Completed commands cannot be edited or receive extra movements;
+transaction-end guards reject incomplete receipts or initialized conservation drift.
+No existing request/response schema changes in T009; generated contracts are unchanged.
+
+Inventory posting note (T010): `ledger_schemas.py` defines internal frozen intent
+and receipts; `post_inventory_command` is not an HTTP endpoint. It owns fresh
+policy/session checks, actor-bound replay, Buyer order ownership, sorted locks,
+versioned balance updates, allocations, immutable movements and audit in one
+caller-owned transaction. No network delivery or commit occurs there. Operator
+expected_version=0 asserts that a balance row is absent. A typed validation failure
+stages no stock changes; incomplete commands cannot commit after a later failure.
+Existing API routes, counter writers and generated response contracts are unchanged.
+
+Order submission stock effect (T012, staged): the existing `POST /api/v1/orders`
+request/response and HTTP 200 success contract stay unchanged. With tracking enabled,
+uninitialized stock returns 409 INVENTORY_NOT_INITIALIZED; validated lines and their
+location allocations post atomically with the order, audit, outboxes and idempotency.
+Unknown unit snapshots fail closed. Reserved quantity excludes non-sellable stock;
+no location/quarantine details enter the Buyer response. Existing idempotency replay
+precedes mutable pricing and does not reserve again. A bin first observed after
+preparation returns 409 VERSION_CONFLICT for explicit retry. With tracking disabled,
+there is no allocation or effect-version increment and uninitialized/zero stock does
+not block ordering. Internal reserve commands also reject false persisted order
+ownership (INVENTORY_RESERVATION_NOT_OWNED). Generated API types are unchanged.
+
+Order lifecycle stock effects (T013, staged): existing route request/response shapes
+are unchanged. Owned cancellation/rejection/expiry release exact allocations even
+when tracking has since been disabled. Dispatch consumes the owning lifecycle's
+persisted explicit or implicit-full decision (explicit zero deducts zero), clears
+the full reservation/picked quantity and records exact line/location movement
+snapshots. Reapproval creates a new effect only after fresh availability checks.
+Submitted alteration is still reduction/removal-only and releases before deleting
+a line. Same-state transitions are no-ops. Missing fences, uninitialized stock,
+allocation/unit/version mismatch or an undecided dispatch quantity fail closed;
+no counter-only fallback exists. Inventory effects, lifecycle audit/history,
+invoice and outboxes share one transaction. At T013 these were internal adapters, not new
+receipt/transfer/picking endpoints. T014 below adds those APIs; catalog conversion
+and whole-wave release acceptance remain pending.
+
+Documented physical commands (T014; locally staged, not activated in production):
+
+| Method/path                                  | Required capabilities            | Body and behavior                                                                                                                                                                                                                                                                                     |
+| -------------------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST `/api/v1/admin/inventory/receipts`      | inventory.adjust                 | ReceiptCreate: operation_id, product_id, location_id, positive quantity, strict non_sellable boolean, expected_balance_version (0 means absent), reason (10–500 trimmed characters), reference (1–120). Adds sellable or quarantine stock without cost/sales input.                                   |
+| POST `/api/v1/admin/inventory/transfers`     | inventory.adjust                 | TransferCreate: operation_id, product_id, from_location_id, to_location_id, positive quantity, stock_state sellable/non_sellable, expected_from_balance_version, expected_to_balance_version (0 means absent), reason. Moves only free selected-state stock; no reserved/picked quantity is consumed. |
+| POST `/api/v1/admin/orders/{order_id}/picks` | orders.manage + inventory.adjust | PickCreate: operation_id, order_item_id, from_location_id, to_location_id, positive quantity, expected_inventory_effect_version, action pick/unpick/relocate, reason. Requires exact owned line and approved/processing reservation-owning order; increments its effect version.                      |
+
+New reference IDs are canonical positive bigint strings; quantities/versions are
+strict bounded integers and unknown fields are rejected without echoing body values.
+Commands return InventoryResult (command ID, operation_id, kind, recorded/noop,
+replayed, version (owned order-effect version; null for manual commands), affected
+balances/products and UTC created_at) and private/no-store headers.
+Services do not commit; the route commits before returning success. Existing API
+shapes are unchanged; generated OpenAPI/shared types include these three additions.
+
+Transfer source/destination and relocation source/destination must differ; invalid
+bins/same-bin moves return 422 LOCATION_INVALID. Picking/unpicking in place is
+supported; unpick removes picked state only, while cross-bin actions move equal
+on-hand/reserved quantities and their owned allocation. Relocating a partial mixed
+allocation preserves its selected picked portion, choosing picked units first.
+409 INSUFFICIENT_FREE_STOCK, PICK_EXCEEDS_ALLOCATION, ORDER_PICK_STATE_INVALID,
+VERSION_CONFLICT, INVENTORY_NOT_INITIALIZED or INVENTORY_ALLOCATION_MISMATCH reject
+new work without a partial effect. New physical work requires inventory enabled.
+Normal persona, live-session, OTP/elevation, prerequisite and support restrictions
+apply before replay. Same UUID/normalized body/actor returns the original receipt,
+even after a later terminal transition; another actor or semantic input returns
+409 OPERATION_CONFLICT. Transport request IDs do not change command identity.
+No balance/movement read UI, count/return endpoint or inventory activation is implied.
+
+Catalog stock boundary (T015, locally staged): existing-product PATCH/PUT,
+canonical JSON bulk and compatibility bulk reject an effective stock change with
+409 USE_INVENTORY_ADJUSTMENT. Omitted stock preserves the stored value even when an
+input model defaults to zero; an unchanged explicit value remains accepted. The
+single-product compatibility POST remains create-only with SKU_ALREADY_EXISTS for
+an existing SKU. An invalid later bulk row stages no earlier product/audit change.
+Request/response shapes stay unchanged. New-product creation keeps its initial-stock
+input and invokes mandatory preparation/opening in the same transaction. Missing
+initialization returns 503 INVENTORY_WRITER_UNAVAILABLE; failed initializer/inventory
+or catalog audit rolls back the whole product and opening. Initial stock is observed
+in protected virtual UNALLOCATED, not inferred as physical receipt history. Zero
+initial stock is initialized with a completed opening receipt and no fictitious
+movement. Inventory-disabled creation still observes that baseline without enabling
+operational stock writes. Explicit existing SKUs still return SKU_ALREADY_EXISTS
+before opening preparation, including when the initializer is unavailable.
+
+Selling-unit changes require zero counters, zero balances/picks and no allocations;
+otherwise 409 INVENTORY_UNIT_CHANGE_NOT_EMPTY (or the existing reserved-stock review
+error) is returned. Active customer price rules block with
+INVENTORY_UNIT_ACTIVE_PRICE_RULE when that catalog-owned relation exists. Approved
+empty-state changes increment inventory_unit_version without converting quantities
+or rewriting historic order/movement facts. Existing price/stock/offer review and
+optimistic timestamp rules still apply; compatibility bulk preserves that precondition.
+The PUT normalizer allows a server-derived standard-unit label clear once while
+rejecting explicit client null. Future return authorization must still reject missing
+or different historic unit basis (T027); the pricing API is a separate T033 task.
+This overall partial wave is not approved for activation or release.
+
+Sellable stock reads (T016, locally staged): while inventory is enabled, catalog
+positive-stock filters/facets, product availability, saved draft normalization,
+checkout, portal KPI/cockpit stock metrics and stock-alert eligibility use
+on-hand − reserved − non-sellable. Existing product/category/status scopes remain
+unchanged. Quarantine stock alone is not buyable and cannot trigger back-in-stock.
+The existing stock-alert channel/preferences/cycle contract is unchanged.
+
+Admin product detail/list/mutation responses add onHandStock, nonSellableStock,
+availableStock and inventoryInitialized alongside legacy stock/reservedStock. These
+are nullable additive metadata for compatibility; absent data is unavailable, not
+zero. A false initialization flag distinguishes legacy reported counters from
+ledger-observed zero. The existing catalog.read prerequisite inventory.read protects
+the staff projection. No Buyer response gains these private fields or location data;
+stock remains null when hidden and is available quantity only when tracking is
+enabled and disclosure is opted in. With tracking disabled, existing purchase and
+opted-in raw on-hand disclosure behavior remains intact. inventoryEnabled=false is
+explicit in bootstrap/reporting and the existing panels explain disabled checks
+rather than treating their fallback stock metrics as observed zeros. No new low-stock
+notification, threshold, channel, queue or physical return workflow is introduced.
+
+Inventory read models (T017, locally staged): GET
+/api/v1/admin/inventory/balances and /api/v1/admin/inventory/movements require
+inventory.read and existing live staff gates. Both return rows, total_count, page
+and limit (1–100), with private, no-store caching. Balance filters are product_id,
+location_id, include_descendants (default false), initialized, page and limit.
+Unknown resource filters return an empty page after authorization. Product-wide
+legacy counters have provenance=legacy_counters and no physical location/picked
+count/balance version; initialized_empty distinguishes observed empty products.
+Location balances expose on_hand, reserved, non_sellable, picked, available,
+balance_version, unit composition/version and current location path. Quantities
+are selling units, not money or a sum across unlike products.
+
+Movement filters are product_id, location_id (exact), order_id, kind, paired
+date_from/date_to, page and limit. Dates are inclusive UTC dates with a 366-day
+maximum; invalid, reversed or one-sided intervals fail 422 INPUT_INVALID. Results
+use descending created_at/id ordering, immutable signed deltas/after-balances and
+historical quantity basis. Product labels/location paths and minimal actor/operator
+names are current-master/current-profile provenance; missing profiles retain only
+the recorded ID. Without orders.read, order_references_visible=false and
+order_id/order_number/order_item_id_snapshot and order-linked source_id/version,
+reference and reason are null. An order_id filter returns 403 for such readers
+regardless of resource existence. No emails, credentials, command result payloads,
+valuation, export or background repair are exposed.
+
+T018 previewed stock commands: ReceiptCreate and TransferCreate accept optional
+expected_unit_version (positive integer). New UI requests send it; a locked product
+basis mismatch returns 409 VERSION_CONFLICT before any effect. Existing clients
+may omit it. TransferCreate also accepts an optional trimmed, nonempty reference
+(up to 120 characters); new UI requires it and a 10–500 character reason. Supplied
+reference/version fields participate in actor-bound exact replay; omitted optional
+fields do not alter legacy canonical hashes. Replay still precedes mutable-state
+checks, and all changes/audit commit through the existing writer.
+
+Balance and movement rows additionally report location_is_system_unallocated from
+the master, so clients can label virtual legacy placement without parsing names.
+The Admin interface keeps uncertain command bodies/UUIDs only in the session's
+in-memory query cache for explicit retry; clearing a session or reloading loses
+that draft and requires history reconciliation before recreating an operation.
+There is no background replay or client-durable business-data cache.
+
+Adjustment proposals and decisions (T019/T020, locally staged):
+AdjustmentCreate has operation_id, reason_code (damage/audit_correction/restock/
+write_off/other), trimmed 10–500 character reason and 1–100 unique product/location
+lines. Lines contain strict signed delta_on_hand/delta_non_sellable plus
+expected_balance_version; reserved/picked fields are rejected. Canonical decimal
+IDs, UUID, quantity limits and extra-field rejection follow the inventory contract.
+Restock only reduces non-sellable; write-off reduces both quantities equally.
+
+propose_adjustment requires current inventory.adjust, live identity/session and
+OTP/elevation, forbids support, and returns a version-1 submitted creation preview
+with captured balance quantities/version and unit basis. It flushes but never
+commits or posts stock. Original actor/hash replay precedes mutable scope/stock
+checks; other actors/changed semantic bodies return OPERATION_CONFLICT. No new
+proposal-only public API was introduced in the historical T019 slice; T020 now
+exposes the read/decision/cancel API with commit-before-response mutations.
+
+Adjustment API (all responses private, no-store): GET/POST
+`/api/v1/admin/inventory/adjustments`, GET `/{adjustment_id}`, POST
+`/{adjustment_id}/decision` and POST `/{adjustment_id}/cancel`.
+Reads require inventory.read; creation and own submitted cancellation require
+inventory.adjust; apply/reject require inventory.approve. Existing live-session,
+OTP/elevation, active-account and support restrictions remain authoritative.
+List status defaults to submitted; all/applied/rejected/cancelled are supported,
+with page >= 1, limit 1–100 (default 25), total_count and stable newest-first IDs.
+
+Decision bodies contain operation_id, expected_version, a 10–500-character reason
+and decision apply|reject; cancel omits decision. Deltas are never decision input.
+Apply/reject require a different person, including elevated Super Admin. Apply requires unchanged
+captured unit composition and balance versions/quantities, active initialized
+scope and enabled tracking. It posts the original deltas through the single writer
+and atomically appends legacy adjustment facts, terminal request metadata and audit.
+Reject/cancel post no stock effects. States are terminal; errors include
+SELF_APPROVAL_FORBIDDEN, ADJUSTMENT_BASELINE_CHANGED, ADJUSTMENT_TERMINAL and
+VERSION_CONFLICT (409). Safe correction after stale review requires a new proposal.
+
+Every decision retry rechecks current authority before matching the exact actor,
+UUID, resource, action and canonical body. An identical successful retry returns
+its terminal receipt with replayed=true; changed intent/actor or cross-command UUID
+reuse returns OPERATION_CONFLICT. Creation retries still return their original
+submitted/version-1 receipt; GET returns current terminal status and the independent
+decider, reason/time and command ID. No automatic retry or mutation replay is added.
+
+T021 adds optional canonical positive command_id to GET
+`/api/v1/admin/inventory/movements` for exact ledger drilldowns. Existing filters,
+page limits, inventory.read and separate order-reference visibility remain intact;
+no command-mutation endpoint is introduced. The Admin correction UI uses the
+existing private API methods with noAutomaticRetry; uncertain outcomes can only
+be retried manually with the sealed original body/UUID.
+
+The T022 persistence-only slice introduced count_schemas.py; T023 now exports
+its count API and schemas. Creation will accept an explicit
+bounded product set at one physical bin; version-only record/submit inputs preserve
+C02's fresh-read recovery after ambiguity. Nullable read observations distinguish
+unentered from counted zero. T023 adds read/create/record/submit behavior; T024 adds stock application,
+without changing the existing adjustment contract.
+
+Count API (T023, locally staged; all responses private/no-store):
+GET/POST `/api/v1/admin/inventory/counts`, GET `/{count_id}`, PUT `/{count_id}/lines`
+and POST `/{count_id}/submit`. Reads require inventory.read; writes require
+inventory.count and current live-session/OTP/elevation checks and forbid support.
+List filters are status=open|submitted|applied|cancelled|all (default open), optional
+canonical positive location_id, page >= 1 and limit 1–100 (default 25); order is
+created_at,id descending with total_count and batched line_count.
+
+CountCreate contains canonical operation_id/location_id, 1–500 distinct product_ids
+and a trimmed 10–500-character reason. It captures active initialized selected
+products at a locked physical bin, with immutable quantity/version/unit baselines.
+Fresh authorization precedes exact actor/hash UUID replay. Creation replay returns
+original open/version-1/null-observation facts; current GET is a separate projection.
+Cross-workflow UUID use conflicts with OPERATION_CONFLICT; no actor's receipt is
+returned to a different actor.
+
+PUT lines has expected_version and 1–500 selected distinct observations with
+product_id/counted_sellable/counted_non_sellable. The quantities are strict bounded
+nonnegative integers. Only the creator may record an open count. POST submit has
+expected_version/reason and requires every observation plus current unchanged
+location/product/unit/balance baselines. Counted sellable includes physically
+present reserved/picked units. counted_on_hand = sellable + non-sellable; deltas
+subtract baseline quantities without adding reservations again. These are nullable
+read facts until entered, never stock writes. Submission freezes reviewed
+observation/variance and audit evidence with no inventory command or movement.
+
+Record/submit are version-only: no operation_id is accepted and no replay result
+is promised. After an ambiguous response, read current state and explicitly review
+the new version. Refusals include VERSION_CONFLICT, COUNT_TERMINAL and
+COUNT_BASELINE_CHANGED (409), plus COUNT_INCOMPLETE/COUNT_BELOW_RESERVED and invalid
+or duplicate/nonselected products (422). Other actors cannot record/submit a count.
+Domain/audit/commit failures roll back all count mutations before any success bytes.
+T024 adds application/cancellation; T025 now provides the locally staged count UI.
+
+Count decisions (T024, locally staged): POST
+`/api/v1/admin/inventory/counts/{count_id}/decision` accepts canonical operation_id,
+expected_version, decision=apply|reject and a 10–500-character reason. It requires
+inventory.approve and an actor different from both creator and counter for either
+decision, even elevated Super Admin. Apply requires submitted state, enabled
+tracking and fresh matching scope/unit/balance baselines. Deltas are recomputed
+server-side from frozen observations; client lines/deltas are forbidden. The posting
+command, nonzero movements, legacy adjustment rows, terminal header and audit are
+atomic. Zero variance applies with a completed command/audit and no phantom movement
+or zero legacy adjustment. Reservations/picks and orders are unchanged.
+
+Reject cancels a submitted count with the reviewer/reason and a retained no-stock
+count_decision command; all new posting commands retain the tracking-enabled gate.
+The count's command_id remains the applied-stock command ID, so it is null for
+rejection. GET exposes terminal reviewer/reason and original immutable count facts.
+POST `/{count_id}/cancel` is creator-only inventory.count, for open/submitted states,
+with expected_version/reason and no operation_id. It posts no command or stock and
+can retire existing intent when tracking is disabled. Version-only cancellation
+requires a fresh read after ambiguous response.
+
+Decision replay rechecks authorization and canonical actor/body/source/version
+identity, reconstructs only immutable original intent, and uses the posting owner's
+hash/receipt check before mutable-stock validation. Reusing UUID for other actors,
+resources or bodies returns OPERATION_CONFLICT. Fresh-key terminal changes return
+COUNT_TERMINAL; baseline/unit changes return COUNT_BASELINE_CHANGED; self apply or
+reject returns SELF_APPROVAL_FORBIDDEN. Exact prior decision replay is distinct
+from version-only recording/submission/cancellation recovery.
+
+C05 correction to the earlier adjustment implementation: both apply and reject
+through inventory.approve require another person's proposal. The creator cannot
+self-reject, including elevated Super Admin or terminal replay. Its explicit
+inventory.adjust cancellation route remains the creator path. No default grants,
+request/response shape or existing adjustment endpoint was broadened.
+
+Count UI/read metadata (T025, locally staged): current count GET joins product
+SKU/name into nullable sku/product_name fields without changing captured baselines,
+unit basis or original creation receipts. Mutation/replay receipts leave these
+current labels null. The existing bounded balances reader adds the current active
+flag for explicit active-product selection; it stays inventory.read scoped and
+contains no catalog pricing or extra permission grant. These are additive private
+read fields, with no new route or migration.
+
+The UI never turns blank observations into zero or adds reserved/picked quantities
+twice. Its version-only record/submit/cancel operations disable automatic retry and
+require a successful current-state read after an uncertain response. Creation and
+review decisions retain the exact UUID/body only in volatile identity-scoped memory
+for manual retry. COUNT_BASELINE_CHANGED requires a new count; the old baseline is
+not rewritten. The UI's elevated Super Admin inventory capability set reflects
+existing live-elevation backend policy; ordinary-role grants and support prohibitions
+are unchanged.
+
+Physical returned goods (T026 persistence only, locally staged): migration 065 and
+orders/return_models.py add physical_returns/physical_return_lines, return_receipts/
+return_receipt_lines, return_dispositions and return_operations. Return state is
+finite authorized/receiving/received/closed/cancelled; the parent order remains
+in its delivered lifecycle. One approved same-order claim has at most one physical
+return. Each line binds its claim item, order item and product with immutable known
+unit/quantity snapshots. Unknown fulfillment/composition is never filled in.
+
+Receipt/disposition/terminal-operation evidence is append-only, with unique UUIDs
+and command links for stock-affecting records. Native creation-transaction markers
+seal authorization and receipt line membership after commit. Nonnegative cumulative
+received/disposed projections must match retained event totals; receipt/disposition
+amounts cannot exceed their respective limits. The order root serializes cumulative
+same-order authorization. No financial field or report-only adjustment is owned by
+these tables; no approved historical claim is backfilled as returned goods.
+
+return_schemas.py supplies strict bounded intent/read models. The finite quantity,
+version and common operation types are exported through inventory/public.py for
+this use, preserving module boundaries. T026 itself mounted no endpoint; the current T027 authorization/read API is described
+below, followed by T028 real quarantine posting and T029 independent inspection/closure. The T026 storage tests use synthetic command links; T028 separately
+verifies real receipt posting without refund behavior.
+
+Physical-return authorization/read API (T027, locally staged):
+
+- GET /api/v1/admin/orders/{order_id}/returns returns a bounded stable newest-first
+  page (default 25, maximum 100), with line_count batched in the list query.
+- POST /api/v1/admin/orders/{order_id}/returns accepts ReturnAuthorize:
+  operation_id, approved same-order claim_id, reason (10–500), and 1–500 distinct
+  {claim_item_id, quantity} lines with positive strict integer quantities.
+- GET /api/v1/admin/returns/{return_id} returns current header/line facts from one
+  joined snapshot. IDs use canonical positive bigint decimal strings. All three
+  methods return private, no-store. New private validation errors never echo input.
+
+Read requires orders.read. Creation requires both orders.manage and inventory.adjust,
+including their existing prerequisites, current active policy and live session/OTP
+or elevated Super Admin. Support writes are forbidden before resources/replay.
+Authorization services refresh policy under the shared lock, lock the operation UUID,
+then order root, same-order approved claim, sorted products and finally referenced
+item rows, preserving C03.
+Each selected item must match its claim/order/product and known shipped quantity.
+Nonzero recorded legacy fulfillment is known; unknown zero/unset fulfillment is
+FULFILLMENT_UNKNOWN. No missing historical unit/composition is invented: full
+price_unit/pieces_per_unit/custom_unit_label must match the current product before
+its current inventory_unit_version is captured. Incompatible history is
+RETURN_UNIT_BASIS_MISMATCH (409).
+
+Quantities cannot exceed the claimed amount or shipped goods minus existing
+received goods and still-open authorization. A closed return consumes its actual
+received goods, preserving short-close remainder semantics. Two approved claims
+serialize at the same order root; only available remaining goods can be authorized.
+One claim has one authorization, including after cancellation. Codes also include
+RETURN_ORDER_NOT_DELIVERED, RETURN_CLAIM_INVALID, RETURN_ALREADY_AUTHORIZED and
+RETURN_QUANTITY_EXCEEDED (409), plus RETURN_CLAIM_LINE_INVALID (422).
+
+Successful creation returns the original authorized/version-1/zero-received-disposed
+receipt. Exact actor/body/resource-bound UUID replay returns those same original
+facts after fresh authority, even after later receipt facts; GET is current state.
+UUID ownership shares the existing physical-operation fence with stock, correction,
+count and return intents. A key cannot become another semantic operation. New
+rows, line snapshots and physical_return_authorized audit commit before success;
+audit/commit failure rolls everything back. Authorization creates no inventory
+command, stock/reservation effect, refund, invoice or sales-adjustment change.
+T028 adds receipt/quarantine posting below; T029 adds inspection/close/cancel.
+
+Physical return receipts (T028, locally staged): POST
+/api/v1/admin/returns/{return_id}/receipts requires orders.manage plus inventory.adjust,
+current session/OTP/elevation and support-write refusal before replay. ReturnReceive
+accepts operation_id, expected_version, trimmed 10–500-character reason, 1–120-character
+reference and 1–500 explicit {return_line_id, location_id, quantity,
+expected_balance_version} rows. Quantity is positive strict integer; the balance
+version may be zero only for an absent balance. Duplicate line/location pairs and
+unknown fields are refused. Actor and frozen unit basis come from server-owned facts.
+
+The route is private/no-store and commits before success. Order root and return
+header serialize quantity/version decisions. C03 is preserved: sealed line identity
+is read without early line locks, then active physical location ancestors, sorted
+initialized products and balances are locked by inventory; projection updates take
+line write locks afterward. A held-product/NOWAIT-line PostgreSQL probe verifies this
+order. Tracking must be enabled for a new receipt; inactive/virtual/invalid locations
+are RETURN_LOCATION_INVALID (422), uninitialized stock is INVENTORY_NOT_INITIALIZED,
+and changed captured unit tuple/version is RETURN_UNIT_BASIS_MISMATCH (409).
+
+Partial actual receipt cannot exceed authorization minus received quantity. Cumulative
+actual receipts across all returns/claims are rechecked against known shipped goods
+under the order root. State advances to receiving or received and version advances
+once. RETURN_TERMINAL, VERSION_CONFLICT, RETURN_QUANTITY_EXCEEDED and INVENTORY_DISABLED
+are 409 refusals. Each positive quantity posts on_hand +q and non_sellable +q through
+post_inventory_command; reserved/picked/allocation state and available stock do not
+increase or release. The parent order, invoices, payment terms and sales adjustments
+are untouched. No automatic inspection, refund, claim resolution or receipt backfill
+is performed.
+
+ReturnReceiptOut is immutable receipt/operator/reference/UTC-time/command evidence
+with per-line location, quantity and captured unit basis. GET return remains the
+current authorization/received/disposed projection; a receipt response does not
+relabel current return state. Exact actor/body/resource UUID replay reconstructs the
+original receipt without posting again, even after later receipts or tracking disable,
+after fresh authority. Different semantic input conflicts. Command, movements, receipt
+header/lines, cumulative state and both success audits share one transaction;
+audit/commit failure rolls all of them back. Inspection/restock/write-off and
+close/cancel are implemented below; T030 now supplies the operator UI.
+
+Physical-return inspection and terminal actions (T029, locally staged):
+
+- POST /api/v1/admin/returns/{return_id}/inspections requires orders.manage and
+  inventory.approve, with its existing inventory.read prerequisite. It accepts
+  ReturnInspect: operation_id, expected_version, receipt_line_id, restock_quantity,
+  write_off_quantity, expected_balance_version and reason (10–500). Quantities are
+  strict nonnegative integers with a positive combined maximum of 2,147,483,647.
+  The receiver cannot inspect their own receipt, including an elevated Super Admin.
+- The locked order/return header bounds each inspection to the same-return receipt
+  and its received-minus-disposed quantity. Active physical location, initialized
+  product, captured unit version, current balance version, tracking and sufficient
+  quarantine are checked under the inventory-owned C03 lock order. Restock changes
+  only non_sellable by minus quantity. Write-off reduces on_hand and non_sellable.
+  A mixed inspection uses one return_write_off command: delta_on_hand is minus the
+  write-off quantity; delta_non_sellable is minus the total inspected quantity.
+  Pure restock uses return_restock. Neither affects reservations or picked units.
+- ReturnInspectionOut is an immutable action receipt with inspection/return/receipt-
+  line IDs, inspector, quantities, reason, UUID, command and UTC time. It is not a
+  current parent snapshot. Exact actor/body/source UUID replay returns the original
+  receipt with replayed=true, even after later closure or tracking disable, but
+  always rechecks current session/capabilities/elevation. A new disabled operation
+  is refused. There is no automatic inspection or stock replay.
+- POST /api/v1/admin/returns/{return_id}/close and /cancel require orders.manage
+  only. ReturnClose/ReturnCancel accept UUID, expected_version and required reason;
+  close also accepts strict waive_unreceived (default false). Close requires every
+  received unit disposed; unreceived authorization needs explicit true plus the
+  manager's reason. Cancel is allowed only before any receipt. These no-stock
+  actions remain available with inventory tracking disabled.
+- ReturnTerminalOut retains action, terminal state/version, return ID, actor, UUID,
+  reason, waiver and UTC closure time. An append-only return_operations result
+  supports exact authorized replay; current GET remains separate. New work on a
+  terminal return is rejected. All three routes are private/no-store, reject support
+  writes and commit before a successful response. Action receipt, state, canonical
+  stock command where relevant and audits either all commit or all roll back.
+- 409 errors include RETURN_DISPOSITION_EXCEEDED, RETURN_NOT_INSPECTED,
+  SELF_APPROVAL_FORBIDDEN, RETURN_WAIVER_REQUIRED, RETURN_ALREADY_RECEIVED,
+  RETURN_TERMINAL, VERSION_CONFLICT, OPERATION_CONFLICT and INVENTORY_DISABLED.
+  Wrong receipt scope is 422 RETURN_LINE_INVALID. Unit/location checks retain the
+  receipt contract's errors. No refund, invoice/order total or sales adjustment
+  changes are made. Transferring quarantine does not move receipt ownership; an
+  inspection must find sufficient quarantine in its recorded receipt bin.
+
+T007 archive completion: a fixed indexed receipt/return read refuses archiving even
+an empty bin while a referenced return is unfinished. Existing descendant, balance,
+allocation and open/submitted-count guards remain. A completed return does not
+prevent an otherwise valid versioned archive. The guard never locks return headers
+from inside inventory, preserving the order/header-before-location lock boundary.
+
+T030 bounded private operator reads (orders.read, current live staff/elevation):
+
+- GET /api/v1/admin/orders/{order_id}/returns/options returns ReturnAuthorizationPage
+  with flat approved same-order claim-line choices, stable claim-descending/line-ID
+  order, total_count/page/limit (default 25, maximum 100). Each row has exact claim,
+  claim-line, order-item and product IDs, display name, claimed/known shipped quantity,
+  maximum_quantity and blocked_code. Unknown fulfillment remains null, explicit zero
+  remains zero. Non-delivered orders, already-authorized claims, incompatible units,
+  invalid scope or exhausted capacity cannot be offered as authorizable stock.
+  Other open authorizations reserve capacity; cancelled/closed ones consume only
+  actually received quantity. These are unlocked preview facts: POST always rechecks
+  the authoritative locked scope. No arbitrary claim identifier is accepted by UI.
+- GET /api/v1/admin/returns/{return_id}/receipts returns ReturnReceivedPage, a flat
+  paged list of receipt lines (same limits) ordered by newest receipt/time/ID then
+  line ID. It carries immutable receipt/line/bin/product/unit/receiver/reference/
+  time evidence and current disposed_quantity. It does not overwrite or redefine the
+  original POST receipt replay. Indexed per-line aggregation is one bounded joined
+  projection, not one application query per row. Both reads return private/no-store,
+  sanitized validation/404/403 and never expose invoice URLs, claim attachments or
+  Buyer responses. No schema migration or default authority is added by T030.
+
+Admin return mutations are manual, use noAutomaticRetry and retain the exact sealed
+body/UUID in memory while outcome is uncertain. No durable browser storage or offline
+queue is introduced. A successful action receipt is separate from fresh GET state;
+server denial/identity loss hides sensitive cached data. The read additions leave
+all pre-existing Buyer claim response fields unchanged.
+
+At the T031 checkpoint commercial categories were persistence-only; T032 adds the
+private definition routes below. New catalog-owned
+066 tables are customer_categories, buyer_price_categories, pricing_revision and
+pricing_operations. Existing Buyer profile/business_type and all API response shapes
+remain unchanged (175 paths at this checkpoint). No buyer receives an inferred/default
+category and current base/offer prices are unchanged. T032 category definition CRUD is below; active-buyer
+eligibility and versioned assignment APIs are supplied by T033 below; do not treat direct
+storage FK/version guards as an authorization API. No auth persona/default capability
+or order price/source field is added by this schema-only task.
+
+T032 commercial-category definitions (locally staged):
+
+- GET /api/v1/admin/customer-categories requires buyers.read and returns
+  CustomerCategoryPage: rows, total_count, page and limit (25 default, 100 maximum),
+  stable code/ID order. Optional search (trimmed, at most 120, no NUL) matches literal
+  code/name with escaped LIKE wildcards; include_inactive defaults false. Output
+  is ID/code/name/ta-si labels/active/version/UTC creation/update time, without user,
+  session, assignment or operation-hash details. Invalid filters are 422 INPUT_INVALID.
+- POST the same collection requires customer.categories.manage (buyers.read
+  prerequisite) and a normal current Admin or live elevated Super Admin. Strict
+  CustomerCategoryCreate accepts canonical lowercase UUID operation_id, code
+  normalized to uppercase ASCII letters/digits/underscore/hyphen (1–30), trimmed
+  name (1–80), optional localized ta/si names (1–80). Extra/null/invalid values are
+  rejected without echo. No active/category-assignment/price/role input is accepted.
+- CustomerCategoryCreated is an immutable creation receipt: id, version=1,
+  status=created, operation_id and replayed. Current labels/state come from GET.
+  Fresh authority precedes domain UUID locking and original actor/body replay;
+  changed body/actor or another assignment operation's UUID is 409 OPERATION_CONFLICT.
+  Duplicate normalized code is 409 CATEGORY_CODE_EXISTS, including inactive records.
+- PATCH /api/v1/admin/customer-categories/{category_id} accepts positive canonical
+  ID, expected_version (1…2147483647) and nonempty optional name/localized/active.
+  Localized replaces the supplied label object; an empty object explicitly clears
+  translated labels. Code/identity/creation facts cannot be changed or deleted.
+  Result is id/version/status updated|noop. A matching-version same-value patch is
+  noop: no row/time/version/revision/audit change. Stale versions return 409 even
+  if the intended value currently matches. Version-only ambiguity requires fresh
+  GET; PATCH has no UUID replay promise.
+- Archiving refuses current non-null buyer assignments, including retained disabled
+  buyer mappings, and active price-rule references (409 CATEGORY_IN_USE). Clear or
+  move assignments/deactivate rules explicitly; no cascading enrollment/history
+  deletion or implicit eligibility score exists. Rules are a later feature; the
+  fixed reference-read guard is tested separately from actual rule CRUD.
+- Every effective category creation/edit takes exclusive pricing fence 6401042902
+  before category locks and advances the single pricing revision exactly once.
+  Label-only definition changes count as effective category state; numeric product
+  prices are unchanged. No-op edits and exact creation replay do not advance it.
+  Caller policy lock and creation UUID fence precede the pricing fence (C03).
+- All routes preserve current active persona/prerequisites/live session/OTP/elevation;
+  Catalog Staff cannot manage and support sessions cannot write. Mutations commit
+  definition/revision/success audit together before response, or roll all back.
+  Required audits retain changed old/new category text and versions. Private/no-store
+  applies throughout. No default permission grant, Buyer profile, sales ownership,
+  product price, invoice or historical reporting snapshot changes are introduced.
+
+Active approved buyer eligibility is enforced by the T033 assignment
+API below, not an implied enrollment result of creating a category. Category definitions
+are not auth roles and no Retail/Wholesale/VIP group is automatically populated.
+The generated API has 177 paths at this checkpoint.
+
+T033 explicit buyer pricing-category assignment (locally staged):
+
+- GET /api/v1/admin/buyers/{buyer_id}/price-category requires buyers.read and returns
+  BuyerCategoryOut: buyer_id, buyer_status, eligible, category_id, current category
+  labels/activity/version, assignment version, changed_by/changed_at and the pricing
+  revision. No email/phone/auth identity/business_type/salesperson data is returned.
+  Non-buyers and absent IDs are 404; inactive Buyer profiles remain readable with
+  eligible=false and retained assignment state. This is not a general auth directory.
+- An absent mapping is category null/version **0**, changed_by/time null. GET never
+  creates a default mapping. Shared pricing fence 6401042902 pins category/mapping/
+  revision consistently; current reader authority is checked again after waiting.
+- PUT the same path requires customer.categories.manage with buyers.read, current
+  active normal Admin/live elevated Super Admin, no support. BuyerCategoryPut requires
+  canonical UUID, category_id (canonical string or explicit null), expected_version
+  (0…2147483647) and trimmed 10–500 reason; omission is invalid. Unknown fields and
+  invalid scalar/ID/UUID/private text never echo back.
+- Shared amended D06/C08 overrides the older T033 local paragraph: expected_version
+  **0** is required only while the row is absent; the first changed assignment is
+  stored at **1**, then increments. No read-side or implicit empty version-1 row is
+  created. Clearing retains an explicit null/versioned row; it does not reset to 0.
+- New writes require the target profile's actual role buyer and business status
+  active (the existing approved business-account state). They never approve/verify
+  the account or infer an eligibility score. An inactive/non-buyer target is 422
+  CATEGORY_BUYER_INELIGIBLE; missing target 404. Non-null category must exist/active
+  (422 CATEGORY_TARGET_INVALID). This also means new clears are refused for inactive
+  buyers, while their history and original successful receipts remain retained.
+- Policy → UUID → exclusive pricing fence → buyer → category → late mapping update
+  is the lock order. Fresh session/permission/password/elevation checks run after
+  UUID/pricing waits without reacquiring an earlier lock. Canonical policy revocation
+  serializes via its own fence; an external committed state change while waiting is
+  also rechecked. Target row/version/activity is validated under the domain locks.
+- BuyerCategoryResult is the sealed original action receipt: buyer/category IDs,
+  resulting assignment version, status assigned|cleared|noop, UUID/replayed,
+  pricing revision and last actual changed_by/time. Current labels/activity come
+  from GET. Exact own-actor/body/resource replay returns the original result even
+  after later assignment/clear/disable, with fresh authority and no second effect.
+  Another actor/resource/body or category-creation UUID gives 409 OPERATION_CONFLICT.
+- Matching-version same-effective assignment is noop: no mapping/version/time/
+  pricing revision/business-change audit mutation. Its new UUID still retains one
+  operation receipt so later exact replay cannot reinterpret the request. Null on
+  an absent mapping remains absent/version 0. Stale expected version is 409 before
+  no-op comparison, even if the intended value now matches.
+- Actual assign/clear increments the global revision once and records old/new
+  category/version/reason with mapping and operation result atomically, or rolls
+  all back on final audit/commit failure. Concurrent assigns have one version winner;
+  archive/assign cannot create a mapped inactive category. No profile, salesperson,
+  role, product price, historic order/invoice/report snapshot or price resolver is
+  changed. All responses are private/no-store; no default enrollment/grant is added.
+
+OpenAPI is 178 paths. Category/assignment UI is T034; actual contextual pricing,
+rule management, catalog and checkout integration remain T035–T040.
+
+T034 private commercial UI reads (locally staged):
+
+- GET /api/v1/admin/customer-categories/buyers requires buyers.read plus the
+  existing current staff session/persona/OTP/elevation gates. It selects only buyer
+  id and business_name, never contact/email/phone/auth-directory/profile fields.
+  All buyer statuses remain selectable for read-only historical inspection; the
+  existing PUT still refuses new writes for inactive buyers.
+- Search is trimmed, at most 120 characters and NUL-free. Percent/underscore are
+  literal; a canonical positive numeric term also matches the exact buyer ID.
+  Stable business_name/id ordering, default25/max100 and page≤2147483647 bound the
+  response. GET /api/v1/admin/customer-categories/{category_id} has the same reader
+  authority and returns an exact current category or 404. This enables safe refresh
+  after an uncertain label PATCH even if the new name no longer matches the page.
+- Both reads are private/no-store, have finite route classification, and perform no
+  enrollment, pricing change or assignment write. OpenAPI now has 179 paths.
+- The Admin API client explicitly disables automatic transport retries on create,
+  PATCH and assignment PUT. Create/PUT uncertainty keeps the exact original UUID
+  and body for manual retry; PATCH has version-only semantics and requires a fresh
+  exact read and another deliberate review, never a claim of UUID replay.
+
+T035 commercial band persistence adds no HTTP route. OpenAPI remains179 paths.
+PriceRuleCreate/Patch schemas are prepared for T036; they are not an available API
+until mounted. Money input is a positive finite base-10 string (≤12 integer and≤2
+fractional digits); outputs serialize exactly two decimals. Exactly one buyer or
+category reference is required; IDs/operation UUIDs are canonical strings. Request
+unit-basis, target/product/threshold PATCH fields and extra properties are forbidden.
+Persistent NUMERIC(14,2)/LKR bands have immutable identities across active/inactive
+state; no hard-delete route or data backfill. Storage does not authorize commands,
+enforce active buyer/target eligibility or activate prices by itself. T036 owns the
+current-authority/monotonic-band write coordinator; existing price resolution is
+unchanged at this checkpoint.
+
+T036 private pricing-rule management (locally staged; OpenAPI181 paths):
+
+- GET/POST /api/v1/admin/pricing-rules and PATCH /{rule_id} require
+  pricing.rules.manage plus effective catalog.prices.write/buyers.read and their
+  existing transitive catalog.read/inventory.read prerequisites. Active Admin or
+  currently elevated Super Admin, live normal staff session/email OTP and password
+  state remain mandatory. Catalog Staff/Buyer access is denied. Support may retain
+  the effective target's read scope; writes reject support sessions.
+- GET lists rows,total_count,page,limit (default25/max100). Optional canonical
+  product_id, buyer_id or customer_category_id and active=true|false filter scope;
+  buyer/category filters together or invalid inputs fail422 instead of broadening.
+  Stable product/id order; all states by default. Exact-money strings and immutable
+  unit snapshots contain no buyer contacts, auth directory, reasons or operator PII.
+  Responses remain private/no-store. No Buyer rule-directory or DELETE route exists.
+- POST validates PriceRuleCreate, derives unit basis from the locked active product,
+  and requires an active Buyer/category target. Immutable create receipt is
+  id/version1/statuscreated/operation_id/replayed, separate from mutable GET state.
+  Fresh-authority exact own actor/body UUID replay retains that original receipt
+  after edits/archive. Cross actor/body/pricing-command reuse fails409
+  OPERATION_CONFLICT. An existing active or inactive threshold identity fails409
+  PRICE_RULE_BAND_EXISTS; reactivate its existing identity instead of cloning.
+- Under policy→UUID(if present)→exclusive pricing→buyer/category→product→rule locks,
+  full active bands are nonincreasing in price as quantity rises. Contradiction is
+  422 PRICE_BAND_NON_MONOTONIC; missing/inactive target/product is422
+  PRICE_RULE_TARGET_INVALID; incompatible captured basis is422 PRICE_UNIT_MISMATCH.
+  A rule may exceed a temporary public offer; no stacking, conversion or FX is added.
+- PATCH expected_version/reason plus unit_price and/or active is version-only;
+  stale409 precedes no-op comparison. Same effective values are noop with unchanged
+  rule/revision/audit. Changed rule/version/global revision/old-new audit are atomic,
+  or all roll back on audit/final commit failure. Refresh after an ambiguous PATCH;
+  no invented UUID replay. Unit/target/product/threshold/creation identity stay fixed.
+- Existing catalog create/patch/replace/status and canonical/compatibility bulk
+  writers share the exclusive fence and increment global revision once per effective
+  commercial command, including multiple-row batches; metadata-only/no-op changes
+  do not bump it. Checkout takes shared pricing after old replay/effect UUID and
+  before buyer/order/product locks. Catalog/checkout/rule authority is revalidated
+  after waits. This prepares a consistent context; actual rule application and
+  price-aware catalog/cursor/quote/submission remain T037–T040. Historic prices stay.
+
+T038 contextual catalog reads (locally staged; same181 paths):
+
+- GET /api/v1/catalog/v2, compatibility GET /api/v1/catalog, product detail and
+  compatibility /api/v1/portal product rows derive one PricingContext from the
+  authenticated effective actor. Staff have no Buyer/category rule candidates;
+  no query parameter can select another Buyer's contracts. Cards/detail/bootstrap
+  use the product's minimum selling quantity and return pricedForQuantity plus
+  quantityPricingAvailable (any active coherent band for that authorized target).
+- Pure resolution and batch loading supply actual prices; only winning prices,
+  not competing private rule directories/target identities, enter catalog rows.
+  Hidden stock, gallery/category hierarchy and existing compatibility fields are
+  preserved. All responses remain private, no-store; shared best-seller/category
+  metadata caches contain no personalized price responses.
+- Price sorting, seek predicates, encoded last-price values and price-bucket facets
+  use exactly the same contextual SQL value. ID tie-breaking is deterministic.
+  Cursors include an opaque fingerprint of principal/category assignment version,
+  pricing revision and current sort/filter/inventory context. Missing/mismatched
+  context returns409 CATALOG_PRICE_CONTEXT_CHANGED; an elapsed scheduled-offer
+  boundary retains409 CATALOG_CURSOR_EXPIRED. Restart listing with current context. Invalid/nonfinite price values
+  or invalid cursor IDs return400; cursor input is bounded to4096 characters.
+- Scheduled/legacy public-offer filter and offer counts retain their established
+  meaning; a private tier alone does not become a public scheduled offer. Invalid
+  selected commercial/unit facts return an explicit conflict, never a zero price.
+- This task changes backend catalog projection only. Quantity quote/submission and
+  the Buyer cart's explicit contextual review remain T039/T040; HTTP quote parity
+  cannot be claimed before that endpoint exists. Historic orders stay unchanged.
+
+T039 quantity quote and order pricing (locally staged):
+
+- POST /api/v1/buyer/pricing/quote accepts1–100 strict canonical product ID and
+  positive integer quantity pairs. Unknown fields, Buyer/category selectors and
+  invalid inputs return422 INPUT_INVALID without reflecting submitted values.
+  Duplicate product IDs are summed before purchase-rule validation and selection;
+  the private/no-store response has one row per product, exact two-decimal LKR
+  strings, a total, actual quantity, unit composition/version, winning source and
+  rule/version (when present), revision and UTC offer boundary. It does not reserve
+  stock, mutate price rules, create an order, or guarantee price or availability.
+- New order requests retain their existing optional expected-unit-price and unit
+  composition fields; optional source/rule/version, pricing revision and unit
+  version add a review fence without invalidating old clients. A mismatch keeps
+  the existing409 PRICE_CHANGED/priceWarnings recovery shape. A successful new
+  line records immutable unit price and nullable source/rule/version/revision;
+  legacy rows retain unknown provenance. Duplicate order lines use the aggregate
+  quantity for band selection. Order replay returns its original receipt after a
+  current Buyer/session check and before mutable pricing work.
+- Reorder previews use the current authenticated pricing context and expose
+  priced_for_quantity, which may reflect a normalized available quantity. Changed
+  price or unit basis is flagged; stored historical order lines remain unchanged.
+  A subsequent quote and order submission are authoritative at their own time.
+- Validation, session and access errors retain existing auth boundaries; inactive
+  products/categories and invalid quantities never return invented prices. Totals
+  exceeding NUMERIC(14,2) fail with422 PRICE_TOTAL_OVERFLOW. API schemas/clients
+  are generated from the owning routes; the Buyer cart integration remains T040.
+
+### Catalog import preview (local candidate)
+
+`POST /api/v1/admin/catalog-imports/preview` accepts a multipart `file` and JSON `options` containing mode, delimiter, optional sheet, explicit source-to-product mapping, and blank policies. It stores an actor-owned, bounded 24-hour review plan without changing products, stock or mutation audit records. `GET /api/v1/admin/catalog-change-plans/{plan_id}?page=1&limit=25` reads its paged rows after rechecking the actor and relevant permissions. Each response includes plan-wide action counts, not just counts for the selected page. Both require the existing staff authentication gates, `catalog.read`, and effective field permissions; responses are private and no-store. Rows retain physical source line numbers. Existing-product stock corrections are reported as `USE_INVENTORY_ADJUSTMENT`. The preview alone performs no business mutation.
+
+`POST /api/v1/admin/catalog-change-plans/{plan_id}/commit` accepts a canonical `operation_id` UUID and the reviewed `plan_hash`. Current staff permissions and live session are rechecked; support sessions cannot commit or replay. Import and catalog-edit plans revalidate product timestamps, inventory-unit versions, categories and fixed generated SKUs under the existing ordered locks. All reviewed product changes, inventory openings, per-row audits and the retained result commit together; stale, invalid or expired plans make no product changes. Inventory-proposal plans instead call the inventory owner to create one linked proposal after rechecking the reviewed SKU, unit and balance versions. Their receipt has `outcome: pending_approval` and a `proposal_id`: it records submission, not a stock change or current approval status. An identical retry returns the original receipt with `replayed: true`; reuse with different semantics is a conflict. The receipt shows the first 25 rows, and the plan GET returns paged committed results. Clients must explicitly retry an uncertain outcome with the same operation ID and hash.
+
+`POST /api/v1/admin/catalog-bulk-edits/preview` creates an actor-owned review plan in one of two mutually exclusive modes. `catalog` accepts one to 500 explicit product IDs, their expected update timestamps, a reason and only the chosen supported catalog fields; an unchanged selection returns `EMPTY_BULK_EDIT`. `inventory_proposals` accepts one to 100 product/location deltas with expected balance versions and a reason. It uses the inventory owner's proposal validation and labels the reviewed outcome `pending_approval`; preview itself does not create a proposal or update stock. Unit composition, images and direct stock changes are not catalog bulk fields. A separately authorized operator must approve any resulting inventory proposal through the existing inventory workflow.
+
+### Internal task delegation (local candidate)
+
+`GET /api/v1/admin/tasks` and `GET /api/v1/admin/tasks/{task_id}` require `tasks.read`, a current staff session and the existing OTP or elevation checks. Staff without `tasks.manage` see only their current assignments; another task returns `RESOURCE_NOT_FOUND`. The bounded list supports status and priority filters, and managers can also filter by assignee. Responses are private and no-store.
+
+`GET /api/v1/admin/tasks/assignees` requires `tasks.manage` and returns only IDs, display names and statuses for active, linked Admin or Catalog Staff with effective `tasks.read` and `tasks.update`. `POST /api/v1/admin/tasks` requires `tasks.manage`, a canonical operation UUID, a reason and an eligible assignee. An exact retry by the same currently authorized actor returns its original receipt; changed input or another actor returns `OPERATION_CONFLICT`. `PATCH /api/v1/admin/tasks/{task_id}` uses `expected_version` and a reason; a stale version fails rather than overwriting changes, and completed tasks must be reopened before metadata changes. Support sessions cannot create or modify tasks. Creation or assignment grants no business permissions. The local Admin task section consumes these endpoints; context-link controls remain future work.
+
+`POST /api/v1/admin/tasks/{task_id}/transitions` requires `tasks.update`, current ownership or `tasks.manage`, an operation UUID and the expected version. Pending tasks can move to in-progress, blocked or completed; in-progress tasks can be blocked or completed; blocked tasks can return to pending or in-progress. Only a manager can reopen a completed task to pending. Blocking and reopening require a reason. A current-version same-state request is a retained no-op without a second history or audit event; stale versions conflict. Exact replays recheck current session, permission and ownership before returning the original result. A transition records task evidence but does not alter an order, inventory or other business outcome. Task responses expose the currently allowed transitions; the Admin interface uses those values and preserves an uncertain request for an explicit exact retry.
+
+`GET /api/v1/admin/tasks/{task_id}/history` requires `tasks.read` and the same task ownership or manager access as task detail. Its bounded, private no-store page contains action, actor name, status change, reason and timestamp; it does not expose raw evidence snapshots. Reopening retains prior completion history.
+
+`PUT /api/v1/admin/tasks/{task_id}/context` requires `tasks.manage`, a canonical operation UUID, expected version and reason. Its optional order, product and location slots preserve omitted values and remove explicitly null values. Both manager and assignee must currently hold the corresponding owning read permissions. New products and locations must be active; a linked product must belong to a linked order. Reassignment rejects an assignee who cannot read retained context. Task reads return only currently authorized names and IDs; unavailable permissions yield a restricted marker without the identifier. Context writes are audited and replay-safe, are unavailable to support sessions, and do not confer order or inventory mutation rights. The Admin context picker remains pending.

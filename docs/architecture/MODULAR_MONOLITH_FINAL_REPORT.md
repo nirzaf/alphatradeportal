@@ -126,6 +126,7 @@ Justification per symbol:
 | `Product`, `ProductImageEnhancement`, `ProductImageJob`                                                                 | `catalog/public.py` | `administration/router.py`                | Super Admin enhancement management panel                          |
 | `Order`, `OrderItem`, `OrderStatusHistory`                                                                              | `orders/public.py`  | `administration/database_inspector.py`    | Super Admin allowlisted read-only DB inspection                   |
 | `IdempotencyKey`, `Order`, `OrderItem`, `OrderStatusHistory`, `PriceWarning`, `OrderOverrideError`, `override_decision` | `orders/public.py`  | `administration` (overrides), `reporting` | Decision overrides and analytics operate on order state           |
+| `Order`, `OrderItem`, `Product`, `InventoryLocation` | `orders/public.py`, `catalog/public.py`, `inventory/public.py` | `tasks/service.py` | Task context validates referenced records and projects names only under the owning read permissions. |
 
 `catalog/public.py` additionally exposes functional symbols (`enqueue_product_images`,
 `claim_uploads`, `cleanup_expired_uploads`, `release_pending_uploads`,

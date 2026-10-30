@@ -192,3 +192,20 @@ def test_writes_after_an_explicit_commit_are_committed_before_the_response(
     else:
         assert response.status_code == 200
         assert events == ["commit", "post-commit audit write", "commit", "response-start"]
+
+
+def test_commit_error_without_sql_statement_preserves_diagnostics(monkeypatch):
+    from types import SimpleNamespace
+
+    from app.platform.database import database
+
+    logged = []
+    monkeypatch.setattr(database, "log_event", lambda **values: logged.append(values))
+    original = RuntimeError("Synthetic deferred constraint violation")
+    database._on_db_error(SimpleNamespace(statement=None, original_exception=original))
+    assert len(logged) == 1
+    assert logged[0]["action"] == "database.query.failed"
+    assert logged[0]["operation"] == "unknown"
+    assert logged[0]["table"] == "unknown"
+    assert logged[0]["error_type"] == "RuntimeError"
+    assert "Synthetic deferred constraint violation" not in str(logged)

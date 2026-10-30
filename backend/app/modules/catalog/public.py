@@ -1,6 +1,41 @@
 """Public façade for the catalog module."""
 
+from app.modules.catalog.access import refresh_product_writer
 from app.modules.catalog.admin_schemas import AdminCategoryResponse
+from app.modules.catalog.customer_pricing import (
+    ContextBands,
+    ContextPriceSnapshot,
+    PricingContext,
+    RuleSnapshot,
+    aggregate_pricing_quantities,
+    assert_pricing_operation_unused,
+    bump_pricing_revision,
+    context_price_expression,
+    load_catalog_prices,
+    load_context_rules,
+    load_pricing_context,
+    load_quantity_prices,
+    lock_pricing_context,
+    lock_pricing_operation,
+    resolve_context_price,
+    validate_price_bands,
+)
+from app.modules.catalog.customer_pricing_models import (
+    BuyerPriceCategory,
+    CustomerCategory,
+    CustomerPriceRule,
+    PricingOperation,
+    PricingRevision,
+)
+from app.modules.catalog.customer_pricing_schemas import (
+    PriceRuleCreate,
+    PriceRuleCreated,
+    PriceRuleOut,
+    PriceRulePage,
+    PriceRulePatch,
+    PriceRuleUpdated,
+    pricing_id,
+)
 from app.modules.catalog.hierarchy import effective_category_condition, project_categories
 from app.modules.catalog.image_enhancement import (
     ImageEnhancementError,
@@ -32,6 +67,35 @@ from app.modules.catalog.validation import (
 )
 
 __all__ = [
+    "lock_pricing_context",
+    "lock_pricing_operation",
+    "assert_pricing_operation_unused",
+    "bump_pricing_revision",
+    "CustomerCategory",
+    "CustomerPriceRule",
+    "PricingContext",
+    "RuleSnapshot",
+    "ContextPriceSnapshot",
+    "ContextBands",
+    "resolve_context_price",
+    "context_price_expression",
+    "load_pricing_context",
+    "load_quantity_prices",
+    "load_catalog_prices",
+    "load_context_rules",
+    "aggregate_pricing_quantities",
+    "refresh_product_writer",
+    "validate_price_bands",
+    "PriceRuleCreate",
+    "PriceRuleCreated",
+    "PriceRuleOut",
+    "PriceRulePage",
+    "PriceRulePatch",
+    "PriceRuleUpdated",
+    "pricing_id",
+    "BuyerPriceCategory",
+    "PricingRevision",
+    "PricingOperation",
     "AdminCategoryResponse",
     "effective_category_condition",
     "project_categories",

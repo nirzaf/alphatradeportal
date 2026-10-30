@@ -63,3 +63,26 @@ async def authorize_product_changes(
         return  # The request retains its independent elevated/live-session gate.
     required = product_change_permissions(values, previous)
     await require_permissions(actor, db, *sorted(required))
+
+
+async def refresh_product_writer(db: AsyncSession, actor: Any) -> None:
+    """Fresh authority after pricing waits, without re-taking the earlier policy lock."""
+    from fastapi import HTTPException
+
+    from app.platform.auth.access import require_catalog_manager
+    from app.platform.auth.policy import current_policy
+
+    profile = (await current_policy(actor, db, refresh=True))["user"]
+    identity = db.info.get("request_identity", {})
+    if (
+        profile is None
+        or profile.status != "active"
+        or profile.role != identity.get("role", actor.role)
+        or profile.auth_user_id != identity.get("sub")
+    ):
+        raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
+    if profile.password_change_required:
+        raise HTTPException(403, detail="PASSWORD_CHANGE_REQUIRED")
+    await require_catalog_manager(profile, identity, db)
+    if profile.role != "super_admin":
+        await require_permissions(profile, db)

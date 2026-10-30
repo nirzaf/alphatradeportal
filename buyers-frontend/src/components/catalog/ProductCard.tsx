@@ -344,6 +344,13 @@ function ProductCardComponent({
               </span>
             </div>
 
+            {product.quantityPricingAvailable && (
+              <p className="mt-1 text-xs text-slate-600">
+                {t("quantityPricingAvailableFor", {
+                  quantity: formatNumber(product.pricedForQuantity ?? product.min),
+                })}
+              </p>
+            )}
             {hasDiscount && product.oldPrice != null && (
               <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 mt-0.5 text-xs">
                 <del className="text-slate-400 line-through">

@@ -1,0 +1,330 @@
+"""Live PostgreSQL authorization, replay and assignment serialization for tasks."""
+
+import asyncio
+import hashlib
+from uuid import uuid4
+
+import pytest
+from app.platform.auth.policy import policy_lock
+from app.platform.database.database import engine
+from sqlalchemy import text
+
+from .test_access_control import assign_role, install_real_verifier
+
+pytestmark = pytest.mark.integration
+TASKS = "/api/v1/admin/tasks"
+MANAGER = ["tasks.read", "tasks.update", "tasks.manage"]
+STAFF = ["tasks.read", "tasks.update"]
+
+
+@pytest.fixture
+async def task_actors(monkeypatch):
+    token = install_real_verifier(monkeypatch)
+    async with engine.begin() as db:
+        await db.execute(
+            text(
+                "INSERT INTO auth_users(id,name,email,email_verified) "
+                "VALUES ('task-staff','Task Staff','task-staff@example.test',true)"
+            )
+        )
+        staff = await db.scalar(
+            text(
+                "INSERT INTO portal_users(business_name,contact_name,auth_user_id,role,status,language_preference) "
+                "VALUES ('Task Staff','Task Staff','task-staff','catalog_staff','active','en') RETURNING id"
+            )
+        )
+        await db.execute(
+            text(
+                'INSERT INTO auth_sessions(id,user_id,token,expires_at,updated_at,"mfaVerifiedAt") '
+                "VALUES ('task-staff-session','task-staff','synthetic-task-cookie',NOW()+INTERVAL '1 day',NOW(),NOW())"
+            )
+        )
+        admin = await db.scalar(
+            text("SELECT id FROM portal_users WHERE auth_user_id='integration-admin'")
+        )
+    admin_role = await assign_role(MANAGER)
+    staff_role = await assign_role(STAFF, subject="task-staff", base="catalog_staff")
+    return {
+        "admin_id": admin,
+        "staff_id": staff,
+        "admin_role": admin_role,
+        "staff_role": staff_role,
+        "token": token,
+        "admin": {
+            "Authorization": "Bearer "
+            + token("integration-admin", "integration-admin-session", role="admin", mfa=True)
+        },
+        "staff": {
+            "Authorization": "Bearer "
+            + token("task-staff", "task-staff-session", role="catalog_staff", mfa=True)
+        },
+    }
+
+
+def create_body(assignee, **overrides):
+    return {
+        "operation_id": str(uuid4()),
+        "title": "Review a delivery",
+        "description": "Synthetic task details",
+        "assignee_id": str(assignee),
+        "priority": "normal",
+        "due_at": None,
+        "reason": "Assigning a test task",
+        **overrides,
+    }
+
+
+async def wait_for_advisory_waiter(db):
+    for _ in range(200):
+        waiting = await db.scalar(
+            text(
+                "SELECT count(*) FROM pg_locks "
+                "WHERE database=(SELECT oid FROM pg_database WHERE datname=current_database()) "
+                "AND pid<>pg_backend_pid() AND locktype='advisory' AND NOT granted"
+            )
+        )
+        if waiting:
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("task request did not reach the advisory lock")
+
+
+async def test_staff_reads_only_assigned_tasks_and_cannot_reassign(api_client, task_actors):
+    actor = task_actors
+    own = await api_client.post(TASKS, headers=actor["admin"], json=create_body(actor["staff_id"]))
+    other = await api_client.post(
+        TASKS, headers=actor["admin"], json=create_body(actor["admin_id"])
+    )
+    assert own.status_code == other.status_code == 200
+    own_id, other_id = own.json()["id"], other.json()["id"]
+    response = await api_client.get(TASKS, headers=actor["staff"])
+    assert response.status_code == 200
+    assert [row["id"] for row in response.json()["rows"]] == [own_id]
+    assert response.headers["cache-control"] == "private, no-store"
+    assert (await api_client.get(f"{TASKS}/{own_id}", headers=actor["staff"])).status_code == 200
+    assert (await api_client.get(f"{TASKS}/{other_id}", headers=actor["staff"])).status_code == 404
+    assert (await api_client.get(f"{TASKS}/assignees", headers=actor["staff"])).status_code == 403
+    assert (
+        await api_client.patch(
+            f"{TASKS}/{own_id}",
+            headers=actor["staff"],
+            json={
+                "expected_version": 1,
+                "assignee_id": str(actor["admin_id"]),
+                "reason": "Attempt reassignment",
+            },
+        )
+    ).status_code == 403
+    assert (
+        await api_client.post(TASKS, headers=actor["staff"], json=create_body(actor["staff_id"]))
+    ).status_code == 403
+    assert (await api_client.get(TASKS, headers=actor["admin"])).json()["total_count"] == 2
+    assert (
+        await api_client.get(f"{TASKS}?assignee_id={actor['staff_id']}", headers=actor["admin"])
+    ).json()["total_count"] == 1
+    assert (
+        await api_client.get(f"{TASKS}?assignee_id={actor['staff_id']}", headers=actor["staff"])
+    ).status_code == 403
+
+
+async def test_manager_create_replay_and_assignment_race(api_client, task_actors):
+    actor = task_actors
+    body = create_body(actor["staff_id"])
+    first, second = await asyncio.gather(
+        api_client.post(TASKS, headers=actor["admin"], json=body),
+        api_client.post(TASKS, headers=actor["admin"], json=body),
+    )
+    assert first.status_code == second.status_code == 200
+    assert first.json()["id"] == second.json()["id"]
+    assert sorted([first.json()["replayed"], second.json()["replayed"]]) == [False, True]
+    conflict = await api_client.post(
+        TASKS, headers=actor["admin"], json=body | {"title": "Another task"}
+    )
+    assert conflict.status_code == 409 and conflict.json()["code"] == "OPERATION_CONFLICT"
+    async with engine.connect() as db:
+        assert await db.scalar(text("SELECT count(*) FROM internal_tasks")) == 1
+        assert await db.scalar(text("SELECT count(*) FROM task_operations")) == 1
+        assert await db.scalar(text("SELECT count(*) FROM task_history")) == 1
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM audit_events WHERE event_type='internal_task_created'")
+            )
+            == 1
+        )
+
+    async with engine.connect() as db:
+        transaction = await db.begin()
+        await policy_lock(db, exclusive=True)
+        pending = asyncio.create_task(
+            api_client.post(TASKS, headers=actor["admin"], json=create_body(actor["staff_id"]))
+        )
+        await wait_for_advisory_waiter(db)
+        await db.execute(
+            text(
+                "DELETE FROM access_role_permissions WHERE access_role_id=:role AND permission_code='tasks.update'"
+            ),
+            {"role": actor["staff_role"]},
+        )
+        await transaction.commit()
+    response = await asyncio.wait_for(pending, timeout=10)
+    assert response.status_code == 422 and response.json()["code"] == "TASK_ASSIGNEE_INELIGIBLE"
+    async with engine.connect() as db:
+        assert await db.scalar(text("SELECT count(*) FROM internal_tasks")) == 1
+
+
+async def test_inactive_or_unlinked_or_ungranted_assignee_rejected(api_client, task_actors):
+    actor = task_actors
+    states = (
+        "UPDATE portal_users SET status='disabled' WHERE id=:id",
+        "UPDATE portal_users SET status='active',auth_user_id=NULL WHERE id=:id",
+        "UPDATE portal_users SET auth_user_id='missing-auth-profile' WHERE id=:id",
+        "UPDATE portal_users SET auth_user_id='task-staff',access_role_id=NULL WHERE id=:id",
+    )
+    for statement in states:
+        async with engine.begin() as db:
+            await db.execute(text(statement), {"id": actor["staff_id"]})
+        response = await api_client.post(
+            TASKS, headers=actor["admin"], json=create_body(actor["staff_id"])
+        )
+        assert response.status_code == 422 and response.json()["code"] == "TASK_ASSIGNEE_INELIGIBLE"
+    async with engine.connect() as db:
+        assert await db.scalar(text("SELECT count(*) FROM internal_tasks")) == 0
+
+
+async def test_revoked_manager_cannot_replay_create(api_client, task_actors):
+    actor = task_actors
+    body = create_body(actor["staff_id"])
+    assert (await api_client.post(TASKS, headers=actor["admin"], json=body)).status_code == 200
+    async with engine.begin() as db:
+        await db.execute(
+            text(
+                "DELETE FROM access_role_permissions WHERE access_role_id=:role AND permission_code='tasks.manage'"
+            ),
+            {"role": actor["admin_role"]},
+        )
+    assert (await api_client.post(TASKS, headers=actor["admin"], json=body)).status_code == 403
+    async with engine.connect() as db:
+        assert await db.scalar(text("SELECT count(*) FROM task_operations")) == 1
+
+
+async def test_other_manager_cannot_reuse_or_read_an_operation_receipt(api_client, task_actors):
+    actor = task_actors
+    body = create_body(actor["staff_id"])
+    created = await api_client.post(TASKS, headers=actor["admin"], json=body)
+    assert created.status_code == 200
+    async with engine.begin() as db:
+        await db.execute(
+            text(
+                "INSERT INTO auth_users(id,name,email,email_verified) VALUES ('task-manager-two','Manager Two','manager-two@example.test',true)"
+            )
+        )
+        await db.execute(
+            text(
+                "INSERT INTO portal_users(business_name,contact_name,auth_user_id,role,status,language_preference) VALUES ('Manager Two','Manager Two','task-manager-two','admin','active','en')"
+            )
+        )
+        await db.execute(
+            text(
+                "INSERT INTO auth_sessions(id,user_id,token,expires_at,updated_at,\"mfaVerifiedAt\") VALUES ('task-manager-two-session','task-manager-two','synthetic-manager-two',NOW()+INTERVAL '1 day',NOW(),NOW())"
+            )
+        )
+    await assign_role(MANAGER, subject="task-manager-two")
+    auth = {
+        "Authorization": "Bearer "
+        + actor["token"]("task-manager-two", "task-manager-two-session", role="admin", mfa=True)
+    }
+    denied = await api_client.post(TASKS, headers=auth, json=body)
+    assert denied.status_code == 409 and denied.json()["code"] == "OPERATION_CONFLICT"
+    assert "id" not in denied.json() and "operation_id" not in denied.json()
+
+
+async def test_revoked_session_cannot_replay_create(api_client, task_actors):
+    actor = task_actors
+    body = create_body(actor["staff_id"])
+    assert (await api_client.post(TASKS, headers=actor["admin"], json=body)).status_code == 200
+    async with engine.begin() as db:
+        await db.execute(text("DELETE FROM auth_sessions WHERE id='integration-admin-session'"))
+    assert (await api_client.post(TASKS, headers=actor["admin"], json=body)).status_code == 401
+    async with engine.connect() as db:
+        assert await db.scalar(text("SELECT count(*) FROM task_operations")) == 1
+
+
+async def test_session_revoked_while_operation_waits_cannot_create(api_client, task_actors):
+    actor = task_actors
+    body = create_body(actor["staff_id"])
+    key = int.from_bytes(
+        hashlib.sha256(f"internal-task:{body['operation_id']}".encode()).digest()[:8],
+        "big",
+        signed=True,
+    )
+    async with engine.begin() as db:
+        await db.execute(text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
+        pending = asyncio.create_task(api_client.post(TASKS, headers=actor["admin"], json=body))
+        await wait_for_advisory_waiter(db)
+        await db.execute(text("DELETE FROM auth_sessions WHERE id='integration-admin-session'"))
+    response = await asyncio.wait_for(pending, timeout=10)
+    assert response.status_code == 401
+    async with engine.connect() as db:
+        assert await db.scalar(text("SELECT count(*) FROM internal_tasks")) == 0
+        assert await db.scalar(text("SELECT count(*) FROM task_operations")) == 0
+
+
+async def test_no_email_or_auth_id_in_assignee_picker(api_client, task_actors):
+    response = await api_client.get(f"{TASKS}/assignees", headers=task_actors["admin"])
+    assert response.status_code == 200
+    rows = response.json()["rows"]
+    assert {row["id"] for row in rows} == {
+        str(task_actors["admin_id"]),
+        str(task_actors["staff_id"]),
+    }
+    assert all(set(row) == {"id", "display_name", "status"} for row in rows)
+    assert "@" not in response.text and "task-staff-session" not in response.text
+
+
+async def test_reassign_and_conflict_preserve_history_and_completed_task(api_client, task_actors):
+    actor = task_actors
+    created = await api_client.post(
+        TASKS, headers=actor["admin"], json=create_body(actor["staff_id"])
+    )
+    task = created.json()["id"]
+    body = {
+        "expected_version": 1,
+        "assignee_id": str(actor["admin_id"]),
+        "reason": "Reassigning the task",
+    }
+    updated = await api_client.patch(f"{TASKS}/{task}", headers=actor["admin"], json=body)
+    assert updated.status_code == 200 and updated.json()["version"] == 2
+    assert (await api_client.get(f"{TASKS}/{task}", headers=actor["staff"])).status_code == 404
+    stale = await api_client.patch(f"{TASKS}/{task}", headers=actor["admin"], json=body)
+    assert stale.status_code == 409 and stale.json()["code"] == "VERSION_CONFLICT"
+    async with engine.begin() as db:
+        await db.execute(
+            text(
+                "UPDATE internal_tasks SET status='completed',completed_at=now(),completed_by=:actor WHERE id=:id"
+            ),
+            {"actor": actor["admin_id"], "id": int(task)},
+        )
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM task_history WHERE task_id=:id"), {"id": int(task)}
+            )
+            == 2
+        )
+    closed = await api_client.patch(
+        f"{TASKS}/{task}", headers=actor["admin"], json=body | {"expected_version": 2}
+    )
+    assert closed.status_code == 409 and closed.json()["code"] == "TASK_COMPLETED"
+
+
+async def test_audit_failure_rolls_back_task_and_receipt(api_client, task_actors, monkeypatch):
+    async def fail_audit(*_args, **_kwargs):
+        raise RuntimeError("synthetic audit failure")
+
+    monkeypatch.setattr("app.modules.tasks.service.record_event", fail_audit)
+    response = await api_client.post(
+        TASKS, headers=task_actors["admin"], json=create_body(task_actors["staff_id"])
+    )
+    assert response.status_code == 500
+    async with engine.connect() as db:
+        for table in ("internal_tasks", "task_history", "task_operations"):
+            assert await db.scalar(text(f"SELECT count(*) FROM {table}")) == 0

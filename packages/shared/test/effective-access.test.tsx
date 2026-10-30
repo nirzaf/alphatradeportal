@@ -133,7 +133,7 @@ describe("server effective-access boundary", () => {
     rerender();
     expect(result.current.can("staff.manage")).toBe(false);
   });
-  it("exposes new sales capabilities only for a current elevated non-support Super Admin", async () => {
+  it("exposes scoped business capabilities only for a current elevated non-support Super Admin", async () => {
     state.role = "super_admin";
     state.elevated = true;
     state.elevatedUntil = Date.now() / 1000 + 600;
@@ -146,10 +146,17 @@ describe("server effective-access boundary", () => {
       wrapper: createQueryWrapper(),
     });
     const keys = [
+      "inventory.locations.manage",
+      "inventory.count",
+      "inventory.approve",
+      "customer.categories.manage",
       "reports.export",
       "sales.targets.manage",
       "sales.attribution.manage",
       "sales.adjustments.manage",
+      "tasks.read",
+      "tasks.update",
+      "tasks.manage",
     ];
     await waitFor(() => expect(result.current.canAll(...keys)).toBe(true));
     state.ready = false;
@@ -171,5 +178,10 @@ describe("server effective-access boundary", () => {
     await waitFor(() => expect(result.current.can("reports.read")).toBe(true));
     expect(result.current.can("reports.export")).toBe(false);
     expect(result.current.can("sales.targets.manage")).toBe(false);
+    expect(result.current.can("inventory.locations.manage")).toBe(false);
+    expect(result.current.can("inventory.count")).toBe(false);
+    expect(result.current.can("inventory.approve")).toBe(false);
+    expect(result.current.can("tasks.read")).toBe(false);
+    expect(result.current.can("tasks.manage")).toBe(false);
   });
 });

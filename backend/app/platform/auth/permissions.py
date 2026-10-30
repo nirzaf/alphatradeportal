@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-REGISTRY_VERSION = 2
+REGISTRY_VERSION = 3
 STAFF_PERSONAS = frozenset({"admin", "catalog_staff"})
 
 
@@ -123,6 +123,53 @@ _CATALOG = (
         True,
     ),
     Permission("feedback.submit", "Submit operational feedback"),
+    Permission(
+        "inventory.locations.manage",
+        "Maintain physical inventory locations",
+        prerequisites=("inventory.read",),
+        new_capability=True,
+    ),
+    Permission(
+        "inventory.count",
+        "Create and submit inventory counts",
+        prerequisites=("inventory.read",),
+        new_capability=True,
+    ),
+    Permission(
+        "inventory.approve",
+        "Review another operator's inventory correction or count",
+        frozenset({"admin"}),
+        ("inventory.read",),
+        True,
+    ),
+    Permission(
+        "customer.categories.manage",
+        "Maintain commercial customer categories and assignments",
+        frozenset({"admin"}),
+        ("buyers.read",),
+        True,
+    ),
+    Permission(
+        "pricing.rules.manage",
+        "Maintain buyer and customer-category price rules",
+        frozenset({"admin"}),
+        ("catalog.prices.write", "buyers.read"),
+        True,
+    ),
+    Permission("tasks.read", "Read authorized internal tasks", new_capability=True),
+    Permission(
+        "tasks.update",
+        "Update allowed assigned task states",
+        prerequisites=("tasks.read",),
+        new_capability=True,
+    ),
+    Permission(
+        "tasks.manage",
+        "Create, assign and manage internal tasks",
+        frozenset({"admin"}),
+        ("tasks.read", "tasks.update"),
+        True,
+    ),
 )
 PERMISSIONS = {item.key: item for item in _CATALOG}
 PERSONA_CEILINGS = {

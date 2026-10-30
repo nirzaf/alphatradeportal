@@ -261,6 +261,8 @@ def validate_projected_product(
             row=row,
         )
     stock = values.get("stock", getattr(previous, "stock", 0))
+    if previous is not None and stock != previous.stock:
+        raise HTTPException(409, detail={"code": "USE_INVENTORY_ADJUSTMENT"})
     reserved = getattr(previous, "reserved_stock", 0) or 0
     if stock < reserved:
         error = field_error(
@@ -501,3 +503,43 @@ def annotate_bulk_offer_errors(values: Any, product_model: type[BaseModel]) -> A
             # Let normal nested validation retain its complete field location.
             continue
     return values
+
+
+def selling_unit_changed(product: Any, values: dict[str, Any]) -> bool:
+    before = (product.price_unit or "each", product.pieces_per_unit or 1, product.custom_unit_label)
+    after = tuple(
+        values.get(name, value)
+        for name, value in zip(
+            ("price_unit", "pieces_per_unit", "custom_unit_label"), before, strict=True
+        )
+    )
+    return before != after
+
+
+async def guard_inventory_unit_change(db: Any, product: Any, values: dict[str, Any]) -> None:
+    if not selling_unit_changed(product, values):
+        return
+
+    from app.platform.inventory_hooks import validate_inventory_unit_change
+
+    if any(
+        (getattr(product, name, 0) or 0) != 0
+        for name in ("stock", "reserved_stock", "non_sellable_stock")
+    ):
+        raise HTTPException(409, detail={"code": "INVENTORY_UNIT_CHANGE_NOT_EMPTY"})
+    if (product.inventory_unit_version or 1) >= PG_INTEGER_MAX:
+        raise HTTPException(409, detail={"code": "INVENTORY_TOTAL_RANGE"})
+    await validate_inventory_unit_change(db, product.id)
+    from sqlalchemy import select
+
+    from app.modules.catalog.customer_pricing_models import CustomerPriceRule
+
+    if (
+        await db.scalar(
+            select(CustomerPriceRule.id)
+            .where(CustomerPriceRule.product_id == product.id, CustomerPriceRule.active.is_(True))
+            .limit(1)
+        )
+        is not None
+    ):
+        raise HTTPException(409, detail={"code": "INVENTORY_UNIT_ACTIVE_PRICE_RULE"})

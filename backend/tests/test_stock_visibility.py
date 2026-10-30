@@ -25,6 +25,11 @@ def buyer_identity(monkeypatch):
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
 
 
+@pytest.fixture(autouse=True)
+def isolated_catalog_read_policy(catalog_read_pricing_boundary):
+    return catalog_read_pricing_boundary
+
+
 def make_product(product_id=1, stock=10, reserved=2, show_stock=False):
     product = Product(
         id=product_id,

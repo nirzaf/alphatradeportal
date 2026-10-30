@@ -63,7 +63,7 @@ Buyer dashboard through its dedicated support access dependency; Buyer-only owne
 routes remain Buyer-only. Endpoint reference: [docs/API.md](docs/API.md) and
 [docs/PORTAL_ACCESS.md](docs/PORTAL_ACCESS.md).
 -Backend schema migrations live in `backend/app/migrations` (Alembic, repository head
-`060_sales_reporting_targets`, config `backend/alembic.ini`); migration 033 replaces legacy
+`068_internal_tasks`, config `backend/alembic.ini`); migration 033 replaces legacy
 catalog categories and reassigns existing products; migration 044 persists image-provider
 provenance; migration 045 hardens image-queue claims, immutable source identity, candidate
 cleanup, and worker heartbeat metadata; migration 046 adds Buyer saved products, draft carts,
@@ -85,6 +85,45 @@ requirements are owned by [docs/ACCESS_CONTROL.md](docs/ACCESS_CONTROL.md).
 Final Group 1 local phase/full CI passed on application `f28870ef9388`; source
 `b22df2c67492` adds only the separately verified rollback test. Local completion
 does not establish production cutover, Recovery Point or device acceptance.
+
+Local sequential inventory work now extends undeployed migration 063 with balances,
+commands, immutable movements and allocations. It is high-risk/forward-only and
+rejects older counter-only writers after initialization. The posting primitive, cluster-bound read-only-first opening tool and allocation-backed
+order submission/lifecycle adapters are locally verified. T014 adds documented receipt,
+free transfer and order-owned pick/relocate/unpick APIs. T015 fences catalog stock
+writes and composes mandatory, transaction-owned new-product opening and unit guards.
+T016 unifies enabled availability and adds scoped admin quantity/readiness metadata.
+T017 adds bounded, joined inventory readers with independent order-reference scope.
+T018 adds the quantity/history interface and versioned receipt/transfer previews.
+T019 adds immutable adjustment proposals through additive 064; proposing does not post stock.
+T020 adds independent, versioned decision/cancel/read APIs with atomic ledger/legacy/audit effects.
+T021 adds localized signed proposal/review/decision UI and exact in-memory retry recovery.
+T022 adds immutable count persistence and versioned observation guards through additive 064.
+T023 adds scoped count creation/record/submit/read APIs; submission does not post stock.
+T024 adds independent count application/rejection and creator cancellation; zero variance
+retains a completed command/audit without movements. C05 independence covers both
+apply and reject for adjustments/counts; creators use their explicit cancellation path.
+T025 adds localized one-bin count entry, blank-safe observations, independent review,
+URL-owned selection and exact-UUID versus version-only recovery UI.
+T026 adds physical-return persistence through additive 065 with no historical claim
+backfill or financial mutation. T027 delivered-order authorization/read uses current
+permissions/session/elevation and cumulative order-root capacity; authorization posts
+no stock. T028 exact-once receipts add on-hand and non-sellable equally through the
+existing writer. T029 independent inspection requires orders.manage+inventory.approve;
+the receiver cannot inspect their own receipt, including Super Admin. No-stock close/
+cancel requires orders.manage; short closure needs explicit waiver. Referenced empty
+bins remain protected while returns are unfinished. T030 adds the localized order-owned
+interface, bounded private claim options/receipt-line history and exact volatile
+request retention. Refunds, invoices and Group 2 report adjustments remain separate.
+T031 adds empty catalog-owned commercial category/nullable-assignment/revision/operation
+storage in additive 066, with no auth role, business_type, reporting or pricing change.
+T032 adds current-capability category definitions under buyers.read/customer.categories.manage
+and the catalog-owned pricing fence, with no enrollment/default grants or price effect.
+T033 adds explicit active-buyer assignment/clear with version-zero absent reads,
+original UUID receipts and shared/exclusive pricing snapshots; no order prices change.
+T034 supplies localized commercial controls; T035 adds empty contextual rule persistence.
+Contextual resolution and whole-wave acceptance remain incomplete; do not activate this partial
+wave or infer production readiness from schema or focused test evidence.
 
 `auth:migrate` first performs the fail-closed Better Auth 1.7 credential-account issuer
 backfill, then runs the version-matched `auth` CLI schema migration and the repository auth
@@ -273,3 +312,22 @@ documentation map, and [docs/API.md](docs/API.md) for the API reference.
   Buyer, Admin, and Super Admin, follow [docs/PORTAL_ACCESS.md](docs/PORTAL_ACCESS.md)
   and use the authenticated browser session; never read/print `.env`, expose
   personal payloads, persist tokens/OTPs, or mutate production during diagnosis.
+
+T034's localized Admin commercial controls use Catalog's URL-owned Pricing subview,
+a minimal buyers.read picker and exact category read. Manager writes remain behind
+customer.categories.manage; no ordinary defaults/grants change. Exact create/PUT
+UUID recovery is volatile and distinct from version-only PATCH fresh review.
+T035 adds contextual rule storage; T036 adds authorized monotonic rule management; T037 resolution is next. This wave is locally staged, undeployed.
+
+T035 extends still-untracked/undeployed 066 with catalog-owned CustomerPriceRule,
+exact money/target/unit guards, immutable band identity and retained downgrade.
+No category/rule backfill or resolver/order price change. Active rule guards now
+query the real migrated relation, not a prospective-table probe. Prior 063 high-risk
+activation and recovery restrictions remain authoritative for the complete wave.
+
+T036 adds private administration pricing-rule GET/POST/PATCH, with finite manage
+permission/prerequisites, live authority after waits, exact create UUID receipts and
+version-only edits. Current catalog writers take the pricing fence before masters/
+products and bump revision once per effective command; checkout shared scope begins
+after old idempotent replay/effect UUID and before buyer/order/product locks. Fresh
+post-wait sessions are mandatory. Rules are still not applied to prices until T037.

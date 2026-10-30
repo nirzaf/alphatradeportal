@@ -223,7 +223,7 @@ async def test_gallery_locks_stay_globally_ordered_across_bounded_reads(monkeypa
     )
 
 
-def test_projected_stock_conflict_retains_legacy_details_with_field_errors():
+def test_effective_stock_change_requires_inventory_writer_without_echoing_values():
     from types import SimpleNamespace
 
     from app.modules.catalog.validation import validate_projected_product
@@ -236,6 +236,34 @@ def test_projected_stock_conflict_retains_legacy_details_with_field_errors():
                 stock=10, reserved_stock=2, minimum_order=1, max_quantity=None
             ),
         )
-    assert error.value.detail["stock"] == 1
-    assert error.value.detail["reservedStock"] == 2
-    assert error.value.detail["errors"][0]["field"] == "stock"
+    assert error.value.status_code == 409
+    assert error.value.detail == {"code": "USE_INVENTORY_ADJUSTMENT"}
+
+
+def test_replace_standard_unit_clears_label_once_without_rejecting_derived_null():
+    body = ProductReplace(
+        sku="UNIT-REVIEW",
+        name="Tea",
+        category="GENERAL HOUSEHOLDS",
+        price="100.00",
+        stock=0,
+        price_unit="12pc",
+        pieces_per_unit=12,
+    )
+    assert body.custom_unit_label is None
+    assert "custom_unit_label" in body.model_fields_set
+
+
+def test_replace_explicit_client_null_unit_label_remains_rejected():
+    with pytest.raises(HTTPException) as error:
+        ProductReplace(
+            sku="UNIT-REVIEW",
+            name="Tea",
+            category="GENERAL HOUSEHOLDS",
+            price="100.00",
+            stock=0,
+            price_unit="12pc",
+            pieces_per_unit=12,
+            custom_unit_label=None,
+        )
+    assert error.value.detail["code"] == "SELLING_UNIT_FIELD_NULL"

@@ -551,7 +551,7 @@ async def _catalog(db: AsyncSession, runtime: dict[str, Any]) -> dict[str, Any]:
             "lowStock": 0,
             "inventoryEnabled": False,
         }
-    available = Product.stock - Product.reserved_stock
+    available = Product.stock - Product.reserved_stock - Product.non_sellable_stock
     in_stock = await _count(
         db, select(func.count()).select_from(Product).where(Product.active.is_(True), available > 0)
     )

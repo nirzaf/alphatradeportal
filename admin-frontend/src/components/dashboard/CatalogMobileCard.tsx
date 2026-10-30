@@ -2,15 +2,17 @@ import { PermissionGate } from "@alphatrade/shared";
 import { Archive, ArchiveRestore, Package, Pencil } from "lucide-react";
 import { IconButton, localizeCategory, sellingUnitLabel, useLanguage } from "@alphatrade/shared";
 import type { AdminProductDetail } from "@/api/catalog";
+import type { ReactNode } from "react";
 
 type Props = {
   product: AdminProductDetail;
   onOpen: (product: AdminProductDetail) => void;
   onEdit: (product: AdminProductDetail) => void;
   onStatus: (product: AdminProductDetail, active: boolean) => void;
+  selection?: ReactNode;
 };
 
-export default function CatalogMobileCard({ product, onOpen, onEdit, onStatus }: Props) {
+export default function CatalogMobileCard({ product, onOpen, onEdit, onStatus, selection }: Props) {
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const images = Array.from(
     new Set(
@@ -30,6 +32,7 @@ export default function CatalogMobileCard({ product, onOpen, onEdit, onStatus }:
 
   return (
     <article className="rounded-xl border border-border bg-white p-3 shadow-sm">
+      {selection && <div className="flex justify-end">{selection}</div>}
       <button
         type="button"
         className="flex w-full min-w-0 items-center gap-3 text-left focus-visible:outline focus-visible:outline-3 focus-visible:outline-brand/25 focus-visible:outline-offset-2"

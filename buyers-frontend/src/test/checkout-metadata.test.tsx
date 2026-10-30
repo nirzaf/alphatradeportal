@@ -4,6 +4,9 @@ import { LanguageProvider, QueryProvider, type Product } from "@alphatrade/share
 import { CartProvider, useCart } from "@/contexts/CartContext";
 import CartDrawer from "@/components/catalog/CartDrawer";
 import { submitOrder } from "@/api/orders";
+import { quotePrices } from "@/api/pricing";
+import { getDraftCart, saveDraftCart } from "@/api/buyerFeatures";
+import { quoteFromDetails } from "./fixtures/mockQuote";
 
 import { getCatalogProduct, RequestError } from "@alphatrade/shared/api";
 vi.mock("@alphatrade/shared/api", async (importOriginal) => ({
@@ -11,6 +14,8 @@ vi.mock("@alphatrade/shared/api", async (importOriginal) => ({
   getCatalogProduct: vi.fn(),
 }));
 vi.mock("@/api/orders", () => ({ submitOrder: vi.fn() }));
+vi.mock("@/api/pricing", () => ({ quotePrices: vi.fn() }));
+vi.mock("@/api/buyerFeatures", () => ({ getDraftCart: vi.fn(), saveDraftCart: vi.fn() }));
 const products: Product[] = [
   {
     id: 1,
@@ -43,15 +48,18 @@ function Checkout({ street, catalog = products }: { street: string; catalog?: Pr
 function View({
   street = "Original",
   catalog = products,
+  buyerId,
 }: {
   street?: string;
   catalog?: Product[];
+  buyerId?: number;
 }) {
   return (
     <LanguageProvider>
       <QueryProvider>
         <CartProvider
           products={catalog}
+          buyerId={buyerId}
           checkoutDefaults={{ deliveryAddress: street, billingAddress: street }}
         >
           <Checkout street={street} catalog={catalog} />
@@ -61,6 +69,17 @@ function View({
   );
 }
 beforeEach(() => {
+  vi.mocked(getDraftCart).mockResolvedValue({ items: [], version: 0 });
+  vi.mocked(saveDraftCart).mockResolvedValue({ items: [], version: 1 });
+  vi.mocked(quotePrices).mockImplementation(async (items) =>
+    quoteFromDetails(items, async (id) => {
+      const calls = vi.mocked(getCatalogProduct).mock.calls;
+      let index = calls.length - 1;
+      while (index >= 0 && calls[index][0] !== id) index -= 1;
+      if (index < 0) throw new Error("Missing fetched detail");
+      return await vi.mocked(getCatalogProduct).mock.results[index].value;
+    }),
+  );
   vi.mocked(getCatalogProduct).mockImplementation(async () => products[0]);
 });
 afterEach(() => {
@@ -103,6 +122,11 @@ it("preserves metadata through profile refresh and failure, with payload-aware r
           product_id: 1,
           quantity: 1,
           expected_unit_price: "10.00",
+          expected_price_source: "base",
+          expected_price_rule_id: null,
+          expected_price_rule_version: null,
+          expected_pricing_revision: 1,
+          expected_inventory_unit_version: 1,
           expected_price_unit: "each",
           expected_pieces_per_unit: 1,
         },
@@ -199,6 +223,11 @@ it("requires another confirmation after PRICE_CHANGED, including a same-price un
         product_id: 1,
         quantity: 1,
         expected_unit_price: "10.00",
+        expected_price_source: "base",
+        expected_price_rule_id: null,
+        expected_price_rule_version: null,
+        expected_pricing_revision: 1,
+        expected_inventory_unit_version: 1,
         expected_price_unit: "12pc",
         expected_pieces_per_unit: 12,
       },
@@ -241,6 +270,11 @@ it("sends the confirmed custom name and piece count with the checkout quote", as
             product_id: 1,
             quantity: 1,
             expected_unit_price: "10.00",
+            expected_price_source: "base",
+            expected_price_rule_id: null,
+            expected_price_rule_version: null,
+            expected_pricing_revision: 1,
+            expected_inventory_unit_version: 1,
             expected_price_unit: "custom",
             expected_pieces_per_unit: 30,
             expected_custom_unit_label: "Tray",
@@ -283,4 +317,83 @@ it("allows cancelling a pending quote without submitting or locking a later revi
         .disabled,
     ).toBe(false),
   );
+});
+
+it("submits the exact server decimal and revision after explicitly reviewing a quantity price", async () => {
+  vi.mocked(quotePrices).mockImplementationOnce(async (items) => {
+    const base = await quoteFromDetails(items, async () => products[0]);
+    return {
+      ...base,
+      pricing_revision: 7,
+      total: "19.98",
+      items: base.items.map((line) => ({
+        ...line,
+        effective_price: "9.99",
+        line_total: "19.98",
+        price_source: "buyer_rule" as const,
+        price_rule_id: "42",
+        price_rule_version: 3,
+      })),
+    };
+  });
+  vi.mocked(submitOrder).mockResolvedValue({
+    ok: true,
+    order_number: "AT-QUOTE",
+    total: "19.98",
+    items: 2,
+    priceWarnings: [],
+  });
+  render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await screen.findByText("Buyer price");
+  expect(screen.getByText(/A price or price unit changed/i)).toBeTruthy();
+  expect(submitOrder).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(1));
+  const sent = vi.mocked(submitOrder).mock.calls[0][0];
+  expect(Array.isArray(sent) ? sent[0] : sent.items[0]).toMatchObject({
+    quantity: 2,
+    expected_unit_price: "9.99",
+    expected_price_source: "buyer_rule",
+    expected_price_rule_id: "42",
+    expected_price_rule_version: 3,
+    expected_pricing_revision: 7,
+  });
+});
+
+it("ignores an old quote when the cart quantity changes while it is in flight", async () => {
+  let finish: ((value: Awaited<ReturnType<typeof quotePrices>>) => void) | undefined;
+  vi.mocked(quotePrices).mockImplementationOnce(async (items) => {
+    const quote = await quoteFromDetails(items, async () => products[0]);
+    return await new Promise((resolve) => {
+      finish = () => resolve(quote);
+    });
+  });
+  render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await waitFor(() => expect(finish).toBeDefined());
+  fireEvent.click(screen.getByText("Seed"));
+  finish!(null as never);
+  await waitFor(() => expect(screen.queryByText("Standard price")).toBeNull());
+  expect(submitOrder).not.toHaveBeenCalled();
+});
+
+it("clears another buyer's quote and unresolved submission on identity change", async () => {
+  vi.mocked(submitOrder).mockRejectedValueOnce(new Error("unknown outcome"));
+  const view = render(<View buyerId={1} />);
+  await waitFor(() => expect(getDraftCart).toHaveBeenCalled());
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await screen.findByText("Standard price");
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await screen.findByRole("button", { name: /retry same order/i });
+  view.rerender(<View buyerId={2} />);
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: /retry same order/i })).toBeNull(),
+  );
+  expect(screen.queryByText("Standard price")).toBeNull();
+  expect(submitOrder).toHaveBeenCalledTimes(1);
 });

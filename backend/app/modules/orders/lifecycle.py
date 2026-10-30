@@ -12,6 +12,7 @@ from app.modules.inventory.public import (
     InventoryError,
     adjust_stock_for_decision_override,
     apply_transition_stock_effects,
+    fence_order_inventory_effects,
 )
 from app.modules.media.public import (
     archive_invoice_cache_asset,
@@ -24,6 +25,7 @@ from app.modules.notifications.public import (
     queue_email,
     queue_sms,
 )
+from app.modules.orders.activity_service import history_actor_snapshot
 from app.modules.orders.invoice_tokens import generate_invoice_token
 from app.modules.orders.models import Order, OrderItem, OrderStatusHistory
 from app.modules.orders.state_machine import validate_transition_values
@@ -186,11 +188,23 @@ async def transition_order_lifecycle(
 ) -> OrderTransitionResult:
     if locked_order is not None and locked_order.id != order_id:
         raise OrderLifecycleError("ORDER_NOT_FOUND")
+    action = (
+        "reserve"
+        if allow_override and to_status == "approved"
+        else "dispatch"
+        if to_status == "dispatched"
+        else "release"
+        if to_status in {"rejected", "cancelled"}
+        else None
+    )
     if locked_order is not None:
         if not order_lock_held:
             raise OrderLifecycleError("ORDER_ROW_LOCK_REQUIRED")
+        if not db.info.get(("inventory_order_scope", order_id)):
+            raise OrderLifecycleError("ORDER_INVENTORY_FENCE_REQUIRED")
         order = locked_order
     else:
+        await fence_order_inventory_effects(db, [order_id], actor_id=actor_id, action=action)
         order = (
             await db.execute(
                 select(Order)
@@ -240,11 +254,21 @@ async def transition_order_lifecycle(
                 item.fulfilled_quantity_explicit = True
     try:
         if allow_override and previous_status == "rejected" and to_status == "approved":
+            if actor_id is None:
+                raise OrderLifecycleError("INSUFFICIENT_PERMISSION")
+            # The owner establishes the validated new state/ownership in this
+            # transaction before the reservation adapter reads its live header.
+            order.status = to_status
+            order.inventory_reservation_active = enable_inventory
+            await db.flush()
             await adjust_stock_for_decision_override(
                 db,
                 items,
                 previous_status,
                 to_status,
+                order_id=order.id,
+                actor_id=actor_id,
+                request_id=request_id or job_id,
                 enable_inventory=enable_inventory,
             )
         await apply_transition_stock_effects(
@@ -252,12 +276,24 @@ async def transition_order_lifecycle(
             items,
             to_status,
             order_id=order.id,
+            actor_id=actor_id,
             request_id=request_id or job_id,
             enable_inventory=reservation_active,
         )
     except InventoryError as error:
         raise OrderLifecycleError(error.code) from error
 
+    if (
+        reservation_active
+        and to_status in INVENTORY_AFFECTING_TRANSITIONS
+        or (
+            allow_override
+            and previous_status == "rejected"
+            and to_status == "approved"
+            and enable_inventory
+        )
+    ):
+        await db.refresh(order, attribute_names=["inventory_effect_version"])
     buyer = (await db.execute(select(User).where(User.id == order.buyer_id))).scalar_one_or_none()
     revoked_object_key: str | None = None
     # The generated invoice represents the newly approved state, not the old
@@ -299,6 +335,7 @@ async def transition_order_lifecycle(
             to_status=to_status,
             actor_id=actor_id,
             actor_role=actor_role,
+            **(await history_actor_snapshot(db, actor_id)),
             reason=normalized_reason,
             request_id=request_id or job_id,
         )

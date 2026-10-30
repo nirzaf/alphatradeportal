@@ -101,6 +101,7 @@ class FakeSession:
         self.permission_overrides = {}
         self.clock_timestamp = datetime(2026, 10, 29, 12, tzinfo=timezone.utc)
         self.staff_session_results = {}
+        self.pricing_revision = 1
 
     async def get(self, model, identity, **_kwargs):
         if model is AccessRole:
@@ -132,6 +133,9 @@ class FakeSession:
             "SELECT pg_advisory_xact_lock_shared(:key)",
         }:
             return FakeResult()
+        if getattr(statement, "is_update", False) and statement.table.name == "pricing_revision":
+            self.pricing_revision += 1
+            return FakeResult(value=self.pricing_revision)
         if statement_str == "SELECT clock_timestamp() AS clock_timestamp_1":
             return FakeResult(self.clock_timestamp)
         entities = [description.get("entity") for description in column_descriptions]
@@ -194,6 +198,9 @@ class FakeSession:
     async def scalar(self, statement, *args, **kwargs):
         return (await self.execute(statement, *args, **kwargs)).scalar()
 
+    async def scalars(self, statement, *args, **kwargs):
+        return (await self.execute(statement, *args, **kwargs)).scalars()
+
     def add(self, instance):
         self.added.append(instance)
 
@@ -248,3 +255,72 @@ def client():
 
 def queue_session(client, *results):
     client.sessions.append(FakeSession(results))
+
+
+@pytest.fixture
+def catalog_read_pricing_boundary(monkeypatch):
+    """Base/offer adapter double only; signed PG catalog tests exercise real context."""
+    from dataclasses import asdict
+    from types import SimpleNamespace
+
+    from app.modules.catalog import products_router
+    from app.modules.catalog.customer_pricing import PricingContext
+    from app.modules.catalog.pricing import resolve_product_price
+    from app.modules.reporting import portal_router
+
+    async def context(db, actor):
+        return PricingContext(actor.id, None, None, 0, 1)
+
+    async def prices(db, context, records, *, as_of):
+        return {
+            item.id: (
+                SimpleNamespace(
+                    **asdict(resolve_product_price(item, as_of)),
+                    priced_for_quantity=item.minimum_order or 1,
+                ),
+                False,
+            )
+            for item in records
+        }
+
+    for owner in (products_router, portal_router):
+        monkeypatch.setattr(owner, "load_pricing_context", context)
+        monkeypatch.setattr(owner, "load_catalog_prices", prices)
+
+
+@pytest.fixture
+def catalog_inventory_boundary(monkeypatch):
+    """Pure catalog tests inspect handoff; migrated PostgreSQL proves the writer."""
+    from app.modules.catalog import products_router, router
+
+    next_id = 10000
+    calls = []
+
+    async def prepare(db, count, *, actor_id, request_id):
+        nonlocal next_id
+        identifiers = list(range(next_id, next_id + count))
+        next_id += count
+        calls.append(("prepare", tuple(identifiers), actor_id))
+        return identifiers
+
+    async def initialize(db, product_id, *, actor_id, request_id):
+        calls.append(("initialize", product_id, actor_id))
+
+    async def validate_unit_change(db, product_id):
+        calls.append(("validate_unit_change", product_id))
+
+    monkeypatch.setattr(
+        "app.platform.inventory_hooks.validate_inventory_unit_change", validate_unit_change
+    )
+
+    async def refresh_writer(db, actor):
+        # Pure catalog tests supply an already-authorized actor directly. Real
+        # session/permission checks after pricing waits are exercised over HTTP
+        # in the migrated PostgreSQL cohort, not simulated by this handoff double.
+        calls.append(("refresh_writer", actor.id))
+
+    monkeypatch.setattr(products_router, "refresh_product_writer", refresh_writer)
+    monkeypatch.setattr(products_router, "prepare_inventory_products", prepare)
+    monkeypatch.setattr(products_router, "initialize_inventory_product", initialize)
+    monkeypatch.setattr(router, "prepare_inventory_products", prepare)
+    return calls

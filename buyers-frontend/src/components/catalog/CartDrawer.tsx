@@ -11,6 +11,8 @@ import {
 import { useCart } from "@/contexts/CartContext";
 import { ChevronRight, Minus, Plus, ShoppingCart, Trash2 } from "lucide-react";
 import { submitOrder } from "@/api/orders";
+import { quotePrices, type PriceQuote } from "@/api/pricing";
+import { quoteKey, quoteMatchesCart } from "@/components/catalog/quoteState";
 import { AsyncButton, Dialog, IconButton, useAsyncAction } from "@alphatrade/shared";
 import { getCatalogProduct, RequestError } from "@alphatrade/shared/api";
 
@@ -41,6 +43,7 @@ export default function CartDrawer({
 }: Props) {
   const queryClient = useQueryClient();
   const {
+    buyerId,
     items: cart,
     cartCount,
     productCount,
@@ -67,6 +70,12 @@ export default function CartDrawer({
   const [reviewOpen, setReviewOpen] = useState(false);
   const [quotePending, setQuotePending] = useState(false);
   const [quote, setQuote] = useState<Product[] | null>(null);
+  const [priceQuote, setPriceQuote] = useState<PriceQuote | null>(null);
+  const currentQuoteKey = quoteKey(buyerId, cart);
+  const currentQuoteKeyRef = useRef(currentQuoteKey);
+  currentQuoteKeyRef.current = currentQuoteKey;
+  const acceptedQuoteKey = useRef<string | null>(null);
+  const quoteIsCurrent = acceptedQuoteKey.current === currentQuoteKey;
   const [quoteChanges, setQuoteChanges] = useState<
     Array<{
       id: number;
@@ -129,7 +138,15 @@ export default function CartDrawer({
     quoteInFlight.current = false;
     setQuotePending(false);
     setQuote(null);
+    setPriceQuote(null);
+    acceptedQuoteKey.current = null;
   }
+
+  useEffect(() => {
+    if (acceptedQuoteKey.current !== null && acceptedQuoteKey.current !== currentQuoteKey) {
+      cancelQuote();
+    }
+  }, [currentQuoteKey]);
 
   function requestDrawerClose() {
     if (submitAction.isPending) return;
@@ -162,16 +179,28 @@ export default function CartDrawer({
       return;
     }
     if (cartCount === 0) return;
-    if (!quote || Object.keys(cart).some((id) => !quote.some((p) => p.id === Number(id)))) {
+    if (
+      !quote ||
+      !priceQuote ||
+      acceptedQuoteKey.current !== currentQuoteKey ||
+      !quoteMatchesCart(priceQuote, cart) ||
+      Object.keys(cart).some((id) => !quote.some((p) => p.id === Number(id)))
+    ) {
       setOrderError(t("checkoutQuoteFailed"));
       return;
     }
     const orderItems = Object.entries(cart).map(([id, qty]) => {
       const product = quote.find((item) => item.id === Number(id))!;
+      const line = priceQuote.items.find((item) => item.product_id === id)!;
       return {
         product_id: Number(id),
         quantity: qty,
-        expected_unit_price: product.price.toFixed(2),
+        expected_unit_price: line.effective_price,
+        expected_price_source: line.price_source,
+        expected_price_rule_id: line.price_rule_id,
+        expected_price_rule_version: line.price_rule_version,
+        expected_pricing_revision: priceQuote.pricing_revision,
+        expected_inventory_unit_version: line.inventory_unit_version,
         expected_price_unit: product.priceUnit,
         expected_pieces_per_unit: product.piecesPerUnit,
         ...(product.priceUnit === "custom"
@@ -262,6 +291,9 @@ export default function CartDrawer({
     quoteController.current?.abort();
     const controller = new AbortController();
     quoteController.current = controller;
+    const startedKey = currentQuoteKey;
+    acceptedQuoteKey.current = startedKey;
+    setPriceQuote(null);
     setQuotePending(true);
     setQuote(null);
     setQuoteChanges([]);
@@ -292,19 +324,40 @@ export default function CartDrawer({
           )),
         );
       }
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || currentQuoteKeyRef.current !== startedKey) return;
+      const quoteResponse = await quotePrices(
+        Object.entries(cart).map(([id, quantity]) => ({ product_id: id, quantity })),
+        controller.signal,
+      );
+      if (controller.signal.aborted || currentQuoteKeyRef.current !== startedKey) return;
+      if (!quoteMatchesCart(quoteResponse, cart)) throw new Error("Invalid quote");
       if (
         fresh.some(
           (p) =>
             !p ||
             !Number.isFinite(p.price) ||
-            p.price <= 0 ||
+            p.price < 0 ||
             p.active === false ||
             p.inStock === false,
         )
       )
         throw new Error("Invalid quote");
-      const changedLines = fresh.flatMap((product) => {
+      refreshProductDetails(fresh);
+      const priced = fresh.map((product) => {
+        const line = quoteResponse.items.find((item) => item.product_id === String(product.id))!;
+        if (
+          line.price_unit !== product.priceUnit ||
+          (product.piecesPerUnit !== undefined && line.pieces_per_unit !== product.piecesPerUnit) ||
+          line.custom_unit_label !== (product.customUnitLabel ?? null)
+        )
+          throw new Error("Quote unit changed");
+        return {
+          ...product,
+          price: Number(line.effective_price),
+          piecesPerUnit: line.pieces_per_unit,
+        };
+      });
+      const changedLines = priced.flatMap((product) => {
         const prior = displayed.get(product.id);
         return prior &&
           (prior.price !== product.price ||
@@ -326,8 +379,8 @@ export default function CartDrawer({
             ]
           : [];
       });
-      refreshProductDetails(fresh);
-      setQuote(fresh);
+      setPriceQuote(quoteResponse);
+      setQuote(priced);
       setQuoteChanges(changedLines);
       setOrderError(
         forceChanged || changedLines.length > 0 ? t("checkoutPriceChanged") + reference : "",
@@ -423,7 +476,7 @@ export default function CartDrawer({
               <div className="py-3.5 flex gap-3.5 items-start" key={id}>
                 <img
                   className="size-16 rounded-xl object-contain p-1 bg-slate-100 shrink-0 border border-slate-200"
-                  src={p.images?.[0] ?? p.image ?? ""}
+                  src={p.images?.[0] ?? p.image ?? undefined}
                   alt={displayName}
                   width={82}
                   height={82}
@@ -473,7 +526,8 @@ export default function CartDrawer({
                   </small>
                   <div className="flex items-center justify-between pt-1">
                     <b className="font-display font-extrabold text-sm text-ink tabular-nums">
-                      {formatCurrency(p.price * qty)}
+                      {formatCurrency(p.price * qty)}{" "}
+                      <span className="text-xs font-normal">{t("priceEstimateLabel")}</span>
                     </b>
                     <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 overflow-hidden">
                       <IconButton
@@ -534,7 +588,9 @@ export default function CartDrawer({
             })}
           </p>
           <div className="flex items-center justify-between">
-            <span className="font-display font-bold text-sm text-slate-600">{t("subtotal")}</span>
+            <span className="font-display font-bold text-sm text-slate-600">
+              {t("estimatedSubtotal")}
+            </span>
             <b className="font-display font-extrabold text-xl text-ink tabular-nums">
               {formatCurrency(cartTotal)}
             </b>
@@ -559,16 +615,16 @@ export default function CartDrawer({
           onClose={requestReviewClose}
         >
           <div className="space-y-4">
-            <p className="text-xs text-slate-600">
-              {t("reviewOrderDescription", {
-                amount: formatCurrency(
-                  quote
-                    ? quote.reduce((sum, p) => sum + p.price * (cart[p.id] ?? 0), 0)
-                    : cartTotal,
-                ),
-              })}
+            <p className="text-xs text-slate-600" role={quotePending ? "status" : undefined}>
+              {pendingSubmission
+                ? t("orderOutcomeUnknown")
+                : priceQuote && quoteIsCurrent
+                  ? t("reviewOrderDescription", {
+                      amount: formatCurrency(Number(priceQuote.total)),
+                    })
+                  : t("quoteCalculating")}
             </p>
-            {quote && (
+            {quote && quoteIsCurrent && (
               <ul className="max-h-48 space-y-2 overflow-y-auto rounded-xl border border-slate-200 bg-white p-3 text-xs">
                 {quote.map((product) => {
                   const quantity = cart[product.id] ?? 0;
@@ -600,16 +656,37 @@ export default function CartDrawer({
                             formatNumber,
                           )}
                         </span>
+                        <span className="block text-slate-600">
+                          {t(
+                            (
+                              {
+                                base: "quoteSourceBase",
+                                offer: "quoteSourceOffer",
+                                category_rule: "quoteSourceCategory",
+                                buyer_rule: "quoteSourceBuyer",
+                              } as const
+                            )[
+                              priceQuote!.items.find(
+                                (line) => line.product_id === String(product.id),
+                              )!.price_source
+                            ],
+                          )}
+                        </span>
                       </span>
                       <b className="shrink-0 tabular-nums text-ink">
-                        {formatCurrency(product.price * quantity)}
+                        {formatCurrency(
+                          Number(
+                            priceQuote?.items.find((line) => line.product_id === String(product.id))
+                              ?.line_total ?? "0",
+                          ),
+                        )}
                       </b>
                     </li>
                   );
                 })}
               </ul>
             )}
-            {quoteChanges.length > 0 && (
+            {quoteIsCurrent && quoteChanges.length > 0 && (
               <ul
                 className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950"
                 aria-label={t("checkoutPriceChanged")}

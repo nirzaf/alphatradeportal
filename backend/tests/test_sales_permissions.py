@@ -22,7 +22,7 @@ NEW_CAPABILITIES = {
 
 @pytest.mark.parametrize("key,required", NEW_CAPABILITIES.items())
 def test_sales_capabilities_are_deliberate_admin_only_grants(key, required):
-    assert REGISTRY_VERSION == 2
+    assert REGISTRY_VERSION >= 2
     definition = PERMISSIONS[key]
     assert definition.personas == {"admin"}
     assert definition.new_capability

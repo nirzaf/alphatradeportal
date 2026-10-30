@@ -54,6 +54,11 @@ class AdminProductDetailResponse(BaseModel):
     discountPercent: int | None = None
     stock: int
     reservedStock: int = 0
+    # Additive read metadata; absent older responses are unavailable, not zero.
+    onHandStock: int | None = None
+    nonSellableStock: int | None = None
+    availableStock: int | None = None
+    inventoryInitialized: bool | None = None
     lowStockThreshold: int | None = None
     show_stock_to_buyers: bool = False
     showStockToBuyers: bool = False

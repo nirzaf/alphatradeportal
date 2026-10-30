@@ -5,17 +5,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.access import authorize_product_changes
+from app.modules.catalog.customer_pricing import bump_pricing_revision
 from app.modules.catalog.image_enhancement import enhancement_status
 from app.modules.catalog.models import Product
 from app.modules.catalog.pricing import OFFER_FIELDS
 from app.modules.catalog.products_router import (
     BulkProductsRequest,
+    BulkProductUpsert,
     _explicit_sku,
     _insert_new_product,
     _resolve_product_sku,
     execute_bulk_upsert,
 )
-from app.modules.catalog.products_router import ProductCreate as CanonicalProductCreate
 from app.modules.catalog.schemas import (
     BulkMutationResponse,
     MutationResponse,
@@ -39,6 +40,7 @@ from app.modules.catalog.validation import (
 )
 from app.platform.auth.access import require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
+from app.platform.inventory_hooks import prepare_inventory_products
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import get_request_id, log_event
 
@@ -58,6 +60,14 @@ async def upsert_product(
     validate_projected_product(body.model_dump(exclude_unset=True))
     supplied_sku = _explicit_sku(body.sku)
     sku_generated = supplied_sku is None
+    if supplied_sku is not None:
+        sku = supplied_sku
+        existing = (
+            await db.execute(select(Product.id).where(Product.sku == sku))
+        ).scalar_one_or_none()
+        if existing is not None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS")
+    product_ids = await prepare_inventory_products(db, 1, actor_id=admin.id, request_id=request_id)
     category = await require_active_category(db, body.category.strip())
     categories = await lock_product_categories(db, [category.name])
     additional_categories = validate_additional_categories(
@@ -70,15 +80,11 @@ async def upsert_product(
         sku = await _resolve_product_sku(db, None, category_name)
     else:
         sku = supplied_sku
-        existing = (
-            await db.execute(select(Product.id).where(Product.sku == sku))
-        ).scalar_one_or_none()
-        if existing is not None:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS")
     image_urls = normalized_image_urls(body.image_urls, body.image_url)
     # Gallery locks belong to the outer transaction and survive insert retries.
     await lock_gallery_objects(db, image_urls)
     product = Product(
+        id=product_ids[0],
         sku=sku,
         name=body.name,
         description=body.description,
@@ -148,6 +154,7 @@ async def upsert_product(
             },
             request_id=request_id,
         )
+    await bump_pricing_revision(db)
     return MutationResponse(
         ok=True, product={"id": product.id, "imageAssets": await enhancement_status(db, product.id)}
     )
@@ -172,12 +179,13 @@ async def bulk_upsert_products(
             "category": product.category,
             "pack": product.pack,
             "price": product.price,
-            "stock": product.stock,
             "show_stock_to_buyers": product.show_stock_to_buyers,
             "localized": product.localized,
             "image_url": product.image_url,
             "image_urls": product.image_urls,
         }
+        if "stock" in product.model_fields_set:
+            row["stock"] = product.stock
         if "expected_updated_at" in product.model_fields_set:
             row["expected_updated_at"] = product.expected_updated_at
         if "price_unit" in product.model_fields_set:
@@ -195,7 +203,7 @@ async def bulk_upsert_products(
         if "additional_category_ids" in product.model_fields_set:
             row["additional_category_ids"] = product.additional_category_ids
         row.update({key: getattr(product, key) for key in OFFER_FIELDS & product.model_fields_set})
-        canonical_rows.append(CanonicalProductCreate(**row))
+        canonical_rows.append(BulkProductUpsert(**row))
     canonical_body = BulkProductsRequest(products=canonical_rows)
     result = await execute_bulk_upsert(
         canonical_body,

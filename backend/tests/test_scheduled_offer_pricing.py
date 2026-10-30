@@ -181,7 +181,7 @@ def test_sql_policy_and_expiring_cursor_backwards_compatibility():
 async def test_checkout_uses_single_post_lock_time_and_immutable_snapshot(
     monkeypatch, at, expected, warnings, enabled
 ):
-    item = product()
+    item = product(inventory_initialized=True)
     lock_completed = False
 
     class Clock(datetime):

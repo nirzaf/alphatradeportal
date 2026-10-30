@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `060_sales_reporting_targets`
+> **Backend migration head:** `068_internal_tasks`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -47,9 +47,10 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
 
 ## Group 1 authorization cutover gate
 
-The local repository head `060_sales_reporting_targets` is high risk, requires a
-verified Recovery Point and declares the previous role-only application
-incompatible. The automatic release path must block this newly staged revision.
+The local source head is `068_internal_tasks` (locally staged inventory/physical-return/commercial-category persistence; wave inactive).
+The combined candidate includes high-risk 059–061 and 063, requires a
+verified Recovery Point and rejects older role-only authorization behavior. The
+automatic release path must block newly staged high-risk revisions.
 This documentation update authorizes no production operation.
 
 Before any separately authorized rollout, complete the acceptance register in
@@ -1127,3 +1128,92 @@ and deliberately assign new capabilities only after compatible activation. Sourc
 rollback must honor new permissions and preserve adjustment/target history; a
 schema connection alone proves nothing about that compatibility. Local Group 2
 work is not production approval or evidence of any deployed migration.
+
+Local inventory ledger cutover boundary (T009): migration 063 now declares
+previous_release_compatible=false and recovery-controlled forward-only recovery.
+Its columns default legacy products/orders to uninitialized/zero effect while
+preserving counters, reservation-owner flags and historical snapshots. A successful
+schema upgrade is not activation: the posting primitive and opening tool are now
+locally tested, while all order/catalog writer conversions, remaining archive guards
+and whole-wave acceptance must land before any separately authorized release. Do not roll back initialized ledger
+stock to a counter-only binary or treat the historical T006-only rollback rehearsal
+as proof that the completed 063 is downgrade-safe. No production action is authorized.
+
+Local staged opening workflow (T011; **not authorized for production execution**):
+run `PYTHONPATH=backend python3 scripts/initialize_inventory_ledger.py` against an
+explicitly configured isolated database to print a consistent read-only JSON plan.
+Protect any saved plan as operational data. The plan contains IDs/quantities/unit
+basis, its database/schema identity, exceptions and a review hash; no connection
+string, credential or customer name is printed. Unknown active-line unit basis,
+reserved-count mismatch, terminal reservation owners or pre-existing partial
+balances block opening. There is no automatic repair or physical-bin inference.
+
+Explicit apply syntax is `PYTHONPATH=backend python3 scripts/initialize_inventory_ledger.py --apply --plan-file <reviewed-plan.json> --expected-plan-hash <reviewed-hash> --writer-drain-confirmed`.
+The flag is an operator assertion after **external** writer fencing; it does not
+perform or prove the required Recovery Point, writer drain or compatible recovery.
+Only use that path after the complete writer wave and separately authorized release
+controls are verified. This implementation has been exercised only in disposable
+local PostgreSQL. It never enables inventory or restarts any service.
+
+Plan reads use batches of 100 products. Apply preflights the whole reviewed plan,
+then rechecks each product under policy/UUID/order/location/product locks and commits
+one product before acquiring another product's earlier locks. Successful products
+remain durable if a later product fails; keep writers fenced, inspect a fresh plan
+and resume with the original reviewed plan/UUIDs when appropriate. Do not resume an
+old counter-only binary against any initialized product. Original opening receipts
+remain readable even after legitimate later order-line deletion. Application source
+rollback remains distinct from a database/media Recovery Point.
+
+Opening-plan target hardening (locally verified with T013): format 2 binds the
+PostgreSQL `system_identifier` from `pg_catalog.pg_control_system()`, database name
+and Alembic revision into the reviewed hash. Apply rechecks all three before any
+opening write; regenerate and review older plans rather than reusing format 1.
+Unavailable cluster identity fails closed as OPENING_TARGET_IDENTITY_UNAVAILABLE.
+Tests hold database name/revision/rows constant while changing the reported cluster
+identifier and prove PLAN_DATABASE_MISMATCH with no writes; an injected SQL identity
+read failure also produces no opening. A rolled-back local PostgreSQL 18 probe
+confirmed an unprivileged role can read this identifier without a grant. The actual
+production operator role/connection remains unverified; no production database was
+contacted and no grant was added. A physical clone can retain its source cluster
+identifier, so operators must still independently verify the intended connection;
+this binding is not a universal clone or endpoint attestation. Reviewed identity is
+separate from a Recovery Point, writer fencing and compatible recovery. None of
+those whole-wave release gates is waived, and no production apply is authorized.
+
+T013 locally converts order release, dispatch, reapproval and reduction/removal to
+allocation-backed commands. Policy, stable per-order scope and effect UUID fences
+precede order rows; expiry uses nonblocking scopes, SKIP LOCKED row rechecks and
+whole-batch location/product/balance/allocation preparation. Session markers expire
+with the transaction. These controls were exercised in disposable PostgreSQL,
+including a real cross-warehouse receipt/expiry lock wait. T014 now adds receipt,
+free-transfer and owned-picking HTTP writers with isolated PostgreSQL acceptance.
+Catalog conversion and later quantity/count/return/UI acceptance are still pending;
+keep the partial wave inactive until the complete writer/recovery gates pass.
+
+T015 local catalog boundary: application composition must register the inventory
+preparer, post-insert initializer and empty-unit validator together. Missing required
+callbacks fail closed; there is no counter-only fallback. Preparation takes private
+operation IDs and virtual location ancestry before catalog locks, including mixed
+imports. All product/opening/audit effects share one commit. This does not run the
+legacy opening CLI, enable tracking or qualify a production cutover. Availability,
+read/UI, count/return/pricing and whole-wave recovery gates remain pending; never
+resume an older counter-only binary against these initialized products.
+
+Local T019 migration note: 064_inventory_workflows adds proposal-only persistence
+and nullable legacy adjustment metadata; it preserves facts on application rollback
+and has an idempotent re-upgrade. This is compatible with the immediately preceding
+063 application and does not authorize releasing the incomplete inventory wave or
+relax the still-pending high-risk 063 writer cutover/Recovery Point controls. No
+production migration or proposal has been run as part of local verification.
+
+Migration 065 is additive physical-return storage with explicit append-only evidence
+and relational/quantity guards. Its downgrade executes SELECT 1, preserving schema
+and facts for application rollback; idempotent re-upgrade is tested. This is not a
+true schema rollback, a prior-binary test or production Recovery Point evidence.
+The earlier high-risk inventory/authorization activation barriers remain in force.
+
+Local 066 category/assignment/rule-storage revision is additive and leaves prior price/identity/report
+behavior unchanged; no-op downgrade retains commercial facts and revision state for
+idempotent re-upgrade. It seeds no assignment/rule and does not change the price resolver; T032–T034 separately add authorized definition/assignment APIs and UI. Rule management is still T036. This narrow
+compatibility declaration does not remove the earlier 063 controlled activation,
+writer fencing or compatible Recovery Point/recovery requirements for the wave.

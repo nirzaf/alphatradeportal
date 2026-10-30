@@ -304,7 +304,7 @@ async def test_legacy_catalog_create_is_strict_and_delegates_bulk_requests(monke
         await catalog.upsert_product(
             body,
             FakeSession(
-                [FakeResult(active_category), FakeResult(rows=[active_category]), FakeResult(91)],
+                [FakeResult(91), FakeResult(active_category), FakeResult(rows=[active_category])],
                 users=[admin],
             ),
             admin,
@@ -321,9 +321,9 @@ async def test_legacy_catalog_create_is_strict_and_delegates_bulk_requests(monke
         body,
         FakeSession(
             [
+                FakeResult(None),
                 FakeResult(active_category),
                 FakeResult(rows=[active_category]),
-                FakeResult(None),
                 FakeResult(rows=[]),
             ],
             users=[admin],
@@ -478,3 +478,8 @@ async def test_catalog_facets_are_bounded_and_continuation_reuses_cached_metadat
 
 def test_catalog_cache_scope_fails_open_without_a_session_bind():
     assert catalog_service._cache_scope(object()) is None
+
+
+@pytest.fixture(autouse=True)
+def inventory_creation_unit_boundary(catalog_inventory_boundary):
+    return catalog_inventory_boundary

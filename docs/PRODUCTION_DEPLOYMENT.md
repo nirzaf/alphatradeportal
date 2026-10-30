@@ -7,7 +7,7 @@ preservation, and rollback.
 
 > **Status:** Current source-controlled production reference
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `060_sales_reporting_targets`
+> **Backend migration head:** `068_internal_tasks`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -185,7 +185,7 @@ cutoffs that older role-only code ignores. Automatic deployment must block newly
 staged 059; use the separately authorized procedure in
 [Deployment](./DEPLOYMENT.md#group-1-authorization-cutover-gate). No deployed
 enforcement-compatible source rollback has yet been demonstrated.
-The repository source head is `060_sales_reporting_targets`. This source-controlled reference
+The repository source head is `068_internal_tasks`. This source-controlled reference
 does not prove the live database head; the live version must match the currently deployed
 commit. Migrations 053–055 are high-risk because older application code cannot interpret the
 expanded price-unit semantics or composition; automatic Release Gate/CD must block them and the

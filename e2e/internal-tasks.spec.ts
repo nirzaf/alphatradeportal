@@ -1,0 +1,171 @@
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import { ADMIN_URL, API_URL, AUTH_URL, MAILPIT_URL, browserAdminSignIn } from "./helpers";
+
+function provisionTaskManager() {
+  const connection = process.env.TEST_DATABASE_PSQL_URL;
+  if (!connection) throw new Error("An isolated test database is required for task browser tests");
+  const parsed = new URL(connection);
+  if (
+    !["test-db", "127.0.0.1", "localhost"].includes(parsed.hostname) ||
+    parsed.pathname !== "/alphatrade_test"
+  ) {
+    throw new Error("Task browser fixtures require the isolated AlphaTrade test database");
+  }
+  const identity = randomUUID();
+  const key = `task_${identity.replaceAll("-", "")}`;
+  const email = `${key}@e2e.example.com`;
+  const account = randomUUID();
+  const sql = `BEGIN;
+    INSERT INTO access_roles(key,name,normalized_name,base_role) VALUES ('${key}','${key}','${key}','admin');
+    INSERT INTO access_role_permissions(access_role_id,permission_code)
+      SELECT id,permission FROM access_roles CROSS JOIN (VALUES ('tasks.read'),('tasks.update'),('tasks.manage'),('reports.read'),('inventory.read'),('catalog.read')) permissions(permission) WHERE key='${key}';
+    INSERT INTO auth_users(id,name,email,email_verified,created_at,updated_at) VALUES ('${identity}','E2E Task Manager','${email}',true,NOW(),NOW());
+    INSERT INTO auth_accounts(id,user_id,account_id,provider_id,issuer,password,created_at,updated_at)
+      SELECT '${account}','${identity}','${identity}','credential','local:credential',password,NOW(),NOW()
+      FROM auth_accounts WHERE user_id='10000000-0000-4000-8000-000000000005' AND provider_id='credential' LIMIT 1;
+    INSERT INTO portal_users(auth_user_id,business_name,contact_name,email,role,status,access_role_id)
+      SELECT '${identity}','Task test','E2E Task Manager','${email}','admin','active',id FROM access_roles WHERE key='${key}';
+    INSERT INTO products(sku,name,category,description,pack,price,stock,reserved_stock,order_increment,minimum_order,active)
+      SELECT '${key}','E2E Task Context Product',name,'Synthetic context product','each',1,0,0,1,1,true FROM product_categories ORDER BY id LIMIT 1;
+    COMMIT;`;
+  execFileSync("psql", ["-X", "-v", "ON_ERROR_STOP=1", "-q", "-d", "alphatrade_test", "-c", sql], {
+    env: {
+      ...process.env,
+      PGHOST: parsed.hostname,
+      PGPORT: parsed.port || "5432",
+      PGUSER: decodeURIComponent(parsed.username),
+      PGPASSWORD: decodeURIComponent(parsed.password),
+    },
+    stdio: "pipe",
+  });
+  return email;
+}
+
+async function taskCommand<T>(
+  page: Page,
+  path: string,
+  method = "GET",
+  body?: unknown,
+): Promise<T> {
+  const result = await page.evaluate(
+    async ({ path, method, body }) => {
+      const tokenResponse = await fetch("/api/auth/token", { signal: AbortSignal.timeout(10000) });
+      const { token } = await tokenResponse.json();
+      const response = await fetch(`/api/v1${path}`, {
+        method,
+        signal: AbortSignal.timeout(10000),
+        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      });
+      return { status: response.status, body: await response.json() };
+    },
+    { path, method, body },
+  );
+  expect(result.status).toBeGreaterThanOrEqual(200);
+  expect(result.status).toBeLessThan(300);
+  return result.body as T;
+}
+
+test("@regression task_delegation_replays_and_preserves_conflicting_draft", async ({ page }) => {
+  test.setTimeout(180_000);
+  for (const url of [ADMIN_URL, API_URL, AUTH_URL, MAILPIT_URL]) {
+    expect(["localhost", "127.0.0.1", "test-app", "test-auth", "test-mailpit"]).toContain(
+      new URL(url).hostname,
+    );
+  }
+  const email = provisionTaskManager();
+  await page.setViewportSize({ width: 360, height: 800 });
+  await browserAdminSignIn(page, email);
+  await page.goto(`${ADMIN_URL}/?section=tasks`);
+  await page.getByRole("button", { name: "Create task" }).click();
+  await expect(page.getByRole("heading", { name: "Create task" })).toBeFocused();
+  const title = `Synthetic task ${Date.now()}`;
+  await page.getByLabel("Title", { exact: true }).fill(title);
+  await page.getByLabel("Description", { exact: true }).fill("Synthetic test description");
+  await page.getByLabel("Assigned to").selectOption({ label: "E2E Task Manager" });
+  await page.getByLabel("Reason for this change").fill("Delegating synthetic task");
+  let originalBody: Record<string, unknown> | undefined;
+  let receipt: { id: string; operation_id: string } | undefined;
+  await page.route(
+    /\/api\/v1\/admin\/tasks$/,
+    async (route) => {
+      originalBody = route.request().postDataJSON();
+      const response = await route.fetch();
+      expect(response.status()).toBe(200);
+      receipt = await response.json();
+      await route.abort("failed");
+    },
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Create task" }).click();
+  await expect(page.getByText(/result is not confirmed/i)).toBeVisible();
+  let replayBody: Record<string, unknown> | undefined;
+  await page.route(
+    /\/api\/v1\/admin\/tasks$/,
+    async (route) => {
+      replayBody = route.request().postDataJSON();
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  await page.getByRole("button", { name: "Retry the same request" }).click();
+  await expect(page.getByText("Task saved.")).toBeVisible();
+  expect(replayBody).toEqual(originalBody);
+  expect(receipt?.operation_id).toBe(originalBody?.operation_id);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  const loaded = await taskCommand<{ title: string; version: number }>(
+    page,
+    `/admin/tasks/${receipt!.id}`,
+  );
+  expect(loaded.title).toBe(title);
+  expect(loaded.version).toBe(1);
+  await page.getByRole("button", { name: "Edit task" }).click();
+  await page.getByLabel("Title", { exact: true }).fill("Keep this draft");
+  await page.getByLabel("Reason for this change").fill("Editing synthetic task");
+  await taskCommand(page, `/admin/tasks/${receipt!.id}`, "PATCH", {
+    expected_version: 1,
+    title: "Changed elsewhere",
+    reason: "Concurrent synthetic edit",
+  });
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText(/Your draft is preserved/)).toBeVisible();
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Keep this draft");
+  await page.getByRole("button", { name: "Reload task and discard draft" }).click();
+  await expect(page.getByLabel("Title", { exact: true })).toHaveValue("Changed elsewhere");
+  await page.getByRole("button", { name: "Discard draft" }).click();
+  await page.getByRole("button", { name: "Mark completed" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm status change" }).click();
+  await expect(page.getByText("Task status updated.")).toBeVisible();
+  await page.getByRole("button", { name: "Reopen task" }).click();
+  await page
+    .getByLabel("Reason (required for blocking or reopening)")
+    .fill("Reviewing the task again");
+  await page.getByRole("dialog").getByRole("button", { name: "Confirm status change" }).click();
+  await expect(page.getByText("Completed → Pending")).toBeVisible();
+  await expect(page.getByText("Pending → Completed")).toBeVisible();
+  await page.getByRole("button", { name: "Edit related records" }).click();
+  const product = page.getByLabel("Product", { exact: true });
+  await expect(product.getByRole("option", { name: "E2E Task Context Product" })).toBeAttached();
+  await product.selectOption({ label: "E2E Task Context Product" });
+  await page.getByLabel("Reason for changing links").fill("Link synthetic context product");
+  await page.getByRole("button", { name: "Save related records" }).click();
+  const productLink = page.getByRole("link", { name: "E2E Task Context Product" });
+  await expect(productLink).toBeVisible();
+  const context = await taskCommand<{ context: { product: { name: string } } }>(
+    page,
+    `/admin/tasks/${receipt!.id}`,
+  );
+  expect(context.context.product.name).toBe("E2E Task Context Product");
+  await productLink.click();
+  await expect(page).toHaveURL(/section=catalog/);
+  await page.goBack();
+  await expect(page).toHaveURL(/section=tasks/);
+  await expect(page.getByRole("heading", { name: "Changed elsewhere" })).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+});
