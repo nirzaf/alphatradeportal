@@ -192,9 +192,10 @@ await database.query("DELETE FROM audit_events WHERE target_type='order' AND tar
 ]);
 await database.query(
   `INSERT INTO order_items (
-     order_id,product_id,quantity,unit_price,sku,product_name,pack,original_price,line_total,fulfilled_quantity
+     order_id,product_id,quantity,unit_price,sku,product_name,pack,original_price,line_total,fulfilled_quantity,
+     price_unit,pieces_per_unit
    )
-   SELECT $1,p.id,1,p.price,p.sku,p.name,p.pack,p.price,p.price,0
+   SELECT $1,p.id,1,p.price,p.sku,p.name,p.pack,p.price,p.price,0,p.price_unit,p.pieces_per_unit
    FROM products p WHERE p.sku='E2E-TEA'`,
   [overrideOrderId],
 );

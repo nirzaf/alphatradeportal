@@ -50,11 +50,12 @@ cleanup() {
 trap cleanup EXIT
 
 "${compose[@]}" down --volumes --remove-orphans >/dev/null 2>&1 || true
-compose_build test-migrate test-auth-migrate test-seed test-auth test-app test-rustfs-init test-e2e
+compose_build test-migrate test-auth-migrate test-seed test-integration test-auth test-app test-rustfs-init test-e2e
 "${compose[@]}" up -d --wait test-db test-mailpit test-resend-failure test-rustfs
 "${compose[@]}" run --rm --no-deps test-migrate
 "${compose[@]}" run --rm --no-deps test-auth-migrate
 "${compose[@]}" run --rm --no-deps test-seed
+"${compose[@]}" run --rm --no-deps test-integration python scripts/seed-test-inventory.py
 "${compose[@]}" run --rm --no-deps test-rustfs-init
 "${compose[@]}" up -d --no-deps --wait test-auth test-app
 

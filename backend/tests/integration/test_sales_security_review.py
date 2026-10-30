@@ -647,6 +647,7 @@ async def test_attribution_correction_racing_delivery_never_changes_delivered_cr
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("initialized_inventory_ledger")
 async def test_buyer_assignment_races_checkout_and_replay_preserves_original_snapshot(
     api_client, monkeypatch
 ):
@@ -1614,9 +1615,23 @@ async def test_populated_upgrade_preserves_legacy_facts_restrictive_roles_and_bl
             order,
         )
         assert after == before_order
-        assert await conn.fetch("SELECT * FROM order_status_history ORDER BY id") == before_history
-        assert await conn.fetch("SELECT * FROM order_items ORDER BY id") == before_lines
-        assert await conn.fetch("SELECT * FROM order_claims ORDER BY id") == before_claims
+        for table, before in (
+            ("order_status_history", before_history),
+            ("order_items", before_lines),
+            ("order_claims", before_claims),
+        ):
+            rows = await conn.fetch(f"SELECT * FROM {table} ORDER BY id")
+            assert len(rows) == len(before)
+            for old, new in zip(before, rows, strict=True):
+                assert {key: new[key] for key in old.keys()} == dict(old)
+        history_fields = await conn.fetch(
+            "SELECT actor_name_snapshot,operator_id,operator_name_snapshot FROM order_status_history ORDER BY id"
+        )
+        assert all(tuple(row) == (None, None, None) for row in history_fields)
+        provenance = await conn.fetch(
+            "SELECT price_source,price_rule_id,price_rule_version,pricing_revision FROM order_items ORDER BY id"
+        )
+        assert all(tuple(row) == (None, None, None, None) for row in provenance)
         assert await conn.fetchval("SELECT count(*) FROM sales_performance_adjustments") == 0
         assert await conn.fetchval("SELECT count(*) FROM sales_targets") == 0
         assert (

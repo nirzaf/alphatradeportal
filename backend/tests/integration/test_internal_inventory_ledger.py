@@ -509,6 +509,12 @@ async def test_063_upgrade_preserves_legacy_stock_and_order_flags():
                     "ALTER TABLE stock_adjustments DROP COLUMN location_id, DROP COLUMN command_id, DROP COLUMN delta_non_sellable"
                 )
             )
+            # Revision 068 adds an empty task-to-location FK after this rehearsal's
+            # 063 boundary. Remove only that later dependency in the rolled-back transaction.
+            assert await db.scalar(text("SELECT count(*) FROM internal_tasks")) == 0
+            await db.execute(
+                text("ALTER TABLE internal_tasks DROP CONSTRAINT internal_tasks_location_id_fkey")
+            )
             for table in (
                 "reservation_allocations",
                 "stock_movements",

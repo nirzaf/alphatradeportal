@@ -244,6 +244,17 @@ export const en = {
   pwaShellOnly:
     "Offline access is limited to a previously cached app shell. Current data and actions require internet.",
   pwaOffline: "Connection required",
+  pwaGuideOpen: "Read saved delivery guide",
+  pwaShellAndGuide:
+    "Offline access includes the app shell and, when available, a saved public delivery guide. Current data and actions require internet.",
+  pwaGuideClose: "Close delivery guide",
+  pwaGuideWarning:
+    "This public guide was saved earlier and may be out of date. Current information and actions require a connection.",
+  pwaGuideSaved: "Saved {date} UTC",
+  pwaGuideDelivery: "Delivery",
+  pwaGuidePickup: "Pickup",
+  pwaGuideEnabled: "Available",
+  pwaGuideDisabled: "Not available",
   pwaOnlineRequired:
     "Reconnect and verify your session to continue. Previously displayed data is not verified while offline. Your work stays in this window.",
   pwaRetry: "Retry connection",
@@ -2663,7 +2674,7 @@ export const en = {
   tasksContextSave: "Save related records",
   tasksContextReason: "Reason for changing links",
   tasksContextInvalid: "Check the selected records and reason, then try again.",
-  tasksContextForbidden: "The selected assignee cannot access one or more related records.",
+  tasksContextForbidden: "You or the assigned person cannot access one or more related records.",
   tasksContextConflict: "The task changed. Reload before saving; your selections remain visible.",
   tasksContextUncertain: "The result is not confirmed. Retry the same request.",
   tasksContextRetry: "Retry related-record update",

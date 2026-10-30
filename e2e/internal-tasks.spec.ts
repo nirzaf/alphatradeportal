@@ -16,6 +16,7 @@ function provisionTaskManager() {
   const identity = randomUUID();
   const key = `task_${identity.replaceAll("-", "")}`;
   const email = `${key}@e2e.example.com`;
+  const productName = `E2E Task Context Product ${key.slice(-8)}`;
   const account = randomUUID();
   const sql = `BEGIN;
     INSERT INTO access_roles(key,name,normalized_name,base_role) VALUES ('${key}','${key}','${key}','admin');
@@ -28,7 +29,8 @@ function provisionTaskManager() {
     INSERT INTO portal_users(auth_user_id,business_name,contact_name,email,role,status,access_role_id)
       SELECT '${identity}','Task test','E2E Task Manager','${email}','admin','active',id FROM access_roles WHERE key='${key}';
     INSERT INTO products(sku,name,category,description,pack,price,stock,reserved_stock,order_increment,minimum_order,active)
-      SELECT '${key}','E2E Task Context Product',name,'Synthetic context product','each',1,0,0,1,1,true FROM product_categories ORDER BY id LIMIT 1;
+      SELECT '${key}','${productName}',name,'Synthetic context product','each',1,0,0,1,1,true FROM product_categories ORDER BY id LIMIT 1;
+    UPDATE products SET created_at=NOW()-INTERVAL '10 years' WHERE sku='${key}';
     COMMIT;`;
   execFileSync("psql", ["-X", "-v", "ON_ERROR_STOP=1", "-q", "-d", "alphatrade_test", "-c", sql], {
     env: {
@@ -40,7 +42,7 @@ function provisionTaskManager() {
     },
     stdio: "pipe",
   });
-  return email;
+  return { email, productName };
 }
 
 async function taskCommand<T>(
@@ -75,7 +77,7 @@ test("@regression task_delegation_replays_and_preserves_conflicting_draft", asyn
       new URL(url).hostname,
     );
   }
-  const email = provisionTaskManager();
+  const { email, productName } = provisionTaskManager();
   await page.setViewportSize({ width: 360, height: 800 });
   await browserAdminSignIn(page, email);
   await page.goto(`${ADMIN_URL}/?section=tasks`);
@@ -146,18 +148,30 @@ test("@regression task_delegation_replays_and_preserves_conflicting_draft", asyn
   await expect(page.getByText("Completed → Pending")).toBeVisible();
   await expect(page.getByText("Pending → Completed")).toBeVisible();
   await page.getByRole("button", { name: "Edit related records" }).click();
-  const product = page.getByLabel("Product", { exact: true });
-  await expect(product.getByRole("option", { name: "E2E Task Context Product" })).toBeAttached();
-  await product.selectOption({ label: "E2E Task Context Product" });
+  const product = page.getByRole("combobox", { name: "Product", exact: true });
+  const productControls = product.locator("..").locator("..");
+  for (let pageNumber = 1; pageNumber <= 100; pageNumber++) {
+    await expect(product).toBeEnabled();
+    if (await product.locator("option", { hasText: productName }).count()) break;
+    const next = productControls.getByRole("button", { name: "Next page" });
+    await expect(next, `Product ${productName} missing from bounded picker`).toBeEnabled();
+    const previousOptions = await product.locator("option").allTextContents();
+    await next.click();
+    await expect
+      .poll(() => product.locator("option").allTextContents())
+      .not.toEqual(previousOptions);
+  }
+  await expect(product.locator("option", { hasText: productName })).toHaveCount(1);
+  await product.selectOption({ label: productName });
   await page.getByLabel("Reason for changing links").fill("Link synthetic context product");
   await page.getByRole("button", { name: "Save related records" }).click();
-  const productLink = page.getByRole("link", { name: "E2E Task Context Product" });
+  const productLink = page.getByRole("link", { name: productName });
   await expect(productLink).toBeVisible();
   const context = await taskCommand<{ context: { product: { name: string } } }>(
     page,
     `/admin/tasks/${receipt!.id}`,
   );
-  expect(context.context.product.name).toBe("E2E Task Context Product");
+  expect(context.context.product.name).toBe(productName);
   await productLink.click();
   await expect(page).toHaveURL(/section=catalog/);
   await page.goBack();

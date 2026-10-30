@@ -397,3 +397,26 @@ built Nginx image passed `nginx -t` and worker/manifest MIME, revalidation,
 security-header and missing-file checks on Buyer, www, Admin and Super Admin
 hosts. These are isolated local results, not production or physical-device
 installation evidence.
+
+T058 local evidence: five public-guide sanitization/storage tests and seven public-content hook tests passed, along with Buyer build and TypeScript lint. The tests cover expiry, bounded output, invalid inputs, rejected contact/price patterns, storage exceptions and the original successful-fetch timestamp. Offline presentation, human review of editable copy and production acceptance remain pending.
+
+T059 local evidence: nine Buyer and 18 shared focused tests passed, and the built-output PWA suite passed all 16 scenarios across the three portals. A built-in browser at 360px exercised the Buyer offline guide, stale warning and focus return. Physical-device and production acceptance remain unverified; editable public wording still requires review.
+
+T060–T061 local evidence: five cross-feature cases passed with signed principals on
+an isolated migrated PostgreSQL database. A real-service Chromium journey passed
+with two operators and two Buyers, including physical-return and correction UI,
+task state/redaction, import replay and 360px localized forms/dialogs. A separate
+opt-in built Buyer PWA test (`e2e/internal-features-pwa.spec.ts`, requiring an
+isolated local backend/auth stack and `E2E_REAL_PWA=true`) passed authenticated
+offline guide, API cache exclusion and no-replay checks; it is not part of the
+standard synthetic PWA gate. Two additional PostgreSQL route/permission parity
+cases, 58 access-policy/architecture unit tests, i18n, docs and API-contract checks
+passed; a fresh OpenAPI export also matched the tracked JSON. These results do not
+establish physical-device, full candidate or production acceptance.
+
+T062 local evidence: two additional PostgreSQL tests passed for product/location
+ledger reconciliation and fail-closed behavior of the prior authorization registry.
+The test-container image now includes the migration revisions and inventory opening
+script needed by its existing fixtures; seven focused container tests passed. The
+`b1ad4313` Release Gate failed (coverage, quality, PostgreSQL and browser jobs), so
+neither that run nor these focused checks qualify the current candidate for release.

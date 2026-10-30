@@ -231,7 +231,7 @@ async def initialized_inventory_ledger(ledger_virtual_locations):
 
 
 @pytest.fixture
-async def ledger_buyer_session(initialized_inventory_ledger, monkeypatch):
+async def legacy_buyer_session(reset_database, monkeypatch):
     """Opt-in live Buyer session for older bearer-fixture lifecycle journeys.
 
     Keep the existing mock-token transport, while the new reservation boundary
@@ -259,3 +259,8 @@ async def ledger_buyer_session(initialized_inventory_ledger, monkeypatch):
         return identity
 
     monkeypatch.setattr(jwt_verifier, "verify_access_token", with_live_session)
+
+
+@pytest.fixture
+async def ledger_buyer_session(initialized_inventory_ledger, legacy_buyer_session):
+    """Combine an initialized opening ledger with the live legacy test session."""

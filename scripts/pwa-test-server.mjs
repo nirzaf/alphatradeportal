@@ -36,6 +36,30 @@ for (const [index, portal] of [
         res.end("null");
         return;
       }
+      if (
+        ["/api/business-content", "/api/v1/business-content"].includes(url.pathname) &&
+        req.method === "GET"
+      ) {
+        res.end(
+          JSON.stringify({
+            content: {
+              delivery_enabled: true,
+              pickup_enabled: true,
+              delivery_headline: "Synthetic public delivery",
+              delivery_coverage: "Islandwide",
+              delivery_metro_dispatch: "Metro dispatch",
+              delivery_outstation_dispatch: "Other districts",
+              delivery_self_pickup: "Weekday pickup",
+              localized: {},
+              support_mobile_number: "+94 77 123 4567",
+              finance_contact_message: "private@example.test",
+              delivery_free_threshold: 99999,
+              promo_banner_url: "https://example.test/banner",
+            },
+          }),
+        );
+        return;
+      }
       if (url.pathname === "/api/v1/pwa-probe" && req.method === "GET") {
         res.end(JSON.stringify({ synthetic: "private-not-cacheable" }));
         return;

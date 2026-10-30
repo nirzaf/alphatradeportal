@@ -2,7 +2,7 @@ import pytest
 
 from .test_postgres_flows import ADMIN_HEADERS, BUYER_HEADERS
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("ledger_virtual_locations")]
 
 
 async def create(api_client, name, parent=None):
