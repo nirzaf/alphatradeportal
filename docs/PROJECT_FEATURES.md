@@ -416,6 +416,10 @@ Additional requirements:
 | `reason_code` is a required short string (`String(30)`) recorded with actor, delta, and notes; no database-level enumeration is enforced | Implemented (free-text code, not a fixed set)                                                                        |
 | Only admins may perform manual adjustments; adjustments > threshold trigger MFA step-up                                                  | Implemented                                                                                                          |
 
+Reservation, retry and timeout guarantees are owned by the
+[Reliability contract](./RELIABILITY.md); this section states the product and
+schema shape only.
+
 ### 7.3 Concurrency guarantee (Implemented today, inventory-enabled deployments)
 
 The staged `POST /api/v1/orders` locks products in ascending order and posts its

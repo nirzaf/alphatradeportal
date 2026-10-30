@@ -25,22 +25,21 @@ to the gate results recorded here instead of restating them.
 ## Group 2 current local verification
 
 Pre-recovery-patch `pnpm run check:phase` and full `pnpm run test:ci` v2 passed
-all stages: 1,581 backend units, 371 PG, 55 auth PG, Buyer 178/Admin 231/Super
-Admin 102/shared 295, auth coverage 143, 210 zero-retry browser cases and 15 built
-PWA scenarios. Backend coverage: 87.65% lines/71.33% branches; changed lines 82%.
-Counts are from `/tmp/atc-group2-ci-final-v2.log`. CI v1's 3 unit failures caused
-by leaked `ENABLE_INVENTORY=true` are resolved by unsetting it and the full green
-v2 run, without an application change. Static Compose separately passed with
-existing CI placeholder environment.
+all stages, and the post-recovery phase/full build plus the six-file frontend
+recovery patch (which changes no backend or API contract) passed with six
+Cobertura source inventories verified. The cohort counts, coverage figures and
+changed-line results for those runs are recorded acceptance row by row by
+[Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md), which owns them;
+this gate document does not restate them. The runs are
+`/tmp/atc-group2-ci-final-v2.log`,
+`/tmp/atc-group2-admin-coverage-final.log`,
+`/tmp/atc-group2-final-ui-gates.log` and
+`/tmp/atc-group2-changed-coverage-final.log`.
 
-**Final composite snapshot:** the six-file frontend recovery patch changes no
-backend/API contract. Final 28 focused tests, typecheck/E2E compilation, lint and 15
-i18n tests passed. Final Admin coverage 234 tests passed (84.96% lines/75.39%
-branches), post-recovery phase/full build passed, and refreshed changed-line
-coverage is 84% (3,583 changed lines/539 missing; 80% floor unchanged), with six
-Cobertura source inventories verified. Logs are
-`/tmp/atc-group2-admin-coverage-final.log`, `/tmp/atc-group2-final-ui-gates.log`
-and `/tmp/atc-group2-changed-coverage-final.log`.
+CI v1's three unit failures were caused by a leaked `ENABLE_INVENTORY=true` and
+are resolved by unsetting it and the full green v2 run, without an application
+change. Static Compose separately passed with existing CI placeholder
+environment.
 
 Final fresh-image root phase/build/blocking chain passed exit 0: 210 blocking
 browser tests in 5.8m, zero retries, plus 15 built PWA in 33s. Target recovery test 81
@@ -55,8 +54,8 @@ current-tree agent/docs checks passed after the peer changes; earlier applicatio
 gates bind their stated snapshots. Physical devices, non-Chromium and production
 acceptance remain unverified.
 
-The [Reporting & Sales Targets](./REPORTING_SALES_TARGETS.md) owner records the 51
-tasks and 75 row-specific evidence boundaries. Real signed-policy/PG, populated
+The register owner records the 51 tasks and 75 row-specific evidence
+boundaries. Real signed-policy/PG, populated
 migration, audit/lock-race, exact reporting and bounded export cohorts passed;
 these focused cohorts overlap and must not be summed. The new Chromium manager
 journey passed without retry; parent IAB observed desktop 1440px, Tamil/Sinhala 390px
@@ -72,7 +71,8 @@ is not guaranteed. That local review preceded Group 2 commit/push `94e9f46a`; it
 a production deployment. The hosted failure and current corrective verification
 are recorded above.
 
-Group 1 results below are historical candidate evidence, not Group 2 final CI.
+Group 1 results in the dated records below are historical candidate
+evidence, not Group 2 final CI.
 
 ## Dated local verification records
 
