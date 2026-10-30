@@ -495,7 +495,7 @@ These five items are quality and deployment controls rather than customer-facing
   - **Purpose:** Define requirements and success criteria.
   - **Objective:** Avoid incomplete or unnecessary development.
   - **Status: Partial** — Groups 1 and 2 have explicit task and measurable acceptance registers; T001–T057 now provide ordered implementation and focused acceptance evidence for Groups 3–6. Accountable business owners and formal sign-offs for the remaining marketing, preferences/offline and external-adapter scope still require confirmation.
-  - **Evidence:** `docs/IMPLEMENTATION-CHECKLIST.md`; `docs/ACCESS_CONTROL.md`; `docs/REPORTING_SALES_TARGETS.md`; `01-NO-EXTERNAL-DEPENDENCIES-OUTSTANDING-WORK.spec.md`
+  - **Evidence:** `docs/IMPLEMENTATION-CHECKLIST.md`; `docs/ACCESS_CONTROL.md`; `docs/REPORTING_SALES_TARGETS.md`; `docs/specs/01-NO-EXTERNAL-DEPENDENCIES-OUTSTANDING-WORK.spec.md`
 - [ ] **Security & correctness** — Verify permission boundaries, customer-specific prices, audit history, transaction safety, and failure recovery end to end. <!-- G9-02 -->
   - **Purpose:** Validate permissions, transactions and business rules.
   - **Objective:** Maintain secure, accurate operations.
@@ -519,7 +519,7 @@ These five items are quality and deployment controls rather than customer-facing
 
 ## Sequential Category A execution register
 
-The user’s `01-NO-EXTERNAL-DEPENDENCIES-OUTSTANDING-WORK.spec.md` defines
+The user’s `docs/specs/01-NO-EXTERNAL-DEPENDENCIES-OUTSTANDING-WORK.spec.md` defines
 T001–T062, implemented in that order. T001–T061 are implemented and recorded below;
 T062 remains pending. Its bounded local-development defaults apply;
 production scope approvals, recovery controls and activation remain separate.
@@ -623,6 +623,12 @@ on the shared working tree. The exact committed candidate still requires its own
 qualification because the worktree contains separate documentation edits.
 The four pure test files named in the implementation specification were also run
 after commit `3e589821`: all 85 tests passed in the pinned Python environment.
+On clean candidate `48d38e53`, `check:phase` and `test:ci` passed, including
+1,948 backend units, 1,455 PostgreSQL integration tests, 16 built PWA checks and
+214 browser cases; one separately exercised opt-in PWA case was skipped. A separate
+no-retry blocking run failed two Buyer responsive tests with navigation/evaluation
+timeouts during high host load; 212 passed and one was skipped. Load is a possible
+contributor, not a proven cause. The blocking gate must pass on a fresh candidate.
 Public liveness reported
 production source `fad70ddc`; the latest fully successful Production CD run reported
 `1b65314f`. Neither observation alone establishes a schema-compatible rollback or
