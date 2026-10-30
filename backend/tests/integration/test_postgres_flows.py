@@ -662,7 +662,7 @@ async def test_bulk_import_rejects_duplicate_skus_without_writes(api_client):
     assert await scalar("SELECT count(*) FROM products WHERE sku='DUPLICATE-SKU'") == 0
 
 
-@pytest.mark.usefixtures("ledger_virtual_locations")
+@pytest.mark.usefixtures("ledger_virtual_locations", "legacy_buyer_session")
 async def test_sinhala_and_tamil_profile_round_trip(api_client):
     response = await api_client.patch(
         "/api/users/me/profile",
@@ -714,6 +714,7 @@ async def test_sinhala_and_tamil_profile_round_trip(api_client):
     assert catalog.json()["category"] == "දේශීය / உள்ளூர்"
 
 
+@pytest.mark.usefixtures("legacy_buyer_session")
 async def test_catalog_v2_returns_sku_and_ordered_preferred_images(api_client):
     response = await api_client.get("/api/catalog/v2?search=tea", headers=BUYER_HEADERS)
 
@@ -727,6 +728,7 @@ async def test_catalog_v2_returns_sku_and_ordered_preferred_images(api_client):
     ]
 
 
+@pytest.mark.usefixtures("legacy_buyer_session")
 async def test_legacy_active_product_under_inactive_category_is_hidden(api_client):
     async with async_session.begin() as session:
         await session.execute(

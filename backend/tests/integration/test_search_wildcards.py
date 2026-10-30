@@ -55,6 +55,7 @@ async def test_admin_and_super_admin_people_searches_treat_wildcards_literally(a
     assert too_long.status_code == 422
 
 
+@pytest.mark.usefixtures("legacy_buyer_session")
 async def test_catalog_searches_treat_wildcards_literally(api_client):
     await _seed_literal_wildcard_names()
 

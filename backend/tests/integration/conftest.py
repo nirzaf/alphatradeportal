@@ -236,6 +236,8 @@ async def legacy_buyer_session(reset_database, monkeypatch):
 
     Keep the existing mock-token transport, while the new reservation boundary
     proves its real database session. New inventory journeys use signed JWTs.
+    Catalog reads, quotes and checkout revalidate this session through the
+    shared pricing fence, so any Buyer request reaching them needs this fixture.
     """
     from app.platform.auth import jwt_verifier
 
