@@ -2849,10 +2849,7 @@ sheet, row, column and cell caps apply before unbounded workbook decoding. The
 existing bounded CPU executor is the async integration point. No upload, preview,
 plan or commit route was available at the T042 checkpoint; T044–T046 add those outcomes locally.
 
-### Local catalog plan persistence (T043)
-
-Revision 067 adds bounded actor-owned reviewed-plan storage with immutable rows and retained committed evidence. This is local source only: preview and commit endpoints are not implemented by T043. Revision 067 does not remove the earlier inventory migration Recovery Point and writer-fencing requirements.
-
-The local T044–T046 candidate adds an authorized, actor-owned import preview and paged plan read. Mapping is explicit; parsing and review do not mutate catalog or inventory. The Admin dialog presents the actual server preview, requires explicit confirmation, and retains an uncertain operation in the current authenticated session so its status can be checked and the same operation retried. Stock corrections and image changes remain in their respective workflows. Production rollout and full release validation remain pending.
-
-The local T047–T049 candidate adds explicit selection and reviewed commit for sparse catalog edits or inventory adjustment proposals. It preserves omitted fields, reports only actual catalog differences, rechecks field permissions, and labels inventory submissions as pending approval. Inventory preview and submission share the owning service's version and conservation validation; submission creates one plan-linked proposal and does not change stock. An independent operator must approve it. The Admin editor retains exact uncertain-operation recovery within the current authenticated session and clears selection when authority changes. Production rollout remains pending.
+Catalog and internal-task local candidate records (T043–T049) were moved
+verbatim, with their IDs and scope labels, to the
+[Verification log — October 2026](./testing/VERIFICATION_LOG_2026-10.md#local-catalog-plan-persistence-t043). This specification keeps the behavior of the current
+checkout; the dated run evidence lives in that log.
