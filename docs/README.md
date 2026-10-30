@@ -233,6 +233,7 @@ test results, scores, and SHAs are historical. Use the current commands in
 | [Manage Products security audit, 2026-10-13](../output/audits/manage-products-2026-10-13/AUDIT.md) | Point-in-time audit              | Findings and unapplied remediation candidates; not current release evidence                                                                      |
 | [Manage Products media findings](../output/audits/manage-products-2026-10-13/media/FINDINGS.md)    | Point-in-time audit              | Media audit evidence for the same review                                                                                                         |
 | [Text.lk sender-ID package](../output/textlk-sender-id-package/README.md)                          | Historical                       | Provider application evidence bundle. Not runtime configuration, contains no credentials, and does not prove sender-ID approval or live delivery |
+| [Verification log — October 2026](./testing/VERIFICATION_LOG_2026-10.md)                           | Point-in-time audit              | Verbatim dated local verification records for the October 2026 inventory, catalog, pricing and task waves, keyed by task ID                      | A new dated local verification record is created; existing entries are never rewritten |
 
 ## Boundaries — what each document does not cover
 
@@ -262,22 +263,29 @@ column. Read the owner instead of assuming the topic is missing.
 Keep one authoritative procedure per concern. Link to the owning page instead
 of copying its commands or lists into another Markdown file.
 
-| Subject                                               | Owner                                                       |
-| ----------------------------------------------------- | ----------------------------------------------------------- |
-| Full release, verification, preservation, rollback    | [Deployment runbook](./DEPLOYMENT.md)                       |
-| Workflow triggers, inventory, and gate ownership      | [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)     |
-| Runner trust, images, labels, and caches              | [Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md)       |
-| Production configuration and service/health matrix    | [Production deployment](./PRODUCTION_DEPLOYMENT.md)         |
-| Host topology, ports, filesystem, and preservation    | [VPS infrastructure](./VPS-INFRASTRUCTURE.md)               |
-| Daily health and log observation, escalation          | [Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md) |
-| Health-route semantics and request-to-provider triage | [Debugging guide](./DEBUGGING.md)                           |
-| Invariants, retry policy, failure matrix, guarantees  | [Reliability contract](./RELIABILITY.md)                    |
-| Route contracts and error envelope                    | [API guide](./API.md) over [`openapi.json`](./openapi.json) |
-| Mail and SMS template catalog and delivery ownership  | [Email templates](./EMAIL_TEMPLATES.md)                     |
-| Blocking gates, suites, and coverage policy           | [Test automation status](./TEST_AUTOMATION_STATUS.md)       |
-| Off-host cloud monitoring and the incident bridge     | [AWS monitoring](./AWS_MONITORING.md)                       |
-| Complete verbatim command reference                   | [AGENTS.md](../AGENTS.md)                                   |
-| File-level code map                                   | [Project features](./PROJECT_FEATURES.md) §23–§24           |
+| Subject                                               | Owner                                                                    |
+| ----------------------------------------------------- | ------------------------------------------------------------------------ |
+| Full release, verification, preservation, rollback    | [Deployment runbook](./DEPLOYMENT.md)                                    |
+| Workflow triggers, inventory, and gate ownership      | [GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)                  |
+| Runner trust, images, labels, and caches              | [Self-hosted runners](./CI_CD_SELF_HOSTED_RUNNERS.md)                    |
+| Production configuration and service/health matrix    | [Production deployment](./PRODUCTION_DEPLOYMENT.md)                      |
+| Host topology, ports, filesystem, and preservation    | [VPS infrastructure](./VPS-INFRASTRUCTURE.md)                            |
+| Daily health and log observation, escalation          | [Maintainer log operations](./MAINTAINER_LOG_OPERATIONS.md)              |
+| Health-route semantics and request-to-provider triage | [Debugging guide](./DEBUGGING.md)                                        |
+| Invariants, retry policy, failure matrix, guarantees  | [Reliability contract](./RELIABILITY.md)                                 |
+| Route contracts and error envelope                    | [API guide](./API.md) over [`openapi.json`](./openapi.json)              |
+| Mail and SMS template catalog and delivery ownership  | [Email templates](./EMAIL_TEMPLATES.md)                                  |
+| Blocking gates, suites, and coverage policy           | [Test automation status](./TEST_AUTOMATION_STATUS.md)                    |
+| Dated local verification waves                        | [Verification log — October 2026](./testing/VERIFICATION_LOG_2026-10.md) |
+| Off-host cloud monitoring and the incident bridge     | [AWS monitoring](./AWS_MONITORING.md)                                    |
+| Complete verbatim command reference                   | [AGENTS.md](../AGENTS.md)                                                |
+| File-level code map                                   | [Project features](./PROJECT_FEATURES.md) §23–§24                        |
+
+The dated local verification wave record has one owner,
+`docs/testing/VERIFICATION_LOG_2026-10.md`. Current gate, suite and coverage
+guidance stays in `TEST_AUTOMATION_STATUS.md`; a new dated wave record goes to
+the log instead of being appended to the gate document, and link to it from the
+owning register.
 
 The Vector and Loki container list has one owner, `MAINTAINER_LOG_OPERATIONS.md`.
 The 2026-08-30 audit found three copies drifting behind
