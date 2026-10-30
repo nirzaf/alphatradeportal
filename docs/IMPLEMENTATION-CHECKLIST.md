@@ -629,6 +629,12 @@ On clean candidate `48d38e53`, `check:phase` and `test:ci` passed, including
 no-retry blocking run failed two Buyer responsive tests with navigation/evaluation
 timeouts during high host load; 212 passed and one was skipped. Load is a possible
 contributor, not a proven cause. The blocking gate must pass on a fresh candidate.
+On clean candidate `d9439f11`, `check:phase`, the no-retry blocking gate and
+`test:ci` passed. The latter passed 1,948 backend units, 1,455 PostgreSQL tests,
+16 built PWA checks and 214 browser cases; one opt-in PWA case was skipped. The
+blocking run passed the same PWA and browser counts, including both widths that
+timed out previously. This is local candidate evidence, not production cutover,
+Recovery Point, writer-fencing, or compatible rollback evidence.
 Public liveness reported
 production source `fad70ddc`; the latest fully successful Production CD run reported
 `1b65314f`. Neither observation alone establishes a schema-compatible rollback or
