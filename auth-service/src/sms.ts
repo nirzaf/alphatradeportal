@@ -10,9 +10,10 @@ export type SmsPurpose =
   | "transactional";
 
 export class SmsUnavailableError extends APIError {
+  readonly name = "SmsUnavailableError";
+
   constructor() {
     super("SERVICE_UNAVAILABLE", { message: "SMS_UNAVAILABLE" });
-    this.name = "SmsUnavailableError";
   }
 }
 

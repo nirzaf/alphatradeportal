@@ -36,7 +36,8 @@ the current release.
 ### Prerequisites
 
 - Docker and Docker Compose v2
-- Node.js 26.13.0 and pnpm 12.1.0. pnpm is the repository package manager; it
+- Node.js 24.19.0 for local and CI workflows, and pnpm 12.1.0. Container images
+  pin their own Node.js build/runtime versions. pnpm is the repository package manager; it
   uses one shared workspace virtual store and a machine-level
   content-addressable cache while keeping workspace `node_modules` isolated
   through symlinks.
