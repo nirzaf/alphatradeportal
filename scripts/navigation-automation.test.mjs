@@ -108,6 +108,10 @@ describe("navigation automation", () => {
     assert.match(navigationJob, /name: Cross-browser navigation stability/);
     assert.match(navigationJob, /runs-on: \[self-hosted, linux, alphatrade-ci\]/);
     assert.match(navigationJob, /timeout-minutes: 90/);
+    assert.match(
+      navigationJob,
+      /COMPOSE_PROJECT_NAME: alphatrade-ci-\$\{\{ github\.run_id \}\}-\$\{\{ github\.run_attempt \}\}-\$\{\{ github\.job \}\}/,
+    );
     assert.match(navigationJob, /pnpm run test:e2e:navigation:cross-browser/);
     assert.match(navigationJob, /actions\/upload-artifact@v6/);
     assert.match(navigationJob, /if: failure\(\)/);
