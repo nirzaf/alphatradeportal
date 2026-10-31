@@ -38,6 +38,12 @@ for (const portal of portals) {
           localStorage.getItem("atc:public-offline-guide:v1")!,
         );
         expect(snapshot).toContain("Islandwide wholesale delivery");
+        expect(snapshot).not.toContain("Islandwide wholesale logistics");
+        expect(JSON.parse(snapshot).content.localized.delivery_headline).toEqual({
+          en: "Islandwide wholesale delivery",
+          ta: "இலங்கை முழுவதும் மொத்த விநியோகம்",
+          si: "දිවයින පුරා තොග බෙදාහැරීම",
+        });
         for (const forbidden of ["support_mobile", "private@example.test", "99999", "promo_banner"])
           expect(snapshot).not.toContain(forbidden);
         await context.setOffline(true);
@@ -71,6 +77,7 @@ for (const portal of portals) {
       await controlled(page, origin);
       expect(await page.locator('link[rel="manifest"]').count()).toBe(1);
       const manifest = await (await page.request.get(`${origin}/manifest.webmanifest`)).json();
+      expect((await page.request.get(`${origin}/api/auth/token`)).status()).toBe(401);
       expect(manifest).toMatchObject({
         name: portal.name,
         scope: "/",

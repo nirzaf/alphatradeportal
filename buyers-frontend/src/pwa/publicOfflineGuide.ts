@@ -14,11 +14,9 @@ const LANGUAGES = ["en", "ta", "si"] as const;
 type TextKey = (typeof TEXT_KEYS)[number];
 type Language = (typeof LANGUAGES)[number];
 
-// Exact, field- and language-specific public defaults from
-// backend/app/modules/administration/runtime_settings.py. Public endpoint text
-// is editable, so neither its origin nor a pattern filter makes it safe to store.
-// This finite set still requires business review before release; additional
-// wording must be reviewed and deliberately added before it can be stored.
+// Approved field- and language-specific offline wording. The public endpoint's
+// editable text is deliberately ignored; only these reviewed strings can enter
+// the local snapshot. Do not add wording without explicit business approval.
 const ALLOWED_DEFAULT_TEXT: Record<TextKey, { base: string; localized: Record<Language, string> }> =
   {
     delivery_headline: {
@@ -84,32 +82,26 @@ export function sanitizePublicGuide(value: unknown): PublicGuideContent | null {
     typeof value.pickup_enabled !== "boolean"
   )
     return null;
+  const sourceLocalized = value.localized;
+  if (sourceLocalized !== undefined && sourceLocalized !== null && !object(sourceLocalized))
+    return null;
   const fields = {} as Record<TextKey, string>;
-  for (const key of TEXT_KEYS) {
-    if (value[key] !== ALLOWED_DEFAULT_TEXT[key].base) return null;
-    fields[key] = ALLOWED_DEFAULT_TEXT[key].base;
-  }
   const localized: PublicGuideContent["localized"] = {};
-  if (value.localized !== undefined && value.localized !== null) {
-    if (!object(value.localized)) return null;
-    for (const key of TEXT_KEYS) {
-      const candidate = value.localized[key];
+  for (const key of TEXT_KEYS) {
+    // Keep the successful public response shape bounded, but never persist its
+    // editable text. The user-approved defaults below are the offline copy.
+    if (typeof value[key] !== "string" || value[key].length > 500) return null;
+    fields[key] = ALLOWED_DEFAULT_TEXT[key].base;
+    localized[key] = { ...ALLOWED_DEFAULT_TEXT[key].localized };
+    if (sourceLocalized) {
+      const candidate = sourceLocalized[key];
       if (candidate === undefined || candidate === null) continue;
       if (!object(candidate)) return null;
-      const translations: Partial<Record<Language, string>> = {};
       for (const language of LANGUAGES) {
-        if (candidate[language] === undefined) continue;
         const text = candidate[language];
-        // Legacy backend rows use the base text for English and an empty
-        // translation for other locales. Empty text falls back in the view.
-        if (text === "") translations[language] = "";
-        else if (text === ALLOWED_DEFAULT_TEXT[key].localized[language])
-          translations[language] = ALLOWED_DEFAULT_TEXT[key].localized[language];
-        else if (language === "en" && text === ALLOWED_DEFAULT_TEXT[key].base)
-          translations[language] = ALLOWED_DEFAULT_TEXT[key].base;
-        else return null;
+        if (text !== undefined && text !== null && (typeof text !== "string" || text.length > 500))
+          return null;
       }
-      localized[key] = translations;
     }
   }
   return {

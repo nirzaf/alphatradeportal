@@ -96,20 +96,18 @@ describe("public offline delivery snapshot", () => {
     expect(savePublicGuide(content, now - 1000, localStorage, now)).toBe(true);
     const saved = readPublicGuide(localStorage, now)!;
     expect(saved.fetched_at_utc).toBe("2026-10-30T09:59:59.000Z");
-    for (const field of [
-      "delivery_headline",
-      "delivery_coverage",
-      "delivery_metro_dispatch",
-      "delivery_outstation_dispatch",
-      "delivery_self_pickup",
-    ] as const) {
-      expect(saved.content.localized[field]).toEqual(content.localized[field]);
-    }
+    expect(saved.content.localized).toEqual({
+      delivery_headline: content.localized.delivery_headline,
+      delivery_coverage: content.localized.delivery_coverage,
+      delivery_metro_dispatch: content.localized.delivery_metro_dispatch,
+      delivery_outstation_dispatch: content.localized.delivery_outstation_dispatch,
+      delivery_self_pickup: content.localized.delivery_self_pickup,
+    });
     expect(readPublicGuide(localStorage, now + 86_399_001)).toBeNull();
     expect(localStorage.getItem(key)).toBeNull();
   });
 
-  it("accepts the backend legacy base-English and empty-translation fallback shape", () => {
+  it("replaces legacy base-English and empty-translation values with approved EN/TA/SI copy", () => {
     const localized = {
       delivery_headline: { en: content.delivery_headline, ta: "", si: "" },
       delivery_coverage: { en: content.delivery_coverage, ta: "", si: "" },
@@ -118,17 +116,32 @@ describe("public offline delivery snapshot", () => {
       delivery_self_pickup: { en: content.delivery_self_pickup, ta: "", si: "" },
     };
     expect(savePublicGuide({ ...content, localized }, now, localStorage, now)).toBe(true);
-    expect(readPublicGuide(localStorage, now)?.content.localized).toEqual(localized);
+    expect(readPublicGuide(localStorage, now)?.content.localized.delivery_headline).toEqual(
+      content.localized.delivery_headline,
+    );
+    expect(localStorage.getItem(key)).not.toContain('"ta":""');
+    expect(localStorage.getItem(key)).not.toContain('"si":""');
   });
 
-  it("rejects embedded contact details and keeps storage exceptions nonfatal", () => {
+  it("ignores editable public text while retaining bounded validation and nonfatal storage", () => {
     for (const contact of [
       "Call +94 77 123 4567",
       "Email help@example.test",
       "Visit https://example.test",
       "Delivery fee LKR 250",
     ]) {
-      expect(sanitizePublicGuide({ ...content, delivery_coverage: contact })).toBeNull();
+      const sanitized = sanitizePublicGuide({
+        ...content,
+        delivery_coverage: contact,
+        localized: { delivery_coverage: { ta: contact, si: contact, en: contact } },
+      });
+      expect(sanitized?.delivery_coverage).toBe(content.delivery_coverage);
+      expect(sanitized?.localized.delivery_coverage).toEqual(content.localized.delivery_coverage);
+      expect(
+        savePublicGuide({ ...content, delivery_coverage: contact }, now, localStorage, now),
+      ).toBe(true);
+      expect(localStorage.getItem(key)).not.toContain(contact);
+      localStorage.removeItem(key);
     }
     const storage = {
       getItem: () => {
@@ -142,7 +155,7 @@ describe("public offline delivery snapshot", () => {
     expect(savePublicGuide(content, now, storage, now)).toBe(false);
   });
 
-  it("does not save common embedded currency forms in any approved text field", () => {
+  it("never persists live prices or arbitrary translations", () => {
     for (const price of [
       "Delivery for 1,000 rupees",
       "Rs. 250",
@@ -153,86 +166,60 @@ describe("public offline delivery snapshot", () => {
     ]) {
       expect(
         savePublicGuide({ ...content, delivery_coverage: price }, now, localStorage, now),
-      ).toBe(false);
+      ).toBe(true);
+      expect(localStorage.getItem(key)).not.toContain(price);
+      expect(readPublicGuide(localStorage, now)?.content.delivery_coverage).toBe(
+        content.delivery_coverage,
+      );
+      localStorage.removeItem(key);
       expect(
-        sanitizePublicGuide({
-          ...content,
-          localized: { delivery_headline: { ta: price } },
-        }),
-      ).toBeNull();
-      expect(localStorage.getItem(key)).toBeNull();
+        sanitizePublicGuide({ ...content, localized: { delivery_headline: { ta: price } } })
+          ?.localized.delivery_headline,
+      ).toEqual(content.localized.delivery_headline);
     }
   });
 
-  it("accepts only exact field- and language-specific defaults, not arbitrary editable text", () => {
-    const fields = [
-      "delivery_headline",
-      "delivery_coverage",
-      "delivery_metro_dispatch",
-      "delivery_outstation_dispatch",
-      "delivery_self_pickup",
-    ] as const;
-    // Includes plain names, obfuscated contact and prices with no currency marker.
-    const unreviewed = [
-      "Nimal Perera",
-      "සේනක",
-      "அருண்",
-      "price twenty five thousand",
-      "delivery 250",
-      "help at example dot com",
-      "Call zero seven seven one two three four five six seven",
-      "A harmless custom delivery message",
-    ];
-    for (const field of fields) {
-      for (const text of unreviewed) {
-        expect(savePublicGuide({ ...content, [field]: text }, now, localStorage, now)).toBe(false);
-        for (const language of ["en", "ta", "si"] as const) {
-          expect(
-            savePublicGuide(
-              {
-                ...content,
-                localized: {
-                  ...content.localized,
-                  [field]: { ...content.localized[field], [language]: text },
-                },
-              },
-              now,
-              localStorage,
-              now,
-            ),
-          ).toBe(false);
-        }
-        expect(localStorage.getItem(key)).toBeNull();
-      }
-      expect(sanitizePublicGuide({ ...content, [field]: `${content[field]} ` })).toBeNull();
-      expect(
-        sanitizePublicGuide({
-          ...content,
-          localized: {
-            ...content.localized,
-            [field]: { ...content.localized[field], ta: content.localized[field].si },
-          },
-        }),
-      ).toBeNull();
-    }
-    expect(
-      sanitizePublicGuide({ ...content, delivery_headline: content.delivery_coverage }),
-    ).toBeNull();
+  it("uses approved defaults when the live headline differs and Tamil/Sinhala are blank", () => {
+    const live = {
+      ...content,
+      delivery_headline: "Islandwide wholesale logistics",
+      localized: {
+        delivery_headline: { en: "Islandwide wholesale logistics", ta: "", si: "" },
+        delivery_coverage: { en: content.delivery_coverage, ta: "", si: "" },
+        delivery_metro_dispatch: { en: content.delivery_metro_dispatch, ta: "", si: "" },
+        delivery_outstation_dispatch: { en: content.delivery_outstation_dispatch, ta: "", si: "" },
+        delivery_self_pickup: { en: content.delivery_self_pickup, ta: "", si: "" },
+      },
+    };
+    expect(savePublicGuide(live, now, localStorage, now)).toBe(true);
+    const raw = localStorage.getItem(key)!;
+    const saved = readPublicGuide(localStorage, now)!;
+    expect(saved.content.delivery_headline).toBe("Islandwide wholesale delivery");
+    expect(saved.content.localized.delivery_headline).toEqual({
+      en: "Islandwide wholesale delivery",
+      ta: "இலங்கை முழுவதும் மொத்த விநியோகம்",
+      si: "දිවයින පුරා තොග බෙදාහැරීම",
+    });
+    expect(raw).not.toContain("Islandwide wholesale logistics");
+    expect(raw).not.toContain('"ta":""');
+    expect(raw).not.toContain('"si":""');
   });
 
-  it("removes legacy snapshots with unreviewed text, including on unsuccessful saves", () => {
+  it("normalizes legacy snapshots to approved copy, including before an unsuccessful save", () => {
     const legacy = {
       schema_version: 1,
       fetched_at_utc: new Date(now).toISOString(),
       content: { ...content, delivery_headline: "Nimal Perera" },
     };
     localStorage.setItem(key, JSON.stringify(legacy));
-    expect(readPublicGuide(localStorage, now)).toBeNull();
-    expect(localStorage.getItem(key)).toBeNull();
+    expect(readPublicGuide(localStorage, now)?.content.delivery_headline).toBe(
+      "Islandwide wholesale delivery",
+    );
+    expect(localStorage.getItem(key)).not.toContain("Nimal Perera");
 
     localStorage.setItem(key, JSON.stringify(legacy));
     expect(savePublicGuide(null, 0, localStorage, now)).toBe(false);
-    expect(localStorage.getItem(key)).toBeNull();
+    expect(localStorage.getItem(key)).not.toContain("Nimal Perera");
 
     localStorage.setItem(
       key,
@@ -244,8 +231,10 @@ describe("public offline delivery snapshot", () => {
         },
       }),
     );
-    expect(readPublicGuide(localStorage, now)).toBeNull();
-    expect(localStorage.getItem(key)).toBeNull();
+    expect(readPublicGuide(localStorage, now)?.content.localized.delivery_headline).toEqual(
+      content.localized.delivery_headline,
+    );
+    expect(localStorage.getItem(key)).not.toContain("සේනක");
   });
 
   it("rewrites valid legacy snapshots to remove unknown fields from the stored JSON", () => {
@@ -297,13 +286,24 @@ describe("public offline delivery snapshot", () => {
     expect(readPublicGuide(localStorage, now)?.content.pickup_enabled).toBe(false);
   });
 
-  it("does not replace a still-valid approved snapshot with new unreviewed text", () => {
+  it("refreshes status from a newer response but keeps only approved static wording", () => {
     expect(savePublicGuide(content, now - 1000, localStorage, now)).toBe(true);
-    const saved = localStorage.getItem(key);
     expect(
-      savePublicGuide({ ...content, delivery_coverage: "Custom coverage" }, now, localStorage, now),
-    ).toBe(false);
-    expect(localStorage.getItem(key)).toBe(saved);
-    expect(readPublicGuide(localStorage, now)?.fetched_at_utc).toBe("2026-10-30T09:59:59.000Z");
+      savePublicGuide(
+        {
+          ...content,
+          delivery_enabled: false,
+          delivery_coverage: "Custom coverage with a private contact@example.test",
+        },
+        now,
+        localStorage,
+        now,
+      ),
+    ).toBe(true);
+    const refreshed = readPublicGuide(localStorage, now)!;
+    expect(refreshed.fetched_at_utc).toBe("2026-10-30T10:00:00.000Z");
+    expect(refreshed.content.delivery_enabled).toBe(false);
+    expect(refreshed.content.delivery_coverage).toBe(content.delivery_coverage);
+    expect(localStorage.getItem(key)).not.toContain("contact@example.test");
   });
 });
