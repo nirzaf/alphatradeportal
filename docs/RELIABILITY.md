@@ -466,11 +466,15 @@ Production release sequence:
    mutation, and the staged release must contain the live schema revision.
 6. Staged source is built before live mutation.
 7. Previous source is snapshotted.
-8. Protected `rsync -a --delete` activates the exact staged tree while
+8. When the Grafana image changes, the existing and staged Compose files must
+   resolve Grafana to the same named volume. CD stops Grafana, creates and
+   verifies a pre-upgrade SQLite/data archive, and keeps it outside the source
+   rollback tree.
+9. Protected `rsync -a --delete` activates the exact staged tree while
    preserving secrets, backups, certificates, caches, and local data paths.
-9. `.deployed-commit` is written and the production stack starts with
-   observability.
-10. Automated gates accept or reject the release.
+10. `.deployed-commit` is written and the production stack starts with
+    observability.
+11. Automated gates accept or reject the release.
 
 Failure before activation leaves live source unchanged. Failure after activation
 triggers previous-source restoration, rebuild, stack restart, and public
@@ -480,15 +484,18 @@ its own upgrade, which could not locate the newer revision. The workflow still
 fails so the event remains visible.
 
 Automatic rollback cannot reverse a destructive or incompatible migration and
-cannot restore provider side effects or RustFS objects.
+cannot restore provider side effects, RustFS objects, or Loki/Vector state. It
+does restore Grafana's pre-upgrade volume snapshot before restarting the
+previous Grafana image.
 
 ## Backup and restore guarantees
 
 | Mechanism                   | Guarantee                                                                                                                                                                                                                                             | Limitation                                                                                                                                     |
 | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | Source snapshot             | Previous tracked application source is available on the same host                                                                                                                                                                                     | Excludes DB, RustFS, secrets, and certificates                                                                                                 |
+| Grafana volume archive      | When the image changes, CD stops Grafana, verifies and archives its SQLite/data volume before activation, then restores that snapshot before the previous image on automatic rollback                                                                 | Same-host rollback material only; not off-host disaster recovery or Loki/Vector backup                                                         |
 | Approved PostgreSQL dump    | Logical database recovery artifact when explicitly created and verified                                                                                                                                                                               | Not automatic in CD; same-host copy is insufficient                                                                                            |
-| `pnpm run test:operational` | Isolated test-data dump/restore and migration-head verification; when Docker is available, also exercises original/optimized RustFS objects plus database-to-object reference checks                                                                  | Does not validate production, Neon, or SharePoint credentials                                                                                  |
+| `pnpm run test:operational` | Isolated database dump/restore plus a real Grafana 11.2→13.2→11.2 backup/upgrade/restore rehearsal with API checks; also exercises RustFS objects and database-to-object references when Docker is available                                          | Does not validate production, Neon, or SharePoint credentials                                                                                  |
 | Neon mirror script          | Fail-closed (`pipefail` and `ON_ERROR_STOP=1`) destructive full logical mirror to one target                                                                                                                                                          | Not retained history; historical recovery comes from `scripts/backup-postgres-archive.sh`                                                      |
 | Encrypted archive           | `scripts/backup-postgres-archive.sh` runs hourly, creates encrypted custom-format archives (`age`) with per-file SHA-256 and daily/weekly/monthly promotion plus off-host `rclone copy`; health and SharePoint/reference checks run on systemd timers | Requires operator-provisioned `AGE_RECIPIENT`, `RCLONE_CONFIG`, and `RCLONE_DB_DEST`; install timers with `scripts/install-backup-services.sh` |
 | RustFS                      | Persistent local volume plus 15-minute append-preserving off-host copy and nightly reconciliation via `scripts/backup-rustfs-to-sharepoint.sh`                                                                                                        | Routine `sync` is prohibited; SharePoint version history and tenant provisioning remain operator-owned                                         |
@@ -521,21 +528,21 @@ arbitrary message text or every IP address is safe to export.
 
 ## Failure matrix
 
-| Failure                         | Detection                                                        | Preserved state                                                  | Recovery                                                                                          |
-| ------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| PostgreSQL unavailable          | Readiness 503 and DB errors                                      | Uncommitted request rolls back                                   | Restore DB; verify migration and transactions                                                     |
-| Auth process unavailable        | Readiness 503                                                    | Existing committed business state                                | Restore auth process; separately test DB/session/JWKS                                             |
-| JWKS unavailable or unknown key | JWT verification fails closed                                    | No authorization bypass                                          | Restore JWKS path; known cached keys may continue until refresh is needed                         |
-| Staff session ended             | Live `auth_sessions` check on every staff request                | No access once a session is signed out or revoked                | Sign in again; the unexpired JWT returns 401 `STAFF_SESSION_REVOKED`                              |
-| Provider timeout/rejection      | Safe error plus persisted outbox attempt                         | Business transaction remains committed                           | Backoff/retry or audited operator retry according to channel policy                               |
-| Ambiguous provider acceptance   | Timeout/transport failure after send may be ambiguous            | Durable delivery key and attempt history                         | Treat as at-least-once; verify provider evidence before retry                                     |
-| Worker interrupted              | Process/restart/lease evidence                                   | Queue rows and leases persist                                    | Restart worker; reclaim stale claims; verify progress                                             |
-| Object-store failure            | Bounded storage error                                            | Database transaction/job state follows owner policy              | Restore storage; retry only through owning workflow                                               |
-| Gemini or MAI failure/mismatch  | Persisted safe job error, attempts, and model-verification state | Original media remains active; mismatched output is not attached | Backoff for provider failures or reviewed reprocess after checking the per-image provenance audit |
-| Loki unavailable                | Log API/Grafana query fails                                      | Application traffic continues; Docker logs remain                | Use bounded Compose logs; restore Loki/Vector                                                     |
-| Build/config failure            | Staged command fails                                             | Live source unchanged                                            | Correct source/config and release a reviewed SHA                                                  |
-| Post-activation health failure  | Automated gate fails                                             | Previous source snapshot and persistent data remain              | Automatic source rollback; incident if rollback fails                                             |
-| Incompatible migration          | Old source fails against new schema                              | Depends on migration compatibility and backup                    | Stop writers; use approved DB recovery plan; never infer downgrade                                |
+| Failure                         | Detection                                                        | Preserved state                                                                 | Recovery                                                                                          |
+| ------------------------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| PostgreSQL unavailable          | Readiness 503 and DB errors                                      | Uncommitted request rolls back                                                  | Restore DB; verify migration and transactions                                                     |
+| Auth process unavailable        | Readiness 503                                                    | Existing committed business state                                               | Restore auth process; separately test DB/session/JWKS                                             |
+| JWKS unavailable or unknown key | JWT verification fails closed                                    | No authorization bypass                                                         | Restore JWKS path; known cached keys may continue until refresh is needed                         |
+| Staff session ended             | Live `auth_sessions` check on every staff request                | No access once a session is signed out or revoked                               | Sign in again; the unexpired JWT returns 401 `STAFF_SESSION_REVOKED`                              |
+| Provider timeout/rejection      | Safe error plus persisted outbox attempt                         | Business transaction remains committed                                          | Backoff/retry or audited operator retry according to channel policy                               |
+| Ambiguous provider acceptance   | Timeout/transport failure after send may be ambiguous            | Durable delivery key and attempt history                                        | Treat as at-least-once; verify provider evidence before retry                                     |
+| Worker interrupted              | Process/restart/lease evidence                                   | Queue rows and leases persist                                                   | Restart worker; reclaim stale claims; verify progress                                             |
+| Object-store failure            | Bounded storage error                                            | Database transaction/job state follows owner policy                             | Restore storage; retry only through owning workflow                                               |
+| Gemini or MAI failure/mismatch  | Persisted safe job error, attempts, and model-verification state | Original media remains active; mismatched output is not attached                | Backoff for provider failures or reviewed reprocess after checking the per-image provenance audit |
+| Loki unavailable                | Log API/Grafana query fails                                      | Application traffic continues; Docker logs remain                               | Use bounded Compose logs; restore Loki/Vector                                                     |
+| Build/config failure            | Staged command fails                                             | Live source unchanged                                                           | Correct source/config and release a reviewed SHA                                                  |
+| Post-activation health failure  | Automated gate fails                                             | Previous source restored; the Grafana volume is restored when its image changed | Automatic source rollback; incident if rollback fails                                             |
+| Incompatible migration          | Old source fails against new schema                              | Depends on migration compatibility and backup                                   | Stop writers; use approved DB recovery plan; never infer downgrade                                |
 
 ## Known residual risks
 
@@ -548,8 +555,11 @@ arbitrary message text or every IP address is safe to export.
 - Auth readiness verifies schema access and JWT/JWKS capability without
   creating a real user or session; authenticated login and OTP remain separate
   smoke tests.
-- Automated CD creates no pre-migration database dump.
-- Source rollback does not roll back database schema or data.
+- Automated CD creates no pre-migration PostgreSQL dump.
+- Source rollback does not roll back PostgreSQL schema/data; it restores Grafana
+  only from the separate verified same-host volume archive.
+- Grafana SQLite snapshots are not copied off-host and are not disaster
+  recovery; the archive must remain available through the rollback window.
 - Neon mirror remains a destructive warm copy, not retained point-in-time
   history; retained recovery requires the encrypted archive workflow and
   independent restore verification.

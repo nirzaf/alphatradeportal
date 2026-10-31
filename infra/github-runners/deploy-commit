@@ -44,6 +44,11 @@ rollback_dir=""
 deployment_mutated=false
 mirror_compose_args=()
 mirror_env_args=()
+grafana_backup_dir="$app_dir/backups/grafana"
+grafana_backup_file=""
+grafana_volume_name=""
+grafana_was_running=false
+grafana_stopped_by_deploy=false
 
 load_mirror_compose_configuration() {
   local config_dir="${1:-/etc/ckc-neon-mirror}"
@@ -95,11 +100,55 @@ compose() {
     "${mirror_compose_args[@]}" "$@"
 }
 
+grafana_volume_from_compose() {
+  python3 -c '
+import json
+import sys
+
+config = json.load(sys.stdin)
+mounts = config.get("services", {}).get("grafana", {}).get("volumes", [])
+names = [
+    mount.get("source")
+    for mount in mounts
+    if mount.get("target") == "/var/lib/grafana" and mount.get("type") == "volume"
+]
+if len(names) != 1 or not names[0]:
+    raise SystemExit("Grafana must mount exactly one named data volume at /var/lib/grafana")
+volume = config.get("volumes", {}).get(names[0], {})
+resolved_name = volume.get("name") if isinstance(volume, dict) else None
+print(resolved_name or names[0])
+'
+}
+
+grafana_image_from_compose() {
+  python3 -c '
+import json
+import sys
+
+config = json.load(sys.stdin)
+image = config.get("services", {}).get("grafana", {}).get("image")
+if not image:
+    raise SystemExit("Grafana image is missing from the resolved Compose configuration")
+print(image)
+'
+}
+
+staged_compose() {
+  local env_files=(--env-file "$app_dir/.env" --env-file "$stage_dir/.release.env")
+  docker compose "${env_files[@]}" "${mirror_env_args[@]}" -p ckc \
+    -f "$stage_dir/docker-compose.yml" -f "$stage_dir/docker-compose.prod.yml" \
+    "${mirror_compose_args[@]}" "$@"
+}
+
 service_is_stable() {
   local service="$1"
   local require_health="${2:-false}"
   local container_id state restart_count health
-  container_id="$(compose ps -q "$service")"
+  if [ "$service" = grafana ]; then
+    container_id="$(compose --profile observability ps -q "$service")"
+  else
+    container_id="$(compose ps -q "$service")"
+  fi
   [ -n "$container_id" ] || return 1
   state="$(docker inspect -f '{{.State.Status}}' "$container_id")"
   restart_count="$(docker inspect -f '{{.RestartCount}}' "$container_id")"
@@ -108,6 +157,20 @@ service_is_stable() {
     health="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}missing{{end}}' "$container_id")"
     [ "$health" = healthy ] || return 1
   fi
+}
+
+wait_for_grafana_health() {
+  local deadline=$((SECONDS + 60))
+  while [ "$SECONDS" -lt "$deadline" ]; do
+    if service_is_stable grafana \
+      && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' \
+        "http://127.0.0.1:3001/api/health")" = 200 ]; then
+      return 0
+    fi
+    sleep 3
+  done
+  echo "Grafana did not recover after the pre-activation deployment failure" >&2
+  return 1
 }
 
 wait_for_release_health() {
@@ -129,12 +192,14 @@ raise SystemExit(0 if payload.get("release") == sys.argv[1] else 1)
 ' "$expected_sha" \
       && service_is_stable app true \
       && service_is_stable auth-service true \
+      && service_is_stable grafana \
       && service_is_stable worker \
       && service_is_stable worker-media \
       && service_is_stable worker-maintenance \
       && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://$base_domain/")" = 200 ] \
       && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://admin.$base_domain/")" = 200 ] \
-      && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://superadmin.$base_domain/")" = 200 ]; then
+      && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' -A 'Mozilla/5.0' "https://superadmin.$base_domain/")" = 200 ] \
+      && [ "$(curl --silent --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:3001/api/health")" = 200 ]; then
       # Docker must not consume the remaining script streamed to bash over SSH.
       heartbeat_count="$(compose exec -T db psql -X -A -t -v ON_ERROR_STOP=1 \
         -U alphatrade -d alphatrade \
@@ -196,6 +261,11 @@ restore_previous_release() {
     --exclude='nginx/letsencrypt/' --exclude='db-data/' --exclude='rustfs-data/' \
     "$rollback_dir/" "$app_dir/" || return 1
   compose build || return 1
+  if [ -n "$grafana_backup_file" ]; then
+    compose --profile observability stop grafana || return 1
+    bash "$stage_dir/scripts/grafana-volume-recovery.sh" \
+      restore "$grafana_volume_name" "$grafana_backup_file" || return 1
+  fi
   rollback_sha="$(awk -F= '$1 == "RELEASE_SHA" { print $2; exit }' "$app_dir/.release.env")"
   # A release that migrated forward leaves a revision the previous source's
   # Alembic cannot locate, so its migrate service would fail and hold back
@@ -231,6 +301,13 @@ finish() {
   set +e
   if [ "$exit_code" -ne 0 ] && [ "$deployment_mutated" = true ] && [ -n "$rollback_dir" ]; then
     restore_previous_release || echo "AUTOMATIC ROLLBACK FAILED; manual recovery required from $backup_file" >&2
+  elif [ "$exit_code" -ne 0 ] && [ "$grafana_stopped_by_deploy" = true ] && [ "$grafana_was_running" = true ]; then
+    if compose --profile observability up -d --no-build grafana \
+      && wait_for_grafana_health; then
+      echo "Grafana health was restored on the previous release after the pre-activation failure" >&2
+    else
+      echo "GRAFANA RESTART FAILED after the pre-activation deployment failure" >&2
+    fi
   fi
   rm -f "$remote_archive"
   if [[ "$stage_dir" == "$stage_root/"* ]]; then rm -rf "$stage_dir"; fi
@@ -300,6 +377,58 @@ if [ ! -f "$rollback_dir/.release.env" ]; then
     > "$rollback_dir/.release.env"
 fi
 
+# Grafana 13 migrates SQLite dashboards and folders to unified storage. Keep a
+# verified pre-upgrade volume snapshot so an automatic source rollback can
+# restore the old Grafana database before starting the previous image.
+current_grafana_volume="$(compose --profile observability config --format json | grafana_volume_from_compose)"
+staged_grafana_volume="$(staged_compose --profile observability config --format json | grafana_volume_from_compose)"
+if [ "$current_grafana_volume" != "$staged_grafana_volume" ]; then
+  echo "Grafana data volume changed between releases; a verified recovery plan is required" >&2
+  exit 1
+fi
+grafana_volume_name="$current_grafana_volume"
+current_grafana_image="$(compose --profile observability config --format json | grafana_image_from_compose)"
+staged_grafana_image="$(staged_compose --profile observability config --format json | grafana_image_from_compose)"
+if [ "$current_grafana_image" != "$staged_grafana_image" ]; then
+  bash "$stage_dir/scripts/grafana-volume-recovery.sh" prepare
+  docker volume inspect "$grafana_volume_name" >/dev/null
+  grafana_running_containers="$(docker ps --quiet --filter "volume=$grafana_volume_name")"
+  if [ -n "$grafana_running_containers" ]; then
+    while IFS= read -r container_id; do
+      [ -n "$container_id" ] || continue
+      compose_project="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.project" }}' "$container_id")"
+      compose_service="$(docker inspect --format '{{ index .Config.Labels "com.docker.compose.service" }}' "$container_id")"
+      if [ "$compose_project" != ckc ] || [ "$compose_service" != grafana ]; then
+        echo "Grafana volume is mounted by an unexpected running container; refusing backup" >&2
+        exit 1
+      fi
+    done <<< "$grafana_running_containers"
+    grafana_was_running=true
+    grafana_stopped_by_deploy=true
+    compose --profile observability stop grafana
+  fi
+  if [ -n "$(docker ps --quiet --filter "volume=$grafana_volume_name")" ]; then
+    echo "Grafana volume is still mounted by a running container after stop" >&2
+    exit 1
+  fi
+
+  mkdir -p -m 700 "$grafana_backup_dir"
+  chmod 700 "$grafana_backup_dir"
+  install -m 700 "$stage_dir/scripts/grafana-volume-recovery.sh" \
+    "$grafana_backup_dir/grafana-volume-recovery.sh.tmp"
+  mv -f "$grafana_backup_dir/grafana-volume-recovery.sh.tmp" \
+    "$grafana_backup_dir/grafana-volume-recovery.sh"
+  install -m 600 "$stage_dir/scripts/grafana-volume-archive.py" \
+    "$grafana_backup_dir/grafana-volume-archive.py.tmp"
+  mv -f "$grafana_backup_dir/grafana-volume-archive.py.tmp" \
+    "$grafana_backup_dir/grafana-volume-archive.py"
+  grafana_backup_file="$grafana_backup_dir/pre-${release_sha}-$(date -u +%Y%m%dT%H%M%SZ)-$BASHPID.tar.gz"
+  bash "$stage_dir/scripts/grafana-volume-recovery.sh" \
+    preflight "$grafana_volume_name" "$grafana_backup_file"
+  bash "$stage_dir/scripts/grafana-volume-recovery.sh" \
+    backup "$grafana_volume_name" "$grafana_backup_file"
+fi
+
 deployment_mutated=true
 rsync -a --delete \
   --exclude='.env' --exclude='deploy-backups/' --exclude='backups/' \
@@ -310,6 +439,7 @@ printf '%s\n' "$release_sha" > "$app_dir/.deployed-commit"
 
 activation_epoch="$(date -u +%s)"
 compose --profile observability up -d --no-build --force-recreate
+grafana_stopped_by_deploy=false
 wait_for_release_health "$release_sha" "$activation_epoch"
 deployment_mutated=false
 if ! "$app_dir/scripts/create-release-recovery-point.sh" "$release_sha"; then

@@ -15,7 +15,7 @@ for (let i = 0; i < 3; i++) {
 await Promise.all(reservations.map((server) => new Promise((resolve) => server.close(resolve))));
 const portals = ["buyers-frontend", "admin-frontend", "super-admin-frontend"];
 function run(args, env = {}) {
-  const result = spawnSync("corepack", ["pnpm", ...args], {
+  const result = spawnSync("pnpm", args, {
     stdio: "inherit",
     env: { ...process.env, ...env },
   });

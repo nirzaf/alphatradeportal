@@ -9,11 +9,14 @@ runs:
       with:
         node-version-file: .nvmrc
         package-manager-cache: false
-    - name: Enable and verify repository pnpm runtime
+    - name: Install and verify repository pnpm runtime
       shell: bash
       run: |
         set -euo pipefail
+        npm install --global --ignore-scripts corepack@0.36.0
         corepack enable
+        actual_corepack="$(corepack --version)"
+        test "$actual_corepack" = "0.36.0"
         expected_node="$(tr -d '[:space:]' < .nvmrc)"
         package_manager="$(node -p 'require("./package.json").packageManager')"
         case "$package_manager" in

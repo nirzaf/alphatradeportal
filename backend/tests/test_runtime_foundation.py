@@ -586,7 +586,7 @@ def test_operational_probes_use_readiness_and_observability_is_loopback_only():
     assert '"127.0.0.1:3100:3100"' in compose
     assert '"127.0.0.1:3001:3000"' in compose
     assert "health-monitor:" in compose
-    assert re.search(r"image: python:3\.12[.\d]*-alpine@sha256:[0-9a-f]{64}", compose)
+    assert re.search(r"image: python:3\.15\.2-alpine@sha256:[0-9a-f]{64}", compose)
     assert "GRAFANA_ADMIN_PASSWORD:?GRAFANA_ADMIN_PASSWORD is required" in production
     assert "--profile observability up -d" in package
     assert '"alphatrade-db"' in vector
@@ -1004,6 +1004,8 @@ def test_every_workflow_job_using_pnpm_sets_up_the_repository_runtime_first():
     ).read_text(encoding="utf-8")
     assert "node-version-file: .nvmrc" in action
     assert 'require("./package.json").packageManager' in action
+    assert "npm install --global --ignore-scripts corepack@0.36.0" in action
+    assert 'test "$actual_corepack" = "0.36.0"' in action
     assert "corepack pnpm --version" in action
     assert "12.1.0" not in action
 
@@ -1015,6 +1017,7 @@ def test_container_runtimes_defer_to_the_repository_pnpm_pin():
     )
 
     assert "corepack install --global" not in e2e_image
+    assert "npm install --global --ignore-scripts corepack@0.36.0" in e2e_image
     assert "RUN corepack pnpm install" in e2e_image
     assert 'CMD ["corepack", "pnpm", "exec", "playwright", "test"]' in e2e_image
     assert e2e_image.index("COPY package.json") < e2e_image.index("RUN corepack pnpm install")
