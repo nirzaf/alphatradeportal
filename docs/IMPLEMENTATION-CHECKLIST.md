@@ -640,17 +640,120 @@ production source `fad70ddc`; the latest fully successful Production CD run repo
 `1b65314f`. Neither observation alone establishes a schema-compatible rollback or
 the required Recovery Point. No candidate deployment is claimed.
 
+**Operational evidence refresh — 2026-10-31, 11:43 UTC:** local changes are
+being verified on a working tree based on exact `origin/main`
+`bd3819fd3bf96e5c98d8098bf3906ed056588b33`; they are not committed. That SHA
+passed Release Gate run `41189060196`; Navigation Stability run `41189070578`
+passed. Production CD run `41191516529` stopped before build/activation at the
+recovery-controlled high-risk migration guard. The VPS remains on application
+`fad70ddcd053b29f3bebcd4e4485e69707088bdb` and database head
+`058_explicit_fulfillment`; candidate source head is `068_internal_tasks`.
+
+The 2026-10-31 checkpoint attempt refreshed the encrypted PostgreSQL archive,
+completed media reconciliation and generated a 6,856-object manifest, but
+off-host verification failed. At 11:09:50 UTC its verification report was from
+2026-10-30 03:15:31 UTC; PostgreSQL, media and media-reference reports were
+fresh. A media-reference-only run then created `RP-20261031-110926` with status
+`verified` despite stale off-host verification. This record is **not an accepted
+Recovery Point** and is preserved for audit. A sanitized off-host verifier retry
+at 11:35:19–11:35:45 UTC failed with six HTTP 449 mentions and two difference
+reports; no object names were retained in this evidence. At 11:41:20 UTC the
+backup-health gate still failed: PostgreSQL age 1,447 seconds, media age 458
+seconds, verification age 116,749 seconds, and media-reference age 1,914
+seconds. A scheduled media-copy job then started at 11:43:24 UTC and was still
+active at 11:43:55 UTC. The failed verifier report remains the blocking health
+check. The local recorder, health gate and controlled-release validator now
+reject stale, future-dated or timezone-naive component reports; those corrected
+scripts are not deployed.
+
+A read-only Neon probe at 11:41 UTC found all 48 published tables ready, the
+subscription paused with no worker, and a valid inactive logical slot retaining
+713,728,648 bytes against its 1,073,741,824-byte limit (371,181,584 bytes safe
+WAL remaining). The status file still records last success at
+`2026-10-24T20:00:57Z`; the latest attempt at 11:00 UTC failed with
+`schema_drift`. Its timer is enabled and active, with the next run at 12:00 UTC.
+The read-only writer-fence probe at 11:43:55 UTC returned `blocked`: 11 running
+AlphaTrade non-database containers and 20 PostgreSQL clients. Host-job, ingress,
+Neon and RustFS fences were not proven; no writer was stopped.
+
+`pnpm run test:ci` passed before the final fractional-age boundary correction:
+1,993 backend unit tests, 1,486 PostgreSQL integration tests, 16 built-PWA
+checks and 214 browser tests passed, with one opt-in test skipped. After that
+correction, all 95 focused recovery tests passed. `pnpm run check:agent`,
+`pnpm run check:docs`, Python lint/format checks and the repository format check
+passed.
+`pnpm run check:phase` remains failed at the Pyright quality ratchet with 17
+warnings in untouched files and zero errors; the baseline was not weakened.
+
+The checked-in recovery release plan still targets schema 060 and fallback
+`7748c2a2`, while this candidate targets schema 068; neither that old plan nor
+an older application binary proves a compatible post-schema fallback. No
+production activation, migration, restore, schema change or writer stop occurred.
+The stale-verification Recovery Point, blocked writer fence, mirror
+`schema_drift`, missing schema-068 rollback plan and failed local phase gate mean
+T062 is not complete and this candidate is not released.
+
+**Operational evidence refresh — 2026-10-31, 12:21 UTC:** a fresh production
+Recovery Point was created for the currently deployed application
+`fad70ddcd053b29f3bebcd4e4485e69707088bdb` and schema
+`058_explicit_fulfillment`: `RP-20261031-121410`, status `verified`, created
+`12:14:10Z`. Its PostgreSQL archive completed at `12:11:10Z`, media copy at
+`12:12:23Z`, off-site verification at `12:13:59Z`, and media-reference check at
+`12:14:10Z`. The database archive and checksums are present; the media manifest
+contains 5,920 objects. The checkpoint retained three verified records, the
+configured maximum, and restored the previously active backup timers. A fresh
+health check at `12:21:36Z` passed all four components (ages 626, 553, 457 and
+446 seconds against their configured limits).
+
+The earlier 35-object source-only media difference was caused by objects
+uploaded during or after the previous copy window: 20 were modified during that
+copy and 15 afterward. The next scheduled media cycle completed successfully;
+the subsequent one-way parity check found 4,976 matching product objects with
+zero differences. Read-only checks of the product, feedback and claims off-site
+pairs also exited successfully with no differences. No object names or contents
+were retained in this evidence.
+
+The complete local `pnpm run test:ci` run passed on the `bd3819fd` source plus
+the recovery hardening working-tree changes: 1,993 backend unit tests, 1,486
+PostgreSQL integration tests, 16 built-PWA checks and 214 browser tests passed;
+one configured opt-in browser test was skipped. This was run with the isolated
+Python 3.12 environment because the checkout's Python 3.11 virtualenv target is
+missing. `pnpm run check:phase` still fails its existing Pyright warning ratchet
+on 17 warnings in untouched files, with zero errors; no baseline was relaxed.
+After this evidence update, `pnpm run check:agent` passed, `pnpm run check:docs`
+passed for all 61 tracked Markdown files, `pnpm run format:check` passed, and
+the four focused recovery suites passed 95 tests. The full `test:ci` result
+predates only this documentation refresh; production CI/release evidence must be
+collected for a new commit SHA.
+
+A fresh read-only production fence probe after the CI run remains `blocked`:
+11 non-database containers and 20 PostgreSQL clients were active. No production
+writer, ingress or storage path was stopped or fenced. The mirror remains
+unhealthy with `schema_drift`; its last successful cycle is still
+`2026-10-24T20:00:57Z`, so it is separate from the passing encrypted recovery
+backups and must not be treated as a verified replica.
+
+The installed/check-in recovery release plan still permits only the 058→060
+schema boundary and fallback `7748c2a2`; this candidate's source head is 068.
+No schema-068-compatible fallback binary or measured 058→068/fallback rehearsal
+has been proven. Therefore the new Recovery Point is valid pre-change evidence,
+but writer fencing and compatible rollback remain release blockers. No migration,
+restore, production writer stop or activation occurred.
+
 Operational handoff remains blocked until the exact release candidate and live
-schema are identified, an authorized operator verifies a database/media Recovery
-Point and the writer-drain plan, and the opening balances and allocations reconcile.
+schema are identified, this Recovery Point is staged and validated through the
+recovery control plane, the full writer-drain plan is proven, a schema-068
+compatible fallback is measured, and opening balances and allocations reconcile.
 Migrations 059–061 declare older authorization/writer contracts incompatible;
 063 declares the counter-only writer incompatible and is recovery-controlled and
 forward-only. Preserve the last successful application release separately from
 the Recovery Point, but do not use an older binary as a rollback after incompatible
 permissions or ledger facts exist. Stop cutover on any conservation, authorization,
 replay, pricing, or migration mismatch; use a separately qualified compatible
-release or recovery-controlled forward repair. No production writer has been fenced
-and no Recovery Point or rollback compatibility has been verified in this task.
+release or recovery-controlled forward repair. At the 11:43 UTC snapshot above,
+no Recovery Point meeting the component freshness contract had been verified;
+the later `RP-20261031-121410` passes component freshness, but does not establish
+writer fencing or schema-068 rollback compatibility.
 
 The PostgreSQL check used a disposable database on the existing local test server,
 with a schema-only 060 baseline and an actual Alembic upgrade to 061. It executed

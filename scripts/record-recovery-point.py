@@ -26,6 +26,12 @@ STATUS_NAMES = (
     "verification-last-success.json",
     "media-reference-last-success.json",
 )
+REPORT_MAX_AGES = {
+    "postgres-last-success.json": ("POSTGRES_BACKUP_MAX_AGE_SECONDS", 5400),
+    "rustfs-last-success.json": ("RUSTFS_BACKUP_MAX_AGE_SECONDS", 1800),
+    "verification-last-success.json": ("BACKUP_VERIFICATION_MAX_AGE_SECONDS", 90000),
+    "media-reference-last-success.json": ("MEDIA_REFERENCE_MAX_AGE_SECONDS", 90000),
+}
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$")
 RECOVERY_POINT_ID = re.compile(r"^RP-[0-9]{8}-[0-9]{6}$")
 RETAIN_VERIFIED_POINTS = 3
@@ -52,9 +58,10 @@ def timestamp(value: object) -> datetime | None:
     if not isinstance(value, str):
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(
-            timezone.utc
-        )
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        if parsed.utcoffset() is None:
+            return None
+        return parsed.astimezone(timezone.utc)
     except ValueError:
         return None
 
@@ -161,6 +168,48 @@ def main() -> int:
             print(
                 json.dumps(
                     {"status": "not_ready", "reason": "backup_report_predates_release"}
+                )
+            )
+            return 2
+
+    now = datetime.now(timezone.utc)
+    for name, report in reports.items():
+        if report is None:
+            print(
+                json.dumps(
+                    {
+                        "status": "not_ready",
+                        "reason": "required_backup_reports_missing",
+                        "report": name,
+                    }
+                )
+            )
+            return 2
+        completed_at = timestamp(
+            report.get("completedAt") or report.get("completed_at")
+        )
+        if completed_at is None:
+            print(
+                json.dumps(
+                    {
+                        "status": "not_ready",
+                        "reason": "invalid_completion_timestamp",
+                        "report": name,
+                    }
+                )
+            )
+            return 2
+        env_name, default_max_age = REPORT_MAX_AGES[name]
+        max_age = int(os.getenv(env_name, str(default_max_age)))
+        age_seconds = (now - completed_at).total_seconds()
+        if age_seconds < 0 or age_seconds > max_age:
+            print(
+                json.dumps(
+                    {
+                        "status": "not_ready",
+                        "reason": "required_backup_report_stale",
+                        "report": name,
+                    }
                 )
             )
             return 2

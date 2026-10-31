@@ -39,9 +39,16 @@ def main() -> int:
             payload = json.loads(path.read_text(encoding="utf-8"))
             completed = payload.get("completedAt") or payload.get("completed_at")
             timestamp = datetime.fromisoformat(str(completed).replace("Z", "+00:00"))
-            age = max(0, int((now - timestamp).total_seconds()))
+            if timestamp.utcoffset() is None:
+                raise ValueError("completion timestamp must include a timezone")
+            age_seconds = (now - timestamp.astimezone(timezone.utc)).total_seconds()
+            age = int(age_seconds)
             item.update({"status": payload.get("status"), "ageSeconds": age})
-            if payload.get("status") != "success" or age > max_age:
+            if (
+                payload.get("status") != "success"
+                or age_seconds < 0
+                or age_seconds > max_age
+            ):
                 failures.append(filename)
             if filename == "rustfs-last-success.json" and not all(
                 isinstance(payload.get(key), int) and payload[key] >= 0

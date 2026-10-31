@@ -88,6 +88,30 @@ def test_checkpoint_wait_loop_does_not_skip_an_activating_oneshot(tmp_path):
     assert calls.read_text(encoding="utf-8").strip() == "3"
 
 
+def test_release_checkpoint_refreshes_both_verification_reports_before_health_gate():
+    script = Path(__file__).parents[2] / "scripts/create-release-recovery-point.sh"
+    source = script.read_text(encoding="utf-8")
+
+    assert 'test -r "$app_dir/scripts/verify-rustfs-backup.sh"' in source
+    assert 'test -r "$app_dir/scripts/verify-production-media-references.sh"' in source
+    manifest_index = source.index('python3 "$app_dir/scripts/generate-rustfs-manifest.py"')
+    backup_verification_index = source.index('"$app_dir/scripts/verify-rustfs-backup.sh" size')
+    reference_verification_index = source.index(
+        '"$app_dir/scripts/verify-production-media-references.sh"', backup_verification_index
+    )
+    health_gate_index = source.index(
+        'python3 "$app_dir/scripts/check-backup-health.py"', reference_verification_index
+    )
+
+    assert (
+        manifest_index
+        < backup_verification_index
+        < reference_verification_index
+        < health_gate_index
+    )
+    assert '"$systemctl_bin" start alphatrade-backup-verify.service' not in source
+
+
 @pytest.mark.parametrize("checkpoint_exit", [0, 1])
 def test_remote_health_probe_preserves_checkpoint_commands_on_stdin(tmp_path, checkpoint_exit):
     deployment = (Path(__file__).parents[2] / "infra/github-runners/deploy-commit").read_text(

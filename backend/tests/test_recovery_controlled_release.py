@@ -170,16 +170,22 @@ def test_wrapper_uses_parent_validator_without_fabricating_outputs(
             "media_manifest_checksum": "b" * 64,
         },
     }
+    completed_at = operator.datetime.now(operator.timezone.utc).isoformat()
     metadata = {
         "status": "verified",
-        "createdAt": operator.datetime.now(operator.timezone.utc).isoformat(),
+        "createdAt": completed_at,
         "applicationReleaseSha": operator.PRE,
         "database": {
+            "completedAt": completed_at,
             "migrationHead": plan["pre_schema"],
             "checksum": "a" * 64,
             "archiveAvailable": True,
         },
-        "media": {"manifestChecksum": "b" * 64},
+        "media": {"completedAt": completed_at, "manifestChecksum": "b" * 64},
+        "verification": {
+            "backupCompletedAt": completed_at,
+            "mediaReferencesCompletedAt": completed_at,
+        },
     }
     calls = []
 
@@ -217,20 +223,54 @@ def test_wrapper_uses_parent_validator_without_fabricating_outputs(
     )
 
 
-@pytest.mark.parametrize("age_seconds", [0, 5399, 5400, 5401, -1])
-def test_live_recovery_point_freshness_is_zero_through_90_minutes(operator, age_seconds):
+@pytest.mark.parametrize("age_seconds", [0, 1799, 1800, 1801, -1])
+def test_live_recovery_point_freshness_requires_recent_components(operator, age_seconds):
     now = operator.datetime(2026, 10, 29, 12, 0, tzinfo=operator.timezone.utc)
     from datetime import timedelta
 
+    completed_at = (now - timedelta(seconds=age_seconds)).isoformat()
     metadata = {
-        "createdAt": (now - timedelta(seconds=age_seconds)).isoformat(),
-        "database": {"archiveAvailable": True},
+        "createdAt": completed_at,
+        "database": {"archiveAvailable": True, "completedAt": completed_at},
+        "media": {"completedAt": completed_at},
+        "verification": {
+            "backupCompletedAt": completed_at,
+            "mediaReferencesCompletedAt": completed_at,
+        },
     }
-    if 0 <= age_seconds <= 5400:
+    if 0 <= age_seconds <= 1800:
         operator.fresh_recovery_point(metadata, now=now)
     else:
-        with pytest.raises(ValueError, match="90 minutes"):
+        with pytest.raises(ValueError):
             operator.fresh_recovery_point(metadata, now=now)
+
+
+@pytest.mark.parametrize(
+    ("section", "field", "max_age"),
+    [
+        ("database", "completedAt", 5400),
+        ("media", "completedAt", 1800),
+        ("verification", "backupCompletedAt", 90000),
+        ("verification", "mediaReferencesCompletedAt", 90000),
+    ],
+)
+def test_recovery_point_rejects_each_stale_component_report(operator, section, field, max_age):
+    from datetime import timedelta
+
+    now = operator.datetime(2026, 10, 29, 12, 0, tzinfo=operator.timezone.utc)
+    metadata = {
+        "createdAt": now.isoformat(),
+        "database": {"archiveAvailable": True, "completedAt": now.isoformat()},
+        "media": {"completedAt": now.isoformat()},
+        "verification": {
+            "backupCompletedAt": now.isoformat(),
+            "mediaReferencesCompletedAt": now.isoformat(),
+        },
+    }
+    metadata[section][field] = (now - timedelta(seconds=max_age + 1)).isoformat()
+
+    with pytest.raises(ValueError, match="stale or future-dated"):
+        operator.fresh_recovery_point(metadata, now=now)
 
 
 @pytest.mark.parametrize("created", [None, "", "invalid", "2026-10-29T12:00:00"])

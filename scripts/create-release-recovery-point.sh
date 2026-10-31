@@ -36,6 +36,8 @@ test -r "$backup_env_file"
 test -r "$app_dir/scripts/check-backup-health.py"
 test -r "$app_dir/scripts/record-recovery-point.py"
 test -r "$app_dir/scripts/generate-rustfs-manifest.py"
+test -r "$app_dir/scripts/verify-rustfs-backup.sh"
+test -r "$app_dir/scripts/verify-production-media-references.sh"
 
 timer_units=(
   alphatrade-postgres-archive.timer
@@ -132,7 +134,13 @@ done
     python3 "$app_dir/scripts/generate-rustfs-manifest.py"
 )
 
-"$systemctl_bin" start alphatrade-backup-verify.service
+# The installed systemd unit can differ between host releases. Run both
+# required verifiers explicitly so the checkpoint refreshes both freshness
+# reports before the health gate.
+BACKUP_ENV_FILE="$backup_env_file" BACKUP_STATUS_DIR="$status_dir" \
+  "$app_dir/scripts/verify-rustfs-backup.sh" size
+BACKUP_STATUS_DIR="$status_dir" ALPHATRADE_APP_DIR="$app_dir" \
+  "$app_dir/scripts/verify-production-media-references.sh"
 BACKUP_STATUS_DIR="$status_dir" python3 "$app_dir/scripts/check-backup-health.py"
 
 record_result="$(
