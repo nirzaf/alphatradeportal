@@ -44,7 +44,7 @@ async def test_stock_worker_enqueues_enabled_channels_transactionally_and_comple
     preferences = {"stock_alert_in_app": True, "stock_alert_email": True, "stock_alert_sms": True}
     db = AsyncMock()
     db.execute.side_effect = [
-        result(rows=[(alert, "Tea", 10, 2)]),
+        result(rows=[(alert, "Tea", 10, 2, 0)]),
         result(user),
         result(preferences),
     ]
@@ -84,7 +84,7 @@ async def test_stock_worker_skips_subscription_when_preferences_remove_every_cha
     }
     db = AsyncMock()
     db.execute.side_effect = [
-        result(rows=[(alert, "Tea", 10, 2)]),
+        result(rows=[(alert, "Tea", 10, 2, 0)]),
         result(user),
         result(preferences),
     ]
@@ -136,3 +136,22 @@ async def test_subscribe_lists_channels_and_rearm_respects_preferences(monkeypat
             StockAlertCreate(productId=2, channels=["email"]), db, SimpleNamespace(id=1)
         )
     assert disabled.value.detail == "STOCK_ALERT_CHANNEL_DISABLED"
+
+
+@pytest.mark.asyncio
+async def test_stock_worker_does_not_queue_quarantine_only_snapshot(monkeypatch):
+    alert = subscription()
+    db = AsyncMock()
+    db.execute.return_value = result(rows=[(alert, "Tea", 10, 2, 8)])
+    context = AsyncMock()
+    context.__aenter__.return_value = db
+    monkeypatch.setattr(alerts, "async_session", lambda: context)
+    monkeypatch.setattr(alerts, "_inventory_enabled", AsyncMock(return_value=True))
+    for method in ["queue_email", "queue_sms", "create_notification"]:
+        monkeypatch.setattr(alerts, method, AsyncMock())
+    assert await alerts.process_stock_alert_batch() == 0
+    alerts.create_notification.assert_not_awaited()
+    alerts.queue_email.assert_not_awaited()
+    alerts.queue_sms.assert_not_awaited()
+    assert alert.last_available is False and alert.active is True
+    db.execute.assert_awaited_once()

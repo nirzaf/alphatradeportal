@@ -11,6 +11,7 @@ migrates.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from collections.abc import Set as AbstractSet
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -31,7 +32,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.modules.catalog.access import authorize_product_changes
+from app.modules.catalog.access import authorize_product_changes, refresh_product_writer
 from app.modules.catalog.admin_schemas import (
     AdminBulkResponse,
     AdminCategoryCreatedResponse,
@@ -40,6 +41,15 @@ from app.modules.catalog.admin_schemas import (
     AdminProductListResponse,
     AdminProductMutationResponse,
     CatalogMutationOk,
+)
+from app.modules.catalog.customer_pricing import (
+    ContextPriceSnapshot,
+    bump_pricing_revision,
+    context_price_expression,
+    load_catalog_prices,
+    load_pricing_context,
+    lock_pricing_context,
+    product_pricing_state,
 )
 from app.modules.catalog.image_enhancement import (
     ImageEnhancementError,
@@ -55,7 +65,6 @@ from app.modules.catalog.models import (
     ProductImageEnhancement,
 )
 from app.modules.catalog.pricing import (
-    effective_price_expression,
     legacy_or_active_offer_expression,
     resolve_product_price,
 )
@@ -85,11 +94,13 @@ from app.modules.catalog.validation import (
     PriceUnit,
     annotate_bulk_offer_errors,
     field_error,
+    guard_inventory_unit_change,
     is_sku_collision,
     normalize_optional_sku_input,
     normalize_selling_unit_input,
     omittable_non_null_schema,
     require_edit_precondition,
+    selling_unit_changed,
     validate_new_selling_unit,
     validate_projected_product,
 )
@@ -98,6 +109,7 @@ from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.policy import require_permissions
 from app.platform.database.pagination import page_params
 from app.platform.database.search import LIKE_ESCAPE, SEARCH_MAX_LENGTH, contains_pattern
+from app.platform.inventory_hooks import initialize_inventory_product, prepare_inventory_products
 from app.platform.observability.audit import record_event as record_audit_event
 from app.platform.observability.observability import log_event
 from app.platform.settings.config import settings
@@ -116,20 +128,6 @@ admin_product_bulk_router = APIRouter(prefix="/api/v1/admin/products", tags=["ad
 admin_categories_router = APIRouter(prefix="/api/v1/admin/categories", tags=["admin-categories"])
 
 SORTABLE_FIELDS = {"price", "name", "created_at", "featured_rank"}
-
-
-def _ensure_stock_covers_reservations(product: Product, requested_stock: int | None) -> None:
-    if requested_stock is None or requested_stock >= product.reserved_stock:
-        return
-    raise HTTPException(
-        status_code=status.HTTP_409_CONFLICT,
-        detail={
-            "code": "STOCK_BELOW_RESERVED",
-            "message": "Stock cannot be lower than units already reserved for open orders",
-            "stock": requested_stock,
-            "reservedStock": product.reserved_stock,
-        },
-    )
 
 
 class ResponsiveImageSource(BaseModel):
@@ -152,6 +150,8 @@ class CatalogPageResponse(BaseModel):
         piecesPerUnit: int = 1
         customUnitLabel: str | None = None
         price: Decimal
+        pricedForQuantity: int = 1
+        quantityPricingAvailable: bool = False
         oldPrice: Decimal | None = None
         asOfUtc: datetime | None = None
         nextOfferBoundaryAt: datetime | None = None
@@ -189,9 +189,13 @@ def _product_row(
     enable_inventory: bool = False,
     merchandising_badge: str | None = None,
     as_of: datetime | None = None,
+    pricing_snapshot: ContextPriceSnapshot | None = None,
+    quantity_pricing_available: bool = False,
 ) -> dict[str, Any]:
     as_of = as_of or datetime.now(timezone.utc)
-    pricing = resolve_product_price(product, as_of)
+    pricing = (
+        pricing_snapshot if pricing_snapshot is not None else resolve_product_price(product, as_of)
+    )
     show_stock = bool(getattr(product, "show_stock_to_buyers", False))
     primary_image = product.images[0] if product.images else None
     primary_source = (
@@ -214,6 +218,8 @@ def _product_row(
         "nextOfferBoundaryAt": pricing.next_offer_boundary_at,
         "offerEndsAt": product.offer_ends_at if pricing.is_scheduled_offer_active else None,
         "price": pricing.effective_price,
+        "pricedForQuantity": product.minimum_order,
+        "quantityPricingAvailable": quantity_pricing_available,
         "oldPrice": pricing.comparison_price,
         "image": product.preferred_image_urls[0]
         if product.preferred_image_urls
@@ -256,6 +262,7 @@ async def list_catalog(
     in_stock: bool | None = None,
     sort: str = "featured_rank",
 ) -> dict[str, Any]:
+    pricing_context = await load_pricing_context(db, _user)
     as_of = datetime.now(timezone.utc)
     runtime_values = await get_runtime_values(db)
     enable_inventory = bool(runtime_values.get("enable_inventory", False))
@@ -318,7 +325,7 @@ async def list_catalog(
     if on_offer is True:
         conditions.append(legacy_or_active_offer_expression(Product, as_of))
     if in_stock is True and enable_inventory:
-        conditions.append(Product.stock > Product.reserved_stock)
+        conditions.append(Product.stock - Product.reserved_stock - Product.non_sellable_stock > 0)
     if conditions:
         query = query.where(*conditions)
         count_query = count_query.where(*conditions)
@@ -328,11 +335,16 @@ async def list_catalog(
     if sort_field not in SORTABLE_FIELDS:
         raise HTTPException(status_code=422, detail=f"Unsupported sort field '{sort_field}'")
     sort_column = (
-        effective_price_expression(Product, as_of)
+        context_price_expression(
+            Product, context=pricing_context, as_of=as_of, quantity=Product.minimum_order
+        )
         if sort_field == "price"
         else getattr(Product, sort_field)
     )
-    query = query.order_by(sort_column.desc() if descending else sort_column.asc())
+    query = query.order_by(
+        sort_column.desc() if descending else sort_column.asc(),
+        Product.id.desc() if descending else Product.id.asc(),
+    )
 
     total = (await db.execute(count_query)).scalar_one()
     result = await db.execute(query.offset(offset).limit(limit))
@@ -348,11 +360,14 @@ async def list_catalog(
         ).all()
         category_localized = {name: localized for name, localized in category_records if localized}
     best_sellers = await best_seller_ids(db) if records else set()
+    prices = await load_catalog_prices(db, pricing_context, records, as_of=as_of)
     items = [
         _product_row(
             product,
             category_localized,
             as_of=as_of,
+            pricing_snapshot=prices[product.id][0],
+            quantity_pricing_available=prices[product.id][1],
             enable_inventory=enable_inventory,
             merchandising_badge=(
                 "best_seller"
@@ -379,7 +394,7 @@ async def list_catalog(
 async def list_catalog_v2(
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
-    cursor: str | None = None,
+    cursor: Annotated[str | None, Query(max_length=4096)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 24,
     search: Annotated[str | None, Query(max_length=SEARCH_MAX_LENGTH)] = None,
     category: str | None = None,
@@ -388,6 +403,7 @@ async def list_catalog_v2(
     sort: str = "featured_rank",
     include_facets: bool | None = None,
 ) -> CatalogPageResponse:
+    pricing_context = await load_pricing_context(db, _user)
     as_of = datetime.now(timezone.utc)
     boundary = await next_catalog_offer_boundary(db, as_of)
     enable_inventory = bool(
@@ -395,6 +411,7 @@ async def list_catalog_v2(
     )
     items, next_cursor, total_count, metadata = await list_catalog_products(
         db=db,
+        pricing_context=pricing_context,
         as_of=as_of,
         next_boundary=boundary,
         search=search,
@@ -569,9 +586,16 @@ async def _insert_new_product(
     SKU gets exactly one attempt and a collision is 409 ``SKU_ALREADY_EXISTS``.
     """
     if sku_generated:
-        return await _insert_generated_product(
+        sku = await _insert_generated_product(
             db, product, request_id=request_id, actor_user_id=actor_user_id
         )
+        if actor_user_id is None:
+            raise HTTPException(403, detail={"code": "INSUFFICIENT_PERMISSION"})
+        await initialize_inventory_product(
+            db, product.id, actor_id=actor_user_id, request_id=request_id
+        )
+        await db.refresh(product, attribute_names=["additional_category_links"])
+        return sku
     sku = product.sku
     db.add(product)
     try:
@@ -596,6 +620,12 @@ async def _insert_new_product(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS"
         ) from error
+    if actor_user_id is None:
+        raise HTTPException(403, detail={"code": "INSUFFICIENT_PERMISSION"})
+    await initialize_inventory_product(
+        db, product.id, actor_id=actor_user_id, request_id=request_id
+    )
+    await db.refresh(product, attribute_names=["additional_category_links"])
     return sku
 
 
@@ -811,6 +841,7 @@ async def catalog_detail(
     db: Annotated[AsyncSession, Depends(get_catalog_db, scope="function")],
     _user: Annotated[AuthenticatedUser, Depends(require_active_user)],
 ) -> dict[str, Any]:
+    pricing_context = await load_pricing_context(db, _user)
     as_of = datetime.now(timezone.utc)
     runtime_values = await get_runtime_values(db)
     active_category = (
@@ -839,10 +870,15 @@ async def catalog_detail(
     ).all()
     category_localized = {name: localized for name, localized in category_records if localized}
     best_sellers = await best_seller_ids(db)
+    pricing, available = (await load_catalog_prices(db, pricing_context, [product], as_of=as_of))[
+        product.id
+    ]
     return _product_row(
         product,
         category_localized,
         as_of=as_of,
+        pricing_snapshot=pricing,
+        quantity_pricing_available=available,
         enable_inventory=bool(runtime_values.get("enable_inventory", False)),
         merchandising_badge=(
             "best_seller"
@@ -935,7 +971,7 @@ class ProductReplace(ProductCreate):
 
     @model_validator(mode="before")
     @classmethod
-    def clear_custom_label_when_unit_changes(cls, values: Any) -> Any:
+    def normalize_selling_unit_fields(cls, values: Any) -> Any:
         return normalize_selling_unit_input(values, clear_label_when_standard=True)
 
 
@@ -1089,6 +1125,12 @@ def _product_out(product: Product) -> dict[str, Any]:
         "discountPercent": discount_percent(product.old_price, product.price),
         "stock": product.stock,
         "reservedStock": product.reserved_stock,
+        "onHandStock": product.stock,
+        "nonSellableStock": product.non_sellable_stock,
+        "availableStock": product.available_stock
+        if product.reserved_stock is not None and product.non_sellable_stock is not None
+        else None,
+        "inventoryInitialized": product.inventory_initialized,
         "lowStockThreshold": product.low_stock_threshold,
         "show_stock_to_buyers": show_stock,
         "showStockToBuyers": show_stock,
@@ -1149,7 +1191,7 @@ async def list_admin_products(
     if category:
         conditions.append(product_category_condition(category, include_inactive=True))
     if in_stock and (await get_runtime_values(db)).get("enable_inventory", False):
-        conditions.append(Product.stock > Product.reserved_stock)
+        conditions.append(Product.stock - Product.reserved_stock - Product.non_sellable_stock > 0)
     if activity == "active":
         conditions.append(Product.active.is_(True))
     elif activity == "archived":
@@ -1228,20 +1270,7 @@ async def create_product(
     validate_projected_product(body.model_dump(exclude_unset=True))
     supplied_sku = _normalize_supplied_sku(body.sku)
     sku_generated = supplied_sku is None
-    category = await require_active_category(db, body.category.strip())
-    if body.additional_category_ids:
-        categories = await lock_product_categories(db, [category.name])
-        additional_categories = validate_additional_categories(
-            categories, body.additional_category_ids, category.name
-        )
-    else:
-        additional_categories = []
-    # Captured once, before any insert attempt: generation uses the resolved
-    # name, and retries never read ORM attributes after a savepoint rollback.
-    category_name = category.name
-    if supplied_sku is None:
-        sku = await _resolve_product_sku(db, None, category_name)
-    else:
+    if supplied_sku is not None:
         sku = supplied_sku
         existing = (
             await db.execute(select(Product.id).where(Product.sku == sku))
@@ -1260,6 +1289,22 @@ async def create_product(
                 outcome="failure",
             )
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS")
+    product_ids = await prepare_inventory_products(db, 1, actor_id=admin.id, request_id=request_id)
+    category = await require_active_category(db, body.category.strip())
+    if body.additional_category_ids:
+        categories = await lock_product_categories(db, [category.name])
+        additional_categories = validate_additional_categories(
+            categories, body.additional_category_ids, category.name
+        )
+    else:
+        additional_categories = []
+    # Captured once, before any insert attempt: generation uses the resolved
+    # name, and retries never read ORM attributes after a savepoint rollback.
+    category_name = category.name
+    if supplied_sku is None:
+        sku = await _resolve_product_sku(db, None, category_name)
+    else:
+        sku = supplied_sku
     # Upload, gallery and category locks are taken in the outer transaction, so
     # a generated-SKU retry (a savepoint rollback) keeps every one of them.
     staged_records = await inspect_uploads(
@@ -1270,6 +1315,7 @@ async def create_product(
     )
     await lock_gallery_objects(db, image_urls)
     product = Product(
+        id=product_ids[0],
         sku=sku,
         name=body.name,
         description=body.description,
@@ -1363,7 +1409,10 @@ async def create_product(
     )
     record_catalog_completion(db, "product.write.completed", request_id, product_id=product.id)
     await _refresh_product_timestamp(db, product)
-    return {"ok": True, "product": _product_out(product)}
+    return {
+        "ok": True,
+        "product": _product_out(product),
+    }
 
 
 async def _get_product_or_404(
@@ -1426,8 +1475,10 @@ def _audit_product_state(product: Product) -> dict[str, Any]:
 
 
 async def _lock_product_for_write(
-    db: AsyncSession, product_id: int, target_name: str | None = None
+    db: AsyncSession, product_id: int, actor: AuthenticatedUser, target_name: str | None = None
 ) -> tuple[Product, dict[str, ProductCategory]]:
+    await lock_pricing_context(db)
+    await refresh_product_writer(db, actor)
     snapshot = await _get_product_or_404(db, product_id)
     original_name = snapshot.category
     categories = await lock_product_categories(db, [original_name, target_name or original_name])
@@ -1437,8 +1488,12 @@ async def _lock_product_for_write(
     return product, categories
 
 
-async def _refresh_product_timestamp(db: AsyncSession, product: Product) -> None:
-    """Load the server-maintained timestamp before serializing an async ORM object."""
+async def _refresh_product_timestamp(
+    db: AsyncSession, product: Product, *, pricing_before: tuple | None = None
+) -> None:
+    """One commercial revision per command, then load the server timestamp."""
+    if pricing_before is None or product_pricing_state(product) != pricing_before:
+        await bump_pricing_revision(db)
     await db.flush()
     await db.refresh(product, attribute_names=["updated_at"])
 
@@ -1469,7 +1524,10 @@ async def patch_product(
         raise HTTPException(status_code=428, detail="EXPECTED_UPDATED_AT_REQUIRED")
     if not updates or set(updates) == {"staged_upload_ids"} and not updates["staged_upload_ids"]:
         raise field_error("product", "EMPTY_PRODUCT_PATCH", "No fields provided")
-    product, categories = await _lock_product_for_write(db, product_id, updates.get("category"))
+    product, categories = await _lock_product_for_write(
+        db, product_id, admin, updates.get("category")
+    )
+    pricing_before = product_pricing_state(product)
     require_edit_precondition(product, expected)
     target_name = updates.get("category", product.category)
     category = category_for_write(
@@ -1501,6 +1559,7 @@ async def patch_product(
     else:
         selected_additional_categories = None
     validate_projected_product(updates, previous=product)
+    await guard_inventory_unit_change(db, product, updates)
     permission_projection = dict(updates)
     if requested_additional_ids is not None:
         permission_projection["additional_category_ids"] = requested_additional_ids
@@ -1528,6 +1587,8 @@ async def patch_product(
     price_changed = "price" in updates and updates["price"] != product.price
     if selected_additional_categories is not None:
         sync_additional_categories(product, selected_additional_categories)
+    if selling_unit_changed(product, updates):
+        product.inventory_unit_version = (product.inventory_unit_version or 1) + 1
     for field, value in updates.items():
         setattr(product, field, value)
     await claim_uploads(
@@ -1560,8 +1621,11 @@ async def patch_product(
         request_id=request_id,
     )
     record_catalog_completion(db, "product.write.completed", request_id, product_id=product.id)
-    await _refresh_product_timestamp(db, product)
-    return {"ok": True, "product": _product_out(product)}
+    await _refresh_product_timestamp(db, product, pricing_before=pricing_before)
+    return {
+        "ok": True,
+        "product": _product_out(product),
+    }
 
 
 @admin_products_router.patch("/{product_id}/status", response_model=AdminProductMutationResponse)
@@ -1586,7 +1650,8 @@ async def update_product_status(
         product_id=product_id,
         request_id=request_id,
     )
-    product, categories = await _lock_product_for_write(db, product_id)
+    product, categories = await _lock_product_for_write(db, product_id, admin)
+    pricing_before = product_pricing_state(product)
     require_edit_precondition(product, body.expected_updated_at, required=False)
     category_for_write(categories, product.category, allow_inactive=not body.active)
     validate_additional_categories(
@@ -1650,8 +1715,11 @@ async def update_product_status(
     )
     await db.flush()
     record_catalog_completion(db, "product.write.completed", request_id, product_id=product.id)
-    await _refresh_product_timestamp(db, product)
-    return {"ok": True, "product": _product_out(product)}
+    await _refresh_product_timestamp(db, product, pricing_before=pricing_before)
+    return {
+        "ok": True,
+        "product": _product_out(product),
+    }
 
 
 @admin_products_router.put("/{product_id}", response_model=AdminProductMutationResponse)
@@ -1676,7 +1744,8 @@ async def replace_product(
     )
     if body.expected_updated_at is None:
         raise HTTPException(status_code=428, detail="EXPECTED_UPDATED_AT_REQUIRED")
-    product, categories = await _lock_product_for_write(db, product_id, body.category)
+    product, categories = await _lock_product_for_write(db, product_id, admin, body.category)
+    pricing_before = product_pricing_state(product)
     require_edit_precondition(product, body.expected_updated_at)
     category = category_for_write(
         categories,
@@ -1707,6 +1776,10 @@ async def replace_product(
     else:
         selected_additional_categories = None
     projected = body.model_dump()
+    # PUT preserves stock when omitted; the input model's create default is not
+    # authority to overwrite an existing product projection.
+    if "stock" not in body.model_fields_set:
+        projected.pop("stock", None)
     for field in (
         "offer_price",
         "offer_starts_at",
@@ -1730,6 +1803,7 @@ async def replace_product(
     if projected.get("offer_price") is not None and "old_price" not in body.model_fields_set:
         projected["old_price"] = product.old_price
     validate_projected_product(projected, previous=product)
+    await guard_inventory_unit_change(db, product, projected)
     staged_records = await inspect_uploads(
         db, actor_user_id=admin.id, upload_ids=body.staged_upload_ids
     )
@@ -1758,8 +1832,9 @@ async def replace_product(
         ).scalar_one_or_none()
         if conflict is not None and conflict.id != product.id:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="SKU_ALREADY_EXISTS")
-    _ensure_stock_covers_reservations(product, body.stock)
     previous = _audit_product_state(product)
+    if selling_unit_changed(product, projected):
+        product.inventory_unit_version = (product.inventory_unit_version or 1) + 1
     product.sku = replacement_sku
     product.name = body.name
     product.description = body.description
@@ -1785,7 +1860,8 @@ async def replace_product(
     product.minimum_order = body.minimum_order
     product.order_increment = body.order_increment
     product.max_quantity = body.max_quantity
-    product.stock = body.stock
+    if "stock" in projected:
+        product.stock = projected["stock"]
     product.featured_rank = body.featured_rank
     product.show_stock_to_buyers = body.show_stock_to_buyers
     try:
@@ -1839,8 +1915,11 @@ async def replace_product(
             ) from error
         raise
     record_catalog_completion(db, "product.write.completed", request_id, product_id=product.id)
-    await _refresh_product_timestamp(db, product)
-    return {"ok": True, "product": _product_out(product)}
+    await _refresh_product_timestamp(db, product, pricing_before=pricing_before)
+    return {
+        "ok": True,
+        "product": _product_out(product),
+    }
 
 
 class ImageEnhancementRequest(BaseModel):
@@ -2006,6 +2085,25 @@ async def bulk_upsert(
     return await execute_bulk_upsert(body, request, db, admin)
 
 
+def validate_locked_reviewed_rows(
+    snapshots: list[dict[str, Any]], products: Sequence[Product]
+) -> None:
+    """Recheck every reviewed row after the owning product locks are held."""
+    by_sku = {product.sku: product for product in products}
+    for row in snapshots:
+        product = by_sku.get(row["sku"])
+        if row["action"] == "create":
+            if product is not None:
+                raise HTTPException(409, detail={"code": "PLAN_STALE"})
+        elif (
+            product is None
+            or product.id != row["product_id"]
+            or product.updated_at != row["updated_at"]
+            or product.inventory_unit_version != row["unit_version"]
+        ):
+            raise HTTPException(409, detail={"code": "PLAN_STALE"})
+
+
 async def execute_bulk_upsert(
     body: BulkProductsRequest,
     request: Request,
@@ -2013,8 +2111,13 @@ async def execute_bulk_upsert(
     admin: AuthenticatedUser,
     *,
     legacy_fields: list[set[str]] | None = None,
+    reviewed_fields: list[set[str]] | None = None,
+    prepared_ids: list[int] | None = None,
+    reviewed_snapshots: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Atomic authoritative upsert, or explicit field-preserving legacy projection."""
+    """Atomic authoritative upsert, or an explicit field-preserving projection."""
+    if legacy_fields is not None and reviewed_fields is not None:
+        raise ValueError("Conflicting projection modes")
     request_id = request.headers.get("x-request-id")
     log_event(
         action="product.bulk.started",
@@ -2058,6 +2161,21 @@ async def execute_bulk_upsert(
         .all()
     )
     original_categories = {product.sku: product.category for product in snapshots}
+    new_indices = [
+        index
+        for index, sku in enumerate(supplied_skus)
+        if sku is None or sku not in original_categories
+    ]
+    if prepared_ids is None:
+        prepared_ids = await prepare_inventory_products(
+            db, len(new_indices), actor_id=admin.id, request_id=request_id
+        )
+    elif len(prepared_ids) != len(new_indices):
+        raise HTTPException(409, detail={"code": "PLAN_STALE"})
+    creation_ids = dict(zip(new_indices, prepared_ids, strict=True))
+    if not new_indices:
+        await lock_pricing_context(db)
+    await refresh_product_writer(db, admin)
     names = [row.category for row in body.products] + list(original_categories.values())
     categories = await lock_product_categories(db, names)
     # Resolve every row's category before generating any SKU: an unknown category
@@ -2096,7 +2214,12 @@ async def execute_bulk_upsert(
                 .options(
                     selectinload(Product.additional_category_links), selectinload(Product.images)
                 )
-                .where(Product.sku.in_(explicit_skus))
+                .where(
+                    Product.sku.in_(
+                        explicit_skus
+                        | {row["sku"] for row in (reviewed_snapshots or []) if row["sku"]}
+                    )
+                )
                 .order_by(Product.id)
                 .with_for_update()
                 .execution_options(populate_existing=True)
@@ -2105,6 +2228,9 @@ async def execute_bulk_upsert(
         .scalars()
         .all()
     )
+    if reviewed_snapshots is not None:
+        await refresh_product_writer(db, admin)
+        validate_locked_reviewed_rows(reviewed_snapshots, current)
     by_sku = {product.sku: product for product in current}
     staged = await inspect_uploads(db, actor_user_id=admin.id, upload_ids=sorted(seen_uploads))
     uploads_by_id = {record.id: record for record in staged}
@@ -2136,11 +2262,19 @@ async def execute_bulk_upsert(
                 status=409,
                 row=index,
             )
+        reviewed_status = (
+            reviewed_fields is not None
+            and product is not None
+            and "active" in reviewed_fields[index]
+        )
+        restoring = bool(
+            reviewed_status and row.active and product is not None and not product.active
+        )
         category = category_for_write(
             categories,
             row.category,
             allow_inactive=product is not None
-            and not product.active
+            and (not row.active if reviewed_status else not product.active)
             and product.category == row.category,
             row=index,
         )
@@ -2155,6 +2289,15 @@ async def execute_bulk_upsert(
                 "expected_updated_at",
             }
         )
+        provided = (
+            reviewed_fields[index]
+            if reviewed_fields is not None
+            else row.model_fields_set
+            if legacy_fields is None
+            else legacy_fields[index]
+        )
+        if product is not None and "stock" not in provided:
+            values.pop("stock", None)
         if product is not None and "price_unit" not in row.model_fields_set:
             values.pop("price_unit", None)
         inferred_legacy_count = (
@@ -2174,7 +2317,8 @@ async def execute_bulk_upsert(
             if "price_unit" in row.model_fields_set and row.price_unit != "custom":
                 values["custom_unit_label"] = None
         additional_ids_supplied = "additional_category_ids" in row.model_fields_set and (
-            legacy_fields is None or "additional_category_ids" in legacy_fields[index]
+            (reviewed_fields is None or "additional_category_ids" in reviewed_fields[index])
+            and (legacy_fields is None or "additional_category_ids" in legacy_fields[index])
         )
         existing_additional_ids = (
             {link.category_id for link in product.additional_category_links}
@@ -2202,11 +2346,16 @@ async def execute_bulk_upsert(
                 selected_ids,
                 category.name,
                 existing_ids=existing_additional_ids,
-                allow_existing_inactive=product is not None and not product.active,
+                allow_existing_inactive=product is not None
+                and not (row.active if reviewed_status else product.active),
                 row=index,
             )
         else:
             selected_additional_categories = None
+            if restoring and product is not None:
+                validate_additional_categories(
+                    categories, sorted(existing_additional_ids), category.name, row=index
+                )
         include_gallery = True
         if legacy_fields is not None and product is not None:
             provided = legacy_fields[index]
@@ -2226,6 +2375,12 @@ async def execute_bulk_upsert(
                 )
             }
             include_gallery = bool(row.image_url or row.image_urls)
+        if reviewed_fields is not None and product is not None:
+            selected_fields = reviewed_fields[index]
+            values = {key: value for key, value in values.items() if key in selected_fields}
+            if "active" in selected_fields:
+                values["active"] = row.active
+            include_gallery = False
         for field in OFFER_FIELDS - row.model_fields_set:
             values.pop(field, None)
         if "category" in values:
@@ -2260,6 +2415,24 @@ async def execute_bulk_upsert(
         if product is not None and projected_basis != previous_basis:
             require_edit_precondition(product, row.expected_updated_at)
         validate_projected_product(values, previous=product, row=index)
+        if restoring and product is not None:
+            validate_projected_product(
+                {
+                    **values,
+                    "minimum_order": values.get("minimum_order", product.minimum_order),
+                    "max_quantity": values.get("max_quantity", product.max_quantity),
+                },
+                previous=product,
+                row=index,
+            )
+            if (
+                not product.sku.strip()
+                or not str(values.get("name", product.name)).strip()
+                or values.get("price", product.price) <= 0
+            ):
+                raise HTTPException(422, detail={"code": "PRODUCT_NOT_READY_FOR_RESTORE"})
+        if product is not None:
+            await guard_inventory_unit_change(db, product, values)
         records = [uploads_by_id[identifier] for identifier in dict.fromkeys(row.staged_upload_ids)]
         image_urls = (
             normalized_image_urls(
@@ -2290,6 +2463,9 @@ async def execute_bulk_upsert(
         if records:
             permission_projection["staged_upload_ids"] = row.staged_upload_ids
         await authorize_product_changes(db, admin, permission_projection, product)
+    commercial_before = [
+        product_pricing_state(item[2]) if item[2] is not None else None for item in projections
+    ]
     image_rows: dict[str, int] = {}
     for row_index, (_, _, _, _, _, gallery, _) in enumerate(projections):
         for url in gallery or []:
@@ -2309,6 +2485,7 @@ async def execute_bulk_upsert(
             selected_additional_categories,
         ) in enumerate(projections):
             is_new_product = product is None
+            previous_active = product.active if product is not None else None
             previous_unit_state = (
                 {
                     "price_unit": product.price_unit,
@@ -2330,6 +2507,7 @@ async def execute_bulk_upsert(
             )
             if product is None:
                 product = Product(
+                    id=creation_ids[current_index],
                     sku=resolved_sku,
                     active=row.active,
                     image_url=image_urls[0] if image_urls else None,
@@ -2358,11 +2536,17 @@ async def execute_bulk_upsert(
                 else:
                     db.add(product)
                     await db.flush()
+                await initialize_inventory_product(
+                    db, product.id, actor_id=admin.id, request_id=request_id
+                )
+                await db.refresh(product, attribute_names=["additional_category_links"])
                 created += 1
             else:
                 previous_category_ids = sorted(
                     link.category_id for link in product.additional_category_links
                 )
+                if selling_unit_changed(product, values):
+                    product.inventory_unit_version = (product.inventory_unit_version or 1) + 1
                 for field, value in values.items():
                     setattr(product, field, value)
                 if selected_additional_categories is not None:
@@ -2373,6 +2557,21 @@ async def execute_bulk_upsert(
                     new_category_ids = previous_category_ids
                 updated += 1
                 product.updated_at = func.clock_timestamp()
+            if (
+                reviewed_fields is not None
+                and previous_active is not None
+                and product.active != previous_active
+            ):
+                await record_audit_event(
+                    db,
+                    event_type="product_restored" if product.active else "product_archived",
+                    actor_id=admin.id,
+                    target_type="product",
+                    target_id=_product_audit_target_id(product),
+                    previous={"active": previous_active},
+                    new={"sku": product.sku, "active": product.active},
+                    request_id=request_id,
+                )
             current_unit_state = {
                 "price_unit": product.price_unit,
                 "pieces_per_unit": product.pieces_per_unit,
@@ -2437,6 +2636,11 @@ async def execute_bulk_upsert(
             )
             if image_urls is not None:
                 await sync_product_images(db, product, image_urls, lifecycle_locked=True)
+        if any(
+            before is None or product_pricing_state(item[2]) != before
+            for before, item in zip(commercial_before, projections, strict=True)
+        ):
+            await bump_pricing_revision(db)
         await record_audit_event(
             db,
             event_type="product_bulk_import",
@@ -2449,8 +2653,11 @@ async def execute_bulk_upsert(
     except IntegrityError as error:
         # Generated rows resolve their own collisions above, so a SKU collision
         # here is an explicit SKU racing a concurrent writer: no retry.
-        await db.rollback()
+        if reviewed_fields is None:
+            await db.rollback()
         if is_sku_collision(error):
+            if reviewed_fields is not None:
+                raise HTTPException(409, detail={"code": "PLAN_STALE"}) from error
             raise field_error(
                 "sku", "SKU_ALREADY_EXISTS", "SKU already exists", status=409, row=current_index
             ) from error

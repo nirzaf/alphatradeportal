@@ -12,9 +12,10 @@ Usage:
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from pathlib import Path
 
-from fastapi.routing import APIRoute
+from fastapi.routing import APIRoute, iter_route_contexts
 
 from app.main import app
 
@@ -81,7 +82,7 @@ def _required_role(route: APIRoute) -> str | None:
 
 
 def main() -> None:
-    spec = app.openapi()
+    spec = deepcopy(app.openapi())
 
     spec["info"] = {
         **spec.get("info", {}),
@@ -111,17 +112,18 @@ def main() -> None:
         }
     }
 
-    for route in app.routes:
+    for context in iter_route_contexts(app.routes):
+        route = context.route
         if not isinstance(route, APIRoute):
             continue
-        path_item = spec["paths"].get(route.path)
+        path_item = spec["paths"].get(context.path)
         if path_item is None:
             continue
-        for method in route.methods or ():
+        for method in context.methods or ():
             op = path_item.get(method.lower())
             if op is None:
                 continue
-            if route.path in PUBLIC_PATHS:
+            if context.path in PUBLIC_PATHS:
                 op["security"] = []
             else:
                 op["security"] = [{"bearerAuth": []}]
@@ -132,7 +134,7 @@ def main() -> None:
                         + "\n\n**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
                         + (
                             " Catalog Staff may read/write banner fields only; business policies and broadcasts remain Admin-only."
-                            if route.path == "/api/v1/admin/business-content"
+                            if context.path == "/api/v1/admin/business-content"
                             else ""
                         )
                     ).strip()

@@ -5,7 +5,7 @@ built as a multi-service Docker stack with a shared package for cross-portal
 code.
 
 > **Last code audit:** 2026-10-19
-> **Backend repository migration head:** `060_sales_reporting_targets`
+> **Backend repository migration head:** `068_internal_tasks`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
 ## Where to read next
@@ -319,7 +319,7 @@ is summarized here. Two behaviors are worth knowing before you read either:
 Schema ownership is the same: per-table columns, constraints, and migration
 history belong to `backend/app/migrations/versions/` and
 [`docs/PROJECT_FEATURES.md`](docs/PROJECT_FEATURES.md) §14. Alembic owns the
-portal schema through head `060_sales_reporting_targets`; Better Auth owns
+portal schema through head `068_internal_tasks`; Better Auth owns
 `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`, `auth_jwks`,
 `auth_two_factor` (legacy compatibility TOTP data, not the current staff login
 gate), and `auth_super_admin_challenges`. Canonical actor permissions and
@@ -394,3 +394,11 @@ Current catalog, authentication and all business operations require a working
 internet connection. Updates are deferred during signed-in work, changed forms
 and other open app windows. See [deployment and recovery](docs/DEPLOYMENT.md)
 for worker-aware rollback and `pnpm run test:pwa` for built-browser verification.
+
+Local inventory development includes signed corrections, independent reconciliation
+of physical counts, and an order-owned physical-return workflow. Returns separately
+authorize approved claims, receive into quarantine, independently inspect/restock or
+write off, then close or cancel under the appropriate capability. They never issue
+refunds or change sales adjustments. Uncertain commands retain exact requests in the
+current session for explicit retry. This staged wave is not activated in production;
+current evidence and remaining pricing/activation work are recorded in [the implementation checklist](docs/IMPLEMENTATION-CHECKLIST.md).

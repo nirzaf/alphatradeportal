@@ -47,6 +47,8 @@ INGRESS = 'http://127.0.0.1:8081'
 NGINX = None  # Derived from the exact approved candidate's nginx/Dockerfile.
 STATE_FILE = None
 MIRROR_LOCKS = []
+SYSTEM_UNIT_DIR = Path('/etc/systemd/system')
+RUNTIME_UNIT_DIR = Path('/run/systemd/system')
 HOST_JOBS = ('backup-health', 'backup-restore-drill', 'backup-verify', 'media-backup',
              'media-reconcile', 'neon-mirror', 'neon-publisher-refresh',
              'postgres-archive', 'postgres-warm-copy', 'recovery-controller',
@@ -133,6 +135,13 @@ def canonical(value):
 def runtime_state():
     return read_protected(STATE_FILE) if STATE_FILE and STATE_FILE.exists() else {}
 
+def sync_directory(path):
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
 def save_runtime_state(state):
     require(STATE_FILE is not None, 'runtime state path not initialized')
     temporary = STATE_FILE.with_suffix('.pending')
@@ -143,6 +152,7 @@ def save_runtime_state(state):
             target.flush()
             os.fsync(target.fileno())
         os.replace(temporary, STATE_FILE)
+        sync_directory(STATE_FILE.parent)
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -320,6 +330,161 @@ def drain_owned_clients(db, rows):
         require(sql(db, 'SELECT pg_terminate_backend(' + str(client['pid']) + ')') == 't',
                 'owned DB client termination failed')
 
+def unit_mask_paths(name):
+    allowed = {'alphatrade-' + job + suffix for job in HOST_JOBS for suffix in ('.service', '.timer')}
+    require(name in allowed, 'host unit is outside the exact AlphaTrade allowlist')
+    require(STATE_FILE is not None, 'plan runtime state must be selected before masking')
+    protected(STATE_FILE.parent, directory=True)
+    protected(SYSTEM_UNIT_DIR, directory=True)
+    protected(RUNTIME_UNIT_DIR, directory=True)
+    return SYSTEM_UNIT_DIR / name, RUNTIME_UNIT_DIR / name
+
+def owned_null_mask(path):
+    info = path.lstat()
+    require(stat.S_ISLNK(info.st_mode) and info.st_uid == 0 and os.readlink(path) == '/dev/null',
+            'host unit mask is not the expected root-owned /dev/null symlink')
+
+def original_unit_bytes(path, record):
+    info = path.lstat()
+    require(stat.S_ISREG(info.st_mode) and info.st_uid == record['uid'] and
+            info.st_gid == record['gid'] and stat.S_IMODE(info.st_mode) == record['mode'],
+            'host unit definition metadata changed')
+    contents = path.read_bytes()
+    require(hashlib.sha256(contents).hexdigest() == record['sha256'], 'host unit definition changed')
+    return contents
+
+def unit_backup(name, record):
+    path = STATE_FILE.parent / 'host-unit-definitions' / (name + '.unit')
+    protected(path)
+    require(stat.S_IMODE(path.stat().st_mode) == 0o600, 'host unit backup must be private mode 0600')
+    contents = path.read_bytes()
+    require(hashlib.sha256(contents).hexdigest() == record['sha256'], 'host unit backup checksum mismatch')
+    return contents
+
+def mask_host_unit(name):
+    local, runtime = unit_mask_paths(name)
+    state = runtime_state()
+    prior = state['host_units'][name]
+    if prior['unit_file_state'] in {'masked', 'masked-runtime'}:
+        require(run('systemctl', 'show', name, '--property=LoadState', '--value') == 'masked',
+                'pre-existing host mask no longer effective')
+        return
+    records = state.setdefault('unit_masks', {})
+    record = records.get(name)
+    if record is None:
+        require(not runtime.exists() and not runtime.is_symlink(), 'foreign runtime unit mask or definition')
+        if local.exists() or local.is_symlink():
+            protected(local)  # Reject aliases/foreign symlinks, including unowned masks.
+            info = local.lstat()
+            require(stat.S_ISREG(info.st_mode) and info.st_uid == 0, 'local host unit must be root-owned regular file')
+            contents = local.read_bytes()
+            directory = STATE_FILE.parent / 'host-unit-definitions'
+            directory.mkdir(mode=0o700, exist_ok=True)
+            protected(directory, directory=True)
+            require(stat.S_IMODE(directory.stat().st_mode) == 0o700, 'host unit backup directory must be mode 0700')
+            backup = directory / (name + '.unit')
+            fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, 'wb') as target:
+                target.write(contents)
+                target.flush()
+                os.fsync(target.fileno())
+            sync_directory(directory)
+            record = {'kind': 'local', 'sha256': hashlib.sha256(contents).hexdigest(),
+                      'mode': stat.S_IMODE(info.st_mode), 'uid': info.st_uid, 'gid': info.st_gid}
+        else:
+            record = {'kind': 'runtime'}
+        record['phase'] = 'prepared'
+        records[name] = record
+        if name not in state.setdefault('introduced_masks', []):
+            state['introduced_masks'].append(name)
+    # Every attempt starts unverified, including a previously successful mask.
+    # Backup bytes and recovery intent exist before replacing any unit.
+    record['phase'] = 'prepared'
+    save_runtime_state(state)
+    if record['kind'] == 'local':
+        unit_backup(name, record)
+        require(not runtime.exists() and not runtime.is_symlink(), 'foreign runtime unit mask or definition')
+        if local.is_symlink():
+            owned_null_mask(local)
+        else:
+            original_unit_bytes(local, record)
+            temporary = local.with_name('.' + name + '.mask-' + os.urandom(8).hex())
+            os.symlink('/dev/null', temporary)
+            try:
+                original_unit_bytes(local, record)
+                os.replace(temporary, local)
+                sync_directory(SYSTEM_UNIT_DIR)
+            finally:
+                temporary.unlink(missing_ok=True)
+        owned_null_mask(local)
+        run('systemctl', 'daemon-reload')
+    else:
+        require(record['kind'] == 'runtime' and not local.exists() and not local.is_symlink(),
+                'vendor unit gained a foreign local override')
+        if runtime.exists() or runtime.is_symlink():
+            owned_null_mask(runtime)
+        else:
+            run('systemctl', 'mask', '--runtime', name)
+        owned_null_mask(runtime)
+    require(run('systemctl', 'show', name, '--property=LoadState', '--value') == 'masked',
+            'host unit mask did not take effect; writer fence not proven')
+    state = runtime_state()
+    state['unit_masks'][name]['phase'] = 'masked'
+    save_runtime_state(state)
+
+def unmask_host_unit(name):
+    # Also callable by the parent after separately approving Neon alignment;
+    # STATE_FILE must point to this exact plan's original runtime-state.json.
+    local, runtime = unit_mask_paths(name)
+    state = runtime_state()
+    prior = state['host_units'][name]
+    if prior['unit_file_state'] in {'masked', 'masked-runtime'}:
+        return  # Never remove a mask that predates this operator.
+    require(name in state.get('introduced_masks', []) and name in state.get('unit_masks', {}),
+            'no owned host unit mask metadata')
+    record = state['unit_masks'][name]
+    if record['kind'] == 'local':
+        contents = unit_backup(name, record)
+        require(not runtime.exists() and not runtime.is_symlink(), 'foreign runtime unit mask or definition')
+        if local.is_symlink():
+            owned_null_mask(local)
+            state['unit_masks'][name]['phase'] = 'restoring'
+            save_runtime_state(state)
+            temporary = local.with_name('.' + name + '.restore-' + os.urandom(8).hex())
+            fd = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            try:
+                with os.fdopen(fd, 'wb') as target:
+                    target.write(contents)
+                    target.flush()
+                    os.fchown(target.fileno(), record['uid'], record['gid'])
+                    os.fchmod(target.fileno(), record['mode'])
+                    os.fsync(target.fileno())
+                owned_null_mask(local)
+                os.replace(temporary, local)
+                sync_directory(SYSTEM_UNIT_DIR)
+            finally:
+                temporary.unlink(missing_ok=True)
+        else:
+            original_unit_bytes(local, record)  # Idempotent restore, no overwrite.
+        original_unit_bytes(local, record)
+        run('systemctl', 'daemon-reload')
+    else:
+        require(record['kind'] == 'runtime' and not local.exists() and not local.is_symlink(),
+                'vendor unit gained a foreign local override')
+        if runtime.exists() or runtime.is_symlink():
+            owned_null_mask(runtime)
+        else:
+            require(record['phase'] in {'restoring', 'restored'}, 'owned runtime mask unexpectedly disappeared')
+        state['unit_masks'][name]['phase'] = 'restoring'
+        save_runtime_state(state)
+    run('systemctl', 'unmask', '--runtime', name)
+    require(run('systemctl', 'show', name, '--property=LoadState', '--value') == 'loaded' and
+            run('systemctl', 'show', name, '--property=UnitFileState', '--value') == prior['unit_file_state'],
+            'host unit definition/enabled state was not restored')
+    state = runtime_state()
+    state['unit_masks'][name]['phase'] = 'restored'
+    save_runtime_state(state)
+
 def fence_host_jobs(source):
     # Reject unknown AlphaTrade units instead of broad stopping host services.
     units = set(run('systemctl', 'list-unit-files', '--no-legend', '--no-pager').splitlines())
@@ -367,11 +532,8 @@ def fence_host_jobs(source):
             wait_inactive(name)
         elif name.endswith('.service'):
             run('systemctl', 'stop', name)
-        if prior['unit_file_state'] not in {'masked', 'masked-runtime'}:
-            run('systemctl', 'mask', '--runtime', name)
-            if name not in state.setdefault('introduced_masks', []):
-                state['introduced_masks'].append(name)
-                save_runtime_state(state)
+        mask_host_unit(name)
+        state = runtime_state()  # Keep helper metadata; never save a stale outer dict.
         wait_inactive(name)
     hold_mirror_lock()
     verify_mirror_disabled()
@@ -385,7 +547,7 @@ def restore_host_jobs():
         if name.startswith(('alphatrade-neon-mirror.', 'alphatrade-neon-publisher-refresh.')):
             continue
         if name in state.get('introduced_masks', []):
-            run('systemctl', 'unmask', '--runtime', name)
+            unmask_host_unit(name)
         if prior['active'] in {'active', 'activating', 'reloading'} and prior['type'] != 'oneshot':
             require(prior['unit_file_state'] not in {'masked', 'masked-runtime'},
                     'previously masked active unit requires manual review')

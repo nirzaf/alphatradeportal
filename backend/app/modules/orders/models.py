@@ -38,6 +38,7 @@ class Order(Base):
         ),
         CheckConstraint("total_amount >= 0", name="total_nonnegative"),
         CheckConstraint("item_count >= 0", name="item_count_nonnegative"),
+        CheckConstraint("inventory_effect_version >= 0", name="order_inventory_effect_version"),
         CheckConstraint("invoice_version >= 0", name="invoice_version_nonnegative"),
     )
 
@@ -63,6 +64,9 @@ class Order(Base):
     # current runtime inventory setting.
     inventory_reservation_active: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default="false"
+    )
+    inventory_effect_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
     )
     cancel_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     rejection_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -111,6 +115,13 @@ class OrderItem(Base):
     __tablename__ = "order_items"
     __table_args__ = (
         CheckConstraint("quantity > 0", name="quantity_positive"),
+        CheckConstraint(
+            "(price_source IS NULL AND price_rule_id IS NULL AND price_rule_version IS NULL AND pricing_revision IS NULL) OR "
+            "(price_source IS NOT NULL AND pricing_revision IS NOT NULL AND pricing_revision>0 AND "
+            "((price_source IN ('base','offer') AND price_rule_id IS NULL AND price_rule_version IS NULL) OR "
+            "(price_source IN ('buyer_rule','category_rule') AND price_rule_id IS NOT NULL AND price_rule_version IS NOT NULL AND price_rule_version>0)))",
+            name="order_item_price_provenance",
+        ),
         CheckConstraint("unit_price >= 0", name="unit_price_nonnegative"),
         CheckConstraint(
             f"price_unit IS NULL OR ({PRICE_UNIT_CHECK})", name="order_item_price_unit_allowed"
@@ -127,6 +138,13 @@ class OrderItem(Base):
     product_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("products.id"), nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     unit_price: Mapped[Decimal] = mapped_column(Numeric(14, 2), nullable=False)
+    # Null on historical/older-compatible writer rows: never infer old provenance.
+    price_source: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    price_rule_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("customer_price_rules.id", ondelete="RESTRICT"), nullable=True
+    )
+    price_rule_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    pricing_revision: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     # Null is retained for legacy lines whose historical price basis is unknown.
     price_unit: Mapped[str | None] = mapped_column(String(8), nullable=True)
     pieces_per_unit: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -149,6 +167,7 @@ class OrderStatusHistory(Base):
     """Append-only timeline of order state transitions (spec §9)."""
 
     __tablename__ = "order_status_history"
+    __table_args__ = (Index("ix_order_history_order_time_id", "order_id", "created_at", "id"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     order_id: Mapped[int] = mapped_column(
@@ -158,6 +177,9 @@ class OrderStatusHistory(Base):
     to_status: Mapped[str] = mapped_column(String(20), nullable=False)
     actor_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     actor_role: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    actor_name_snapshot: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    operator_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    operator_name_snapshot: Mapped[str | None] = mapped_column(String(120), nullable=True)
     reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     request_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

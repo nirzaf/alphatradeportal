@@ -1,7 +1,7 @@
 # VPS infrastructure and isolation model
 
 > **Status:** Current source-controlled topology; live state requires observation
-> **Last code audit:** 2026-09-03
+> **Last code audit:** 2026-10-30
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -9,7 +9,11 @@ This document describes the infrastructure expected from repository
 configuration. Container IDs, uptimes, host resources, firewall state,
 certificate expiry, tunnel IDs, and deployed release values are runtime
 observations and must be captured when needed; they are not made current by this
-file.
+file. Production variables, providers and the service/health matrix are owned by
+[Production configuration reference](./PRODUCTION_DEPLOYMENT.md), and the release,
+verification, recovery and rollback procedure by
+[Deployment](./DEPLOYMENT.md); this document names the host boundary those
+documents act on.
 
 ## Host ownership boundary
 
@@ -126,16 +130,16 @@ Do not assign a synthetic health status to the worker.
 
 Expected persistent paths under `/opt/ckc`:
 
-| Path                                                              | Purpose                                                                   | Release behavior                                                                                             |
-| ----------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `.env`                                                            | Root-only production secrets, mode `0600`                                 | Preserved; never archived or replaced                                                                        |
-| `.release.env`                                                    | Non-secret release SHA/version/time metadata                              | Written by staged release and activated                                                                      |
-| `.deployed-commit`                                                | Deployed exact SHA                                                        | Written on activation; use instead of `git rev-parse`                                                        |
-| `deploy-backups/`                                                 | Same-host source rollback snapshots                                       | Preserved; not a DB or RustFS backup                                                                         |
-| `backups/`                                                        | Approved local DB dump staging                                            | Preserved; must also be copied off-host                                                                      |
-| `backups/grafana/pre-<sha>-<timestamp>-<pid>.tar.gz` + `.sha256`  | Verified Grafana SQLite/data-volume snapshot on an image change           | Same-host rollback material only; preserve through the rollback window and do not treat as disaster recovery |
-| `nginx/ssl/`, `nginx/acme/`, `nginx/cache/`, `nginx/letsencrypt/` | TLS/runtime material                                                      | Preserved                                                                                                    |
-| `db-data/`, `rustfs-data/`                                        | Bind-data compatibility paths when present                                | Preserved                                                                                                    |
+| Path                                                              | Purpose                                                         | Release behavior                                                                                             |
+| ----------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `.env`                                                            | Root-only production secrets, mode `0600`                       | Preserved; never archived or replaced                                                                        |
+| `.release.env`                                                    | Non-secret release SHA/version/time metadata                    | Written by staged release and activated                                                                      |
+| `.deployed-commit`                                                | Deployed exact SHA                                              | Written on activation; use instead of `git rev-parse`                                                        |
+| `deploy-backups/`                                                 | Same-host source rollback snapshots                             | Preserved; not a DB or RustFS backup                                                                         |
+| `backups/`                                                        | Approved local DB dump staging                                  | Preserved; must also be copied off-host                                                                      |
+| `backups/grafana/pre-<sha>-<timestamp>-<pid>.tar.gz` + `.sha256`  | Verified Grafana SQLite/data-volume snapshot on an image change | Same-host rollback material only; preserve through the rollback window and do not treat as disaster recovery |
+| `nginx/ssl/`, `nginx/acme/`, `nginx/cache/`, `nginx/letsencrypt/` | TLS/runtime material                                            | Preserved                                                                                                    |
+| `db-data/`, `rustfs-data/`                                        | Bind-data compatibility paths when present                      | Preserved                                                                                                    |
 
 Production source is delivered from `git archive` and synchronized with
 protected `rsync --delete`. `.git`, build caches, test artifacts, and unrelated
@@ -175,12 +179,9 @@ autovacuum tuning, I/O timing, and `pg_stat_statements`. These values are
 configuration expectations, not proof that the live container is using them.
 
 Verify runtime values only through read-only SQL and record the observation
-time. The current Alembic head is derived from source with:
-
-```bash
-cd /opt/ckc
-PYTHONPATH=backend python3 scripts/migration_head.py
-```
+time. Deriving the current Alembic head from source is part of the release
+pre-flight sequence owned by
+[`DEPLOYMENT.md`](./DEPLOYMENT.md#pre-release-checks).
 
 ## Health model
 

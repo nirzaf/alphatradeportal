@@ -85,6 +85,7 @@ async def test_order_end_date_includes_full_utc_day_excludes_next_midnight(api_c
     assert invalid.status_code == 422
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_submission_replay_retains_owner_segment_without_buyer_leak(api_client):
     ids = await setup_sales()
     async with engine.connect() as db:
@@ -283,6 +284,7 @@ async def test_http_attribution_assignment_and_terminal_freeze(api_client):
     assert frozen.json()["detail"] == "SALES_ATTRIBUTION_LOCKED"
 
 
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_assignment_commits_one_coherent_snapshot_before_waiting_checkout(api_client):
     ids = await setup_sales()
     async with async_session() as assignment:

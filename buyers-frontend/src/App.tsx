@@ -16,6 +16,7 @@ import {
 } from "@alphatrade/shared";
 import { getAccessTokenClaims } from "@alphatrade/shared/auth";
 import { submitBuyerFeedback } from "@alphatrade/shared/api";
+import { readPublicGuide, savePublicGuide } from "@/pwa/publicOfflineGuide";
 import type { NotificationDestination } from "@alphatrade/shared/api";
 import {
   getSavedProductIds,
@@ -90,7 +91,34 @@ function AppContent() {
     user.role !== "catalog_staff" &&
     (user.role !== "super_admin" || superAdminElevated);
   const { portalData, isFetching, error } = usePortalData(canLoadBuyerPortal);
-  const { content: businessContent } = useBusinessContent(!!user);
+  const {
+    content: businessContent,
+    sourceContent,
+    sourceUpdatedAtMs,
+    sourceIsSuccess,
+  } = useBusinessContent(!!user);
+  useEffect(() => {
+    if (sourceIsSuccess && sourceContent && sourceUpdatedAtMs > 0) {
+      savePublicGuide(sourceContent, sourceUpdatedAtMs);
+    }
+  }, [sourceContent, sourceUpdatedAtMs, sourceIsSuccess]);
+  useEffect(() => {
+    let timer: number | undefined;
+    const scheduleExpiry = () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      const guide = readPublicGuide();
+      if (guide) {
+        const remaining = Date.parse(guide.fetched_at_utc) + 24 * 60 * 60 * 1000 - Date.now();
+        timer = window.setTimeout(scheduleExpiry, Math.max(0, remaining + 1));
+      }
+    };
+    scheduleExpiry();
+    window.addEventListener("storage", scheduleExpiry);
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer);
+      window.removeEventListener("storage", scheduleExpiry);
+    };
+  }, [sourceUpdatedAtMs]);
   const [catalogProductCache, setCatalogProductCache] = useState<Product[]>([]);
   const [favoriteIds, setFavoriteIds] = useState<number[]>([]);
   const [favoriteIdsLoading, setFavoriteIdsLoading] = useState(false);

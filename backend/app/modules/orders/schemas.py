@@ -12,6 +12,21 @@ class OrderItemCreate(BaseModel):
     quantity: int = Field(ge=1, le=100000)
     # Optional client-side price expectation; mismatches reject with PRICE_CHANGED data (§8.2)
     expected_unit_price: Decimal | None = None
+    expected_price_source: Literal["base", "offer", "category_rule", "buyer_rule"] | None = None
+    expected_price_rule_id: StrictStr | None = None
+    expected_price_rule_version: StrictInt | None = Field(default=None, gt=0, le=2147483647)
+    expected_pricing_revision: StrictInt | None = Field(default=None, gt=0, le=9223372036854775807)
+    expected_inventory_unit_version: StrictInt | None = Field(default=None, gt=0, le=2147483647)
+
+    @field_validator("expected_price_rule_id", mode="before")
+    @classmethod
+    def rule_id(cls, value):
+        if value is None:
+            return None
+        from app.modules.catalog.public import pricing_id
+
+        return pricing_id(value)
+
     expected_price_unit: PriceUnit | None = None
     expected_pieces_per_unit: StrictInt | None = Field(default=None, ge=1, le=2_147_483_647)
     expected_custom_unit_label: StrictStr | None = Field(default=None, max_length=40)
@@ -170,6 +185,7 @@ class ReorderItemOut(BaseModel):
     requested_quantity: int
     suggested_quantity: int | None = None
     current_price: Decimal | None = None
+    priced_for_quantity: int | None = None
     historical_price: Decimal | None = None
     current_price_unit: PriceUnit | None = None
     historical_price_unit: PriceUnit | None = None

@@ -20,6 +20,7 @@ import {
 } from "@/components/catalog/productRules";
 
 type CartContextType = {
+  buyerId: number | undefined;
   items: Record<number, number>;
   cartCount: number;
   productCount: number;
@@ -477,16 +478,18 @@ export function CartProvider({
     return { cartCount: count, productCount: productsCount, cartTotal: total };
   }, [cart, productsById]);
 
+  const identityMatches = checkoutIdentity.current === buyerId;
   const value = useMemo(
     () => ({
-      items: cart,
-      cartCount,
-      productCount,
-      cartTotal,
+      buyerId,
+      items: identityMatches ? cart : {},
+      cartCount: identityMatches ? cartCount : 0,
+      productCount: identityMatches ? productCount : 0,
+      cartTotal: identityMatches ? cartTotal : 0,
       checkoutDraft,
-      pendingSubmission,
-      checkoutLocked,
-      orderReceipt,
+      pendingSubmission: identityMatches ? pendingSubmission : null,
+      checkoutLocked: identityMatches && checkoutLocked,
+      orderReceipt: identityMatches ? orderReceipt : null,
       updateCheckoutDraft,
       setPendingSubmission,
       setCheckoutLocked,
@@ -503,6 +506,8 @@ export function CartProvider({
       refreshProductDetails,
     }),
     [
+      buyerId,
+      identityMatches,
       cart,
       cartCount,
       productCount,

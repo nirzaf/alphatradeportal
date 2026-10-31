@@ -27,6 +27,11 @@ def _default_request_id(request: Request) -> str:
 async def validation_error_handler(request: Request, exc: RequestValidationError):
     """Shape Pydantic validation failures into the spec error envelope (§13)
     instead of FastAPI's default `{"detail": [...]}` list."""
+    if request.url.path == "/api/v1/buyer/pricing/quote":
+        # The new quote contract never reflects invalid buyer selectors or values.
+        return JSONResponse(
+            status_code=422, content={"detail": "INPUT_INVALID", "code": "INPUT_INVALID"}
+        )
     messages = []
     field_errors = []
     for err in exc.errors():

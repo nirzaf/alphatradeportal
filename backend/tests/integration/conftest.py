@@ -64,6 +64,10 @@ async def reset_database(monkeypatch):
             await connection.execute(
                 text(f"TRUNCATE TABLE {quoted_table_names} RESTART IDENTITY CASCADE")
             )
+        if "pricing_revision" in table_names:
+            # Restore only the migrated singleton after isolated-test truncation;
+            # never seed commercial categories or buyer assignments.
+            await connection.execute(text("INSERT INTO pricing_revision(id,version) VALUES(1,1)"))
         # The migrated system templates are authorization data, not an allow-all
         # dependency override. Recreate their explicit seeds after fixture reset.
         for persona, grants in DEFAULT_PERMISSIONS.items():
@@ -173,3 +177,92 @@ async def api_client():
 async def dispose_engine_after_suite():
     yield
     await engine.dispose()
+
+
+@pytest.fixture
+async def ledger_virtual_locations(reset_database):
+    """Restore only virtual seed rows after truncation, never reinstall old DDL."""
+    parent = None
+    async with engine.begin() as db:
+        for kind in ("warehouse", "zone", "floor", "bin"):
+            existing = await db.scalar(
+                text(
+                    "SELECT id FROM inventory_locations WHERE kind=:kind AND is_system_unallocated"
+                ),
+                {"kind": kind},
+            )
+            if existing is None:
+                existing = await db.scalar(
+                    text(
+                        "INSERT INTO inventory_locations(parent_id,kind,code,name,is_system_unallocated) VALUES (:parent,:kind,'UNALLOCATED',:name,true) RETURNING id"
+                    ),
+                    {
+                        "parent": parent,
+                        "kind": kind,
+                        "name": f"Unallocated {kind} (virtual/legacy)",
+                    },
+                )
+            parent = existing
+    return parent
+
+
+@pytest.fixture
+async def initialized_inventory_ledger(ledger_virtual_locations):
+    """Opt-in isolated opening seed, after ordinary products/users/settings exist.
+
+    Keep legacy counter-writer tests unchanged until T012–T016 convert those paths.
+    No production initialization is wired to application startup or migrations.
+    """
+    from app.modules.inventory.bootstrap import initialize_product_inventory, read_opening_products
+    from app.platform.database.database import async_session
+
+    after_id = 0
+    receipts = []
+    while True:
+        async with async_session() as db:
+            plans = await read_opening_products(db, after_id=after_id)
+        if not plans:
+            break
+        for plan in plans:
+            async with async_session() as db, db.begin():
+                receipts.append(await initialize_product_inventory(db, plan))
+        after_id = plans[-1].product_id
+    return receipts
+
+
+@pytest.fixture
+async def legacy_buyer_session(reset_database, monkeypatch):
+    """Opt-in live Buyer session for older bearer-fixture lifecycle journeys.
+
+    Keep the existing mock-token transport, while the new reservation boundary
+    proves its real database session. New inventory journeys use signed JWTs.
+    Catalog reads, quotes and checkout revalidate this session through the
+    shared pricing fence, so any Buyer request reaching them needs this fixture.
+    """
+    from app.platform.auth import jwt_verifier
+
+    original = jwt_verifier.verify_access_token
+    async with engine.begin() as db:
+        await db.execute(
+            text(
+                "INSERT INTO auth_users(id,name,email,email_verified) VALUES ('integration-buyer','Buyer','buyer@example.com',true)"
+            )
+        )
+        await db.execute(
+            text(
+                "INSERT INTO auth_sessions(id,user_id,token,expires_at,updated_at) VALUES ('legacy-ledger-buyer-session','integration-buyer','synthetic-legacy-ledger-session',NOW()+INTERVAL '1 day',NOW())"
+            )
+        )
+
+    async def with_live_session(token):
+        identity = await original(token)
+        if identity.get("sub") == "integration-buyer":
+            identity = {**identity, "session_id": "legacy-ledger-buyer-session"}
+        return identity
+
+    monkeypatch.setattr(jwt_verifier, "verify_access_token", with_live_session)
+
+
+@pytest.fixture
+async def ledger_buyer_session(initialized_inventory_ledger, legacy_buyer_session):
+    """Combine an initialized opening ledger with the live legacy test session."""

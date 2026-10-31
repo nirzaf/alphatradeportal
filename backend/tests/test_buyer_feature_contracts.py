@@ -21,7 +21,13 @@ async def test_draft_normalization_conflicts_clear_and_restore_notices(monkeypat
         features, "get_runtime_values", AsyncMock(return_value={"enable_inventory": True})
     )
     product = SimpleNamespace(
-        id=1, minimum_order=10, order_increment=6, max_quantity=27, stock=25, reserved_stock=0
+        id=1,
+        minimum_order=10,
+        order_increment=6,
+        max_quantity=27,
+        stock=25,
+        reserved_stock=0,
+        non_sellable_stock=0,
     )
     db = MagicMock()
     db.execute = AsyncMock(return_value=FakeResult(rows=[product]))

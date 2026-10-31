@@ -11,6 +11,7 @@ import {
   SupportSessionBoundary,
 } from "@alphatrade/shared";
 import App from "./App";
+import PublicOfflineGuide from "./pwa/PublicOfflineGuideView";
 import "./index.css";
 
 void initializeSupportSession("buyer").then(() => {
@@ -30,6 +31,7 @@ void initializeSupportSession("buyer").then(() => {
                 <PwaBoundary
                   enabled={import.meta.env.PROD && !import.meta.env.PWA_REMOVING}
                   release={import.meta.env.VITE_RELEASE_SHA}
+                  publicOfflineContent={<PublicOfflineGuide />}
                 >
                   <LogoutNotice />
                   <App />

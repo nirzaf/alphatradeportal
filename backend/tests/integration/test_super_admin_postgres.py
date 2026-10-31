@@ -766,6 +766,57 @@ async def test_concurrent_demotion_preserves_one_active_super_admin(api_client, 
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("initialized_inventory_ledger")
+async def test_legacy_order_without_unit_snapshot_cannot_be_silently_reallocated(api_client):
+    async with engine.begin() as connection:
+        buyer_id = await connection.scalar(
+            text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'")
+        )
+        product_id = await connection.scalar(text("SELECT id FROM products WHERE sku='INT-TEA'"))
+        order_id = await connection.scalar(
+            text(
+                "INSERT INTO orders(order_number,buyer_id,total_amount,status,item_count,currency,inventory_reservation_active) "
+                "VALUES('AT-LEGACY-UNIT',:buyer,200,'rejected',1,'LKR',false) RETURNING id"
+            ),
+            {"buyer": buyer_id},
+        )
+        await connection.execute(
+            text(
+                "INSERT INTO order_items(order_id,product_id,quantity,unit_price,fulfilled_quantity) "
+                "VALUES (:order,:product,2,100,0)"
+            ),
+            {"order": order_id, "product": product_id},
+        )
+    response = await api_client.post(
+        f"/api/super-admin/orders/{order_id}/override-decision",
+        headers=AUTH,
+        json={
+            "decision": "approved",
+            "reason": "Review the legacy unknown unit",
+            "confirmation": "AT-LEGACY-UNIT",
+        },
+    )
+    assert (
+        response.status_code == 409 and response.json()["code"] == "INVENTORY_ALLOCATION_MISMATCH"
+    )
+    async with engine.connect() as connection:
+        assert (
+            await connection.scalar(
+                text("SELECT status FROM orders WHERE id=:id"), {"id": order_id}
+            )
+            == "rejected"
+        )
+        assert (
+            await connection.scalar(
+                text("SELECT reserved_stock FROM products WHERE id=:id"), {"id": product_id}
+            )
+            == 0
+        )
+        assert await connection.scalar(text("SELECT count(*) FROM reservation_allocations")) == 0
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("initialized_inventory_ledger")
 async def test_eligible_order_override_commits_inventory_history_notification_outbox_and_audit(
     api_client,
 ):
@@ -783,7 +834,7 @@ async def test_eligible_order_override_commits_inventory_history_notification_ou
         )
         await connection.execute(
             text(
-                "INSERT INTO order_items (order_id,product_id,quantity,unit_price,fulfilled_quantity) VALUES (:order,:product,2,100,0)"
+                "INSERT INTO order_items (order_id,product_id,quantity,unit_price,fulfilled_quantity,price_unit,pieces_per_unit) VALUES (:order,:product,2,100,0,'each',1)"
             ),
             {"order": order_id, "product": product_id},
         )
@@ -791,6 +842,8 @@ async def test_eligible_order_override_commits_inventory_history_notification_ou
     listing = await api_client.get("/api/super-admin/orders?search=AT-OVERRIDE-1", headers=AUTH)
     assert listing.status_code == 200
     assert listing.json()["items"][0]["impact"]["inventory"] == "reserve_stock"
+    async with engine.connect() as connection:
+        before_audit = await connection.scalar(text("SELECT count(*) FROM audit_events"))
     changed = await api_client.post(
         f"/api/super-admin/orders/{order_id}/override-decision",
         headers=AUTH,
@@ -815,7 +868,17 @@ async def test_eligible_order_override_commits_inventory_history_notification_ou
         assert await connection.scalar(text("SELECT count(*) FROM order_status_history")) == 1
         assert await connection.scalar(text("SELECT count(*) FROM notifications")) == 1
         assert await connection.scalar(text("SELECT count(*) FROM email_outbox")) == 1
-        assert await connection.scalar(text("SELECT count(*) FROM audit_events")) == 2
+        assert (
+            await connection.scalar(text("SELECT count(*) FROM audit_events")) == before_audit + 3
+        )
+        assert (
+            await connection.scalar(
+                text(
+                    "SELECT count(*) FROM audit_events WHERE event_type='inventory_command_posted'"
+                )
+            )
+            == 2
+        )
 
     old_token = generate_invoice_token("AT-OVERRIDE-1", order_id, 1)
     rejected = await api_client.post(
@@ -866,7 +929,17 @@ async def test_eligible_order_override_commits_inventory_history_notification_ou
         assert await connection.scalar(text("SELECT count(*) FROM order_status_history")) == 3
         assert await connection.scalar(text("SELECT count(*) FROM notifications")) == 3
         assert await connection.scalar(text("SELECT count(*) FROM email_outbox")) == 3
-        assert await connection.scalar(text("SELECT count(*) FROM audit_events")) == 6
+        assert (
+            await connection.scalar(text("SELECT count(*) FROM audit_events")) == before_audit + 9
+        )
+        assert (
+            await connection.scalar(
+                text(
+                    "SELECT count(*) FROM audit_events WHERE event_type='inventory_command_posted'"
+                )
+            )
+            == 4
+        )
 
     stale_download = await api_client.get(f"/api/invoices/{old_token}")
     assert stale_download.status_code == 401
@@ -1007,6 +1080,7 @@ async def test_concurrent_outbox_workers_skip_locked_rows(monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_routes_enqueue_outbox_without_inline_send(api_client, monkeypatch):
     delivered: list[str] = []
 

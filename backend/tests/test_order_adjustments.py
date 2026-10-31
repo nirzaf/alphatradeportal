@@ -14,6 +14,16 @@ from app.modules.orders.schemas import (
 from .conftest import FakeResult, FakeSession
 
 
+@pytest.fixture(autouse=True)
+def order_fence_boundary(monkeypatch):
+    async def fence(db, identifiers, **kwargs):
+        for identifier in identifiers:
+            db.info[("inventory_order_scope", identifier)] = True
+        return identifiers
+
+    monkeypatch.setattr("app.modules.orders.admin_router.fence_order_inventory_effects", fence)
+
+
 @pytest.mark.asyncio
 async def test_order_item_adjustment_records_audit_on_alteration():
     admin = User(

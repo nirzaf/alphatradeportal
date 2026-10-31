@@ -15,6 +15,11 @@ from app.modules.administration import business_content_router as business_conte
 from app.modules.administration import communications_router as communications
 from app.modules.administration import router as super_admin
 from app.modules.administration import system_logs_router as system_logs
+from app.modules.administration.customer_category_router import (
+    buyer_router as buyer_price_category_router,
+)
+from app.modules.administration.customer_category_router import router as customer_category_router
+from app.modules.administration.pricing_router import router as pricing_router
 from app.modules.administration.public import get_values as admin_get_values
 from app.modules.administration.public import load_effective_access, lock_security_profile_rows
 from app.modules.analytics import router as analytics
@@ -24,11 +29,30 @@ from app.modules.buyers import onboarding_router as onboarding
 from app.modules.buyers import sales_router as buyer_sales
 from app.modules.buyers import users_router as users
 from app.modules.buyers.public import load_user_for_auth
+from app.modules.catalog import import_router as catalog_imports
 from app.modules.catalog import products_router as products
+from app.modules.catalog import quote_router as buyer_pricing
 from app.modules.catalog import router as catalog
 from app.modules.catalog import uploads_router as uploads
 from app.modules.feedback import router as feedback
 from app.modules.feedback import super_admin_router as super_admin_feedback
+from app.modules.inventory import (
+    adjustment_router,
+    count_router,
+    location_router,
+    movement_router,
+    read_router,
+)
+from app.modules.inventory.public import (
+    initialize_inventory_product,
+    inventory_unit_changes_blocked,
+    lock_inventory_opening_location,
+    prepare_inventory_products,
+    prepare_reviewed_inventory_products,
+    preview_adjustment_plan,
+    submit_adjustment_plan,
+    validate_inventory_unit_change,
+)
 from app.modules.media import router as media
 from app.modules.notifications import router as notifications
 from app.modules.notifications import stock_alerts_router
@@ -38,14 +62,17 @@ from app.modules.notifications.public import (
     notification_listener,
     notify_image_enhancement_ready,
 )
+from app.modules.orders import activity_router as order_activity
 from app.modules.orders import admin_router as admin_orders
 from app.modules.orders import claims_router as order_claims
+from app.modules.orders import picking_router, return_router
 from app.modules.orders import router as orders
 from app.modules.orders import sales_router as order_sales
 from app.modules.reporting import admin_buyers_router as reporting_admin_buyers
 from app.modules.reporting import cockpit_router as reporting_cockpit
 from app.modules.reporting import portal_router as portal
 from app.modules.reporting import sales_router as sales_reporting
+from app.modules.tasks import router as internal_tasks
 from app.platform.auth.dependencies import register_user_loader
 from app.platform.auth.policy import register_policy_loader, register_security_user_locker
 from app.platform.concurrency import close_cpu_executor
@@ -54,6 +81,7 @@ from app.platform.http.client import close_http_clients
 from app.platform.http.exceptions import register_exception_handlers
 from app.platform.http.health import router as health_router
 from app.platform.http.middleware import register_middleware
+from app.platform.inventory_hooks import register_inventory_initializer
 from app.platform.notification_hooks import (
     register_image_enhancement_notifier,
     register_notification_writer,
@@ -84,6 +112,16 @@ register_user_loader(load_user_for_auth)
 register_policy_loader(load_effective_access)
 register_security_user_locker(lock_security_profile_rows)
 register_settings_provider(admin_get_values)
+register_inventory_initializer(
+    initialize_inventory_product,
+    prepare=prepare_inventory_products,
+    validate_unit_change=validate_inventory_unit_change,
+    validate_unit_changes=inventory_unit_changes_blocked,
+    prepare_reviewed=prepare_reviewed_inventory_products,
+    lock_opening_location=lock_inventory_opening_location,
+    preview_adjustment=preview_adjustment_plan,
+    submit_adjustment=submit_adjustment_plan,
+)
 register_notification_writer(create_notification)
 register_image_enhancement_notifier(notify_image_enhancement_ready)
 
@@ -132,6 +170,10 @@ app = FastAPI(
 register_middleware(app)
 register_exception_handlers(app)
 
+app.include_router(customer_category_router)
+app.include_router(pricing_router)
+app.include_router(buyer_pricing.router)
+app.include_router(buyer_price_category_router)
 app.include_router(health_router)
 app.include_router(system_logs.router)
 app.include_router(business_content.router)
@@ -152,6 +194,16 @@ app.include_router(catalog.router)
 app.include_router(orders.router)
 app.include_router(order_claims.router)
 app.include_router(admin_orders.router)
+app.include_router(order_activity.router)
+app.include_router(location_router.router)
+app.include_router(movement_router.router)
+app.include_router(read_router.router)
+app.include_router(adjustment_router.router)
+app.include_router(count_router.router)
+app.include_router(picking_router.router)
+app.include_router(return_router.router)
+app.include_router(catalog_imports.router)
+app.include_router(internal_tasks.router)
 app.include_router(products.catalog_router)
 app.include_router(products.admin_product_bulk_router)
 app.include_router(products.admin_products_router)

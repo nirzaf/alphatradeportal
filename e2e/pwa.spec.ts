@@ -25,6 +25,45 @@ for (const portal of portals) {
     test.beforeEach(async ({ request }) => {
       await request.post(`${origin}/__pwa-test/version?value=a`);
     });
+    if (portal.name === "Alpha Trade Centre") {
+      test("saved public delivery guide stays separate from offline business actions", async ({
+        page,
+        context,
+      }) => {
+        await controlled(page, origin);
+        await expect
+          .poll(() => page.evaluate(() => localStorage.getItem("atc:public-offline-guide:v1")))
+          .not.toBeNull();
+        const snapshot = await page.evaluate(() =>
+          localStorage.getItem("atc:public-offline-guide:v1")!,
+        );
+        expect(snapshot).toContain("Islandwide wholesale delivery");
+        for (const forbidden of ["support_mobile", "private@example.test", "99999", "promo_banner"])
+          expect(snapshot).not.toContain(forbidden);
+        await context.setOffline(true);
+        await page.reload();
+        await expect(page.getByRole("heading", { name: "Connection required" })).toBeVisible();
+        await page.getByRole("button", { name: "Read saved delivery guide" }).click();
+        await expect(
+          page.getByRole("heading", { name: "Islandwide wholesale delivery" }),
+        ).toBeVisible();
+        await expect(page.getByText(/may be out of date/i)).toBeVisible();
+        await expect(page.locator('[data-release="pwa-test-a"]')).toBeHidden();
+        await page.getByRole("button", { name: "Close delivery guide" }).click();
+        await expect(page.getByRole("button", { name: "Read saved delivery guide" })).toBeFocused();
+        await context.setOffline(false);
+        await expect(page.getByRole("heading", { name: "Connection required" })).toBeVisible();
+        const cached = await page.evaluate(async () => {
+          const keys = await Promise.all(
+            (await caches.keys()).map(async (name) =>
+              (await (await caches.open(name)).keys()).map((request) => request.url),
+            ),
+          );
+          return keys.flat();
+        });
+        expect(cached.some((url) => new URL(url).pathname.startsWith("/api/"))).toBe(false);
+      });
+    }
     test("manifest, static cache, offline cold launch and no API/mutation replay", async ({
       page,
       context,
@@ -149,7 +188,13 @@ for (const portal of portals) {
         await summary.focus();
         await page.keyboard.press("Enter");
         const options = page.getByRole("complementary", { name: "App options" });
-        await expect(options.getByText(/Offline access is limited/)).toBeVisible();
+        await expect(
+          options.getByText(
+            portal.name === "Alpha Trade Centre"
+              ? /Offline access includes the app shell/
+              : /Offline access is limited/,
+          ),
+        ).toBeVisible();
         const box = await options.boundingBox();
         expect(box).not.toBeNull();
         expect(box!.x).toBeGreaterThanOrEqual(0);

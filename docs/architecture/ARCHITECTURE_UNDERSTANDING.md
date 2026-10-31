@@ -10,7 +10,7 @@ refresh or check this model lives in
 >
 > **Last code audit:** 2026-09-03 on current `main`
 >
-> **Backend migration head:** `060_sales_reporting_targets`
+> **Backend migration head:** `068_internal_tasks`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -605,3 +605,187 @@ The catalog public facade exposes `AdminCategoryResponse`,
 `effective_category_condition`, and `project_categories` for the reporting
 bootstrap. Reporting retains its name list while sharing catalog-owned ancestry
 and effective-activity rules rather than duplicating tree logic.
+
+Local physical-return storage supplement (T026): orders owns physical return,
+receipt, disposition and terminal-operation facts in migration 065, independently
+from claim decisions and report-only sales adjustments. Inventory's public facade
+now exports the existing InventoryOperation/Quantity/Version input primitives for
+return contracts; no private inventory-module import or second posting writer is
+introduced. T026 itself enabled no endpoint or stock mutation. T027 now mounts scoped
+authorization/read below; stock posting remains deferred. Compatibility declaration is additive; its tested no-op
+downgrade/idempotent re-upgrade preserves facts without proving older binaries or
+production recovery. Current acceptance remains Partial.
+
+T027 return authorization adds only orders-owned services/router with fixed finite
+capability classifications. Shared physical UUID locking/availability is exported
+through inventory/public.py; inventory checks a fixed return ownership relation
+without importing orders models. Existing writer order and policy/session fences
+remain intact, and no second stock posting path is introduced. Authorization/read
+has local API/database acceptance; receipt and disposition remain separate tasks.
+
+T028 receipt boundary: orders validates delivered-order/return ownership, actual
+remaining quantities, optimistic version and evidence, while inventory owns active
+physical paths, initialized unit basis and the existing quarantine posting writer.
+ReturnReceiptStockLine and post_return_receipt are finite public-facade contracts;
+no private cross-module ORM import or second writer is introduced. Policy/UUID/
+order/header locks precede nonlocking sealed scope reads, location/product/balance
+locks and late line projection updates. A real lock probe verifies C03 precedence.
+Immutable receipt reconstruction and current return projection remain distinct;
+exact retry has one effect. Financial/report effects are out of this path. Source
+acceptance is local only; production and the partial wave remain held.
+
+T029 disposition boundary: orders owns receipt identity, independent inspector,
+remaining authorized/disposed quantities and explicit terminal waiver. It calls only
+inventory/public.post_return_disposition, which uses the canonical posting writer
+with a finite return_restock/return_write_off body hash. One mixed command releases
+all inspected quarantine and removes only written-off hand stock. Inventory owns
+physical locks; return projection lines update afterward. No financial module is
+called. No-stock terminal operations seal their own append-only action result for
+exact current-authority replay. Three private routes are capability-classified.
+The T007 archive guard reads a fixed indexed return-reference contract without
+importing orders models or locking return headers from a location-owned context.
+This preserves C03 while refusing unfinished references even on empty bins. The
+wave remains undeployed; T030 UI is described below and activation/recovery gates remain.
+
+T030 order-owned physical-return UI adds no navigation destination or generic state
+manager. AdminOrderDetailModal coordinates its dirty part with existing attribution,
+adjustment and note guards. PhysicalReturnsPanel/PhysicalReturnForm own bounded
+choices, frozen preview state, capability-separated actions and current receipt
+history; the API client owns all HTTP calls and generated DTOs. Identity/access-
+scoped QueryClient keys keep pending exact requests volatile across ordinary dialog
+reopen, purge them on identity/authority loss, and never persist auth or business
+data to browser durable storage. All mutations disable transport auto-retry.
+
+The orders-owned options and flat receipt-line GETs solve missing UI IDs without
+modifying shared Buyer claim DTOs or importing private inventory models. Current
+balance/unit previews use the existing inventory read API; final authority and
+capacity remain server-owned under C03. Original replay receipts remain distinct
+from current GET projections. No financial/report adjustment dependency is added.
+
+T031 catalog persistence boundary: CustomerCategory, BuyerPriceCategory,
+PricingRevision and PricingOperation live in catalog/customer_pricing_models.py.
+Administration will coordinate buyer eligibility through approved public boundaries;
+catalog references portal_users by FK identity and does not import buyers. The model
+registry composes the four models; catalog/public.py exports them deliberately.
+Frozen 066 seeds only the revision singleton, no category or buyer mapping. Existing
+business_type, report snapshots, auth and base/offer pricing remain untouched. Native
+immutability/version/JSON/FK guards retain evidence; authorized category/assignment
+commands and pricing fences are still T032/T033. No runtime resolver/cursor/checkout
+change or old-order backfill occurs at this storage milestone.
+
+T032 administration coordinates commercial definition authority through current
+policy/catalog public boundaries. catalog/customer_pricing.py owns the shared domain
+UUID fence, pricing advisory fence (6401042902) and single-revision update, avoiding
+administration imports from a future catalog resolver. CustomerCategory models and
+helpers are deliberately exported through catalog/public.py. The private router
+classifies every method and sanitizes validation; writes use function-scoped
+commit-before-response. Same-value versioned PATCH is a no-op; creation replay is
+an immutable receipt, not current GET state. Archive reads assignment and the future
+rule-reference contract under the same exclusive pricing boundary. No buyer profile,
+auth persona or resolver change occurs; T033 owns explicit assignment validation.
+
+T033 extends the same administration-owned category service/router, importing User
+only via buyers/public.py; catalog still has no buyer-module dependency. Read-only
+buyer/category/mapping data is pinned with the shared pricing advisory fence and
+current authority recheck. Writes retain the policy/UUID/exclusive-pricing/buyer/
+category/late-mapping order and recheck authority after waits without reacquiring
+policy locks. Original actor/body/buyer-bound results live in PricingOperation;
+no-op results are sealed too, without inventing a mapping row. Absent reads use
+version 0; first actual mapping starts at 1 per amended D06/C08. Current GET labels
+and original mutation receipts are distinct. No profile/role/sales-owner or order
+price mutation, default assignment, auth directory or catalog resolver change is
+introduced. The private GET/PUT pair is finite-route classified; T034 adds UI below.
+
+T034 keeps the commercial panel lazy under the Admin catalog URL namespace
+(`catalogView=commercialPricing`), with native links and the existing App dirty
+navigation guard. Product catalog requests are disabled there. Private category
+and minimal buyer picker reads live in the same administration owner/router;
+reader projections never reuse the general auth directory. The feature API uses
+generated schemas; create/PUT exact volatile retry and PATCH fresh-version review
+remain distinct. Identity/access/support scope keys private reads and pending
+commands; it is memory only, with authority loss clearing the previous context.
+No React Query persistence, pricing-rule resolver or new navigation framework.
+
+T035 extends the catalog-owned commercial model set with CustomerPriceRule and
+strict customer_pricing_schemas.py commands. Administration may use its explicit
+public model export for orchestration; catalog imports no buyer implementation.
+Frozen 066 stores coherent immutable selling-unit/target/threshold identities,
+finite LKR prices, restrictive FKs and active descending candidate indexes. The
+existing pricing singleton/fence is reused, not a competing counter/lock; the fixed
+key is distinct from policy and acquired before target/product/rule rows. Real
+rule-table predicates replace earlier to_regclass/prospective-schema probes in
+category archive and product unit validation. No contextual resolver/API added here.
+
+T036 composition mounts administration/pricing_router.py with finite exact route
+inventory and public catalog DTOs. pricing_service.py alone coordinates active Buyer
+eligibility through buyers/public.User; catalog owns CustomerPriceRule, exact schemas,
+validate_price_bands, pricing UUID/fence and revision. No feature cycle is introduced.
+All private rule reads require management scope; no Buyer rule-directory route exists.
+
+Catalog product writers and new-product inventory preparation now take the pricing
+fence in C03 order, not after location/product locks. Existing patch/status/replace
+capture before/after commercial state; creates and bulk bump revision once for their
+complete effective command. Checkout shared context begins after idempotent old-order
+replay and inventory effect UUID but before buyer/order/product locks. Post-wait
+refresh_product_writer and Buyer/session checks reuse current platform authority
+without retaking earlier policy locks. Immutable creation receipts are distinct from
+versioned current reads/PATCH. No price resolver change is implied at this step.
+
+T037 keeps deterministic context-price policy inside catalog/customer_pricing.py
+and adds exact explicit facade exports only. Its mandatory PricingContext carries
+server-derived effective principal, nullable category/assignment version and real
+singleton revision; staff contexts intentionally omit Buyer/category selectors.
+The pure resolver and correlated SQL agree on greatest eligible target bands,
+exact money, unit validity and stable equal-price precedence. Batch loading reads
+at most two selected rules per product in at most two queries for the full batch;
+no Buyer implementation import, runtime cache or per-product request loop.
+Shared pricing fence ownership is retained for the request transaction, never
+reacquired after product locks. Runtime routes still await T038/T039 integration.
+
+T038 threads the server-derived PricingContext through products_router and the
+reporting compatibility bootstrap using explicit catalog/public helpers. One batch
+loader resolves current minimum-quantity rows; private Buyer rule identities do not
+enter catalog DTOs. The canonical service shares its correlated price expression
+across ORDER BY, cursor predicates/values and price facets. Cursor fingerprints bind
+principal, assignment version, pricing revision and query context; offer-boundary
+expiry remains enforced. No personalized TTL cache, cross-feature Buyer import,
+new API route, schema migration or frontend state framework is added. Typed additive
+catalog/bootstrap metadata and generated API types are synchronized. Cart/quote/order
+integration remains the next separately verified scope.
+
+T039 composes catalog/quote_router.py with exact Buyer route classification. The
+catalog owner supplies batch quantity resolution; inventory delegates product locks,
+quantity/stock checks and immutable line projections, while orders owns idempotency,
+policy/session freshness and atomic creation. The policy fence and refreshed session
+precede old receipt replay; shared pricing precedes Buyer/order/product locks for
+new work. Frozen still-new066 adds nullable retained line provenance and its guarded
+immutable snapshots without backfilling old orders. Previous065 compatibility is a
+storage-only statement; the separate063 writer/Recovery Point barrier still applies.
+No role grant, external queue or front-end cache is introduced.
+
+T040 keeps quote transport in buyers-frontend/src/api/pricing.ts and pure identity/
+quantity response guards in components/catalog/quoteState.ts. CartDrawer coordinates
+existing detail hydration, one read quote, AbortController and current-key checks;
+server decimals are retained as strings in the existing BuyerOrderPayload. CartProvider
+continues to own the single pending-submission key/body and now fails closed during
+an identity transition. Shared typed product mapping carries minimum-priced quantity
+and the availability hint; ProductCard and existing locale dictionaries render it.
+No persisted quote, new state manager, retry queue or global formatter is introduced.
+
+T041 adds only a catalog-owned require_workbook_parser boundary and three exact
+local runtime pins in the repository-generated hashed runtime/test locks. The
+boundary refuses absent or explicitly disabled defusedxml protection before any
+workbook loader is returned. It does not yet accept data or add a route; bounded
+CSV/XLSX handling and CPU-offload ownership remain T042. The source of the pins
+is requirements.in; reproducible locks are generated by pnpm run lock:py.
+
+T042 extends catalog/import_parser.py with pure ParsedSheet/ParsedRow/ParseIssue
+contracts and bounded in-memory CSV/table-XLSX decoding. ZIP members are allowlisted;
+central-directory entry limits before archive object allocation, metadata limits,
+streaming CRC/size checks, defused XML, internal relationship
+resolution and ordered bounded worksheet coordinates precede openpyxl. Workbook
+iterators reset declared dimensions; selection is explicit for multiple nonempty
+sheets, and finally closes the workbook. CSV uses explicit delimiter choices and
+preserves physical source row numbers. The async adapter delegates to the existing
+CPU executor, not a new worker. No file upload persistence, network, route, SKU
+mutation or plan creation is introduced by this parser milestone.

@@ -7,6 +7,7 @@ idempotent replays must never duplicate notifications.
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
+from unittest.mock import AsyncMock
 
 import pytest
 from app.modules.notifications.email_outbox import EmailOutbox
@@ -33,6 +34,8 @@ def buyer_identity(monkeypatch):
         return {"sub": "auth-1", "email": "buyer@example.com", "mfa": False}
 
     monkeypatch.setattr("app.platform.auth.jwt_verifier.verify_access_token", fake_verify)
+    # This unit substitutes JWT verification; signed PG tests exercise live revocation.
+    monkeypatch.setattr("app.modules.orders.router.validate_normal_session", AsyncMock())
 
 
 def make_admin(admin_id=1, email="admin@example.com", role="admin", status="active"):

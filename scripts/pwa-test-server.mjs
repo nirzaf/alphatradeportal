@@ -36,6 +36,34 @@ for (const [index, portal] of [
         res.end("null");
         return;
       }
+      if (
+        ["/api/business-content", "/api/v1/business-content"].includes(url.pathname) &&
+        req.method === "GET"
+      ) {
+        res.end(
+          JSON.stringify({
+            content: {
+              delivery_enabled: true,
+              pickup_enabled: true,
+              // Exercise the exact backend defaults allowed by the offline validator.
+              delivery_headline: "Islandwide wholesale delivery",
+              delivery_coverage:
+                "We deliver to all 25 districts in Sri Lanka with reliable wholesale logistics.",
+              delivery_metro_dispatch:
+                "Metro dispatch: 24 to 48 hours for Western & Central provinces.",
+              delivery_outstation_dispatch:
+                "Outstation dispatch: 48 to 72 hours for Northern, Eastern & Southern provinces.",
+              delivery_self_pickup: "Self-pickup: Central Warehouse pickup available on weekdays.",
+              localized: {},
+              support_mobile_number: "+94 77 123 4567",
+              finance_contact_message: "private@example.test",
+              delivery_free_threshold: 99999,
+              promo_banner_url: "https://example.test/banner",
+            },
+          }),
+        );
+        return;
+      }
       if (url.pathname === "/api/v1/pwa-probe" && req.method === "GET") {
         res.end(JSON.stringify({ synthetic: "private-not-cacheable" }));
         return;
