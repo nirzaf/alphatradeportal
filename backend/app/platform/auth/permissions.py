@@ -3,7 +3,7 @@
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
-REGISTRY_VERSION = 3
+REGISTRY_VERSION = 4
 STAFF_PERSONAS = frozenset({"admin", "catalog_staff"})
 
 
@@ -140,6 +140,13 @@ _CATALOG = (
         "Review another operator's inventory correction or count",
         frozenset({"admin"}),
         ("inventory.read",),
+        True,
+    ),
+    Permission(
+        "inventory.alerts.manage",
+        "Configure product low-stock thresholds and staff alert recipients",
+        frozenset({"admin"}),
+        ("catalog.read",),
         True,
     ),
     Permission(
