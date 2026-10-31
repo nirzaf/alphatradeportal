@@ -1010,15 +1010,40 @@ def evidence(require_receipt=True):
 def fresh_recovery_point(metadata, now=None):
     require(metadata.get('database', {}).get('archiveAvailable') is True,
             'Recovery Point database archive is unavailable')
+    now = now or datetime.now(timezone.utc)
     created = metadata.get('createdAt')
     require(type(created) is str, 'Recovery Point creation timestamp is missing')
     try:
         timestamp = datetime.fromisoformat(created.replace('Z', '+00:00'))
         require(timestamp.utcoffset() is not None, 'Recovery Point timestamp must include timezone')
-        age = ((now or datetime.now(timezone.utc)) - timestamp).total_seconds()
+        timestamp = timestamp.astimezone(timezone.utc)
+        age = (now - timestamp).total_seconds()
     except (ValueError, OverflowError) as exc:
         raise ValueError('Recovery Point creation timestamp is invalid') from exc
     require(0 <= age <= 90 * 60, 'Recovery Point must be verified within the past 90 minutes')
+
+    component_reports = (
+        ('database.completedAt', metadata.get('database', {}).get('completedAt'), 5400),
+        ('media.completedAt', metadata.get('media', {}).get('completedAt'), 1800),
+        ('verification.backupCompletedAt',
+         metadata.get('verification', {}).get('backupCompletedAt'), 90000),
+        ('verification.mediaReferencesCompletedAt',
+         metadata.get('verification', {}).get('mediaReferencesCompletedAt'), 90000),
+    )
+    for label, completed, max_age in component_reports:
+        require(type(completed) is str, label + ' timestamp is missing')
+        try:
+            completed_at = datetime.fromisoformat(completed.replace('Z', '+00:00'))
+            require(completed_at.utcoffset() is not None,
+                    label + ' timestamp must include timezone')
+            completed_at = completed_at.astimezone(timezone.utc)
+        except (ValueError, OverflowError) as exc:
+            raise ValueError(label + ' timestamp is invalid') from exc
+        component_age = (now - completed_at).total_seconds()
+        require(0 <= component_age <= max_age,
+                label + ' report is stale or future-dated')
+        require(completed_at <= timestamp,
+                label + ' report postdates the Recovery Point record')
 
 def archive(sha, destination):
     repo = protected(ROOT / 'source.git', directory=True)

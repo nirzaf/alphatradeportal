@@ -403,18 +403,26 @@ already active — `alphatrade-postgres-archive.timer`,
 `alphatrade-media-backup.timer`, `alphatrade-media-reconcile.timer`, and
 `alphatrade-backup-verify.timer` — waits up to two hours for in-flight backup
 jobs to drain, and then runs a fresh PostgreSQL archive, a full media reconcile,
-a complete RustFS manifest, and backup verification in that order. It records
-the point through `scripts/record-recovery-point.py` with a `not-before`
-watermark set strictly after the checkpoint window opens, so a recorded point
-can only ever describe state newer than the activated release. Timers that were
-active are restored on every exit path.
+a complete RustFS manifest, the off-host RustFS/SharePoint verifier, the
+database media-reference verifier, and the backup-health gate in that order.
+The two verifiers are invoked explicitly rather than through the host-installed
+`alphatrade-backup-verify.service`, whose `ExecStart` may differ across deployed
+releases. The recorder independently requires successful, timezone-aware,
+non-future reports within the same freshness limits as the health gate: 90
+minutes for PostgreSQL, 30 minutes for media, and 25 hours for each verifier.
+It records the point with a `not-before` watermark set strictly after the
+checkpoint window opens, so every component must describe state newer than the
+activated release. Timers that were active are restored on every exit path.
 
 A point is accepted only when it reports `verified`, its `recoveryPointId`
 matches `RP-YYYYMMDD-HHMMSS`, its `applicationReleaseSha` equals the deployed
-SHA, and it carries both a database checksum and a media manifest checksum.
-No more than three verified points are retained. The Recovery Point definition
-and restore semantics belong to [Reliability](./RELIABILITY.md); this runbook
-only sequences the step.
+SHA, it carries both a database checksum and a media manifest checksum, and all
+four component reports are independently fresh. The recovery-controlled
+release validator repeats those component timestamp checks; a recent record
+timestamp cannot make a stale verifier result acceptable. No more than three
+verified points are retained. The Recovery Point definition and restore
+semantics belong to [Reliability](./RELIABILITY.md); this runbook only sequences
+the step.
 
 Failure behaviour here differs from the health gates. The wrapper marks the
 deployment as no longer rollback-eligible the moment health is accepted, so a
@@ -789,6 +797,12 @@ incompatible or incomplete evidence. The old `fad70ddc` application is permitted
 only while the database is still exactly schema 058. The retained `7748c2a2`
 application supports schema 060/registry v2 and is the proposed post-migration
 application fallback; it must be rehearsed against the same retained schema.
+That checked-in operator plan is specifically bounded to 058→060. A candidate
+whose migration head is later than 060 must not reuse it or merely change its
+schema constants: it needs a separately reviewed plan, a distinct fallback
+binary that supports the exact resulting schema, and a measured forward/fallback
+rehearsal on that schema. At the 2026-10-31 review, production was at 058 and
+the source candidate was at 068; no compatible 068 fallback had been proven.
 
 Ordinary CD and the root operator share `/run/lock/alphatrade-deploy.lock`; the
 automatic high-risk migration block is unchanged. The read-only

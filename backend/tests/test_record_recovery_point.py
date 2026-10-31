@@ -6,6 +6,8 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 
 def load_recorder():
     path = Path(__file__).parents[2] / "scripts" / "record-recovery-point.py"
@@ -139,6 +141,43 @@ def test_checkpoint_rejects_backup_reports_predating_release(tmp_path, monkeypat
     }
     recovery_dir = status_dir / "recovery-points"
     assert not list(recovery_dir.glob("RP-*.json"))
+
+
+@pytest.mark.parametrize(
+    ("filename", "max_age"),
+    [
+        ("postgres-last-success.json", 5400),
+        ("rustfs-last-success.json", 1800),
+        ("verification-last-success.json", 90000),
+        ("media-reference-last-success.json", 90000),
+    ],
+)
+def test_checkpoint_rejects_stale_success_report(tmp_path, monkeypatch, capsys, filename, max_age):
+    recorder = load_recorder()
+    status_dir = tmp_path / "status"
+    status_dir.mkdir()
+    now = datetime.now(timezone.utc)
+    deployed_file = tmp_path / ".deployed-commit"
+    deployed_file.write_text("c" * 40, encoding="utf-8")
+    for name in recorder.STATUS_NAMES:
+        completed = now
+        if name == filename:
+            completed = now - timedelta(seconds=max_age + 1)
+        write_report(status_dir, name, completed.isoformat())
+
+    monkeypatch.setenv("BACKUP_STATUS_DIR", str(status_dir))
+    monkeypatch.setenv("DEPLOYED_COMMIT_FILE", str(deployed_file))
+    monkeypatch.delenv("RECOVERY_POINT_NOT_BEFORE", raising=False)
+    monkeypatch.delenv("RECOVERY_POINT_CHECKPOINT_LOCKED", raising=False)
+
+    assert recorder.main() == 2
+    result = json.loads(capsys.readouterr().out)
+    assert result == {
+        "status": "not_ready",
+        "reason": "required_backup_report_stale",
+        "report": filename,
+    }
+    assert not list((status_dir / "recovery-points").glob("RP-*.json"))
 
 
 def test_regular_backup_jobs_defer_recovery_recording_during_release_checkpoint(
