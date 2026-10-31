@@ -857,14 +857,20 @@ column difference in `order_items`) and index differences across seven tables
 previously reported index-only drift; no schema baseline was changed and no
 mirror cycle was started.
 
-Production remains at schema 058; local `main` candidate `5066366c` targets
-schema 068. The installed recovery input still names candidate
+A final read-only recheck after local verification still reports writer-fence
+status `blocked` with `PROJECT_RUNTIME_STILL_ACTIVE` and
+`FOREIGN_DATABASE_CLIENTS` (11 non-database containers and 19 database clients);
+`mirror-runtime.py --health` still returns `neon_mirror_unhealthy`. Production
+remains at schema 058; local `main` candidate `5066366c` targets schema 068.
+The installed recovery input still embeds the older Recovery Point
+`RP-20261029-163547` and its metadata validation, and names candidate
 `509cff17b5450c1f78e2dd39f1724cb141567b3d`, target schema 060 and fallback
-`7748c2a2cb2333406a9d5c1a7a099024b0e9e6eb`. It cannot qualify the current
-candidate. No exact-candidate hosted Release Gate, schema-068 fallback binary,
-or measured 058→068 forward/fallback rehearsal is verified. T062 remains open;
-do not push or activate a release until the exact-candidate plan, compatible
-fallback/rehearsal and complete writer fence are proven. The `ai_coding` Docker
+`7748c2a2cb2333406a9d5c1a7a099024b0e9e6eb`; it does not reference the new
+`RP-20261031-144414` or qualify the current candidate. No exact-candidate hosted
+Release Gate, schema-068 fallback binary, or measured 058→068 forward/fallback
+rehearsal is verified. T062 remains open; do not push or activate a release
+until the exact-candidate plan, compatible fallback/rehearsal and complete
+writer fence are proven. The `ai_coding` Docker
 MCP gateway was already running as PID 54928, so no second gateway was started.
 
 **Local quality-gate evidence — 2026-10-31:** `pnpm run check:phase` and `pnpm run check:docs` passed after this checklist update. The host-default Python stack initially produced 17 Pyright warnings because installed FastAPI 0.136.1, SQLAlchemy 2.0.41 and Pydantic 2.12.5 differed from repository pins. Re-running with an isolated system-site overlay containing the pinned FastAPI 0.162.0, SQLAlchemy 2.1.6, Pydantic 2.14.1, Starlette 1.10.0 and related typing packages produced zero Pyright warnings and passed the full phase gate. This host uses Python 3.13.2; CI provisions Python 3.12, so the overlay is evidence for the package-version root cause, not an exact CI environment reproduction. Full `test:ci` had passed on the same application/test code before this documentation-only refresh and was not rerun.
