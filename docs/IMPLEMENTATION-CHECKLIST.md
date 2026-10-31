@@ -588,7 +588,7 @@ The broader A/B/C source audit below remains the historical 509cff17 baseline.
 | T059 — Public offline guide presentation                       | Implemented and focused-verified locally: the Buyer connection boundary offers an unexpired public guide with a UTC timestamp and stale warning while business content remains blocked; closing returns focus. Nine Buyer and 18 shared focused tests passed, as did all 16 built-output PWA browser scenarios. A 360px built-in-browser check exercised offline display and focus return. Production and device acceptance remain unverified.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | T060 — Cross-feature conservation, privacy and retry journeys.                                 |
 | T060 — Cross-feature journeys                                  | Focused verification passed: five tests on isolated migrated PostgreSQL with signed HTTP principals cover two-bin inventory conservation, returns and independent correction, two-buyer price/sort/isolation/replay, private notes, linked task redaction, and the 5,000-row preview and concurrent import commit. One real-service Chromium journey with separate operator and Buyer sessions exercised pricing and order APIs, return authorization/receipt/inspection and independent correction dialogs, private activity, task transitions/redaction, reviewed import/replay, and English/Tamil/Sinhala task entry and import dialogs at 360px. A separate built Buyer PWA test with real isolated auth/API verified the saved guide, no cached API responses, offline write failure and no replay on reconnect; the 16-scenario synthetic PWA suite also passed. Physical-device checks and full release gates remain outstanding.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | T061 — Contracts, localization and owning documentation.                                       |
 | T061 — Contracts, permissions and owning documentation         | Focused verification passed: the live-generated OpenAPI exactly matched the tracked contract, generated TypeScript contract, locale parity and docs gates passed, and 58 access-policy/architecture unit tests passed. Seven isolated PostgreSQL cross-feature tests passed, including route-inventory coverage and SQL/Python parity across Admin permissions and each individual deny. Lifecycle and offline-retention documentation now state the implemented boundaries. Production and full release evidence remain separate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | T062 — Qualify the exact candidate and prepare the operational handoff.                        |
-| T062 — Candidate qualification                                 | Local `check:phase` passed on the committed `main` tree, and full `test:ci` passed on the same application/test code before a subsequent checklist-only evidence update (see below). Production qualification remains blocked: the latest Recovery Point records are incomplete, the newest verified point has not been staged/validated for this release, the read-only writer fence is blocked, Neon reports schema drift, and no schema-068-compatible fallback/rehearsal is verified.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Run required checks and preserve the prior production rollback target and recovery boundaries. |
+| T062 — Candidate qualification                                 | Local `check:phase` and docs gates passed; `test:ci` passed before this docs refresh. Recovery Point RP-20261031-144414 is verified and metadata-staged/validated for deployed fad70ddc / schema 058. Release remains blocked: the writer fence sees active production writers; Neon source schema drifts from its approved baseline; operator input targets a different candidate/schema 060; no compatible schema-068 fallback or rehearsal is verified. The candidate is not released.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | Run required checks and preserve the prior production rollback target and recovery boundaries. |
 
 OQ-06 decision, 2026-10-30, confirmed 2026-10-31: the user approved the bounded public delivery/pickup snapshot and specifically approved its existing fixed EN/TA/SI fallback copy. The implementation retains only the two public availability booleans, original successful fetch time, and that bundled wording; editable endpoint strings (including the live headline and blank translations) are ignored. The approval does not authorize private offline data, API caching or background replay; release remains subject to the separate Recovery Point, writer-fencing and compatible-rollback gates.
 
@@ -821,6 +821,53 @@ fixture ownership resolved them. No production resource or credential was used.
 This is focused T001 evidence, not a new full-CI, browser or release-ready claim.
 The pending 059/060 release candidate and its pre-existing release-tool work remain
 separate from this local 061 implementation.
+
+**Operational evidence refresh — 2026-10-31, 14:50 UTC:** the controlled
+checkpoint completed successfully for the deployed application
+`fad70ddcd053b29f3bebcd4e4485e69707088bdb` at schema
+`058_explicit_fulfillment`. Recovery Point `RP-20261031-144414` is `verified`,
+created at `14:44:14.957Z`, with a database archive/checksum and media
+manifest/checksum. The database archive completed at `14:41:07Z`, media at
+`14:42:23Z`, off-site verification at `14:44:03Z`, and media-reference check at
+`14:44:14.957Z`. The checkpoint's health gate passed all four reports and the
+previously active archive, media-copy, reconciliation and verification timers
+were restored. The point was staged and validated by the root-owned recovery
+control plane as metadata-only job
+`95187ef2-3966-4e09-af68-aebe3afd8a29`; validation reports
+`database=metadata-ready`, `media=manifest-ready`, and
+`productionModified=false`. This is not a restore or a restore rehearsal.
+
+A subsequent read-only production writer observation remains `blocked` with
+`PROJECT_RUNTIME_STILL_ACTIVE` and `FOREIGN_DATABASE_CLIENTS`: 11 non-database
+containers and 19 database clients are running. Host-job, ingress, Neon and
+RustFS fencing, plus root-operator exclusivity, are still unproven. No writer
+was stopped.
+
+The protected-configuration Neon query confirmed the subscription is paused,
+with zero workers; all 48 published relations match the 48 subscribed relations
+and are ready. Its replication slot is valid, inactive and not invalidated; it
+retains 729,212,848 bytes of WAL with 355,697,384 bytes safe against a
+1,073,741,824-byte cap. However, `mirror-runtime.py --health` reports
+`neon_mirror_unhealthy`, and the last successful cycle remains
+`2026-10-24T20:00:57Z`. The current source catalog does not match its approved
+fingerprint, while the target still does. A read-only source/target catalog
+comparison found column/constraint differences across 12 tables (including a
+column difference in `order_items`) and index differences across seven tables
+(seven source-only and eight target-only indexes). This is broader than the
+previously reported index-only drift; no schema baseline was changed and no
+mirror cycle was started.
+
+Production remains at schema 058; local `main` candidate `5066366c` targets
+schema 068. The installed recovery input still names candidate
+`509cff17b5450c1f78e2dd39f1724cb141567b3d`, target schema 060 and fallback
+`7748c2a2cb2333406a9d5c1a7a099024b0e9e6eb`. It cannot qualify the current
+candidate. No exact-candidate hosted Release Gate, schema-068 fallback binary,
+or measured 058→068 forward/fallback rehearsal is verified. T062 remains open;
+do not push or activate a release until the exact-candidate plan, compatible
+fallback/rehearsal and complete writer fence are proven. The `ai_coding` Docker
+MCP gateway was already running as PID 54928, so no second gateway was started.
+
+**Local quality-gate evidence — 2026-10-31:** `pnpm run check:phase` and `pnpm run check:docs` passed after this checklist update. The host-default Python stack initially produced 17 Pyright warnings because installed FastAPI 0.136.1, SQLAlchemy 2.0.41 and Pydantic 2.12.5 differed from repository pins. Re-running with an isolated system-site overlay containing the pinned FastAPI 0.162.0, SQLAlchemy 2.1.6, Pydantic 2.14.1, Starlette 1.10.0 and related typing packages produced zero Pyright warnings and passed the full phase gate. This host uses Python 3.13.2; CI provisions Python 3.12, so the overlay is evidence for the package-version root cause, not an exact CI environment reproduction. Full `test:ci` had passed on the same application/test code before this documentation-only refresh and was not rerun.
 
 ## Suggested Implementation Sequence
 
