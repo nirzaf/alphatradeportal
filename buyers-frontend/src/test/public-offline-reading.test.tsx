@@ -38,7 +38,11 @@ it("opens only the public guide and restores focus when closed", async () => {
   fireEvent.click(trigger);
   expect(screen.getByText(/may be out of date/i)).toBeTruthy();
   expect(screen.getByText(/Saved .* UTC/)).toBeTruthy();
-  expect(screen.getByText(content.delivery_coverage)).toBeTruthy();
+  expect(
+    screen.getByText(
+      "We deliver to all 25 districts in Sri Lanka with reliable wholesale delivery service.",
+    ),
+  ).toBeTruthy();
   expect(screen.queryByRole("button", { name: /order|checkout|login/i })).toBeNull();
   expect(document.activeElement?.textContent).toBe("Islandwide wholesale delivery");
   fireEvent.click(screen.getByRole("button", { name: "Close delivery guide" }));

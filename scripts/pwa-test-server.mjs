@@ -36,6 +36,12 @@ for (const [index, portal] of [
         res.end("null");
         return;
       }
+      if (url.pathname === "/api/auth/token" && req.method === "GET") {
+        // The fixture has no authenticated session. Match the auth service's
+        // unauthenticated token response instead of presenting an outage.
+        res.writeHead(401).end(JSON.stringify({ message: "No active session" }));
+        return;
+      }
       if (
         ["/api/business-content", "/api/v1/business-content"].includes(url.pathname) &&
         req.method === "GET"
@@ -45,8 +51,9 @@ for (const [index, portal] of [
             content: {
               delivery_enabled: true,
               pickup_enabled: true,
-              // Exercise the exact backend defaults allowed by the offline validator.
-              delivery_headline: "Islandwide wholesale delivery",
+              // The live editable headline differs, and legacy translations are blank.
+              // Offline storage must use only the separately approved static copy.
+              delivery_headline: "Islandwide wholesale logistics",
               delivery_coverage:
                 "We deliver to all 25 districts in Sri Lanka with reliable wholesale logistics.",
               delivery_metro_dispatch:
@@ -54,7 +61,21 @@ for (const [index, portal] of [
               delivery_outstation_dispatch:
                 "Outstation dispatch: 48 to 72 hours for Northern, Eastern & Southern provinces.",
               delivery_self_pickup: "Self-pickup: Central Warehouse pickup available on weekdays.",
-              localized: {},
+              localized: {
+                delivery_headline: { en: "Islandwide wholesale logistics", ta: "", si: "" },
+                delivery_coverage: { en: "Coverage as currently configured", ta: "", si: "" },
+                delivery_metro_dispatch: {
+                  en: "Metro dispatch as currently configured",
+                  ta: "",
+                  si: "",
+                },
+                delivery_outstation_dispatch: {
+                  en: "Outstation dispatch as currently configured",
+                  ta: "",
+                  si: "",
+                },
+                delivery_self_pickup: { en: "Pickup as currently configured", ta: "", si: "" },
+              },
               support_mobile_number: "+94 77 123 4567",
               finance_contact_message: "private@example.test",
               delivery_free_threshold: 99999,
