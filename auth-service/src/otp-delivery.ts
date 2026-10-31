@@ -4,9 +4,10 @@ import type { SmsGateway } from "./sms.js";
 export type BuyerOtpMailSender = (email: string, code: string) => Promise<void>;
 
 export class OtpDeliveryUnavailableError extends APIError {
+  readonly name = "OtpDeliveryUnavailableError";
+
   constructor() {
     super("SERVICE_UNAVAILABLE", { message: "OTP_DELIVERY_UNAVAILABLE" });
-    this.name = "OtpDeliveryUnavailableError";
   }
 }
 

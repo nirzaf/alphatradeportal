@@ -69,7 +69,8 @@ docker volume create "$volume_name" >/dev/null
 docker run --detach --pull=missing \
   --name "$lock_container" \
   --label com.alphatrade.ci.lock=true \
-  alpine:3.21 sh -c 'while :; do sleep 60; done' >/dev/null
+  alpine:3.21@sha256:ee16d92f96db08d9d2d07da48555a27f3a69d8f0759021dbc601195ed0d2b5bd \
+  sh -c 'while :; do sleep 60; done' >/dev/null
 mkdir -p -m 700 "$archive_dir"
 
 start_grafana() {

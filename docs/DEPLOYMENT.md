@@ -162,11 +162,12 @@ pnpm run test:operational
 
 ## Container dependency-install invariant
 
-The repository pins Node.js `26.13.0` and pnpm `12.1.0` in the root manifest,
-`.nvmrc`, CI, and the container build files. A package-manager upgrade is not
-by itself evidence of a package-manager failure. When a release is slow or a
-container build fails, inspect the failing command and dependency lifecycle
-output before changing versions.
+Local and CI workflows pin Node.js `24.19.0` in `.nvmrc`; the root manifest
+pins pnpm `12.1.0`. Package engine ranges support Node.js `24.19` through `26.x`.
+Container build/runtime images independently pin Node.js `26.13.0` by digest.
+A package-manager upgrade is not by itself evidence of a package-manager failure.
+When a release is slow or a container build fails, inspect the failing command
+and dependency lifecycle output before changing versions.
 
 The release-blocking rules are: locked image installs for the auth service and
 the static Nginx image use `pnpm install --frozen-lockfile --ignore-scripts`;
