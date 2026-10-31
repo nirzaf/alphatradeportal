@@ -1,6 +1,6 @@
-ARG NGINX_BASE_IMAGE=nginx:1.27.4-alpine@sha256:4ff102c5d78d254a6f0da062b3cf39eaf07f01eec0927fd21e219d0af8bc0591
+ARG NGINX_BASE_IMAGE=nginx:1.31.0-alpine@sha256:2f07d83bf561b506400dc183b1b2003803e39efbd22451f848adaba14d28c7c7
 
-FROM node:24.19.0-alpine@sha256:d32cdf619f63fe0471182d08996dd516c6275bb5fd31ae06e55a570bd9e1ad43 AS apps-build
+FROM node:26.13.0-alpine@sha256:c6ad9e9c1d80f6eb607c26b4b0a132ff7a2344fad1c78ea3baa2a7d4c8de6d94 AS apps-build
 
 ARG PWA_SELF_DESTROY=false
 ARG VITE_API_URL=
@@ -15,6 +15,7 @@ ENV VITE_APP_VERSION=${VITE_APP_VERSION}
 # static build does not use SQLite, so skip dependency lifecycle scripts and
 # avoid an unnecessary native download/build on the production host.
 RUN apk add --no-cache libstdc++ \
+    && npm install --global --ignore-scripts corepack@0.36.0 \
     && corepack enable
 WORKDIR /build
 

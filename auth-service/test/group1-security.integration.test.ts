@@ -97,6 +97,26 @@ test(
       secureCookies: false,
       superAdminOtpEmail: "security@example.test",
     } as Parameters<typeof createAuthApp>[0]["config"];
+    // A normally migrated integration database already owns auth tables in
+    // public. Clone their schema before constructing Better Auth so its 1.7.7+
+    // schema check sees the isolated tables rather than caching a missing-table
+    // result. A broad introspector must never redirect fixture writes into
+    // public through search_path.
+    for (const table of [
+      "auth_users",
+      "auth_accounts",
+      "auth_sessions",
+      "auth_verifications",
+      "auth_jwks",
+      "auth_two_factor",
+      "auth_rate_limit",
+    ]) {
+      if (
+        (await setup.query("SELECT to_regclass($1) AS existing", [`public.${table}`])).rows[0]
+          .existing
+      )
+        await pool.query(`CREATE TABLE ${schema}.${table} (LIKE public.${table} INCLUDING ALL)`);
+    }
     const auth = createAuthService({
       authDatabase: pool,
       portalDatabase: pool,
@@ -117,24 +137,6 @@ test(
       async sendPasswordChangedMail() {},
       rateLimit: { enabled: false },
     });
-    // A normally migrated integration database already owns auth tables in
-    // public. Clone their schema explicitly so even a broad introspector can
-    // never redirect fixture writes into those tables through search_path.
-    for (const table of [
-      "auth_users",
-      "auth_accounts",
-      "auth_sessions",
-      "auth_verifications",
-      "auth_jwks",
-      "auth_two_factor",
-      "auth_rate_limit",
-    ]) {
-      if (
-        (await setup.query("SELECT to_regclass($1) AS existing", [`public.${table}`])).rows[0]
-          .existing
-      )
-        await pool.query(`CREATE TABLE ${schema}.${table} (LIKE public.${table} INCLUDING ALL)`);
-    }
     await (await auth.$context).runMigrations();
     await pool.query(
       `CREATE TABLE auth_super_admin_challenges(id text PRIMARY KEY,user_id text,session_id text,code_hash text,expires_at timestamptz,attempts integer DEFAULT 0,last_sent_at timestamptz DEFAULT NOW(),consumed_at timestamptz,created_at timestamptz DEFAULT NOW())`,

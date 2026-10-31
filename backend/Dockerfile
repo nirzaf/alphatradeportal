@@ -4,7 +4,7 @@
 # =============================================================================
 
 # --- Stage 1: dependencies ---
-FROM python:3.12.15-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704 AS builder
+FROM python:3.15.2-slim@sha256:c4158543ecb725b99e57d129dfd43d761d4c43e4577b5e23326aabb223cf7f4e AS builder
 
 WORKDIR /build
 
@@ -15,7 +15,7 @@ COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir --require-hashes --prefix=/install -r requirements.txt
 
 # --- Stage 2: production image ---
-FROM python:3.12.15-slim@sha256:a0f57064cbdcd6285fa45f51237ab0b35ea8ebaed06a1f5973e89e19dfb86704 AS runtime
+FROM python:3.15.2-slim@sha256:c4158543ecb725b99e57d129dfd43d761d4c43e4577b5e23326aabb223cf7f4e AS runtime
 
 WORKDIR /code
 

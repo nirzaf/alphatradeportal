@@ -83,11 +83,17 @@ try {
       throw new Error("Account identity migration refused issuer/account ID collisions");
     }
 
-    await client.query("ALTER TABLE auth_accounts ALTER COLUMN issuer SET NOT NULL");
+    // Better Auth 1.7.3+ stopped writing account.issuer. Keep the historical
+    // values readable for repository-owned credential lookups, but make the
+    // column nullable as required by the 1.7 upgrade guide. PostgreSQL applies
+    // this default when Better Auth omits the field for new credential rows.
     await client.query(
-      `CREATE UNIQUE INDEX IF NOT EXISTS auth_accounts_issuer_account_id_uidx
-       ON auth_accounts (issuer, account_id)`,
+      "ALTER TABLE auth_accounts ALTER COLUMN issuer SET DEFAULT 'local:credential'",
     );
+    await client.query("ALTER TABLE auth_accounts ALTER COLUMN issuer DROP NOT NULL");
+    // 1.7.3 restored providerId/accountId as the account key. Remove the
+    // temporary 1.7.0-1.7.2 issuer/accountId index created by the old release.
+    await client.query("DROP INDEX IF EXISTS auth_accounts_issuer_account_id_uidx");
     await client.query("COMMIT");
     console.info(
       `Better Auth account identity migration: ${backfill.rowCount ?? 0} credential account(s) backfilled`,

@@ -36,7 +36,7 @@ the current release.
 ### Prerequisites
 
 - Docker and Docker Compose v2
-- Node.js 24.19.0 and pnpm 12.1.0. pnpm is the repository package manager; it
+- Node.js 26.13.0 and pnpm 12.1.0. pnpm is the repository package manager; it
   uses one shared workspace virtual store and a machine-level
   content-addressable cache while keeping workspace `node_modules` isolated
   through symlinks.
@@ -44,12 +44,14 @@ the current release.
 
 ### Auth-service migrations
 
-`pnpm --filter alpha-trade-auth-service run auth:migrate` runs the
-repository-owned, fail-closed Better Auth 1.7 credential-account backfill before
-the version-matched `auth` CLI schema migration. It refuses unexpected provider
-IDs, duplicate credential accounts, or issuer/account-ID collisions instead of
-guessing identity ownership. The Admin/Super Admin migration helper runs only
-after that schema migration succeeds.
+`pnpm --filter alpha-trade-auth-service run auth:migrate` runs a fail-closed
+Better Auth 1.7 credential-account identity check before and after the
+version-matched `auth` CLI schema migration. Existing tables are backfilled
+before the CLI update; a fresh schema is backfilled after the CLI creates it.
+The migration preserves historical `issuer` values for repository-owned
+credential lookups, makes the column nullable for Better Auth 1.7.3+, and
+removes the temporary issuer/account-ID index. The Admin/Super Admin migration
+helper runs only after both stages succeed.
 
 ### 1. Configure environment
 

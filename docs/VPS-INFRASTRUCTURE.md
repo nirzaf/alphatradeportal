@@ -130,15 +130,16 @@ Do not assign a synthetic health status to the worker.
 
 Expected persistent paths under `/opt/ckc`:
 
-| Path                                                              | Purpose                                      | Release behavior                                      |
-| ----------------------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------- |
-| `.env`                                                            | Root-only production secrets, mode `0600`    | Preserved; never archived or replaced                 |
-| `.release.env`                                                    | Non-secret release SHA/version/time metadata | Written by staged release and activated               |
-| `.deployed-commit`                                                | Deployed exact SHA                           | Written on activation; use instead of `git rev-parse` |
-| `deploy-backups/`                                                 | Same-host source rollback snapshots          | Preserved; not a DB or RustFS backup                  |
-| `backups/`                                                        | Approved local DB dump staging               | Preserved; must also be copied off-host               |
-| `nginx/ssl/`, `nginx/acme/`, `nginx/cache/`, `nginx/letsencrypt/` | TLS/runtime material                         | Preserved                                             |
-| `db-data/`, `rustfs-data/`                                        | Bind-data compatibility paths when present   | Preserved                                             |
+| Path                                                              | Purpose                                                         | Release behavior                                                                                             |
+| ----------------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| `.env`                                                            | Root-only production secrets, mode `0600`                       | Preserved; never archived or replaced                                                                        |
+| `.release.env`                                                    | Non-secret release SHA/version/time metadata                    | Written by staged release and activated                                                                      |
+| `.deployed-commit`                                                | Deployed exact SHA                                              | Written on activation; use instead of `git rev-parse`                                                        |
+| `deploy-backups/`                                                 | Same-host source rollback snapshots                             | Preserved; not a DB or RustFS backup                                                                         |
+| `backups/`                                                        | Approved local DB dump staging                                  | Preserved; must also be copied off-host                                                                      |
+| `backups/grafana/pre-<sha>-<timestamp>-<pid>.tar.gz` + `.sha256`  | Verified Grafana SQLite/data-volume snapshot on an image change | Same-host rollback material only; preserve through the rollback window and do not treat as disaster recovery |
+| `nginx/ssl/`, `nginx/acme/`, `nginx/cache/`, `nginx/letsencrypt/` | TLS/runtime material                                            | Preserved                                                                                                    |
+| `db-data/`, `rustfs-data/`                                        | Bind-data compatibility paths when present                      | Preserved                                                                                                    |
 
 Production source is delivered from `git archive` and synchronized with
 protected `rsync --delete`. `.git`, build caches, test artifacts, and unrelated
@@ -159,7 +160,8 @@ The source rollback archive excludes persistent data. It cannot recover:
 - PostgreSQL rows or schema;
 - Better Auth data;
 - RustFS objects;
-- Loki/Grafana state; or
+- Loki/Vector state, or Grafana state unless the separate
+  `backups/grafana/pre-*.tar.gz` recovery snapshot is available; or
 - secrets and certificates.
 
 Current image queues are database-backed and generation/claim fenced. The

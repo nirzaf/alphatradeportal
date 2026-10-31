@@ -49,9 +49,10 @@ The source-controlled runner Compose file requires:
 - repository URL;
 - GitHub Actions runner version 2.327.1 or newer (required by Node 24-based
   JavaScript actions);
-- the source-controlled Node.js 24.19.0 runner runtime;
-- the source-controlled pnpm 12.1.0 runtime. Workflows enable Corepack and
-  verify the version from the repository `packageManager` field before use;
+- the source-controlled Node.js 26.13.0 runner runtime;
+- the source-controlled pnpm 12.1.0 runtime. Workflows install pinned
+  Corepack 0.36.0, then verify pnpm against the repository `packageManager`
+  field before use;
 - matching runner and Node architecture build arguments (`x64` by default;
   use `RUNNER_ARCH=arm64 NODE_ARCH=arm64` on ARM64 runner hosts);
 - short-lived CI and production registration tokens;
