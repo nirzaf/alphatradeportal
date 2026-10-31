@@ -115,7 +115,13 @@ export default function CatalogMobileCard({ product, onOpen, onEdit, onStatus, s
       </dl>
       <div className="mt-2 flex justify-end gap-1 border-t border-slate-100 pt-2">
         <PermissionGate
-          anyOf={["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"]}
+          anyOf={[
+            "catalog.write",
+            "catalog.prices.write",
+            "inventory.adjust",
+            "inventory.alerts.manage",
+            "media.write",
+          ]}
         >
           <IconButton
             className="size-11 rounded-lg"

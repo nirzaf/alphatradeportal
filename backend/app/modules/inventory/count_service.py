@@ -301,15 +301,16 @@ async def read_counts(
         ).all()
     )
     counts = (
-        dict(
-            (
+        {
+            int(row[0]): int(row[1])
+            for row in (
                 await db.execute(
                     select(InventoryCountLine.count_id, func.count())
                     .where(InventoryCountLine.count_id.in_([header.id for header in headers]))
                     .group_by(InventoryCountLine.count_id)
                 )
             ).all()
-        )
+        }
         if headers
         else {}
     )

@@ -22,6 +22,8 @@ def write_healthy_reports(status_dir: Path) -> None:
         "rustfs-last-success.json": {
             "status": "success",
             "completedAt": completed,
+            "manifestSha256": "a" * 64,
+            "manifestObjectCount": 1,
             "claimsSourceObjects": 1,
             "claimsSourceBytes": 10,
             "claimsDestinationObjects": 1,
@@ -45,6 +47,24 @@ def test_health_checker_accepts_fresh_timezone_aware_reports(tmp_path, monkeypat
     assert checker.main() == 0
     report = json.loads(capsys.readouterr().out)
     assert report["status"] == "success"
+
+
+def test_health_checker_rejects_successful_media_report_without_manifest_checksum(
+    tmp_path, monkeypatch, capsys
+):
+    checker = load_checker()
+    write_healthy_reports(tmp_path)
+    media_path = tmp_path / "rustfs-last-success.json"
+    media = json.loads(media_path.read_text(encoding="utf-8"))
+    media.pop("manifestSha256")
+    media_path.write_text(json.dumps(media), encoding="utf-8")
+    monkeypatch.setenv("BACKUP_STATUS_DIR", str(tmp_path))
+
+    assert checker.main() == 1
+    report = json.loads(capsys.readouterr().out)
+    assert report["status"] == "failed"
+    assert "rustfs-last-success.json" in report["failures"]
+    assert report["checks"]["rustfs-last-success.json"]["manifest"] == "missing_or_invalid"
 
 
 def test_health_checker_rejects_future_dated_report(tmp_path, monkeypatch, capsys):

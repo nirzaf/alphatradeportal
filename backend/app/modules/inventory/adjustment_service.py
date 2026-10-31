@@ -507,8 +507,9 @@ async def read_adjustments(
         )
     ).all()
     counts = (
-        dict(
-            (
+        {
+            int(row[0]): int(row[1])
+            for row in (
                 await db.execute(
                     select(StockAdjustmentRequestLine.request_id, func.count())
                     .where(
@@ -517,7 +518,7 @@ async def read_adjustments(
                     .group_by(StockAdjustmentRequestLine.request_id)
                 )
             ).all()
-        )
+        }
         if headers
         else {}
     )

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Image as ImageIcon, Radio, Save, Trash2, Truck } from "lucide-react";
 import {
@@ -9,12 +9,15 @@ import {
   type BusinessContentLocalizedKey,
   type Language,
 } from "@alphatrade/shared";
+import { useAuth } from "@alphatrade/shared/auth";
+import { RequestError } from "@alphatrade/shared/api";
 import {
   broadcastPromo,
   getPromoBroadcastJob,
   previewPromo,
   saveBusinessContent,
   type BusinessContentValues,
+  type CampaignBroadcastIntent,
   type CampaignAudience,
   type CampaignJobResponse,
 } from "@/api/businessContent";
@@ -29,6 +32,32 @@ type BroadcastCampaignState = {
   promo_banner_active: boolean;
   campaign_type: "new_products" | "promotional_offers";
 };
+
+function campaignIntentKey(userId: number) {
+  return ["admin", "campaign-broadcast-intent", userId] as const;
+}
+
+function campaignReloadMarkerKey(userId: number) {
+  return `atc:admin:campaign-broadcast-review:${userId}`;
+}
+
+function readCampaignReloadMarker(userId: number): boolean {
+  try {
+    return window.sessionStorage.getItem(campaignReloadMarkerKey(userId)) === "pending";
+  } catch {
+    return false;
+  }
+}
+
+function writeCampaignReloadMarker(userId: number, pending: boolean): void {
+  try {
+    const key = campaignReloadMarkerKey(userId);
+    if (pending) window.sessionStorage.setItem(key, "pending");
+    else window.sessionStorage.removeItem(key);
+  } catch {
+    // Same-page retry still uses the in-memory query cache when storage is unavailable.
+  }
+}
 
 function broadcastCampaignState(values: BusinessContentValues): BroadcastCampaignState {
   return {
@@ -50,7 +79,10 @@ function campaignStateEqual(left: BroadcastCampaignState, right: BroadcastCampai
 
 export default function BusinessContentSection({ onSaved, onDirtyChange }: Props) {
   const { t, formatCurrency } = useLanguage();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
+  const actorId = user?.id ?? 0;
+  const intentQueryKey = useMemo(() => campaignIntentKey(actorId), [actorId]);
   const contentQuery = useAdminBusinessContent();
   const [values, setValues] = useState<BusinessContentValues | null>(null);
   const [persistedValues, setPersistedValues] = useState<BusinessContentValues | null>(null);
@@ -62,6 +94,15 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   const [showMediaPicker, setShowMediaPicker] = useState(false);
   const [showBroadcastConfirm, setShowBroadcastConfirm] = useState(false);
   const [broadcasting, setBroadcasting] = useState(false);
+  const [broadcastIntent, setBroadcastIntent] = useState<CampaignBroadcastIntent | null>(() =>
+    actorId > 0
+      ? (queryClient.getQueryData<CampaignBroadcastIntent>(intentQueryKey) ?? null)
+      : null,
+  );
+  const [reloadNeedsReview, setReloadNeedsReview] = useState(
+    () =>
+      actorId > 0 && !queryClient.getQueryData(intentQueryKey) && readCampaignReloadMarker(actorId),
+  );
   const [broadcastResult, setBroadcastResult] = useState<CampaignJobResponse | null>(null);
   const [broadcastError, setBroadcastError] = useState("");
   const [audience, setAudience] = useState<CampaignAudience>({});
@@ -83,6 +124,29 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
     persistedValues &&
     (JSON.stringify(values) !== JSON.stringify(persistedValues) || reason.trim()),
   );
+
+  useEffect(() => {
+    queryClient.setQueryDefaults(intentQueryKey, { gcTime: Infinity });
+    const retained =
+      actorId > 0
+        ? (queryClient.getQueryData<CampaignBroadcastIntent>(intentQueryKey) ?? null)
+        : null;
+    setBroadcastIntent(retained);
+    setReloadNeedsReview(actorId > 0 && !retained && readCampaignReloadMarker(actorId));
+  }, [actorId, intentQueryKey, queryClient]);
+
+  useEffect(() => {
+    if (
+      broadcastIntent &&
+      contentQuery.error instanceof RequestError &&
+      (contentQuery.error.status === 401 || contentQuery.error.status === 403)
+    ) {
+      queryClient.removeQueries({ queryKey: intentQueryKey, exact: true });
+      writeCampaignReloadMarker(actorId, false);
+      setBroadcastIntent(null);
+      setReloadNeedsReview(false);
+    }
+  }, [actorId, broadcastIntent, contentQuery.error, intentQueryKey, queryClient]);
 
   useEffect(() => {
     onDirtyChange?.(dirty);
@@ -142,6 +206,17 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   }, [broadcastJobId, broadcastStatus, t]);
 
   function update(key: keyof BusinessContentValues, value: string | boolean) {
+    if (
+      broadcastIntent &&
+      [
+        "promo_banner_url",
+        "promoBannerUrl",
+        "promo_banner_link_url",
+        "campaign_type",
+        "promo_banner_active",
+      ].includes(key)
+    )
+      return;
     setValues((current) =>
       current
         ? { ...current, [key]: key === "delivery_free_threshold" ? Number(value) : value }
@@ -206,17 +281,39 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   }
 
   async function broadcast() {
-    if (broadcasting || campaignHasUnsavedChanges || !audiencePreview) return;
+    if (broadcasting || reloadNeedsReview || campaignHasUnsavedChanges) return;
+    if (!broadcastIntent && !audiencePreview) return;
     setBroadcasting(true);
     setBroadcastError("");
     setBroadcastResult(null);
     setShowBroadcastConfirm(false);
     try {
-      const selectedAudience = Object.keys(audience).length ? audience : undefined;
-      const result = await broadcastPromo(selectedAudience, audiencePreview.audience_count);
+      const intent =
+        broadcastIntent ??
+        ({
+          idempotencyKey: crypto.randomUUID(),
+          ...(Object.keys(audience).length ? { audience: { ...audience } } : {}),
+          expectedAudienceCount: audiencePreview!.audience_count,
+        } satisfies CampaignBroadcastIntent);
+      if (!broadcastIntent) {
+        queryClient.setQueryDefaults(intentQueryKey, { gcTime: Infinity });
+        queryClient.setQueryData(intentQueryKey, intent);
+        setBroadcastIntent(intent);
+        writeCampaignReloadMarker(actorId, true);
+      }
+      const result = await broadcastPromo(intent);
+      queryClient.removeQueries({ queryKey: intentQueryKey, exact: true });
+      setBroadcastIntent(null);
+      setReloadNeedsReview(false);
+      writeCampaignReloadMarker(actorId, false);
       setBroadcastResult(result);
     } catch (cause) {
-      setAudiencePreview(null);
+      if (cause instanceof RequestError && (cause.status === 401 || cause.status === 403)) {
+        queryClient.removeQueries({ queryKey: intentQueryKey, exact: true });
+        setBroadcastIntent(null);
+        setReloadNeedsReview(false);
+        writeCampaignReloadMarker(actorId, false);
+      }
       setBroadcastError(cause instanceof Error ? cause.message : t("unableLoad"));
     } finally {
       setBroadcasting(false);
@@ -224,6 +321,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   }
 
   function updateAudience(key: keyof CampaignAudience, value: string) {
+    if (broadcastIntent) return;
     ++audienceGeneration.current;
     setShowBroadcastConfirm(false);
     setAudience((current) => {
@@ -241,7 +339,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   }
 
   async function previewAudience() {
-    if (audiencePreviewing) return;
+    if (audiencePreviewing || broadcastIntent) return;
     setAudiencePreviewing(true);
     const generation = audienceGeneration.current;
     try {
@@ -361,7 +459,8 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
             <button
               type="button"
               onClick={() => setShowMediaPicker(true)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-brand transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              disabled={Boolean(broadcastIntent)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-brand transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
             >
               <ImageIcon size={14} aria-hidden="true" />
               <span>{t("selectFromMedia")}</span>
@@ -390,14 +489,16 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
                 autoComplete="url"
                 placeholder="https://example.com/banner.webp"
                 aria-label={t("promoBannerUrl")}
-                className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition-[background-color,border-color,color,box-shadow] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/10"
+                disabled={Boolean(broadcastIntent)}
+                className="min-h-11 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition-[background-color,border-color,color,box-shadow] focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/10 disabled:cursor-not-allowed disabled:bg-slate-100"
               />
               {Boolean(bannerUrl) && (
                 <button
                   type="button"
                   onClick={() => update("promo_banner_url", "")}
                   aria-label={t("removeBanner")}
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100 transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                  disabled={Boolean(broadcastIntent)}
+                  className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 text-xs font-bold text-red-700 hover:bg-red-100 transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                 >
                   <Trash2 size={14} aria-hidden="true" />
                   <span>{t("removeBanner")}</span>
@@ -423,7 +524,8 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
               onChange={(event) => update("promo_banner_link_url", event.target.value)}
               placeholder="https://alphatradecentre.com"
               aria-label={t("promoBannerLinkUrl")}
-              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/10"
+              disabled={Boolean(broadcastIntent)}
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-normal text-ink outline-none transition focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/10 disabled:cursor-not-allowed disabled:bg-slate-100"
             />
             <p className="mt-1 text-xs text-slate-400">{t("promoBannerLinkUrlHint")}</p>
           </div>
@@ -443,14 +545,18 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
               value={values.campaign_type ?? "promotional_offers"}
               onChange={(event) => update("campaign_type", event.target.value)}
               aria-label={t("campaignType")}
-              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ink outline-none transition focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/10"
+              disabled={Boolean(broadcastIntent)}
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-ink outline-none transition focus-visible:border-brand focus-visible:ring-3 focus-visible:ring-brand/10 disabled:cursor-not-allowed disabled:bg-slate-100"
             >
               <option value="new_products">{t("campaignTypeNewProducts")}</option>
               <option value="promotional_offers">{t("campaignTypePromoOffers")}</option>
             </select>
           </div>
 
-          <fieldset className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+          <fieldset
+            disabled={Boolean(broadcastIntent)}
+            className="space-y-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 disabled:opacity-70"
+          >
             <legend className="px-1 text-sm font-extrabold text-ink">
               {t("campaignAudience")}
             </legend>
@@ -502,6 +608,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
               type="checkbox"
               checked={isBannerActive}
               onChange={(event) => update("promo_banner_active", event.target.checked)}
+              disabled={Boolean(broadcastIntent)}
               className="size-5 accent-brand"
             />
           </label>
@@ -521,27 +628,51 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
 
           {/* Broadcast Button */}
           <div className="flex flex-col gap-3 border-t border-slate-100 pt-4">
+            {broadcastIntent && (
+              <p
+                className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900"
+                role="status"
+              >
+                {t("campaignBroadcastPending")}
+              </p>
+            )}
+            {reloadNeedsReview && !broadcastIntent && (
+              <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900">
+                <p role="alert">{t("campaignBroadcastReloadWarning")}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    writeCampaignReloadMarker(actorId, false);
+                    setReloadNeedsReview(false);
+                  }}
+                  className="min-h-11 rounded-lg border border-amber-300 bg-white px-3 font-bold text-amber-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-600"
+                >
+                  {t("campaignBroadcastConfirmNoPriorJob")}
+                </button>
+              </div>
+            )}
             <div className="flex items-start gap-3">
               <div className="flex-1">
                 <p className="text-sm font-bold text-ink">{t("broadcastSelectedBuyers")}</p>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {campaignHasUnsavedChanges
-                    ? t("saveCampaignBeforeBroadcast")
-                    : isBannerActive
-                      ? values.campaign_type === "new_products"
-                        ? t("campaignTypeNewProducts")
-                        : t("campaignTypePromoOffers")
-                      : t("broadcastInactiveBanner")}
+                  {broadcastIntent
+                    ? t("campaignBroadcastPending")
+                    : campaignHasUnsavedChanges
+                      ? t("saveCampaignBeforeBroadcast")
+                      : isBannerActive
+                        ? values.campaign_type === "new_products"
+                          ? t("campaignTypeNewProducts")
+                          : t("campaignTypePromoOffers")
+                        : t("broadcastInactiveBanner")}
                 </p>
               </div>
               <button
                 type="button"
                 disabled={
-                  !isBannerActive ||
-                  !bannerUrl ||
+                  reloadNeedsReview ||
+                  (!broadcastIntent && (!isBannerActive || !bannerUrl || !audiencePreview)) ||
                   broadcasting ||
-                  campaignHasUnsavedChanges ||
-                  !audiencePreview
+                  campaignHasUnsavedChanges
                 }
                 onClick={() => {
                   setBroadcastResult(null);
@@ -551,7 +682,9 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-brand-btn px-4 text-xs font-extrabold text-white transition hover:bg-brand-btn-hover disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
                 <Radio size={14} aria-hidden="true" />
-                <span>{t("broadcastSelectedBuyers")}</span>
+                <span>
+                  {broadcastIntent ? t("retryCampaignBroadcast") : t("broadcastSelectedBuyers")}
+                </span>
               </button>
             </div>
 
@@ -739,7 +872,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
               </span>
             </div>
             <p className="text-sm text-slate-600 leading-relaxed">
-              {t("campaignDeliveryEligibility")}
+              {broadcastIntent ? t("campaignBroadcastRetryDesc") : t("campaignDeliveryEligibility")}
             </p>
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-1 text-xs text-slate-700">
               <div>
@@ -756,10 +889,12 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
               )}
               <div>
                 <span className="font-bold">{t("campaignAudience")}:</span>{" "}
-                {audiencePreview
-                  ? t("audiencePreviewCount", { count: audiencePreview.audience_count })
-                  : t("audienceAllActive")}
-                {Object.entries(audience).map(([key, value]) => (
+                {broadcastIntent
+                  ? t("audiencePreviewCount", { count: broadcastIntent.expectedAudienceCount })
+                  : audiencePreview
+                    ? t("audiencePreviewCount", { count: audiencePreview.audience_count })
+                    : t("audienceAllActive")}
+                {Object.entries(broadcastIntent?.audience ?? audience).map(([key, value]) => (
                   <div key={key}>
                     {t(
                       (
@@ -793,7 +928,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
                 onClick={() => void broadcast()}
                 className="flex-1 min-h-11 rounded-xl bg-brand-btn text-xs font-extrabold text-white hover:bg-brand-btn-hover transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
               >
-                {t("broadcastSelectedBuyers")}
+                {broadcastIntent ? t("retryCampaignBroadcast") : t("broadcastSelectedBuyers")}
               </AsyncButton>
             </div>
           </div>

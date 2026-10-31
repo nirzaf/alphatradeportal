@@ -24,6 +24,9 @@ from app.platform.settings.config import settings
 
 NOTIFICATION_CHANNEL = "alphatrade_notification_changed"
 NOTIFICATION_EVENT = "notification.changed"
+STOCK_CHANGE_CHANNEL = "alphatrade_stock_changed"
+STOCK_CHANGE_EVENT = "stock.changed"
+STOCK_CHANGE_PAYLOAD = "changed"
 NOTIFICATION_STREAM_HEARTBEAT_SECONDS = 25.0
 NOTIFICATION_STREAM_MAX_LIFETIME_SECONDS = 8 * 60
 NOTIFICATION_STREAM_CLOCK_SKEW_SECONDS = 30
@@ -41,10 +44,12 @@ class NotificationBroker:
             raise ValueError("queue_size must be positive")
         self._queue_size = queue_size
         self._subscribers: dict[int, set[asyncio.Queue[None]]] = {}
+        self._pending_events: dict[asyncio.Queue[None], set[str]] = {}
 
     def subscribe(self, user_id: int) -> asyncio.Queue[None]:
         queue: asyncio.Queue[None] = asyncio.Queue(maxsize=self._queue_size)
         self._subscribers.setdefault(user_id, set()).add(queue)
+        self._pending_events[queue] = set()
         return queue
 
     def unsubscribe(self, user_id: int, queue: asyncio.Queue[None]) -> None:
@@ -52,22 +57,50 @@ class NotificationBroker:
         if subscribers is None:
             return
         subscribers.discard(queue)
+        self._pending_events.pop(queue, None)
         if not subscribers:
             self._subscribers.pop(user_id, None)
 
     def publish(self, user_id: int) -> int:
         """Wake every stream for ``user_id`` once, coalescing pending wakes."""
         subscribers = tuple(self._subscribers.get(user_id, ()))
+        return self._publish(subscribers, NOTIFICATION_EVENT)
+
+    def publish_stock_changed(self) -> int:
+        """Wake all active streams with a non-sensitive stock invalidation."""
+        subscribers = tuple(
+            queue for user_queues in self._subscribers.values() for queue in user_queues
+        )
+        return self._publish(subscribers, STOCK_CHANGE_EVENT)
+
+    def _publish(self, queues: tuple[asyncio.Queue[None], ...], event: str) -> int:
         delivered = 0
-        for queue in subscribers:
+        for queue in queues:
+            pending = self._pending_events.get(queue)
+            if pending is None:
+                continue
+            was_empty = not pending
+            pending.add(event)
+            if not was_empty:
+                continue
             try:
                 queue.put_nowait(None)
                 delivered += 1
             except asyncio.QueueFull:
-                # A pending wake already means the REST query is stale.  Do
-                # not allow a noisy writer to grow memory without bound.
+                # Retain event types in the bounded pending set. A later
+                # consumer drain delivers every distinct reason once.
                 continue
         return delivered
+
+    def take_pending_events(self, queue: asyncio.Queue[None]) -> tuple[str, ...]:
+        events = self._pending_events.get(queue)
+        if not events:
+            return ()
+        pending = tuple(
+            event for event in (NOTIFICATION_EVENT, STOCK_CHANGE_EVENT) if event in events
+        )
+        events.clear()
+        return pending
 
     @property
     def subscriber_count(self) -> int:
@@ -108,6 +141,21 @@ async def publish_notification_changed(db: AsyncSession, user_id: int) -> None:
     await db.execute(
         text("SELECT pg_notify(:channel, :payload)"),
         {"channel": NOTIFICATION_CHANNEL, "payload": str(user_id)},
+    )
+
+
+async def publish_stock_changed(db: AsyncSession) -> None:
+    """Schedule one payload-free invalidation for delivery after commit."""
+    get_bind = getattr(db, "get_bind", None)
+    if not callable(get_bind):
+        return
+    bind = get_bind()
+    dialect_name = getattr(getattr(bind, "dialect", None), "name", None)
+    if dialect_name and dialect_name != "postgresql":
+        return
+    await db.execute(
+        text("SELECT pg_notify(:channel, :payload)"),
+        {"channel": STOCK_CHANGE_CHANNEL, "payload": STOCK_CHANGE_PAYLOAD},
     )
 
 
@@ -190,6 +238,7 @@ class PostgresNotificationListener:
                 connection = await self._connection_factory(self._dsn, timeout=connect_timeout)
                 self._connection = connection
                 await connection.add_listener(NOTIFICATION_CHANNEL, self._on_notification)
+                await connection.add_listener(STOCK_CHANGE_CHANNEL, self._on_notification)
                 log_event(
                     action="notifications.listener.connected",
                     status=200,
@@ -228,6 +277,10 @@ class PostgresNotificationListener:
                             NOTIFICATION_CHANNEL, self._on_notification
                         )
                     with contextlib.suppress(Exception):
+                        await connection.remove_listener(
+                            STOCK_CHANGE_CHANNEL, self._on_notification
+                        )
+                    with contextlib.suppress(Exception):
                         await connection.close()
                 if self._connection is connection:
                     self._connection = None
@@ -244,9 +297,15 @@ class PostgresNotificationListener:
         self,
         _connection: asyncpg.Connection,
         _pid: int,
-        _channel: str,
+        channel: str,
         payload: str,
     ) -> None:
+        if channel == STOCK_CHANGE_CHANNEL:
+            if payload == STOCK_CHANGE_PAYLOAD:
+                self._broker.publish_stock_changed()
+            return
+        if channel != NOTIFICATION_CHANNEL:
+            return
         try:
             user_id = int(payload)
         except (TypeError, ValueError):
@@ -265,6 +324,9 @@ notification_listener = PostgresNotificationListener(
 __all__ = [
     "NOTIFICATION_CHANNEL",
     "NOTIFICATION_EVENT",
+    "STOCK_CHANGE_CHANNEL",
+    "STOCK_CHANGE_EVENT",
+    "STOCK_CHANGE_PAYLOAD",
     "NOTIFICATION_LISTENER_INITIAL_BACKOFF_SECONDS",
     "NOTIFICATION_LISTENER_MAX_BACKOFF_SECONDS",
     "NOTIFICATION_LISTENER_SHUTDOWN_TIMEOUT_SECONDS",
@@ -276,5 +338,6 @@ __all__ = [
     "notification_broker",
     "notification_listener",
     "publish_notification_changed",
+    "publish_stock_changed",
     "stream_lifetime_seconds",
 ]

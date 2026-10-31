@@ -275,7 +275,7 @@ async def authorize_return(
                 OrderItem.order_id == order_id,
             )
             .order_by(OrderItem.id)
-            .with_for_update(of=(OrderClaimItem, OrderItem))
+            .with_for_update(of=(OrderClaimItem.id, OrderItem.id))
             .execution_options(populate_existing=True)
         )
     ).all()
@@ -283,8 +283,9 @@ async def authorize_return(
         return_error("RETURN_CLAIM_LINE_INVALID", 422)
     if any(oi.product_id not in products for _, oi in rows):
         return_error("RESOURCE_NOT_FOUND", 404)
-    consumed = dict(
-        (
+    consumed = {
+        int(row[0]): int(row[1] or 0)
+        for row in (
             await db.execute(
                 select(
                     PhysicalReturnLine.order_item_id,
@@ -306,7 +307,7 @@ async def authorize_return(
                 .group_by(PhysicalReturnLine.order_item_id)
             )
         ).all()
-    )
+    }
     for ci, oi in rows:
         if not oi.fulfilled_quantity_explicit and oi.fulfilled_quantity <= 0:
             return_error("FULFILLMENT_UNKNOWN")
@@ -523,8 +524,9 @@ async def receive_return(
             )
         ).all()
     }
-    received = dict(
-        (
+    received = {
+        int(row[0]): int(row[1] or 0)
+        for row in (
             await db.execute(
                 select(
                     PhysicalReturnLine.order_item_id, func.sum(PhysicalReturnLine.received_quantity)
@@ -537,7 +539,7 @@ async def receive_return(
                 .group_by(PhysicalReturnLine.order_item_id)
             )
         ).all()
-    )
+    }
     for item_id, quantity in by_item.items():
         item = shipped.get(item_id)
         if item is None:

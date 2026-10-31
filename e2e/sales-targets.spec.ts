@@ -9,6 +9,18 @@ import {
 } from "./helpers";
 import type { components } from "../packages/shared/src/api/generated";
 type Schema = components["schemas"];
+
+function salesMonthStart(offsetFromCurrentMonth: number): string {
+  const parts = new Intl.DateTimeFormat("en", {
+    timeZone: "Asia/Colombo",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+  const year = Number(parts.find((part) => part.type === "year")?.value);
+  const month = Number(parts.find((part) => part.type === "month")?.value);
+  return new Date(Date.UTC(year, month - 1 + offsetFromCurrentMonth, 1)).toISOString().slice(0, 10);
+}
+
 async function command<T>(page: Page, path: string, method = "GET", body?: unknown): Promise<T> {
   const result = await page.evaluate(
     async ({ path, method, body }) => {
@@ -162,10 +174,10 @@ test("@regression Sales manager assigns a future-order owner, delivers an order,
       .selectOption(String(adminId));
     let targetStart = "";
     for (let offset = 1; offset <= 11; offset++) {
-      const month = new Date();
-      month.setUTCDate(1);
-      month.setUTCMonth(month.getUTCMonth() + offset);
-      const candidate = month.toISOString().slice(0, 10);
+      // Target lifecycle status is evaluated in Colombo time. Derive the
+      // future month in that same timezone so a UTC month boundary cannot
+      // accidentally select the current business month.
+      const candidate = salesMonthStart(offset);
       const targets = await command<Schema["SalesTargetList"]>(
         page,
         `/admin/reporting/sales-targets?period_kind=monthly&period_start=${candidate}&user_id=${adminId}`,

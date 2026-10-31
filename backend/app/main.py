@@ -40,6 +40,7 @@ from app.modules.inventory import (
     adjustment_router,
     count_router,
     location_router,
+    low_stock_router,
     movement_router,
     read_router,
 )
@@ -61,6 +62,7 @@ from app.modules.notifications.public import (
     create_notification,
     notification_listener,
     notify_image_enhancement_ready,
+    publish_stock_changed,
 )
 from app.modules.orders import activity_router as order_activity
 from app.modules.orders import admin_router as admin_orders
@@ -89,6 +91,7 @@ from app.platform.notification_hooks import (
 from app.platform.observability.observability import configure_logging, log_event
 from app.platform.settings.config import settings
 from app.platform.settings.runtime_values import register_settings_provider
+from app.platform.stock_invalidation_hooks import register_stock_invalidation_publisher
 
 logger = logging.getLogger("alphatrade")
 configure_logging()
@@ -124,6 +127,7 @@ register_inventory_initializer(
 )
 register_notification_writer(create_notification)
 register_image_enhancement_notifier(notify_image_enhancement_ready)
+register_stock_invalidation_publisher(publish_stock_changed)
 
 
 @asynccontextmanager
@@ -200,6 +204,7 @@ app.include_router(movement_router.router)
 app.include_router(read_router.router)
 app.include_router(adjustment_router.router)
 app.include_router(count_router.router)
+app.include_router(low_stock_router.router)
 app.include_router(picking_router.router)
 app.include_router(return_router.router)
 app.include_router(catalog_imports.router)

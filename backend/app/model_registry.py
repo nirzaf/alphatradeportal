@@ -37,6 +37,12 @@ from app.modules.inventory.ledger_models import (
     StockMovement,
 )
 from app.modules.inventory.location_models import InventoryLocation
+from app.modules.inventory.low_stock_models import (
+    LowStockAlertDelivery,
+    LowStockEpisode,
+    StaffLowStockAlertConfig,
+    StaffLowStockAlertRecipient,
+)
 from app.modules.inventory.models import StockAdjustment
 from app.modules.inventory.workflow_models import (
     InventoryCount,
@@ -111,6 +117,8 @@ __all__ = [
     "IdempotencyKey",
     "ImageProviderRateLimit",
     "InventoryLocation",
+    "LowStockAlertDelivery",
+    "LowStockEpisode",
     "InventoryBalance",
     "InventoryCommand",
     "InternalTask",
@@ -141,6 +149,8 @@ __all__ = [
     "SmsOutbox",
     "StagedProductUpload",
     "StockAdjustment",
+    "StaffLowStockAlertConfig",
+    "StaffLowStockAlertRecipient",
     "InventoryCount",
     "InventoryCountLine",
     "StockAdjustmentRequest",

@@ -68,18 +68,58 @@ feedback_source_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_FE
 feedback_destination_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_FEEDBACK_DEST")"
 claims_source_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_CLAIMS_SOURCE")"
 claims_destination_json="$(rclone size --config "$RCLONE_CONFIG" --json "$RCLONE_CLAIMS_DEST")"
+manifest_metadata="$(
+  RCLONE_CONFIG="$RCLONE_CONFIG" \
+    RCLONE_DEST="$RCLONE_DEST" \
+    BACKUP_STATUS_DIR="$status_dir" \
+    python3 "$(dirname "$0")/generate-rustfs-manifest.py" --emit-metadata
+)"
 completed_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 completed_epoch="$(date +%s)"
-python3 - "$status_file" "$started_at" "$completed_at" "$mode" "$source_json" "$destination_json" "$feedback_source_json" "$feedback_destination_json" "$claims_source_json" "$claims_destination_json" <<'PY'
-import json, pathlib, sys
+python3 - "$status_file" "$started_at" "$completed_at" "$mode" "$source_json" "$destination_json" "$feedback_source_json" "$feedback_destination_json" "$claims_source_json" "$claims_destination_json" "$manifest_metadata" <<'PY'
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
 
-path, started, completed, mode, source_raw, destination_raw, feedback_source_raw, feedback_destination_raw, claims_source_raw, claims_destination_raw = sys.argv[1:]
+(
+    path_value,
+    started,
+    completed,
+    mode,
+    source_raw,
+    destination_raw,
+    feedback_source_raw,
+    feedback_destination_raw,
+    claims_source_raw,
+    claims_destination_raw,
+    manifest_raw,
+) = sys.argv[1:]
+path = Path(path_value)
 source = json.loads(source_raw)
 destination = json.loads(destination_raw)
 feedback_source = json.loads(feedback_source_raw)
 feedback_destination = json.loads(feedback_destination_raw)
 claims_source = json.loads(claims_source_raw)
 claims_destination = json.loads(claims_destination_raw)
+manifest = json.loads(manifest_raw)
+if manifest.get("status") != "success":
+    raise ValueError("manifest generator did not report success")
+manifest_sha256 = manifest.get("manifestSha256")
+manifest_object_count = manifest.get("objects")
+if (
+    not isinstance(manifest_sha256, str)
+    or re.fullmatch(r"[0-9a-f]{64}", manifest_sha256) is None
+):
+    raise ValueError("manifest generator returned an invalid checksum")
+if (
+    isinstance(manifest_object_count, bool)
+    or not isinstance(manifest_object_count, int)
+    or manifest_object_count < 0
+):
+    raise ValueError("manifest generator returned an invalid object count")
 payload = {
     "status": "success",
     "mode": mode,
@@ -98,12 +138,34 @@ payload = {
     "claimsSourceBytes": claims_source.get("bytes", 0),
     "claimsDestinationObjects": claims_destination.get("count", 0),
     "claimsDestinationBytes": claims_destination.get("bytes", 0),
+    "manifestSha256": manifest_sha256,
+    "manifestObjectCount": manifest_object_count,
 }
-pathlib.Path(path).write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+temporary_path: Path | None = None
+try:
+    with tempfile.NamedTemporaryFile(
+        mode="w",
+        encoding="utf-8",
+        dir=path.parent,
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+        delete=False,
+    ) as temporary:
+        temporary_path = Path(temporary.name)
+        temporary.write(json.dumps(payload, indent=2) + "\n")
+        temporary.flush()
+        os.fsync(temporary.fileno())
+    os.chmod(temporary_path, 0o600)
+    os.replace(temporary_path, path)
+    directory_fd = os.open(path.parent, os.O_RDONLY)
+    try:
+        os.fsync(directory_fd)
+    finally:
+        os.close(directory_fd)
+finally:
+    if temporary_path is not None:
+        temporary_path.unlink(missing_ok=True)
 PY
-if [[ "$mode" == full ]]; then
-  RCLONE_CONFIG="$RCLONE_CONFIG" RCLONE_DEST="$RCLONE_DEST" BACKUP_STATUS_DIR="$status_dir" \
-    python3 "$(dirname "$0")/generate-rustfs-manifest.py"
-fi
 BACKUP_STATUS_DIR="$status_dir" python3 "$(dirname "$0")/record-recovery-point.py" || true
 echo "[$completed_at] RustFS SharePoint $mode backup succeeded in $((completed_epoch - started_epoch))s" >> "$log_file"

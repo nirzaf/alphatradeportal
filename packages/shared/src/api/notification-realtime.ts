@@ -1,6 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import { RequestError, requestStream } from "./client";
 import { consumeNotificationStream, NOTIFICATION_STREAM_PATH } from "./notification-stream";
+import { invalidateStockReads } from "./stock-invalidation";
 import type { NotificationItem, NotificationListResponse } from "../types";
 
 const RECONNECT_INITIAL_MS = 1_000;
@@ -12,6 +13,7 @@ type StartNotificationRealtimeOptions = {
   queryClient: QueryClient;
   surface: "buyer" | "admin" | "super_admin";
   role: string;
+  refreshStockReads?: () => void;
 };
 
 function notificationSignature(item: NotificationItem): string {
@@ -115,6 +117,7 @@ export function startNotificationRealtime({
   queryClient,
   surface,
   role,
+  refreshStockReads: refreshStockReadsOption,
 }: StartNotificationRealtimeOptions): () => void {
   let disposed = false;
   let activeController: AbortController | null = null;
@@ -123,6 +126,9 @@ export function startNotificationRealtime({
   let reconnectImmediately = false;
   let offline = typeof navigator !== "undefined" && navigator.onLine === false;
   let onlineWaiter: (() => void) | null = null;
+  let hasConnectedBefore = false;
+  const refreshStockReads =
+    refreshStockReadsOption ?? (() => void invalidateStockReads(queryClient, surface, role));
 
   const wakeRetryTimer = () => {
     if (retryTimer !== null) {
@@ -243,7 +249,14 @@ export function startNotificationRealtime({
         if (disposed) break;
 
         refreshNotifications(true);
-        await consumeNotificationStream(response, controller.signal, refreshNotifications);
+        if (hasConnectedBefore) refreshStockReads();
+        hasConnectedBefore = true;
+        await consumeNotificationStream(
+          response,
+          controller.signal,
+          refreshNotifications,
+          refreshStockReads,
+        );
         if (Date.now() - connectedAt >= STABLE_CONNECTION_MS) {
           backoffMs = RECONNECT_INITIAL_MS;
         }

@@ -1030,6 +1030,18 @@
     "endpoint": "app.modules.inventory.count_router.post_cancel",
     "support_forbidden": true
   },
+  "GET /api/v1/admin/inventory/low-stock-alerts": {
+    "kind": "staff",
+    "permissions": ["inventory.alerts.manage"],
+    "endpoint": "app.modules.inventory.low_stock_router.get_low_stock_alert_settings",
+    "support_forbidden": true
+  },
+  "PUT /api/v1/admin/inventory/low-stock-alerts": {
+    "kind": "staff",
+    "permissions": ["inventory.alerts.manage"],
+    "endpoint": "app.modules.inventory.low_stock_router.update_low_stock_alert_settings",
+    "support_forbidden": true
+  },
   "GET /api/v1/admin/orders/{order_id}/returns": {
     "kind": "staff",
     "permissions": ["orders.read"],

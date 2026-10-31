@@ -191,6 +191,13 @@ function AppContent() {
         case "claim":
           updates = { section: "orders", claimId: destination.claimId };
           break;
+        case "task":
+          updates = {
+            section: "tasks",
+            taskId: destination.taskId,
+            taskReturn: undefined,
+          };
+          break;
         case "orders":
           updates = {
             section: "orders",
@@ -220,6 +227,8 @@ function AppContent() {
         reviewImageId: undefined,
         reviewIntent: undefined,
         mediaAssetId: undefined,
+        taskId: undefined,
+        taskReturn: undefined,
         ...updates,
       });
       navigate(`${location.pathname}${query ? `?${query}` : ""}`, { replace: false });

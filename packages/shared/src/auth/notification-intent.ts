@@ -59,6 +59,12 @@ function validDestination(value: unknown): value is NotificationDestination {
       );
     case "mediaAsset":
       return positiveId(target.assetId);
+    case "inventoryProduct":
+      return (
+        typeof target.productId === "string" &&
+        /^[1-9][0-9]{0,18}$/.test(target.productId) &&
+        (target.productId.length < 19 || target.productId <= "9223372036854775807")
+      );
     default:
       return false;
   }
@@ -138,6 +144,11 @@ function requestMatchesIntent(path: string, intent: RecordValue): boolean {
       return pathname === `/admin/products/${destination.productId}`;
     if (destination.kind === "mediaAsset")
       return pathname === `/admin/media/${destination.assetId}`;
+    if (destination.kind === "inventoryProduct")
+      return (
+        pathname === "/admin/inventory/balances" &&
+        url.searchParams.get("product_id") === destination.productId
+      );
   }
   if (intent.surface === "super_admin" && destination.kind === "feedback") {
     return pathname === `/api/v1/super-admin/feedback/${destination.feedbackId}`;

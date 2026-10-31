@@ -1354,6 +1354,33 @@ export const si = {
   skuCopied: "SKU පිටපත් කරන ලදී",
   lowStock: "අඩු තොගය",
   lowStockThreshold: "අඩු තොග සීමාව",
+  lowStockThresholdHelp:
+    "ඇඟවීම් අක්‍රිය කිරීමට හිස්ව තබන්න. ශූන්‍යය වලංගු සීමාවකි. මෙම සීමාව නිෂ්පාදනයේ වත්මන් විකුණුම් ඒකකයේ ලබාගත හැකි තොගය සමඟ සසඳයි.",
+  lowStockAlertsTitle: "අඩු තොග කාර්ය මණ්ඩල දැනුම්දීම්",
+  lowStockAlertsHelp:
+    "දැනුම්දීම් යෙදුම තුළ පමණක් යවනු ලැබේ. පෙරනිමියෙන් කිසිවෙකු තෝරා නැත. දැනට තොග බැලීමේ අවසරය ඇති සක්‍රිය Admin හෝ Catalog Staff ගිණුම් තෝරන්න.",
+  lowStockAlertsSearch: "සුදුසු කාර්ය මණ්ඩලය සොයන්න",
+  lowStockAlertsEligible: "සුදුසු ලබන්නන්",
+  lowStockAlertsSelected: "තෝරාගත් ලබන්නන්",
+  lowStockAlertsNoneSelected: "ලබන්නන් තෝරා නැත. කාර්ය මණ්ඩල දැනුම්දීම් අක්‍රියයි.",
+  lowStockAlertsNoneSelectedDraft:
+    "මෙම කෙටුම්පතේ ලබන්නන් තෝරා නැත. සුරැකීමෙන් කාර්ය මණ්ඩල දැනුම්දීම් අක්‍රිය වේ.",
+  lowStockAlertsNoEligible: "මෙම සෙවුමට සුදුසු කාර්ය මණ්ඩලයක් හමු නොවීය.",
+  lowStockAlertsSearchTruncated: "පළමු ගැළපීම් 100 පෙන්වයි. ලැයිස්තුව පටු කිරීමට සොයන්න.",
+  lowStockAlertsRecipientLimit: "ලබන්නන් 100ක් දක්වා තෝරන්න.",
+  lowStockAlertsInactiveSelected:
+    "මෙම ගිණුමට තවදුරටත් සක්‍රිය තොග බැලීමේ අවසරය නැත. සුරැකි ලබන්නන්ගෙන් ඉවත් කිරීමට මෙය තෝරා නොගන්න.",
+  lowStockAlertsInactiveRemoved:
+    "මෙම ලබන්නා තවදුරටත් සුදුසුකම් නොලබයි. සුරැකූ විට ඔහු ලැයිස්තුවෙන් ඉවත් වේ.",
+  lowStockAlertsSave: "ලබන්නන් සුරකින්න",
+  lowStockAlertsSaved: "අඩු තොග ලබන්නන් සුරකින ලදී.",
+  lowStockAlertsConflict: "සැකසීම් වෙනත් තැනක වෙනස් වී ඇත. සුරැකීමට පෙර නැවත පූරණය කරන්න.",
+  lowStockAlertsLoadError: "අඩු තොග දැනුම්දීම් සැකසීම් පූරණය කළ නොහැක.",
+  lowStockAlertsInvalidSelection:
+    "සෑම ලබන්නෙකුම සක්‍රිය සහ තොග බැලීමට දැනට අවසර ලත් අයෙකු විය යුතුය.",
+  lowStockAlertNotificationTitle: "අඩු තොගය: {productName}",
+  lowStockAlertNotificationBody:
+    "ලබාගත හැකි තොගය {available} {unit} දක්වා අඩු වී ඇත. එය {threshold} {unit} සීමාවට සමාන හෝ අඩුය.",
   discountPercentage: "{percent}% වට්ටම",
   inventoryStatus: "තොග තත්ත්වය",
   orderingRules: "ඇණවුම් නීති",
@@ -2020,6 +2047,14 @@ export const si = {
     "දැනුම්දීම යවා ඇත: යෙදුම් දැනුම්දීම් {notifications}ක් සාදා, SMS {sms}ක් සහ ඊමේල් පණිවිඩ {email}ක් පෝලිමට එක් කර ඇත.",
   broadcastQueued:
     "ප්‍රචාරණ දැනුම්දීම ආරක්ෂිතව පෝලිමට එක් කර ඇත. මෙතෙක් ගැනුම්කරුවන් {count}ක් සකසා ඇත.",
+  campaignBroadcastPending:
+    "පෙර ප්‍රචාරණ ඉල්ලීම සේවාදායකයට ලැබී තිබිය හැක. තත්ත්වය තහවුරු කිරීමට එම ඉල්ලීමම නැවත උත්සාහ කරන්න; නව ප්‍රචාරණයක් ආරම්භ නොකරන්න.",
+  campaignBroadcastReloadWarning:
+    "පෙර ප්‍රචාරණ ප්‍රතිඵලය තහවුරු කිරීමට පෙර මෙම පිටුව නැවත පූරණය විය. තවත් ප්‍රචාරණයක් ආරම්භ කිරීමට පෙර වාර්තා පරීක්ෂා කරන්න.",
+  campaignBroadcastConfirmNoPriorJob: "ප්‍රචාරණ කාර්යයක් නිර්මාණය නොවූ බව තහවුරු කළෙමි",
+  retryCampaignBroadcast: "එම ප්‍රචාරණයම නැවත උත්සාහ කරන්න",
+  campaignBroadcastRetryDesc:
+    "මුල් ඉල්ලීම් යතුර සමඟ එම ඉලක්කගත පිරිස සහ අපේක්ෂිත ගණනම නැවත යවයි. පළමු ඉල්ලීම සාර්ථකව තහවුරු වී තිබේ නම් සේවාදායකය එම කාර්යයම ආපසු ලබා දිය හැක.",
   broadcastInactiveBanner: "දැනුම්දීම යැවීමට පෙර බැනරය සක්‍රිය කරන්න.",
   saveCampaignBeforeBroadcast: "දැනුම්දීම යැවීමට පෙර ප්‍රචාරණ වෙනස්කම් සුරකින්න.",
   shopNow: "දැන් මිලදී ගන්න",
@@ -2227,6 +2262,7 @@ export const si = {
   permission_catalog_write: "භාණ්ඩ විස්තර සංස්කරණය",
   permission_catalog_prices_write: "මිල හා දීමනා සංස්කරණය",
   permission_inventory_adjust: "තොග වෙනස් කරන්න",
+  permission_inventory_alerts_manage: "අඩු තොග දැනුම්දීම් සැකසීම් කළමනාකරණය කරන්න",
   permission_categories_write: "ප්‍රවර්ග කළමනාකරණය",
   permission_media_read: "මාධ්‍ය බලන්න",
   permission_media_write: "මාධ්‍ය කළමනාකරණය",

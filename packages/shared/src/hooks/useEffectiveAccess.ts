@@ -12,6 +12,7 @@ const SUPER_ADMIN_BUSINESS_PERMISSIONS = new Set([
   "catalog.write",
   "catalog.prices.write",
   "inventory.adjust",
+  "inventory.alerts.manage",
   "inventory.locations.manage",
   "inventory.count",
   "inventory.approve",

@@ -10,7 +10,9 @@ export type NotificationDestination =
   | { kind: "product"; productId: number }
   | { kind: "claim"; claimId: number }
   | { kind: "productImage"; productId: number; imageId?: number }
-  | { kind: "mediaAsset"; assetId: number };
+  | { kind: "mediaAsset"; assetId: number }
+  | { kind: "task"; taskId: string }
+  | { kind: "inventoryProduct"; productId: string };
 
 export type NotificationSurface = "buyer" | "admin" | "super_admin";
 export type NotificationActionResult =
@@ -88,6 +90,15 @@ export function notificationDestinationHref(
         params.set("section", "media");
         params.set("mediaAssetId", String(destination.assetId));
         break;
+      case "task":
+        params.set("section", "tasks");
+        params.set("taskId", destination.taskId);
+        break;
+      case "inventoryProduct":
+        params.set("section", "inventory");
+        params.set("inventoryTab", "balances");
+        params.set("inventoryProduct", destination.productId);
+        break;
       case "feedback":
         params.set("section", "feedback");
         params.set("feedbackId", String(destination.feedbackId));
@@ -102,6 +113,14 @@ function positiveInteger(value: unknown): number | null {
   if (typeof value !== "string" || !/^\d+$/.test(value)) return null;
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+function safeTaskId(value: unknown): string | null {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value > 0 ? String(value) : null;
+  }
+  if (typeof value !== "string" || !/^[1-9][0-9]{0,18}$/.test(value)) return null;
+  return value.length < 19 || value <= "9223372036854775807" ? value : null;
 }
 
 function safeOrderNumber(value: unknown): string | null {
@@ -168,6 +187,16 @@ function targetFromNotification(notification: NotificationItem): NotificationDes
         destination = assetId ? { kind: "mediaAsset", assetId } : null;
         break;
       }
+      case "task": {
+        const taskId = safeTaskId(target.id);
+        destination = taskId ? { kind: "task", taskId } : null;
+        break;
+      }
+      case "inventoryProduct": {
+        const productId = safeTaskId(target.productId);
+        destination = productId ? { kind: "inventoryProduct", productId } : null;
+        break;
+      }
       default:
         return null;
     }
@@ -220,6 +249,14 @@ function targetFromLegacyNotification(
       const assetId = positiveInteger(entityId);
       return assetId ? { kind: "mediaAsset", assetId } : null;
     }
+    case "task": {
+      const taskId = safeTaskId(entityId);
+      return taskId ? { kind: "task", taskId } : null;
+    }
+    case "inventory_product": {
+      const productId = safeTaskId(entityId);
+      return productId ? { kind: "inventoryProduct", productId } : null;
+    }
     default:
       return null;
   }
@@ -243,12 +280,19 @@ export function resolveNotificationAction(
         (destination.kind === "buyer" && destination.buyerId === context.userId));
     return permitted ? { kind: "action", destination } : { kind: "unavailable" };
   }
+  if (
+    destination.kind === "inventoryProduct" &&
+    (context.surface !== "admin" || !["admin", "catalog_staff"].includes(context.role))
+  )
+    return { kind: "unavailable" };
   if (context.role === "catalog_staff") {
     const permitted =
       context.surface === "admin" &&
       (destination.kind === "product" ||
         destination.kind === "productImage" ||
-        destination.kind === "mediaAsset");
+        destination.kind === "mediaAsset" ||
+        destination.kind === "task" ||
+        destination.kind === "inventoryProduct");
     return permitted ? { kind: "action", destination } : { kind: "unavailable" };
   }
   if (context.role !== "admin" && context.role !== "super_admin") return { kind: "unavailable" };

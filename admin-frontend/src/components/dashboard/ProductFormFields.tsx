@@ -40,6 +40,7 @@ export type ProductFormState = {
   featured_rank?: string;
   price: string;
   stock: string;
+  low_stock_threshold?: string;
   show_stock_to_buyers: boolean;
   image_urls: string[];
   localized?: LocalizedProductValues | null;
@@ -68,6 +69,7 @@ type Props = {
   errors: ProductFormErrors;
   skuEditable: boolean;
   skuAvailable?: boolean | null;
+  showLowStockThreshold?: boolean;
   disabled?: boolean;
   validationAttempt?: number;
   imagesLoading?: boolean;
@@ -154,6 +156,7 @@ export default function ProductFormFields({
   errors,
   skuEditable,
   skuAvailable,
+  showLowStockThreshold = false,
   disabled,
   validationAttempt = 0,
   imagesLoading,
@@ -183,9 +186,11 @@ export default function ProductFormFields({
         "custom_unit_label",
       ].includes(field)
         ? "catalog.prices.write"
-        : ["stock", "show_stock_to_buyers"].includes(field)
-          ? "inventory.adjust"
-          : "catalog.write",
+        : field === "low_stock_threshold"
+          ? "inventory.alerts.manage"
+          : ["stock", "show_stock_to_buyers"].includes(field)
+            ? "inventory.adjust"
+            : "catalog.write",
     );
   const { t, language, formatCurrency, formatNumber } = useLanguage();
   const start = colomboInputToUtc(value.offer_starts_at ?? "");
@@ -1078,6 +1083,45 @@ export default function ProductFormFields({
             </small>
           )}
         </label>
+        {showLowStockThreshold && (
+          <label className="block space-y-1.5 text-xs font-bold text-slate-700">
+            <span>{t("lowStockThreshold")}</span>
+            <input
+              name="low_stock_threshold"
+              autoComplete="off"
+              type="number"
+              min="0"
+              max="2147483647"
+              step="1"
+              inputMode="numeric"
+              value={value.low_stock_threshold ?? ""}
+              onChange={(event) => onFieldChange("low_stock_threshold", event.target.value)}
+              aria-invalid={Boolean(errors.low_stock_threshold)}
+              aria-describedby={
+                errors.low_stock_threshold
+                  ? "product-low-stock-threshold-help product-low-stock-threshold-error"
+                  : "product-low-stock-threshold-help"
+              }
+              className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-xs text-ink placeholder:text-slate-400 focus:border-brand focus:ring-3 focus:ring-brand/20 focus:outline-none transition-colors"
+              disabled={!canChangeField("low_stock_threshold")}
+            />
+            <small
+              id="product-low-stock-threshold-help"
+              className="block font-normal text-slate-600"
+            >
+              {t("lowStockThresholdHelp")}
+            </small>
+            {errors.low_stock_threshold && (
+              <small
+                id="product-low-stock-threshold-error"
+                role="alert"
+                className="block font-semibold text-red-600"
+              >
+                {errors.low_stock_threshold}
+              </small>
+            )}
+          </label>
+        )}
       </div>
 
       <section
