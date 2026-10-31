@@ -24,7 +24,12 @@ from app.modules.notifications.outbox import (
     try_deliver,
     try_deliver_sms,
 )
-from app.modules.notifications.realtime import notification_listener as _notification_listener
+from app.modules.notifications.realtime import (
+    notification_listener as _notification_listener,
+)
+from app.modules.notifications.realtime import (
+    publish_stock_changed,
+)
 from app.modules.notifications.service import create_notification
 from app.modules.notifications.sms_outbox import SmsOutbox
 from app.modules.notifications.usesend_webhook import USESEND_EVENT_TYPES
@@ -52,5 +57,6 @@ __all__ = [
     "try_deliver_sms",
     "create_notification",
     "notify_image_enhancement_ready",
+    "publish_stock_changed",
     "USESEND_EVENT_TYPES",
 ]

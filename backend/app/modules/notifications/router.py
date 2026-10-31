@@ -17,6 +17,7 @@ from app.modules.notifications.models import Notification
 from app.modules.notifications.realtime import (
     NOTIFICATION_EVENT,
     NOTIFICATION_STREAM_HEARTBEAT_SECONDS,
+    STOCK_CHANGE_EVENT,
     notification_broker,
     stream_lifetime_seconds,
 )
@@ -35,8 +36,10 @@ from app.platform.database.pagination import page_params
 router = APIRouter(prefix="/api/v1/notifications", tags=["notifications"])
 
 
-def _sse_event() -> str:
-    return f"event: {NOTIFICATION_EVENT}\ndata: {{}}\n\n"
+def _sse_event(event_type: str = NOTIFICATION_EVENT) -> str:
+    if event_type not in {NOTIFICATION_EVENT, STOCK_CHANGE_EVENT}:
+        raise ValueError("Unsupported notification stream event")
+    return f"event: {event_type}\ndata: {{}}\n\n"
 
 
 async def _notification_stream(
@@ -69,7 +72,8 @@ async def _notification_stream(
                 return
             if validate is not None and not await validate():
                 return
-            yield _sse_event()
+            for event_type in notification_broker.take_pending_events(queue):
+                yield _sse_event(event_type)
     finally:
         notification_broker.unsubscribe(user_id, queue)
 
@@ -100,8 +104,13 @@ async def stream_notifications(
                     return False
                 if current.role in {"admin", "catalog_staff"}:
                     policy = await current_policy(current, db)
+                    permissions = policy["result"].permissions
                     return policy["result"].valid and bool(
-                        set(ENTITY_PERMISSIONS.values()) & policy["result"].permissions
+                        (
+                            set(ENTITY_PERMISSIONS.values())
+                            | {"tasks.read", "catalog.read", "inventory.read"}
+                        )
+                        & permissions
                     )
                 return True
         except Exception:
@@ -264,6 +273,15 @@ def _notification_target(item: Notification) -> dict[str, str | int | None] | No
     entity_id = (item.entity_id or "").strip()
     if item.entity_type == "order" and entity_id:
         return {"version": 1, "kind": "order", "orderNumber": entity_id}
+    if item.entity_type == "task":
+        if not _is_canonical_task_id(entity_id):
+            return None
+        # Keep PostgreSQL BIGINT identifiers lossless on the JavaScript wire.
+        return {"version": 1, "kind": "task", "id": entity_id}
+    if item.entity_type == "inventory_product":
+        if not _is_canonical_task_id(entity_id):
+            return None
+        return {"version": 1, "kind": "inventoryProduct", "productId": entity_id}
     if item.entity_type in {
         "buyer",
         "feedback",
@@ -303,6 +321,17 @@ def _notification_target(item: Notification) -> dict[str, str | int | None] | No
             target.pop("id", None)
         return target
     return None
+
+
+def _is_canonical_task_id(value: str) -> bool:
+    return (
+        bool(value)
+        and value.isascii()
+        and value.isdecimal()
+        and value[0] != "0"
+        and len(value) <= 19
+        and (len(value) < 19 or value <= "9223372036854775807")
+    )
 
 
 def _safe_notification_variables(value: object) -> dict[str, str | int | float | None] | None:

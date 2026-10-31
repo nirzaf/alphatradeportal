@@ -32,6 +32,12 @@ const contentMocks = vi.hoisted(() => ({
 vi.mock("@/api/media", () => mediaMocks);
 vi.mock("@/api/businessContent", () => contentMocks);
 vi.mock("@/components/dashboard/CameraCaptureModal", () => ({ default: () => null }));
+vi.mock("@alphatrade/shared/auth", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@alphatrade/shared/auth")>()),
+  useAuth: () => ({
+    user: { id: 1, name: "Admin", email: "admin@example.test", role: "admin" },
+  }),
+}));
 
 const asset = {
   id: 1,

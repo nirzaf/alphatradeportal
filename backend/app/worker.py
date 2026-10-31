@@ -13,7 +13,10 @@ from app.modules.catalog.worker import (
 )
 from app.modules.feedback.worker import feedback_artifact_cleanup_loop
 from app.modules.media.worker import media_enhancement_worker_loop
-from app.modules.notifications.public import notify_image_enhancement_ready
+from app.modules.notifications.public import (
+    notify_image_enhancement_ready,
+    publish_stock_changed,
+)
 from app.modules.notifications.worker import (
     mail_transaction_cleanup_loop,
     outbox_flush_loop,
@@ -33,6 +36,7 @@ from app.platform.observability.observability import log_event
 from app.platform.observability.worker_heartbeat import touch_worker_heartbeat
 from app.platform.settings.config import settings
 from app.platform.settings.runtime_values import register_settings_provider
+from app.platform.stock_invalidation_hooks import register_stock_invalidation_publisher
 
 
 def _worker_loops():
@@ -104,6 +108,7 @@ async def main() -> None:
     # successful product and Media Gallery jobs create the promised in-app
     # review notification and email before their transaction commits.
     register_image_enhancement_notifier(notify_image_enhancement_ready)
+    register_stock_invalidation_publisher(publish_stock_changed)
     stop_requested = asyncio.Event()
     loop = asyncio.get_running_loop()
     for shutdown_signal in (signal.SIGTERM, signal.SIGINT):

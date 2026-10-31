@@ -532,6 +532,7 @@ export default function CatalogSection({
                         "catalog.write",
                         "catalog.prices.write",
                         "inventory.adjust",
+                        "inventory.alerts.manage",
                         "media.write",
                       ]}
                     >

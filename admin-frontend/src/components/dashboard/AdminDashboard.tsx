@@ -170,6 +170,7 @@ type EditingProduct = Omit<
     | "offer_ends_at"
     | "pieces_per_unit"
     | "custom_unit_label"
+    | "low_stock_threshold"
   > & {
     description: string;
     price_unit: AdminProductDetail["priceUnit"];
@@ -989,6 +990,15 @@ function AdminDashboardContent({
     if (form.sku.trim() && form.sku.trim().length > 60) errors.sku = t("catalogInvalidField");
     if (!form.name.trim()) errors.name = t("productNameRequired");
     if (!form.category.trim()) errors.category = t("categoryRequired");
+    const lowStockThreshold = form.low_stock_threshold?.trim();
+    if (
+      lowStockThreshold &&
+      (!/^\d+$/.test(lowStockThreshold) ||
+        !Number.isSafeInteger(Number(lowStockThreshold)) ||
+        Number(lowStockThreshold) > 2147483647)
+    ) {
+      errors.low_stock_threshold = t("catalogInvalidField");
+    }
     if (!isPriceUnit(form.price_unit)) errors.price_unit = t("catalogInvalidField");
     if (form.price_unit !== "each") {
       if (
@@ -1359,7 +1369,13 @@ function AdminDashboardContent({
 
   function openEditProduct(product: AdminProductDetail, review: ImageReviewContext | null = null) {
     if (
-      !["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"].some(access.can)
+      ![
+        "catalog.write",
+        "catalog.prices.write",
+        "inventory.adjust",
+        "inventory.alerts.manage",
+        "media.write",
+      ].some(access.can)
     )
       return;
     ++dialogGeneration.current;
@@ -1377,6 +1393,8 @@ function AdminDashboardContent({
       additional_category_ids: product.additionalCategoryIds ?? [],
       price: String(product.price),
       stock: String(product.stock),
+      low_stock_threshold:
+        product.lowStockThreshold == null ? "" : String(product.lowStockThreshold),
       show_stock_to_buyers: product.show_stock_to_buyers ?? product.showStockToBuyers ?? false,
       active: product.active ?? true,
       images:
@@ -1722,7 +1740,13 @@ function AdminDashboardContent({
 
   async function handleSaveEditProduct(e: React.SubmitEvent<HTMLFormElement>) {
     if (
-      !["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"].some(access.can)
+      ![
+        "catalog.write",
+        "catalog.prices.write",
+        "inventory.adjust",
+        "inventory.alerts.manage",
+        "media.write",
+      ].some(access.can)
     )
       return;
     e.preventDefault();
@@ -1756,6 +1780,9 @@ function AdminDashboardContent({
         price: editingProduct.price.trim(),
         ...commercialPayload(editingProduct, editingProduct),
         stock: editingProduct.stock.trim() ? Number(editingProduct.stock) : 0,
+        low_stock_threshold: editingProduct.low_stock_threshold?.trim()
+          ? Number(editingProduct.low_stock_threshold)
+          : null,
         show_stock_to_buyers: editingProduct.show_stock_to_buyers,
         image_urls: editingProduct.images.filter((url) => !stagedUrls.has(url)),
         staged_upload_ids: stagedUploads.map((upload) => upload.id),
@@ -1780,6 +1807,7 @@ function AdminDashboardContent({
             return access.can("catalog.prices.write");
           if (["stock", "show_stock_to_buyers"].includes(key))
             return access.can("inventory.adjust");
+          if (key === "low_stock_threshold") return access.can("inventory.alerts.manage");
           if (["image_urls", "staged_upload_ids"].includes(key)) return access.can("media.write");
           return access.can("catalog.write");
         }),
@@ -2741,9 +2769,13 @@ function AdminDashboardContent({
                     </form>
                   </Dialog>
                 )}
-              {["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"].some(
-                access.can,
-              ) &&
+              {[
+                "catalog.write",
+                "catalog.prices.write",
+                "inventory.adjust",
+                "inventory.alerts.manage",
+                "media.write",
+              ].some(access.can) &&
                 editingProduct && (
                   <Dialog
                     kicker={t("editProduct")}
@@ -2812,6 +2844,7 @@ function AdminDashboardContent({
                         errors={productFormErrors}
                         validationAttempt={productValidationAttempt}
                         skuEditable={false}
+                        showLowStockThreshold={access.can("inventory.alerts.manage")}
                         disabled={productSaving || productDetailLoading || imageUploading}
                         imagesLoading={productDetailLoading}
                         imageUploading={imageUploading}

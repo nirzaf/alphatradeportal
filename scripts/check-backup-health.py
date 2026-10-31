@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -61,6 +62,22 @@ def main() -> int:
             ):
                 item["claimsCoverage"] = "missing"
                 failures.append(filename)
+            if filename == "rustfs-last-success.json":
+                manifest_checksum = payload.get("manifestSha256")
+                manifest_object_count = payload.get("manifestObjectCount")
+                valid_manifest_checksum = (
+                    isinstance(manifest_checksum, str)
+                    and re.fullmatch(r"[0-9a-f]{64}", manifest_checksum) is not None
+                )
+                valid_manifest_object_count = (
+                    isinstance(manifest_object_count, int)
+                    and not isinstance(manifest_object_count, bool)
+                    and manifest_object_count >= 0
+                )
+                if not valid_manifest_checksum or not valid_manifest_object_count:
+                    item["manifest"] = "missing_or_invalid"
+                    if filename not in failures:
+                        failures.append(filename)
         except (OSError, ValueError, TypeError, json.JSONDecodeError) as exc:
             item.update({"status": "missing_or_invalid", "error": type(exc).__name__})
             failures.append(filename)

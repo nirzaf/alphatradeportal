@@ -20,6 +20,7 @@ PRICE_FIELDS = frozenset(
     }
 )
 STOCK_FIELDS = frozenset({"stock", "show_stock_to_buyers"})
+LOW_STOCK_ALERT_FIELDS = frozenset({"low_stock_threshold"})
 MEDIA_FIELDS = frozenset({"image_url", "image_urls", "staged_upload_ids"})
 CONTROL_FIELDS = frozenset({"expected_updated_at"})
 
@@ -46,6 +47,8 @@ def product_change_permissions(values: Mapping[str, Any], previous: Any | None) 
             if field in PRICE_FIELDS
             else "inventory.adjust"
             if field in STOCK_FIELDS
+            else "inventory.alerts.manage"
+            if field in LOW_STOCK_ALERT_FIELDS
             else "media.write"
             if field in MEDIA_FIELDS
             else "catalog.write"

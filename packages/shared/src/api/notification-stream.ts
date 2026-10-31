@@ -1,5 +1,6 @@
 export const NOTIFICATION_STREAM_PATH = "/notifications/stream";
 export const NOTIFICATION_CHANGED_EVENT = "notification.changed";
+export const STOCK_CHANGED_EVENT = "stock.changed";
 export const NOTIFICATION_STREAM_MAX_BUFFER_CHARS = 64 * 1024;
 export const NOTIFICATION_STREAM_IDLE_TIMEOUT_MS = 90_000;
 
@@ -103,6 +104,7 @@ export async function consumeNotificationStream(
   response: Response,
   signal: AbortSignal,
   onChanged: () => void,
+  onStockChanged?: () => void,
 ): Promise<void> {
   const contentType = response.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
   if (contentType !== "text/event-stream")
@@ -113,6 +115,7 @@ export async function consumeNotificationStream(
   const decoder = new TextDecoder();
   const parser = new SseParser((event) => {
     if (event.event === NOTIFICATION_CHANGED_EVENT) onChanged();
+    else if (event.event === STOCK_CHANGED_EVENT) onStockChanged?.();
   });
   let completed = false;
   const cancelReaderOnAbort = () => {

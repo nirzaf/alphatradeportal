@@ -8,6 +8,7 @@ import AdjustmentsPanel from "./AdjustmentsPanel";
 import LocationsPanel from "./LocationsPanel";
 import BalancesPanel from "./BalancesPanel";
 import MovementsPanel from "./MovementsPanel";
+import LowStockAlertsPanel from "./LowStockAlertsPanel";
 import { readAdminQuery, updateAdminQuery } from "../adminDashboardQuery";
 import { button } from "./inventoryUi";
 
@@ -29,6 +30,7 @@ export default function InventorySection({
   const adjustable = readable && access.can("inventory.adjust") && !support;
   const countable = readable && access.can("inventory.count") && !support;
   const approvable = readable && access.can("inventory.approve") && !support;
+  const canManageLowStockAlerts = readable && access.can("inventory.alerts.manage") && !support;
   const ordersReadable = readable && access.can("orders.read");
   const context = JSON.stringify([
     access.principalKey,
@@ -40,10 +42,48 @@ export default function InventorySection({
     adjustable,
     countable,
     approvable,
+    canManageLowStockAlerts,
     ordersReadable,
     [...(access.data?.effective_permissions ?? [])].sort(),
   ]);
   const [deniedContext, setDeniedContext] = useState<string>();
+  const dirtySources = useRef(new Set<string>());
+  const onDirtyChangeRef = useRef(onDirtyChange);
+  useEffect(() => {
+    onDirtyChangeRef.current = onDirtyChange;
+  }, [onDirtyChange]);
+  const reportDirty = useCallback((source: string, dirty: boolean) => {
+    if (dirty) dirtySources.current.add(source);
+    else dirtySources.current.delete(source);
+    onDirtyChangeRef.current?.(dirtySources.current.size > 0);
+  }, []);
+  const reportLowStockDirty = useCallback(
+    (dirty: boolean) => reportDirty("low-stock-alerts", dirty),
+    [reportDirty],
+  );
+  const reportCountsDirty = useCallback(
+    (dirty: boolean) => reportDirty("counts", dirty),
+    [reportDirty],
+  );
+  const reportAdjustmentsDirty = useCallback(
+    (dirty: boolean) => reportDirty("adjustments", dirty),
+    [reportDirty],
+  );
+  const reportLocationsDirty = useCallback(
+    (dirty: boolean) => reportDirty("locations", dirty),
+    [reportDirty],
+  );
+  const reportBalancesDirty = useCallback(
+    (dirty: boolean) => reportDirty("balances", dirty),
+    [reportDirty],
+  );
+  useEffect(
+    () => () => {
+      dirtySources.current.clear();
+      onDirtyChangeRef.current?.(false);
+    },
+    [],
+  );
   const onForbidden = useCallback(() => {
     setDeniedContext(context);
     void client.cancelQueries({ queryKey: ["admin", "inventory", context] });
@@ -140,6 +180,14 @@ export default function InventorySection({
           </a>
         ))}
       </nav>
+      {canManageLowStockAlerts && (
+        <LowStockAlertsPanel
+          key={context}
+          context={context}
+          onForbidden={onForbidden}
+          onDirtyChange={reportLowStockDirty}
+        />
+      )}
       {state.inventoryTab === "counts" && (
         <CountsPanel
           key={context}
@@ -147,7 +195,7 @@ export default function InventorySection({
           writable={countable}
           approvable={approvable}
           onForbidden={onForbidden}
-          onDirtyChange={onDirtyChange}
+          onDirtyChange={reportCountsDirty}
         />
       )}
       {state.inventoryTab === "adjustments" && (
@@ -157,7 +205,7 @@ export default function InventorySection({
           writable={adjustable}
           approvable={approvable}
           onForbidden={onForbidden}
-          onDirtyChange={onDirtyChange}
+          onDirtyChange={reportAdjustmentsDirty}
         />
       )}
       {state.inventoryTab === "locations" && (
@@ -165,7 +213,7 @@ export default function InventorySection({
           key={context}
           context={context}
           writable={writable}
-          onDirtyChange={onDirtyChange}
+          onDirtyChange={reportLocationsDirty}
         />
       )}
       {state.inventoryTab === "balances" && (
@@ -174,7 +222,7 @@ export default function InventorySection({
           context={context}
           writable={adjustable}
           onForbidden={onForbidden}
-          onDirtyChange={onDirtyChange}
+          onDirtyChange={reportBalancesDirty}
         />
       )}
       {state.inventoryTab === "movements" && (

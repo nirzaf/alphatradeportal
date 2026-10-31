@@ -12,6 +12,7 @@ export {
   consumeNotificationStream,
   NOTIFICATION_CHANGED_EVENT,
   NOTIFICATION_STREAM_PATH,
+  STOCK_CHANGED_EVENT,
   SseParser,
   type SseEvent,
 } from "./notification-stream";

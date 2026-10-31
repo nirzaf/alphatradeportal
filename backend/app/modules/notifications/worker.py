@@ -25,23 +25,32 @@ SettingsProvider = Callable[[Any], Awaitable[dict[str, Any]]]
 
 
 async def stock_alert_worker_loop() -> None:
-    """Background loop: notify Buyers when subscribed products become available."""
+    """Notify Buyers of restocks and configured staff of low-stock crossings."""
+    from app.modules.notifications.low_stock_alerts import process_low_stock_alert_batch
     from app.modules.notifications.stock_alerts_router import process_stock_alert_batch
 
     while True:
-        try:
-            await process_stock_alert_batch()
-        except asyncio.CancelledError:
-            raise
-        except Exception as exc:  # noqa: BLE001 - queue errors must not stop supervision
-            log_event(
-                action="stock_alert.worker.failed",
-                status=500,
-                level="ERROR",
-                component="stock_alert",
-                error_type=type(exc).__name__,
-                message="Stock alert worker cycle failed",
-            )
+        for action, component, processor in (
+            ("stock_alert.worker.failed", "stock_alert", process_stock_alert_batch),
+            (
+                "low_stock_alert.worker.failed",
+                "low_stock_alert",
+                process_low_stock_alert_batch,
+            ),
+        ):
+            try:
+                await processor()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - one queue must not starve the other
+                log_event(
+                    action=action,
+                    status=500,
+                    level="ERROR",
+                    component=component,
+                    error_type=type(exc).__name__,
+                    message="Stock alert worker cycle failed",
+                )
         await asyncio.sleep(settings.stock_alert_worker_interval_seconds)
 
 

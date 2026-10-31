@@ -38,6 +38,7 @@ export default defineConfig({
         "src/api/notification-realtime.ts",
         "src/api/notification-menu.ts",
         "src/api/orderDetail.ts",
+        "src/api/stock-invalidation.ts",
         "src/api/portal.ts",
         "src/api/base-url.ts",
         "src/api/support.ts",

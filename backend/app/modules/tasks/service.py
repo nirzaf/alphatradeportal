@@ -203,7 +203,10 @@ async def project_task_contexts(
             continue
         authorized = actor.role == "super_admin" or permission in granted
         names = (
-            dict((await db.execute(select(model.id, name).where(model.id.in_(ids)))).all())
+            {
+                int(row[0]): str(row[1])
+                for row in (await db.execute(select(model.id, name).where(model.id.in_(ids)))).all()
+            }
             if authorized
             else {}
         )

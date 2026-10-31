@@ -1000,6 +1000,7 @@ class ProductPatch(CatalogInput):
     order_increment: int | None = Field(default=None, ge=1, le=PG_INTEGER_MAX)
     max_quantity: int | None = Field(default=None, ge=1, le=PG_INTEGER_MAX)
     stock: int | None = Field(default=None, ge=0, le=PG_INTEGER_MAX)
+    low_stock_threshold: StrictInt | None = Field(default=None, ge=0, le=PG_INTEGER_MAX)
     featured_rank: int | None = Field(default=None, ge=0, le=PG_INTEGER_MAX)
     show_stock_to_buyers: bool | None = None
     localized: dict[str, dict[str, str]] | None = None
@@ -1457,6 +1458,7 @@ def _audit_product_state(product: Product) -> dict[str, Any]:
             "offer_starts_at",
             "offer_ends_at",
             "stock",
+            "low_stock_threshold",
             "minimum_order",
             "order_increment",
             "max_quantity",

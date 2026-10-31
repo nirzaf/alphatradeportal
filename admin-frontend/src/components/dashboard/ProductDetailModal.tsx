@@ -167,7 +167,13 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
         headerActions={
           product ? (
             <PermissionGate
-              anyOf={["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"]}
+              anyOf={[
+                "catalog.write",
+                "catalog.prices.write",
+                "inventory.adjust",
+                "inventory.alerts.manage",
+                "media.write",
+              ]}
             >
               <button
                 type="button"
@@ -677,7 +683,13 @@ export default function ProductDetailModal({ productId, onClose, onEdit, review 
                 <ArrowLeft size={15} aria-hidden="true" /> {t("backToCatalog")}
               </button>
               <PermissionGate
-                anyOf={["catalog.write", "catalog.prices.write", "inventory.adjust", "media.write"]}
+                anyOf={[
+                  "catalog.write",
+                  "catalog.prices.write",
+                  "inventory.adjust",
+                  "inventory.alerts.manage",
+                  "media.write",
+                ]}
               >
                 <button
                   type="button"

@@ -42,6 +42,7 @@ elif name=='rclone':
     elif args[0]=='size':
         print(json.dumps({'count':1,'bytes':10}))
     elif args[0]=='lsjson':
+        if os.environ.get('FAIL_MANIFEST'): sys.exit(22)
         print(json.dumps([{'Path':'fixture.webp','Size':10}]))
     else: sys.exit(18)
 elif name=='flock':
@@ -221,6 +222,10 @@ def test_recent_media_backup_uses_configured_age_without_global_filter(backup_jo
         RCLONE_MAX_AGE="12h",
     )
     assert result.returncode == 0, result.stderr
+    manifest = root / "status/rustfs-manifest.json"
+    report = json.loads((root / "status/rustfs-last-success.json").read_text())
+    assert report["manifestSha256"] == hashlib.sha256(manifest.read_bytes()).hexdigest()
+    assert report["manifestObjectCount"] == 1
     calls = [json.loads(line) for line in (root / "calls.jsonl").read_text().splitlines()]
     copies = [call for call in calls if call[0] == "copy"]
     assert len(copies) == 3
@@ -229,3 +234,43 @@ def test_recent_media_backup_uses_configured_age_without_global_filter(backup_jo
         json.loads(line) for line in (root / "rclone-filter-env.jsonl").read_text().splitlines()
     ]
     assert filter_environment == [None] * len(filter_environment)
+
+
+@pytest.mark.parametrize("mode", ["recent", "full"])
+def test_media_backup_manifest_failure_preserves_previous_success(backup_job, mode):
+    run, root, _, _ = backup_job
+    config = root / "backup.env"
+    with config.open("a") as handle:
+        handle.write(
+            "\n"
+            + "\n".join(
+                [
+                    "RCLONE_SOURCE=rustfs:products",
+                    "RCLONE_DEST=test:products",
+                    "RCLONE_FEEDBACK_SOURCE=rustfs:feedback-private",
+                    "RCLONE_FEEDBACK_DEST=test:feedback-private",
+                    "RCLONE_CLAIMS_SOURCE=rustfs:claims-private",
+                    "RCLONE_CLAIMS_DEST=test:claims-private",
+                    f"BACKUP_LOG_DIR={shlex.quote(str(root / 'logs'))}",
+                ]
+            )
+            + "\n"
+        )
+    status_path = root / "status/rustfs-last-success.json"
+    previous = json.dumps(
+        {
+            "status": "success",
+            "completedAt": "2026-10-31T12:00:00Z",
+            "manifestSha256": "a" * 64,
+        }
+    )
+    status_path.write_text(previous, encoding="utf-8")
+
+    result = run(
+        script="backup-rustfs-to-sharepoint.sh",
+        script_args=(mode,),
+        FAIL_MANIFEST="1",
+    )
+
+    assert result.returncode != 0
+    assert status_path.read_text(encoding="utf-8") == previous

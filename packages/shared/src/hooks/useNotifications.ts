@@ -1,6 +1,11 @@
-import { useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getNotificationPage } from "../api/notifications";
+import {
+  invalidateStockReads,
+  STOCK_RESUME_REFRESH_MIN_INTERVAL_MS,
+  STOCK_SAFETY_REFRESH_MS,
+} from "../api/stock-invalidation";
 import { queryKeys } from "../query/keys";
 import type { NotificationListResponse } from "../types";
 
@@ -13,7 +18,6 @@ export type UseNotificationsOptions = {
   role?: string;
 };
 
-const NOTIFICATION_SAFETY_REFRESH_MS = 60_000;
 const RECONNECT_INITIAL_MS = 1_000;
 const RECONNECT_MAX_MS = 30_000;
 
@@ -26,6 +30,40 @@ function useNotificationRealtime(
   role = "buyer",
 ): void {
   const queryClient = useQueryClient();
+  const lastStockRefreshAt = useRef(0);
+  const stockRefreshInFlight = useRef(false);
+  const refreshStockReads = useCallback(() => {
+    if (
+      userId <= 0 ||
+      (typeof navigator !== "undefined" && navigator.onLine === false) ||
+      document.visibilityState === "hidden" ||
+      stockRefreshInFlight.current ||
+      Date.now() - lastStockRefreshAt.current < STOCK_RESUME_REFRESH_MIN_INTERVAL_MS
+    )
+      return;
+    lastStockRefreshAt.current = Date.now();
+    stockRefreshInFlight.current = true;
+    void invalidateStockReads(queryClient, surface, role)
+      .catch(() => undefined)
+      .finally(() => {
+        stockRefreshInFlight.current = false;
+      });
+  }, [queryClient, role, surface, userId]);
+
+  useEffect(() => {
+    if (!enabled || userId <= 0) return;
+    const interval = window.setInterval(refreshStockReads, STOCK_SAFETY_REFRESH_MS);
+    const resume = () => refreshStockReads();
+    window.addEventListener("online", resume);
+    window.addEventListener("focus", resume);
+    document.addEventListener("visibilitychange", resume);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("online", resume);
+      window.removeEventListener("focus", resume);
+      document.removeEventListener("visibilitychange", resume);
+    };
+  }, [enabled, refreshStockReads, userId]);
 
   useEffect(() => {
     if (!enabled || userId <= 0) return;
@@ -46,6 +84,7 @@ function useNotificationRealtime(
           queryClient,
           surface,
           role,
+          refreshStockReads,
         });
       })
       .catch(() => {
@@ -57,7 +96,7 @@ function useNotificationRealtime(
       disposed = true;
       stopRealtime?.();
     };
-  }, [enabled, limit, queryClient, role, surface, unreadOnly, userId]);
+  }, [enabled, limit, queryClient, refreshStockReads, role, surface, unreadOnly, userId]);
 }
 
 export function useNotifications(
@@ -67,7 +106,7 @@ export function useNotifications(
 ) {
   const realtime = options.realtime === true;
   const pollIntervalMs = realtime
-    ? NOTIFICATION_SAFETY_REFRESH_MS
+    ? STOCK_SAFETY_REFRESH_MS
     : options.pollIntervalMs !== undefined && options.pollIntervalMs > 0
       ? options.pollIntervalMs
       : false;
@@ -99,7 +138,8 @@ export function useNotifications(
 }
 
 export {
-  NOTIFICATION_SAFETY_REFRESH_MS,
+  STOCK_SAFETY_REFRESH_MS,
+  STOCK_RESUME_REFRESH_MIN_INTERVAL_MS,
   RECONNECT_INITIAL_MS,
   RECONNECT_MAX_MS,
   useNotificationRealtime,

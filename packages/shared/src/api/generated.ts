@@ -760,6 +760,41 @@ export interface paths {
         patch: operations["update_location_api_v1_admin_inventory_locations__location_id__patch"];
         trace?: never;
     };
+    "/api/v1/admin/inventory/low-stock-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Low Stock Alert Settings
+         * @description Read settings with the dedicated capability.
+         *
+         *     Requires ``inventory.alerts.manage`` (which requires ``catalog.read``);
+         *     support sessions are denied.
+         *
+         *     **Requires admin role and MFA.**
+         */
+        get: operations["get_low_stock_alert_settings_api_v1_admin_inventory_low_stock_alerts_get"];
+        /**
+         * Update Low Stock Alert Settings
+         * @description Replace recipients with a version guard and current recipient checks.
+         *
+         *     Requires ``inventory.alerts.manage`` (which requires ``catalog.read``);
+         *     support sessions are denied. Each selected recipient must currently have
+         *     ``inventory.read``.
+         *
+         *     **Requires admin role and MFA.**
+         */
+        put: operations["update_low_stock_alert_settings_api_v1_admin_inventory_low_stock_alerts_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/inventory/movements": {
         parameters: {
             query?: never;
@@ -6532,6 +6567,37 @@ export interface components {
             /** Sources */
             sources: string[];
         };
+        /** LowStockRecipientOut */
+        LowStockRecipientOut: {
+            /** Id */
+            id: string;
+            /** Displayname */
+            displayName: string;
+            /** Role */
+            role: string;
+            /** Status */
+            status: string;
+            /** Eligible */
+            eligible: boolean;
+        };
+        /** LowStockSettingsOut */
+        LowStockSettingsOut: {
+            /** Version */
+            version: number;
+            /** Selectedrecipients */
+            selectedRecipients: components["schemas"]["LowStockRecipientOut"][];
+            /** Eligiblerecipients */
+            eligibleRecipients: components["schemas"]["LowStockRecipientOut"][];
+            /** Eligibletruncated */
+            eligibleTruncated: boolean;
+        };
+        /** LowStockSettingsUpdate */
+        LowStockSettingsUpdate: {
+            /** Expectedversion */
+            expectedVersion: number;
+            /** Recipientids */
+            recipientIds: string[];
+        };
         /** MailTransactionEventOut */
         MailTransactionEventOut: {
             /** Id */
@@ -7969,6 +8035,8 @@ export interface components {
             max_quantity?: number | null;
             /** Stock */
             stock?: number | null;
+            /** Low Stock Threshold */
+            low_stock_threshold?: number | null;
             /** Featured Rank */
             featured_rank?: number | null;
             /** Show Stock To Buyers */
@@ -12096,6 +12164,103 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    get_low_stock_alert_settings_api_v1_admin_inventory_low_stock_alerts_get: {
+        parameters: {
+            query?: {
+                search?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LowStockSettingsOut"];
+                };
+            };
+            /** @description The current Admin lacks inventory.alerts.manage. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+            /** @description Low-stock settings are unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    update_low_stock_alert_settings_api_v1_admin_inventory_low_stock_alerts_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LowStockSettingsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LowStockSettingsOut"];
+                };
+            };
+            /** @description The current Admin lacks inventory.alerts.manage. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The settings version is stale or exhausted. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid settings or a recipient is not an active Admin/Catalog Staff member with current inventory.read. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Low-stock settings are unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

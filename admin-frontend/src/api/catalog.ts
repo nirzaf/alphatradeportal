@@ -43,8 +43,12 @@ type CreateDefaults =
 // Omitted or blank SKUs are generated server-side; explicit values are strings.
 export type ProductCreateDto = Omit<CreateWire, CreateDefaults | "sku"> &
   Partial<Pick<CreateWire, CreateDefaults>> & { sku?: string };
-export type ProductPatchDto = Omit<components["schemas"]["ProductPatch"], "expected_updated_at"> & {
+export type ProductPatchDto = Omit<
+  components["schemas"]["ProductPatch"],
+  "expected_updated_at" | "low_stock_threshold"
+> & {
   expected_updated_at: string;
+  low_stock_threshold?: number | null;
 };
 export type ProductReplaceDto = Omit<
   components["schemas"]["ProductReplace"],

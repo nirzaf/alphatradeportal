@@ -1364,6 +1364,34 @@ export const en = {
   skuCopied: "SKU copied to clipboard",
   lowStock: "Low stock",
   lowStockThreshold: "Low stock threshold",
+  lowStockThresholdHelp:
+    "Leave blank to disable alerts. Zero is valid. The threshold is compared with available stock in this product’s current selling unit.",
+  lowStockAlertsTitle: "Low-stock staff alerts",
+  lowStockAlertsHelp:
+    "Alerts are in-app only. No recipients are configured by default. Select active Admin or Catalog Staff accounts that currently have inventory-read access.",
+  lowStockAlertsSearch: "Search eligible staff",
+  lowStockAlertsEligible: "Eligible recipients",
+  lowStockAlertsSelected: "Selected recipients",
+  lowStockAlertsNoneSelected: "No recipients selected. Staff alerts are off.",
+  lowStockAlertsNoneSelectedDraft:
+    "No recipients selected in this draft. Saving will turn staff alerts off.",
+  lowStockAlertsNoEligible: "No eligible staff match this search.",
+  lowStockAlertsSearchTruncated: "Showing the first 100 matches. Search to narrow the list.",
+  lowStockAlertsRecipientLimit: "Select up to 100 recipients.",
+  lowStockAlertsInactiveSelected:
+    "This selected account no longer has active inventory-read access. Uncheck it to remove it from the saved recipients.",
+  lowStockAlertsInactiveRemoved:
+    "This recipient is no longer eligible and will be removed when you save.",
+  lowStockAlertsSave: "Save recipients",
+  lowStockAlertsSaved: "Alert recipients saved.",
+  lowStockAlertsConflict:
+    "Settings changed elsewhere. Reload the current recipients before saving.",
+  lowStockAlertsLoadError: "Unable to load low-stock alert settings.",
+  lowStockAlertsInvalidSelection:
+    "Every recipient must be active and currently allowed to read inventory.",
+  lowStockAlertNotificationTitle: "Low stock: {productName}",
+  lowStockAlertNotificationBody:
+    "Available stock is {available} {unit}, at or below the threshold of {threshold} {unit}.",
   discountPercentage: "{percent}% off",
   inventoryStatus: "Inventory status",
   orderingRules: "Ordering rules",
@@ -2028,6 +2056,14 @@ export const en = {
   broadcastSuccess:
     "Broadcast sent: {notifications} in-app notifications created, {sms} SMS and {email} email messages queued.",
   broadcastQueued: "Broadcast queued safely. {count} buyers processed so far.",
+  campaignBroadcastPending:
+    "The previous broadcast may have reached the server. Retry this exact request to reconcile it; do not start a new broadcast.",
+  campaignBroadcastReloadWarning:
+    "This page was reloaded before the previous broadcast result was confirmed. Check campaign records before starting another broadcast.",
+  campaignBroadcastConfirmNoPriorJob: "I verified no campaign job was created",
+  retryCampaignBroadcast: "Retry same broadcast",
+  campaignBroadcastRetryDesc:
+    "This repeats the same audience and expected count with the original request key. If the first request committed, the server can return the same job.",
   broadcastInactiveBanner: "Enable the banner first before broadcasting.",
   saveCampaignBeforeBroadcast: "Save the campaign before broadcasting.",
   shopNow: "Shop Now",
@@ -2236,6 +2272,7 @@ export const en = {
   permission_catalog_write: "Edit product details",
   permission_catalog_prices_write: "Edit prices and offers",
   permission_inventory_adjust: "Adjust stock",
+  permission_inventory_alerts_manage: "Manage low-stock alert settings",
   permission_categories_write: "Manage categories",
   permission_media_read: "Read media",
   permission_media_write: "Manage media",

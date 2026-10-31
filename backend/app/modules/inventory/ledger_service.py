@@ -26,6 +26,7 @@ from app.modules.inventory.ledger_schemas import (
 )
 from app.modules.inventory.location_models import InventoryLocation
 from app.modules.inventory.location_service import location_query
+from app.modules.inventory.low_stock_service import record_low_stock_crossings
 from app.modules.inventory.workflow_models import InventoryCount, StockAdjustmentRequest
 from app.platform.auth.access import require_buyer_owner, require_catalog_manager
 from app.platform.auth.identity import AuthenticatedUser
@@ -33,6 +34,7 @@ from app.platform.auth.normal_session import validate_normal_session
 from app.platform.auth.policy import current_policy, policy_lock, require_permissions
 from app.platform.observability.audit import record_event
 from app.platform.settings.runtime_values import get_runtime_values
+from app.platform.stock_invalidation_hooks import publish_stock_invalidation
 from fastapi import HTTPException
 from sqlalchemy import (
     BigInteger,
@@ -719,6 +721,7 @@ async def post_inventory_command(
     for product in products.values():
         if kind != "opening" and not product.inventory_initialized:
             inventory_error("INVENTORY_NOT_INITIALIZED")
+    available_before = {product.id: product.available_stock for product in products.values()}
     current = (
         {
             (row.product_id, row.location_id): row
@@ -910,6 +913,15 @@ async def post_inventory_command(
             product.non_sellable_stock += product_deltas[product_id]["non_sellable"]
     # The composite allocation FK requires balances to exist before insertion.
     await db.flush()
+    if changed:
+        await record_low_stock_crossings(
+            db,
+            command_id=command.id,
+            products=products,
+            available_before=available_before,
+            tracking_enabled=tracking,
+            command_kind=kind,
+        )
     for key, change in effective_allocations.items():
         row = allocations.get(key)
         quantity, picked = final_allocations[key]
@@ -1029,6 +1041,10 @@ async def post_inventory_command(
     command.result_json = result.model_dump(mode="json")
     command.completed = True
     await db.flush()
+    if changed:
+        # Transactional and deliberately payload-free: consumers refetch only
+        # their authorized stock views after the caller commits.
+        await publish_stock_invalidation(db)
     return result
 
 

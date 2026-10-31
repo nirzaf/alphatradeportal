@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import json
 import os
@@ -12,6 +13,14 @@ from typing import Any
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--emit-metadata",
+        action="store_true",
+        help="print the checksum without changing the existing status report",
+    )
+    args = parser.parse_args()
+
     config = os.environ["RCLONE_CONFIG"]
     destination = os.environ["RCLONE_DEST"]
     status_dir = Path(os.getenv("BACKUP_STATUS_DIR", "/var/lib/ckc-backup"))
@@ -55,6 +64,11 @@ def main() -> int:
     temporary_output.chmod(0o600)
     temporary_output.replace(output)
     digest = hashlib.sha256(encoded).hexdigest()
+    metadata = {"status": "success", "manifestSha256": digest, "objects": len(manifest)}
+    if args.emit_metadata:
+        print(json.dumps(metadata))
+        return 0
+
     status_path = status_dir / "rustfs-last-success.json"
     status = json.loads(status_path.read_text(encoding="utf-8"))
     status["manifestSha256"] = digest
@@ -65,11 +79,7 @@ def main() -> int:
     )
     temporary_status.chmod(0o600)
     temporary_status.replace(status_path)
-    print(
-        json.dumps(
-            {"status": "success", "manifestSha256": digest, "objects": len(manifest)}
-        )
-    )
+    print(json.dumps(metadata))
     return 0
 
 
