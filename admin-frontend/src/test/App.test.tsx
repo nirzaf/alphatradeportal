@@ -48,6 +48,14 @@ const adminTransitionSequences: ReadonlyArray<{
   },
 ];
 
+vi.mock("@/api/inventory", () => ({
+  getLocations: vi
+    .fn()
+    .mockResolvedValue({ rows: [], parent: null, total_count: 0, page: 1, limit: 25 }),
+  createLocation: vi.fn(),
+  patchLocation: vi.fn(),
+}));
+
 const authState = vi.hoisted(() => ({ role: "admin", mfaEnabled: true }));
 const logout = vi.fn();
 const refetch = vi.fn();
@@ -516,6 +524,12 @@ describe("admin application workflows", () => {
     expect(navigation?.className).toContain("-translate-x-full");
 
     fireEvent.click(menuTrigger);
+    fireEvent.click(within(navigation!).getByRole("button", { name: "Inventory" }));
+    await screen.findByRole("heading", { name: "Inventory" });
+    expect(navigation?.className).toContain("-translate-x-full");
+    expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(menuTrigger);
     fireEvent.click(within(navigation!).getByRole("button", { name: "Close menu" }));
     expect(navigation?.className).toContain("-translate-x-full");
     expect(menuTrigger.getAttribute("aria-expanded")).toBe("false");
@@ -839,6 +853,95 @@ describe("admin application workflows", () => {
     await waitFor(() =>
       expect(updateBuyerStatus).toHaveBeenCalledWith(2, "rejected", "Incomplete registration"),
     );
+  });
+
+  it("keeps explicit catalog selection when a display filter changes", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          sku: "TEA",
+          name: "Tea",
+          category: "Beverages",
+          pack: "case",
+          priceUnit: "each",
+          price: 100,
+          stock: 10,
+          images: [],
+          active: true,
+          updatedAt: "2026-10-30T00:00:00Z",
+        },
+      ],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    const table = await screen.findByRole("table", { name: "Catalog management" });
+    fireEvent.click(await within(table).findByRole("checkbox", { name: "Select Tea" }));
+    expect(screen.getByText("1 products selected")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText(/^Search catalog/), { target: { value: "Tea" } });
+    await waitFor(() => expect(vi.mocked(listAdminProducts).mock.calls.length).toBeGreaterThan(1));
+    expect(await within(table).findByRole("checkbox", { name: "Select Tea" })).toHaveProperty(
+      "checked",
+      true,
+    );
+    expect(screen.getByText("1 products selected")).toBeTruthy();
+  });
+
+  it("clears catalog selection when the effective role scope changes", async () => {
+    window.history.replaceState(null, "", "/?section=catalog");
+    vi.mocked(listAdminProducts).mockResolvedValue({
+      items: [
+        {
+          id: 1,
+          sku: "TEA",
+          name: "Tea",
+          category: "Beverages",
+          pack: "case",
+          priceUnit: "each",
+          price: 100,
+          stock: 10,
+          images: [],
+          active: true,
+          updatedAt: "2026-10-30T00:00:00Z",
+        },
+      ],
+      page: 1,
+      limit: 10,
+      totalCount: 1,
+      nextPage: null,
+    });
+    const { rerender } = render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    const table = await screen.findByRole("table", { name: "Catalog management" });
+    fireEvent.click(await within(table).findByRole("checkbox", { name: "Select Tea" }));
+    expect(screen.getByText("1 products selected")).toBeTruthy();
+    authState.role = "catalog_staff";
+    fireEvent.change(screen.getByLabelText(/^Search catalog/), { target: { value: "Tea" } });
+    rerender(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    await waitFor(() => expect(screen.queryByText("1 products selected")).toBeNull());
+    authState.role = "admin";
+    fireEvent.change(screen.getByLabelText(/^Search catalog/), { target: { value: "Te" } });
+    rerender(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+    await screen.findByText("0 products selected");
   });
 
   it("shows field validation and does not submit an invalid product", async () => {

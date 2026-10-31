@@ -163,6 +163,8 @@ export type Product = {
   categoryLocalized?: LocalizedCategoryValues | null;
   pack: string;
   price: number;
+  pricedForQuantity?: number;
+  quantityPricingAvailable?: boolean;
   priceUnit: PriceUnit;
   piecesPerUnit?: number;
   customUnitLabel?: string | null;

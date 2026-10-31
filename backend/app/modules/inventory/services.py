@@ -14,11 +14,21 @@ from typing import Any
 
 from app.modules.catalog.public import (
     LEGACY_PIECES_PER_UNIT,
+    PricingContext,
     Product,
+    aggregate_pricing_quantities,
+    load_quantity_prices,
     normalize_quantity,
     resolve_product_price,
 )
-from app.platform.observability.observability import log_event
+from app.modules.inventory.reservations import (
+    ReservationDemand,
+    dispatch_order_inventory,
+    prepare_order_reservation,
+    release_order_inventory,
+    reserve_order_inventory,
+    resize_order_inventory,
+)
 from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,7 +40,11 @@ class InventoryError(RuntimeError):
 
 
 async def get_current_reorder_items(
-    db: AsyncSession, order_items: list[Any], runtime_values: dict[str, Any]
+    db: AsyncSession,
+    order_items: list[Any],
+    runtime_values: dict[str, Any],
+    *,
+    pricing_context: PricingContext | None = None,
 ) -> list[dict[str, Any]]:
     """Project delivered order lines against current product rules and stock."""
     product_ids = sorted({item.product_id for item in order_items})
@@ -46,6 +60,30 @@ async def get_current_reorder_items(
     }
     as_of = datetime.now(timezone.utc)
     enabled = bool(runtime_values.get("enable_inventory", False))
+    prices = {}
+    if pricing_context is not None:
+        requested = aggregate_pricing_quantities(
+            (item.product_id, item.quantity) for item in order_items
+        )
+        quantities = {}
+        for product in products.values():
+            limits = [
+                v
+                for v in (product.max_quantity, product.available_stock if enabled else None)
+                if v is not None
+            ]
+            quantities[product.id] = (
+                normalize_quantity(
+                    requested[product.id],
+                    product.minimum_order,
+                    product.order_increment,
+                    min(limits) if limits else None,
+                )
+                or product.minimum_order
+            )
+        prices = await load_quantity_prices(
+            db, pricing_context, products.values(), quantities, as_of=as_of
+        )
     result: list[dict[str, Any]] = []
     for item in order_items:
         product = products.get(item.product_id)
@@ -61,7 +99,11 @@ async def get_current_reorder_items(
                 }
             )
             continue
-        pricing = resolve_product_price(product, as_of)
+        pricing = (
+            prices[product.id][0]
+            if pricing_context is not None
+            else resolve_product_price(product, as_of)
+        )
         requested = int(item.quantity)
         minimum = max(int(product.minimum_order or 1), 1)
         increment = max(int(product.order_increment or 1), 1)
@@ -131,6 +173,9 @@ async def get_current_reorder_items(
                 "requested_quantity": requested,
                 "suggested_quantity": suggested,
                 "current_price": pricing.effective_price,
+                "priced_for_quantity": prices[product.id][0].priced_for_quantity
+                if pricing_context is not None
+                else None,
                 "historical_price": historical_price,
                 "current_price_unit": current_price_unit,
                 "historical_price_unit": historical_price_unit,
@@ -152,6 +197,8 @@ async def lock_and_validate_products_for_order(
     db: AsyncSession,
     items: list[Any],
     runtime_values: dict[str, Any],
+    *,
+    pricing_context: PricingContext | None = None,
 ) -> tuple[dict[int, Product], Decimal, int, list[dict[str, Any]], list[dict[str, Any]]]:
     """Lock products in ascending ID order, validate constraints, calculate totals, and return order items data."""
     product_ids = sorted({item.product_id for item in items})
@@ -161,6 +208,21 @@ async def lock_and_validate_products_for_order(
     products = {product.id: product for product in result.scalars().all()}
 
     as_of = datetime.now(timezone.utc)
+    prices = {}
+    if pricing_context is not None:
+        try:
+            quantities = aggregate_pricing_quantities(
+                (item.product_id, item.quantity) for item in items
+            )
+        except ValueError as error:
+            raise HTTPException(422, detail={"code": "INPUT_INVALID"}) from error
+        prices = await load_quantity_prices(
+            db,
+            pricing_context,
+            products.values(),
+            {identity: quantities[identity] for identity in products},
+            as_of=as_of,
+        )
     requested_quantities: dict[int, int] = defaultdict(int)
     total = Decimal("0")
     total_items = 0
@@ -210,6 +272,8 @@ async def lock_and_validate_products_for_order(
             )
 
         if bool(runtime_values.get("enable_inventory", False)):
+            if not product.inventory_initialized:
+                raise HTTPException(status_code=409, detail={"code": "INVENTORY_NOT_INITIALIZED"})
             available = product.available_stock
             if requested_quantities[product.id] > available:
                 stock_visible = bool(product.show_stock_to_buyers)
@@ -230,7 +294,11 @@ async def lock_and_validate_products_for_order(
                     },
                 )
 
-        pricing = resolve_product_price(product, as_of)
+        pricing = (
+            prices[product.id][0]
+            if pricing_context is not None
+            else resolve_product_price(product, as_of)
+        )
         expected_price = getattr(item, "expected_unit_price", None)
         expected_price_unit = getattr(item, "expected_price_unit", None)
         current_price_unit = getattr(product, "price_unit", None) or "each"
@@ -292,7 +360,37 @@ async def lock_and_validate_products_for_order(
         custom_label_changed = (
             expected_price_unit == "custom" and expected_custom_label != current_custom_label
         )
-        if price_changed or price_unit_changed or pieces_changed or custom_label_changed:
+        context_changed = pricing_context is not None and any(
+            expected is not None and expected != actual
+            for expected, actual in (
+                (getattr(item, "expected_price_source", None), prices[product.id][0].price_source),
+                (
+                    getattr(item, "expected_price_rule_id", None),
+                    str(prices[product.id][0].price_rule_id)
+                    if prices[product.id][0].price_rule_id is not None
+                    else None,
+                ),
+                (
+                    getattr(item, "expected_price_rule_version", None),
+                    prices[product.id][0].price_rule_version,
+                ),
+                (
+                    getattr(item, "expected_pricing_revision", None),
+                    pricing_context.pricing_revision,
+                ),
+                (
+                    getattr(item, "expected_inventory_unit_version", None),
+                    product.inventory_unit_version,
+                ),
+            )
+        )
+        if (
+            price_changed
+            or price_unit_changed
+            or pieces_changed
+            or custom_label_changed
+            or context_changed
+        ):
             price_warnings.append(
                 {
                     "product_id": product.id,
@@ -312,6 +410,8 @@ async def lock_and_validate_products_for_order(
 
         line_total = (pricing.effective_price * item.quantity).quantize(Decimal("0.01"))
         total += line_total
+        if total > Decimal("999999999999.99"):
+            raise HTTPException(422, detail={"code": "PRICE_TOTAL_OVERFLOW"})
         total_items += item.quantity
         order_items_data.append(
             {
@@ -327,35 +427,36 @@ async def lock_and_validate_products_for_order(
                 "original_price": pricing.comparison_price,
                 "line_total": line_total,
                 "fulfilled_quantity": 0,
+                **(
+                    {
+                        "price_source": prices[product.id][0].price_source,
+                        "price_rule_id": prices[product.id][0].price_rule_id,
+                        "price_rule_version": prices[product.id][0].price_rule_version,
+                        "pricing_revision": pricing_context.pricing_revision,
+                    }
+                    if pricing_context is not None
+                    else {}
+                ),
             }
         )
 
     return products, total, total_items, order_items_data, price_warnings
 
 
-def reserve_stock_for_items(
-    products: dict[int, Product],
-    order_items_data: list[dict[str, Any]],
+async def reserve_stock_for_items(
+    db: AsyncSession,
     *,
+    order_id: int,
+    items: list[ReservationDemand],
+    actor_id: int,
+    request_id: str | None,
     enable_inventory: bool,
 ) -> None:
-    """Reserve stock units for the created order."""
-    if not enable_inventory:
-        return
-
-    requested_quantities: dict[int, int] = defaultdict(int)
-    for item_data in order_items_data:
-        requested_quantities[item_data["product_id"]] += item_data["quantity"]
-
-    # Keep this guard even though the caller validates under a row lock. It
-    # makes the mutation boundary all-or-nothing for duplicate product lines.
-    for product_id, quantity in requested_quantities.items():
-        product = products.get(product_id)
-        if product is None or quantity > product.available_stock:
-            raise InventoryError("INSUFFICIENT_STOCK")
-
-    for product_id, quantity in requested_quantities.items():
-        products[product_id].reserved_stock += quantity
+    """Persisted order/line reservation only; no counter-only submission writer."""
+    if enable_inventory:
+        await reserve_order_inventory(
+            db, order_id=order_id, items=items, actor_id=actor_id, request_id=request_id
+        )
 
 
 async def apply_transition_stock_effects(
@@ -363,85 +464,24 @@ async def apply_transition_stock_effects(
     items: list[Any],
     to_status: str,
     *,
-    order_id: int | str | None = None,
+    order_id: int,
+    actor_id: int | None,
     request_id: str | None = None,
     enable_inventory: bool,
 ) -> None:
-    """Adjust physical stock or reserved stock upon order state machine transitions."""
+    """Delegate the owning order's exact effect; never mutate counters directly."""
     if not enable_inventory:
         return
-    releases_reservation = to_status in {"rejected", "cancelled"}
-    deducts_on_hand = to_status in {"dispatched"}
-    if not (releases_reservation or deducts_on_hand):
-        return
-
-    product_ids = sorted(
-        {item.product_id if hasattr(item, "product_id") else item["product_id"] for item in items}
-    )
-    if not product_ids:
-        return
-
-    products_result = await db.execute(
-        select(Product).where(Product.id.in_(product_ids)).order_by(Product.id).with_for_update()
-    )
-    products = {p.id: p for p in products_result.scalars().all()}
-
-    for item in items:
-        p_id = item.product_id if hasattr(item, "product_id") else item["product_id"]
-        qty = item.quantity if hasattr(item, "quantity") else item["quantity"]
-        raw_fulfilled = (
-            item.fulfilled_quantity
-            if hasattr(item, "fulfilled_quantity")
-            else item.get("fulfilled_quantity")
+    if to_status in {"rejected", "cancelled"}:
+        await release_order_inventory(
+            db, order_id=order_id, actor_id=actor_id, request_id=request_id
         )
-        fulfilled = raw_fulfilled if raw_fulfilled is not None else 0
-        fulfillment_explicit = (
-            getattr(item, "fulfilled_quantity_explicit", False)
-            if hasattr(item, "fulfilled_quantity")
-            else item.get("fulfilled_quantity_explicit", False)
+    elif to_status == "dispatched":
+        if actor_id is None:
+            raise InventoryError("INSUFFICIENT_PERMISSION")
+        await dispatch_order_inventory(
+            db, order_id=order_id, actor_id=actor_id, request_id=request_id
         )
-        product = products.get(p_id)
-        if product is None:
-            raise InventoryError("ORDER_PRODUCT_NOT_FOUND")
-        if product.reserved_stock < qty:
-            raise InventoryError("INVENTORY_RESERVATION_INCONSISTENT")
-        if releases_reservation:
-            product.reserved_stock -= qty
-            log_event(
-                action="inventory.stock.released",
-                status=200,
-                level="INFO",
-                status_code=200,
-                message="Order stock reservation released",
-                order_id=order_id,
-                product_id=product.id,
-                released_quantity=qty,
-                request_id=request_id,
-            )
-        elif deducts_on_hand:
-            shipped_quantity = fulfilled if fulfillment_explicit else qty
-            if product.stock < shipped_quantity:
-                raise InventoryError("INSUFFICIENT_STOCK_AT_DISPATCH")
-            product.stock -= shipped_quantity
-            product.reserved_stock -= qty
-            if hasattr(item, "fulfilled_quantity"):
-                item.fulfilled_quantity = shipped_quantity
-                item.fulfilled_quantity_explicit = True
-            else:
-                item["fulfilled_quantity"] = shipped_quantity
-                item["fulfilled_quantity_explicit"] = True
-            log_event(
-                action="inventory.stock.deducted",
-                status=200,
-                level="INFO",
-                status_code=200,
-                message="Order stock deducted",
-                order_id=order_id,
-                product_id=product.id,
-                deducted_quantity=shipped_quantity,
-                released_quantity=qty - shipped_quantity,
-                request_id=request_id,
-            )
 
 
 async def adjust_stock_for_decision_override(
@@ -450,89 +490,68 @@ async def adjust_stock_for_decision_override(
     previous: str,
     decision: str,
     *,
+    order_id: int,
+    actor_id: int,
+    request_id: str | None = None,
     enable_inventory: bool,
 ) -> None:
-    """Re-reserve stock for the exceptional rejected-to-approved transition.
-
-    Approved-to-rejected uses the ordinary terminal transition release path;
-    keeping release out of this helper prevents duplicate reservation effects.
-    """
+    """Reapproval reserves exact persisted lines through a new order effect."""
     if not enable_inventory or (previous, decision) != ("rejected", "approved"):
         return
-
-    product_ids = sorted(
-        {item.product_id if hasattr(item, "product_id") else item["product_id"] for item in items}
+    await prepare_order_reservation(
+        db, order_id=order_id, product_ids=[item.product_id for item in items], actor_id=actor_id
     )
+    ids = sorted({item.product_id for item in items})
     products = {
-        product.id: product
-        for product in (
-            await db.execute(
+        row.id: row
+        for row in (
+            await db.scalars(
                 select(Product)
-                .where(Product.id.in_(product_ids))
+                .where(Product.id.in_(ids))
                 .order_by(Product.id)
                 .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        ).all()
+    }
+    demands = []
+    for item in items:
+        product = products.get(item.product_id)
+        if product is None:
+            raise InventoryError("ORDER_PRODUCT_NOT_FOUND")
+        if item.price_unit is None or item.pieces_per_unit is None:
+            raise InventoryError("INVENTORY_ALLOCATION_MISMATCH")
+        demands.append(
+            ReservationDemand(
+                order_item_id=item.id,
+                product_id=item.product_id,
+                quantity=item.quantity,
+                price_unit=item.price_unit,
+                pieces_per_unit=item.pieces_per_unit,
+                custom_unit_label=item.custom_unit_label,
+                inventory_unit_version=product.inventory_unit_version,
             )
         )
-        .scalars()
-        .all()
-    }
-    reserved_quantities: dict[int, int] = defaultdict(int)
-    for item in items:
-        p_id = item.product_id if hasattr(item, "product_id") else item["product_id"]
-        qty = item.quantity if hasattr(item, "quantity") else item["quantity"]
-        reserved_quantities[p_id] += qty
-
-    insufficient = any(
-        products.get(product_id) is None or quantity > products[product_id].available_stock
-        for product_id, quantity in reserved_quantities.items()
+    await reserve_order_inventory(
+        db, order_id=order_id, items=demands, actor_id=actor_id, request_id=request_id
     )
-    if insufficient:
-        raise InventoryError("INSUFFICIENT_STOCK_FOR_OVERRIDE")
-    for product_id, quantity in reserved_quantities.items():
-        products[product_id].reserved_stock += quantity
 
 
 async def release_reservations_for_items(
     db: AsyncSession,
     items: list[Any],
     *,
+    order_id: int,
+    actor_id: int,
+    request_id: str | None = None,
     enable_inventory: bool,
 ) -> None:
-    """Release reserved stock for a batch of order items."""
-    if not enable_inventory:
-        return
-    product_ids = sorted(
-        {item.product_id if hasattr(item, "product_id") else item["product_id"] for item in items}
-    )
-    if not product_ids:
-        return
-    locked_products = (
-        (
-            await db.execute(
-                select(Product)
-                .where(Product.id.in_(product_ids))
-                .order_by(Product.id)
-                .with_for_update()
-            )
+    """Reduction-only resize retains exact line IDs before their deletion."""
+    if enable_inventory:
+        await resize_order_inventory(
+            db,
+            order_id=order_id,
+            quantities={item["order_item_id"]: item["final_quantity"] for item in items},
+            actor_id=actor_id,
+            request_id=request_id,
         )
-        .scalars()
-        .all()
-    )
-    products = {product.id: product for product in locked_products}
-
-    release_quantities: dict[int, int] = defaultdict(int)
-    for item in items:
-        p_id = item.product_id if hasattr(item, "product_id") else item["product_id"]
-        qty = item.quantity if hasattr(item, "quantity") else item["quantity"]
-        release_quantities[p_id] += qty
-
-    for p_id, qty in release_quantities.items():
-        product = products.get(p_id)
-        if product is None:
-            raise InventoryError("ORDER_PRODUCT_NOT_FOUND")
-        if product.reserved_stock < qty:
-            raise InventoryError("INVENTORY_RESERVATION_INCONSISTENT")
-
-    for p_id, qty in release_quantities.items():
-        product = products[p_id]
-        product.reserved_stock -= qty

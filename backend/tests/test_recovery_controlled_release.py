@@ -503,6 +503,11 @@ def test_host_resume_only_unmasks_ours_and_never_replays_oneshots(operator, monk
     )
     commands = []
     monkeypatch.setattr(operator, "run", lambda *args: commands.append(args) or "")
+    monkeypatch.setattr(
+        operator,
+        "unmask_host_unit",
+        lambda name: commands.append(("systemctl", "unmask", "--runtime", name)),
+    )
     operator.restore_host_jobs()
     assert ("systemctl", "start", "alphatrade-media-backup.timer") in commands
     assert [command for command in commands if command[1] == "start"] == [
@@ -541,6 +546,9 @@ def test_mirror_timer_pauses_then_cycle_finishes_without_forced_service_stop(ope
     mirror_polls = []
     monkeypatch.setattr(operator, "runtime_state", lambda: state)
     monkeypatch.setattr(operator, "save_runtime_state", lambda value: None)
+    monkeypatch.setattr(
+        operator, "mask_host_unit", lambda name: commands.append(("mask-helper", name))
+    )
     monkeypatch.setattr(Path, "rglob", lambda *args: iter(()))
     monkeypatch.setattr(operator.time, "sleep", lambda value: commands.append(("wait",)))
     monkeypatch.setattr(operator, "hold_mirror_lock", lambda: commands.append(("mirror-lock",)))
@@ -837,3 +845,231 @@ def test_shared_lock_is_held_during_validation_and_failed_maintenance(
     with pytest.raises(RuntimeError, match="test ends hold"):
         operator.main()
     assert observations == ["validation", "fence", "failed-maintenance"]
+
+
+@pytest.fixture
+def host_mask_fs(operator, monkeypatch, tmp_path):
+    """Real atomic filesystem operations; simulated root ownership/systemctl."""
+    operator.SYSTEM_UNIT_DIR = tmp_path / "etc/systemd/system"
+    operator.RUNTIME_UNIT_DIR = tmp_path / "run/systemd/system"
+    operator.SYSTEM_UNIT_DIR.mkdir(parents=True)
+    operator.RUNTIME_UNIT_DIR.mkdir(parents=True)
+    operator.STATE_FILE = tmp_path / "plan/runtime-state.json"
+    operator.STATE_FILE.parent.mkdir(mode=0o700)
+    name = "alphatrade-neon-mirror.service"
+    original_lstat = Path.lstat
+
+    def root_lstat(path):
+        info = list(original_lstat(path))
+        info[4] = info[5] = 0
+        return operator.os.stat_result(info)
+
+    monkeypatch.setattr(Path, "lstat", root_lstat)
+
+    def protected(path, directory=False):
+        operator.require(not path.is_symlink(), "symlink forbidden")
+        operator.require(path.is_dir() if directory else path.is_file(), "wrong file type")
+        return path
+
+    monkeypatch.setattr(operator, "protected", protected)
+    changes = []
+    monkeypatch.setattr(operator.os, "fchown", lambda fd, uid, gid: changes.append((uid, gid)))
+    operator.save_runtime_state(
+        {
+            "host_units": {
+                name: {"active": "inactive", "unit_file_state": "static", "type": "oneshot"}
+            }
+        }
+    )
+    context = {
+        "module": operator,
+        "name": name,
+        "commands": [],
+        "owners": changes,
+        "force_loaded": False,
+        "local": operator.SYSTEM_UNIT_DIR / name,
+        "runtime": operator.RUNTIME_UNIT_DIR / name,
+    }
+
+    def command(*args):
+        context["commands"].append(args)
+        local, runtime = context["local"], context["runtime"]
+        if args[1] == "mask":
+            runtime.symlink_to("/dev/null")
+        elif args[1] == "unmask":
+            if runtime.is_symlink():
+                runtime.unlink()
+        elif args[1] == "show":
+            effective = local if local.exists() or local.is_symlink() else runtime
+            masked = effective.is_symlink() and operator.os.readlink(effective) == "/dev/null"
+            if "--property=LoadState" in args:
+                return "masked" if masked and not context["force_loaded"] else "loaded"
+            if "--property=UnitFileState" in args:
+                return "masked" if masked else "static"
+        return ""
+
+    monkeypatch.setattr(operator, "run", command)
+    return context
+
+
+def test_local_unit_atomic_mask_backup_and_exact_restore(host_mask_fs, monkeypatch):
+    f = host_mask_fs
+    m, name, local = f["module"], f["name"], f["local"]
+    original = b"[Service]\nType=oneshot\nExecStart=/bin/true\n"
+    local.write_bytes(original)
+    local.chmod(0o640)
+    original_replace = m.os.replace
+    replacements = []
+
+    def replace(source, target):
+        if target == local:
+            state = m.runtime_state()
+            record = state["unit_masks"][name]
+            assert record["sha256"] == m.hashlib.sha256(original).hexdigest()
+            assert m.unit_backup(name, record) == original
+            assert name in state["introduced_masks"]
+            replacements.append(target)
+        original_replace(source, target)
+
+    monkeypatch.setattr(m.os, "replace", replace)
+    m.mask_host_unit(name)
+    assert local.is_symlink() and m.os.readlink(local) == "/dev/null"
+    state = m.runtime_state()
+    assert state["unit_masks"][name]["phase"] == "masked"
+    assert state["unit_masks"][name]["mode"] == 0o640
+    assert state["unit_masks"][name]["uid"] == state["unit_masks"][name]["gid"] == 0
+    assert not any(command[1] == "mask" for command in f["commands"])
+    backup = m.STATE_FILE.parent / "host-unit-definitions" / (name + ".unit")
+    assert backup.stat().st_mode & 0o777 == 0o600
+    assert backup.parent.stat().st_mode & 0o777 == 0o700
+    m.unmask_host_unit(name)
+    assert local.read_bytes() == original and not local.is_symlink()
+    assert local.stat().st_mode & 0o777 == 0o640
+    assert f["owners"] == [(0, 0)]
+    assert len(replacements) == 2
+    assert m.runtime_state()["unit_masks"][name]["phase"] == "restored"
+    assert ("systemctl", "daemon-reload") in f["commands"]
+    assert ("systemctl", "unmask", "--runtime", name) in f["commands"]
+
+
+def test_vendor_unit_uses_verified_runtime_mask(host_mask_fs):
+    f = host_mask_fs
+    m, name = f["module"], f["name"]
+    m.mask_host_unit(name)
+    assert f["runtime"].is_symlink() and not f["local"].exists()
+    assert ("systemctl", "mask", "--runtime", name) in f["commands"]
+    assert m.runtime_state()["unit_masks"][name]["kind"] == "runtime"
+    m.unmask_host_unit(name)
+    assert not f["runtime"].is_symlink()
+    assert m.runtime_state()["unit_masks"][name]["phase"] == "restored"
+
+
+def test_refence_reuses_original_backup_after_idempotent_mask_and_restore(host_mask_fs):
+    f = host_mask_fs
+    m, name = f["module"], f["name"]
+    f["local"].write_bytes(b"original unit\n")
+    f["local"].chmod(0o644)
+    m.mask_host_unit(name)
+    backup = m.STATE_FILE.parent / "host-unit-definitions" / (name + ".unit")
+    inode = backup.stat().st_ino
+    m.mask_host_unit(name)
+    m.unmask_host_unit(name)
+    m.unmask_host_unit(name)
+    m.mask_host_unit(name)
+    assert backup.stat().st_ino == inode
+    assert backup.read_bytes() == b"original unit\n"
+    assert m.runtime_state()["introduced_masks"] == [name]
+    assert m.runtime_state()["unit_masks"][name]["phase"] == "masked"
+
+
+@pytest.mark.parametrize("change", ["foreign-mask", "foreign-regular", "metadata", "backup"])
+def test_unmask_rejects_foreign_changes_without_overwriting_them(host_mask_fs, change):
+    f = host_mask_fs
+    m, name, local = f["module"], f["name"], f["local"]
+    local.write_bytes(b"original\n")
+    local.chmod(0o644)
+    m.mask_host_unit(name)
+    if change == "backup":
+        backup = m.STATE_FILE.parent / "host-unit-definitions" / (name + ".unit")
+        backup.write_bytes(b"corrupted backup\n")
+    else:
+        local.unlink()
+        if change == "foreign-mask":
+            local.symlink_to("/foreign/unit")
+        else:
+            local.write_bytes(b"changed\n" if change == "foreign-regular" else b"original\n")
+            local.chmod(0o640 if change == "metadata" else 0o644)
+    command_count = len(f["commands"])
+    with pytest.raises(ValueError):
+        m.unmask_host_unit(name)
+    assert len(f["commands"]) == command_count
+    if change == "foreign-mask":
+        assert m.os.readlink(local) == "/foreign/unit"
+    elif change == "foreign-regular":
+        assert local.read_bytes() == b"changed\n"
+
+
+def test_unowned_local_symlink_is_never_replaced(host_mask_fs):
+    f = host_mask_fs
+    f["local"].symlink_to("/vendor/alias.service")
+    with pytest.raises(ValueError, match="symlink forbidden"):
+        f["module"].mask_host_unit(f["name"])
+    assert f["module"].os.readlink(f["local"]) == "/vendor/alias.service"
+    assert not f["commands"]
+
+
+def test_failed_loadstate_verification_never_claims_fenced(host_mask_fs):
+    f = host_mask_fs
+    f["local"].write_bytes(b"original\n")
+    f["force_loaded"] = True
+    with pytest.raises(ValueError, match="did not take effect"):
+        f["module"].mask_host_unit(f["name"])
+    assert f["module"].runtime_state()["unit_masks"][f["name"]]["phase"] == "prepared"
+    f["force_loaded"] = False
+    f["module"].mask_host_unit(f["name"])
+    assert f["module"].runtime_state()["unit_masks"][f["name"]]["phase"] == "masked"
+    f["force_loaded"] = True
+    with pytest.raises(ValueError, match="did not take effect"):
+        f["module"].mask_host_unit(f["name"])
+    assert f["module"].runtime_state()["unit_masks"][f["name"]]["phase"] == "prepared"
+
+
+def test_preexisting_mask_is_preserved_without_backup_or_unmask(host_mask_fs):
+    f = host_mask_fs
+    m, name = f["module"], f["name"]
+    f["local"].symlink_to("/dev/null")
+    state = m.runtime_state()
+    state["host_units"][name]["unit_file_state"] = "masked"
+    m.save_runtime_state(state)
+    m.mask_host_unit(name)
+    m.unmask_host_unit(name)
+    assert f["local"].is_symlink()
+    assert not any(command[1] in {"mask", "unmask", "daemon-reload"} for command in f["commands"])
+
+
+def test_fence_host_jobs_keeps_helper_metadata_and_original_snapshot(host_mask_fs, monkeypatch):
+    f = host_mask_fs
+    m, name = f["module"], f["name"]
+    f["local"].write_bytes(b"original definition\n")
+    prior = m.runtime_state()["host_units"]
+    original_command = m.run
+
+    def command(*args):
+        if args[1] == "list-unit-files":
+            return name + " static"
+        if args[1] == "list-units":
+            return ""
+        if args[1] == "show" and "--property=ActiveState" in args:
+            return "inactive"
+        return original_command(*args)
+
+    monkeypatch.setattr(m, "run", command)
+    monkeypatch.setattr(m, "hold_mirror_lock", lambda: None)
+    monkeypatch.setattr(m, "verify_mirror_disabled", lambda: None)
+    monkeypatch.setattr(Path, "rglob", lambda *args: iter(()))
+    m.fence_host_jobs(None)
+    final = m.runtime_state()
+    assert final["host_units"] == prior
+    assert final["unit_masks"][name]["kind"] == "local"
+    assert final["unit_masks"][name]["phase"] == "masked"
+    assert final["introduced_masks"] == [name]

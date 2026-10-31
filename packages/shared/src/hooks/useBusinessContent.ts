@@ -58,6 +58,9 @@ export function useBusinessContent(_authenticated?: boolean) {
 
   return {
     content: normalizeBusinessContent(query.data?.content),
+    sourceContent: query.data?.content,
+    sourceUpdatedAtMs: query.dataUpdatedAt,
+    sourceIsSuccess: query.isSuccess,
     isFetching: query.isFetching,
     error: query.error instanceof Error ? query.error.message : "",
     refetch: async () => {

@@ -8,7 +8,8 @@ is; the model itself is [architecture understanding](./ARCHITECTURE_UNDERSTANDIN
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `047_stock_reserved_invariant`
+> **Audit snapshot migration head:** `047_stock_reserved_invariant` (2026-09-03;
+> discover the current head as described below)
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -50,10 +51,9 @@ git status --short
 python3 scripts/migration_head.py
 ```
 
-The expected head for this 2026-09-03 audit is
-`047_stock_reserved_invariant`. If the helper reports another head, update all
-current architecture and reliability documents from the new migration before
-continuing. Preserve unrelated worktree changes; do not clean or reset them.
+Compare the discovered head with the documentation handbook and relevant current
+architecture and reliability documents; update stale references based on the
+actual migrations. Preserve unrelated worktree changes; do not clean or reset them.
 
 ## 3. Rebuild the claim-to-source evidence
 
@@ -158,7 +158,7 @@ Run the targeted architecture and documentation gates:
 
 ```bash
 pnpm run check:docs
-test "$(python3 scripts/migration_head.py)" = "047_stock_reserved_invariant"
+pnpm run check:migrations
 PYTHONPATH=backend python3 -m pytest -q backend/tests/test_architecture.py
 pnpm run check:api-contract
 git diff --check

@@ -2,7 +2,7 @@
 
 > **Status:** Verified locally; production rollout not performed
 > **Source review:** 2026-10-29, existing `main` worktree, baseline `fad70ddc`
-> **Backend migration head:** `060_sales_reporting_targets`
+> **Backend migration head:** `068_internal_tasks`
 > **Documentation map:** [Handbook](./README.md)
 
 This document owns the Group 1 staff authorization contract, implementation
@@ -38,8 +38,19 @@ ownership and the elevated Super Admin security plane retain their dedicated
 checks. No permission grants elevation, recovery, impersonation or Buyer ownership.
 
 The code-owned registry is
-[`permissions.py`](../backend/app/platform/auth/permissions.py), registry version `2`. The following keys have explicit default seeds; adding
+[`permissions.py`](../backend/app/platform/auth/permissions.py), registry version `3`. The following keys have explicit default seeds; adding
 a future key never automatically broadens a stored role.
+
+T001 extends the registry with eight explicitly ungranted internal capabilities:
+`inventory.locations.manage`, `inventory.count`, `inventory.approve`,
+`customer.categories.manage`, `pricing.rules.manage`, `tasks.read`, `tasks.update`,
+and `tasks.manage`. Migration `061_internal_capabilities` installs a frozen SQL
+evaluator with the same persona ceilings/prerequisites as Python; it changes no
+role/default/override rows. The four Admin-only additions are approval, customer
+categories, price rules and task management. Default permissions remain unchanged.
+This registers future functionality, not new HTTP routes or completed inventory,
+pricing or task workflows. The migration is high-risk and authorization-incompatible
+with old binaries; activation requires the existing controlled recovery procedure.
 
 | Permission                 | Persona ceiling     | Required permissions                         | Default Catalog Staff | Default Admin |
 | -------------------------- | ------------------- | -------------------------------------------- | --------------------- | ------------- |
@@ -572,3 +583,10 @@ business writes use the existing shared policy lock before domain locks, preserv
 normal session/OTP/elevation checks and reauthorize replays. Summary/options need
 reports.read; detail adds orders.read; buyer identity adds buyers.read. Exact
 method/path/endpoint inventory entries remain mandatory.
+
+T017 locally staged inventory read routes require inventory.read and retain the
+existing fresh persona/session/OTP/elevation checks. Inventory-only readers receive
+stock facts and minimal current-profile authorship, not order IDs/numbers/line
+references or order-linked command source references/free text. orders.read gates
+those fields and the order_id filter; the latter is denied before existence lookup.
+No grant/template, support write boundary or role eligibility is broadened.

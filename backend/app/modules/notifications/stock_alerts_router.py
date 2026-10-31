@@ -34,6 +34,7 @@ _products = table(
     column("name", String),
     column("stock", Integer),
     column("reserved_stock", Integer),
+    column("non_sellable_stock", Integer),
     column("active", Boolean),
 )
 _users = table(
@@ -116,7 +117,12 @@ async def subscribe_stock_alert(
     product = (
         (
             await db.execute(
-                select(_products.c.id, _products.c.stock, _products.c.reserved_stock).where(
+                select(
+                    _products.c.id,
+                    _products.c.stock,
+                    _products.c.reserved_stock,
+                    _products.c.non_sellable_stock,
+                ).where(
                     _products.c.id == body.product_id,
                     _products.c.active.is_(True),
                 )
@@ -127,7 +133,12 @@ async def subscribe_stock_alert(
     )
     if product is None:
         raise HTTPException(status_code=404, detail="PRODUCT_NOT_FOUND")
-    if int(product.get("stock") or 0) - int(product.get("reserved_stock") or 0) > 0:
+    if (
+        int(product.get("stock") or 0)
+        - int(product.get("reserved_stock") or 0)
+        - int(product.get("non_sellable_stock") or 0)
+        > 0
+    ):
         raise HTTPException(status_code=409, detail="PRODUCT_ALREADY_AVAILABLE")
     channels: list[str] = list(dict.fromkeys(body.channels)) or ["in_app"]
     user = (await db.execute(select(_users).where(_users.c.id == buyer.id))).mappings().one()
@@ -195,7 +206,13 @@ async def process_stock_alert_batch() -> int:
             return 0
         rows = (
             await db.execute(
-                select(StockAlert, _products.c.name, _products.c.stock, _products.c.reserved_stock)
+                select(
+                    StockAlert,
+                    _products.c.name,
+                    _products.c.stock,
+                    _products.c.reserved_stock,
+                    _products.c.non_sellable_stock,
+                )
                 .join(_products, _products.c.id == StockAlert.product_id)
                 .join(_users, _users.c.id == StockAlert.buyer_id)
                 .where(
@@ -203,6 +220,7 @@ async def process_stock_alert_batch() -> int:
                     _products.c.active.is_(True),
                     func.coalesce(_products.c.stock, 0)
                     - func.coalesce(_products.c.reserved_stock, 0)
+                    - func.coalesce(_products.c.non_sellable_stock, 0)
                     > 0,
                     _users.c.status == "active",
                     _users.c.role == "buyer",
@@ -214,10 +232,12 @@ async def process_stock_alert_batch() -> int:
         ).all()
         notified = 0
         now = datetime.now(timezone.utc)
-        for alert, product_name, stock, reserved_stock in cast(
-            list[tuple[StockAlert, str | None, int | None, int | None]], rows
+        for alert, product_name, stock, reserved_stock, non_sellable_stock in cast(
+            list[tuple[StockAlert, str | None, int | None, int | None, int | None]], rows
         ):
-            available = int(stock or 0) - int(reserved_stock or 0) > 0
+            available = (
+                int(stock or 0) - int(reserved_stock or 0) - int(non_sellable_stock or 0) > 0
+            )
             if not available:
                 alert.last_available = False
                 continue

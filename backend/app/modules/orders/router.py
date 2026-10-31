@@ -22,13 +22,19 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.buyers.public import User, capture_sales_snapshot, clear_buyer_draft_cart
+from app.modules.catalog.public import load_pricing_context, lock_pricing_context
 from app.modules.inventory.public import (
+    ReservationDemand,
+    fence_order_inventory_effects,
     get_current_reorder_items,
     lock_and_validate_products_for_order,
+    new_order_inventory_id,
+    prepare_order_reservation,
     reserve_stock_for_items,
 )
 from app.modules.media.public import get_active_invoice_cache_asset
 from app.modules.notifications.public import create_notification, queue_email
+from app.modules.orders.activity_service import history_actor_snapshot
 from app.modules.orders.detail import build_order_detail
 from app.modules.orders.invoice_generator import generate_order_invoice_pdf, invoice_render_inputs
 from app.modules.orders.invoice_tokens import verify_invoice_token
@@ -57,7 +63,8 @@ from app.modules.orders.schemas import (
 from app.platform.auth.access import require_active_user, require_buyer_owner, require_role
 from app.platform.auth.identity import AuthenticatedUser
 from app.platform.auth.jwt_verifier import oauth2_scheme, verify_access_token
-from app.platform.auth.policy import policy_lock, require_permissions
+from app.platform.auth.normal_session import validate_normal_session
+from app.platform.auth.policy import current_policy, policy_lock, require_permissions
 from app.platform.concurrency import run_cpu_bound
 from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.database.pagination import page_params
@@ -122,6 +129,17 @@ def _payload_hash(body: OrderCreate) -> str:
                         "expected_price_unit": item.expected_price_unit,
                         "expected_pieces_per_unit": item.expected_pieces_per_unit,
                         "expected_custom_unit_label": item.expected_custom_unit_label,
+                        **{
+                            field: getattr(item, field)
+                            for field in (
+                                "expected_price_source",
+                                "expected_price_rule_id",
+                                "expected_price_rule_version",
+                                "expected_pricing_revision",
+                                "expected_inventory_unit_version",
+                            )
+                            if getattr(item, field) is not None
+                        },
                     }
                     for item in body.items
                 ),
@@ -285,6 +303,15 @@ async def create_order(
     # lazy-loading outside the greenlet context during an idempotency race.
     buyer_id = buyer.id
     await policy_lock(db)
+    # A revoked session or changed account must not replay a prior receipt after
+    # waiting for the policy fence. Replay still precedes mutable price reads.
+    refreshed = (await current_policy(buyer, db, refresh=True))["user"]
+    if refreshed is None:
+        raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
+    await require_active_user(refreshed)
+    await require_buyer_owner(refreshed, db.info.get("request_identity", {}))
+    await validate_normal_session(db.info.get("request_identity", {}), db)
+    buyer = refreshed
     if await buyer_writes_blocked(db):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE"
@@ -297,7 +324,6 @@ async def create_order(
         if replay is not None:
             return OrderCreateResponse(**replay)
 
-    sales_snapshot = await capture_sales_snapshot(db, buyer_id)
     runtime_values = await get_values(db)
 
     if (
@@ -306,30 +332,25 @@ async def create_order(
     ):
         raise HTTPException(status_code=422, detail="REQUESTED_DELIVERY_DATE_IN_PAST")
 
-    (
-        products,
-        total,
-        total_items,
-        order_items_data,
-        price_warnings,
-    ) = await lock_and_validate_products_for_order(db, body.items, runtime_values)
-
-    if price_warnings:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail={
-                "code": "PRICE_CHANGED",
-                "message": "One or more product prices or units changed; review the current values before submitting",
-                "priceWarnings": price_warnings,
-            },
-        )
-
-    if runtime_values["enable_inventory"]:
-        reserve_stock_for_items(
-            products,
-            order_items_data,
-            enable_inventory=bool(runtime_values["enable_inventory"]),
-        )
+    # Reserve the private effect UUID before taking the buyer/order/location/
+    # product locks. Sequence gaps after a rejected submission are intentional.
+    inventory_order_id = (
+        await new_order_inventory_id(db, actor_id=buyer_id)
+        if runtime_values["enable_inventory"]
+        else None
+    )
+    # Idempotent old-order replay and the inventory effect UUID are already
+    # resolved. Shared pricing must precede buyer/order/product domain locks.
+    await lock_pricing_context(db, shared=True)
+    refreshed = (await current_policy(buyer, db, refresh=True))["user"]
+    if refreshed is None:
+        raise HTTPException(403, detail="INSUFFICIENT_PERMISSION")
+    await require_active_user(refreshed)
+    await require_buyer_owner(refreshed, db.info.get("request_identity", {}))
+    await validate_normal_session(db.info.get("request_identity", {}), db)
+    buyer = refreshed
+    pricing_context = await load_pricing_context(db, buyer, fence_held=True)
+    sales_snapshot = await capture_sales_snapshot(db, buyer_id)
 
     def profile_address() -> str | None:
         parts = [
@@ -347,9 +368,10 @@ async def create_order(
     order = Order(
         order_number=order_number,
         buyer_id=buyer_id,
-        total_amount=total,
+        **({"id": inventory_order_id} if inventory_order_id is not None else {}),
+        total_amount=0,
         status="submitted",
-        item_count=total_items,
+        item_count=0,
         inventory_reservation_active=bool(runtime_values["enable_inventory"]),
         business_name=buyer.business_name,
         contact_name=buyer.contact_name,
@@ -380,8 +402,68 @@ async def create_order(
             ) from exc
         raise
 
-    for item_data in order_items_data:
-        db.add(OrderItem(order_id=order.id, **item_data))
+    if runtime_values["enable_inventory"]:
+        await prepare_order_reservation(
+            db,
+            order_id=order.id,
+            product_ids=[item.product_id for item in body.items],
+            actor_id=buyer_id,
+        )
+
+    (
+        products,
+        total,
+        total_items,
+        order_items_data,
+        price_warnings,
+    ) = await lock_and_validate_products_for_order(
+        db, body.items, runtime_values, pricing_context=pricing_context
+    )
+
+    if price_warnings:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={
+                "code": "PRICE_CHANGED",
+                "message": "One or more product prices or units changed; review the current values before submitting",
+                "priceWarnings": price_warnings,
+            },
+        )
+
+    order.total_amount = total
+    order.item_count = total_items
+    order_lines = [OrderItem(order_id=order.id, **item_data) for item_data in order_items_data]
+    db.add_all(order_lines)
+    if runtime_values["enable_inventory"]:
+        await db.flush()
+        demands = []
+        for line in order_lines:
+            if line.price_unit is None or line.pieces_per_unit is None:
+                raise HTTPException(
+                    status_code=409, detail={"code": "INVENTORY_ALLOCATION_MISMATCH"}
+                )
+            demands.append(
+                ReservationDemand(
+                    order_item_id=line.id,
+                    product_id=line.product_id,
+                    quantity=line.quantity,
+                    price_unit=line.price_unit,
+                    pieces_per_unit=line.pieces_per_unit,
+                    custom_unit_label=line.custom_unit_label,
+                    inventory_unit_version=products[line.product_id].inventory_unit_version,
+                )
+            )
+        await reserve_stock_for_items(
+            db,
+            order_id=order.id,
+            items=demands,
+            actor_id=buyer_id,
+            request_id=request.headers.get("x-request-id"),
+            enable_inventory=True,
+        )
+        # Inventory owns the effect increment through a relational projection;
+        # keep the owning Order ORM instance synchronized for later lifecycle use.
+        await db.refresh(order, attribute_names=["inventory_effect_version"])
 
     db.add(
         OrderStatusHistory(
@@ -390,6 +472,7 @@ async def create_order(
             to_status="submitted",
             actor_id=buyer.id,
             actor_role="buyer",
+            **(await history_actor_snapshot(db, buyer.id)),
             request_id=request.headers.get("x-request-id"),
         )
     )
@@ -553,7 +636,7 @@ async def _get_owned_order(
 ) -> Order:
     query = select(Order).where(Order.order_number == order_number)
     if for_update:
-        query = query.with_for_update()
+        query = query.with_for_update().execution_options(populate_existing=True)
     result = await db.execute(query)
     order = result.scalar_one_or_none()
     # Do not leak existence of other buyers' orders (§20 test 6)
@@ -579,6 +662,7 @@ async def reorder_preview(
     buyer: Annotated[User, Depends(require_role("buyer"))],
 ) -> ReorderResponse:
     """Preview a delivered order using current price, rules, and availability."""
+    pricing_context = await load_pricing_context(db, buyer)
     order = await _get_owned_order(db, buyer, order_number)
     if order.status != "delivered":
         raise HTTPException(
@@ -594,7 +678,9 @@ async def reorder_preview(
         .all()
     )
     values = await get_values(db)
-    current = await get_current_reorder_items(db, list(items), values)
+    current = await get_current_reorder_items(
+        db, list(items), values, pricing_context=pricing_context
+    )
     return ReorderResponse(
         order_number=order.order_number,
         items=[ReorderItemOut(**item) for item in current],
@@ -614,6 +700,8 @@ async def cancel_order(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="BUYER_MAINTENANCE_MODE"
         )
+    order = await _get_owned_order(db, buyer, order_number)
+    await fence_order_inventory_effects(db, [order.id], actor_id=buyer.id, action="release")
     order = await _get_owned_order(db, buyer, order_number, for_update=True)
     if order.status not in ("submitted", "approved", "processing"):
         raise HTTPException(

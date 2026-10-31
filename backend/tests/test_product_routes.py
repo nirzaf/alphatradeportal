@@ -41,6 +41,11 @@ from .conftest import FakeResult, make_user
 from .conftest import FakeSession as BaseFakeSession
 
 
+@pytest.fixture(autouse=True)
+def isolated_catalog_read_policy(catalog_read_pricing_boundary):
+    return catalog_read_pricing_boundary
+
+
 class FakeSession(BaseFakeSession):
     async def refresh(self, instance, attribute_names=None):
         if isinstance(instance, Product) and not isinstance(instance.updated_at, datetime):
@@ -312,7 +317,7 @@ async def test_inactive_category_rejects_product_create_move_or_restore():
                 price=Decimal("10.00"),
             ),
             request(),
-            FakeSession([FakeResult(inactive)], users=[admin]),
+            FakeSession([FakeResult(None), FakeResult(inactive)], users=[admin]),
             admin,
         )
     assert create_error.value.detail == "CATEGORY_INACTIVE"
@@ -380,7 +385,12 @@ async def test_bulk_upsert_rejects_duplicates_then_creates_and_updates_atomicall
         users=[admin],
     )
     result = await bulk_upsert(
-        BulkProductsRequest(products=[product_body("EXISTING"), product_body("NEW")]),
+        BulkProductsRequest(
+            products=[
+                product_body("EXISTING").model_copy(update={"stock": existing.stock}),
+                product_body("NEW"),
+            ]
+        ),
         request(),
         session,
         admin,
@@ -525,7 +535,7 @@ async def test_product_patch_rejects_stock_below_reserved_units_before_mutation(
         )
 
     assert error.value.status_code == 409
-    assert error.value.detail["code"] == "STOCK_BELOW_RESERVED"
+    assert error.value.detail["code"] == "USE_INVENTORY_ADJUSTMENT"
     assert product.stock == 10
 
 
@@ -551,7 +561,7 @@ async def test_product_replace_locks_and_rejects_stock_below_reserved_units():
         )
 
     assert error.value.status_code == 409
-    assert error.value.detail["code"] == "STOCK_BELOW_RESERVED"
+    assert error.value.detail["code"] == "USE_INVENTORY_ADJUSTMENT"
     assert product.stock == 10
 
 
@@ -576,7 +586,7 @@ async def test_bulk_upsert_rejects_stock_below_reserved_before_any_row_changes()
         )
 
     assert error.value.status_code == 409
-    assert error.value.detail["code"] == "STOCK_BELOW_RESERVED"
+    assert error.value.detail["code"] == "USE_INVENTORY_ADJUSTMENT"
     assert existing.name == "Ceylon Tea"
 
 
@@ -756,7 +766,7 @@ async def test_full_replace_persists_localized_and_commercial_fields_without_res
             pack="case",
             price="19.99",
             old_price="20.00",
-            stock=12,
+            stock=product.stock,
             minimum_order=2,
             order_increment=2,
             max_quantity=8,
@@ -785,3 +795,8 @@ async def test_full_replace_persists_localized_and_commercial_fields_without_res
     assert events[0]["previous"]["name"] == "Ceylon Tea"
     assert events[0]["new"]["name"] == "Replacement"
     assert result["product"]["discountPercent"] == 1
+
+
+@pytest.fixture(autouse=True)
+def inventory_creation_unit_boundary(catalog_inventory_boundary):
+    return catalog_inventory_boundary

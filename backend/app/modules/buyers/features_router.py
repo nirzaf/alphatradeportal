@@ -36,6 +36,7 @@ _products = table(
     column("max_quantity", Integer),
     column("stock", Integer),
     column("reserved_stock", Integer),
+    column("non_sellable_stock", Integer),
 )
 
 
@@ -73,6 +74,7 @@ async def _normalize_draft_items(db: AsyncSession, body: DraftCartIn) -> list[di
                 _products.c.max_quantity,
                 _products.c.stock,
                 _products.c.reserved_stock,
+                _products.c.non_sellable_stock,
             ).where(_products.c.id.in_(requested), _products.c.active.is_(True))
         )
     ).all()
@@ -83,7 +85,11 @@ async def _normalize_draft_items(db: AsyncSession, body: DraftCartIn) -> list[di
         increment = max(int(row.order_increment or 1), 1)
         maximum = row.max_quantity
         if inventory_enabled:
-            available = int(row.stock or 0) - int(row.reserved_stock or 0)
+            available = (
+                int(row.stock or 0)
+                - int(row.reserved_stock or 0)
+                - int(row.non_sellable_stock or 0)
+            )
             maximum = min(maximum, available) if maximum is not None else available
         quantity = normalize_quantity(quantity, minimum, increment, maximum)
         if quantity is not None:

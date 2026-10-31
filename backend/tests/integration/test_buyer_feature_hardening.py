@@ -123,6 +123,7 @@ async def test_draft_concurrent_first_writes_and_stale_clear(api_client):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_checkout_clears_versioned_draft_and_preserves_metadata(api_client, monkeypatch):
     saved = await api_client.put(
         "/api/v1/buyer/draft-cart",
@@ -179,6 +180,7 @@ async def test_checkout_clears_versioned_draft_and_preserves_metadata(api_client
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_past_delivery_date_rejected(api_client):
     yesterday = datetime.now(ZoneInfo("Asia/Colombo")).date() - timedelta(days=1)
     response = await api_client.post(
@@ -194,6 +196,7 @@ async def test_past_delivery_date_rejected(api_client):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_concurrent_claim_retry_replays_instead_of_overclaim(api_client):
     order = await api_client.post(
         "/api/v1/orders", headers=BUYER, json={"items": [{"product_id": 1, "quantity": 2}]}
@@ -236,6 +239,7 @@ async def test_concurrent_claim_retry_replays_instead_of_overclaim(api_client):
 
 
 @pytest.mark.asyncio
+@pytest.mark.usefixtures("ledger_buyer_session")
 async def test_checkout_racing_autosave_cannot_resurrect_cart(api_client):
     await api_client.put(
         "/api/v1/buyer/draft-cart",

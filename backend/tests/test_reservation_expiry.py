@@ -16,6 +16,18 @@ from sqlalchemy.dialects import postgresql
 from .conftest import FakeResult, FakeSession, make_user
 
 
+@pytest.fixture(autouse=True)
+def expiry_inventory_boundaries(monkeypatch):
+    async def fence(db, identifiers, **kwargs):
+        for identifier in identifiers:
+            db.info[("inventory_order_scope", identifier)] = True
+        return identifiers
+
+    monkeypatch.setattr(reservation_expiry, "fence_order_inventory_effects", fence)
+    monkeypatch.setattr(reservation_expiry, "prepare_order_inventory_batch", AsyncMock())
+    monkeypatch.setattr("app.modules.inventory.services.release_order_inventory", AsyncMock())
+
+
 class RecordingSession(FakeSession):
     def __init__(self, results):
         super().__init__(results)
@@ -65,9 +77,9 @@ async def test_owned_reservation_expires_after_runtime_inventory_is_disabled(mon
     product = make_product()
     session = RecordingSession(
         [
+            FakeResult(rows=[order.id]),
             FakeResult(rows=[order]),
             FakeResult(rows=[item]),
-            FakeResult(rows=[product]),
             FakeResult(make_user(user_id=2)),
         ]
     )
@@ -82,7 +94,14 @@ async def test_owned_reservation_expires_after_runtime_inventory_is_disabled(mon
     released = await reservation_expiry.release_expired_reservations(session, now=now)
 
     assert released == 1
-    assert product.reserved_stock == 3
+    assert product.reserved_stock == 8  # no legacy counter mutation in this unit
+    from app.modules.inventory import services as inventory
+
+    assert inventory.release_order_inventory.await_args.kwargs == {
+        "order_id": 1,
+        "actor_id": None,
+        "request_id": None,
+    }
     assert order.status == "cancelled"
     assert order.cancel_reason == reservation_expiry.EXPIRY_REASON
     history = next(entry for entry in session.added if isinstance(entry, OrderStatusHistory))
@@ -95,15 +114,17 @@ async def test_owned_reservation_expires_after_runtime_inventory_is_disabled(mon
     assert len([entry for entry in session.added if isinstance(entry, Notification)]) == 1
     assert len([entry for entry in session.added if isinstance(entry, EmailOutbox)]) == 1
     assert len([entry for entry in session.added if isinstance(entry, SmsOutbox)]) == 1
-    order_sql = str(session.statements[0].compile(dialect=postgresql.dialect()))
-    assert "inventory_reservation_active IS true" in order_sql
-    assert "FOR UPDATE SKIP LOCKED" in order_sql
-    product_statement = next(
-        statement for statement in session.statements if "FROM products" in str(statement)
+    reads = [statement for statement in session.statements if "FROM orders" in str(statement)]
+    candidate_sql = str(reads[0].compile(dialect=postgresql.dialect()))
+    locked_sql = next(
+        str(statement.compile(dialect=postgresql.dialect()))
+        for statement in reads
+        if getattr(statement, "_for_update_arg", None) is not None
     )
-    product_sql = str(product_statement.compile(dialect=postgresql.dialect()))
-    assert "ORDER BY products.id" in product_sql
-    assert "FOR UPDATE" in product_sql
+    assert "inventory_reservation_active IS true" in candidate_sql
+    assert "FOR UPDATE" not in candidate_sql
+    assert "FOR UPDATE SKIP LOCKED" in locked_sql and "ORDER BY orders.id" in locked_sql
+    reservation_expiry.prepare_order_inventory_batch.assert_awaited_once_with(session, [order.id])
 
 
 @pytest.mark.asyncio
@@ -120,7 +141,10 @@ async def test_order_without_reservation_is_not_expired_when_runtime_inventory_i
         inventory_enabled,
     )
     assert await reservation_expiry.release_expired_reservations(session) == 0
-    order_sql = str(session.statements[0].compile(dialect=postgresql.dialect()))
+    candidate = next(
+        statement for statement in session.statements if "FROM orders" in str(statement)
+    )
+    order_sql = str(candidate.compile(dialect=postgresql.dialect()))
     assert "inventory_reservation_active IS true" in order_sql
 
 

@@ -905,5 +905,306 @@
     "permissions": ["sales.targets.manage"],
     "endpoint": "app.modules.reporting.sales_router.update_sales_target",
     "support_forbidden": true
+  },
+  "GET /api/v1/admin/orders/{order_id}/activity": {
+    "kind": "staff",
+    "permissions": ["orders.read"],
+    "endpoint": "app.modules.orders.activity_router.get_order_activity"
+  },
+  "POST /api/v1/admin/orders/{order_id}/notes": {
+    "kind": "staff",
+    "permissions": ["orders.manage"],
+    "endpoint": "app.modules.orders.activity_router.post_order_note",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/inventory/locations": {
+    "kind": "staff",
+    "permissions": ["inventory.read"],
+    "endpoint": "app.modules.inventory.location_router.get_locations"
+  },
+  "POST /api/v1/admin/inventory/locations": {
+    "kind": "staff",
+    "permissions": ["inventory.locations.manage"],
+    "endpoint": "app.modules.inventory.location_router.post_location",
+    "support_forbidden": true
+  },
+  "PATCH /api/v1/admin/inventory/locations/{location_id}": {
+    "kind": "staff",
+    "permissions": ["inventory.locations.manage"],
+    "endpoint": "app.modules.inventory.location_router.update_location",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/inventory/receipts": {
+    "kind": "staff",
+    "permissions": ["inventory.adjust"],
+    "endpoint": "app.modules.inventory.movement_router.post_receipt",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/inventory/transfers": {
+    "kind": "staff",
+    "permissions": ["inventory.adjust"],
+    "endpoint": "app.modules.inventory.movement_router.post_transfer",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/orders/{order_id}/picks": {
+    "kind": "staff",
+    "permissions": ["orders.manage", "inventory.adjust"],
+    "endpoint": "app.modules.orders.picking_router.post_pick",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/inventory/balances": {
+    "kind": "staff",
+    "permissions": ["inventory.read"],
+    "endpoint": "app.modules.inventory.read_router.get_balances"
+  },
+  "GET /api/v1/admin/inventory/movements": {
+    "kind": "staff",
+    "permissions": ["inventory.read"],
+    "endpoint": "app.modules.inventory.read_router.get_movements"
+  },
+  "GET /api/v1/admin/inventory/adjustments": {
+    "kind": "staff",
+    "permissions": ["inventory.read"],
+    "endpoint": "app.modules.inventory.adjustment_router.get_adjustments"
+  },
+  "GET /api/v1/admin/inventory/adjustments/{adjustment_id}": {
+    "kind": "staff",
+    "permissions": ["inventory.read"],
+    "endpoint": "app.modules.inventory.adjustment_router.get_adjustment"
+  },
+  "POST /api/v1/admin/inventory/adjustments": {
+    "kind": "staff",
+    "permissions": ["inventory.adjust"],
+    "endpoint": "app.modules.inventory.adjustment_router.post_adjustment",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/inventory/adjustments/{adjustment_id}/decision": {
+    "kind": "staff",
+    "permissions": ["inventory.approve"],
+    "endpoint": "app.modules.inventory.adjustment_router.post_decision",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/inventory/adjustments/{adjustment_id}/cancel": {
+    "kind": "staff",
+    "permissions": ["inventory.adjust"],
+    "endpoint": "app.modules.inventory.adjustment_router.post_cancellation",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/inventory/counts": {
+    "kind": "staff",
+    "permissions": ["inventory.read"],
+    "endpoint": "app.modules.inventory.count_router.get_counts"
+  },
+  "GET /api/v1/admin/inventory/counts/{count_id}": {
+    "kind": "staff",
+    "permissions": ["inventory.read"],
+    "endpoint": "app.modules.inventory.count_router.get_count"
+  },
+  "POST /api/v1/admin/inventory/counts": {
+    "kind": "staff",
+    "permissions": ["inventory.count"],
+    "endpoint": "app.modules.inventory.count_router.post_count",
+    "support_forbidden": true
+  },
+  "PUT /api/v1/admin/inventory/counts/{count_id}/lines": {
+    "kind": "staff",
+    "permissions": ["inventory.count"],
+    "endpoint": "app.modules.inventory.count_router.put_lines",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/inventory/counts/{count_id}/submit": {
+    "kind": "staff",
+    "permissions": ["inventory.count"],
+    "endpoint": "app.modules.inventory.count_router.post_submit",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/inventory/counts/{count_id}/decision": {
+    "kind": "staff",
+    "permissions": ["inventory.approve"],
+    "endpoint": "app.modules.inventory.count_router.post_decision",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/inventory/counts/{count_id}/cancel": {
+    "kind": "staff",
+    "permissions": ["inventory.count"],
+    "endpoint": "app.modules.inventory.count_router.post_cancel",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/orders/{order_id}/returns": {
+    "kind": "staff",
+    "permissions": ["orders.read"],
+    "endpoint": "app.modules.orders.return_router.get_order_returns"
+  },
+  "GET /api/v1/admin/returns/{return_id}": {
+    "kind": "staff",
+    "permissions": ["orders.read"],
+    "endpoint": "app.modules.orders.return_router.get_return"
+  },
+  "POST /api/v1/admin/orders/{order_id}/returns": {
+    "kind": "staff",
+    "permissions": ["orders.manage", "inventory.adjust"],
+    "endpoint": "app.modules.orders.return_router.post_return",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/returns/{return_id}/receipts": {
+    "kind": "staff",
+    "permissions": ["orders.manage", "inventory.adjust"],
+    "endpoint": "app.modules.orders.return_router.post_return_receipt_route",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/returns/{return_id}/inspections": {
+    "kind": "staff",
+    "permissions": ["orders.manage", "inventory.approve"],
+    "endpoint": "app.modules.orders.return_router.post_return_inspections",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/returns/{return_id}/close": {
+    "kind": "staff",
+    "permissions": ["orders.manage"],
+    "endpoint": "app.modules.orders.return_router.post_return_close",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/returns/{return_id}/cancel": {
+    "kind": "staff",
+    "permissions": ["orders.manage"],
+    "endpoint": "app.modules.orders.return_router.post_return_cancel",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/orders/{order_id}/returns/options": {
+    "kind": "staff",
+    "permissions": ["orders.read"],
+    "endpoint": "app.modules.orders.return_router.get_return_options"
+  },
+  "GET /api/v1/admin/returns/{return_id}/receipts": {
+    "kind": "staff",
+    "permissions": ["orders.read"],
+    "endpoint": "app.modules.orders.return_router.get_return_receipts"
+  },
+  "GET /api/v1/admin/customer-categories": {
+    "kind": "staff",
+    "permissions": ["buyers.read"],
+    "endpoint": "app.modules.administration.customer_category_router.get_categories"
+  },
+  "POST /api/v1/admin/customer-categories": {
+    "kind": "staff",
+    "permissions": ["customer.categories.manage"],
+    "endpoint": "app.modules.administration.customer_category_router.post_category",
+    "support_forbidden": true
+  },
+  "PATCH /api/v1/admin/customer-categories/{category_id}": {
+    "kind": "staff",
+    "permissions": ["customer.categories.manage"],
+    "endpoint": "app.modules.administration.customer_category_router.patch_category",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/buyers/{buyer_id}/price-category": {
+    "kind": "staff",
+    "permissions": ["buyers.read"],
+    "endpoint": "app.modules.administration.customer_category_router.get_buyer_category_route"
+  },
+  "PUT /api/v1/admin/buyers/{buyer_id}/price-category": {
+    "kind": "staff",
+    "permissions": ["customer.categories.manage"],
+    "endpoint": "app.modules.administration.customer_category_router.put_buyer_category_route",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/customer-categories/buyers": {
+    "kind": "staff",
+    "permissions": ["buyers.read"],
+    "endpoint": "app.modules.administration.customer_category_router.get_pricing_buyers"
+  },
+  "GET /api/v1/admin/customer-categories/{category_id}": {
+    "kind": "staff",
+    "permissions": ["buyers.read"],
+    "endpoint": "app.modules.administration.customer_category_router.get_category_route"
+  },
+  "GET /api/v1/admin/pricing-rules": {
+    "kind": "staff",
+    "permissions": ["pricing.rules.manage"],
+    "endpoint": "app.modules.administration.pricing_router.get_rules"
+  },
+  "POST /api/v1/admin/pricing-rules": {
+    "kind": "staff",
+    "permissions": ["pricing.rules.manage"],
+    "endpoint": "app.modules.administration.pricing_router.post_rule",
+    "support_forbidden": true
+  },
+  "PATCH /api/v1/admin/pricing-rules/{rule_id}": {
+    "kind": "staff",
+    "permissions": ["pricing.rules.manage"],
+    "endpoint": "app.modules.administration.pricing_router.patch_rule",
+    "support_forbidden": true
+  },
+  "POST /api/v1/buyer/pricing/quote": {
+    "kind": "buyer",
+    "permissions": [],
+    "endpoint": "app.modules.catalog.quote_router.quote_buyer_prices"
+  },
+  "POST /api/v1/admin/catalog-imports/preview": {
+    "kind": "product_fields",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.import_router.preview_catalog_import",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/catalog-bulk-edits/preview": {
+    "kind": "product_fields",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.import_router.preview_catalog_bulk_edit",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/catalog-change-plans/{plan_id}": {
+    "kind": "product_fields",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.import_router.get_catalog_change_plan"
+  },
+  "POST /api/v1/admin/catalog-change-plans/{plan_id}/commit": {
+    "kind": "product_fields",
+    "permissions": ["catalog.read"],
+    "endpoint": "app.modules.catalog.import_router.post_catalog_change_plan_commit",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/tasks": {
+    "kind": "staff",
+    "permissions": ["tasks.read"],
+    "endpoint": "app.modules.tasks.router.get_tasks"
+  },
+  "POST /api/v1/admin/tasks": {
+    "kind": "staff",
+    "permissions": ["tasks.manage"],
+    "endpoint": "app.modules.tasks.router.post_task",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/tasks/assignees": {
+    "kind": "staff",
+    "permissions": ["tasks.manage"],
+    "endpoint": "app.modules.tasks.router.get_assignees"
+  },
+  "GET /api/v1/admin/tasks/{task_id}": {
+    "kind": "staff",
+    "permissions": ["tasks.read"],
+    "endpoint": "app.modules.tasks.router.get_task"
+  },
+  "PATCH /api/v1/admin/tasks/{task_id}": {
+    "kind": "staff",
+    "permissions": ["tasks.manage"],
+    "endpoint": "app.modules.tasks.router.update_task",
+    "support_forbidden": true
+  },
+  "POST /api/v1/admin/tasks/{task_id}/transitions": {
+    "kind": "staff",
+    "permissions": ["tasks.update"],
+    "endpoint": "app.modules.tasks.router.post_transition",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/tasks/{task_id}/history": {
+    "kind": "staff",
+    "permissions": ["tasks.read"],
+    "endpoint": "app.modules.tasks.router.get_task_history"
+  },
+  "PUT /api/v1/admin/tasks/{task_id}/context": {
+    "kind": "staff",
+    "permissions": ["tasks.manage"],
+    "endpoint": "app.modules.tasks.router.update_task_context",
+    "support_forbidden": true
   }
 }

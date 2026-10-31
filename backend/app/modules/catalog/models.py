@@ -35,6 +35,12 @@ class Product(Base):
         CheckConstraint("stock >= 0", name="stock_nonnegative"),
         CheckConstraint("reserved_stock >= 0", name="reserved_stock_nonnegative"),
         CheckConstraint("stock >= reserved_stock", name="stock_not_below_reserved"),
+        CheckConstraint("non_sellable_stock >= 0", name="product_non_sellable_stock_nonnegative"),
+        CheckConstraint("inventory_unit_version > 0", name="product_inventory_unit_version"),
+        CheckConstraint(
+            "stock::bigint >= reserved_stock::bigint + non_sellable_stock::bigint",
+            name="product_sellable_reservation_bound",
+        ),
         CheckConstraint("order_increment > 0", name="order_increment_positive"),
         CheckConstraint("minimum_order > 0", name="minimum_order_positive"),
         CheckConstraint("max_quantity IS NULL OR max_quantity > 0", name="max_quantity_positive"),
@@ -66,6 +72,15 @@ class Product(Base):
     stock: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Optional inventory module (spec §7.2): units committed to open orders
     reserved_stock: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    non_sellable_stock: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default="0"
+    )
+    inventory_unit_version: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=1, server_default="1"
+    )
+    inventory_initialized: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     # Ordering rules (spec §7.1): quantities must be a multiple of order_increment
     order_increment: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     max_quantity: Mapped[int | None] = mapped_column(Integer, nullable=True)
@@ -99,8 +114,8 @@ class Product(Base):
 
     @property
     def available_stock(self) -> int:
-        """Units buyers can still order (spec §7.2)."""
-        return self.stock - self.reserved_stock
+        """Reported sellable units: on-hand less reservations and non-sellable stock."""
+        return self.stock - self.reserved_stock - (self.non_sellable_stock or 0)
 
     @property
     def image_urls(self) -> list[str]:

@@ -27,6 +27,13 @@ describe("useBusinessContent", () => {
     await waitFor(() => expect(result.current.isFetching).toBe(false));
 
     expect(result.current.error).toBe("");
+    expect(result.current.sourceContent).toEqual({
+      delivery_headline: "Updated delivery",
+      promoBannerUrl: "https://cdn.example.test/banner.webp",
+      localized: {},
+    });
+    expect(result.current.sourceUpdatedAtMs).toBeGreaterThan(0);
+    expect(result.current.sourceIsSuccess).toBe(true);
     expect(result.current.content).toMatchObject({
       delivery_headline: "Updated delivery",
       promo_banner_url: "https://cdn.example.test/banner.webp",
@@ -42,6 +49,7 @@ describe("useBusinessContent", () => {
     await waitFor(() => expect(result.current.isFetching).toBe(false));
 
     expect(result.current.content).toEqual(DEFAULT_BUSINESS_CONTENT);
+    expect(result.current.sourceContent).toBeUndefined();
     expect(result.current.error).toBe("");
   });
 
@@ -51,6 +59,20 @@ describe("useBusinessContent", () => {
 
     await waitFor(() => expect(result.current.error).toBe("Unable to load content"));
     expect(result.current.content).toEqual(DEFAULT_BUSINESS_CONTENT);
+  });
+
+  it("retains the original successful timestamp on a failed refresh without marking it successful", async () => {
+    getBusinessContent
+      .mockResolvedValueOnce({ content: { delivery_headline: "Original" } })
+      .mockRejectedValueOnce(new Error("Unavailable"));
+    const { result } = renderHook(() => useBusinessContent(), { wrapper: createQueryWrapper() });
+    await waitFor(() => expect(result.current.sourceIsSuccess).toBe(true));
+    const updated = result.current.sourceUpdatedAtMs;
+    await result.current.refetch();
+    await waitFor(() => expect(result.current.error).toBe("Unavailable"));
+    expect(result.current.sourceIsSuccess).toBe(false);
+    expect(result.current.sourceContent?.delivery_headline).toBe("Original");
+    expect(result.current.sourceUpdatedAtMs).toBe(updated);
   });
 
   it("deduplicates concurrent consumers and reuses fresh cache data", async () => {

@@ -2,7 +2,7 @@
 
 > **Authority:** current executable lifecycle reference.
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `060_sales_reporting_targets`
+> **Backend migration head:** `068_internal_tasks`
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
@@ -428,3 +428,448 @@ order totals. Claim approval alone has no performance effect. Weekly/monthly LKR
 targets use the full attributed staff period in Asia/Colombo, independent of report
 filters; closed goals cannot be retroactively amended. These policies require the
 owner's PostgreSQL, audit and browser acceptance before release.
+
+Inactive location foundation (T006): warehouse/zone/floor/bin master data is bounded
+and versioned with immutable codes/ancestry. The protected UNALLOCATED chain means
+legacy allocation is unknown; it never asserts a real warehouse/bin. Existing stock
+and reservation writers remain unchanged. No location stock write is enabled until
+the opening reconciliation and complete writer conversion are verified.
+
+T009 ledger persistence extends the inactive location foundation with constrained
+per-product/bin balances, immutable movements and order-line allocations. Deferred
+checks enforce final quantity/reservation/non-sellable/picked conservation once a
+product is initialized; a product cannot be deinitialized to bypass them. Command
+receipts must be complete at commit and immutable thereafter. Existing numeric
+counters, reservation-owner flags and unknown/mixed historical unit snapshots are
+preserved. T011 provides explicit reconciliation tooling and T012/T013 convert order
+submission/lifecycle effects; physical/catalog writer conversion remains pending.
+No opening balance or physical allocation is inferred by the schema upgrade.
+
+T010 introduces the staged single inventory posting primitive without wiring legacy
+writers. It combines repeated keys, validates final balances/line allocations and
+unit versions, locks in the documented order and preserves selling-unit quantities.
+Commands, projections, allocations, movement snapshots and audit share the caller's
+transaction; an incomplete command cannot commit even if a caller swallows an
+audit exception. Replay returns the original immutable receipt after fresh authority
+and Buyer order-ownership checks. Operator version 0 asserts absence of a balance;
+persisted versions start at 1. New operational commands require tracking, but owned
+release/dispatch survives a later disable. A constrained virtual opening can observe
+legacy totals before activation; T011 independently reconciles that baseline through its read-only-first operator tool.
+No production opening, lifecycle adapter or physical-stock activation is implied.
+
+T011 opening uses persisted reservation ownership on submitted/approved/processing
+orders, regardless of the current tracking flag. Sum equality alone is insufficient:
+the reviewed line IDs, quantities and known selling-unit basis must still match
+under ordered locks. Unknown unit snapshots or a terminal order retaining ownership
+stop the opening instead of rewriting history. Stock/reserved counters remain exact,
+non-sellable/picked baseline stays zero, and only protected virtual UNALLOCATED
+receives the observed quantities. Stable per-product/unit UUIDs preserve the original
+receipt on retry. Planning is database-enforced read-only; explicit apply remains
+an operator action under separately verified writer drain and recovery controls.
+
+T012 replaces only new-order reservation. Before buyer/product locks, tracked
+submission reserves its future order ID and deterministic version-1 command fence.
+The private order header and then validated line snapshots are flushed in the same
+transaction; the inventory adapter allocates each line from active physical bins by
+ID before virtual UNALLOCATED, never from quarantine. Aggregate reserved deltas equal
+all line allocations, and one command advances the order's persisted effect version.
+Audit/outbox/order/idempotency failures roll the whole submission back. Replay stays
+before price work and produces no second reservation. Tracking-disabled creation
+keeps ownership=false/effect=0 and remains free of readiness/stock restrictions.
+Reserve against a false persisted ownership flag is forbidden.
+
+T013 converts every existing order release/dispatch/reapproval/resize path to the
+same posting primitive. Persisted ownership, not the current runtime flag, controls
+release after cancellation/rejection/expiry and dispatch. The lifecycle alone
+materializes implicit-full fulfilment; explicit zero stays zero, and the dispatch
+adapter refuses an undecided quantity. Dispatch consumes picked allocation segments
+before unpicked ones, deducts only shipped units and clears all reservation/picks.
+Reapproval validates availability and creates a new reserved effect version.
+Submitted-order alteration remains reductions/removals only, releasing allocations
+before line deletion; immutable movement line/location snapshots survive that delete.
+Same-state transitions produce no stock command or history/effect increment.
+
+Policy and stable per-order scope/effect fences precede order locks; location,
+product, balance, line and allocation locks follow. Expiry still delegates to the
+canonical lifecycle with a system actor, uses nonblocking scopes and SKIP LOCKED row
+rechecks, and prepares all later resources for its whole locked batch. Transaction
+markers cannot survive worker-session commit/rollback. Inventory adapters never
+change commercial price, invoice or sales-adjustment history; lifecycle invoice,
+audit, status/history and outbox failures roll back their inventory effects together.
+T014 adds documented physical commands. A receipt requires a reference/reason and
+increases on-hand; a quarantine receipt increases non-sellable equally. Free transfer
+moves only the requested sellable or non-sellable quantity and never consumes a
+reservation/pick. Its two expected balance versions are checked under sorted active
+bin/product/balance locks. Source and destination must differ.
+
+Order pick/relocate/unpick requires orders.manage plus inventory.adjust, approved or
+processing state, persisted reservation ownership, exact line membership and the
+expected inventory effect version. The shared order scope precedes the operator
+UUID and order row; posting takes later location/product/balance/allocation locks.
+Pick moves unpicked allocation and stock to the destination and marks those units
+picked. It can also mark units picked in place. Relocate moves the allocation and
+stock, preserving the selected picked portion (picked first for a partial mixed
+allocation). Unpick clears only the selected picked quantity, optionally relocating
+that same allocated stock; same-bin unpick does not deduct on-hand or reservations.
+Every cross-bin operation has zero global on-hand/reserved effect. Legacy virtual
+allocations can be explicitly moved to a real bin; no historical placement is inferred.
+
+Normalized actor-bound UUID replay precedes mutable allocation/state reads, so later
+dispatch/cancel does not prevent an exact retry from returning its original receipt.
+Changed input/actor conflicts, authority loss, stale versions, invalid active-bin or
+unit basis, insufficient free/owned quantity and audit failure produce no partial
+physical effect. Ended sessions and support writes remain denied. The route commits
+before success; no automatic replay, provider call or second-approver bypass is added.
+Catalog conversion, command UI and later count/return acceptance remain pending;
+this partial stage cannot be deployed against live inventory.
+
+T015 removes catalog as an alternate stock writer. Existing-product stock changes
+must use reviewed inventory commands; omission/unchanged values preserve current
+stock in canonical and compatibility projections. New creation prepares private
+product IDs and inventory fences before category/product locks, then records a
+single initial-stock opening after insert/flush in the caller's transaction. It is
+not legacy repair or physical receipt inference. Missing writer or any opening/audit
+failure prevents product success and rolls back the entire import. Zero initial
+stock is observed readiness, not an unavailable counter fabricated as zero.
+
+Selling-unit changes are allowed only with empty current counters/balances/picks and
+no allocations or active contextual price rules. Every allowed basis change advances
+the product's unit version; existing immutable movements and order-line basis remain
+unchanged. This does not permanently forbid change merely because historical movement
+facts exist. Physical-return authorization (T027) rejects unknown/different
+order-line basis and snapshots the current version only after matching, preserving
+those separate facts. Full contextual price behavior remains with T035–T040. No pending
+schema is created by the current guard and no historical quantity is converted.
+
+T016 aligns sellable reads with the same on-hand − reserved − non-sellable quantity
+used by reservation posting. This covers catalog filters/facets/presentation, draft
+normalization, enabled reporting counters and existing stock-alert subscription and
+worker checks; original population/visibility scopes stay intact. Quarantine is not
+available stock. Buyer hidden/opted-in quantity and inventory-disabled purchase rules
+are unchanged. Admin quantity metadata exposes the separate counters and readiness,
+so uninitialized records are not conflated with observed zero ledger stock. A restock
+availability change reuses the existing one-notification-per-subscription-cycle path;
+this adds neither a return/approval workflow nor another delivery channel.
+
+Inventory readers (T017, locally staged) distinguish physical location balances
+from uninitialized legacy product counters and observed empty initialization.
+They do not allocate, initialize, correct, replay or value stock. Movement history
+retains its immutable signed effects and recorded selling-unit composition/version
+even after an allowed empty-state product-unit change. Current product/location
+names and minimal actor/operator names are identified as current provenance.
+Reading inventory alone does not grant order access: order-linked identifiers
+and references are suppressed and order filters denied without orders.read.
+Paired inclusive UTC dates and bounded server pagination preserve an auditable
+read scope; controlled opening, later count/return guards and T018 UI acceptance
+are still required before activating the overall inventory wave.
+
+T018 locally staged inventory UI uses separate stock-state quantities in each
+product's selling unit. Receipt/free-transfer confirmation follows explicit unit
+and balance preview; conflict keeps entered quantities/reference/reason and requires
+review of refreshed versions. A previewed receipt also fences product-unit version
+under location-before-product locking, closing the empty-balance/unit-change race.
+References are retained for both command kinds. No direct catalog stock write,
+reservation bypass, automatic retry, financial valuation, or new return/count
+workflow is added. Unknown results retain their exact intent only in session memory
+for manual retry; session loss/reload requires investigation before recreation.
+Physical operation activation remains separate from this local implementation.
+
+T019 adjustment proposals (locally staged) are submitted intents, not corrections
+to stock. Reason-coded 1–100-line proposals snapshot locked balance/unit baselines
+and preview only on-hand/non-sellable effects while preserving all reservations
+and picked quantities. Invalid/zero/duplicate or overflowing effects are refused;
+restock decreases non-sellable only and write-off decreases both counters equally.
+Existing legacy StockAdjustment facts remain unchanged. T020 now adds independent
+approval/posting APIs; T021 now supplies the local proposal/decision interface.
+
+Authority precedes UUID replay. Creation receipts retain immutable original facts
+even after a later stock or request-state change. New proposals require active
+initialized products/bins and enabled tracking. Intent/lines cannot be amended or
+deleted after submission; modifications require a later cancel-and-replace flow.
+064 preserves history through application rollback/re-upgrade and does not relax
+063's incompatible-writer or controlled-opening requirements.
+
+T020 decisions (locally staged): only a different inventory.approve holder may
+apply or reject the captured correction, even when the proposer is elevated Super Admin.
+The service locks the request and original scope, rejects any changed balance or
+unit baseline, and delegates the immutable deltas to the one posting writer.
+Allocations, customer reservations and picked ownership are unchanged. The posting,
+legacy adjustment rows, request transition and audit commit together; a failed
+commit never returns success. Apply/reject/cancel are terminal version increments.
+Only the submitter with inventory.adjust may cancel a submitted request; an
+approver may reject with a reason without posting stock. Disabled tracking blocks
+new application but still permits rejection/cancellation of outstanding intents.
+Actor/body/UUID-bound retries preserve the original result after fresh authority
+checks. Stale requests require an explicitly new proposal, not a baseline rewrite.
+
+T022 count persistence (locally staged) freezes an explicit product set for one
+physical bin with original balance quantities/version and selling-unit basis.
+Unknown counts are null, never inferred as zero. An entered counted_sellable value
+includes reserved/picked physical units; counted_non_sellable is separate. Recording
+observations advances the open header version and belongs to its creator, without
+posting stock or releasing any reservation. Scope and baseline/unit facts cannot
+be rewritten after creation; submitted/terminal observations are sealed. Checkout
+is not frozen and may invalidate the captured baseline; T023 now adds count recording/submission services
+and fresh-baseline checks; application remains T024. No read repairs stock. Count
+UI is supplied locally by T025 below.
+
+T023 count creation/record/submission (locally staged) is capability-controlled.
+Only the creator may record/submit with the current open header version. Counted
+sellable includes reserved/picked physical units; it cannot be below protected
+reserved quantity. Submission requires all selected products and still-matching
+balance/unit/scope snapshots, then records derived variance/audit without posting
+stock. Reconciliation/independent application remains T024. Count creation has
+actor/body-bound UUID replay, while version-only observations/submission require
+fresh read/review after ambiguity. An open/submitted count protects its otherwise
+empty bin from archive; root-to-bin locks serialize creation with archive. Terminal
+history remains retained, with unfinished-return archive guards deferred.
+
+T024 count decisions (locally staged) require another person's inventory.approve
+review, even for elevated Super Admin, for both apply and rejection. Application
+rechecks the complete submitted version and original product/bin/unit/balance
+facts, computes counted sellable + non-sellable minus original on-hand, and posts
+only reviewed nonzero effects. Reservations/picks remain owned by orders. One
+posting command, movements, legacy adjustment facts, applied header and audit
+commit together. Zero variance still completes a command/audit, with no movement
+or zero adjustment. A concurrent sale either follows that conserved result or
+invalidates the baseline before application; no old count overwrites it.
+
+Rejecting a submitted count cancels it with reviewer/reason and retained decision
+command, without stock effects. Creator cancellation uses its separate count
+capability/version-only route, including while tracking is disabled. Terminal
+count evidence cannot be rewritten. Exact decision UUID replay uses frozen intent
+and the original posting hash after fresh authorization, independently of later
+stock activity. D04 allows recording only by the creator; another counter is
+rejected rather than silently changing ownership. The C05 correction also closes
+self-rejection of adjustments; creators use their explicit cancellation route.
+
+T025 count entry/review (locally staged) uses explicit one-bin/product selection,
+separate sellable/non-sellable cells and visible captured units, versions, reserved
+quantity, variance and completeness. Blank remains unknown; Enter/arrow navigation
+does not save. Recording partial known pairs is allowed; submission waits for all
+selected observations. Submitted intent is read-only. Both review actions require
+an independent actor, while the creator retains cancellation. A stale baseline
+requires a new physical count, never an automatic overwrite. Ambiguous version-only
+writes require a fresh read/review; only UUID-backed creation/decision requests
+have an exact manual retry. Applied receipts show counter/reviewer UTC timestamps
+and their exact command link, including explicit no-movement zero-variance wording.
+All pending intent is volatile and cleared on identity/access changes.
+
+T026 physical returned-goods persistence (locally staged) is separate from the
+claim decision and Group 2 report-only reductions. New empty 065 tables retain one
+authorization per approved delivered-order claim and matching claim/order/product
+line scope, immutable known units, authorized/received/disposed quantities and
+versions. Receipts and inspections are append-only UUID/command-linked records;
+close/cancel has separate immutable operation receipts. Checks bound quantities,
+match cumulative projections to events, require another receipt inspector, seal
+line membership after creation and preserve terminal/identity facts. Orders do not
+acquire a returned state; invoices, payment terms, totals and sales adjustments are
+not rewritten. Historical approved claims generate no receipt automatically.
+
+This is storage/schema acceptance only. T027 now adds concurrent bounded
+API authorization below and T028 actual quarantine stock posting. Independent
+inspection and explicit short-close waiver/cancellation are supplied by T029 below. T026 itself introduced no route; T027 now adds authorization/read APIs, while an
+T030 operator UI is described below; no refund or stock movement is inferred from a
+claim approval. The whole inventory wave remains inactive/Partial.
+
+T027 bounded return authorization (locally staged) requires an approved same-order
+claim on a delivered order, explicit matching claim/order/product lines and known
+shipped quantities. The existing order root serializes concurrent claims. Received
+goods remain consumed even after closure; only open unreceived authorizations
+reserve further return capacity. Full historical unit/composition must match the
+current product before capturing its current inventory-unit version; unknown
+fulfillment/composition is blocked. No stock, reservation, invoice, order total or
+report-only adjustment changes during authorization.
+
+Read uses orders.read; authorization uses orders.manage plus inventory.adjust with
+current session/OTP/elevation and explicit support-write refusal. Actor/body/resource
+UUID replay returns the immutable original authorization after fresh policy checks,
+while detail GET shows current received/disposed state. Physical workflow UUIDs
+cannot be reinterpreted across return/count/correction/stock commands. Success audit
+and authorization rows share the commit-before-response transaction; failure rolls
+all effects back. T028 now adds quarantine receipts below; independent disposition/closure business
+rules are supplied by T029 below.
+
+T028 actual physical return receipt (locally staged) is a separate operator action
+with mandatory reason/reference and positive explicit quantities at physical bins.
+A return's captured units/version must still match initialized current inventory.
+The delivered order root/return header bound the actual cumulative receipt and
+optimistic version. A partial receipt is receiving; complete authorization receipt
+is received. Every quantity adds on-hand and non-sellable equally through the one
+inventory writer, so availability, reservations, picks and other order allocations
+remain unchanged. Returned goods do not become sellable automatically.
+
+C03 ordering uses header serialization/nonlocking sealed-line scope reads before
+location/product/balance locks; line projection writes follow stock locks. One
+UUID/command binds immutable receipt facts, operator, reference, UTC time and success
+audit atomically. Exact retry returns the original receipt after fresh session/
+permission checks; concurrent distinct requests cannot exceed authorization and
+same-key retries post once. A later disabled flag does not erase an original receipt;
+new stock work is disabled. Stale versions/unit basis, terminal state, invalid bins
+or excess actual shipped quantity refuse without effects. Receipt never changes
+order delivery state, claims, invoice/tax/payment facts or Group 2 report reductions.
+Independent inspection, restock/write-off and short-close/cancellation are supplied by T029 below.
+
+T029 physical disposition (locally staged): another authorized inspector with
+orders.manage and inventory.approve may restock or write off no more than the
+uninspected quantity of one same-return receipt line and its current recorded-bin
+quarantine. This applies to Super Admin too. Restock releases quarantine without
+increasing on-hand; write-off removes both. A mixed receipt of three inspected as
+two restocked and one written off gives two newly available units and net on-hand
+plus two relative to before receiving. Other reservations/picks are untouched.
+One canonical posting command, immutable disposition, return projection/version
+and audits share the transaction, with exact authorized UUID retry.
+
+Close/cancel are no-stock orders.manage actions. Close requires every received unit
+disposed; any unreceived authorization needs explicit waive_unreceived=true and a
+manager reason. Cancel requires no receipts at all. Terminal rows reject new work;
+original action receipts remain available for exact current-authority replay.
+Neither action issues credit/refund, changes an invoice/order/claim snapshot or
+posts/reverses a report-only sales adjustment. Inventory tracking off permits
+terminal housekeeping but not new physical stock dispositions. Referenced empty
+bins remain unarchivable while a return is unfinished; closure frees that reference.
+T030 operator UI follows below; the overall wave is not production-activated.
+
+T030 operator interface (locally staged) keeps physical returns inside the delivered
+order dialog and outside the separate Group 2 sales-adjustment panel. Approved claim
+choices show known shipped/remaining capacity; unknown fulfillment never becomes
+zero or a guessed default. Quantities use the captured selling unit. Receive means
+quarantine, inspect explicitly splits sellable/write-off, close requires completed
+inspection and any explicit short waiver, and cancel is available before receipts.
+The receiver cannot inspect their own goods; current capabilities remain decisive.
+No UI action implies financial credit or changes an order lifecycle status.
+
+Every stock-affecting intent receives an explicit review/confirmation. After network
+uncertainty, the current identity's volatile memory retains the original UUID/body
+for manual exact retry, including after closing/reopening the dialog. New intended
+work cannot silently replace it. Definitive refusal leads to explicit new preview
+from current evidence; dirty return versions never silently change. Identity/access
+loss removes private drafts/data. EN/TA/SI and parent unsaved/unload guards apply;
+there is no automatic retry, offline queue, refund, finance or notification effect.
+
+T031 commercial categories (local storage only): category and buyer-category mapping
+are separate catalog-owned facts. Existing free-text business_type and order-time
+business_type_snapshot remain unchanged, and no purchase history implies enrollment.
+An absent mapping means no category; a cleared mapping retains its versioned row.
+There are no seeded Retail/Wholesale/VIP or other invented approved segments.
+Category/assignment/price decisions are not inferred from an authentication role.
+
+066 adds only this empty storage and its revision/operation evidence. The existing
+base/scheduled-offer resolver is unchanged. T032 now supplies manager-controlled category definitions below; T033 now supplies
+active-buyer/category eligibility and explicit assignment below; contextual price rules
+and snapshot/checkout integration remain later tasks. Inactive categories and
+operation evidence are retained, with native identity/version/FK/JSON constraints.
+Storage-preserving downgrade/re-upgrade is not production activation or a verified
+previous application binary/recovery cutover.
+
+T032 commercial definition management (locally staged) requires buyers.read to list
+and customer.categories.manage to create/edit; Catalog Staff management and support
+writes are denied. Creating a segment does not enroll buyers, change roles, rewrite
+business_type, change salesperson ownership or create a price rule. Every effective
+category definition change takes the exclusive pricing context fence and increments
+its revision once, with a versioned row and old/new success audit. Matching-version
+same-value edits are true no-ops. Original creation UUID receipts remain exact across
+later edits, after checking current authority. Version-only edits need a fresh read
+if their result is uncertain.
+
+Archive requires all current assignments cleared and all active price-rule references
+removed/deactivated, even when the assigned buyer itself is disabled. It never erases
+history. Only explicit active-approved-buyer assignment in T033 below enrolls anyone;
+there are still no seeded categories or inferred tiers. Actual prices and existing
+base/offer resolution remain unchanged at this definition-only stage.
+
+T033 assignment (locally staged) changes only the catalog-owned buyer mapping.
+Business type, salesperson, role/status/approval, existing prices and historical
+order/invoice/report snapshots do not change. New assignment or clear requires a
+currently active buyer; a non-null selected category must be active. There is no
+implicit tier from past purchases or profile labels, no automatic default category,
+and no approval/email-ownership side effect. Disabled buyers retain history and can
+be read as ineligible, but cannot receive a new assignment/clear under this contract.
+
+Absence is version zero with no stored row; first actual write is one, following the
+shared amended D06/C08 over the older local T033 wording. Clear retains a versioned
+null row. Matching-version same-value PUT leaves business state/revision/audit alone
+but seals its UUID receipt; absent null remains absent. Stale versions refuse before
+no-op comparison. Exact current-authority replay returns the original result even
+after later changes; current GET remains a separate pinned snapshot.
+
+Shared/exclusive pricing fences keep assignment/category/revision reads consistent
+and prevent assign/archive races. Fresh identity/session/capabilities are rechecked
+after waits, before buyer/category/mapping mutation. Actual changes bump revision
+once with old/new/reason audit and operation result, all atomically. No automatic
+checkout or pricing behavior is activated; UI and contextual price work remain later.
+
+T035 (local storage milestone) retains one immutable buyer/category/product/quantity
+band identity including its captured selling unit. Archiving/reactivating changes
+activity/version, not identity; inactive bands still reserve their threshold.
+Native money must be finite/positive LKR; request validation rejects JSON floats and
+subcent strings rather than rounding user intent. Native relational/type guards
+remain separate from T036 authorization/target eligibility and full-band validation.
+The still-new 066 downgrade retains all commercial facts/revision; re-upgrade does
+not rewrite historical orders, profiles, prices, units or reporting snapshots.
+No existing buyer is enrolled and rules do not yet influence the base/offer resolver.
+
+T036 rule management is an explicit authorized commercial command, not an automatic
+buyer-profile rewrite or price application. A full target/product band set is checked
+before any effective change: a greater threshold may not raise its unit price. Inactive
+bands retain their identities and require valid reactivation. A public scheduled offer
+can temporarily be lower; it is not another tier in this validation. Current active
+buyer/category/product and immutable unit basis are checked; no currency conversion.
+
+Rule/version/revision/audit commit together. Exact same-actor creation replay preserves
+the original receipt even after rule edits; PATCH is optimistic version-only. New
+catalog commercial changes increment revision once per command (including bulk), with
+shared checkout context before buyer/order/product locks and original order replay first.
+Session/logout/elevation remain authoritative after waiting; no provider I/O enters the
+transaction. Deterministic rule application and immutable NEW order-line provenance
+remain T037–T040; no historical order price, invoice or report snapshot is rewritten.
+
+T037's pure commercial calculation compares base, active scheduled offer and the
+single greatest eligible threshold for each authorized Buyer/category target.
+Quantities are aggregate selling units per product, not pieces or independent
+cart lines. Prices never stack; equal values deterministically prefer Buyer rule,
+category rule, offer, base. Only winning provenance is retained, with the actual
+request revision and coherent unit snapshot. Staff get no Buyer/category context.
+The loader holds the shared pricing fence; a context is transaction-local and
+cannot be cached/reused across sessions or revisions. Invalid selected units do
+not silently fall back to a public price. Runtime listing/quote/order integration
+remains T038/T039; existing order/invoice/report facts are unchanged.
+
+T038 applies the request-owned resolver to current Buyer catalog cards, detail and
+compatibility bootstrap at each product's minimum selling quantity. Staff get only
+base/public offers. Price sorting/seeking/buckets agree with the returned price;
+context/revision or offer-boundary changes force a pagination restart rather than
+combining prices from different commercial contexts. Results are private/no-store,
+while shared metadata caches contain no private prices. A tier is not itself a
+public scheduled offer. Quantity-aware quote/submission/reorder integration still
+belongs to T039 and cart confirmation to T040; no historical order changes occur.
+
+T039 adds a Buyer-scoped quantity quote, not a reservation or promise of later
+availability. Duplicate input products are aggregated before choosing the greatest
+eligible threshold; exact price, unit basis, winner and current revision are visible
+only for that authorized Buyer. At submission the current active Buyer/live session,
+optional expectations, price and units are checked again under the shared pricing
+fence. An uncertain existing submission replays the original receipt before pricing
+is recomputed, but only after renewed authorization. New lines retain their actual
+winner and price; old lines remain unknown rather than receiving inferred history.
+Reorder displays current-context price at its stated normalized quantity, with a
+change indicator against the immutable old price. No quote changes inventory.
+
+T040 Buyer review displays the actual server quantity quote and labels prices shown
+before review as estimates. A quote belongs to one Buyer and the exact cart quantity
+set; changed identity or quantity makes an in-flight or received quote unusable.
+The quote is not a reservation. Explicit confirmation sends the server's decimal
+price and context metadata unchanged; server-side submission remains authoritative.
+An uncertain order submission stays locked to the exact original key/body and is
+never silently re-quoted or rekeyed. Price/unit conflict returns the Buyer to fresh
+review. The old order and invoice snapshots are unaffected.
+
+Internal task delegation is separate from the linked business record. An authorized
+manager creates and assigns a task to eligible staff; the assignee can make the
+server-permitted state transitions, while reopening a completed task requires a
+manager and a reason. History and exact operation receipts are retained. Linking an
+order, product or location requires both manager and assignee to have the owning
+read permission, and a later loss of that permission redacts its identifying
+details. Task transitions and links do not change the linked order, inventory or
+other business outcome. The local cross-feature PostgreSQL and browser tests verify
+this boundary; production activation remains separately gated.

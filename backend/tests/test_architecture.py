@@ -29,6 +29,7 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
     "orders": {"buyers", "catalog", "inventory", "media", "notifications"},
     "reporting": {"buyers", "catalog", "notifications", "orders"},
     "feedback": {"buyers", "notifications"},
+    "tasks": {"buyers", "catalog", "inventory", "orders"},
 }
 
 # Canonical public-facade contracts. Any symbol a feature module exposes to
@@ -36,6 +37,7 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
 # exposed are justified in docs/architecture/MODULAR_MONOLITH_FINAL_REPORT.md
 # (section "ORM exports intentionally retained and why").
 EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
+    "tasks": set(),
     "administration": {
         "load_effective_access",
         "lock_security_profile_rows",
@@ -89,6 +91,35 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "require_sales_owner",
     },
     "catalog": {
+        "lock_pricing_context",
+        "lock_pricing_operation",
+        "assert_pricing_operation_unused",
+        "bump_pricing_revision",
+        "CustomerCategory",
+        "CustomerPriceRule",
+        "PricingContext",
+        "RuleSnapshot",
+        "ContextPriceSnapshot",
+        "ContextBands",
+        "resolve_context_price",
+        "context_price_expression",
+        "load_pricing_context",
+        "load_quantity_prices",
+        "load_catalog_prices",
+        "load_context_rules",
+        "aggregate_pricing_quantities",
+        "refresh_product_writer",
+        "validate_price_bands",
+        "PriceRuleCreate",
+        "PriceRuleCreated",
+        "PriceRuleOut",
+        "PriceRulePage",
+        "PriceRulePatch",
+        "PriceRuleUpdated",
+        "pricing_id",
+        "BuyerPriceCategory",
+        "PricingRevision",
+        "PricingOperation",
         "resolve_product_price",
         "AdminCategoryResponse",
         "effective_category_condition",
@@ -114,8 +145,41 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "review_product_images",
     },
     "inventory": {
+        "preview_adjustment_plan",
+        "submit_adjustment_plan",
+        "ReturnReceiptStockLine",
+        "post_return_receipt",
+        "post_return_disposition",
+        "operator_inventory_hash",
+        "lock_inventory_operation",
+        "assert_inventory_operation_unused",
+        "InventoryOperation",
+        "Quantity",
+        "Version",
+        "validate_inventory_unit_change",
+        "inventory_unit_changes_blocked",
+        "initialize_inventory_product",
+        "prepare_inventory_products",
+        "prepare_reviewed_inventory_products",
+        "lock_inventory_opening_location",
+        "InventoryResult",
+        "InventorySource",
+        "begin_inventory_operator_command",
+        "PickCreate",
+        "inventory_request_hash",
+        "post_order_pick",
+        "fence_order_inventory_effects",
+        "prepare_order_inventory_batch",
+        "release_order_inventory",
+        "dispatch_order_inventory",
+        "resize_order_inventory",
+        "ReservationDemand",
+        "new_order_inventory_id",
+        "prepare_order_reservation",
+        "reserve_order_inventory",
         "InventoryError",
         "StockAdjustment",
+        "InventoryLocation",
         "adjust_stock_for_decision_override",
         "apply_transition_stock_effects",
         "lock_and_validate_products_for_order",
@@ -347,6 +411,12 @@ def test_model_registry_contains_all_mapped_tables():
         "product_image_enhancements",
         "product_image_jobs",
         "stock_adjustments",
+        "physical_returns",
+        "physical_return_lines",
+        "return_receipts",
+        "return_receipt_lines",
+        "return_dispositions",
+        "return_operations",
         "media_assets",
         "media_asset_jobs",
         "orders",
@@ -485,6 +555,7 @@ def test_feature_dependencies_match_expected_dag():
         "orders",
         "reporting",
         "feedback",
+        "tasks",
     }
     actual_dag = {mod: actual_dependencies.get(mod, set()) for mod in all_modules}
     assert actual_dag == EXPECTED_MODULE_DEPENDENCIES, (
@@ -756,3 +827,29 @@ def test_public_facades_expose_only_documented_symbols():
             extra = sorted(actual - expected)
             mismatches.append(f"{module_name}/public.py: missing={missing} extra={extra}")
     assert mismatches == [], "Public facade contract drift:\n" + "\n".join(mismatches)
+
+
+def test_no_catalog_inventory_dependency_cycle():
+    """The required initializer is composed without a reverse feature import."""
+    from app.modules.inventory import public
+    from app.platform import inventory_hooks
+
+    app_root = Path(__file__).parents[1]
+    for source in (app_root / "app/modules/catalog").rglob("*.py"):
+        imports = get_all_imports(source.read_text(), source, app_root)
+        assert not any(
+            imp.resolved_module.startswith("app.modules.inventory")
+            or (imp.resolved_module == "app.modules" and imp.imported_name == "inventory")
+            for imp in imports
+        ), source
+    source = app_root / "app/platform/inventory_hooks.py"
+    assert not any(
+        imp.resolved_module.startswith("app.modules")
+        for imp in get_all_imports(source.read_text(), source, app_root)
+    )
+    assert inventory_hooks._initializer is public.initialize_inventory_product
+    assert inventory_hooks._preparer is public.prepare_inventory_products
+    assert inventory_hooks._unit_validator is public.validate_inventory_unit_change
+    assert inventory_hooks._batch_unit_validator is public.inventory_unit_changes_blocked
+    assert inventory_hooks._reviewed_preparer is public.prepare_reviewed_inventory_products
+    assert inventory_hooks._opening_location_locker is public.lock_inventory_opening_location

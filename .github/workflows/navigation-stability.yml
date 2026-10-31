@@ -18,7 +18,7 @@ jobs:
     runs-on: [self-hosted, linux, alphatrade-ci]
     timeout-minutes: 90
     env:
-      COMPOSE_PROJECT_NAME: alphatrade-navigation-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
+      COMPOSE_PROJECT_NAME: alphatrade-ci-${{ github.run_id }}-${{ github.run_attempt }}-${{ github.job }}
     steps:
       - name: Clean workspace
         run: |

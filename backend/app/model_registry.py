@@ -13,6 +13,14 @@ from app.modules.administration.campaign_models import CampaignJob, CampaignReci
 from app.modules.administration.runtime_settings import SystemSetting
 from app.modules.analytics.models import CatalogAnalyticsEvent
 from app.modules.buyers.models import BuyerNotificationPreference, DraftCart, SavedProduct, User
+from app.modules.catalog.customer_pricing_models import (
+    BuyerPriceCategory,
+    CustomerCategory,
+    CustomerPriceRule,
+    PricingOperation,
+    PricingRevision,
+)
+from app.modules.catalog.import_models import CatalogChangePlan, CatalogChangePlanRow
 from app.modules.catalog.models import (
     Product,
     ProductCategory,
@@ -22,7 +30,20 @@ from app.modules.catalog.models import (
     StagedProductUpload,
 )
 from app.modules.feedback.models import FeedbackAttachment, FeedbackEntry
+from app.modules.inventory.ledger_models import (
+    InventoryBalance,
+    InventoryCommand,
+    ReservationAllocation,
+    StockMovement,
+)
+from app.modules.inventory.location_models import InventoryLocation
 from app.modules.inventory.models import StockAdjustment
+from app.modules.inventory.workflow_models import (
+    InventoryCount,
+    InventoryCountLine,
+    StockAdjustmentRequest,
+    StockAdjustmentRequestLine,
+)
 from app.modules.media.models import ImageProviderRateLimit, MediaAsset, MediaAssetJob
 from app.modules.notifications.email_outbox import EmailOutbox
 from app.modules.notifications.models import (
@@ -32,6 +53,7 @@ from app.modules.notifications.models import (
     StockAlert,
 )
 from app.modules.notifications.sms_outbox import SmsOutbox
+from app.modules.orders.activity_models import OrderOperationalNote
 from app.modules.orders.models import (
     IdempotencyKey,
     Order,
@@ -43,13 +65,35 @@ from app.modules.orders.models import (
     OrderStatusHistory,
     SalesPerformanceAdjustment,
 )
+from app.modules.orders.return_models import (
+    PhysicalReturn,
+    PhysicalReturnLine,
+    ReturnDisposition,
+    ReturnOperation,
+    ReturnReceipt,
+    ReturnReceiptLine,
+)
 from app.modules.reporting.models import RetentionSnapshot
 from app.modules.reporting.sales_models import SalesTarget
+from app.modules.tasks.models import InternalTask, TaskHistory, TaskOperation
 from app.platform.observability.audit import AuditEvent
 from app.platform.observability.worker_heartbeat import WorkerHeartbeat
 from app.platform.storage.models import DerivedAssetCleanupJob
 
 __all__ = [
+    "CatalogChangePlan",
+    "CatalogChangePlanRow",
+    "CustomerCategory",
+    "CustomerPriceRule",
+    "BuyerPriceCategory",
+    "PricingRevision",
+    "PricingOperation",
+    "PhysicalReturn",
+    "PhysicalReturnLine",
+    "ReturnReceipt",
+    "ReturnReceiptLine",
+    "ReturnDisposition",
+    "ReturnOperation",
     "AccessRole",
     "AccessRolePermission",
     "UserPermissionOverride",
@@ -66,6 +110,12 @@ __all__ = [
     "FeedbackEntry",
     "IdempotencyKey",
     "ImageProviderRateLimit",
+    "InventoryLocation",
+    "InventoryBalance",
+    "InventoryCommand",
+    "InternalTask",
+    "ReservationAllocation",
+    "StockMovement",
     "MailTransactionEvent",
     "MediaAsset",
     "MediaAssetJob",
@@ -77,6 +127,7 @@ __all__ = [
     "OrderClaimItem",
     "OrderItem",
     "OrderItemAdjustment",
+    "OrderOperationalNote",
     "OrderStatusHistory",
     "SalesPerformanceAdjustment",
     "SalesTarget",
@@ -90,7 +141,13 @@ __all__ = [
     "SmsOutbox",
     "StagedProductUpload",
     "StockAdjustment",
+    "InventoryCount",
+    "InventoryCountLine",
+    "StockAdjustmentRequest",
+    "StockAdjustmentRequestLine",
     "SystemSetting",
+    "TaskHistory",
+    "TaskOperation",
     "User",
     "WorkerHeartbeat",
 ]

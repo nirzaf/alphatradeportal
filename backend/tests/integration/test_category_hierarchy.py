@@ -2,7 +2,7 @@ import pytest
 
 from .test_postgres_flows import ADMIN_HEADERS, BUYER_HEADERS
 
-pytestmark = pytest.mark.integration
+pytestmark = [pytest.mark.integration, pytest.mark.usefixtures("ledger_virtual_locations")]
 
 
 async def create(api_client, name, parent=None):
@@ -79,6 +79,7 @@ async def test_admin_can_delete_only_empty_leaf_subcategories(api_client):
     assert "CATEGORY_HAS_PRODUCTS" in additional_delete.text
 
 
+@pytest.mark.usefixtures("legacy_buyer_session")
 async def test_hierarchy_crud_filter_counts_and_effective_activity(api_client):
     root = await create(api_client, "Electronics")
     child = await create(api_client, "Phones", root["id"])
@@ -269,6 +270,7 @@ async def test_archived_descendant_restore_bulk_and_deactivation_race(api_client
     assert restored.status_code == 200, restored.text
 
 
+@pytest.mark.usefixtures("legacy_buyer_session")
 async def test_multi_category_products_preserve_identity_and_filter_once(api_client):
     import uuid
 

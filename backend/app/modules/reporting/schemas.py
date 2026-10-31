@@ -19,6 +19,8 @@ class ProductRow(BaseModel):
     piecesPerUnit: int = 1
     customUnitLabel: str | None = None
     price: Decimal
+    pricedForQuantity: int = 1
+    quantityPricingAvailable: bool = False
     oldPrice: Decimal | None = None
     stock: int | None = None
     inStock: bool = True

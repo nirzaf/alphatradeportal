@@ -1,11 +1,11 @@
 from decimal import Decimal
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from app.modules.catalog.models import Product
 from app.modules.catalog.service import catalog_product_row
 from app.modules.inventory.services import (
-    InventoryError,
     adjust_stock_for_decision_override,
     apply_transition_stock_effects,
     get_current_reorder_items,
@@ -20,6 +20,18 @@ from fastapi import HTTPException
 from .conftest import FakeResult, FakeSession
 
 
+@pytest.fixture(autouse=True)
+def lifecycle_adapters(monkeypatch):
+    for name in (
+        "release_order_inventory",
+        "dispatch_order_inventory",
+        "resize_order_inventory",
+        "reserve_order_inventory",
+        "prepare_order_reservation",
+    ):
+        monkeypatch.setattr("app.modules.inventory.services." + name, AsyncMock())
+
+
 def product(*, stock=100, reserved=10):
     return Product(
         id=1,
@@ -30,6 +42,10 @@ def product(*, stock=100, reserved=10):
         price=Decimal("100"),
         stock=stock,
         reserved_stock=reserved,
+        inventory_initialized=True,
+        price_unit="each",
+        pieces_per_unit=1,
+        inventory_unit_version=1,
         minimum_order=1,
         order_increment=1,
         active=True,
@@ -45,73 +61,96 @@ def item(*, quantity=10, fulfilled=0, fulfilled_explicit=False):
         fulfilled_quantity=fulfilled,
         fulfilled_quantity_explicit=fulfilled_explicit,
         unit_price=Decimal("100"),
+        price_unit="each",
+        pieces_per_unit=1,
     )
 
 
-def test_submission_reserves_without_deducting_stock_and_flag_is_explicit():
-    stocked = product(reserved=0)
-    reserve_stock_for_items(
-        {1: stocked}, [{"product_id": 1, "quantity": 10}], enable_inventory=True
-    )
-    assert (stocked.stock, stocked.reserved_stock) == (100, 10)
+@pytest.mark.asyncio
+async def test_submission_reservation_delegates_only_when_tracking_enabled(monkeypatch):
+    from app.modules.inventory.reservations import ReservationDemand
 
-    disabled = product(reserved=0)
-    reserve_stock_for_items(
-        {1: disabled}, [{"product_id": 1, "quantity": 10}], enable_inventory=False
+    post = AsyncMock()
+    monkeypatch.setattr("app.modules.inventory.services.reserve_order_inventory", post)
+    demand = ReservationDemand(
+        order_item_id=1,
+        product_id=1,
+        quantity=10,
+        price_unit="each",
+        pieces_per_unit=1,
+        custom_unit_label=None,
+        inventory_unit_version=1,
     )
-    assert (disabled.stock, disabled.reserved_stock) == (100, 0)
+    db = FakeSession([])
+    for enabled in (False, True):
+        await reserve_stock_for_items(
+            db, order_id=9, items=[demand], actor_id=4, request_id="qa", enable_inventory=enabled
+        )
+        assert post.await_count == int(enabled)
+    assert post.await_args.kwargs["items"] == [demand]
+    assert post.await_args.kwargs["order_id"] == 9
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("fulfilled", "fulfilled_explicit", "expected_stock", "expected_fulfilled"),
-    [(0, False, 90, 10), (0, True, 100, 0), (8, True, 92, 8)],
+    ("fulfilled", "fulfilled_explicit"),
+    [(0, False), (0, True), (8, True)],
 )
-async def test_dispatch_deducts_shipped_and_clears_full_reservation(
-    fulfilled, fulfilled_explicit, expected_stock, expected_fulfilled
-):
+async def test_dispatch_delegates_without_reinterpreting_fulfilment(fulfilled, fulfilled_explicit):
     stocked = product()
     order_item = item(fulfilled=fulfilled, fulfilled_explicit=fulfilled_explicit)
     await apply_transition_stock_effects(
         FakeSession([FakeResult(rows=[stocked])]),
         [order_item],
         "dispatched",
+        order_id=1,
+        actor_id=2,
         enable_inventory=True,
     )
-    assert stocked.stock == expected_stock
-    assert stocked.reserved_stock == 0
-    assert order_item.fulfilled_quantity == expected_fulfilled
-    assert order_item.fulfilled_quantity_explicit is True
+    from app.modules.inventory import services as inventory
+
+    assert stocked.stock == 100 and stocked.reserved_stock == 10
+    assert order_item.fulfilled_quantity == fulfilled
+    assert order_item.fulfilled_quantity_explicit == fulfilled_explicit
+    assert inventory.dispatch_order_inventory.await_args.kwargs["order_id"] == 1
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("terminal_status", ["cancelled", "rejected"])
-async def test_predispatch_terminal_state_releases_full_quantity(terminal_status):
+async def test_predispatch_terminal_state_delegates_the_owning_order(terminal_status):
     stocked = product()
     order_item = item(fulfilled=8)
     await apply_transition_stock_effects(
         FakeSession([FakeResult(rows=[stocked])]),
         [order_item],
         terminal_status,
+        order_id=1,
+        actor_id=2,
         enable_inventory=True,
     )
     assert stocked.stock == 100
-    assert stocked.reserved_stock == 0
+    assert stocked.reserved_stock == 10
     assert order_item.fulfilled_quantity == 8
 
 
 @pytest.mark.asyncio
-async def test_reapproval_rereserves_full_current_quantity():
+async def test_reapproval_delegates_full_line_demand_without_counter_mutation():
     stocked = product(reserved=0)
     await adjust_stock_for_decision_override(
         FakeSession([FakeResult(rows=[stocked])]),
         [item(fulfilled=8)],
         "rejected",
         "approved",
+        order_id=1,
+        actor_id=2,
         enable_inventory=True,
     )
     assert stocked.stock == 100
-    assert stocked.reserved_stock == 10
+    assert stocked.reserved_stock == 0
+    from app.modules.inventory import services as inventory
+
+    demand = inventory.reserve_order_inventory.await_args.kwargs["items"][0]
+    assert demand.order_item_id == 1 and demand.quantity == 10
 
 
 def test_super_admin_override_cannot_fall_through_to_normal_transitions():
@@ -147,35 +186,20 @@ async def test_effective_runtime_flag_wins_over_opposite_static_value(monkeypatc
             validation_session, requested_items, runtime_values
         )
 
-    reservation_product = product(reserved=0)
-    reserve_stock_for_items(
-        {1: reservation_product},
-        [{"product_id": 1, "quantity": 4}],
-        enable_inventory=runtime_enabled,
-    )
-    assert reservation_product.reserved_stock == (4 if runtime_enabled else 0)
-
-    for terminal_status in ("cancelled", "rejected"):
-        terminal_product = product(reserved=10)
-        await apply_transition_stock_effects(
-            FakeSession([FakeResult(rows=[terminal_product])]),
-            [item()],
-            terminal_status,
-            enable_inventory=runtime_enabled,
-        )
-        assert terminal_product.reserved_stock == (0 if runtime_enabled else 10)
-        assert terminal_product.stock == 100
-
     dispatch_product = product(reserved=10)
     dispatch_item = item(fulfilled=8, fulfilled_explicit=True)
     await apply_transition_stock_effects(
         FakeSession([FakeResult(rows=[dispatch_product])]),
         [dispatch_item],
         "dispatched",
+        order_id=1,
+        actor_id=2,
         enable_inventory=runtime_enabled,
     )
-    assert dispatch_product.stock == (92 if runtime_enabled else 100)
-    assert dispatch_product.reserved_stock == (0 if runtime_enabled else 10)
+    from app.modules.inventory import services as inventory
+
+    assert dispatch_product.stock == 100 and dispatch_product.reserved_stock == 10
+    assert inventory.dispatch_order_inventory.await_count == int(runtime_enabled)
 
     override_product = product(reserved=0)
     await adjust_stock_for_decision_override(
@@ -183,9 +207,12 @@ async def test_effective_runtime_flag_wins_over_opposite_static_value(monkeypatc
         [item()],
         "rejected",
         "approved",
+        order_id=1,
+        actor_id=2,
         enable_inventory=runtime_enabled,
     )
-    assert override_product.reserved_stock == (10 if runtime_enabled else 0)
+    assert override_product.reserved_stock == 0
+    assert inventory.reserve_order_inventory.await_count == int(runtime_enabled)
 
 
 @pytest.mark.asyncio
@@ -199,12 +226,11 @@ async def test_duplicate_product_lines_use_aggregate_stock_and_preserve_line_sna
     products, total, total_items, order_items_data, _ = await lock_and_validate_products_for_order(
         FakeSession([FakeResult(rows=[stocked])]), items, {"enable_inventory": True}
     )
-    reserve_stock_for_items(products, order_items_data, enable_inventory=True)
 
     assert total == Decimal("1200")
     assert total_items == 12
     assert [line["quantity"] for line in order_items_data] == [6, 6]
-    assert stocked.reserved_stock == 12
+    assert stocked.reserved_stock == 0  # validation itself is read-only
 
 
 @pytest.mark.asyncio
@@ -275,14 +301,21 @@ async def test_reorder_infers_only_fixed_legacy_piece_counts():
     assert "PRICE_UNIT_CHANGED" not in result[0]["issues"]
 
 
-def test_reservation_boundary_rejects_aggregate_overage_without_partial_mutation():
+@pytest.mark.asyncio
+async def test_uninitialized_tracking_fails_closed_before_quantity_validation():
     stocked = product(stock=10, reserved=0)
-
-    with pytest.raises(InventoryError, match="INSUFFICIENT_STOCK"):
-        reserve_stock_for_items(
-            {1: stocked},
-            [{"product_id": 1, "quantity": 6}, {"product_id": 1, "quantity": 6}],
-            enable_inventory=True,
+    stocked.inventory_initialized = False
+    with pytest.raises(HTTPException, match="INVENTORY_NOT_INITIALIZED"):
+        await lock_and_validate_products_for_order(
+            FakeSession([FakeResult(rows=[stocked])]),
+            [SimpleNamespace(product_id=1, quantity=1)],
+            {"enable_inventory": True},
         )
-
     assert stocked.reserved_stock == 0
+
+
+def test_product_availability_subtracts_non_sellable_stock_without_changing_legacy_default():
+    from app.modules.catalog.models import Product
+
+    assert Product(stock=20, reserved_stock=4, non_sellable_stock=3).available_stock == 13
+    assert Product(stock=20, reserved_stock=4).available_stock == 16

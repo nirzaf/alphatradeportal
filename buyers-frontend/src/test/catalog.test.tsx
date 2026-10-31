@@ -7,9 +7,12 @@ import CatalogView from "@/components/catalog/CatalogView";
 import CartDrawer from "@/components/catalog/CartDrawer";
 import { CartProvider, useCart } from "@/contexts/CartContext";
 import { submitOrder } from "@/api/orders";
+import { quotePrices } from "@/api/pricing";
+import { quoteFromDetails } from "./fixtures/mockQuote";
 import { getCatalogPage, getCatalogProduct, RequestError } from "@alphatrade/shared/api";
 
 vi.mock("@/api/orders", () => ({ submitOrder: vi.fn() }));
+vi.mock("@/api/pricing", () => ({ quotePrices: vi.fn() }));
 vi.mock("../../../packages/shared/src/api/catalog", () => ({
   getCatalogPage: vi.fn(),
   getCatalogProduct: vi.fn(),
@@ -26,6 +29,15 @@ vi.mock("@alphatrade/shared/api", async () => {
 const mockedGetCatalogPage = vi.mocked(getCatalogPage);
 
 beforeEach(() => {
+  vi.mocked(quotePrices).mockImplementation(async (items) =>
+    quoteFromDetails(items, async (id) => {
+      const calls = vi.mocked(getCatalogProduct).mock.calls;
+      let index = calls.length - 1;
+      while (index >= 0 && calls[index][0] !== id) index -= 1;
+      if (index < 0) throw new Error("Missing fetched detail");
+      return await vi.mocked(getCatalogProduct).mock.results[index].value;
+    }),
+  );
   vi.mocked(getCatalogProduct).mockImplementation(async (id) => products.find((p) => p.id === id)!);
 });
 afterEach(() => {
@@ -832,8 +844,13 @@ describe("buyer catalog and cart", () => {
               product_id: 1,
               quantity: 1,
               expected_unit_price: "100.00",
+              expected_price_source: "base",
+              expected_price_rule_id: null,
+              expected_price_rule_version: null,
+              expected_pricing_revision: 1,
+              expected_inventory_unit_version: 1,
               expected_price_unit: "each",
-              expected_pieces_per_unit: undefined,
+              expected_pieces_per_unit: 1,
             },
           ],
         },
@@ -912,8 +929,13 @@ describe("buyer catalog and cart", () => {
               product_id: unitProduct.id,
               quantity: 2,
               expected_unit_price: "100.00",
+              expected_price_source: "base",
+              expected_price_rule_id: null,
+              expected_price_rule_version: null,
+              expected_pricing_revision: 1,
+              expected_inventory_unit_version: 1,
               expected_price_unit: priceUnit,
-              expected_pieces_per_unit: undefined,
+              expected_pieces_per_unit: Number.parseInt(priceUnit, 10),
             },
           ],
         },
@@ -1015,8 +1037,13 @@ describe("buyer catalog and cart", () => {
                 product_id: localizedProduct.id,
                 quantity: 1,
                 expected_unit_price: localizedProduct.price.toFixed(2),
+                expected_price_source: "base",
+                expected_price_rule_id: null,
+                expected_price_rule_version: null,
+                expected_pricing_revision: 1,
+                expected_inventory_unit_version: 1,
                 expected_price_unit: localizedProduct.priceUnit,
-                expected_pieces_per_unit: undefined,
+                expected_pieces_per_unit: 1,
               },
             ],
           },
@@ -1402,4 +1429,20 @@ describe("buyer catalog and cart", () => {
     await waitFor(() => expect(screen.getByText("Ceylon Tea")).toBeTruthy());
     expect(screen.queryByText(/Unable to load catalog products/i)).toBeNull();
   });
+});
+
+it("labels a quantity-priced card with the quantity used for its displayed price", async () => {
+  const { ProductCard } = await import("@/components/catalog/ProductCard");
+  render(
+    <Providers>
+      <ProductCard
+        product={{ ...products[0], pricedForQuantity: 10, quantityPricingAvailable: true }}
+        isFavorite={false}
+        onToggleFavorite={() => undefined}
+        onProductClick={() => undefined}
+        onAddToCart={() => undefined}
+      />
+    </Providers>,
+  );
+  expect(screen.getByText("Quantity pricing available · price for 10 units")).toBeTruthy();
 });

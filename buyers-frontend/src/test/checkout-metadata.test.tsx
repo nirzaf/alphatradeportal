@@ -1,9 +1,12 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { LanguageProvider, QueryProvider, type Product } from "@alphatrade/shared";
 import { CartProvider, useCart } from "@/contexts/CartContext";
 import CartDrawer from "@/components/catalog/CartDrawer";
 import { submitOrder } from "@/api/orders";
+import { quotePrices } from "@/api/pricing";
+import { getDraftCart, saveDraftCart } from "@/api/buyerFeatures";
+import { quoteFromDetails } from "./fixtures/mockQuote";
 
 import { getCatalogProduct, RequestError } from "@alphatrade/shared/api";
 vi.mock("@alphatrade/shared/api", async (importOriginal) => ({
@@ -11,6 +14,8 @@ vi.mock("@alphatrade/shared/api", async (importOriginal) => ({
   getCatalogProduct: vi.fn(),
 }));
 vi.mock("@/api/orders", () => ({ submitOrder: vi.fn() }));
+vi.mock("@/api/pricing", () => ({ quotePrices: vi.fn() }));
+vi.mock("@/api/buyerFeatures", () => ({ getDraftCart: vi.fn(), saveDraftCart: vi.fn() }));
 const products: Product[] = [
   {
     id: 1,
@@ -26,11 +31,24 @@ const products: Product[] = [
     images: [],
   },
 ];
-function Checkout({ street, catalog = products }: { street: string; catalog?: Product[] }) {
+function Checkout({
+  street,
+  catalog = products,
+  refreshProduct,
+}: {
+  street: string;
+  catalog?: Product[];
+  refreshProduct?: Product;
+}) {
   const cart = useCart();
   return (
     <>
       <button onClick={() => cart.add(1)}>Seed</button>
+      {refreshProduct && (
+        <button onClick={() => cart.refreshProductDetails([refreshProduct])}>
+          Refresh product
+        </button>
+      )}
       <CartDrawer
         products={catalog}
         user={{ street_address: street, city: "Colombo", district: "Colombo", province: "Western" }}
@@ -43,24 +61,40 @@ function Checkout({ street, catalog = products }: { street: string; catalog?: Pr
 function View({
   street = "Original",
   catalog = products,
+  buyerId,
+  refreshProduct,
 }: {
   street?: string;
   catalog?: Product[];
+  buyerId?: number;
+  refreshProduct?: Product;
 }) {
   return (
     <LanguageProvider>
       <QueryProvider>
         <CartProvider
           products={catalog}
+          buyerId={buyerId}
           checkoutDefaults={{ deliveryAddress: street, billingAddress: street }}
         >
-          <Checkout street={street} catalog={catalog} />
+          <Checkout street={street} catalog={catalog} refreshProduct={refreshProduct} />
         </CartProvider>
       </QueryProvider>
     </LanguageProvider>
   );
 }
 beforeEach(() => {
+  vi.mocked(getDraftCart).mockResolvedValue({ items: [], version: 0 });
+  vi.mocked(saveDraftCart).mockResolvedValue({ items: [], version: 1 });
+  vi.mocked(quotePrices).mockImplementation(async (items) =>
+    quoteFromDetails(items, async (id) => {
+      const calls = vi.mocked(getCatalogProduct).mock.calls;
+      let index = calls.length - 1;
+      while (index >= 0 && calls[index][0] !== id) index -= 1;
+      if (index < 0) throw new Error("Missing fetched detail");
+      return await vi.mocked(getCatalogProduct).mock.results[index].value;
+    }),
+  );
   vi.mocked(getCatalogProduct).mockImplementation(async () => products[0]);
 });
 afterEach(() => {
@@ -103,6 +137,11 @@ it("preserves metadata through profile refresh and failure, with payload-aware r
           product_id: 1,
           quantity: 1,
           expected_unit_price: "10.00",
+          expected_price_source: "base",
+          expected_price_rule_id: null,
+          expected_price_rule_version: null,
+          expected_pricing_revision: 1,
+          expected_inventory_unit_version: 1,
           expected_price_unit: "each",
           expected_pieces_per_unit: 1,
         },
@@ -199,6 +238,11 @@ it("requires another confirmation after PRICE_CHANGED, including a same-price un
         product_id: 1,
         quantity: 1,
         expected_unit_price: "10.00",
+        expected_price_source: "base",
+        expected_price_rule_id: null,
+        expected_price_rule_version: null,
+        expected_pricing_revision: 1,
+        expected_inventory_unit_version: 1,
         expected_price_unit: "12pc",
         expected_pieces_per_unit: 12,
       },
@@ -241,6 +285,11 @@ it("sends the confirmed custom name and piece count with the checkout quote", as
             product_id: 1,
             quantity: 1,
             expected_unit_price: "10.00",
+            expected_price_source: "base",
+            expected_price_rule_id: null,
+            expected_price_rule_version: null,
+            expected_pricing_revision: 1,
+            expected_inventory_unit_version: 1,
             expected_price_unit: "custom",
             expected_pieces_per_unit: 30,
             expected_custom_unit_label: "Tray",
@@ -283,4 +332,222 @@ it("allows cancelling a pending quote without submitting or locking a later revi
         .disabled,
     ).toBe(false),
   );
+});
+
+it("submits the exact server decimal and revision after explicitly reviewing a quantity price", async () => {
+  vi.mocked(quotePrices).mockImplementationOnce(async (items) => {
+    const base = await quoteFromDetails(items, async () => products[0]);
+    return {
+      ...base,
+      pricing_revision: 7,
+      total: "19.98",
+      items: base.items.map((line) => ({
+        ...line,
+        effective_price: "9.99",
+        line_total: "19.98",
+        price_source: "buyer_rule" as const,
+        price_rule_id: "42",
+        price_rule_version: 3,
+      })),
+    };
+  });
+  vi.mocked(submitOrder).mockResolvedValue({
+    ok: true,
+    order_number: "AT-QUOTE",
+    total: "19.98",
+    items: 2,
+    priceWarnings: [],
+  });
+  render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await screen.findByText("Buyer price");
+  expect(screen.getByText(/A price or price unit changed/i)).toBeTruthy();
+  expect(submitOrder).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(1));
+  const sent = vi.mocked(submitOrder).mock.calls[0][0];
+  expect(Array.isArray(sent) ? sent[0] : sent.items[0]).toMatchObject({
+    quantity: 2,
+    expected_unit_price: "9.99",
+    expected_price_source: "buyer_rule",
+    expected_price_rule_id: "42",
+    expected_price_rule_version: 3,
+    expected_pricing_revision: 7,
+  });
+});
+
+it("ignores an old quote when the cart quantity changes while it is in flight", async () => {
+  let finish: ((value: Awaited<ReturnType<typeof quotePrices>>) => void) | undefined;
+  vi.mocked(quotePrices).mockImplementationOnce(async (items) => {
+    const quote = await quoteFromDetails(items, async () => products[0]);
+    return await new Promise((resolve) => {
+      finish = () => resolve(quote);
+    });
+  });
+  render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await waitFor(() => expect(finish).toBeDefined());
+  fireEvent.click(screen.getByText("Seed"));
+  finish!(null as never);
+  await waitFor(() => expect(screen.queryByText("Standard price")).toBeNull());
+  expect(submitOrder).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["selling unit", { priceUnit: "12pc" as const, piecesPerUnit: 12 }],
+  ["piece count", { priceUnit: "custom" as const, piecesPerUnit: 24, customUnitLabel: "Box" }],
+  ["custom label", { priceUnit: "custom" as const, piecesPerUnit: 12, customUnitLabel: "Tray" }],
+])("invalidates a received quote after a cart product's %s changes", async (_field, change) => {
+  const original: Product = {
+    ...products[0],
+    priceUnit: "custom",
+    piecesPerUnit: 12,
+    customUnitLabel: "Box",
+  };
+  const updated: Product = { ...original, ...change };
+  vi.mocked(getCatalogProduct).mockResolvedValue(original);
+  const view = render(<View catalog={[original]} />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await screen.findByText("Standard price");
+
+  vi.mocked(getCatalogProduct).mockResolvedValue(updated);
+  view.rerender(<View catalog={[updated]} />);
+  expect(screen.queryByText("Standard price")).toBeNull();
+  expect(submitOrder).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await screen.findByText("Standard price");
+  expect(submitOrder).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(1));
+  const sent = vi.mocked(submitOrder).mock.calls[0][0];
+  expect(Array.isArray(sent) ? sent[0] : sent.items[0]).toMatchObject({
+    expected_price_unit: updated.priceUnit,
+    expected_pieces_per_unit: updated.piecesPerUnit,
+  });
+});
+
+it("aborts an old unit quote and ignores its late failure while a fresh review is pending", async () => {
+  const updated: Product = { ...products[0], priceUnit: "12pc", piecesPerUnit: 12 };
+  let failOld: ((error: Error) => void) | undefined;
+  let finishNew: (() => void) | undefined;
+  let oldSignal: AbortSignal | undefined;
+  vi.mocked(quotePrices)
+    .mockImplementationOnce(async (_items, signal) => {
+      oldSignal = signal;
+      return await new Promise((_resolve, reject) => {
+        failOld = reject;
+      });
+    })
+    .mockImplementationOnce(async (items) => {
+      const result = await quoteFromDetails(items, async () => updated);
+      return await new Promise((resolve) => {
+        finishNew = () => resolve(result);
+      });
+    });
+  const view = render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await waitFor(() => expect(failOld).toBeDefined());
+  vi.mocked(getCatalogProduct).mockResolvedValue(updated);
+  view.rerender(<View catalog={[updated]} />);
+  expect(oldSignal?.aborted).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(finishNew).toBeDefined());
+  await act(async () => failOld!(new Error("late failure")));
+  expect(
+    screen.queryByText("Unable to refresh all cart prices. Try again before confirming."),
+  ).toBeNull();
+  expect((screen.getByRole("button", { name: /submitting/i }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  await act(async () => finishNew!());
+  await screen.findByText("Standard price");
+  expect(submitOrder).not.toHaveBeenCalled();
+});
+
+it("ignores a late successful quote for an old cart-context unit, even after a new quote finishes", async () => {
+  const updated: Product = { ...products[0], priceUnit: "12pc", piecesPerUnit: 12 };
+  let finishOld: (() => void) | undefined;
+  let oldSignal: AbortSignal | undefined;
+  vi.mocked(quotePrices).mockImplementationOnce(async (items, signal) => {
+    oldSignal = signal;
+    const result = await quoteFromDetails(items, async () => products[0]);
+    return await new Promise((resolve) => {
+      finishOld = () => resolve(result);
+    });
+  });
+  render(<View refreshProduct={updated} />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await waitFor(() => expect(finishOld).toBeDefined());
+  vi.mocked(getCatalogProduct).mockResolvedValue(updated);
+  fireEvent.click(screen.getByText("Refresh product"));
+  expect(oldSignal?.aborted).toBe(true);
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await screen.findByText("Standard price");
+  await act(async () => finishOld!());
+  expect(submitOrder).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(1));
+  const sent = vi.mocked(submitOrder).mock.calls[0][0];
+  expect(Array.isArray(sent) ? sent[0] : sent.items[0]).toMatchObject({
+    expected_price_unit: "12pc",
+    expected_pieces_per_unit: 12,
+  });
+});
+
+it("accepts changed fresh unit details only after displaying them for explicit review", async () => {
+  const updated: Product = { ...products[0], priceUnit: "12pc", piecesPerUnit: 12 };
+  vi.mocked(getCatalogProduct).mockResolvedValue(updated);
+  render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await screen.findByText("Standard price");
+  expect(screen.getByText(/A price or price unit changed/i)).toBeTruthy();
+  expect(submitOrder).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(1));
+  const sent = vi.mocked(submitOrder).mock.calls[0][0];
+  expect(Array.isArray(sent) ? sent[0] : sent.items[0]).toMatchObject({
+    expected_price_unit: "12pc",
+    expected_pieces_per_unit: 12,
+  });
+});
+
+it("retains the exact unresolved submission across a cart product unit change", async () => {
+  vi.mocked(submitOrder).mockRejectedValue(new Error("unknown outcome"));
+  const view = render(<View />);
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await screen.findByText("Standard price");
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await screen.findByRole("button", { name: /retry same order/i });
+  const original = vi.mocked(submitOrder).mock.calls[0];
+  const quoteCount = vi.mocked(quotePrices).mock.calls.length;
+  view.rerender(<View catalog={[{ ...products[0], priceUnit: "12pc", piecesPerUnit: 12 }]} />);
+  fireEvent.click(screen.getByRole("button", { name: /retry same order/i }));
+  await waitFor(() => expect(submitOrder).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(submitOrder).mock.calls[1]).toEqual(original);
+  expect(quotePrices).toHaveBeenCalledTimes(quoteCount);
+});
+
+it("clears another buyer's quote and unresolved submission on identity change", async () => {
+  vi.mocked(submitOrder).mockRejectedValueOnce(new Error("unknown outcome"));
+  const view = render(<View buyerId={1} />);
+  await waitFor(() => expect(getDraftCart).toHaveBeenCalled());
+  fireEvent.click(screen.getByText("Seed"));
+  fireEvent.click(screen.getByRole("button", { name: /Submit order/i }));
+  await screen.findByText("Standard price");
+  fireEvent.click(screen.getByRole("button", { name: "Confirm and submit order" }));
+  await screen.findByRole("button", { name: /retry same order/i });
+  view.rerender(<View buyerId={2} />);
+  await waitFor(() =>
+    expect(screen.queryByRole("button", { name: /retry same order/i })).toBeNull(),
+  );
+  expect(screen.queryByText("Standard price")).toBeNull();
+  expect(submitOrder).toHaveBeenCalledTimes(1);
 });
