@@ -363,6 +363,10 @@ def test_candidate_source_sync_precedes_restore_and_identity_commit_is_last():
     assert "--exclude=.deployed-commit" in activation
     assert "pending marker continues to block automatic CD" in activation
     assert "previous identity still makes a later automatic CD reject migration 069" in activation
+    # Production Cloudflare Tunnel terminates TLS and forwards HTTPS over the
+    # local HTTP origin. The release probes must reproduce that header or
+    # Nginx correctly redirects them instead of returning the health response.
+    assert activation.count("'X-Forwarded-Proto: https'") == 2
 
 
 def test_schema_068_runner_provenance_binds_candidate_and_installed_tools(

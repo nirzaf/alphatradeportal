@@ -1303,9 +1303,11 @@ def activate_steps(plan, stage, prepared, db, result):
         for host in (domain, 'admin.' + domain, 'superadmin.' + domain):
             require(run('curl', '--max-time', '10', '--silent', '--output', '/dev/null',
                         '--write-out', '%{http_code}', '-H', 'Host: ' + host,
+                        '-H', 'X-Forwarded-Proto: https',
                         'http://127.0.0.1:8081/') == '200', 'portal health failed')
         ready = json.loads(run('curl', '--fail', '--max-time', '10', '--silent',
                                '-H', 'Host: api.' + domain,
+                               '-H', 'X-Forwarded-Proto: https',
                                INGRESS + '/api/v1/health/ready'))
         require(ready.get('release') == candidate, 'public readiness identity mismatch')
     except (ValueError, OSError, subprocess.SubprocessError):
