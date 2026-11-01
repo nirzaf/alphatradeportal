@@ -845,10 +845,14 @@ following evidence before any writer is stopped or schema is changed:
    pre-change source, target schema, and a distinct post-schema fallback. The
    schema-058-to-069 profile designates
    `77ad2fc4c3a4927ef4d3f8219cb8c866bdf61fd0` as the post-schema source fallback
-   and requires permission registry v4. This fallback adds only the corrected
-   Admin claims API test call needed for its Nginx build; the runtime source is
-   otherwise unchanged from `646d0b45c300f98605432d3caf4a5c9f9dc865d2`. The
-   exact candidate/fallback images must
+   and requires permission registry v4. Relative to this fallback, the
+   candidate also changes Buyer order-history pagination so cached results keep
+   their page controls enabled during a same-page background refresh, with a
+   focused regression test. The fallback may omit that UI-only correction; it
+   does not affect migration or database-writer compatibility. The candidate
+   also includes the corrected Admin claims API test call needed for its Nginx
+   build. These are the only application-source exceptions in the reviewed
+   diff; other runtime changes remain blocked. The exact candidate/fallback images must
    complete the disposable rehearsal on the same migrated database before that
    fallback is considered compatible.
 4. The schema-058-to-069 rehearsal seeds synthetic pre-existing facts, compares

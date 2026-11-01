@@ -898,7 +898,9 @@ Offset-paginated buyer order history and Admin buyer, product, and order lists
 use a UI page size of 10 and return `page`, `limit`, `totalCount`,
 and `nextPage`, with rows in `orders` for Buyer history and `items` for Admin
 lists. Buyer order-number search is optional, trimmed, literal, and
-case-insensitive, and applies to both rows and the total count. Admin and Buyer
+case-insensitive, and applies to both rows and the total count. Buyer history
+page controls remain available while a same-page background refresh has cached
+rows; the initial pending request still blocks page navigation. Admin and Buyer
 SPA filters, sort state, active section, and
 page are restored through `URLSearchParams`; changing a search/filter resets
 the page to 1. Empty states are explicit and scoped to the affected list.
@@ -1450,7 +1452,7 @@ accessibility evidence.
 | UI correction                                         | Implemented behavior                                                                                                                                                                                                                                                     |
 | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | Scheduled product offers                              | Implemented; local verification passed, deployment separate; One UTC window per product, Colombo editor, SQL effective pricing/facets, boundary refresh, locked checkout snapshots; see [scheduled offers](./SCHEDULED_PRODUCT_OFFERS.md).                               |
-| Buyer order history                                   | Server pagination of 10 rows; URL-owned page/search, page reset on search changes, filtered totals, and native order-detail links preserving unrelated query parameters                                                                                                  |
+| Buyer order history                                   | Server pagination of 10 rows; URL-owned page/search, page reset on search changes, filtered totals, native order-detail links preserving unrelated query parameters, and page controls that remain usable during same-page background refresh when cached results exist  |
 | Buyer spending and latest order                       | Six Sri Lankan calendar months of uncapped qualifying order value; latest actual order status; dashboard latest-order preview scope is explicit                                                                                                                          |
 | Buyer mobile catalog                                  | Below 640px, banners and breadcrumbs are hidden, controls use compact spacing and a non-sticky toolbar, filters/sort share a row, product cards use one column at 320px and two from 360px, with responsive wider grids; desktop layout and 44px targets remain          |
 | Buyer navigation and Saved recovery                   | Native destinations retain browser tab actions; favorite loading, empty, and failed states are distinct, with retry after lookup failure                                                                                                                                 |

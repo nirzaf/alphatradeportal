@@ -45,6 +45,8 @@ COMPATIBLE_069_SOURCE_DIFF_ALLOWLIST = (
     "backend/tests/test_recovery_release_plan.py",
     "backend/tests/test_record_recovery_point.py",
     "backend/tests/test_release_checkpoint.py",
+    "buyers-frontend/src/components/dashboard/buyer/BuyerOrders.tsx",
+    "buyers-frontend/src/test/BuyerRemediation.test.tsx",
     "docs/ACCESS_CONTROL.md",
     "docs/API.md",
     "docs/BUSINESS_LIFECYCLES.md",

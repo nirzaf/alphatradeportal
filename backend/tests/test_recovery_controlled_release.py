@@ -428,8 +428,11 @@ def test_schema_069_runner_provenance_binds_the_exact_v3_toolchain(operator, tmp
     [
         ("scripts/recovery_release_plan.py", True),
         ("scripts/create-release-recovery-point.sh", True),
+        ("buyers-frontend/src/components/dashboard/buyer/BuyerOrders.tsx", True),
+        ("buyers-frontend/src/test/BuyerRemediation.test.tsx", True),
         ("backend/tests/test_release_checkpoint.py", True),
         ("docs/VPS-INFRASTRUCTURE.md", True),
+        ("buyers-frontend/src/App.tsx", False),
         ("backend/app/platform/auth/access.py", False),
         ("backend/app/platform/auth/permissions.py", False),
     ],
