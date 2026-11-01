@@ -334,7 +334,7 @@ export default function BuyerOrders({
             page={page}
             pageSize={10}
             totalCount={count}
-            disabled={query.isFetching}
+            disabled={query.isPending}
             onPageChange={(next) => update(next, search)}
           />
           {(reorderOrder || claimMessage) && (
