@@ -7,7 +7,7 @@ triage guide ([Debugging](./DEBUGGING.md)).
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `068_internal_tasks`
+> **Backend migration head:** `069_staff_low_stock_alerts`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -23,9 +23,10 @@ authoritative.
 - FastAPI owns business authorization, transactions, read models, and durable
   outbox creation.
 - PostgreSQL is the shared durable store and queue-coordination mechanism.
-- The dedicated worker owns provider outboxes, campaign fan-out, back-in-stock
-  alert delivery, reservation expiry, invoice object cleanup, staged upload
-  cleanup, product/media enhancement, and mail-transaction retention loops.
+- The dedicated worker owns provider outboxes, campaign fan-out, Buyer
+  back-in-stock and staff low-stock alerts, reservation expiry, invoice object
+  cleanup, staged-upload cleanup, product/media enhancement, and
+  mail-transaction retention loops.
 - RustFS owns product and media object bytes.
 - Production CD owns exact-source activation and source-level rollback.
 
@@ -291,6 +292,17 @@ The standalone worker registers the administration-owned runtime-settings
 provider before starting any loop, so worker feature flags and defaults match
 the API process.
 
+The existing `stock-alert` loop processes Buyer restock and staff low-stock
+deliveries separately with independent exception handling. Staff threshold
+crossings and recipient delivery records are database evidence, not provider
+outbox messages: the inventory command and crossing episode commit together;
+the worker handles at most 50 pending recipient records using `SKIP LOCKED`,
+rechecks selection and current `inventory.read` authority, and commits the
+in-app notification with its delivery state. A failed batch transaction leaves
+its pending records eligible for a later loop; there is no email/SMS attempt or
+external-provider retry budget. See [Business Lifecycles](./BUSINESS_LIFECYCLES.md)
+for the threshold and re-arm contract.
+
 Archived invoice assets form a durable cleanup queue. The invoice cleanup loop
 uses `SKIP LOCKED`; successful object deletion marks the asset deleted, while a
 storage failure leaves it archived for a later sweep. Order/invoice revocation
@@ -490,15 +502,15 @@ previous Grafana image.
 
 ## Backup and restore guarantees
 
-| Mechanism                   | Guarantee                                                                                                                                                                                                                                             | Limitation                                                                                                                                     |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Source snapshot             | Previous tracked application source is available on the same host                                                                                                                                                                                     | Excludes DB, RustFS, secrets, and certificates                                                                                                 |
-| Grafana volume archive      | When the image changes, CD stops Grafana, verifies and archives its SQLite/data volume before activation, then restores that snapshot before the previous image on automatic rollback                                                                 | Same-host rollback material only; not off-host disaster recovery or Loki/Vector backup                                                         |
-| Approved PostgreSQL dump    | Logical database recovery artifact when explicitly created and verified                                                                                                                                                                               | Not automatic in CD; same-host copy is insufficient                                                                                            |
-| `pnpm run test:operational` | Isolated database dump/restore plus a real Grafana 11.2→13.2→11.2 backup/upgrade/restore rehearsal with API checks; also exercises RustFS objects and database-to-object references when Docker is available                                          | Does not validate production, Neon, or SharePoint credentials                                                                                  |
-| Neon mirror script          | Fail-closed (`pipefail` and `ON_ERROR_STOP=1`) destructive full logical mirror to one target                                                                                                                                                          | Not retained history; historical recovery comes from `scripts/backup-postgres-archive.sh`                                                      |
-| Encrypted archive           | `scripts/backup-postgres-archive.sh` runs hourly, creates encrypted custom-format archives (`age`) with per-file SHA-256 and daily/weekly/monthly promotion plus off-host `rclone copy`; health and SharePoint/reference checks run on systemd timers | Requires operator-provisioned `AGE_RECIPIENT`, `RCLONE_CONFIG`, and `RCLONE_DB_DEST`; install timers with `scripts/install-backup-services.sh` |
-| RustFS                      | Persistent local volume plus 15-minute append-preserving off-host copy and nightly reconciliation via `scripts/backup-rustfs-to-sharepoint.sh`                                                                                                        | Routine `sync` is prohibited; SharePoint version history and tenant provisioning remain operator-owned                                         |
+| Mechanism                   | Guarantee                                                                                                                                                                                                                                                  | Limitation                                                                                                                                                                                                                           |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Source snapshot             | Previous tracked application source is available on the same host                                                                                                                                                                                          | Excludes DB, RustFS, secrets, and certificates                                                                                                                                                                                       |
+| Grafana volume archive      | When the image changes, CD stops Grafana, verifies and archives its SQLite/data volume before activation, then restores that snapshot before the previous image on automatic rollback                                                                      | Same-host rollback material only; not off-host disaster recovery or Loki/Vector backup                                                                                                                                               |
+| Approved PostgreSQL dump    | Logical database recovery artifact when explicitly created and verified                                                                                                                                                                                    | Not automatic in CD; same-host copy is insufficient                                                                                                                                                                                  |
+| `pnpm run test:operational` | Isolated database dump/restore plus a real Grafana 11.2→13.2→11.2 backup/upgrade/restore rehearsal with API checks; also exercises RustFS objects and database-to-object references when Docker is available                                               | Does not validate production, Neon, or SharePoint credentials                                                                                                                                                                        |
+| Neon mirror script          | Fail-closed (`pipefail` and `ON_ERROR_STOP=1`) destructive full logical mirror to one target                                                                                                                                                               | Not retained history; historical recovery comes from `scripts/backup-postgres-archive.sh`                                                                                                                                            |
+| Encrypted archive           | `scripts/backup-postgres-archive.sh` runs hourly, creates encrypted custom-format archives (`age`) with per-file SHA-256 and daily/weekly/monthly promotion plus off-host `rclone copy`; health and SharePoint/reference checks run on systemd timers      | Requires operator-provisioned `AGE_RECIPIENT`, `RCLONE_CONFIG`, and `RCLONE_DB_DEST`; install timers with `scripts/install-backup-services.sh`                                                                                       |
+| RustFS                      | Persistent local volume plus 15-minute append-preserving off-host copy and nightly reconciliation via `scripts/backup-rustfs-to-sharepoint.sh`; each successful run publishes a fresh product-object manifest SHA-256 and count atomically with its status | Routine `sync` is prohibited; a manifest checksum is metadata evidence, while off-host parity/download verification and restore validation remain separate; SharePoint version history and tenant provisioning remain operator-owned |
 
 The Neon script is now fail-closed with Bash `set -Eeuo pipefail` and target
 `ON_ERROR_STOP=1`, so every `pg_dump`/`psql` failure fails the job. Historical

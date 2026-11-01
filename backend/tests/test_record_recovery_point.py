@@ -25,7 +25,9 @@ def write_report(root: Path, name: str, completed_at: str, **extra: object) -> N
     )
 
 
-def test_verified_recovery_point_uses_deployed_sha_and_retains_three(tmp_path, monkeypatch, capsys):
+def test_verified_recovery_point_uses_deployed_sha_and_preserves_incomplete_history(
+    tmp_path, monkeypatch, capsys
+):
     recorder = load_recorder()
     status_dir = tmp_path / "status"
     recovery_dir = status_dir / "recovery-points"
@@ -67,7 +69,7 @@ def test_verified_recovery_point_uses_deployed_sha_and_retains_three(tmp_path, m
         status_dir,
         "postgres-last-success.json",
         completed_text,
-        sha256="db-checksum",
+        sha256="d" * 64,
         archiveAvailable=True,
         migrationHead="055_configurable_selling_units",
     )
@@ -75,7 +77,7 @@ def test_verified_recovery_point_uses_deployed_sha_and_retains_three(tmp_path, m
         status_dir,
         "rustfs-last-success.json",
         completed_text,
-        manifestSha256="media-checksum",
+        manifestSha256="e" * 64,
         destinationObjects=12,
         destinationBytes=345,
         appendPreserving=True,
@@ -106,17 +108,55 @@ def test_verified_recovery_point_uses_deployed_sha_and_retains_three(tmp_path, m
     assert result["status"] == "verified"
     saved = json.loads((recovery_dir / f"{result['recoveryPointId']}.json").read_text())
     assert saved["applicationReleaseSha"] == release_sha
-    assert saved["database"]["checksum"] == "db-checksum"
-    assert saved["media"]["manifestChecksum"] == "media-checksum"
+    assert saved["database"]["checksum"] == "d" * 64
+    assert saved["media"]["manifestChecksum"] == "e" * 64
 
     retained = sorted(recovery_dir.glob("RP-*.json"))
-    assert len(retained) == 3
     retained_records = [json.loads(path.read_text()) for path in retained]
-    assert all(record["status"] == "verified" for record in retained_records)
+    verified_records = [record for record in retained_records if record["status"] == "verified"]
+    assert len(verified_records) == 3
+    assert len(retained_records) == 4
+    assert any(record["recoveryPointId"] == incomplete_id for record in retained_records)
     assert any(
-        record["recoveryPointId"] == result["recoveryPointId"] for record in retained_records
+        record["recoveryPointId"] == result["recoveryPointId"] for record in verified_records
     )
     assert archive_artifact.read_bytes() == b"encrypted backup"
+
+
+def test_recovery_point_marks_non_sha256_backup_checksums_incomplete(tmp_path, monkeypatch, capsys):
+    recorder = load_recorder()
+    status_dir = tmp_path / "status"
+    status_dir.mkdir()
+    completed_at = datetime.now(timezone.utc).replace(microsecond=0)
+    completed_text = completed_at.isoformat().replace("+00:00", "Z")
+    for filename in recorder.STATUS_NAMES:
+        extra = {}
+        if filename == "postgres-last-success.json":
+            extra = {"sha256": "invalid-database-checksum", "archiveAvailable": True}
+        elif filename == "rustfs-last-success.json":
+            extra = {
+                "manifestSha256": "invalid-media-checksum",
+                "destinationObjects": 1,
+                "destinationBytes": 10,
+                "appendPreserving": True,
+            }
+        write_report(status_dir, filename, completed_text, **extra)
+    deployed_file = tmp_path / ".deployed-commit"
+    deployed_file.write_text("f" * 40, encoding="utf-8")
+    monkeypatch.setenv("BACKUP_STATUS_DIR", str(status_dir))
+    monkeypatch.setenv("DEPLOYED_COMMIT_FILE", str(deployed_file))
+    monkeypatch.delenv("RECOVERY_POINT_NOT_BEFORE", raising=False)
+    monkeypatch.setenv("RECOVERY_POINT_CHECKPOINT_LOCKED", "1")
+
+    assert recorder.main() == 2
+    result = json.loads(capsys.readouterr().out)
+    saved = json.loads(
+        (status_dir / "recovery-points" / f"{result['recoveryPointId']}.json").read_text()
+    )
+    assert result["status"] == "incomplete"
+    assert saved["verification"]["reason"] == (
+        "database_or_media_manifest_checksum_missing_or_invalid"
+    )
 
 
 def test_checkpoint_rejects_backup_reports_predating_release(tmp_path, monkeypatch, capsys):

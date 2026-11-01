@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
+import sys
 import tarfile
 import types
 from pathlib import Path
@@ -12,6 +14,37 @@ from pathlib import Path
 import pytest
 
 SCRIPT = Path(__file__).parents[2] / "scripts/recovery-controlled-release.sh"
+PROBE_069 = Path(__file__).parents[2] / "scripts/recovery-forward-probe-058-to-069.py"
+
+
+def test_schema_069_probe_rejects_unknown_mode_before_database_configuration():
+    environment = os.environ.copy()
+    environment.pop("DATABASE_URL", None)
+
+    help_result = subprocess.run(
+        [sys.executable, str(PROBE_069), "--help"],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=environment,
+        timeout=15,
+    )
+    assert help_result.returncode == 0
+    assert "migrate058" in help_result.stdout
+    assert "candidate_post_auth_migrate" in help_result.stdout
+
+    invalid_result = subprocess.run(
+        [sys.executable, str(PROBE_069), "unknown-mode"],
+        check=False,
+        capture_output=True,
+        text=True,
+        env=environment,
+        timeout=15,
+    )
+    assert invalid_result.returncode == 2
+    assert "invalid choice" in invalid_result.stderr
+    assert "DATABASE_URL" not in invalid_result.stderr
+    assert "Traceback" not in invalid_result.stderr
 
 
 @pytest.fixture
@@ -68,6 +101,322 @@ def test_protected_rejects_writable_path(operator, tmp_path, monkeypatch):
         operator.protected(path)
 
 
+def test_pending_activation_marker_is_bound_to_the_exact_reviewed_candidate(
+    operator, tmp_path, monkeypatch
+):
+    operator.ROOT = tmp_path
+    operator.PENDING_MARKER = tmp_path / "activation-pending.json"
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(operator, "sync_directory", lambda path: None)
+    plan = {
+        "approved_candidate_sha": "a" * 40,
+        "pre_change_sha": "b" * 40,
+        "target_schema": "069_staff_low_stock_alerts",
+    }
+    result = {"plan_sha256": "c" * 64}
+
+    operator.create_pending_activation_marker(plan, result)
+    marker = json.loads(operator.PENDING_MARKER.read_text(encoding="utf-8"))
+    assert marker == {
+        "status": "activation_in_progress",
+        "plan_sha256": "c" * 64,
+        "candidate_sha": "a" * 40,
+        "pre_change_sha": "b" * 40,
+        "target_schema": "069_staff_low_stock_alerts",
+        "started_at": marker["started_at"],
+    }
+    assert operator.PENDING_MARKER.stat().st_mode & 0o777 == 0o600
+
+    with pytest.raises(ValueError, match="earlier controlled activation"):
+        operator.create_pending_activation_marker(plan, result)
+    with pytest.raises(ValueError, match="marker identity mismatch"):
+        operator.clear_pending_activation_marker(plan, {"plan_sha256": "d" * 64})
+
+    operator.clear_pending_activation_marker(plan, result)
+    assert not operator.PENDING_MARKER.exists()
+
+
+def test_runtime_compose_keeps_bind_mounts_anchored_to_the_live_app_directory(
+    operator, tmp_path, monkeypatch
+):
+    operator.APP = tmp_path / "live-app"
+    source = tmp_path / "recovery-stage" / "candidate"
+    override = tmp_path / "candidate-runtime.json"
+    calls = []
+    monkeypatch.setattr(operator, "run", lambda *args: calls.append(args) or "")
+
+    operator.compose(source, override, "config", "--format", "json")
+
+    assert calls[0][:4] == (
+        "docker",
+        "compose",
+        "--project-directory",
+        str(operator.APP),
+    )
+    assert str(source / ".release.env") in calls[0]
+
+
+def test_candidate_source_sync_precedes_restore_and_identity_commit_is_last():
+    source = SCRIPT.read_text(encoding="utf-8").split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+    activation = source.split("def activate_steps(", 1)[1].split("\ndef restore_observability(", 1)[
+        0
+    ]
+
+    health = activation.index("ready = json.loads")
+    observability = activation.index("restore_observability(stage, source, override)")
+    host_jobs = activation.index("restore_host_jobs()")
+    source_sync = activation.index("run('rsync', '-a', '--delete'")
+    deployed_identity = activation.index("os.replace(identity_temp, APP / '.deployed-commit')")
+    clear_marker = activation.index("clear_pending_activation_marker(plan, result)")
+
+    assert health < source_sync < observability < host_jobs < deployed_identity < clear_marker
+    assert "--exclude=.deployed-commit" in activation
+    assert "pending marker continues to block automatic CD" in activation
+    assert "previous identity still makes a later automatic CD reject migration 069" in activation
+
+
+def test_schema_068_runner_provenance_binds_candidate_and_installed_tools(
+    operator, tmp_path, monkeypatch
+):
+    candidate = tmp_path / "candidate"
+    runner = tmp_path / "input" / "runner"
+    installed = tmp_path / "installed"
+    operator.ROOT = tmp_path
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(operator, "OPERATOR", installed / "recovery-controlled-release.sh")
+    monkeypatch.setattr(operator, "TOOL", installed / "recovery_release_plan.py")
+    monkeypatch.setattr(operator, "COLLECTOR", installed / "recovery_writer_fence.py")
+
+    contents = {
+        "recovery-controlled-release.sh": b"operator-v2",
+        "recovery-forward-probe-058-to-068.py": b"probe-v2",
+        "recovery-forward-runtime-058-to-068.py": b"runtime-v2",
+        "recovery_release_plan.py": b"plan-v2",
+        "recovery_writer_fence.py": b"fence-v2",
+    }
+    code_hashes = {}
+    for name, content in contents.items():
+        candidate_path = candidate / "scripts" / name
+        candidate_path.parent.mkdir(parents=True, exist_ok=True)
+        candidate_path.write_bytes(content)
+        runner_path = runner / name
+        runner_path.parent.mkdir(parents=True, exist_ok=True)
+        runner_path.write_bytes(content)
+        code_hashes[name] = operator.hashlib.sha256(content).hexdigest()
+        if name in {
+            "recovery-controlled-release.sh",
+            "recovery_release_plan.py",
+            "recovery_writer_fence.py",
+        }:
+            installed_path = installed / name
+            installed_path.parent.mkdir(parents=True, exist_ok=True)
+            installed_path.write_bytes(content)
+
+    operator.verify_v2_runner_provenance(code_hashes, candidate)
+
+    (runner / "recovery-forward-probe-058-to-068.py").write_bytes(b"stale probe")
+    with pytest.raises(ValueError, match="reviewed runner code is not from the exact candidate"):
+        operator.verify_v2_runner_provenance(code_hashes, candidate)
+
+
+def test_schema_069_runner_provenance_binds_the_exact_v3_toolchain(operator, tmp_path, monkeypatch):
+    candidate = tmp_path / "candidate"
+    runner = tmp_path / "input" / "runner"
+    installed = tmp_path / "installed"
+    operator.ROOT = tmp_path
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(operator, "OPERATOR", installed / "recovery-controlled-release.sh")
+    monkeypatch.setattr(operator, "TOOL", installed / "recovery_release_plan.py")
+    monkeypatch.setattr(operator, "COLLECTOR", installed / "recovery_writer_fence.py")
+
+    names = (
+        "recovery-controlled-release.sh",
+        "recovery-forward-probe-058-to-069.py",
+        "recovery-forward-runtime-058-to-069.py",
+        "recovery_release_plan.py",
+        "recovery_writer_fence.py",
+    )
+    code_hashes = {}
+    for name in names:
+        content = ("schema-069-" + name).encode()
+        for root in (candidate / "scripts", runner):
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        code_hashes[name] = operator.hashlib.sha256(content).hexdigest()
+        if name in {
+            "recovery-controlled-release.sh",
+            "recovery_release_plan.py",
+            "recovery_writer_fence.py",
+        }:
+            path = installed / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+
+    operator.verify_runner_provenance(3, code_hashes, candidate)
+    code_hashes["unreviewed-helper.py"] = "0" * 64
+    with pytest.raises(ValueError, match="exact rehearsal and operator code set"):
+        operator.verify_runner_provenance(3, code_hashes, candidate)
+
+
+@pytest.mark.parametrize(
+    ("changed_path", "accepted"),
+    [
+        ("scripts/recovery_release_plan.py", True),
+        ("backend/app/platform/auth/access.py", False),
+        ("backend/app/platform/auth/permissions.py", False),
+    ],
+)
+def test_schema_069_fallback_boundary_is_narrowly_allowlisted(
+    operator, tmp_path, monkeypatch, changed_path, accepted
+):
+    from scripts.recovery_release_plan import plan_profile
+
+    operator.ROOT = tmp_path
+    (tmp_path / "source.git").mkdir()
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    profile = plan_profile(3)
+
+    def command(*args):
+        if "merge-base" in args:
+            return profile["post_schema_fallback_sha"]
+        if "diff" in args:
+            return changed_path
+        pytest.fail(f"unexpected git operation: {args}")
+
+    monkeypatch.setattr(operator, "run", command)
+    plan = {
+        "approved_candidate_sha": "a" * 40,
+        "post_schema_fallback_sha": profile["post_schema_fallback_sha"],
+        "target_schema": profile["target_schema"],
+    }
+    result = {"compatible_source_diff_allowlist": list(profile["compatible_source_diff_allowlist"])}
+    if accepted:
+        operator.assert_post_schema_fallback_boundary(plan, result)
+    else:
+        with pytest.raises(ValueError, match="candidate changes application runtime"):
+            operator.assert_post_schema_fallback_boundary(plan, result)
+
+
+@pytest.mark.parametrize("failure", ["non_ancestor", "unapproved_path"])
+def test_schema_068_fallback_boundary_rejects_unreviewed_source(
+    operator, tmp_path, monkeypatch, failure
+):
+    from scripts.recovery_release_plan import plan_profile
+
+    operator.ROOT = tmp_path
+    repository = tmp_path / "source.git"
+    repository.mkdir()
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    profile = plan_profile(2)
+    fallback = profile["post_schema_fallback_sha"]
+    candidate = "a" * 40
+    changed = "scripts/recovery_release_plan.py"
+    if failure == "unapproved_path":
+        changed = "backend/app/platform/auth/access.py"
+
+    def command(*args):
+        if "merge-base" in args:
+            return "b" * 40 if failure == "non_ancestor" else fallback
+        if "diff" in args:
+            return changed
+        pytest.fail(f"unexpected git operation: {args}")
+
+    monkeypatch.setattr(operator, "run", command)
+    result = {"compatible_source_diff_allowlist": list(profile["compatible_source_diff_allowlist"])}
+    plan = {
+        "approved_candidate_sha": candidate,
+        "post_schema_fallback_sha": fallback,
+        "target_schema": profile["target_schema"],
+    }
+
+    with pytest.raises(ValueError):
+        operator.assert_post_schema_fallback_boundary(plan, result)
+
+
+@pytest.mark.parametrize("missing_service", [None, "worker-media"])
+def test_schema_068_bootstrap_build_binds_exact_compose_image_set(
+    operator, tmp_path, monkeypatch, missing_service
+):
+    from scripts.recovery_release_plan import plan_profile
+
+    profile = plan_profile(2)
+    operator.ROOT = tmp_path
+    operator.APP = tmp_path / "app"
+    operator.APP.mkdir()
+    (operator.APP / ".env").write_text("synthetic=true\n")
+    repository = tmp_path / "source.git"
+    repository.mkdir()
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(
+        operator,
+        "archive",
+        lambda sha, destination: (
+            (destination / sha).mkdir() or destination / sha,
+            "a" * 64,
+        ),
+    )
+    pre_images = {
+        name: "sha256:" + str(index) * 64
+        for index, name in enumerate(profile["image_sets"]["pre_change"], start=1)
+    }
+    commands = []
+    build_commands = []
+
+    def run(*args):
+        commands.append(args)
+        if args[0] == "git" and "merge-base" in args:
+            return profile["post_schema_fallback_sha"]
+        if args[0] == "git" and "diff" in args:
+            return "scripts/recovery_release_plan.py"
+        if args[:3] == ("docker", "image", "inspect"):
+            image_ref = args[-1]
+            if image_ref in pre_images.values():
+                return image_ref
+            return "sha256:" + operator.hashlib.sha256(image_ref.encode()).hexdigest()
+        if "config" in args:
+            services = list(profile["image_sets"]["candidate"])
+            if missing_service is not None:
+                services.remove(missing_service)
+            return json.dumps({"services": {name: {"build": {}} for name in services}})
+        if args[-1] == "build":
+            build_commands.append(args)
+            return ""
+        return ""
+
+    monkeypatch.setattr(operator, "run", run)
+    plan = {
+        "version": 2,
+        "pre_change_sha": operator.PRE,
+        "approved_candidate_sha": "c" * 40,
+        "target_schema": profile["target_schema"],
+        "post_schema_fallback_sha": profile["post_schema_fallback_sha"],
+        "source_images": {"pre_change": pre_images},
+    }
+    result = {
+        "plan_version": 2,
+        "image_sets": {role: list(services) for role, services in profile["image_sets"].items()},
+        "compatible_source_diff_allowlist": list(profile["compatible_source_diff_allowlist"]),
+    }
+
+    if missing_service is None:
+        operator.prepare(plan, result, bootstrap=True)
+        manifest = json.loads(
+            (tmp_path / ("build-" + plan["approved_candidate_sha"]) / "build.json").read_text()
+        )
+        assert set(manifest["sources"]["candidate"]["images"]) == set(
+            profile["image_sets"]["candidate"]
+        )
+        assert set(manifest["sources"]["post_schema_fallback"]["images"]) == set(
+            profile["image_sets"]["post_schema_fallback"]
+        )
+        assert len(build_commands) == 2
+    else:
+        with pytest.raises(ValueError, match="buildable service image set"):
+            operator.prepare(plan, result, bootstrap=True)
+        assert build_commands == []
+
+
 @pytest.mark.parametrize("kind", ["symlink", "traversal", "device"])
 def test_archive_rejects_unsafe_members(operator, monkeypatch, tmp_path, kind):
     operator.ROOT = tmp_path
@@ -119,11 +468,20 @@ def test_build_failure_never_writes_success_receipt(operator, monkeypatch, tmp_p
 
     monkeypatch.setattr(operator, "run", command)
     plan = {
+        "version": 1,
+        "pre_change_sha": operator.PRE,
+        "pre_schema": "058_explicit_fulfillment",
+        "target_schema": "060_sales_reporting_targets",
+        "post_schema_fallback_sha": operator.POST,
         "approved_candidate_sha": operator.POST,
         "source_images": {"pre_change": {"app": expected}, "candidate": {"app": expected}},
     }
     with pytest.raises(subprocess.CalledProcessError):
-        operator.prepare(plan, {}, bootstrap=True)
+        operator.prepare(
+            plan,
+            {"plan_version": 1, "compatible_source_diff_allowlist": []},
+            bootstrap=True,
+        )
     assert not list(tmp_path.rglob("prepared.json"))
     assert not any("up" in call or "stop" in call or "restart" in call for call in calls)
     override = next(tmp_path.rglob("images.json"))
@@ -159,6 +517,7 @@ def test_wrapper_uses_parent_validator_without_fabricating_outputs(
     artifact.write_bytes(b'{"captured":"runner output"}')
     artifact.chmod(0o600)
     plan = {
+        "version": 1,
         "recovery_mode": "forward_only_no_database_restore",
         "pre_change_sha": operator.PRE,
         "approved_candidate_sha": operator.POST,
@@ -199,7 +558,12 @@ def test_wrapper_uses_parent_validator_without_fabricating_outputs(
     validator = types.SimpleNamespace(
         MAX_BYTES=262144,
         CHECKS={"writer_fence"},
-        prepare_validation=lambda p: {"status": "plan_only", "required_checks": ["writer_fence"]},
+        plan_profile=lambda version: {"post_schema_fallback_sha": operator.POST},
+        prepare_validation=lambda p: {
+            "status": "plan_only",
+            "plan_version": 1,
+            "required_checks": ["writer_fence"],
+        },
         validate_evidence=validate,
     )
     spec = types.SimpleNamespace(loader=types.SimpleNamespace(exec_module=lambda module: None))
@@ -219,7 +583,11 @@ def test_wrapper_uses_parent_validator_without_fabricating_outputs(
     assert result == (
         {"evidence_status": "validated_isolated_outputs"}
         if require_receipt
-        else {"status": "plan_only", "required_checks": ["writer_fence"]}
+        else {
+            "status": "plan_only",
+            "plan_version": 1,
+            "required_checks": ["writer_fence"],
+        }
     )
 
 
@@ -378,12 +746,16 @@ def test_fence_stops_all_scoped_writers_before_db_restart(
         return ""
 
     monkeypatch.setattr(operator, "run", command)
-    assert (
-        operator.fence(
-            {"pre_schema": "058_explicit_fulfillment", "approved_candidate_sha": "a" * 40}, tmp_path
-        )
-        == "db"
-    )
+    plan = {
+        "pre_schema": "058_explicit_fulfillment",
+        "approved_candidate_sha": "a" * 40,
+        "pre_change_sha": "b" * 40,
+        "target_schema": "069_staff_low_stock_alerts",
+    }
+    result = {"plan_sha256": "c" * 64}
+    operator.PENDING_MARKER = tmp_path / "activation-pending.json"
+    monkeypatch.setattr(operator, "sync_directory", lambda path: None)
+    assert operator.fence(plan, tmp_path, result) == "db"
     restart = events.index(("docker", "restart", "db"))
     for row in rows[1:]:
         assert events.index(("docker", "stop", "--time", "30", row["Id"])) < restart
@@ -501,7 +873,11 @@ def test_command_line_listener_rejects_before_any_fence_mutation(operator, monke
     monkeypatch.setattr(operator, "inventory", lambda: containers(operator))
     monkeypatch.setattr(operator, "sql", lambda *args: "command line")
     with pytest.raises(ValueError, match="command-line listener override"):
-        operator.fence({"approved_candidate_sha": "a" * 40}, tmp_path)
+        operator.fence(
+            {"approved_candidate_sha": "a" * 40},
+            tmp_path,
+            {"plan_sha256": "c" * 64},
+        )
     assert not list(tmp_path.iterdir())
 
 
@@ -693,6 +1069,62 @@ def test_only_exact_finished_historical_transients_are_ignored(operator, monkeyp
     assert not any(command[1] in {"stop", "mask", "start"} for command in commands)
 
 
+@pytest.mark.parametrize("reference", ["/opt/ckc/scripts/refresh.py", "DATABASE_URL"])
+def test_nonprefixed_host_units_referencing_application_state_block_release(
+    operator, monkeypatch, reference
+):
+    unit = "catalog-maintenance.service"
+    commands = []
+    monkeypatch.setattr(operator, "runtime_state", lambda: {"host_units": {}})
+    monkeypatch.setattr(operator, "save_runtime_state", lambda _state: None)
+    monkeypatch.setattr(operator, "hold_mirror_lock", lambda: None)
+    monkeypatch.setattr(operator, "verify_mirror_disabled", lambda: None)
+    monkeypatch.setattr(operator.Path, "exists", lambda _path: False)
+
+    def command(*args):
+        commands.append(args)
+        if args[1] == "list-unit-files":
+            return unit + " enabled"
+        if args[1] == "list-units":
+            return unit + " loaded active running catalog maintenance"
+        if args[1] == "show" and args[2] == unit:
+            return "ExecStart=" + reference
+        pytest.fail("unexpected host-unit inspection command")
+
+    monkeypatch.setattr(operator, "run", command)
+
+    with pytest.raises(ValueError, match="unreviewed host unit may access AlphaTrade state"):
+        operator.fence_host_jobs(None)
+
+    assert not any(args[1] in {"stop", "mask", "start"} for args in commands)
+
+
+def test_unrelated_nonprefixed_host_unit_is_inspected_without_being_stopped(operator, monkeypatch):
+    unit = "ssh.service"
+    commands = []
+    monkeypatch.setattr(operator, "runtime_state", lambda: {"host_units": {}})
+    monkeypatch.setattr(operator, "save_runtime_state", lambda _state: None)
+    monkeypatch.setattr(operator, "hold_mirror_lock", lambda: None)
+    monkeypatch.setattr(operator, "verify_mirror_disabled", lambda: None)
+    monkeypatch.setattr(operator.Path, "exists", lambda _path: False)
+
+    def command(*args):
+        commands.append(args)
+        if args[1] == "list-unit-files":
+            return unit + " enabled"
+        if args[1] == "list-units":
+            return unit + " loaded active running OpenSSH server"
+        if args[1] == "show" and args[2] == unit:
+            return "ExecStart=/usr/sbin/sshd -D"
+        pytest.fail("unexpected host-unit inspection command")
+
+    monkeypatch.setattr(operator, "run", command)
+
+    assert operator.fence_host_jobs(None) == {}
+    assert any(args[:3] == ("systemctl", "show", unit) for args in commands)
+    assert not any(args[1] in {"stop", "mask", "start"} for args in commands)
+
+
 @pytest.mark.parametrize("client_kind", ["owned", "walsender", "foreign-ip", "unknown-app"])
 def test_only_named_owned_client_can_be_drained(operator, monkeypatch, client_kind):
     rows = containers(operator)
@@ -743,7 +1175,7 @@ def test_entire_activation_failure_refences_all_writers(operator, monkeypatch, f
     monkeypatch.setattr(operator, "start_maintenance", lambda: events.append("maintenance"))
     monkeypatch.setattr(operator, "verify_503", lambda: events.append("503"))
     with pytest.raises((subprocess.CalledProcessError, InterruptedError)):
-        operator.activate({}, None, {}, "db")
+        operator.activate({}, None, {}, "db", {})
     assert events[-3:] == ["writers-stopped", "maintenance", "503"]
 
 
@@ -774,7 +1206,16 @@ def test_prepare_binds_existing_build_without_rebuilding(operator, monkeypatch, 
     ]:
         (built / role).mkdir()
         sources[role] = {"sha": sha, "images": {"app": image}}
-    (built / "build.json").write_text(json.dumps({"sources": sources}))
+    (built / "build.json").write_text(
+        json.dumps(
+            {
+                "profile_version": 1,
+                "candidate_sha": candidate,
+                "post_schema_fallback_sha": operator.POST,
+                "sources": sources,
+            }
+        )
+    )
     monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
     commands = []
 
@@ -786,22 +1227,29 @@ def test_prepare_binds_existing_build_without_rebuilding(operator, monkeypatch, 
     monkeypatch.setattr(operator, "run", command)
     operator.prepare(
         {
+            "version": 1,
             "approved_candidate_sha": candidate,
+            "pre_change_sha": operator.PRE,
+            "post_schema_fallback_sha": operator.POST,
             "source_images": {role: {"app": image} for role in sources},
         },
-        {"plan_sha256": "b" * 64},
+        {"plan_sha256": "b" * 64, "plan_version": 1},
     )
     assert len(commands) == 3
     assert (tmp_path / ("prepared-" + "b" * 64) / "prepared.json").exists()
 
 
-@pytest.mark.parametrize("failure", ["rsync", "cp", "SIGINT", "SIGTERM"])
+@pytest.mark.parametrize("failure", ["rsync", "cp", "SIGINT", "SIGTERM", "restore_host_jobs"])
 def test_real_activation_path_refences_on_late_command_or_signal(
     operator, monkeypatch, tmp_path, failure
 ):
     candidate = "a" * 40
     operator.APP = tmp_path / "app"
     operator.APP.mkdir()
+    (operator.APP / ".deployed-commit").write_text(operator.PRE + "\n")
+    operator.PENDING_MARKER = tmp_path / "activation-pending.json"
+    pending_marker = json.dumps({"status": "activation_in_progress", "plan_sha256": "c" * 64})
+    operator.PENDING_MARKER.write_text(pending_marker)
     stage = tmp_path / "stage"
     source = stage / "candidate" / candidate
     source.mkdir(parents=True)
@@ -809,15 +1257,38 @@ def test_real_activation_path_refences_on_late_command_or_signal(
     prepared = {"sources": {"candidate": {"sha": candidate, "images": images}}}
     plan = {
         "approved_candidate_sha": candidate,
+        "target_schema": "060_sales_reporting_targets",
         "source_images": {"pre_change": {"nginx": "sha256:" + "3" * 64}},
     }
+    result = {"registry_version": 2}
     events = []
     monkeypatch.setattr(operator.signal, "signal", lambda *args: None)
     monkeypatch.setattr(operator, "collect_fence", lambda: {})
     monkeypatch.setattr(operator, "sql", lambda *args: "060_sales_reporting_targets")
-    monkeypatch.setattr(operator, "compose", lambda *args: "")
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(
+        operator,
+        "read_protected",
+        lambda path: {"services": {"nginx": {"volumes": []}}},
+    )
+
+    def compose(*args):
+        if "config" in args:
+            return json.dumps(
+                {"services": {"app": {"environment": {"BASE_DOMAIN": "example.test"}}}}
+            )
+        return ""
+
+    monkeypatch.setattr(operator, "compose", compose)
     monkeypatch.setattr(operator, "isolated_migration", lambda *args: None)
     monkeypatch.setattr(operator, "restore_listener", lambda *args: None)
+    monkeypatch.setattr(operator, "restore_observability", lambda *args: None)
+
+    def restore_host_jobs():
+        if failure == "restore_host_jobs":
+            raise subprocess.CalledProcessError(1, ("systemctl", "start", "backup-verify.timer"))
+
+    monkeypatch.setattr(operator, "restore_host_jobs", restore_host_jobs)
 
     def start(*args):
         events.append("writers-started")
@@ -829,22 +1300,28 @@ def test_real_activation_path_refences_on_late_command_or_signal(
     monkeypatch.setattr(operator, "verify_503", lambda: events.append("503"))
 
     def command(*args):
-        late = (
-            args[0] == "rsync"
-            if failure in {"rsync", "SIGINT", "SIGTERM"}
-            else args[:2] == ("docker", "cp")
+        late = (failure in {"rsync", "SIGINT", "SIGTERM"} and args[0] == "rsync") or (
+            failure == "cp" and args[:2] == ("docker", "cp")
         )
         if late:
             assert events == ["writers-started"]
             if failure.startswith("SIG"):
                 operator.interrupted(getattr(operator.signal, failure), None)
             raise subprocess.CalledProcessError(1, args)
+        if args[0] == "curl" and "%{http_code}" in args:
+            return "200"
+        if args[0] == "curl" and "--fail" in args:
+            return json.dumps({"release": candidate})
         return "static-holder" if args[:2] == ("docker", "create") else ""
 
     monkeypatch.setattr(operator, "run", command)
     with pytest.raises((subprocess.CalledProcessError, InterruptedError)):
-        operator.activate(plan, stage, prepared, "db")
+        operator.activate(plan, stage, prepared, "db", result)
     assert events[-3:] == ["writers-stopped", "maintenance", "503"]
+    if failure == "restore_host_jobs":
+        assert (operator.APP / ".deployed-commit").read_text() == operator.PRE + "\n"
+        assert operator.PENDING_MARKER.read_text() == pending_marker
+        assert not (operator.APP / ".deployed-commit.pending").exists()
 
 
 def test_shared_lock_is_held_during_validation_and_failed_maintenance(

@@ -2804,6 +2804,109 @@
         "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
+    "/api/v1/admin/inventory/low-stock-alerts": {
+      "get": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Get Low Stock Alert Settings",
+        "description": "Read settings with the dedicated capability.\n\nRequires ``inventory.alerts.manage`` (which requires ``catalog.read``);\nsupport sessions are denied.\n\n**Requires admin role and MFA.**",
+        "operationId": "get_low_stock_alert_settings_api_v1_admin_inventory_low_stock_alerts_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "search",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 80,
+              "default": "",
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LowStockSettingsOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The current Admin lacks inventory.alerts.manage."
+          },
+          "503": {
+            "description": "Low-stock settings are unavailable."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "inventory"
+        ],
+        "summary": "Update Low Stock Alert Settings",
+        "description": "Replace recipients with a version guard and current recipient checks.\n\nRequires ``inventory.alerts.manage`` (which requires ``catalog.read``);\nsupport sessions are denied. Each selected recipient must currently have\n``inventory.read``.\n\n**Requires admin role and MFA.**",
+        "operationId": "update_low_stock_alert_settings_api_v1_admin_inventory_low_stock_alerts_put",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LowStockSettingsUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LowStockSettingsOut"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The current Admin lacks inventory.alerts.manage."
+          },
+          "409": {
+            "description": "The settings version is stale or exhausted."
+          },
+          "422": {
+            "description": "Invalid settings or a recipient is not an active Admin/Catalog Staff member with current inventory.read."
+          },
+          "503": {
+            "description": "Low-stock settings are unavailable."
+          }
+        }
+      }
+    },
     "/api/v1/admin/inventory/movements": {
       "get": {
         "tags": [
@@ -23106,6 +23209,99 @@
         ],
         "title": "LogSourceOut"
       },
+      "LowStockRecipientOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "displayName": {
+            "type": "string",
+            "title": "Displayname"
+          },
+          "role": {
+            "type": "string",
+            "title": "Role"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "eligible": {
+            "type": "boolean",
+            "title": "Eligible"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "displayName",
+          "role",
+          "status",
+          "eligible"
+        ],
+        "title": "LowStockRecipientOut"
+      },
+      "LowStockSettingsOut": {
+        "properties": {
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "selectedRecipients": {
+            "items": {
+              "$ref": "#/components/schemas/LowStockRecipientOut"
+            },
+            "type": "array",
+            "title": "Selectedrecipients"
+          },
+          "eligibleRecipients": {
+            "items": {
+              "$ref": "#/components/schemas/LowStockRecipientOut"
+            },
+            "type": "array",
+            "title": "Eligiblerecipients"
+          },
+          "eligibleTruncated": {
+            "type": "boolean",
+            "title": "Eligibletruncated"
+          }
+        },
+        "type": "object",
+        "required": [
+          "version",
+          "selectedRecipients",
+          "eligibleRecipients",
+          "eligibleTruncated"
+        ],
+        "title": "LowStockSettingsOut"
+      },
+      "LowStockSettingsUpdate": {
+        "properties": {
+          "expectedVersion": {
+            "type": "integer",
+            "maximum": 2147483647.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Expectedversion"
+          },
+          "recipientIds": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "maxItems": 100,
+            "minItems": 0,
+            "title": "Recipientids"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "expectedVersion",
+          "recipientIds"
+        ],
+        "title": "LowStockSettingsUpdate"
+      },
       "MailTransactionEventOut": {
         "properties": {
           "id": {
@@ -27682,6 +27878,19 @@
               }
             ],
             "title": "Stock"
+          },
+          "low_stock_threshold": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 2147483647.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Low Stock Threshold"
           },
           "featured_rank": {
             "anyOf": [

@@ -225,6 +225,15 @@ vi.mock("@alphatrade/shared/components/common/NotificationMenu", () => ({
       >
         Notify media asset
       </button>
+      <button
+        type="button"
+        onClick={() => {
+          onNavigate({ kind: "task", taskId: "9223372036854775807" });
+          onClose();
+        }}
+      >
+        Notify task
+      </button>
     </div>
   ),
 }));
@@ -714,6 +723,24 @@ describe("admin application workflows", () => {
         expect.any(AbortSignal),
       ),
     );
+  });
+
+  it("routes an authorized task notification through task URL state", async () => {
+    window.history.replaceState(null, "", "/?section=orders&taskId=12&taskReturn=true");
+    render(
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Notify task" }));
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.get("section")).toBe("tasks");
+      expect(params.get("taskId")).toBe("9223372036854775807");
+      expect(params.get("taskReturn")).toBeNull();
+    });
   });
 
   it("[NAV-ADMIN-004] routes typed product-image notifications to the catalog detail", async () => {

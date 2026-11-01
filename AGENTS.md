@@ -63,7 +63,7 @@ Buyer dashboard through its dedicated support access dependency; Buyer-only owne
 routes remain Buyer-only. Endpoint reference: [docs/API.md](docs/API.md) and
 [docs/PORTAL_ACCESS.md](docs/PORTAL_ACCESS.md).
 -Backend schema migrations live in `backend/app/migrations` (Alembic, repository head
-`068_internal_tasks`, config `backend/alembic.ini`); migration 033 replaces legacy
+`069_staff_low_stock_alerts`, config `backend/alembic.ini`); migration 033 replaces legacy
 catalog categories and reassigns existing products; migration 044 persists image-provider
 provenance; migration 045 hardens image-queue claims, immutable source identity, candidate
 cleanup, and worker heartbeat metadata; migration 046 adds Buyer saved products, draft carts,
@@ -85,6 +85,10 @@ requirements are owned by [docs/ACCESS_CONTROL.md](docs/ACCESS_CONTROL.md).
 Final Group 1 local phase/full CI passed on application `f28870ef9388`; source
 `b22df2c67492` adds only the separately verified rollback test. Local completion
 does not establish production cutover, Recovery Point or device acceptance.
+
+Migration 069 adds opt-in staff low-stock alert configuration, immutable
+crossing/delivery records and the frozen permission evaluator. It is high-risk,
+irreversible, and requires a verified Recovery Point and controlled release.
 
 Local sequential inventory work now extends undeployed migration 063 with balances,
 commands, immutable movements and allocations. It is high-risk/forward-only and

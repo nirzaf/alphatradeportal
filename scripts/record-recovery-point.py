@@ -86,10 +86,10 @@ def retain_verified_recovery_points(recovery_dir: Path) -> None:
         verified.append((created_at, payload["recoveryPointId"], path))
 
     verified.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    retained_paths = {item[2] for item in verified[:RETAIN_VERIFIED_POINTS]}
-    for path in recovery_dir.glob("RP-*.json"):
-        if path.is_symlink() or not path.is_file() or path in retained_paths:
-            continue
+    # Retention applies only to older, well-formed verified points. Incomplete,
+    # malformed, or otherwise unverified records are operational evidence and
+    # must not be silently deleted when a later point succeeds.
+    for _, _, path in verified[RETAIN_VERIFIED_POINTS:]:
         path.unlink()
 
 
@@ -278,10 +278,20 @@ def main() -> int:
             "mediaMetadata": checksum(media),
         },
     }
-    if not payload["database"]["checksum"] or not payload["media"]["manifestChecksum"]:
+    database_checksum = payload["database"]["checksum"]
+    media_checksum = payload["media"]["manifestChecksum"]
+    valid_database_checksum = (
+        isinstance(database_checksum, str)
+        and re.fullmatch(r"[0-9a-f]{64}", database_checksum) is not None
+    )
+    valid_media_checksum = (
+        isinstance(media_checksum, str)
+        and re.fullmatch(r"[0-9a-f]{64}", media_checksum) is not None
+    )
+    if not valid_database_checksum or not valid_media_checksum:
         payload["status"] = "incomplete"
         payload["verification"]["reason"] = (
-            "database_or_media_manifest_checksum_missing"
+            "database_or_media_manifest_checksum_missing_or_invalid"
         )
 
     output = recovery_dir / f"{recovery_id}.json"

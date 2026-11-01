@@ -28,6 +28,7 @@ describe("notification destinations", () => {
       ["claim", "5", "buyer", "claim"],
       ["product_image", "6", "admin", "productImage"],
       ["media_asset", "7", "admin", "mediaAsset"],
+      ["task", "8", "admin", "task"],
     ] as const;
     for (const [entityType, entityId, surface, expectedKind] of cases) {
       const result = resolveNotificationAction(item(entityType, entityId), {
@@ -111,5 +112,89 @@ describe("notification destinations", () => {
     expect(
       resolveNotificationAction(mismatch, { surface: "admin", role: "admin", userId: 1 }),
     ).toEqual({ kind: "unavailable" });
+  });
+
+  it("keeps PostgreSQL task ids lossless and rejects malformed task targets", () => {
+    const task = item("task", "9223372036854775807");
+    task.target = { version: 1, kind: "task", id: "9223372036854775807" };
+    const action = resolveNotificationAction(task, {
+      surface: "admin",
+      role: "catalog_staff",
+      userId: 7,
+    });
+    expect(action).toEqual({
+      kind: "action",
+      destination: { kind: "task", taskId: "9223372036854775807" },
+    });
+    expect(
+      notificationDestinationHref(
+        action.kind === "action" ? action.destination : { kind: "orders" },
+        "admin",
+      ),
+    ).toBe("/?section=tasks&taskId=9223372036854775807");
+
+    for (const id of ["0", "01", "9223372036854775808", "1e2", "-1"]) {
+      expect(
+        resolveNotificationAction(item("task", id), {
+          surface: "admin",
+          role: "catalog_staff",
+          userId: 7,
+        }),
+      ).toEqual({ kind: "unavailable" });
+    }
+    expect(
+      resolveNotificationAction(item("task", "8"), {
+        surface: "buyer",
+        role: "buyer",
+        userId: 7,
+      }),
+    ).toEqual({ kind: "unavailable" });
+  });
+
+  it("routes staff low-stock alerts only to the Admin inventory view", () => {
+    const lowStock = item("inventory_product", "9223372036854775807");
+    const action = resolveNotificationAction(lowStock, {
+      surface: "admin",
+      role: "catalog_staff",
+      userId: 7,
+    });
+    expect(action).toEqual({
+      kind: "action",
+      destination: { kind: "inventoryProduct", productId: "9223372036854775807" },
+    });
+    expect(
+      notificationDestinationHref(
+        action.kind === "action" ? action.destination : { kind: "orders" },
+        "admin",
+      ),
+    ).toBe("/?section=inventory&inventoryTab=balances&inventoryProduct=9223372036854775807");
+
+    for (const context of [
+      { surface: "buyer" as const, role: "buyer" },
+      { surface: "super_admin" as const, role: "super_admin" },
+    ]) {
+      expect(resolveNotificationAction(lowStock, { ...context, userId: 7 })).toEqual({
+        kind: "unavailable",
+      });
+    }
+    expect(
+      resolveNotificationAction(lowStock, {
+        surface: "admin",
+        role: "admin",
+        userId: 7,
+      }),
+    ).toEqual({
+      kind: "action",
+      destination: { kind: "inventoryProduct", productId: "9223372036854775807" },
+    });
+    for (const id of ["0", "01", "9223372036854775808", "1e2"]) {
+      expect(
+        resolveNotificationAction(item("inventory_product", id), {
+          surface: "admin",
+          role: "catalog_staff",
+          userId: 7,
+        }),
+      ).toEqual({ kind: "unavailable" });
+    }
   });
 });

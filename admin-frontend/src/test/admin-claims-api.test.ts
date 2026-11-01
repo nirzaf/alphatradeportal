@@ -34,10 +34,20 @@ it("sends audience criteria and the confirmed preview count", async () => {
     method: "POST",
     body: '{"audience":{"province":"Western"}}',
   });
-  await broadcastPromo({ province: "Western" }, 12);
+  await broadcastPromo({
+    idempotencyKey: "campaign-intent-1",
+    audience: { province: "Western" },
+    expectedAudienceCount: 12,
+  });
   expect(request).toHaveBeenLastCalledWith("/admin/business-content/broadcast", {
     method: "POST",
-    headers: { "Idempotency-Key": expect.any(String) },
+    headers: { "Idempotency-Key": "campaign-intent-1" },
     body: '{"audience":{"province":"Western"},"expectedAudienceCount":12}',
+  });
+  await broadcastPromo({ idempotencyKey: "campaign-intent-2", expectedAudienceCount: 0 });
+  expect(request).toHaveBeenLastCalledWith("/admin/business-content/broadcast", {
+    method: "POST",
+    headers: { "Idempotency-Key": "campaign-intent-2" },
+    body: '{"expectedAudienceCount":0}',
   });
 });

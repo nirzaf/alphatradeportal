@@ -90,6 +90,7 @@ function renderFields(
   onFieldChange = vi.fn(),
   categoryList = categories,
   categoryState: { loading?: boolean; error?: string; onRetry?: () => void } = {},
+  showLowStockThreshold = false,
 ) {
   return render(
     <LanguageProvider fixedLanguage="en">
@@ -109,6 +110,7 @@ function renderFields(
         onAdditionalCategoriesChange={onAdditionalCategoriesChange}
         onImageUpload={vi.fn()}
         onRemoveImage={vi.fn()}
+        showLowStockThreshold={showLowStockThreshold}
       />
     </LanguageProvider>,
   );
@@ -562,6 +564,34 @@ describe("ProductFormFields optional SKU", () => {
     renderEditable({ ...baseValue, sku: "TEA-100" }, true);
     expect(screen.getByText("SKU is available.")).toBeTruthy();
     expect(screen.queryByText("Leave blank to auto-generate.")).toBeNull();
+  });
+});
+
+describe("ProductFormFields low-stock threshold", () => {
+  afterEach(() => cleanup());
+
+  it("exposes the threshold only when the dedicated permission surface is enabled", () => {
+    const view = renderFields(
+      { ...baseValue, low_stock_threshold: "0" },
+      {},
+      0,
+      vi.fn(),
+      vi.fn(),
+      vi.fn(),
+      categories,
+      {},
+      true,
+    );
+    const threshold = screen.getByLabelText(/Low stock threshold/) as HTMLInputElement;
+    expect(threshold.type).toBe("number");
+    expect(threshold.min).toBe("0");
+    expect(threshold.max).toBe("2147483647");
+    expect(threshold.value).toBe("0");
+    expect(screen.getByText(/Leave blank to disable alerts/)).toBeTruthy();
+
+    view.unmount();
+    renderFields();
+    expect(screen.queryByLabelText(/Low stock threshold/)).toBeNull();
   });
 });
 

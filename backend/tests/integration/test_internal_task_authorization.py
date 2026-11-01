@@ -2,12 +2,15 @@
 
 import asyncio
 import hashlib
+from types import SimpleNamespace
 from uuid import uuid4
 
 import pytest
+from app.modules.notifications.access import notification_predicate
+from app.modules.notifications.models import Notification
 from app.platform.auth.policy import policy_lock
-from app.platform.database.database import engine
-from sqlalchemy import text
+from app.platform.database.database import async_session, engine
+from sqlalchemy import select, text
 
 from .test_access_control import assign_role, install_real_verifier
 
@@ -35,6 +38,18 @@ async def task_actors(monkeypatch):
         )
         await db.execute(
             text(
+                "INSERT INTO auth_users(id,name,email,email_verified) "
+                "VALUES ('task-other-staff','Other Task Staff','task-other-staff@example.test',true)"
+            )
+        )
+        other_staff = await db.scalar(
+            text(
+                "INSERT INTO portal_users(business_name,contact_name,auth_user_id,role,status,language_preference) "
+                "VALUES ('Other Task Staff','Other Task Staff','task-other-staff','catalog_staff','active','en') RETURNING id"
+            )
+        )
+        await db.execute(
+            text(
                 'INSERT INTO auth_sessions(id,user_id,token,expires_at,updated_at,"mfaVerifiedAt") '
                 "VALUES ('task-staff-session','task-staff','synthetic-task-cookie',NOW()+INTERVAL '1 day',NOW(),NOW())"
             )
@@ -44,11 +59,14 @@ async def task_actors(monkeypatch):
         )
     admin_role = await assign_role(MANAGER)
     staff_role = await assign_role(STAFF, subject="task-staff", base="catalog_staff")
+    other_staff_role = await assign_role(STAFF, subject="task-other-staff", base="catalog_staff")
     return {
         "admin_id": admin,
         "staff_id": staff,
+        "other_staff_id": other_staff,
         "admin_role": admin_role,
         "staff_role": staff_role,
+        "other_staff_role": other_staff_role,
         "token": token,
         "admin": {
             "Authorization": "Bearer "
@@ -125,6 +143,138 @@ async def test_staff_reads_only_assigned_tasks_and_cannot_reassign(api_client, t
     assert (
         await api_client.get(f"{TASKS}?assignee_id={actor['staff_id']}", headers=actor["staff"])
     ).status_code == 403
+
+
+async def test_task_notifications_follow_current_assignment_and_live_permission(
+    api_client, task_actors
+):
+    actor = task_actors
+    created = await api_client.post(
+        TASKS, headers=actor["admin"], json=create_body(actor["staff_id"])
+    )
+    assert created.status_code == 200
+    task_id = created.json()["id"]
+    async with async_session.begin() as db:
+        staff_notification = Notification(
+            user_id=actor["staff_id"],
+            type="task_assigned",
+            title="Assigned task",
+            body="Private task detail",
+            entity_type="task",
+            entity_id=task_id,
+        )
+        manager_notification = Notification(
+            user_id=actor["admin_id"],
+            type="task_assigned",
+            title="Managed task",
+            body="Manager task detail",
+            entity_type="task",
+            entity_id=task_id,
+        )
+        db.add_all([staff_notification, manager_notification])
+        await db.flush()
+        staff_notification_id = staff_notification.id
+
+    staff_inbox = await api_client.get("/api/v1/notifications", headers=actor["staff"])
+    assert staff_inbox.status_code == 200
+    staff_row = next(
+        row for row in staff_inbox.json()["notifications"] if row["id"] == staff_notification_id
+    )
+    assert staff_row["body"] == "Private task detail"
+    assert staff_row["target"] == {"version": 1, "kind": "task", "id": task_id}
+
+    manager_inbox = await api_client.get("/api/v1/notifications", headers=actor["admin"])
+    assert manager_inbox.status_code == 200
+    assert any(
+        row["body"] == "Manager task detail" for row in manager_inbox.json()["notifications"]
+    )
+
+    reassigned = await api_client.patch(
+        f"{TASKS}/{task_id}",
+        headers=actor["admin"],
+        json={
+            "expected_version": 1,
+            "assignee_id": str(actor["other_staff_id"]),
+            "reason": "Reassign to another staff member",
+        },
+    )
+    assert reassigned.status_code == 200, reassigned.text
+    former_assignee_inbox = await api_client.get("/api/v1/notifications", headers=actor["staff"])
+    assert former_assignee_inbox.status_code == 200
+    assert former_assignee_inbox.json()["notifications"] == []
+    assert former_assignee_inbox.json()["unreadCount"] == 0
+    assert former_assignee_inbox.json()["totalCount"] == 0
+    assert (
+        await api_client.patch(
+            f"/api/v1/notifications/{staff_notification_id}/read", headers=actor["staff"]
+        )
+    ).status_code == 404
+    assert (await api_client.get(f"{TASKS}/{task_id}", headers=actor["staff"])).status_code == 404
+
+    returned = await api_client.patch(
+        f"{TASKS}/{task_id}",
+        headers=actor["admin"],
+        json={
+            "expected_version": 2,
+            "assignee_id": str(actor["staff_id"]),
+            "reason": "Reassign back",
+        },
+    )
+    assert returned.status_code == 200
+    async with engine.begin() as db:
+        await db.execute(
+            text(
+                "DELETE FROM access_role_permissions "
+                "WHERE access_role_id=:role AND permission_code IN ('tasks.read','tasks.update')"
+            ),
+            {"role": actor["staff_role"]},
+        )
+    revoked_inbox = await api_client.get("/api/v1/notifications", headers=actor["staff"])
+    assert revoked_inbox.status_code == 200
+    assert revoked_inbox.json()["notifications"] == []
+    assert revoked_inbox.json()["unreadCount"] == 0
+    assert (await api_client.get(f"{TASKS}/{task_id}", headers=actor["staff"])).status_code == 403
+
+    # Support and Buyer contexts cannot obtain task notification content even
+    # if a malformed/misrouted task row exists for the recipient.
+    async with engine.connect() as db:
+        buyer_id = await db.scalar(
+            text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'")
+        )
+    async with async_session.begin() as db:
+        db.add(
+            Notification(
+                user_id=buyer_id,
+                type="task_assigned",
+                title="Must remain hidden",
+                body="Must remain hidden",
+                entity_type="task",
+                entity_id=task_id,
+            )
+        )
+    async with async_session() as db:
+        buyer_predicate = await notification_predicate(
+            db, SimpleNamespace(id=buyer_id, role="buyer")
+        )
+        buyer_rows = await db.scalars(
+            select(Notification).where(Notification.user_id == buyer_id, buyer_predicate)
+        )
+        assert buyer_rows.all() == []
+
+        db.info["support_identity"] = {
+            "actor_id": actor["admin_id"],
+            "target_id": actor["staff_id"],
+        }
+        db.info[("access_policy", actor["staff_id"])] = {
+            "result": SimpleNamespace(valid=True, permissions={"tasks.read", "tasks.update"})
+        }
+        support_predicate = await notification_predicate(
+            db, SimpleNamespace(id=actor["staff_id"], role="catalog_staff")
+        )
+        support_rows = await db.scalars(
+            select(Notification).where(Notification.user_id == actor["staff_id"], support_predicate)
+        )
+        assert support_rows.all() == []
 
 
 async def test_manager_create_replay_and_assignment_race(api_client, task_actors):
@@ -276,6 +426,7 @@ async def test_no_email_or_auth_id_in_assignee_picker(api_client, task_actors):
     assert {row["id"] for row in rows} == {
         str(task_actors["admin_id"]),
         str(task_actors["staff_id"]),
+        str(task_actors["other_staff_id"]),
     }
     assert all(set(row) == {"id", "display_name", "status"} for row in rows)
     assert "@" not in response.text and "task-staff-session" not in response.text

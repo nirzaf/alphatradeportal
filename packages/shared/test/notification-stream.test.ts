@@ -3,6 +3,7 @@ import {
   consumeNotificationStream,
   NOTIFICATION_STREAM_MAX_BUFFER_CHARS,
   NOTIFICATION_CHANGED_EVENT,
+  STOCK_CHANGED_EVENT,
   SseParser,
 } from "../src/api/notification-stream";
 
@@ -39,9 +40,13 @@ describe("notification SSE parser", () => {
     });
   });
 
-  it("consumes fetch chunks and dispatches only notification changes", async () => {
+  it("routes notification and stock invalidations without interpreting payloads", async () => {
     const changed = vi.fn();
-    const chunks = ["event: other\ndata: ignored\n\neve", "nt: notification.changed\ndata: {}\n\n"];
+    const stockChanged = vi.fn();
+    const chunks = [
+      `event: other\ndata: ignored\n\nevent: ${NOTIFICATION_CHANGED_EVENT}\ndata: {}\n\n`,
+      `event: ${STOCK_CHANGED_EVENT}\ndata: product=123\n\n`,
+    ];
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         const encoder = new TextEncoder();
@@ -54,9 +59,11 @@ describe("notification SSE parser", () => {
       new Response(stream, { headers: { "content-type": "text/event-stream" } }),
       new AbortController().signal,
       changed,
+      stockChanged,
     );
 
     expect(changed).toHaveBeenCalledOnce();
+    expect(stockChanged).toHaveBeenCalledOnce();
   });
 
   it("cancels a pending reader when the stream signal is aborted", async () => {

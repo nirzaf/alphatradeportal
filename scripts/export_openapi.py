@@ -15,9 +15,12 @@ import json
 from copy import deepcopy
 from pathlib import Path
 
-from fastapi.routing import APIRoute, iter_route_contexts
+from fastapi import routing
+from fastapi.routing import APIRoute
 
 from app.main import app
+
+iter_route_contexts = getattr(routing, "iter_route_contexts")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 OUTPUT_PATH = REPO_ROOT / "docs" / "openapi.json"

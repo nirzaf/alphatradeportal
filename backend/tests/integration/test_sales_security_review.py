@@ -13,12 +13,13 @@ import os
 import subprocess
 import sys
 import time
-from datetime import datetime, timezone
+from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
 import pytest
+from app.modules.reporting.sales_periods import COLOMBO
 from app.platform.auth.permissions import PERMISSIONS, evaluate_permissions
 from app.platform.auth.policy import policy_lock
 from app.platform.database.database import async_session, engine
@@ -83,6 +84,7 @@ async def seed_order(
     currency="LKR",
     explicit=True,
     delivered="2026-10-15T06:00:00+00:00",
+    created_at="2026-10-01T00:00:00Z",
 ):
     users = await ids()
     async with engine.begin() as db:
@@ -93,7 +95,7 @@ async def seed_order(
               business_name,contact_name,phone,notes,created_at)
             VALUES (:number,:buyer,:amount,1,:status,:currency,:owner,:source,'Retail','retail',
               'PRIVATE-BUYER-IDENTITY','PRIVATE-CONTACT','PRIVATE-PHONE','PRIVATE-NOTES',
-              '2026-10-01T00:00:00Z') RETURNING id
+              :created_at) RETURNING id
         """),
             {
                 "number": number,
@@ -103,6 +105,11 @@ async def seed_order(
                 "currency": currency,
                 "owner": owner,
                 "source": "manual" if owner else "unassigned",
+                "created_at": (
+                    datetime.fromisoformat(created_at.replace("Z", "+00:00"))
+                    if isinstance(created_at, str)
+                    else created_at
+                ),
             },
         )
         item = await db.scalar(
@@ -134,7 +141,10 @@ async def seed_order(
 
 
 def target_payload(user, **changes):
-    today = datetime.now(timezone.utc).date()
+    # Target periods follow the business calendar, not UTC. Around midnight
+    # UTC those dates can differ and a current-period target may be rejected
+    # as already closed.
+    today = datetime.now(COLOMBO).date()
     return {
         "user_id": user,
         "period_kind": "monthly",
@@ -1293,7 +1303,11 @@ async def test_target_queries_are_batched_for_one_versus_one_hundred_and_explain
 
     await assign_role(GRANTS)
     user = (await ids())["integration-admin"]
+    sales_timestamp = datetime.now(COLOMBO).isoformat()
     await seed_order("QA-PERF-A", owner=user)
+    await seed_order(
+        "QA-PERF-CURRENT", owner=user, created_at=sales_timestamp, delivered=sales_timestamp
+    )
     created = await api_client.post(TARGETS, headers=auth, json=target_payload(user))
     assert created.status_code in {200, 201}, created.text
     queries = []
