@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import io
 import json
 import os
@@ -15,6 +16,71 @@ import pytest
 
 SCRIPT = Path(__file__).parents[2] / "scripts/recovery-controlled-release.sh"
 PROBE_069 = Path(__file__).parents[2] / "scripts/recovery-forward-probe-058-to-069.py"
+RUNTIME_069 = Path(__file__).parents[2] / "scripts/recovery-forward-runtime-058-to-069.py"
+
+
+def test_schema_069_auth_migrations_reuse_one_ephemeral_secret():
+    tree = ast.parse(RUNTIME_069.read_text())
+    main = next(
+        node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name == "main"
+    )
+    migration = next(
+        node
+        for node in ast.walk(main)
+        if isinstance(node, ast.FunctionDef) and node.name == "run_auth_migration"
+    )
+    migration_scope = next(
+        node.body for node in ast.walk(main) if isinstance(node, ast.Try) and migration in node.body
+    )
+    migration_index = migration_scope.index(migration)
+    secret_bindings = [
+        node
+        for node in migration_scope[:migration_index]
+        if isinstance(node, ast.Assign)
+        and any(
+            isinstance(target, ast.Name) and target.id == "better_auth_secret"
+            for target in node.targets
+        )
+    ]
+    assert len(secret_bindings) == 1
+    assert "uuid.uuid4()" in ast.unparse(secret_bindings[0].value)
+
+    auth_environment = next(
+        node.value
+        for node in migration.body
+        if isinstance(node, ast.Assign)
+        and any(isinstance(target, ast.Name) and target.id == "auth_env" for target in node.targets)
+    )
+    assert isinstance(auth_environment, ast.Dict)
+    secret_value = next(
+        value
+        for key, value in zip(auth_environment.keys, auth_environment.values)
+        if isinstance(key, ast.Constant) and key.value == "BETTER_AUTH_SECRET"
+    )
+    assert isinstance(secret_value, ast.Name)
+    assert secret_value.id == "better_auth_secret"
+    assert not any(
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "uuid"
+        and node.func.attr == "uuid4"
+        for node in ast.walk(migration)
+    )
+    migration_calls = sorted(
+        (
+            node
+            for node in ast.walk(main)
+            if isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id == "run_auth_migration"
+        ),
+        key=lambda node: node.lineno,
+    )
+    assert [ast.literal_eval(node.args[0]) for node in migration_calls] == [
+        "-auth-migrate-initial",
+        "-auth-migrate-post-schema",
+    ]
 
 
 def test_schema_069_probe_rejects_unknown_mode_before_database_configuration():
