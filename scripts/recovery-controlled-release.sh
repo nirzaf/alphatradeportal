@@ -59,11 +59,34 @@ HISTORICAL_UNITS = {'alphatrade-hotfix-backup-20261019.service',
                     'alphatrade-hotfix-checkpoint-20261019.service'}
 HOST_WRITER_REFERENCES = ('/opt/ckc', '/etc/ckc', '/var/lib/ckc', 'alphatrade',
                           'neon-mirror', 'rustfs', 'database_url', 'auth_database_url')
-STEPS = '''Operator phases: build, prepare, validate, activate.
+HOST_UNIT_PROPERTIES = (
+    'FragmentPath', 'DropInPaths', 'ExecCondition', 'ExecStartPre', 'ExecStart',
+    'ExecStartPost', 'ExecReload', 'ExecStop', 'ExecStopPost', 'Environment',
+    'EnvironmentFiles', 'WorkingDirectory', 'RootDirectory', 'RootImage',
+    'StateDirectory', 'RuntimeDirectory', 'CacheDirectory', 'LogsDirectory',
+    'ConfigurationDirectory', 'ReadWritePaths', 'ReadOnlyPaths', 'InaccessiblePaths',
+    'BindPaths', 'BindReadOnlyPaths',
+)
+DOCKER_BOOT_GUARD_DROPIN = Path(
+    '/etc/systemd/system/docker.service.d/90-alphatrade-neon-publisher.conf')
+DOCKER_BOOT_GUARD_FRAGMENT = Path('/usr/lib/systemd/system/docker.service')
+DOCKER_BOOT_GUARD_RUNTIME = Path('/etc/ckc-neon-mirror/publisher-runtime.py')
+DOCKER_BOOT_GUARD_DIGEST = Path('/etc/ckc-neon-mirror/publisher-runtime.sha256')
+DOCKER_BOOT_GUARD_CONFIG = Path('/etc/ckc-neon-mirror/publisher.json')
+# This reviewed, root-owned pre-daemon helper only restores the Neon publisher
+# firewall policy; the exact installed source was reviewed at 7036b7667ede.
+DOCKER_BOOT_GUARD_SHA256 = 'b3fc046588555758e4a5db55ce91347b3cb5cd6005228ef7ecb17235351b82df'
+DOCKER_BOOT_GUARD_EXECSTART = [
+    '/usr/bin/dockerd', '-H', 'fd://', '--containerd=/run/containerd/containerd.sock']
+STEPS = '''Operator phases: build, prepare, validate, activate, resume.
 build reads input/build-request.json (action BUILD_IMMUTABLE_RELEASE_INPUTS,
 profile_version and approved_candidate_sha); emits build-SHA/build.json before any plan or rehearsal.
 prepare binds the reviewed plan to these exact IDs without rebuilding.
 validate requires the full measured forward-only rehearsal.
+resume is only for a prior failure with public maintenance active, all application
+containers stopped, the database still on the reviewed pre-schema, and the same
+original container/listener snapshot. It preserves the prior marker before binding
+the exact new reviewed plan; it never clears a pending activation.
 Activate performs fencing and activation in one lock-holding process. Any failure
 after maintenance starts retains the lock and maintenance until operator review.
 Activation requirements and sequence:
@@ -147,6 +170,79 @@ def sync_directory(path):
     finally:
         os.close(fd)
 
+def systemd_property_values(name):
+    output = run('systemctl', 'show', name,
+                 *('--property=' + key for key in HOST_UNIT_PROPERTIES))
+    # systemctl omits properties whose value is empty on this host's systemd.
+    # Default those optional values to empty; required Docker command/drop-in
+    # fields are validated separately and cannot pass by omission.
+    values = {key: '' for key in HOST_UNIT_PROPERTIES}
+    for line in output.splitlines():
+        key, separator, value = line.partition('=')
+        if separator and key in HOST_UNIT_PROPERTIES:
+            values[key] = value
+    return values
+
+def host_unit_references_application(value):
+    lowered = value.lower()
+    return any(marker.lower() in lowered for marker in HOST_WRITER_REFERENCES)
+
+def uninstantiated_systemd_template(name):
+    # A template definition such as autovt@.service is not a running unit.
+    # Concrete instances (for example autovt@tty1.service) remain inspected.
+    return re.search(r'@\.[^.]+$', name) is not None
+
+def systemd_exec_argvs(value):
+    try:
+        return [shlex.split(command.strip())
+                for command in re.findall(r'argv\[\]=([^;}]+)', value)]
+    except ValueError:
+        return []
+
+def systemd_exec_paths(value):
+    return [path.strip() for path in re.findall(r'path=([^;}]+)', value)]
+
+def expected_docker_boot_guard_dropin():
+    return (b'# Owned Neon publisher guard; preserve existing Docker pre-start commands.\n'
+            b'[Unit]\nAfter=netfilter-persistent.service\n[Service]\nExecStartPre='
+            + ('/usr/bin/python3 ' + str(DOCKER_BOOT_GUARD_RUNTIME) +
+               ' --restore-firewall --config ' + str(DOCKER_BOOT_GUARD_CONFIG) + '\n').encode())
+
+def docker_boot_guard_is_safe(properties):
+    expected_argv = ['/usr/bin/python3', str(DOCKER_BOOT_GUARD_RUNTIME),
+                     '--restore-firewall', '--config', str(DOCKER_BOOT_GUARD_CONFIG)]
+    if (properties.get('FragmentPath') != str(DOCKER_BOOT_GUARD_FRAGMENT) or
+            properties.get('DropInPaths', '').split() != [str(DOCKER_BOOT_GUARD_DROPIN)] or
+            systemd_exec_paths(properties.get('ExecStart', '')) !=
+            [DOCKER_BOOT_GUARD_EXECSTART[0]] or
+            systemd_exec_argvs(properties.get('ExecStart', '')) !=
+            [DOCKER_BOOT_GUARD_EXECSTART] or
+            systemd_exec_paths(properties.get('ExecStartPre', '')) !=
+            [expected_argv[0]] or
+            systemd_exec_argvs(properties.get('ExecStartPre', '')) != [expected_argv]):
+        return False
+    ignored = {'FragmentPath', 'DropInPaths', 'ExecStartPre'}
+    if any(host_unit_references_application(value)
+           for key, value in properties.items() if key not in ignored):
+        return False
+    try:
+        protected(DOCKER_BOOT_GUARD_FRAGMENT)
+        for path in (DOCKER_BOOT_GUARD_DROPIN, DOCKER_BOOT_GUARD_RUNTIME,
+                     DOCKER_BOOT_GUARD_DIGEST, DOCKER_BOOT_GUARD_CONFIG):
+            protected(path)
+            require(stat.S_IMODE(path.stat().st_mode) == 0o600,
+                    'Docker publisher guard files must be mode 0600')
+        runtime = DOCKER_BOOT_GUARD_RUNTIME.read_bytes()
+        digest = DOCKER_BOOT_GUARD_DIGEST.read_text().strip()
+        require(len(runtime) <= 1024 * 1024 and
+                digest == DOCKER_BOOT_GUARD_SHA256 and
+                hashlib.sha256(runtime).hexdigest() == DOCKER_BOOT_GUARD_SHA256 and
+                DOCKER_BOOT_GUARD_DROPIN.read_bytes() == expected_docker_boot_guard_dropin(),
+                'Docker publisher guard differs from the reviewed firewall-only helper')
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return True
+
 def save_runtime_state(state):
     require(STATE_FILE is not None, 'runtime state path not initialized')
     temporary = STATE_FILE.with_suffix('.pending')
@@ -161,8 +257,47 @@ def save_runtime_state(state):
     finally:
         temporary.unlink(missing_ok=True)
 
-def create_pending_activation_marker(plan, result):
+def write_private_file_once(path, content):
+    protected(path.parent, directory=True)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(descriptor, 'wb') as target:
+            target.write(content)
+            target.flush()
+            os.fsync(target.fileno())
+        sync_directory(path.parent)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+def replace_pending_activation_marker(record):
     protected(ROOT, directory=True)
+    protected(PENDING_MARKER)
+    temporary = ROOT / ('.activation-pending-' + str(os.getpid()) + '-' +
+                        str(time.time_ns()) + '.tmp')
+    content = json.dumps(record, sort_keys=True).encode()
+    descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(descriptor, 'wb') as target:
+            target.write(content)
+            target.flush()
+            os.fsync(target.fileno())
+        os.replace(temporary, PENDING_MARKER)
+        sync_directory(ROOT)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+def create_pending_activation_marker(plan, result, resume=False):
+    protected(ROOT, directory=True)
+    if resume:
+        marker = read_protected(PENDING_MARKER)
+        require(marker.get('status') == 'activation_in_progress' and
+                marker.get('plan_sha256') == result['plan_sha256'] and
+                marker.get('candidate_sha') == plan['approved_candidate_sha'] and
+                marker.get('pre_change_sha') == plan['pre_change_sha'] and
+                marker.get('target_schema') == plan['target_schema'],
+                'resume marker identity mismatch')
+        return
     require(not PENDING_MARKER.exists() and not PENDING_MARKER.is_symlink(),
             'an earlier controlled activation still needs operator review')
     record = {
@@ -184,6 +319,108 @@ def create_pending_activation_marker(plan, result):
         if PENDING_MARKER.exists():
             require(stat.S_IMODE(PENDING_MARKER.stat().st_mode) == 0o600,
                     'activation marker mode is not protected')
+
+def prepare_activation_resume(plan, result, stage):
+    """Resume only a fenced, still-pre-schema activation after exact validation."""
+    global STATE_FILE
+    marker = read_protected(PENDING_MARKER)
+    require(marker.get('status') == 'activation_in_progress' and
+            marker.get('pre_change_sha') == plan['pre_change_sha'] == PRE and
+            marker.get('target_schema') == plan['target_schema'] and
+            re.fullmatch(r'[0-9a-f]{64}', marker.get('plan_sha256', '')) is not None and
+            re.fullmatch(r'[0-9a-f]{40}', marker.get('candidate_sha', '')) is not None,
+            'pending activation is not resumable by this release plan')
+    same_attempt = (marker['plan_sha256'] == result['plan_sha256'] and
+                    marker['candidate_sha'] == plan['approved_candidate_sha'])
+    if same_attempt:
+        prior_stage = stage
+    else:
+        prior_stage = ROOT / ('prepared-' + marker['plan_sha256'])
+        protected(prior_stage, directory=True)
+        prior_prepared = read_protected(prior_stage / 'prepared.json')
+        prior_sources = prior_prepared.get('sources')
+        require(prior_prepared.get('plan_sha256') == marker['plan_sha256'] and
+                prior_prepared.get('target_schema') == marker['target_schema'] and
+                isinstance(prior_sources, dict) and
+                isinstance(prior_sources.get('candidate'), dict) and
+                prior_sources['candidate'].get('sha') == marker['candidate_sha'],
+                'pending activation does not match its prepared source')
+        repository = protected(ROOT / 'source.git', directory=True)
+        old_candidate = marker['candidate_sha']
+        new_candidate = plan['approved_candidate_sha']
+        require(run('git', '--git-dir=' + str(repository), 'rev-parse',
+                    old_candidate + '^{commit}') == old_candidate and
+                run('git', '--git-dir=' + str(repository), 'merge-base',
+                    old_candidate, new_candidate) == old_candidate,
+                'resume candidate must descend from the fenced activation')
+    previous_state_path = prior_stage / 'runtime-state.json'
+    previous_state = read_protected(previous_state_path)
+    require(isinstance(previous_state.get('db'), str) and
+            isinstance(previous_state.get('listener'), dict) and
+            isinstance(previous_state.get('containers'), list) and
+            previous_state['containers'],
+            'original activation snapshot is incomplete')
+
+    deployed = protected(APP / '.deployed-commit')
+    require(deployed.read_text().strip() == plan['pre_change_sha'],
+            'deployed release changed after the failed activation')
+    rows = inventory()
+    current = {row['Id']: row for row in rows}
+    prior_services = {row.get('id'): row.get('service')
+                      for row in previous_state['containers']}
+    require(None not in prior_services and len(prior_services) == len(previous_state['containers']) and
+            {identifier: row['Config']['Labels']['com.docker.compose.service']
+             for identifier, row in current.items()} == prior_services,
+            'container inventory differs from the original activation snapshot')
+    db = next((row for row in rows
+               if row['Config']['Labels']['com.docker.compose.service'] == 'db'), None)
+    require(db is not None and db['Id'] == previous_state['db'] and
+            db.get('State', {}).get('Running') is True and
+            all(not row.get('State', {}).get('Running', False)
+                for row in rows if row['Id'] != db['Id']),
+            'resume requires the original database only, with every application container stopped')
+    require(sql(db['Id'], 'SELECT version_num FROM alembic_version') == plan['pre_schema'] and
+            sql(db['Id'], 'SHOW listen_addresses') == 'localhost',
+            'resume requires the original schema and loopback-only database listener')
+    verify_503()
+    collect_fence()
+
+    protected(stage, directory=True)
+    state_path = stage / 'runtime-state.json'
+    if state_path.exists() or state_path.is_symlink():
+        current_state = read_protected(state_path)
+        require(all(current_state.get(key) == previous_state.get(key)
+                    for key in ('db', 'listener', 'containers')),
+                'resumed runtime snapshot conflicts with the original activation')
+    elif previous_state_path != state_path:
+        write_private_file_once(
+            state_path, (json.dumps(previous_state, sort_keys=True) + '\n').encode())
+    else:
+        require(state_path.is_file(), 'resume runtime snapshot is unavailable')
+
+    if not same_attempt:
+        marker_archive = stage / 'superseded-activation-pending.json'
+        old_bytes = PENDING_MARKER.read_bytes()
+        if marker_archive.exists() or marker_archive.is_symlink():
+            require(protected(marker_archive).read_bytes() == old_bytes,
+                    'superseded activation marker archive changed')
+        else:
+            write_private_file_once(marker_archive, old_bytes)
+        replace_pending_activation_marker({
+            'status': 'activation_in_progress',
+            'plan_sha256': result['plan_sha256'],
+            'candidate_sha': plan['approved_candidate_sha'],
+            'pre_change_sha': plan['pre_change_sha'],
+            'target_schema': plan['target_schema'],
+            'started_at': marker.get('started_at'),
+            'resumed_at': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
+            'resumed_from': {
+                'plan_sha256': marker['plan_sha256'],
+                'candidate_sha': marker['candidate_sha'],
+            },
+        })
+    STATE_FILE = state_path
+    return state_path
 
 def clear_pending_activation_marker(plan, result):
     protected(PENDING_MARKER)
@@ -597,8 +834,9 @@ def fence_host_jobs(source):
     names = {line.split()[0] for line in units if line.strip()}
     loaded = run('systemctl', 'list-units', '--all', '--plain', '--no-legend', '--no-pager')
     names.update(line.split()[0] for line in loaded.splitlines() if line.strip())
+    concrete_names = {name for name in names if not uninstantiated_systemd_template(name)}
     allowed = {'alphatrade-' + name + suffix for name in HOST_JOBS for suffix in ('.service', '.timer')}
-    for name in {name for name in names if name.startswith('alphatrade-')} - allowed:
+    for name in {name for name in concrete_names if name.startswith('alphatrade-')} - allowed:
         require(name in HISTORICAL_UNITS and
                 run('systemctl', 'show', name, '--property=Transient', '--value') == 'yes' and
                 run('systemctl', 'show', name, '--property=ActiveState', '--value') in {'inactive', 'failed'} and
@@ -606,21 +844,20 @@ def fence_host_jobs(source):
                 run('systemctl', 'show', name, '--property=TriggeredBy', '--value') == '' and
                 run('systemctl', 'show', name, '--property=Triggers', '--value') == '',
                 'unreviewed or active AlphaTrade host unit')
-    # A writer need not use our service-name prefix. Inspect every other loaded
-    # service/timer definition for direct references to the application, its
-    # protected state, or its database/object-store credentials. Do not stop
-    # unrelated host services; stop the release if a unit needs manual review.
-    for name in sorted(names - allowed - HISTORICAL_UNITS):
+    # A writer need not use our service-name prefix. Inspect command, environment,
+    # and filesystem-access properties, not unit-file path names alone. Do not
+    # stop unrelated host services; stop the release if a unit needs review.
+    for name in sorted(concrete_names - allowed - HISTORICAL_UNITS):
         if not name.endswith(('.service', '.timer', '.path', '.socket')):
             continue
-        definition = run(
-            'systemctl', 'show', name,
-            '--property=FragmentPath', '--property=DropInPaths',
-            '--property=ExecStart', '--property=ExecStartPre', '--property=ExecStartPost',
-            '--property=EnvironmentFiles', '--value',
-        ).lower()
-        require(not any(marker in definition for marker in HOST_WRITER_REFERENCES),
-                'unreviewed host unit may access AlphaTrade state')
+        properties = systemd_property_values(name)
+        if name == 'docker.service':
+            require(docker_boot_guard_is_safe(properties),
+                    'unreviewed Docker host unit or publisher boot guard')
+        else:
+            require(not any(host_unit_references_application(value)
+                            for value in properties.values()),
+                    'unreviewed host unit may access AlphaTrade state')
     # Cron is never disabled globally or rewritten. An unaccounted host mutator
     # must be manually removed/fenced and independently reviewed first.
     for root in (Path('/etc/cron.d'), Path('/etc/cron.hourly'), Path('/etc/cron.daily'),
@@ -736,7 +973,7 @@ def verify_503():
                 raise
             time.sleep(1)
 
-def fence(plan, stage, result):
+def fence(plan, stage, result, resume=False):
     global STATE_FILE
     STATE_FILE = stage / 'runtime-state.json'
     rows = inventory()
@@ -774,7 +1011,7 @@ def fence(plan, stage, result):
                            for row in rows]}
         save_runtime_state(state)
     require(state['db'] == db['Id'], 'database identity changed since original fence')
-    create_pending_activation_marker(plan, result)
+    create_pending_activation_marker(plan, result, resume=resume)
     jobs = fence_host_jobs(stage / 'candidate' / plan['approved_candidate_sha'])
     # Restart=no fences Docker restarts as well as the current processes.
     for row in rows:
@@ -952,7 +1189,7 @@ def refence_listener():
         raise
 
 def refence_host_jobs():
-    if STATE_FILE and runtime_state().get('host_units') is not None:
+    if STATE_FILE and STATE_FILE.exists():
         fence_host_jobs(STATE_FILE.parent)
 
 def refence():
@@ -1338,7 +1575,8 @@ def bootstrap_build():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('phase', choices=('steps', 'build', 'validate', 'prepare', 'activate'))
+    parser.add_argument('phase', choices=('steps', 'build', 'validate', 'prepare',
+                                          'activate', 'resume'))
     args = parser.parse_args()
     if args.phase == 'steps':
         print(STEPS)
@@ -1367,12 +1605,15 @@ def main():
                 # An unfenceable command-line override must reject before the
                 # failure-maintenance block, which deliberately stops writers.
                 preflight_listener()
+                resume = args.phase == 'resume'
+                if resume:
+                    prepare_activation_resume(plan, result, stage)
                 # Once fencing starts, errors never release the shared lock or
                 # silently unmask host jobs. Root intervention is explicit.
                 try:
                     signal.signal(signal.SIGINT, interrupted)
                     signal.signal(signal.SIGTERM, interrupted)
-                    db = fence(plan, stage, result)
+                    db = fence(plan, stage, result, resume=resume)
                     activate(plan, stage, prepared, db, result)
                     return 0
                 except BaseException:

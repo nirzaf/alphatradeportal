@@ -901,6 +901,28 @@ fallback that passed the same-schema rehearsal may write. The profile's fallback
 SHA is not itself evidence of compatibility; the rehearsal and live gates must
 pass for the exact candidate.
 
+The `resume` phase is a controlled continuation for a failed activation that
+still has public maintenance enabled. It reacquires both deployment locks and
+requires the unchanged deployed SHA, original container identities, database at
+the reviewed pre-change schema with a loopback-only listener, all application
+containers stopped, HTTP 503, and a fresh writer observation. A replacement
+candidate must descend from the candidate in the preserved pending marker and
+must pass the same exact CI, image, Recovery Point, and rehearsal checks as a
+new activation. Resume preserves the original runtime snapshot and archives the
+superseded marker before binding the new plan; it never clears a pending marker
+or starts services during preflight. Do not terminate a lock-holding failed
+operator or edit its marker by hand until the updated resume tool and complete
+candidate evidence are ready. If any precondition differs, retain maintenance
+and stop for root review.
+
+Host-job fencing skips only uninstantiated systemd template definitions. Every
+concrete service, timer, path, or socket instance remains inspected. The Docker
+daemon is accepted only when its vendor unit, effective start command, sole
+Neon-publisher firewall pre-start guard, protected helper/configuration files,
+and pinned helper digest match the reviewed host configuration; other effective
+unit properties are checked for application or data access. Unknown host
+references fail closed without stopping unrelated services.
+
 Ordinary CD and the root operator share `/run/lock/alphatrade-deploy.lock`; the
 automatic high-risk migration block is unchanged. The read-only
 `scripts/recovery_writer_fence.py` checks the exact Compose project, unknown
