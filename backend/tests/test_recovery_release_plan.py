@@ -437,7 +437,7 @@ def test_schema_069_profile_requires_registry_v4_and_an_exact_ancestor_fallback(
     assert prepared["target_schema"] == "069_staff_low_stock_alerts"
     assert prepared["registry_version"] == 4
     assert prepared["required_checks"] == sorted(policy.checks_for_version(3))
-    assert prepared["post_schema_fallback_sha"] == "646d0b45c300f98605432d3caf4a5c9f9dc865d2"
+    assert prepared["post_schema_fallback_sha"] == "77ad2fc4c3a4927ef4d3f8219cb8c866bdf61fd0"
     assert prepared["rollback_policy"] == profile["rollback_policy"]
     assert prepared["writer_services"] == list(profile["writer_services"])
     assert prepared["incompatible_revisions"][-1] == "069_staff_low_stock_alerts"

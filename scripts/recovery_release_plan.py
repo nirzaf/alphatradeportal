@@ -180,7 +180,7 @@ PLAN_PROFILES = {
         "runner": "recovery-rehearsal-v3",
         "pre_schema": "058_explicit_fulfillment",
         "target_schema": "069_staff_low_stock_alerts",
-        "post_schema_fallback_sha": "646d0b45c300f98605432d3caf4a5c9f9dc865d2",
+        "post_schema_fallback_sha": "77ad2fc4c3a4927ef4d3f8219cb8c866bdf61fd0",
         "incompatible_revisions": (
             "059_staff_access_policy",
             "060_sales_reporting_targets",
