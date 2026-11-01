@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserRouter } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { CartProvider } from "@/contexts/CartContext";
 import { LanguageProvider, QueryProvider, Toast, type PortalData } from "@alphatrade/shared";
 import BuyerDashboard from "@/components/dashboard/buyer/BuyerDashboard";
@@ -24,22 +25,27 @@ const portal: PortalData = {
   stats: null,
   orders: [order()],
 };
-function mount(data = portal, extra = {}) {
+function mount(data = portal, extra = {}, queryClient?: QueryClient) {
+  const dashboard = (
+    <CartProvider products={data.products}>
+      <BuyerDashboard
+        user={{ name: "Buyer", role: "buyer" }}
+        portalData={data}
+        isFetching={false}
+        setTrackingOrder={vi.fn()}
+        businessContent={{} as never}
+        {...extra}
+      />
+    </CartProvider>
+  );
   return render(
     <BrowserRouter>
       <LanguageProvider>
-        <QueryProvider>
-          <CartProvider products={data.products}>
-            <BuyerDashboard
-              user={{ name: "Buyer", role: "buyer" }}
-              portalData={data}
-              isFetching={false}
-              setTrackingOrder={vi.fn()}
-              businessContent={{} as never}
-              {...extra}
-            />
-          </CartProvider>
-        </QueryProvider>
+        {queryClient ? (
+          <QueryClientProvider client={queryClient}>{dashboard}</QueryClientProvider>
+        ) : (
+          <QueryProvider>{dashboard}</QueryProvider>
+        )}
       </LanguageProvider>
     </BrowserRouter>,
   );
@@ -196,6 +202,60 @@ describe("buyer UI remediation", () => {
     expect(screen.getByRole("link", { name: "My orders" }).getAttribute("aria-current")).toBe(
       "page",
     );
+  });
+  it("allows next-page navigation while the current page refreshes in the background", async () => {
+    window.history.replaceState(
+      null,
+      "",
+      "/?view=buyer&buyerSection=orders&buyerOrderPage=2&keep=1",
+    );
+    let finishBackgroundRefresh!: (result: {
+      orders: ReturnType<typeof order>[];
+      page: number;
+      limit: number;
+      totalCount: number;
+    }) => void;
+    getMyOrders
+      .mockResolvedValueOnce({
+        orders: [{ ...order(), id: "AT-PAGE-2" }],
+        page: 2,
+        limit: 10,
+        totalCount: 25,
+      })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            finishBackgroundRefresh = resolve;
+          }),
+      )
+      .mockImplementation(async ({ page }) => ({
+        orders: [{ ...order(), id: `AT-PAGE-${page}` }],
+        page,
+        limit: 10,
+        totalCount: 25,
+      }));
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false, staleTime: 0, refetchOnWindowFocus: false } },
+    });
+    mount(portal, {}, queryClient);
+
+    expect(await screen.findByText("#AT-PAGE-2")).toBeTruthy();
+    fireEvent.click(screen.getByRole("link", { name: "Saved products" }));
+    fireEvent.click(screen.getByRole("link", { name: "My orders" }));
+    await waitFor(() => expect(getMyOrders).toHaveBeenCalledTimes(2));
+
+    const nextPage = screen.getByRole("button", { name: "Next" });
+    expect((nextPage as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(nextPage);
+    expect(await screen.findByText("#AT-PAGE-3")).toBeTruthy();
+    finishBackgroundRefresh({
+      orders: [{ ...order(), id: "AT-PAGE-2" }],
+      page: 2,
+      limit: 10,
+      totalCount: 25,
+    });
+    expect(new URLSearchParams(window.location.search).get("buyerOrderPage")).toBe("3");
+    expect(new URLSearchParams(window.location.search).get("keep")).toBe("1");
   });
   it("shows loading, then retry and search-specific empty recovery", async () => {
     window.history.replaceState(null, "", "/?buyerSection=orders&buyerOrderSearch=missing");
