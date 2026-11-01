@@ -449,6 +449,10 @@ def test_schema_069_profile_requires_registry_v4_and_an_exact_ancestor_fallback(
     assert "scripts/create-release-recovery-point.sh" in allowlist
     assert "scripts/record-recovery-point.py" in allowlist
     assert "backend/tests/test_release_checkpoint.py" in allowlist
+    buyer_pagination_runtime = "buyers-frontend/src/components/dashboard/buyer/BuyerOrders.tsx"
+    buyer_pagination_test = "buyers-frontend/src/test/BuyerRemediation.test.tsx"
+    assert buyer_pagination_runtime in allowlist
+    assert buyer_pagination_test in allowlist
     assert "docs/VPS-INFRASTRUCTURE.md" in allowlist
     assert "backend/app/platform/auth/permissions.py" not in allowlist
     runtime_prefixes = (
@@ -458,7 +462,15 @@ def test_schema_069_profile_requires_registry_v4_and_an_exact_ancestor_fallback(
         "packages/shared/src/",
         "super-admin-frontend/src/",
     )
-    assert not any(path.startswith(runtime_prefixes) for path in allowlist)
+    assert {
+        path
+        for path in allowlist
+        if path.startswith("buyers-frontend/src/") and "/test/" not in path
+    } == {buyer_pagination_runtime}
+    approved_buyer_paths = {buyer_pagination_runtime, buyer_pagination_test}
+    assert not any(
+        path.startswith(runtime_prefixes) and path not in approved_buyer_paths for path in allowlist
+    )
     assert not any(
         path.startswith("admin-frontend/src/") and "/test/" not in path for path in allowlist
     )
