@@ -193,7 +193,8 @@ service.
 - **Isolation.** Docker-backed commands use only `docker-compose.test.yml` under
   isolated test project names and test-only database/service credentials.
   Auth coverage uses its own unique project and Compose service DNS, with cleanup
-  restricted to that run's resources and no host-published database port. PostgreSQL, Mailpit, and RustFS use
+  restricted to that run's resources and no host-published database port.
+  PostgreSQL, Mailpit, and RustFS use
   disposable storage and test-only credentials.
 - **Provider proofs.** A deterministic failing Resend endpoint proves automatic
   SMTP fallback through Mailpit. Gemini workers do not start.
