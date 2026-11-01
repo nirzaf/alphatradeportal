@@ -237,6 +237,7 @@ test("@navigation @regression [NAV-BUYER-012] buyer order notifications open the
   await expect(notificationTrackingDialog).toBeVisible();
   expect(new URL(page.url()).searchParams.get("view")).toBe("buyer");
   expect(new URL(page.url()).searchParams.get("buyerSection")).toBe("orders");
+  await notificationTrackingDialog.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: /notifications/i }).click();
   await expect(page.getByText("Notifications (0)")).toBeVisible();
   await page.getByRole("tab", { name: /unread/i }).click();
@@ -289,6 +290,9 @@ test("@navigation @regression failed navigation receipts remain retryable after 
   await page.getByRole("button", { name: "Notifications" }).click();
   await notificationTargetLink(page, "Navigation order receipt retry").click();
   await expect(page.getByRole("region", { name: "Notifications" })).toHaveCount(0);
+  const retryTrackingDialog = page.getByRole("dialog", { name: new RegExp(TEST_ORDER_NUMBER) });
+  await expect(retryTrackingDialog).toBeVisible();
+  await retryTrackingDialog.getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: /notifications/i }).click();
   await expect(
     page.getByRole("button", { name: "Could not save read status. Retry." }),
