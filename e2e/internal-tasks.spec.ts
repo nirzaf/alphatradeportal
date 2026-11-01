@@ -87,7 +87,9 @@ test("@regression task_delegation_replays_and_preserves_conflicting_draft", asyn
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("Description", { exact: true }).fill("Synthetic test description");
   await page.getByLabel("Assigned to").selectOption({ label: "E2E Task Manager" });
-  await page.getByLabel("Due at", { exact: true }).fill("2000-01-01T00:00");
+  await page
+    .getByLabel("Due date and time (Asia/Colombo)", { exact: true })
+    .fill("2000-01-01T00:00");
   await page.getByLabel("Reason for this change").fill("Delegating synthetic task");
   let originalBody: Record<string, unknown> | undefined;
   let receipt: { id: string; operation_id: string } | undefined;
@@ -189,6 +191,7 @@ test("@regression task_delegation_replays_and_preserves_conflicting_draft", asyn
   await page.goBack();
   await expect(page).toHaveURL(/section=tasks/);
   await expect(page.getByRole("heading", { name: "Changed elsewhere" })).toBeVisible();
+  await page.getByRole("link", { name: "Back to tasks", exact: true }).click();
   const overdueFilter = page.getByRole("button", { name: "Show overdue tasks", exact: true });
   await overdueFilter.click();
   await expect(page).toHaveURL(/taskOverdue=true/);

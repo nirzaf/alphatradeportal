@@ -110,15 +110,16 @@ describe("NotificationMenu", () => {
   });
 
   it("marks only the deliberately viewed notification and leaves passive opening alone", async () => {
-    api.getNotificationPage.mockResolvedValue(
-      page([notification(), notification({ id: 502, title: "Another update" })], {
-        unreadCount: 2,
-      }),
+    const serverItems = [notification(), notification({ id: 502, title: "Another update" })];
+    api.getNotificationPage.mockImplementation(() =>
+      Promise.resolve(
+        page(serverItems, { unreadCount: serverItems.filter((item) => !item.read).length }),
+      ),
     );
-    api.markNotificationsRead.mockResolvedValue({
-      acknowledged: [501],
-      unavailable: [],
-      unreadCount: 1,
+    api.markNotificationsRead.mockImplementation(async () => {
+      serverItems[0].read = true;
+      serverItems[0].readAt = "2026-11-01T00:00:00Z";
+      return { acknowledged: [501], unavailable: [], unreadCount: 1 };
     });
     renderMenu();
 
@@ -137,16 +138,84 @@ describe("NotificationMenu", () => {
     });
   });
 
-  it("keeps partial or unavailable receipts unread and retryable", async () => {
-    api.getNotificationPage.mockResolvedValue(
-      page([notification(), notification({ id: 502, title: "Another update" })], {
-        unreadCount: 2,
-      }),
+  it("reconciles a successful receipt with a fresh server read", async () => {
+    const serverItem = notification();
+    api.getNotificationPage.mockImplementation((_limit, _options) =>
+      Promise.resolve(page([serverItem], { unreadCount: serverItem.read ? 0 : 1 })),
     );
-    api.markNotificationsRead.mockResolvedValue({
-      acknowledged: [501],
-      unavailable: [502],
-      unreadCount: 1,
+    api.markNotificationsRead.mockImplementation(async (ids: number[]) => {
+      serverItem.read = true;
+      return { acknowledged: ids, unavailable: [], unreadCount: 0 };
+    });
+    renderMenu();
+
+    await screen.findByText("Order AT-0000000007 updated");
+    fireEvent.click(screen.getByRole("button", { name: /view notification: order/i }));
+
+    await waitFor(() => expect(api.getNotificationPage).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("Notifications (0)")).toBeTruthy();
+    expect(
+      screen
+        .getByRole("button", { name: /view notification: order/i })
+        .getAttribute("aria-disabled"),
+    ).toBe("true");
+  });
+
+  it("loads the remaining unread item when a full page is marked read", async () => {
+    const firstPage = Array.from({ length: 20 }, (_, index) =>
+      notification({ id: 600 + index, title: `Update ${index + 1}` }),
+    );
+    const olderItem = notification({ id: 700, title: "Older unread update" });
+    const serverItems = [...firstPage, olderItem];
+    api.getNotificationPage.mockImplementation((_limit, options) => {
+      const visible = options?.unreadOnly ? serverItems.filter((item) => !item.read) : serverItems;
+      return Promise.resolve(
+        page(visible.slice(0, 20), {
+          unreadCount: serverItems.filter((item) => !item.read).length,
+          totalCount: visible.length,
+          nextCursor: visible.length > 20 ? "older" : null,
+        }),
+      );
+    });
+    api.markNotificationsRead.mockImplementation(async (ids: number[]) => {
+      for (const item of serverItems) if (ids.includes(item.id)) item.read = true;
+      return { acknowledged: ids, unavailable: [], unreadCount: 1 };
+    });
+    renderMenu();
+
+    fireEvent.click(await screen.findByRole("tab", { name: /unread/i }));
+    await screen.findByText("Update 20");
+    fireEvent.click(screen.getByRole("button", { name: /mark displayed as read/i }));
+
+    expect(await screen.findByText("Older unread update")).toBeTruthy();
+    expect(await screen.findByText("Notifications (1)")).toBeTruthy();
+    expect(api.markNotificationsRead).toHaveBeenCalledWith(firstPage.map((item) => item.id));
+  });
+
+  it("offers an accurate refresh when unread count exceeds the loaded page", async () => {
+    api.getNotificationPage.mockResolvedValue(page([], { unreadCount: 1 }));
+    renderMenu();
+
+    fireEvent.click(await screen.findByRole("tab", { name: /unread/i }));
+    expect(await screen.findByText("More unread notifications may be available.")).toBeTruthy();
+    const refresh = await screen.findByRole("button", { name: "Try again" });
+    await waitFor(() => expect(refresh.disabled).toBe(false));
+    fireEvent.click(refresh);
+
+    await waitFor(() => expect(api.getNotificationPage).toHaveBeenCalledTimes(3));
+  });
+
+  it("keeps partial or unavailable receipts unread and retryable", async () => {
+    const serverItems = [notification(), notification({ id: 502, title: "Another update" })];
+    api.getNotificationPage.mockImplementation(() =>
+      Promise.resolve(
+        page(serverItems, { unreadCount: serverItems.filter((item) => !item.read).length }),
+      ),
+    );
+    api.markNotificationsRead.mockImplementation(async () => {
+      serverItems[0].read = true;
+      serverItems[0].readAt = "2026-11-01T00:00:00Z";
+      return { acknowledged: [501], unavailable: [502], unreadCount: 1 };
     });
     renderMenu();
 
@@ -186,7 +255,10 @@ describe("NotificationMenu", () => {
   );
 
   it("[NAV-NOTIFY-003 NAV-NOTIFY-004] preserves failed receipts across real close/remount, isolates owners, and retries", async () => {
-    api.getNotificationPage.mockResolvedValue(page([notification()]));
+    const serverItem = notification();
+    api.getNotificationPage.mockImplementation(() =>
+      Promise.resolve(page([serverItem], { unreadCount: serverItem.read ? 0 : 1 })),
+    );
     let failReceipt!: (cause: Error) => void;
     api.markNotificationsRead
       .mockImplementationOnce(
@@ -195,7 +267,11 @@ describe("NotificationMenu", () => {
             failReceipt = reject;
           }),
       )
-      .mockResolvedValueOnce({ acknowledged: [501], unavailable: [], unreadCount: 0 });
+      .mockImplementationOnce(async (ids: number[]) => {
+        serverItem.read = true;
+        serverItem.readAt = "2026-11-01T00:00:00Z";
+        return { acknowledged: ids, unavailable: [], unreadCount: 0 };
+      });
     const onNavigate = vi.fn();
     const nextUser = { ...user, id: user.id + 1, email: "next@example.test" };
     function RemountingMenu() {

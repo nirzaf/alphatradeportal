@@ -1,9 +1,11 @@
 import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { expect, test } from "@playwright/test";
 import { ADMIN_URL, browserAdminSignIn } from "./helpers";
 
-function provisionIndependentReviewer(): string {
+function provisionIndependentReviewer(imageUrl: string): { email: string; productId: string } {
   const connection = process.env.TEST_DATABASE_PSQL_URL;
   if (!connection)
     throw new Error("An isolated test database is required for promotion browser tests");
@@ -18,6 +20,8 @@ function provisionIndependentReviewer(): string {
   const identity = randomUUID();
   const account = randomUUID();
   const email = `promotion-${identity}@e2e.example.com`;
+  const productSku = `E2E-PROMO-${identity.slice(0, 8).toUpperCase()}`;
+  const productName = `E2E Promotion Product ${identity.slice(0, 8)}`;
   const sql = `BEGIN;
     INSERT INTO auth_users(id,name,email,email_verified,created_at,updated_at)
       VALUES ('${identity}','Promotion Reviewer','${email}',true,NOW(),NOW());
@@ -29,35 +33,68 @@ function provisionIndependentReviewer(): string {
       LIMIT 1;
     INSERT INTO portal_users(auth_user_id,business_name,contact_name,email,role,status)
       VALUES ('${identity}','Promotion test','Promotion Reviewer','${email}','admin','active');
+    INSERT INTO products(sku,name,category,description,pack,price,stock,reserved_stock,order_increment,minimum_order,active,image_url)
+      SELECT '${productSku}','${productName}',name,'Synthetic promotion product','each',1250,0,0,1,1,true,'${imageUrl}'
+      FROM product_categories ORDER BY id LIMIT 1;
+    INSERT INTO product_images(product_id,url,position)
+      SELECT id,'${imageUrl}',0 FROM products WHERE sku='${productSku}';
+    SELECT id FROM products WHERE sku='${productSku}';
     COMMIT;`;
-  execFileSync("psql", ["-X", "-v", "ON_ERROR_STOP=1", "-q", "-d", "alphatrade_test", "-c", sql], {
-    env: {
-      ...process.env,
-      PGHOST: parsed.hostname,
-      PGPORT: parsed.port || "5432",
-      PGUSER: decodeURIComponent(parsed.username),
-      PGPASSWORD: decodeURIComponent(parsed.password),
+  const productId = execFileSync(
+    "psql",
+    ["-X", "-v", "ON_ERROR_STOP=1", "-qAt", "-d", "alphatrade_test", "-c", sql],
+    {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PGHOST: parsed.hostname,
+        PGPORT: parsed.port || "5432",
+        PGUSER: decodeURIComponent(parsed.username),
+        PGPASSWORD: decodeURIComponent(parsed.password),
+      },
+      stdio: "pipe",
     },
-    stdio: "pipe",
-  });
-  return email;
+  ).trim();
+  if (!/^\d+$/.test(productId)) throw new Error("Promotion product fixture was not created");
+  return { email, productId };
 }
 
 test("@regression promotion requires independent approval before preview, broadcast, and schedule", async ({
   page,
 }) => {
   test.setTimeout(180_000);
-  const reviewerEmail = provisionIndependentReviewer();
+  const promotionAssetUrl = new URL("/e2e-promotion-fixture.png", ADMIN_URL).toString();
+  const { email: reviewerEmail, productId } = provisionIndependentReviewer(promotionAssetUrl);
+  const imageFixture = await readFile(
+    resolve(process.cwd(), "packages/shared/src/assets/atc-logo-transparent.png"),
+  );
+  await page.route(promotionAssetUrl, (route) =>
+    route.fulfill({ status: 200, contentType: "image/png", body: imageFixture }),
+  );
   await browserAdminSignIn(page, "admin@e2e.example.com");
+  const productsResponsePromise = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      response.url().endsWith("/admin/promotions/products"),
+  );
   await page.goto(`${ADMIN_URL}/?section=business-content`);
   await expect(page.getByRole("heading", { name: "Promotions and review" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Broadcast to selected Buyers" })).toHaveCount(0);
+  const productsResponse = await productsResponsePromise;
+  expect(productsResponse.status()).toBe(200);
+  expect(await productsResponse.json()).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: Number(productId) })]),
+  );
 
   await page.getByRole("button", { name: "New draft", exact: true }).click();
+  await page.getByRole("combobox", { name: "Product", exact: true }).selectOption(productId);
   await page.getByLabel("English caption", { exact: true }).fill("E2E approved product promotion");
   await page.getByLabel("Tamil caption", { exact: true }).fill("சோதனை விளம்பரம்");
   await page.getByLabel("Sinhala caption", { exact: true }).fill("පරීක්ෂණ ප්‍රවර්ධනය");
-  await page.getByLabel("Province", { exact: true }).fill("No matching E2E province");
+  await page
+    .getByRole("group", { name: "Campaign audience" })
+    .getByLabel("Province", { exact: true })
+    .fill("No matching E2E province");
   await page
     .getByLabel("Reason for this action", { exact: true })
     .fill("Create isolated E2E promotion");

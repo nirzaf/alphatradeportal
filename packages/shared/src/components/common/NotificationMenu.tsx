@@ -195,6 +195,10 @@ function NotificationMenuForOwner({
             : {}),
         });
       }
+      await queryClient.invalidateQueries({
+        queryKey: ["notifications", ownerId],
+        refetchType: "active",
+      });
     } catch (cause) {
       if (cause instanceof RequestError && cause.status === 401) return;
       const previousFailures = queryClient.getQueryData<number[]>(receiptRetryKey) ?? [];
@@ -561,11 +565,25 @@ function NotificationMenuForOwner({
                   <BellOff size={22} aria-hidden="true" />
                 </span>
                 <p className="text-sm font-bold text-slate-800">
-                  {tab === "unread" ? t("noUnreadNotifications") : t("allCaughtUp")}
+                  {unreadOnly && unreadCount > 0
+                    ? notificationText("unreadElsewhere")
+                    : tab === "unread"
+                      ? t("noUnreadNotifications")
+                      : t("allCaughtUp")}
                 </p>
                 <p className="mt-1 text-xs text-slate-600">
                   {notificationText("noItemsDescription")}
                 </p>
+                {unreadOnly && unreadCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={query.isFetching}
+                    onClick={() => void query.refetch()}
+                    className="mt-2 min-h-11 rounded-lg px-3 text-sm font-bold text-brand underline disabled:opacity-60"
+                  >
+                    {t("retry")}
+                  </button>
+                )}
               </div>
             )}
           </>

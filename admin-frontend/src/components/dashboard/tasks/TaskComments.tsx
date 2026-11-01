@@ -19,6 +19,7 @@ export default function TaskComments({ taskId, scope, canWrite, onForbidden }: P
   const [draft, setDraft] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<TranslationKey | null>(null);
+  const focusAfterSubmit = useRef(false);
   const intentKey = useMemo(
     () => ["admin", "tasks", scope, "comment-intent", taskId] as const,
     [scope, taskId],
@@ -39,6 +40,13 @@ export default function TaskComments({ taskId, scope, canWrite, onForbidden }: P
       onForbidden();
   }, [onForbidden, query.error]);
 
+  useEffect(() => {
+    if (!saving && !intent && focusAfterSubmit.current) {
+      focusAfterSubmit.current = false;
+      textarea.current?.focus();
+    }
+  }, [intent, saving]);
+
   async function submit() {
     if (!canWrite || saving || (!intent && !draft.trim())) return;
     setError(null);
@@ -57,7 +65,7 @@ export default function TaskComments({ taskId, scope, canWrite, onForbidden }: P
       setIntent(null);
       setDraft("");
       await query.refetch();
-      requestAnimationFrame(() => textarea.current?.focus());
+      focusAfterSubmit.current = true;
     } catch (cause) {
       if (cause instanceof RequestError && [401, 403, 404].includes(cause.status)) {
         client.removeQueries({ queryKey: intentKey, exact: true });
