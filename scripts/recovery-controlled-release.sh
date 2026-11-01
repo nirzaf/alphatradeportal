@@ -1132,7 +1132,8 @@ def evidence(require_receipt=True):
             require(stat.S_IMODE(path.stat().st_mode) == 0o600, 'measured output must be mode 0600')
             require(path.stat().st_size <= module.MAX_BYTES, 'oversized runner output')
             outputs[name] = path.read_bytes()
-        result = module.validate_evidence(plan, receipt, outputs)
+        evidence_result = module.validate_evidence(plan, receipt, outputs)
+        result = {**result, **evidence_result}
     profile = module.plan_profile(plan['version'])
     require(plan['pre_change_sha'] == PRE, 'pre-change SHA must be deployed fad70')
     require(plan['post_schema_fallback_sha'] == profile['post_schema_fallback_sha'],
