@@ -69,6 +69,9 @@ describe("buyer UI remediation", () => {
         stockAlertInApp: true,
         stockAlertEmail: false,
         stockAlertSms: false,
+        orderUpdateInApp: true,
+        orderUpdateEmail: true,
+        orderUpdateSms: true,
       });
     mount(portal, { user: { id: 1, name: "Buyer", role: "buyer" } });
     const preferencesSummary = screen.getByText("Notification preferences", {
@@ -78,7 +81,7 @@ describe("buyer UI remediation", () => {
     expect(preferences.open).toBe(false);
     fireEvent.click(preferencesSummary);
     expect(preferences.open).toBe(true);
-    expect(within(preferences).getAllByRole("checkbox")).toHaveLength(6);
+    expect(within(preferences).getAllByRole("checkbox")).toHaveLength(9);
     expect(
       within(preferences)
         .getByRole("button", { name: "Save preferences" })
@@ -93,6 +96,35 @@ describe("buyer UI remediation", () => {
       ).toBe(false),
     );
     expect(buyerFeatures.getBuyerNotificationPreferences).toHaveBeenCalledTimes(2);
+  });
+  it("saves the selected order update channels", async () => {
+    const preferences = {
+      promotionalInApp: true,
+      promotionalEmail: false,
+      promotionalSms: false,
+      stockAlertInApp: true,
+      stockAlertEmail: false,
+      stockAlertSms: false,
+      orderUpdateInApp: true,
+      orderUpdateEmail: true,
+      orderUpdateSms: false,
+    };
+    vi.spyOn(buyerFeatures, "getBuyerNotificationPreferences").mockResolvedValue(preferences);
+    const save = vi
+      .spyOn(buyerFeatures, "patchBuyerNotificationPreferences")
+      .mockImplementation(async (values) => ({ ...preferences, ...values }));
+    mount(portal, { user: { id: 1, name: "Buyer", role: "buyer" } });
+
+    await screen.findAllByRole("checkbox");
+    const orderUpdates = screen.getAllByRole("group").at(-1)!;
+    const email = within(orderUpdates).getByRole("checkbox", { name: "Email" });
+    expect((email as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(email);
+    fireEvent.click(screen.getByRole("button", { name: "Save preferences" }));
+
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith({ ...preferences, orderUpdateEmail: false }),
+    );
   });
   it.each([
     "submitted",

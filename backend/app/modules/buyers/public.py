@@ -1,5 +1,7 @@
 """Public façade for the buyers module."""
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from app.modules.buyers.dependencies import (
     CurrentBuyerModel,
     CurrentUser,
@@ -31,6 +33,19 @@ from app.modules.buyers.sales_assignment import (
 )
 from app.modules.buyers.schemas import BuyerListResponse, BuyerOut, BuyerStatusUpdate
 
+
+async def get_order_update_preferences(db: AsyncSession, buyer_id: int) -> tuple[bool, bool, bool]:
+    """Return optional status-update channel choices, preserving legacy defaults."""
+    preferences = await db.get(BuyerNotificationPreference, buyer_id)
+    if preferences is None:
+        return True, True, True
+    return (
+        preferences.order_update_in_app,
+        preferences.order_update_email,
+        preferences.order_update_sms,
+    )
+
+
 __all__ = [
     "authorize_sales_write",
     "capture_sales_snapshot",
@@ -52,6 +67,7 @@ __all__ = [
     "SavedProduct",
     "get_current_buyer_model",
     "get_current_portal_user",
+    "get_order_update_preferences",
     "clear_buyer_draft_cart",
     "load_user_for_auth",
     "revoke_buyer_sessions_after_commit",

@@ -41,6 +41,9 @@ export default function TaskEditor(props: Props) {
     props.pending?.priority ?? original?.priority ?? "normal",
   );
   const [due, setDue] = useState(utcToColomboInput(props.pending?.due_at ?? original?.due_at));
+  const [reminderEnabled, setReminderEnabled] = useState(
+    props.pending?.reminder_enabled ?? original?.reminder_enabled ?? false,
+  );
   const [reason, setReason] = useState(props.pending?.reason ?? "");
   const [invalid, setInvalid] = useState(false);
   const dirty = Boolean(
@@ -50,6 +53,7 @@ export default function TaskEditor(props: Props) {
     assignee !== (original?.assignee_id ?? "") ||
     priority !== (original?.priority ?? "normal") ||
     due !== utcToColomboInput(original?.due_at) ||
+    reminderEnabled !== (original?.reminder_enabled ?? false) ||
     reason,
   );
   useEffect(() => {
@@ -76,7 +80,8 @@ export default function TaskEditor(props: Props) {
       !assignee ||
       normalizedReason.length < 10 ||
       normalizedReason.length > 500 ||
-      (due && !dueAt)
+      (due && !dueAt) ||
+      (reminderEnabled && !dueAt)
     ) {
       setInvalid(true);
       return;
@@ -90,6 +95,7 @@ export default function TaskEditor(props: Props) {
         assignee_id: assignee,
         priority,
         due_at: dueAt,
+        reminder_enabled: reminderEnabled,
         reason: normalizedReason,
       });
       return;
@@ -100,6 +106,7 @@ export default function TaskEditor(props: Props) {
     if (assignee !== original.assignee_id) body.assignee_id = assignee;
     if (priority !== original.priority) body.priority = priority;
     if (due !== utcToColomboInput(original.due_at)) body.due_at = dueAt;
+    if (reminderEnabled !== original.reminder_enabled) body.reminder_enabled = reminderEnabled;
     if (Object.keys(body).length === 2) {
       setInvalid(true);
       return;
@@ -224,6 +231,19 @@ export default function TaskEditor(props: Props) {
           disabled={disabled}
           onChange={(event) => setDue(event.target.value)}
         />
+      </label>
+      <label className="flex min-h-11 items-start gap-3 rounded-xl border border-slate-200 p-3 text-sm">
+        <input
+          type="checkbox"
+          className="mt-1 size-5 accent-brand"
+          checked={reminderEnabled}
+          disabled={disabled}
+          onChange={(event) => setReminderEnabled(event.target.checked)}
+        />
+        <span>
+          <span className="block font-semibold">{t("tasksReminderEnable")}</span>
+          <span className="block text-xs font-normal text-slate-600">{t("tasksReminderHint")}</span>
+        </span>
       </label>
       <label className="block space-y-1 text-sm font-semibold">
         <span>{t("tasksReason")}</span>

@@ -64,4 +64,13 @@ describe("Admin dashboard deep-link state", () => {
       catalogActivity: "active",
     });
   });
+
+  it("[NAV-ADMIN-001] owns the overdue task filter in the URL", () => {
+    expect(readAdminQuery(new URLSearchParams("section=tasks&taskOverdue=true")).taskOverdue).toBe(
+      true,
+    );
+    expect(
+      updateAdminQuery("?section=tasks&taskOverdue=true&taskId=17", { taskOverdue: undefined }),
+    ).toBe("section=tasks&taskId=17");
+  });
 });

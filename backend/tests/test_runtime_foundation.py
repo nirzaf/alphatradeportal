@@ -976,7 +976,17 @@ def test_release_workflows_keep_blocking_gates_parallel_and_quarantine_separate(
         if next_step >= 0:
             step_block = release_gate[command_start:next_step]
         assert "continue-on-error" not in step_block
-    assert release_gate.count("COMPOSE_PROJECT_NAME: alphatrade-ci-") == 2
+    assert release_gate.count("COMPOSE_PROJECT_NAME: alphatrade-ci-") == 3
+    assert 'TEST_INTEGRATION_COVERAGE: "true"' in release_gate
+    assert "--label com.alphatrade.ci.lock=true" in release_gate
+    assert 'scripts/cleanup-ci-run.sh "$COMPOSE_PROJECT_NAME"' in release_gate
+    assert "Remove coverage database" in release_gate
+    coverage_runner = (
+        REPOSITORY_ROOT / "scripts" / "run-backend-integration-coverage.sh"
+    ).read_text(encoding="utf-8")
+    assert "test-db" in coverage_runner and "test-migrate" in coverage_runner
+    assert "test-auth-migrate" in coverage_runner and "test-integration" in coverage_runner
+    assert 'docker cp "$container_name:/tmp/backend-integration-coverage.xml"' in coverage_runner
     assert "run: pnpm run test:coverage" in release_gate
     assert "run: pnpm run test:integration" in release_gate
     assert "run: pnpm run test:e2e:blocking" in release_gate

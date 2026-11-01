@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.buyers.public import User
+from app.modules.buyers.public import User, get_order_update_preferences
 from app.modules.inventory.public import (
     InventoryError,
     adjust_stock_for_decision_override,
@@ -295,6 +295,9 @@ async def transition_order_lifecycle(
     ):
         await db.refresh(order, attribute_names=["inventory_effect_version"])
     buyer = (await db.execute(select(User).where(User.id == order.buyer_id))).scalar_one_or_none()
+    order_update_in_app, order_update_email, order_update_sms = await get_order_update_preferences(
+        db, order.buyer_id
+    )
     revoked_object_key: str | None = None
     # The generated invoice represents the newly approved state, not the old
     # submitted/rejected state held by the locked ORM object.
@@ -362,42 +365,44 @@ async def transition_order_lifecycle(
         "cancelled": "notificationOrderCancelledTitle",
     }
     body_keys = {key: value.replace("Title", "Body") for key, value in title_keys.items()}
-    await create_notification(
-        db,
-        user_id=order.buyer_id,
-        notification_type="order_status",
-        title=f"Order {order.order_number} is now {to_status.replace('_', ' ')}",
-        body=normalized_reason or "Order status updated.",
-        title_key=title_keys.get(to_status),
-        body_key=body_keys.get(to_status),
-        variables={"orderNumber": order.order_number, "reason": normalized_reason or ""},
-        entity_type="order",
-        entity_id=order.order_number,
-    )
+    if order_update_in_app:
+        await create_notification(
+            db,
+            user_id=order.buyer_id,
+            notification_type="order_status",
+            title=f"Order {order.order_number} is now {to_status.replace('_', ' ')}",
+            body=normalized_reason or "Order status updated.",
+            title_key=title_keys.get(to_status),
+            body_key=body_keys.get(to_status),
+            variables={"orderNumber": order.order_number, "reason": normalized_reason or ""},
+            entity_type="order",
+            entity_id=order.order_number,
+        )
     language = (
         buyer.language_preference
         if buyer and buyer.language_preference in {"en", "si", "ta"}
         else "en"
     )
-    await queue_email(
-        db,
-        "order-status-update",
-        buyer.email if buyer else None,
-        {
-            "name": order.contact_name or "",
-            "businessName": order.business_name or "",
-            "orderNumber": order.order_number,
-            "status": to_status,
-            "reason": normalized_reason or "",
-        },
-        language=language,
-        entity_type="order",
-        entity_id=order.order_number,
-        job_id=job_id,
-        job_type=job_type,
-        attempt=attempt,
-    )
-    if to_status != "approved":
+    if order_update_email:
+        await queue_email(
+            db,
+            "order-status-update",
+            buyer.email if buyer else None,
+            {
+                "name": order.contact_name or "",
+                "businessName": order.business_name or "",
+                "orderNumber": order.order_number,
+                "status": to_status,
+                "reason": normalized_reason or "",
+            },
+            language=language,
+            entity_type="order",
+            entity_id=order.order_number,
+            job_id=job_id,
+            job_type=job_type,
+            attempt=attempt,
+        )
+    if order_update_sms and to_status != "approved":
         await queue_sms(
             db,
             order.phone or (buyer.phone if buyer else None),

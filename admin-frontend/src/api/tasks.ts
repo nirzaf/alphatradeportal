@@ -8,9 +8,12 @@ export type TaskPatch = S["TaskPatch"];
 export type TaskPerson = S["TaskPerson"];
 export type TaskTransition = S["TaskTransition"];
 export type TaskContextPut = S["TaskContextPut"];
+export type TaskComment = S["TaskCommentOut"];
+export type TaskCommentCreate = S["TaskCommentCreate"];
 
-export function listTasks(page: number, signal?: AbortSignal) {
+export function listTasks(page: number, overdue: boolean, signal?: AbortSignal) {
   const params = new URLSearchParams({ page: String(page), limit: "25" });
+  if (overdue) params.set("overdue", "true");
   return request<S["TaskPage"]>(`/admin/tasks?${params}`, { signal });
 }
 export function getTask(id: string, signal?: AbortSignal) {
@@ -39,6 +42,18 @@ export function patchTask(id: string, body: TaskPatch, signal?: AbortSignal) {
 export function getTaskHistory(id: string, page: number, signal?: AbortSignal) {
   const params = new URLSearchParams({ page: String(page), limit: "25" });
   return request<S["TaskHistoryPage"]>(`/admin/tasks/${id}/history?${params}`, { signal });
+}
+export function getTaskComments(id: string, page: number, signal?: AbortSignal) {
+  const params = new URLSearchParams({ page: String(page), limit: "25" });
+  return request<S["TaskCommentPage"]>(`/admin/tasks/${id}/comments?${params}`, { signal });
+}
+export function postTaskComment(id: string, body: TaskCommentCreate, signal?: AbortSignal) {
+  return request<TaskComment>(`/admin/tasks/${id}/comments`, {
+    method: "POST",
+    body: JSON.stringify(body),
+    noAutomaticRetry: true,
+    signal,
+  });
 }
 export function transitionTask(id: string, body: TaskTransition, signal?: AbortSignal) {
   return request<S["TaskTransitioned"]>(`/admin/tasks/${id}/transitions`, {

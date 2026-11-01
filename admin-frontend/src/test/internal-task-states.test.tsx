@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   detail: vi.fn(),
   history: vi.fn(),
   people: vi.fn(),
+  comments: vi.fn(),
+  postComment: vi.fn(),
 }));
 vi.mock("@alphatrade/shared", async (original) => ({
   ...(await original<typeof import("@alphatrade/shared")>()),
@@ -28,6 +30,8 @@ vi.mock("@/api/tasks", () => ({
   listTasks: mocks.list,
   getTask: mocks.detail,
   getTaskHistory: mocks.history,
+  getTaskComments: mocks.comments,
+  postTaskComment: mocks.postComment,
   listTaskAssignees: mocks.people,
   createTask: vi.fn(),
   patchTask: vi.fn(),
@@ -45,6 +49,7 @@ const task: Task = {
   created_by: "3",
   priority: "normal",
   due_at: null,
+  reminder_enabled: false,
   status: "pending",
   version: 1,
   created_at: "2026-10-30T00:00:00Z",
@@ -68,6 +73,8 @@ beforeEach(() => {
   mocks.list.mockResolvedValue({ rows: [task], total_count: 1, page: 1, limit: 25 });
   mocks.detail.mockResolvedValue(task);
   mocks.history.mockResolvedValue({ rows: [], total_count: 0, page: 1, limit: 25 });
+  mocks.comments.mockResolvedValue({ rows: [], total_count: 0, page: 1, limit: 25 });
+  mocks.postComment.mockResolvedValue({});
   mocks.people.mockResolvedValue({ rows: [], total_count: 0, page: 1, limit: 100 });
 });
 afterEach(() => {

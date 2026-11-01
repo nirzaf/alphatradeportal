@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from datetime import datetime, timezone
 from typing import Annotated, Any
 from uuid import uuid4
 
@@ -12,13 +13,36 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.administration.campaigns import (
-    CAMPAIGN_TEMPLATES,
     count_audience,
     create_campaign_job,
     get_campaign_job,
     serialize_campaign,
 )
 from app.modules.administration.content_schemas import BusinessContentPatch, CampaignAudienceRequest
+from app.modules.administration.promotion_schemas import (
+    PromotionActionIn,
+    PromotionListOut,
+    PromotionProductOption,
+    PromotionReviewIn,
+    PromotionRevisionCreate,
+    PromotionRevisionOut,
+    PromotionRevisionUpdate,
+    PromotionScheduleCancelIn,
+    PromotionScheduleIn,
+    PromotionScheduleOut,
+)
+from app.modules.administration.promotion_service import (
+    approved_promotion_revision,
+    cancel_promotion_banner_schedule,
+    create_promotion_revision,
+    effective_public_banner,
+    list_promotion_products,
+    list_promotions,
+    review_promotion_revision,
+    schedule_promotion_banner,
+    submit_promotion_revision,
+    update_promotion_revision,
+)
 from app.modules.administration.runtime_settings import (
     SETTING_DEFAULTS,
     SETTING_VALIDATORS,
@@ -30,7 +54,6 @@ from app.platform.auth.access import Admin, CatalogManager
 from app.platform.auth.policy import current_policy, require_permissions
 from app.platform.database.database import get_commit_before_response_db, get_db
 from app.platform.observability.audit import record_event as record_audit_event
-from app.platform.settings.config import settings
 
 router = APIRouter(prefix="/api/v1", tags=["business-content"])
 
@@ -73,15 +96,24 @@ async def get_public_business_content(
 ) -> Response:
     """Return approved customer-facing business facts without requiring admin access."""
 
-    payload = {"content": _content(await get_values(db))}
+    content = _content(await get_values(db))
+    banner, next_change_at = await effective_public_banner(db)
+    content.update(banner)
+    content["promo_banner_next_change_at"] = (
+        next_change_at.isoformat() if next_change_at is not None else None
+    )
+    payload = {"content": content}
     encoded = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
     ).encode()
     etag = f'"{hashlib.sha256(encoded).hexdigest()}"'
-    headers = {
-        "ETag": etag,
-        "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
-    }
+    max_age = 60
+    if next_change_at is not None:
+        seconds_until_change = max(
+            0, int((next_change_at - datetime.now(timezone.utc)).total_seconds())
+        )
+        max_age = min(max_age, seconds_until_change)
+    headers = {"ETag": etag, "Cache-Control": f"public, max-age={max_age}, must-revalidate"}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
     return JSONResponse(payload, headers=headers)
@@ -107,6 +139,114 @@ async def get_admin_business_content(
     }
 
 
+@router.get("/admin/promotions", response_model=PromotionListOut, response_model_exclude_none=True)
+async def get_admin_promotions(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Admin,
+) -> PromotionListOut:
+    return await list_promotions(db, admin)
+
+
+@router.get("/admin/promotions/products", response_model=list[PromotionProductOption])
+async def get_admin_promotion_products(
+    db: Annotated[AsyncSession, Depends(get_db)],
+    admin: Admin,
+) -> list[PromotionProductOption]:
+    return await list_promotion_products(db, admin)
+
+
+@router.post(
+    "/admin/promotions",
+    response_model=PromotionRevisionOut,
+    response_model_exclude_none=True,
+)
+async def create_admin_promotion(
+    body: PromotionRevisionCreate,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
+    admin: Admin,
+) -> PromotionRevisionOut:
+    return await create_promotion_revision(
+        db, admin, body, request_id=request.headers.get("x-request-id")
+    )
+
+
+@router.put(
+    "/admin/promotions/{draft_id}",
+    response_model=PromotionRevisionOut,
+    response_model_exclude_none=True,
+)
+async def update_admin_promotion(
+    draft_id: str,
+    body: PromotionRevisionUpdate,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
+    admin: Admin,
+) -> PromotionRevisionOut:
+    return await update_promotion_revision(
+        db, admin, draft_id, body, request_id=request.headers.get("x-request-id")
+    )
+
+
+@router.post(
+    "/admin/promotions/revisions/submit",
+    response_model=PromotionRevisionOut,
+    response_model_exclude_none=True,
+)
+async def submit_admin_promotion(
+    body: PromotionActionIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
+    admin: Admin,
+) -> PromotionRevisionOut:
+    return await submit_promotion_revision(
+        db, admin, body, request_id=request.headers.get("x-request-id")
+    )
+
+
+@router.post(
+    "/admin/promotions/revisions/review",
+    response_model=PromotionRevisionOut,
+    response_model_exclude_none=True,
+)
+async def review_admin_promotion(
+    body: PromotionReviewIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
+    admin: Admin,
+) -> PromotionRevisionOut:
+    return await review_promotion_revision(
+        db, admin, body, request_id=request.headers.get("x-request-id")
+    )
+
+
+@router.post("/admin/promotions/schedules", response_model=PromotionScheduleOut)
+async def schedule_admin_promotion(
+    body: PromotionScheduleIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
+    admin: Admin,
+) -> PromotionScheduleOut:
+    return await schedule_promotion_banner(
+        db, admin, body, request_id=request.headers.get("x-request-id")
+    )
+
+
+@router.post(
+    "/admin/promotions/schedules/{schedule_id}/cancel", response_model=PromotionScheduleOut
+)
+async def cancel_admin_promotion_schedule(
+    schedule_id: int,
+    body: PromotionScheduleCancelIn,
+    request: Request,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
+    admin: Admin,
+) -> PromotionScheduleOut:
+    return await cancel_promotion_banner_schedule(
+        db, admin, schedule_id, body, request_id=request.headers.get("x-request-id")
+    )
+
+
 @router.patch("/admin/business-content")
 async def patch_admin_business_content(
     body: BusinessContentPatch,
@@ -122,6 +262,9 @@ async def patch_admin_business_content(
         raise HTTPException(
             status_code=422, detail=f"Unsupported content setting '{invalid_keys[0]}'"
         )
+    legacy_banner_keys = sorted(set(body.values) & set(BANNER_KEYS))
+    if legacy_banner_keys:
+        raise HTTPException(status_code=409, detail="PROMOTION_WORKFLOW_REQUIRED")
 
     if admin.role != "super_admin":
         required = {
@@ -182,41 +325,30 @@ async def broadcast_promo_banner(
 ) -> dict[str, Any]:
     """Create a durable campaign job; fan-out never runs in this request."""
 
-    values = await get_values(db)
-    banner_url: str = str(values.get("promo_banner_url", ""))
-    banner_active: bool = bool(values.get("promo_banner_active", False))
-    campaign_type: str = str(values.get("campaign_type", "promotional_offers"))
-    link_url: str = str(values.get("promo_banner_link_url", "") or settings.buyer_portal_url)
-
-    if not banner_active:
-        raise HTTPException(
-            status_code=409,
-            detail="Cannot broadcast: promotional banner is not active. Enable the banner before broadcasting.",
-        )
-    if not banner_url:
-        raise HTTPException(
-            status_code=409,
-            detail="Cannot broadcast: no promotional banner image is set.",
-        )
-
-    if campaign_type not in CAMPAIGN_TEMPLATES:
-        campaign_type = "promotional_offers"
+    if body is None or body.expected_audience_count is None:
+        raise HTTPException(status_code=422, detail="CAMPAIGN_PREVIEW_REQUIRED")
+    if body.promotion_revision_id is None:
+        raise HTTPException(status_code=422, detail="PROMOTION_REVISION_REQUIRED")
+    revision = await approved_promotion_revision(db, body.promotion_revision_id)
+    submitted_audience = body.audience.model_dump(exclude_none=True) if body.audience else {}
+    if submitted_audience != (revision.audience_criteria or {}):
+        raise HTTPException(status_code=409, detail="PROMOTION_AUDIENCE_MISMATCH")
+    campaign_type = revision.campaign_type
+    banner_url = revision.asset_url_snapshot
+    link_url = revision.destination_url
     resolved_idempotency_key = idempotency_key.strip() if idempotency_key else str(uuid4())
     if not _IDEMPOTENCY_KEY_RE.fullmatch(resolved_idempotency_key):
         raise HTTPException(status_code=422, detail="INVALID_IDEMPOTENCY_KEY")
-    if body is None or body.expected_audience_count is None:
-        raise HTTPException(status_code=422, detail="CAMPAIGN_PREVIEW_REQUIRED")
     job = await create_campaign_job(
         db,
         campaign_type=campaign_type,
         banner_url=banner_url,
-        link_url=link_url or settings.buyer_portal_url,
+        link_url=link_url,
         created_by=admin.id,
         idempotency_key=resolved_idempotency_key,
-        audience_criteria=(
-            body.audience.model_dump(exclude_none=True) if body and body.audience else None
-        ),
+        audience_criteria=revision.audience_criteria or {},
         expected_audience_count=body.expected_audience_count,
+        promotion_revision_id=revision.id,
     )
     request_id = request.headers.get("x-request-id")
     await record_audit_event(
@@ -244,9 +376,20 @@ async def preview_promo_broadcast(
     _admin: Admin,
     body: CampaignAudienceRequest | None = None,
 ) -> dict[str, Any]:
-    criteria = body.audience.model_dump(exclude_none=True) if body and body.audience else None
-    audience_count = await count_audience(db, criteria or {})
-    return {"audience_count": audience_count, "audience_criteria": criteria}
+    if body is None or body.promotion_revision_id is None:
+        raise HTTPException(status_code=422, detail="PROMOTION_REVISION_REQUIRED")
+    revision = await approved_promotion_revision(db, body.promotion_revision_id)
+    criteria = revision.audience_criteria or {}
+    submitted_audience = body.audience.model_dump(exclude_none=True) if body.audience else {}
+    if submitted_audience != criteria:
+        raise HTTPException(status_code=409, detail="PROMOTION_AUDIENCE_MISMATCH")
+    audience_count = await count_audience(db, criteria)
+    return {
+        "audience_count": audience_count,
+        "audience_criteria": criteria,
+        "promotion_revision_id": revision.id,
+        "content_hash": revision.content_hash,
+    }
 
 
 @router.get("/admin/business-content/broadcast/{job_id}")

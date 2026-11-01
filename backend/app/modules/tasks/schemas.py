@@ -8,6 +8,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictBool,
     StrictInt,
     StrictStr,
     field_validator,
@@ -91,6 +92,7 @@ class TaskCreate(TaskFields):
     assignee_id: StrictStr
     priority: TaskPriority = "normal"
     due_at: datetime | None = None
+    reminder_enabled: StrictBool = False
     reason: StrictStr
 
     @field_validator("operation_id", mode="before")
@@ -100,6 +102,12 @@ class TaskCreate(TaskFields):
             raise ValueError("INPUT_INVALID")
         return value
 
+    @model_validator(mode="after")
+    def reminder_requires_deadline(self) -> Self:
+        if self.reminder_enabled and self.due_at is None:
+            raise ValueError("INPUT_INVALID")
+        return self
+
 
 class TaskPatch(TaskFields):
     expected_version: TaskVersion
@@ -108,6 +116,7 @@ class TaskPatch(TaskFields):
     assignee_id: StrictStr | None = None
     priority: TaskPriority | None = None
     due_at: datetime | None = None
+    reminder_enabled: StrictBool | None = None
     reason: StrictStr
 
     @model_validator(mode="after")
@@ -118,6 +127,7 @@ class TaskPatch(TaskFields):
             "assignee_id",
             "priority",
             "due_at",
+            "reminder_enabled",
         }
         if not fields or any(getattr(self, field) is None for field in fields - {"due_at"}):
             raise ValueError("INPUT_INVALID")
@@ -152,6 +162,7 @@ class TaskOut(BaseModel):
     created_by: str
     priority: TaskPriority
     due_at: datetime | None
+    reminder_enabled: bool
     status: TaskStatus
     version: int
     created_at: datetime
@@ -273,6 +284,47 @@ class TaskHistoryItem(BaseModel):
 
 class TaskHistoryPage(BaseModel):
     rows: list[TaskHistoryItem]
+    total_count: int
+    page: int
+    limit: int
+
+
+class TaskCommentCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    operation_id: UUID
+    body: StrictStr
+
+    @field_validator("operation_id", mode="before")
+    @classmethod
+    def canonical_operation_id(cls, value: object) -> str:
+        if not isinstance(value, str) or value != str(UUID(value)):
+            raise ValueError("INPUT_INVALID")
+        return value
+
+    @field_validator("body", mode="before")
+    @classmethod
+    def bounded_plain_text(cls, value: object) -> str:
+        if not isinstance(value, str) or "\x00" in value:
+            raise ValueError("INPUT_INVALID")
+        normalized = value.strip()
+        if not 1 <= len(normalized) <= 1000:
+            raise ValueError("INPUT_INVALID")
+        return normalized
+
+
+class TaskCommentOut(BaseModel):
+    id: str
+    task_id: str
+    author_id: str
+    author_name: str
+    body: str
+    operation_id: UUID
+    created_at: datetime
+    replayed: bool = False
+
+
+class TaskCommentPage(BaseModel):
+    rows: list[TaskCommentOut]
     total_count: int
     page: int
     limit: int

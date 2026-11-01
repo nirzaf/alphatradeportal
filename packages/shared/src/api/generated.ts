@@ -1527,6 +1527,150 @@ export interface paths {
         patch: operations["update_product_status_api_v1_admin_products__product_id__status_patch"];
         trace?: never;
     };
+    "/api/v1/admin/promotions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Admin Promotions
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["get_admin_promotions_api_v1_admin_promotions_get"];
+        put?: never;
+        /**
+         * Create Admin Promotion
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["create_admin_promotion_api_v1_admin_promotions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/products": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Admin Promotion Products
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["get_admin_promotion_products_api_v1_admin_promotions_products_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/revisions/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Admin Promotion
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["review_admin_promotion_api_v1_admin_promotions_revisions_review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/revisions/submit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit Admin Promotion
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["submit_admin_promotion_api_v1_admin_promotions_revisions_submit_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Schedule Admin Promotion
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["schedule_admin_promotion_api_v1_admin_promotions_schedules_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/schedules/{schedule_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel Admin Promotion Schedule
+         * @description **Requires admin role and MFA.**
+         */
+        post: operations["cancel_admin_promotion_schedule_api_v1_admin_promotions_schedules__schedule_id__cancel_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/promotions/{draft_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Update Admin Promotion
+         * @description **Requires admin role and MFA.**
+         */
+        put: operations["update_admin_promotion_api_v1_admin_promotions__draft_id__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reporting/retention": {
         parameters: {
             query?: never;
@@ -2054,6 +2198,30 @@ export interface paths {
          * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
          */
         patch: operations["update_task_api_v1_admin_tasks__task_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/tasks/{task_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Task Comments
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
+         */
+        get: operations["get_task_comments_api_v1_admin_tasks__task_id__comments_get"];
+        put?: never;
+        /**
+         * Post Task Comment
+         * @description **Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**
+         */
+        post: operations["post_task_comment_api_v1_admin_tasks__task_id__comments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/tasks/{task_id}/context": {
@@ -4784,6 +4952,12 @@ export interface components {
             stockAlertEmail: boolean;
             /** Stockalertsms */
             stockAlertSms: boolean;
+            /** Orderupdateinapp */
+            orderUpdateInApp: boolean;
+            /** Orderupdateemail */
+            orderUpdateEmail: boolean;
+            /** Orderupdatesms */
+            orderUpdateSms: boolean;
         };
         /** BuyerNotificationPreferencesPatch */
         BuyerNotificationPreferencesPatch: {
@@ -4799,6 +4973,12 @@ export interface components {
             stockAlertEmail?: boolean | null;
             /** Stockalertsms */
             stockAlertSms?: boolean | null;
+            /** Orderupdateinapp */
+            orderUpdateInApp?: boolean | null;
+            /** Orderupdateemail */
+            orderUpdateEmail?: boolean | null;
+            /** Orderupdatesms */
+            orderUpdateSms?: boolean | null;
         };
         /** BuyerOrderingActivitySummary */
         BuyerOrderingActivitySummary: {
@@ -4897,6 +5077,8 @@ export interface components {
             audience?: components["schemas"]["CampaignAudience"] | null;
             /** Expectedaudiencecount */
             expectedAudienceCount?: number | null;
+            /** Promotionrevisionid */
+            promotionRevisionId?: string | null;
         };
         /** CatalogAnalyticsAccepted */
         CatalogAnalyticsAccepted: {
@@ -8253,6 +8435,204 @@ export interface components {
             /** Language Preference */
             language_preference?: ("en" | "ta" | "si") | null;
         };
+        /** PromotionActionIn */
+        PromotionActionIn: {
+            /**
+             * Operationid
+             * Format: uuid
+             */
+            operationId: string;
+            /** Revisionid */
+            revisionId: string;
+            /** Reason */
+            reason: string;
+        };
+        /** PromotionListOut */
+        PromotionListOut: {
+            /** Revisions */
+            revisions: components["schemas"]["PromotionRevisionOut"][];
+            /** Schedules */
+            schedules: components["schemas"]["PromotionScheduleOut"][];
+            /** Scheduleversion */
+            scheduleVersion: number;
+        };
+        /** PromotionProductOption */
+        PromotionProductOption: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Asseturl */
+            assetUrl: string;
+        };
+        /** PromotionReviewIn */
+        PromotionReviewIn: {
+            /**
+             * Operationid
+             * Format: uuid
+             */
+            operationId: string;
+            /** Revisionid */
+            revisionId: string;
+            /** Reason */
+            reason: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "approve" | "reject" | "revoke";
+        };
+        /** PromotionRevisionCreate */
+        PromotionRevisionCreate: {
+            /** Productid */
+            productId: number;
+            /** Captionen */
+            captionEn: string;
+            /** Captionta */
+            captionTa: string;
+            /** Captionsi */
+            captionSi: string;
+            /**
+             * Campaigntype
+             * @enum {string}
+             */
+            campaignType: "new_products" | "promotional_offers";
+            audience?: components["schemas"]["CampaignAudience"];
+            /** Reason */
+            reason: string;
+            /**
+             * Operationid
+             * Format: uuid
+             */
+            operationId: string;
+        };
+        /** PromotionRevisionOut */
+        PromotionRevisionOut: {
+            /** Draftid */
+            draftId: string;
+            /** Revisionid */
+            revisionId: string;
+            /** Version */
+            version: number;
+            /** Createdby */
+            createdBy: string;
+            /**
+             * Createdat
+             * Format: date-time
+             */
+            createdAt: string;
+            /** Productid */
+            productId: number;
+            /** Productname */
+            productName: string;
+            /** Asseturl */
+            assetUrl: string;
+            /** Destinationurl */
+            destinationUrl: string;
+            /** Captionen */
+            captionEn: string;
+            /** Captionta */
+            captionTa: string;
+            /** Captionsi */
+            captionSi: string;
+            /** Campaigntype */
+            campaignType: string;
+            audience: components["schemas"]["CampaignAudience"];
+            /** Contenthash */
+            contentHash: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "submitted" | "approved" | "rejected" | "revoked";
+            /** Latestreason */
+            latestReason: string;
+        };
+        /** PromotionRevisionUpdate */
+        PromotionRevisionUpdate: {
+            /** Productid */
+            productId: number;
+            /** Captionen */
+            captionEn: string;
+            /** Captionta */
+            captionTa: string;
+            /** Captionsi */
+            captionSi: string;
+            /**
+             * Campaigntype
+             * @enum {string}
+             */
+            campaignType: "new_products" | "promotional_offers";
+            audience?: components["schemas"]["CampaignAudience"];
+            /** Reason */
+            reason: string;
+            /**
+             * Operationid
+             * Format: uuid
+             */
+            operationId: string;
+            /** Expectedversion */
+            expectedVersion: number;
+        };
+        /** PromotionScheduleCancelIn */
+        PromotionScheduleCancelIn: {
+            /**
+             * Operationid
+             * Format: uuid
+             */
+            operationId: string;
+            /** Expectedversion */
+            expectedVersion: number;
+            /** Reason */
+            reason: string;
+        };
+        /** PromotionScheduleIn */
+        PromotionScheduleIn: {
+            /**
+             * Operationid
+             * Format: uuid
+             */
+            operationId: string;
+            /** Revisionid */
+            revisionId: string;
+            /** Expectedversion */
+            expectedVersion: number;
+            /**
+             * Startsat
+             * Format: date-time
+             */
+            startsAt: string;
+            /**
+             * Endsat
+             * Format: date-time
+             */
+            endsAt: string;
+            /** Reason */
+            reason: string;
+        };
+        /** PromotionScheduleOut */
+        PromotionScheduleOut: {
+            /** Id */
+            id: number;
+            /** Revisionid */
+            revisionId: string;
+            /** Revisionversion */
+            revisionVersion: number;
+            /**
+             * Startsat
+             * Format: date-time
+             */
+            startsAt: string;
+            /**
+             * Endsat
+             * Format: date-time
+             */
+            endsAt: string;
+            /** Version */
+            version: number;
+            /** Active */
+            active: boolean;
+        };
         /** QueueHealthDetail */
         QueueHealthDetail: {
             /**
@@ -9961,6 +10341,55 @@ export interface components {
             /** Limit */
             limit: number;
         };
+        /** TaskCommentCreate */
+        TaskCommentCreate: {
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+            /** Body */
+            body: string;
+        };
+        /** TaskCommentOut */
+        TaskCommentOut: {
+            /** Id */
+            id: string;
+            /** Task Id */
+            task_id: string;
+            /** Author Id */
+            author_id: string;
+            /** Author Name */
+            author_name: string;
+            /** Body */
+            body: string;
+            /**
+             * Operation Id
+             * Format: uuid
+             */
+            operation_id: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Replayed
+             * @default false
+             */
+            replayed: boolean;
+        };
+        /** TaskCommentPage */
+        TaskCommentPage: {
+            /** Rows */
+            rows: components["schemas"]["TaskCommentOut"][];
+            /** Total Count */
+            total_count: number;
+            /** Page */
+            page: number;
+            /** Limit */
+            limit: number;
+        };
         /** TaskContextOut */
         TaskContextOut: {
             /** Order */
@@ -10034,6 +10463,11 @@ export interface components {
             priority: "low" | "normal" | "high";
             /** Due At */
             due_at?: string | null;
+            /**
+             * Reminder Enabled
+             * @default false
+             */
+            reminder_enabled: boolean;
             /** Reason */
             reason: string;
         };
@@ -10116,6 +10550,8 @@ export interface components {
             priority: "low" | "normal" | "high";
             /** Due At */
             due_at: string | null;
+            /** Reminder Enabled */
+            reminder_enabled: boolean;
             /**
              * Status
              * @enum {string}
@@ -10166,6 +10602,8 @@ export interface components {
             priority?: ("low" | "normal" | "high") | null;
             /** Due At */
             due_at?: string | null;
+            /** Reminder Enabled */
+            reminder_enabled?: boolean | null;
             /** Reason */
             reason: string;
         };
@@ -13772,6 +14210,248 @@ export interface operations {
             };
         };
     };
+    get_admin_promotions_api_v1_admin_promotions_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionListOut"];
+                };
+            };
+        };
+    };
+    create_admin_promotion_api_v1_admin_promotions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionRevisionCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionRevisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_admin_promotion_products_api_v1_admin_promotions_products_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionProductOption"][];
+                };
+            };
+        };
+    };
+    review_admin_promotion_api_v1_admin_promotions_revisions_review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionReviewIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionRevisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    submit_admin_promotion_api_v1_admin_promotions_revisions_submit_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionActionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionRevisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    schedule_admin_promotion_api_v1_admin_promotions_schedules_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionScheduleIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionScheduleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_admin_promotion_schedule_api_v1_admin_promotions_schedules__schedule_id__cancel_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                schedule_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionScheduleCancelIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionScheduleOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_admin_promotion_api_v1_admin_promotions__draft_id__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                draft_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionRevisionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionRevisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_admin_retention_api_v1_admin_reporting_retention_get: {
         parameters: {
             query?: {
@@ -14742,6 +15422,7 @@ export interface operations {
                 status?: ("pending" | "in_progress" | "blocked" | "completed") | null;
                 assignee_id?: string | null;
                 priority?: ("low" | "normal" | "high") | null;
+                overdue?: boolean;
                 page?: number;
                 limit?: number;
             };
@@ -14889,6 +15570,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TaskUpdated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_task_comments_api_v1_admin_tasks__task_id__comments_get: {
+        parameters: {
+            query?: {
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskCommentPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_task_comment_api_v1_admin_tasks__task_id__comments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TaskCommentCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskCommentOut"];
                 };
             };
             /** @description Validation Error */

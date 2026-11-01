@@ -87,6 +87,7 @@ test("@regression task_delegation_replays_and_preserves_conflicting_draft", asyn
   await page.getByLabel("Title", { exact: true }).fill(title);
   await page.getByLabel("Description", { exact: true }).fill("Synthetic test description");
   await page.getByLabel("Assigned to").selectOption({ label: "E2E Task Manager" });
+  await page.getByLabel("Due at", { exact: true }).fill("2000-01-01T00:00");
   await page.getByLabel("Reason for this change").fill("Delegating synthetic task");
   let originalBody: Record<string, unknown> | undefined;
   let receipt: { id: string; operation_id: string } | undefined;
@@ -123,6 +124,17 @@ test("@regression task_delegation_replays_and_preserves_conflicting_draft", asyn
   );
   expect(loaded.title).toBe(title);
   expect(loaded.version).toBe(1);
+  const comment = `Browser review note ${Date.now()}`;
+  await page.getByLabel("Add a comment", { exact: true }).fill(comment);
+  const postedComment = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.url().endsWith(`/admin/tasks/${receipt!.id}/comments`),
+  );
+  await page.getByRole("button", { name: "Post comment", exact: true }).click();
+  expect((await postedComment).status()).toBe(200);
+  await expect(page.getByText(comment, { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Add a comment", { exact: true })).toBeFocused();
   await page.getByRole("button", { name: "Edit task" }).click();
   await page.getByLabel("Title", { exact: true }).fill("Keep this draft");
   await page.getByLabel("Reason for this change").fill("Editing synthetic task");
@@ -177,6 +189,11 @@ test("@regression task_delegation_replays_and_preserves_conflicting_draft", asyn
   await page.goBack();
   await expect(page).toHaveURL(/section=tasks/);
   await expect(page.getByRole("heading", { name: "Changed elsewhere" })).toBeVisible();
+  const overdueFilter = page.getByRole("button", { name: "Show overdue tasks", exact: true });
+  await overdueFilter.click();
+  await expect(page).toHaveURL(/taskOverdue=true/);
+  await expect(page.getByRole("heading", { name: "Overdue tasks", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Changed elsewhere/ })).toBeVisible();
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,

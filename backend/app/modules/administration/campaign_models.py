@@ -46,6 +46,9 @@ class CampaignJob(Base):
     created_by: Mapped[int] = mapped_column(
         BigInteger, ForeignKey("portal_users.id", ondelete="RESTRICT"), nullable=False
     )
+    promotion_revision_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("promotion_revisions.id", ondelete="RESTRICT"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

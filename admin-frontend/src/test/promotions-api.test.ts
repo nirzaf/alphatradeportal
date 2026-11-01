@@ -1,0 +1,149 @@
+import { expect, it, vi } from "vitest";
+import { request } from "@alphatrade/shared/api";
+import {
+  broadcastPromotion,
+  cancelPromotionSchedule,
+  createPromotionRevision,
+  listPromotionProducts,
+  listPromotions,
+  previewPromotionAudience,
+  reviewPromotionRevision,
+  schedulePromotionBanner,
+  submitPromotionRevision,
+  updatePromotionRevision,
+} from "@/api/promotions";
+import type { PromotionRevision, PromotionRevisionDraft } from "@/api/promotions";
+
+vi.mock("@alphatrade/shared/api", () => ({ request: vi.fn() }));
+
+const revision: PromotionRevision = {
+  draftId: "draft/1",
+  revisionId: "revision-1",
+  version: 3,
+  createdBy: "2",
+  createdAt: "2026-10-31T00:00:00Z",
+  productId: 7,
+  productName: "Tea",
+  assetUrl: "https://cdn.example.test/tea.webp",
+  destinationUrl: "https://buyer.example.test/?product=7",
+  captionEn: "Tea offer",
+  captionTa: "தேநீர்",
+  captionSi: "තේ",
+  campaignType: "promotional_offers",
+  audience: { province: "Western" },
+  contentHash: "a".repeat(64),
+  status: "approved",
+  latestReason: "Reviewed independently",
+};
+
+it("serializes revision, review, schedule, preview and campaign requests", async () => {
+  const signal = new AbortController().signal;
+  const draft: PromotionRevisionDraft = {
+    productId: 7,
+    captionEn: "Tea offer",
+    captionTa: "தேநீர்",
+    captionSi: "තේ",
+    campaignType: "promotional_offers",
+    audience: { province: "Western" },
+    reason: "Prepare the campaign draft",
+  };
+  vi.spyOn(crypto, "randomUUID").mockReturnValue("generated-operation");
+
+  await listPromotionProducts(signal);
+  expect(request).toHaveBeenLastCalledWith("/admin/promotions/products", { signal });
+  await listPromotions();
+  expect(request).toHaveBeenLastCalledWith("/admin/promotions", { signal: undefined });
+  await createPromotionRevision(draft);
+  expect(request).toHaveBeenLastCalledWith("/admin/promotions", {
+    method: "POST",
+    body: JSON.stringify({ ...draft, operationId: "generated-operation" }),
+  });
+  await updatePromotionRevision("draft/1", { ...draft, expectedVersion: 3 }, "update-op");
+  expect(request).toHaveBeenLastCalledWith("/admin/promotions/draft%2F1", {
+    method: "PUT",
+    body: JSON.stringify({ ...draft, expectedVersion: 3, operationId: "update-op" }),
+  });
+  await submitPromotionRevision(revision.revisionId, "Submit for review");
+  expect(request).toHaveBeenLastCalledWith("/admin/promotions/revisions/submit", {
+    method: "POST",
+    body: JSON.stringify({
+      operationId: "generated-operation",
+      revisionId: revision.revisionId,
+      reason: "Submit for review",
+    }),
+  });
+  await reviewPromotionRevision(revision.revisionId, "approve", "Independent review", "review-op");
+  expect(request).toHaveBeenLastCalledWith("/admin/promotions/revisions/review", {
+    method: "POST",
+    body: JSON.stringify({
+      operationId: "review-op",
+      revisionId: revision.revisionId,
+      action: "approve",
+      reason: "Independent review",
+    }),
+  });
+
+  const schedule = {
+    revisionId: revision.revisionId,
+    expectedVersion: 3,
+    startsAt: "2026-11-01T00:00:00Z",
+    endsAt: "2026-11-02T00:00:00Z",
+    reason: "Schedule the approved banner",
+  };
+  await schedulePromotionBanner(schedule);
+  expect(request).toHaveBeenLastCalledWith("/admin/promotions/schedules", {
+    method: "POST",
+    body: JSON.stringify({ ...schedule, operationId: "generated-operation" }),
+  });
+  await cancelPromotionSchedule(4, 5, "Retire this schedule");
+  expect(request).toHaveBeenLastCalledWith("/admin/promotions/schedules/4/cancel", {
+    method: "POST",
+    body: JSON.stringify({
+      operationId: "generated-operation",
+      expectedVersion: 5,
+      reason: "Retire this schedule",
+    }),
+  });
+  await previewPromotionAudience(revision);
+  expect(request).toHaveBeenLastCalledWith("/admin/business-content/broadcast/preview", {
+    method: "POST",
+    body: JSON.stringify({ promotionRevisionId: revision.revisionId, audience: revision.audience }),
+  });
+  await broadcastPromotion({
+    idempotencyKey: "campaign-op",
+    promotionRevisionId: revision.revisionId,
+    expectedAudienceCount: 8,
+    audience: revision.audience,
+  });
+  expect(request).toHaveBeenLastCalledWith("/admin/business-content/broadcast", {
+    method: "POST",
+    headers: { "Idempotency-Key": "campaign-op" },
+    noAutomaticRetry: true,
+    body: JSON.stringify({
+      promotionRevisionId: revision.revisionId,
+      expectedAudienceCount: 8,
+      audience: revision.audience,
+    }),
+  });
+});
+
+it("omits empty campaign audiences from preview and broadcast requests", async () => {
+  const withoutAudience = { ...revision, audience: {} };
+  await previewPromotionAudience(withoutAudience);
+  expect(request).toHaveBeenLastCalledWith("/admin/business-content/broadcast/preview", {
+    method: "POST",
+    body: JSON.stringify({ promotionRevisionId: revision.revisionId }),
+  });
+  await broadcastPromotion({
+    idempotencyKey: "all-buyers",
+    promotionRevisionId: revision.revisionId,
+    expectedAudienceCount: 0,
+    audience: {},
+  });
+  expect(request).toHaveBeenLastCalledWith("/admin/business-content/broadcast", {
+    method: "POST",
+    headers: { "Idempotency-Key": "all-buyers" },
+    noAutomaticRetry: true,
+    body: JSON.stringify({ promotionRevisionId: revision.revisionId, expectedAudienceCount: 0 }),
+  });
+});

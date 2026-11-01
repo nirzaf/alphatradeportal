@@ -5771,6 +5771,366 @@
         "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
       }
     },
+    "/api/v1/admin/promotions": {
+      "get": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Get Admin Promotions",
+        "operationId": "get_admin_promotions_api_v1_admin_promotions_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionListOut"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      },
+      "post": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Create Admin Promotion",
+        "operationId": "create_admin_promotion_api_v1_admin_promotions_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionRevisionCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionRevisionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/promotions/products": {
+      "get": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Get Admin Promotion Products",
+        "operationId": "get_admin_promotion_products_api_v1_admin_promotions_products_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PromotionProductOption"
+                  },
+                  "type": "array",
+                  "title": "Response Get Admin Promotion Products Api V1 Admin Promotions Products Get"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/promotions/revisions/review": {
+      "post": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Review Admin Promotion",
+        "operationId": "review_admin_promotion_api_v1_admin_promotions_revisions_review_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionReviewIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionRevisionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/promotions/revisions/submit": {
+      "post": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Submit Admin Promotion",
+        "operationId": "submit_admin_promotion_api_v1_admin_promotions_revisions_submit_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionActionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionRevisionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/promotions/schedules": {
+      "post": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Schedule Admin Promotion",
+        "operationId": "schedule_admin_promotion_api_v1_admin_promotions_schedules_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionScheduleIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionScheduleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/promotions/schedules/{schedule_id}/cancel": {
+      "post": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Cancel Admin Promotion Schedule",
+        "operationId": "cancel_admin_promotion_schedule_api_v1_admin_promotions_schedules__schedule_id__cancel_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "schedule_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Schedule Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionScheduleCancelIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionScheduleOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
+    "/api/v1/admin/promotions/{draft_id}": {
+      "put": {
+        "tags": [
+          "business-content"
+        ],
+        "summary": "Update Admin Promotion",
+        "operationId": "update_admin_promotion_api_v1_admin_promotions__draft_id__put",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "draft_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Draft Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionRevisionUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionRevisionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/v1/admin/reporting/retention": {
       "get": {
         "tags": [
@@ -8100,6 +8460,16 @@
             }
           },
           {
+            "name": "overdue",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Overdue"
+            }
+          },
+          {
             "name": "page",
             "in": "query",
             "required": false,
@@ -8343,6 +8713,134 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TaskUpdated"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
+      }
+    },
+    "/api/v1/admin/tasks/{task_id}/comments": {
+      "get": {
+        "tags": [
+          "internal-tasks"
+        ],
+        "summary": "Get Task Comments",
+        "operationId": "get_task_comments_api_v1_admin_tasks__task_id__comments_get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 2147483647,
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 25,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCommentPage"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires active Admin or Catalog Staff with email OTP, or elevated Super Admin.**"
+      },
+      "post": {
+        "tags": [
+          "internal-tasks"
+        ],
+        "summary": "Post Task Comment",
+        "operationId": "post_task_comment_api_v1_admin_tasks__task_id__comments_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "task_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Task Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TaskCommentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskCommentOut"
                 }
               }
             }
@@ -17243,7 +17741,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               }
             ],
             "title": "Price"
@@ -17301,7 +17800,8 @@
                 "minimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -17316,7 +17816,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -17927,6 +18428,18 @@
           "stockAlertSms": {
             "type": "boolean",
             "title": "Stockalertsms"
+          },
+          "orderUpdateInApp": {
+            "type": "boolean",
+            "title": "Orderupdateinapp"
+          },
+          "orderUpdateEmail": {
+            "type": "boolean",
+            "title": "Orderupdateemail"
+          },
+          "orderUpdateSms": {
+            "type": "boolean",
+            "title": "Orderupdatesms"
           }
         },
         "type": "object",
@@ -17936,7 +18449,10 @@
           "promotionalSms",
           "stockAlertInApp",
           "stockAlertEmail",
-          "stockAlertSms"
+          "stockAlertSms",
+          "orderUpdateInApp",
+          "orderUpdateEmail",
+          "orderUpdateSms"
         ],
         "title": "BuyerNotificationPreferences"
       },
@@ -18007,6 +18523,39 @@
               }
             ],
             "title": "Stockalertsms"
+          },
+          "orderUpdateInApp": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orderupdateinapp"
+          },
+          "orderUpdateEmail": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orderupdateemail"
+          },
+          "orderUpdateSms": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Orderupdatesms"
           }
         },
         "additionalProperties": false,
@@ -18084,6 +18633,7 @@
           },
           "spend": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Spend"
           },
           "orders": {
@@ -18307,6 +18857,17 @@
               }
             ],
             "title": "Expectedaudiencecount"
+          },
+          "promotionRevisionId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Promotionrevisionid"
           }
         },
         "additionalProperties": false,
@@ -18693,6 +19254,7 @@
           },
           "price": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Price"
           },
           "pricedForQuantity": {
@@ -18708,7 +19270,8 @@
           "oldPrice": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -24863,6 +25426,7 @@
           },
           "total": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           },
           "items": {
@@ -24930,6 +25494,7 @@
           },
           "total": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           },
           "currency": {
@@ -25290,7 +25855,8 @@
                 "type": "number"
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -25474,6 +26040,7 @@
           },
           "unit_price": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Unit Price"
           },
           "price_unit": {
@@ -25528,7 +26095,8 @@
           "original_price": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -25539,7 +26107,8 @@
           "line_total": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -25627,6 +26196,7 @@
           },
           "amount": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Amount"
           },
           "status": {
@@ -25729,6 +26299,7 @@
           },
           "amount": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Amount"
           },
           "status": {
@@ -25797,14 +26368,17 @@
           },
           "grossOrderValue": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Grossordervalue"
           },
           "periodGrossOrderValue": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Periodgrossordervalue"
           },
           "averageOrderValue": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Averageordervalue"
           },
           "statusBreakdown": {
@@ -26654,6 +27228,7 @@
           },
           "grossOrderValue": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Grossordervalue"
           },
           "totalProducts": {
@@ -27207,10 +27782,12 @@
           },
           "expected": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Expected"
           },
           "current": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Current"
           },
           "expected_price_unit": {
@@ -27436,7 +28013,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               }
             ],
             "title": "Price"
@@ -27494,7 +28072,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -27674,7 +28253,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -27734,7 +28314,8 @@
                 "minimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -27749,7 +28330,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -27983,7 +28565,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               }
             ],
             "title": "Price"
@@ -28041,7 +28624,8 @@
                 "minimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -28056,7 +28640,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -28313,6 +28898,7 @@
           },
           "price": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Price"
           },
           "pricedForQuantity": {
@@ -28328,7 +28914,8 @@
           "oldPrice": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -28559,6 +29146,474 @@
         "title": "ProfileUpdate",
         "description": "Buyer self-service profile fields."
       },
+      "PromotionActionIn": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "revisionId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 36,
+            "title": "Revisionid"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "revisionId",
+          "reason"
+        ],
+        "title": "PromotionActionIn"
+      },
+      "PromotionListOut": {
+        "properties": {
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/PromotionRevisionOut"
+            },
+            "type": "array",
+            "title": "Revisions"
+          },
+          "schedules": {
+            "items": {
+              "$ref": "#/components/schemas/PromotionScheduleOut"
+            },
+            "type": "array",
+            "title": "Schedules"
+          },
+          "scheduleVersion": {
+            "type": "integer",
+            "title": "Scheduleversion"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revisions",
+          "schedules",
+          "scheduleVersion"
+        ],
+        "title": "PromotionListOut"
+      },
+      "PromotionProductOption": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "assetUrl": {
+            "type": "string",
+            "title": "Asseturl"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "assetUrl"
+        ],
+        "title": "PromotionProductOption"
+      },
+      "PromotionReviewIn": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "revisionId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 36,
+            "title": "Revisionid"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject",
+              "revoke"
+            ],
+            "title": "Action"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "revisionId",
+          "reason",
+          "action"
+        ],
+        "title": "PromotionReviewIn"
+      },
+      "PromotionRevisionCreate": {
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Productid"
+          },
+          "captionEn": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Captionen"
+          },
+          "captionTa": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Captionta"
+          },
+          "captionSi": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Captionsi"
+          },
+          "campaignType": {
+            "type": "string",
+            "enum": [
+              "new_products",
+              "promotional_offers"
+            ],
+            "title": "Campaigntype"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/CampaignAudience"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "productId",
+          "captionEn",
+          "captionTa",
+          "captionSi",
+          "campaignType",
+          "reason",
+          "operationId"
+        ],
+        "title": "PromotionRevisionCreate"
+      },
+      "PromotionRevisionOut": {
+        "properties": {
+          "draftId": {
+            "type": "string",
+            "title": "Draftid"
+          },
+          "revisionId": {
+            "type": "string",
+            "title": "Revisionid"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "createdBy": {
+            "type": "string",
+            "title": "Createdby"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Createdat"
+          },
+          "productId": {
+            "type": "integer",
+            "title": "Productid"
+          },
+          "productName": {
+            "type": "string",
+            "title": "Productname"
+          },
+          "assetUrl": {
+            "type": "string",
+            "title": "Asseturl"
+          },
+          "destinationUrl": {
+            "type": "string",
+            "title": "Destinationurl"
+          },
+          "captionEn": {
+            "type": "string",
+            "title": "Captionen"
+          },
+          "captionTa": {
+            "type": "string",
+            "title": "Captionta"
+          },
+          "captionSi": {
+            "type": "string",
+            "title": "Captionsi"
+          },
+          "campaignType": {
+            "type": "string",
+            "title": "Campaigntype"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/CampaignAudience"
+          },
+          "contentHash": {
+            "type": "string",
+            "title": "Contenthash"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "submitted",
+              "approved",
+              "rejected",
+              "revoked"
+            ],
+            "title": "Status"
+          },
+          "latestReason": {
+            "type": "string",
+            "title": "Latestreason"
+          }
+        },
+        "type": "object",
+        "required": [
+          "draftId",
+          "revisionId",
+          "version",
+          "createdBy",
+          "createdAt",
+          "productId",
+          "productName",
+          "assetUrl",
+          "destinationUrl",
+          "captionEn",
+          "captionTa",
+          "captionSi",
+          "campaignType",
+          "audience",
+          "contentHash",
+          "status",
+          "latestReason"
+        ],
+        "title": "PromotionRevisionOut"
+      },
+      "PromotionRevisionUpdate": {
+        "properties": {
+          "productId": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Productid"
+          },
+          "captionEn": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Captionen"
+          },
+          "captionTa": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Captionta"
+          },
+          "captionSi": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Captionsi"
+          },
+          "campaignType": {
+            "type": "string",
+            "enum": [
+              "new_products",
+              "promotional_offers"
+            ],
+            "title": "Campaigntype"
+          },
+          "audience": {
+            "$ref": "#/components/schemas/CampaignAudience"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          },
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedversion"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "productId",
+          "captionEn",
+          "captionTa",
+          "captionSi",
+          "campaignType",
+          "reason",
+          "operationId",
+          "expectedVersion"
+        ],
+        "title": "PromotionRevisionUpdate"
+      },
+      "PromotionScheduleCancelIn": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Expectedversion"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "expectedVersion",
+          "reason"
+        ],
+        "title": "PromotionScheduleCancelIn"
+      },
+      "PromotionScheduleIn": {
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operationid"
+          },
+          "revisionId": {
+            "type": "string",
+            "maxLength": 36,
+            "minLength": 36,
+            "title": "Revisionid"
+          },
+          "expectedVersion": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Expectedversion"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Startsat"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Endsat"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 10,
+            "title": "Reason"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operationId",
+          "revisionId",
+          "expectedVersion",
+          "startsAt",
+          "endsAt",
+          "reason"
+        ],
+        "title": "PromotionScheduleIn"
+      },
+      "PromotionScheduleOut": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "revisionId": {
+            "type": "string",
+            "title": "Revisionid"
+          },
+          "revisionVersion": {
+            "type": "integer",
+            "title": "Revisionversion"
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Startsat"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Endsat"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "revisionId",
+          "revisionVersion",
+          "startsAt",
+          "endsAt",
+          "version",
+          "active"
+        ],
+        "title": "PromotionScheduleOut"
+      },
       "QueueHealthDetail": {
         "properties": {
           "status": {
@@ -28747,6 +29802,7 @@
           },
           "total": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           },
           "createdAt": {
@@ -29209,7 +30265,8 @@
           "current_price": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -29231,7 +30288,8 @@
           "historical_price": {
             "anyOf": [
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
               },
               {
                 "type": "null"
@@ -29440,6 +30498,7 @@
           },
           "rate": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Rate"
           },
           "snapshotDate": {
@@ -32401,6 +33460,7 @@
           },
           "total": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           }
         },
@@ -32430,6 +33490,7 @@
           },
           "total": {
             "type": "string",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           }
         },
@@ -33488,6 +34549,107 @@
         ],
         "title": "TaskAssigneePage"
       },
+      "TaskCommentCreate": {
+        "properties": {
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operation Id"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "operation_id",
+          "body"
+        ],
+        "title": "TaskCommentCreate"
+      },
+      "TaskCommentOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "task_id": {
+            "type": "string",
+            "title": "Task Id"
+          },
+          "author_id": {
+            "type": "string",
+            "title": "Author Id"
+          },
+          "author_name": {
+            "type": "string",
+            "title": "Author Name"
+          },
+          "body": {
+            "type": "string",
+            "title": "Body"
+          },
+          "operation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Operation Id"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "replayed": {
+            "type": "boolean",
+            "title": "Replayed",
+            "default": false
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "task_id",
+          "author_id",
+          "author_name",
+          "body",
+          "operation_id",
+          "created_at"
+        ],
+        "title": "TaskCommentOut"
+      },
+      "TaskCommentPage": {
+        "properties": {
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/TaskCommentOut"
+            },
+            "type": "array",
+            "title": "Rows"
+          },
+          "total_count": {
+            "type": "integer",
+            "title": "Total Count"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "limit": {
+            "type": "integer",
+            "title": "Limit"
+          }
+        },
+        "type": "object",
+        "required": [
+          "rows",
+          "total_count",
+          "page",
+          "limit"
+        ],
+        "title": "TaskCommentPage"
+      },
       "TaskContextOut": {
         "properties": {
           "order": {
@@ -33675,6 +34837,11 @@
               }
             ],
             "title": "Due At"
+          },
+          "reminder_enabled": {
+            "type": "boolean",
+            "title": "Reminder Enabled",
+            "default": false
           },
           "reason": {
             "type": "string",
@@ -33897,6 +35064,10 @@
             ],
             "title": "Due At"
           },
+          "reminder_enabled": {
+            "type": "boolean",
+            "title": "Reminder Enabled"
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -33972,6 +35143,7 @@
           "created_by",
           "priority",
           "due_at",
+          "reminder_enabled",
           "status",
           "version",
           "created_at",
@@ -34081,6 +35253,17 @@
               }
             ],
             "title": "Due At"
+          },
+          "reminder_enabled": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reminder Enabled"
           },
           "reason": {
             "type": "string",
@@ -34923,7 +36106,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               }
             ],
             "title": "Price"
@@ -34981,7 +36165,8 @@
                 "minimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -34996,7 +36181,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
@@ -35190,7 +36376,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               }
             ],
             "title": "Price"
@@ -35248,7 +36435,8 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string"
+                "type": "string",
+                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
               },
               {
                 "type": "null"
