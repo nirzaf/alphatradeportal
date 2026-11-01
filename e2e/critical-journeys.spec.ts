@@ -1,5 +1,7 @@
+import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
+import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import {
   ADMIN_URL,
@@ -20,6 +22,45 @@ const STAGED_IMAGE_PATTERN = new RegExp(
   `${TEST_RUSTFS_PUBLIC_URL.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/(?:products/staged|media)/`,
 );
 let criticalJourneyOrderNumber: string | undefined;
+
+function provisionPendingBuyer(): string {
+  const connection = process.env.TEST_DATABASE_PSQL_URL;
+  if (!connection)
+    throw new Error("An isolated test database is required for Super Admin journeys");
+  const parsed = new URL(connection);
+  if (
+    !["test-db", "127.0.0.1", "localhost"].includes(parsed.hostname) ||
+    parsed.pathname !== "/alphatrade_test"
+  ) {
+    throw new Error("Super Admin browser fixtures require the isolated AlphaTrade test database");
+  }
+  const identity = randomUUID();
+  const account = randomUUID();
+  const email = `approval-${identity}@e2e.example.com`;
+  const sql = `BEGIN;
+    INSERT INTO auth_users(id,name,email,email_verified,created_at,updated_at)
+      VALUES ('${identity}','E2E Pending Buyer','${email}',true,NOW(),NOW());
+    INSERT INTO auth_accounts(id,user_id,account_id,provider_id,issuer,password,created_at,updated_at)
+      SELECT '${account}','${identity}','${identity}','credential','local:credential',password,NOW(),NOW()
+      FROM auth_accounts
+      WHERE user_id=(SELECT auth_user_id FROM portal_users WHERE lower(email)='admin@e2e.example.com')
+        AND provider_id='credential'
+      LIMIT 1;
+    INSERT INTO portal_users(auth_user_id,business_name,contact_name,email,role,status)
+      VALUES ('${identity}','E2E Pending Business','E2E Pending Buyer','${email}','buyer','pending_approval');
+    COMMIT;`;
+  execFileSync("psql", ["-X", "-v", "ON_ERROR_STOP=1", "-q", "-d", "alphatrade_test", "-c", sql], {
+    env: {
+      ...process.env,
+      PGHOST: parsed.hostname,
+      PGPORT: parsed.port || "5432",
+      PGUSER: decodeURIComponent(parsed.username),
+      PGPASSWORD: decodeURIComponent(parsed.password),
+    },
+    stdio: "pipe",
+  });
+  return email;
+}
 
 test.describe.configure({ mode: "serial" });
 
@@ -468,6 +509,7 @@ test("@regression super admin completes the hardened control-plane and password-
   page,
 }) => {
   const superAdminEmail = "superadmin@e2e.example.com";
+  const pendingBuyerEmail = provisionPendingBuyer();
   await page.route("**/api/v1/super-admin/cockpit/summary*", (route) =>
     route.fulfill({
       json: {
@@ -689,17 +731,15 @@ test("@regression super admin completes the hardened control-plane and password-
   ).toBeVisible();
 
   await navigation.getByRole("link", { name: "All users" }).click();
-  const rejectedBuyer = page.getByRole("row").filter({ hasText: "pending@e2e.example.com" });
-  await rejectedBuyer.getByRole("button", { name: "active" }).click();
+  const pendingBuyerRow = page.getByRole("row").filter({ hasText: pendingBuyerEmail });
+  await pendingBuyerRow.getByRole("button", { name: "active" }).click();
   let actionDialog = page.getByRole("dialog");
   await actionDialog
     .getByLabel("Reason for this privileged action")
     .fill("Approve the corrected deterministic buyer account");
-  await actionDialog
-    .getByLabel(/Type pending@e2e\.example\.com to confirm/)
-    .fill("pending@e2e.example.com");
+  await actionDialog.getByLabel(/Type .* to confirm/).fill(pendingBuyerEmail);
   await actionDialog.getByRole("button", { name: "Confirm" }).click();
-  await expect(rejectedBuyer).toContainText("Active");
+  await expect(pendingBuyerRow).toContainText("Active");
 
   await navigation.getByRole("link", { name: "System settings" }).click();
   const maintenanceMode = page.getByLabel("Buyer maintenance mode");

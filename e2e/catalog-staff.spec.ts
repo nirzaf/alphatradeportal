@@ -249,14 +249,20 @@ test("@regression Admin manages restricted Catalog Staff and disable blocks an e
       },
     );
     expect(policyDenied.status()).toBe(422);
-    const published = await staffContext.request.patch(`${API_URL}/api/v1/admin/business-content`, {
-      headers,
-      data: {
-        values: { promo_banner_active: false },
-        reason: "Restricted staff banner permission test",
+    const legacyBannerChange = await staffContext.request.patch(
+      `${API_URL}/api/v1/admin/business-content`,
+      {
+        headers,
+        data: {
+          values: { promo_banner_active: false },
+          reason: "Restricted staff banner permission test",
+        },
       },
+    );
+    expect(legacyBannerChange.status()).toBe(409);
+    expect(await legacyBannerChange.json()).toMatchObject({
+      detail: "PROMOTION_WORKFLOW_REQUIRED",
     });
-    expect(published.status()).toBe(200);
     // Ownership denial is tested while the signed session is still valid;
     // after restriction, the stronger live-session gate rejects the old JWT.
     const escalation = await staffContext.request.patch(
