@@ -51,6 +51,7 @@ export function readAdminQuery(params = new URLSearchParams(window.location.sear
     ...readSalesQuery(params),
     taskId: locationIdentity(params.get("taskId")),
     taskReturn: params.get("taskReturn") === "true",
+    taskOverdue: params.get("taskOverdue") === "true",
     inventoryTab: (["balances", "movements", "adjustments", "counts"].includes(
       params.get("inventoryTab") ?? "",
     )

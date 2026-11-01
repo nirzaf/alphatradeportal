@@ -3,10 +3,13 @@ set -euo pipefail
 
 repo_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$repo_dir"
+# shellcheck source=scripts/test-environment.sh
+source "$repo_dir/scripts/test-environment.sh"
 
 integration_database_url="${TEST_DATABASE_URL:-}"
 unset TEST_DATABASE_URL
 artifact_dir="$repo_dir/test-artifacts/coverage"
+integration_report=""
 mkdir -p "$artifact_dir"
 python3 -m pytest -m "not integration" \
   --cov=backend/app \
@@ -16,12 +19,16 @@ python3 -m pytest -m "not integration" \
   backend/tests
 if [ -n "$integration_database_url" ]; then
   export TEST_DATABASE_URL="$integration_database_url"
+  bash "$repo_dir/scripts/prepare-test-database.sh"
   python3 -m pytest -m integration \
     --cov=backend/app \
     --cov-branch \
     --cov-append \
     --cov-report= \
     backend/tests/integration
+elif [ "${TEST_INTEGRATION_COVERAGE:-}" = true ]; then
+  integration_report="$artifact_dir/backend-integration.xml"
+  bash "$repo_dir/scripts/run-backend-integration-coverage.sh" "$integration_report"
 fi
 python3 -m coverage report --show-missing --fail-under=55
 python3 -m coverage xml -o backend/coverage.xml
@@ -42,6 +49,9 @@ if git rev-parse --verify origin/main >/dev/null 2>&1; then
     packages/shared/coverage/cobertura-coverage.xml
     auth-service/coverage/cobertura-coverage.xml
   )
+  if [ -n "$integration_report" ]; then
+    coverage_reports+=("$integration_report")
+  fi
   python3 scripts/verify-coverage-sources.py "${coverage_reports[@]}"
   python3 -m diff_cover.diff_cover_tool \
     "${coverage_reports[@]}" \

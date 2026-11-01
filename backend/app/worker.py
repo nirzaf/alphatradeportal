@@ -14,6 +14,7 @@ from app.modules.catalog.worker import (
 from app.modules.feedback.worker import feedback_artifact_cleanup_loop
 from app.modules.media.worker import media_enhancement_worker_loop
 from app.modules.notifications.public import (
+    create_notification,
     notify_image_enhancement_ready,
     publish_stock_changed,
 )
@@ -28,10 +29,14 @@ from app.modules.orders.worker import (
     invoice_cleanup_worker_loop,
     reservation_expiry_worker_loop,
 )
+from app.modules.tasks.worker import task_reminder_worker_loop
 from app.platform.concurrency import close_cpu_executor
 from app.platform.database.database import engine
 from app.platform.http.client import close_http_clients
-from app.platform.notification_hooks import register_image_enhancement_notifier
+from app.platform.notification_hooks import (
+    register_image_enhancement_notifier,
+    register_notification_writer,
+)
 from app.platform.observability.observability import log_event
 from app.platform.observability.worker_heartbeat import touch_worker_heartbeat
 from app.platform.settings.config import settings
@@ -45,6 +50,7 @@ def _worker_loops():
         ("outbox", lambda: outbox_flush_loop(runtime_settings_provider=get_values)),
         ("campaign_fanout", campaign_fanout_worker_loop),
         ("stock_alert", stock_alert_worker_loop),
+        ("task_reminder", task_reminder_worker_loop),
         ("product_image", image_enhancement_worker_loop),
         ("image_variants", image_variant_worker_loop),
         ("media", media_enhancement_worker_loop),
@@ -60,7 +66,7 @@ def _worker_loops():
     if settings.worker_group == "all":
         return loops
     groups = {
-        "notification": {"outbox", "campaign_fanout", "stock_alert"},
+        "notification": {"outbox", "campaign_fanout", "stock_alert", "task_reminder"},
         "media": {"product_image", "image_variants", "media", "invoice_cleanup"},
         "maintenance": {
             "product_upload",
@@ -103,6 +109,7 @@ async def worker_heartbeat_loop() -> None:
 async def main() -> None:
     """Run all background worker loops supervised under an asyncio.TaskGroup."""
     register_settings_provider(get_values)
+    register_notification_writer(create_notification)
     # Enhancement jobs complete inside the dedicated media worker rather than
     # the FastAPI process. Register the same application-owned notifier here so
     # successful product and Media Gallery jobs create the promised in-app

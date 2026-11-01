@@ -26,6 +26,7 @@ import { readAdminQuery, updateAdminQuery } from "../adminDashboardQuery";
 import { utcToColomboInput } from "../scheduledOfferForm";
 import TaskEditor from "./TaskEditor";
 import TaskContextFields from "./TaskContextFields";
+import TaskComments from "./TaskComments";
 import TaskStateActions from "./TaskStateActions";
 
 type Props = { scope: string; onDirtyChange?: (dirty: boolean) => void };
@@ -61,7 +62,9 @@ function TaskWorkspace({
   const client = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
-  const taskId = readAdminQuery(new URLSearchParams(location.search)).taskId;
+  const routeState = readAdminQuery(new URLSearchParams(location.search));
+  const taskId = routeState.taskId;
+  const overdue = routeState.taskOverdue;
   const prefix = useMemo(() => ["admin", "tasks", scope] as const, [scope]);
   const pendingKey = useMemo(() => [...prefix, "pending-create"] as const, [prefix]);
   const [pending, setPending] = useState<TaskCreate | null>(
@@ -92,8 +95,8 @@ function TaskWorkspace({
   const statusValue = useRef<HTMLElement>(null);
   const returnFocus = useRef<"create" | "edit" | null>(null);
   const list = useQuery({
-    queryKey: [...prefix, "list", page],
-    queryFn: ({ signal }) => listTasks(page, signal),
+    queryKey: [...prefix, "list", page, overdue],
+    queryFn: ({ signal }) => listTasks(page, overdue, signal),
     retry: false,
     gcTime: 0,
     enabled: !forbidden,
@@ -488,6 +491,13 @@ function TaskWorkspace({
                   }}
                 />
               )}
+              <TaskComments
+                key={`comments:${scope}:${selected.id}`}
+                taskId={selected.id}
+                scope={scope}
+                canWrite={manage || canUpdate}
+                onForbidden={failClosed}
+              />
               <section
                 className="space-y-2 border-t border-slate-200 pt-3"
                 aria-label={t("tasksHistory")}
@@ -549,6 +559,29 @@ function TaskWorkspace({
       )}
       {!taskId && !editor && (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 p-4">
+            <h2 className="font-semibold">{overdue ? t("tasksOverdue") : t("tasksAll")}</h2>
+            <button
+              type="button"
+              className={button}
+              aria-pressed={overdue}
+              onClick={() => {
+                setPage(1);
+                navigate(
+                  {
+                    pathname: location.pathname,
+                    search: `?${updateAdminQuery(location.search, {
+                      section: "tasks",
+                      taskOverdue: overdue ? undefined : true,
+                    })}`,
+                  },
+                  { replace: true },
+                );
+              }}
+            >
+              {overdue ? t("tasksShowAll") : t("tasksShowOverdue")}
+            </button>
+          </div>
           {list.isPending && (
             <p role="status" className="p-4">
               {t("tasksLoading")}

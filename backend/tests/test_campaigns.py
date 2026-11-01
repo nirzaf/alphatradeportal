@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 from app.modules.administration import campaigns
@@ -73,6 +75,7 @@ def make_job(**overrides):
         "banner_url": "https://cdn.example.test/banner.webp",
         "link_url": "https://example.test/catalog",
         "created_by": 1,
+        "promotion_revision_id": "revision-1",
         "status": "queued",
         "processed_count": 0,
         "notifications_queued": 0,
@@ -113,6 +116,7 @@ async def test_campaign_creation_lookup_and_serialization(monkeypatch):
         link_url=job.link_url,
         created_by=1,
         idempotency_key="request-1",
+        promotion_revision_id=job.promotion_revision_id,
     )
     fetched = await campaigns.get_campaign_job(db, job.id)
     payload = campaigns.serialize_campaign(created)
@@ -151,6 +155,16 @@ async def test_process_campaign_completes_when_no_buyers_and_detects_lost_claim(
     job = make_job(status="processing", lock_token="token")
     complete = Session([Result(value=job), Result(rows=[])])
     session_factory(monkeypatch, lost, complete)
+    monkeypatch.setattr(
+        "app.modules.administration.promotion_service.approved_promotion_revision",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                asset_url_snapshot=job.banner_url,
+                destination_url=job.link_url,
+                campaign_type=job.campaign_type,
+            )
+        ),
+    )
     lease = campaigns.CampaignLease(job.id, "token")
 
     assert await campaigns._process_campaign_batch(lease) == "claim_lost"
@@ -178,6 +192,16 @@ async def test_process_campaign_batches_recipients_and_skips_existing_rows(monke
         ]
     )
     session_factory(monkeypatch, session)
+    monkeypatch.setattr(
+        "app.modules.administration.promotion_service.approved_promotion_revision",
+        AsyncMock(
+            return_value=SimpleNamespace(
+                asset_url_snapshot=job.banner_url,
+                destination_url=job.link_url,
+                campaign_type=job.campaign_type,
+            )
+        ),
+    )
 
     outcome = await campaigns._process_campaign_batch(campaigns.CampaignLease(job.id, "token"))
 

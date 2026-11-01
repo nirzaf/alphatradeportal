@@ -7,9 +7,11 @@ from uuid import uuid4
 import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
+from app.modules.buyers.models import BuyerNotificationPreference
 from app.modules.orders.activity_models import OrderOperationalNote
+from app.modules.orders.models import Order
 from app.platform.database.database import async_session, engine
-from sqlalchemy import text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 
 from .test_access_control import install_real_verifier
@@ -29,7 +31,7 @@ async def seed_order(db):
     return await db.scalar(
         text("""
         INSERT INTO orders(order_number,buyer_id,total_amount,item_count,status,currency,notes)
-        SELECT 'ACTIVITY-QA',id,0,0,'submitted','LKR','Buyer-visible purchase note'
+        SELECT 'ACTIVITY-' || substr(md5(random()::text),1,12),id,0,0,'submitted','LKR','Buyer-visible purchase note'
         FROM portal_users WHERE auth_user_id='integration-buyer' RETURNING id
     """)
     )
@@ -169,6 +171,9 @@ async def test_notes_reject_updates_and_deletes_and_keep_authorship():
 async def test_notes_are_not_in_shared_order_projection(api_client):
     async with engine.begin() as db:
         order = await seed_order(db)
+        order_number = await db.scalar(
+            text("SELECT order_number FROM orders WHERE id=:id"), {"id": order}
+        )
         await insert_note(db, order)
         await db.execute(
             text("""
@@ -179,7 +184,7 @@ async def test_notes_are_not_in_shared_order_projection(api_client):
             {"id": order},
         )
     response = await api_client.get(
-        "/api/v1/orders/ACTIVITY-QA", headers={"Authorization": "Bearer buyer-token"}
+        f"/api/v1/orders/{order_number}", headers={"Authorization": "Bearer buyer-token"}
     )
     assert response.status_code == 200
     data = response.json()
@@ -274,6 +279,80 @@ async def test_activity_captures_support_operator_without_identity_secrets(api_c
         "integration-admin",
     ]:
         assert private not in response.text
+
+
+async def test_order_status_update_preferences_suppress_only_optional_alerts():
+    from app.modules.notifications.email_outbox import EmailOutbox
+    from app.modules.notifications.models import Notification
+    from app.modules.notifications.sms_outbox import SmsOutbox
+    from app.modules.orders.lifecycle import transition_order_lifecycle
+
+    async with async_session() as db, db.begin():
+        order_id = await seed_order(db)
+        order = await db.get(Order, order_id)
+        assert order is not None
+        await db.merge(
+            BuyerNotificationPreference(
+                buyer_id=order.buyer_id,
+                promotional_in_app=True,
+                promotional_email=True,
+                promotional_sms=True,
+                stock_alert_in_app=True,
+                stock_alert_email=False,
+                stock_alert_sms=False,
+                order_update_in_app=False,
+                order_update_email=False,
+                order_update_sms=False,
+            )
+        )
+        actor_id = await db.scalar(
+            text("SELECT id FROM portal_users WHERE auth_user_id='integration-admin'")
+        )
+        await transition_order_lifecycle(
+            db,
+            order_id=order_id,
+            to_status="rejected",
+            actor_id=actor_id,
+            actor_role="admin",
+            reason="Synthetic status preference check",
+            runtime_values={"enable_inventory": False},
+        )
+        assert (
+            await db.scalar(
+                select(func.count())
+                .select_from(Notification)
+                .where(
+                    Notification.entity_type == "order",
+                    Notification.entity_id == order.order_number,
+                    Notification.type == "order_status",
+                )
+            )
+            == 0
+        )
+        assert (
+            await db.scalar(
+                select(func.count())
+                .select_from(EmailOutbox)
+                .where(
+                    EmailOutbox.entity_type == "order",
+                    EmailOutbox.entity_id == order.order_number,
+                    EmailOutbox.template == "order-status-update",
+                )
+            )
+            == 0
+        )
+        assert (
+            await db.scalar(
+                select(func.count())
+                .select_from(SmsOutbox)
+                .where(
+                    SmsOutbox.entity_type == "order",
+                    SmsOutbox.entity_id == order.order_number,
+                    SmsOutbox.purpose == "order-status",
+                )
+            )
+            == 0
+        )
 
 
 async def test_legacy_actor_name_is_labeled_current_not_historical(api_client):

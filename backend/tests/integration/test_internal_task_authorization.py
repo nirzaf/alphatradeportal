@@ -8,9 +8,11 @@ from uuid import uuid4
 import pytest
 from app.modules.notifications.access import notification_predicate
 from app.modules.notifications.models import Notification
+from app.modules.tasks.models import TaskReminderReceipt
+from app.modules.tasks.reminders import process_due_task_reminders
 from app.platform.auth.policy import policy_lock
 from app.platform.database.database import async_session, engine
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 
 from .test_access_control import assign_role, install_real_verifier
 
@@ -51,7 +53,8 @@ async def task_actors(monkeypatch):
         await db.execute(
             text(
                 'INSERT INTO auth_sessions(id,user_id,token,expires_at,updated_at,"mfaVerifiedAt") '
-                "VALUES ('task-staff-session','task-staff','synthetic-task-cookie',NOW()+INTERVAL '1 day',NOW(),NOW())"
+                "VALUES ('task-staff-session','task-staff','synthetic-task-cookie',NOW()+INTERVAL '1 day',NOW(),NOW()), "
+                "('task-other-staff-session','task-other-staff','synthetic-other-task-cookie',NOW()+INTERVAL '1 day',NOW(),NOW())"
             )
         )
         admin = await db.scalar(
@@ -75,6 +78,15 @@ async def task_actors(monkeypatch):
         "staff": {
             "Authorization": "Bearer "
             + token("task-staff", "task-staff-session", role="catalog_staff", mfa=True)
+        },
+        "other_staff": {
+            "Authorization": "Bearer "
+            + token(
+                "task-other-staff",
+                "task-other-staff-session",
+                role="catalog_staff",
+                mfa=True,
+            )
         },
     }
 
@@ -143,6 +155,140 @@ async def test_staff_reads_only_assigned_tasks_and_cannot_reassign(api_client, t
     assert (
         await api_client.get(f"{TASKS}?assignee_id={actor['staff_id']}", headers=actor["staff"])
     ).status_code == 403
+
+
+async def test_overdue_filter_is_bounded_to_visible_incomplete_tasks(api_client, task_actors):
+    actor = task_actors
+    overdue = await api_client.post(
+        TASKS,
+        headers=actor["admin"],
+        json=create_body(actor["staff_id"], due_at="2000-01-01T00:00:00Z"),
+    )
+    future = await api_client.post(
+        TASKS,
+        headers=actor["admin"],
+        json=create_body(actor["staff_id"], due_at="2999-01-01T00:00:00Z"),
+    )
+    undated = await api_client.post(
+        TASKS, headers=actor["admin"], json=create_body(actor["admin_id"])
+    )
+    assert overdue.status_code == future.status_code == undated.status_code == 200
+
+    manager_rows = await api_client.get(f"{TASKS}?overdue=true", headers=actor["admin"])
+    staff_rows = await api_client.get(f"{TASKS}?overdue=true", headers=actor["staff"])
+    assert manager_rows.status_code == staff_rows.status_code == 200
+    assert [row["id"] for row in manager_rows.json()["rows"]] == [overdue.json()["id"]]
+    assert [row["id"] for row in staff_rows.json()["rows"]] == [overdue.json()["id"]]
+
+
+async def test_task_comments_are_idempotent_paginated_and_follow_current_owner(
+    api_client, task_actors
+):
+    actor = task_actors
+    created = await api_client.post(
+        TASKS, headers=actor["admin"], json=create_body(actor["staff_id"])
+    )
+    assert created.status_code == 200
+    task_id = created.json()["id"]
+    operation_id = str(uuid4())
+    body = {"operation_id": operation_id, "body": "<script>plain text only</script>"}
+    first = await api_client.post(f"{TASKS}/{task_id}/comments", headers=actor["staff"], json=body)
+    replay = await api_client.post(f"{TASKS}/{task_id}/comments", headers=actor["staff"], json=body)
+    conflict = await api_client.post(
+        f"{TASKS}/{task_id}/comments",
+        headers=actor["staff"],
+        json=body | {"body": "Changed comment body"},
+    )
+    assert first.status_code == replay.status_code == 200
+    assert first.json()["id"] == replay.json()["id"]
+    assert replay.json()["replayed"] is True
+    assert first.json()["body"] == body["body"]
+    assert conflict.status_code == 409
+    assert (
+        await api_client.post(
+            f"{TASKS}/{task_id}/comments",
+            headers=actor["staff"],
+            json={"operation_id": str(uuid4()), "body": " "},
+        )
+    ).status_code == 422
+
+    second = await api_client.post(
+        f"{TASKS}/{task_id}/comments",
+        headers=actor["admin"],
+        json={"operation_id": str(uuid4()), "body": "Manager follow-up"},
+    )
+    assert second.status_code == 200
+    page_one = await api_client.get(
+        f"{TASKS}/{task_id}/comments?page=1&limit=1", headers=actor["staff"]
+    )
+    page_two = await api_client.get(
+        f"{TASKS}/{task_id}/comments?page=2&limit=1", headers=actor["staff"]
+    )
+    assert page_one.json()["total_count"] == 2
+    assert page_one.json()["rows"][0]["id"] != page_two.json()["rows"][0]["id"]
+
+    reassigned = await api_client.patch(
+        f"{TASKS}/{task_id}",
+        headers=actor["admin"],
+        json={
+            "expected_version": 1,
+            "assignee_id": str(actor["other_staff_id"]),
+            "reason": "Reassigning this task",
+        },
+    )
+    assert reassigned.status_code == 200
+    assert (
+        await api_client.get(f"{TASKS}/{task_id}/comments", headers=actor["staff"])
+    ).status_code == 404
+    new_owner_comments = await api_client.get(
+        f"{TASKS}/{task_id}/comments", headers=actor["other_staff"]
+    )
+    assert new_owner_comments.status_code == 200
+    assert new_owner_comments.json()["total_count"] == 2
+    assert (
+        await api_client.post(
+            f"{TASKS}/{task_id}/comments",
+            headers=actor["staff"],
+            json={"operation_id": str(uuid4()), "body": "No longer assigned"},
+        )
+    ).status_code == 404
+
+
+async def test_due_task_reminder_worker_is_concurrent_and_exactly_once(api_client, task_actors):
+    actor = task_actors
+    created = await api_client.post(
+        TASKS,
+        headers=actor["admin"],
+        json=create_body(actor["staff_id"], due_at="2000-01-01T00:00:00Z", reminder_enabled=True),
+    )
+    assert created.status_code == 200
+
+    async def run_worker():
+        async with async_session() as session, session.begin():
+            return await process_due_task_reminders(session)
+
+    results = await asyncio.gather(run_worker(), run_worker())
+    assert sum(results) == 1
+    async with async_session() as session:
+        task_id = int(created.json()["id"])
+        rows = (
+            await session.scalars(
+                select(Notification).where(
+                    Notification.user_id == actor["staff_id"],
+                    Notification.entity_type == "task",
+                    Notification.entity_id == str(task_id),
+                    Notification.type == "task_reminder",
+                )
+            )
+        ).all()
+        receipt_count = await session.scalar(
+            select(func.count())
+            .select_from(TaskReminderReceipt)
+            .where(TaskReminderReceipt.task_id == task_id)
+        )
+        assert len(rows) == receipt_count == 1
+        assert rows[0].body_key == "tasksReminderNotificationBody"
+        assert rows[0].variables_json == {"task_title": "Review a delivery"}
 
 
 async def test_task_notifications_follow_current_assignment_and_live_permission(

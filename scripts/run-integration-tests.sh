@@ -40,20 +40,7 @@ trap finish EXIT
 
 if [ -n "${TEST_DATABASE_URL:-}" ]; then
   auth_database_url="${TEST_DATABASE_URL/postgresql+asyncpg:\/\//postgresql:\/\/}"
-  (cd "$repo_dir/backend" && DATABASE_URL="$TEST_DATABASE_URL" python3 -m alembic -c alembic.ini upgrade head)
-  DATABASE_URL="$TEST_DATABASE_URL" PYTHONPATH="$repo_dir/backend" python3 -m app.platform.database.index_checks
-  env \
-    ENVIRONMENT=test \
-    AUTH_DATABASE_URL="$auth_database_url" \
-    BETTER_AUTH_SECRET="${TEST_AUTH_SECRET:-local-test-auth-secret-with-at-least-32-characters}" \
-    AUTH_BASE_URL=http://localhost:3000 \
-    BUYER_BASE_URL=http://localhost:5173 \
-    ADMIN_BASE_URL=http://localhost:5174 \
-    SUPER_ADMIN_BASE_URL=http://localhost:5175 \
-    AUTH_JWT_ISSUER=http://localhost:3000 \
-    AUTH_JWT_AUDIENCE=alpha-trade-fastapi-test \
-    AUTH_TRUSTED_ORIGINS=http://localhost:5173,http://localhost:5174,http://localhost:5175 \
-    pnpm --dir "$repo_dir" --filter alpha-trade-auth-service run auth:migrate
+  bash "$repo_dir/scripts/prepare-test-database.sh"
   cd "$repo_dir"
   ENABLE_INVENTORY=true python3 -m pytest -m integration --junitxml="$artifact_dir/pytest.xml" backend/tests/integration
   AUTH_OTP_TEST_DATABASE_URL="$auth_database_url" \

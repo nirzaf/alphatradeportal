@@ -29,6 +29,46 @@
     "permissions": [],
     "endpoint": "app.modules.administration.business_content_router.get_admin_business_content"
   },
+  "GET /api/v1/admin/promotions": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "endpoint": "app.modules.administration.business_content_router.get_admin_promotions"
+  },
+  "GET /api/v1/admin/promotions/products": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "endpoint": "app.modules.administration.business_content_router.get_admin_promotion_products"
+  },
+  "POST /api/v1/admin/promotions": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "endpoint": "app.modules.administration.business_content_router.create_admin_promotion"
+  },
+  "PUT /api/v1/admin/promotions/{draft_id}": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "endpoint": "app.modules.administration.business_content_router.update_admin_promotion"
+  },
+  "POST /api/v1/admin/promotions/revisions/submit": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "endpoint": "app.modules.administration.business_content_router.submit_admin_promotion"
+  },
+  "POST /api/v1/admin/promotions/revisions/review": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "endpoint": "app.modules.administration.business_content_router.review_admin_promotion"
+  },
+  "POST /api/v1/admin/promotions/schedules": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "endpoint": "app.modules.administration.business_content_router.schedule_admin_promotion"
+  },
+  "POST /api/v1/admin/promotions/schedules/{schedule_id}/cancel": {
+    "kind": "business_content",
+    "permissions": ["business.settings.manage"],
+    "endpoint": "app.modules.administration.business_content_router.cancel_admin_promotion_schedule"
+  },
   "PATCH /api/v1/admin/business-content": {
     "kind": "business_content",
     "permissions": [],
@@ -1195,6 +1235,17 @@
     "kind": "staff",
     "permissions": ["tasks.read"],
     "endpoint": "app.modules.tasks.router.get_task"
+  },
+  "GET /api/v1/admin/tasks/{task_id}/comments": {
+    "kind": "staff",
+    "permissions": ["tasks.read"],
+    "endpoint": "app.modules.tasks.router.get_task_comments"
+  },
+  "POST /api/v1/admin/tasks/{task_id}/comments": {
+    "kind": "staff",
+    "permissions": ["tasks.update"],
+    "endpoint": "app.modules.tasks.router.post_task_comment",
+    "support_forbidden": true
   },
   "PATCH /api/v1/admin/tasks/{task_id}": {
     "kind": "staff",

@@ -33,6 +33,7 @@ const task: Task = {
   created_by: "3",
   priority: "normal",
   due_at: null,
+  reminder_enabled: false,
   status: "pending",
   version: 1,
   created_at: "2026-10-30T00:00:00Z",

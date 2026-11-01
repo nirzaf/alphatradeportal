@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-11-01
-> **Backend migration head:** `069_staff_low_stock_alerts`
+> **Backend migration head:** `072_promotion_approvals`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -47,7 +47,7 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
 
 ## Group 1 authorization cutover gate
 
-The local repository source head is `069_staff_low_stock_alerts`; this does not establish the live database head or activation state. The combined Group 1 candidate includes high-risk migrations 059–061 and 063, requires a verified Recovery Point, and rejects older role-only authorization behavior. The automatic release path must block newly staged high-risk revisions.
+The local repository source head is `072_promotion_approvals`; migrations 070–072 add task comments/reminders, Buyer order-update preferences, and recovery-controlled promotion approvals. This does not establish the live database head or activation state. The combined Group 1 candidate includes high-risk migrations 059–061 and 063, requires a verified Recovery Point, and rejects older role-only authorization behavior. The automatic release path must block newly staged high-risk revisions.
 This documentation update authorizes no production operation.
 
 Migration 069 independently adds opt-in staff low-stock alerts. It is
@@ -137,9 +137,11 @@ part of the reliability contract.
 The GitHub self-hosted Release Gate exposes documentation/localization, API
 contract, build, Docker-backed coverage, PostgreSQL integration, and blocking
 Playwright E2E as separate visible blocking jobs before Production CD. The
-PostgreSQL integration gate uses the repository's disposable test database
-path. Quarantine E2E is scheduled/manual warn-only in a separate workflow and
-does not delay CD. Run the
+coverage job runs backend PostgreSQL integration tests under coverage using its
+own disposable Compose service network and retrieves the measured coverage
+report from the test container; the separate integration job reruns those tests
+as an independent release gate. Quarantine E2E is scheduled/manual warn-only in
+a separate workflow and does not delay CD. Run the
 local gate before pushing a release candidate:
 
 ```bash

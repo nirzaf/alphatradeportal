@@ -1,4 +1,5 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 import { getBusinessContent } from "../api/businessContent";
 import { queryKeys } from "../query/keys";
 import type { BusinessContent } from "../types";
@@ -32,6 +33,7 @@ export const DEFAULT_BUSINESS_CONTENT: BusinessContent = {
   promo_banner_link_url: "",
   campaign_type: "promotional_offers" as const,
   promo_banner_active: false,
+  promo_banner_next_change_at: null,
 };
 
 function normalizeBusinessContent(content: BusinessContent | undefined): BusinessContent {
@@ -45,10 +47,13 @@ function normalizeBusinessContent(content: BusinessContent | undefined): Busines
     promo_banner_link_url: source.promo_banner_link_url ?? "",
     campaign_type: source.campaign_type ?? "promotional_offers",
     promo_banner_active: source.promo_banner_active ?? false,
+    promo_banner_next_change_at: source.promo_banner_next_change_at ?? null,
   };
 }
 
 export function useBusinessContent(_authenticated?: boolean) {
+  const queryClient = useQueryClient();
+  const [now, setNow] = useState(() => Date.now());
   const query = useQuery({
     queryKey: queryKeys.businessContent(),
     queryFn: ({ signal }) => getBusinessContent(signal),
@@ -56,8 +61,41 @@ export function useBusinessContent(_authenticated?: boolean) {
     retry: 0,
   });
 
+  const nextChange = query.data?.content?.promo_banner_next_change_at;
+  const nextChangeAt = nextChange ? Date.parse(nextChange) : Number.NaN;
+
+  useEffect(() => {
+    setNow(Date.now());
+  }, [query.dataUpdatedAt]);
+
+  useEffect(() => {
+    if (!Number.isFinite(nextChangeAt)) return;
+    if (nextChangeAt <= now) {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.businessContent() });
+      return;
+    }
+    const delay = Math.min(nextChangeAt - now, 2_147_000_000);
+    const timeout = window.setTimeout(() => {
+      setNow(Date.now());
+      void queryClient.invalidateQueries({ queryKey: queryKeys.businessContent() });
+    }, delay);
+    return () => window.clearTimeout(timeout);
+  }, [nextChangeAt, now, query.dataUpdatedAt, queryClient]);
+
+  const normalized = normalizeBusinessContent(query.data?.content);
+  const effectiveContent =
+    Number.isFinite(nextChangeAt) && now >= nextChangeAt
+      ? {
+          ...normalized,
+          promo_banner_active: false,
+          promo_banner_url: "",
+          promoBannerUrl: "",
+          promo_banner_link_url: "",
+        }
+      : normalized;
+
   return {
-    content: normalizeBusinessContent(query.data?.content),
+    content: effectiveContent,
     sourceContent: query.data?.content,
     sourceUpdatedAtMs: query.dataUpdatedAt,
     sourceIsSuccess: query.isSuccess,

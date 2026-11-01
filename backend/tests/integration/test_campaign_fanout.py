@@ -11,7 +11,9 @@ pytestmark = pytest.mark.integration
 
 
 @pytest.mark.asyncio
-async def test_campaign_fanout_is_resumable_and_deduplicates_recipients(monkeypatch):
+async def test_campaign_fanout_is_resumable_and_deduplicates_recipients(
+    monkeypatch, approved_promotion_revision
+):
     monkeypatch.setattr(campaigns.settings, "campaign_fanout_batch_size", 10)
     async with engine.begin() as connection:
         await connection.execute(
@@ -37,6 +39,13 @@ async def test_campaign_fanout_is_resumable_and_deduplicates_recipients(monkeypa
         admin_id = await session.scalar(
             select(text("id")).select_from(text("portal_users")).where(text("role = 'admin'"))
         )
+        revision_id = await approved_promotion_revision(
+            session,
+            created_by=int(admin_id),
+            campaign_type="new_products",
+            asset_url="https://cdn.example.test/campaign.webp",
+            destination_url="https://alphatradecentre.com/",
+        )
         job = await campaigns.create_campaign_job(
             session,
             campaign_type="new_products",
@@ -44,6 +53,7 @@ async def test_campaign_fanout_is_resumable_and_deduplicates_recipients(monkeypa
             link_url="https://alphatradecentre.com/",
             created_by=int(admin_id),
             idempotency_key="integration-campaign-0001",
+            promotion_revision_id=revision_id,
         )
         job_id = job.id
 
@@ -106,6 +116,7 @@ async def test_campaign_fanout_is_resumable_and_deduplicates_recipients(monkeypa
             link_url="https://alphatradecentre.com/",
             created_by=int(admin_id),
             idempotency_key="integration-campaign-0001",
+            promotion_revision_id=revision_id,
         )
         assert replay.id == job_id
 

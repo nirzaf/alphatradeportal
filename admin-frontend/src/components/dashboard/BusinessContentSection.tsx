@@ -23,6 +23,7 @@ import {
 } from "@/api/businessContent";
 import { useAdminBusinessContent } from "@/hooks/useAdminData";
 import MediaPickerModal from "./MediaPickerModal";
+import PromotionWorkflowSection from "./PromotionWorkflowSection";
 
 type Props = { onSaved?: () => void; onDirtyChange?: (dirty: boolean) => void };
 
@@ -77,6 +78,23 @@ function campaignStateEqual(left: BroadcastCampaignState, right: BroadcastCampai
   );
 }
 
+function normalizedBusinessContent(values: BusinessContentValues): BusinessContentValues {
+  const localized = { ...values.localized };
+  for (const [key, text] of Object.entries(localized) as [
+    BusinessContentLocalizedKey,
+    NonNullable<BusinessContentValues["localized"]>[BusinessContentLocalizedKey],
+  ][]) {
+    const fallback = String(values[key] ?? "");
+    if ((text?.en ?? fallback) === fallback && !text?.si && !text?.ta) {
+      delete localized[key];
+    }
+  }
+  const normalized = { ...values };
+  if (Object.keys(localized).length > 0) normalized.localized = localized;
+  else delete normalized.localized;
+  return normalized;
+}
+
 export default function BusinessContentSection({ onSaved, onDirtyChange }: Props) {
   const { t, formatCurrency } = useLanguage();
   const { user } = useAuth();
@@ -122,7 +140,9 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
   const dirty = Boolean(
     values &&
     persistedValues &&
-    (JSON.stringify(values) !== JSON.stringify(persistedValues) || reason.trim()),
+    (JSON.stringify(normalizedBusinessContent(values)) !==
+      JSON.stringify(normalizedBusinessContent(persistedValues)) ||
+      reason.trim()),
   );
 
   useEffect(() => {
@@ -453,7 +473,11 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
           </div>
         </div>
         {/* Promotional Hero Banner Control */}
-        <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4 md:col-span-2">
+        <div
+          hidden
+          aria-hidden="true"
+          className="space-y-4 rounded-xl border border-slate-200 bg-slate-50/50 p-4 md:col-span-2"
+        >
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label className="text-xs font-bold text-ink">{t("promoBanner")}</label>
             <button
@@ -803,6 +827,7 @@ export default function BusinessContentSection({ onSaved, onDirtyChange }: Props
           </label>
         ))}
       </div>
+      <PromotionWorkflowSection />
       <div className="grid gap-3 border-t border-slate-100 pt-5 sm:grid-cols-[1fr_auto] sm:items-end">
         <label className="space-y-1.5 text-sm font-bold text-ink">
           <span>{t("contentChangeReason")}</span>

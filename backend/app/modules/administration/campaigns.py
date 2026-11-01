@@ -78,6 +78,7 @@ async def create_campaign_job(
     idempotency_key: str,
     audience_criteria: dict[str, Any] | None = None,
     expected_audience_count: int | None = None,
+    promotion_revision_id: str | None = None,
 ) -> CampaignJob:
     job_id = str(uuid4())
     await db.execute(
@@ -89,6 +90,7 @@ async def create_campaign_job(
             banner_url=banner_url,
             link_url=link_url,
             created_by=created_by,
+            promotion_revision_id=promotion_revision_id,
             status="queued",
             next_attempt_at=_utcnow(),
             audience_criteria=audience_criteria or {},
@@ -109,6 +111,7 @@ async def create_campaign_job(
         or job.link_url != link_url
         or (job.audience_criteria or {}) != (audience_criteria or {})
         or job.created_by != created_by
+        or job.promotion_revision_id != promotion_revision_id
     ):
         raise HTTPException(status_code=409, detail="IDEMPOTENCY_KEY_REUSED")
     if getattr(job, "audience_snapshot_at", None) is None:
@@ -253,6 +256,28 @@ async def _process_campaign_batch(lease: CampaignLease) -> str:
         ).scalar_one_or_none()
         if job is None:
             return "claim_lost"
+        from app.modules.administration.promotion_service import approved_promotion_revision
+
+        try:
+            if not job.promotion_revision_id:
+                raise HTTPException(status_code=409, detail="PROMOTION_APPROVAL_REQUIRED")
+            revision = await approved_promotion_revision(
+                session, job.promotion_revision_id, lock=True
+            )
+            if (
+                revision.asset_url_snapshot != job.banner_url
+                or revision.destination_url != job.link_url
+                or revision.campaign_type != job.campaign_type
+            ):
+                raise HTTPException(status_code=409, detail="PROMOTION_PAYLOAD_MISMATCH")
+        except HTTPException as exc:
+            job.status = "failed"
+            job.completed_at = now
+            job.locked_until = None
+            job.lock_token = None
+            job.last_error = str(exc.detail)
+            await session.commit()
+            return "rejected"
         if job.audience_criteria is not None:
             buyers = (
                 (

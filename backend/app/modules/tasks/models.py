@@ -6,12 +6,15 @@ from uuid import UUID
 
 from sqlalchemy import (
     BigInteger,
+    Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
     Index,
     Integer,
     String,
+    Text,
+    UniqueConstraint,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -52,6 +55,9 @@ class InternalTask(Base):
     )
     priority: Mapped[str] = mapped_column(String(8), nullable=False, server_default="normal")
     due_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reminder_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="pending")
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
     created_at: Mapped[datetime] = mapped_column(
@@ -127,6 +133,54 @@ class TaskOperation(Base):
     action: Mapped[str] = mapped_column(String(16), nullable=False)
     request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
     result_json: Mapped[dict[str, Any]] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class TaskComment(Base):
+    """Append-only, identity-bound discussion attached to an internal task."""
+
+    __tablename__ = "task_comments"
+    __table_args__ = (
+        CheckConstraint("char_length(body) BETWEEN 1 AND 1000", name="task_comment_body_length"),
+        CheckConstraint("request_hash ~ '^[0-9a-f]{64}$'", name="task_comment_request_hash"),
+        UniqueConstraint("operation_id", name="uq_task_comment_operation"),
+        Index("ix_task_comments_task_time", "task_id", "created_at", "id"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    operation_id: Mapped[UUID] = mapped_column(nullable=False)
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    task_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("internal_tasks.id", ondelete="RESTRICT"), nullable=False
+    )
+    author_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="RESTRICT"), nullable=False
+    )
+    author_name_snapshot: Mapped[str] = mapped_column(String(120), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=func.now()
+    )
+
+
+class TaskReminderReceipt(Base):
+    """One in-app due reminder per task assignment and due-time occurrence."""
+
+    __tablename__ = "task_reminder_receipts"
+    __table_args__ = (
+        UniqueConstraint("task_id", "assignee_id", "due_at", name="uq_task_reminder_occurrence"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    task_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("internal_tasks.id", ondelete="RESTRICT"), nullable=False
+    )
+    assignee_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("portal_users.id", ondelete="RESTRICT"), nullable=False
+    )
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )

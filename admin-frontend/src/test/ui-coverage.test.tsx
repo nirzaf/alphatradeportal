@@ -28,9 +28,14 @@ const contentMocks = vi.hoisted(() => ({
   saveBusinessContent: vi.fn(),
   broadcastPromo: vi.fn(),
 }));
+const promotionMocks = vi.hoisted(() => ({
+  listPromotionProducts: vi.fn(),
+  listPromotions: vi.fn(),
+}));
 
 vi.mock("@/api/media", () => mediaMocks);
 vi.mock("@/api/businessContent", () => contentMocks);
+vi.mock("@/api/promotions", () => promotionMocks);
 vi.mock("@/components/dashboard/CameraCaptureModal", () => ({ default: () => null }));
 vi.mock("@alphatrade/shared/auth", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@alphatrade/shared/auth")>()),
@@ -428,21 +433,26 @@ describe("admin UI release coverage", () => {
     );
   });
 
-  it("renders banner editing and broadcast controls", async () => {
+  it("renders business settings and the reviewed promotions workflow", async () => {
     contentMocks.getBusinessContent.mockResolvedValue({ values, defaults: values });
+    promotionMocks.listPromotionProducts.mockResolvedValue([
+      { id: 7, name: "Integration tea", assetUrl: "https://cdn.example.test/tea.webp" },
+    ]);
+    promotionMocks.listPromotions.mockResolvedValue({
+      revisions: [],
+      schedules: [],
+      scheduleVersion: 0,
+    });
     render(
       <LanguageProvider>
         <BusinessContentSection />
       </LanguageProvider>,
     );
-    const bannerUrl = await screen.findByLabelText(/Promotional Banner Image URL/i);
-    const bannerLink = screen.getByLabelText(/Banner Landing Page URL/i);
-    const campaignType = screen.getByLabelText(/Campaign type/i);
-    expect(bannerUrl.getAttribute("id")).toBe("promo-banner-url");
-    expect(bannerLink.getAttribute("id")).toBe("promo-banner-link-url");
-    expect(campaignType.getAttribute("id")).toBe("promo-banner-campaign-type");
-    expect(screen.getByAltText(/Promotional Banner/i)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Choose from Media Library/i })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Business content" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Promotions and review" })).toBeTruthy();
+    expect(await screen.findByLabelText("Product")).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: /Promotional Banner Image URL/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Choose from Media Library/i })).toBeNull();
   });
 
   it("requires an in-app confirmation before deleting one or more media assets", async () => {
