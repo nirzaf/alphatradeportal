@@ -421,10 +421,11 @@ matches `RP-YYYYMMDD-HHMMSS`, its `applicationReleaseSha` equals the deployed
 SHA, it carries both a database checksum and a media manifest checksum, and all
 four component reports are independently fresh. The recovery-controlled
 release validator repeats those component timestamp checks; a recent record
-timestamp cannot make a stale verifier result acceptable. No more than three
-verified points are retained. The Recovery Point definition and restore
-semantics belong to [Reliability](./RELIABILITY.md); this runbook only sequences
-the step.
+timestamp cannot make a stale verifier result acceptable. All Recovery Point
+metadata records—including verified, incomplete, malformed, and older records—
+are preserved as operational evidence. Backup-artifact retention is managed
+separately. The Recovery Point definition and restore semantics belong to
+[Reliability](./RELIABILITY.md); this runbook only sequences the step.
 
 Failure behaviour here differs from the health gates. The wrapper marks the
 deployment as no longer rollback-eligible the moment health is accepted, so a
