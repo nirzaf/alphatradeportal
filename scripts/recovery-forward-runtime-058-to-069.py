@@ -282,6 +282,11 @@ def main():
                 raise ValueError("Measured runtime result must be an object")
             return result
 
+        # Both auth migrations share this database and its encrypted JWKS rows.
+        # Reusing one synthetic secret lets the second migration decrypt the
+        # key created by the first without involving any production secret.
+        better_auth_secret = uuid.uuid4().hex + uuid.uuid4().hex
+
         def run_auth_migration(name_suffix: str) -> None:
             auth_name = project + name_suffix
             containers.append(auth_name)
@@ -291,7 +296,7 @@ def main():
                 "AUTH_DATABASE_URL": database_url.replace(
                     "postgresql+asyncpg:", "postgres:"
                 ),
-                "BETTER_AUTH_SECRET": uuid.uuid4().hex + uuid.uuid4().hex,
+                "BETTER_AUTH_SECRET": better_auth_secret,
                 "AUTH_BASE_URL": "http://auth-service:3000",
                 "AUTH_JWT_ISSUER": environment["AUTH_JWT_ISSUER"],
                 "AUTH_JWT_AUDIENCE": environment["AUTH_JWT_AUDIENCE"],
