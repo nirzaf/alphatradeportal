@@ -423,6 +423,14 @@ the measured baseline in the same change. New or changed executable lines must
 maintain at least 80% diff coverage. Floors are ratcheted upward only after a
 successful release-gate baseline is recorded.
 
+When `TEST_DATABASE_URL` is supplied, `scripts/run-coverage.sh` migrates that
+isolated database and appends PostgreSQL integration results to backend unit
+coverage. The Release Gate sets `TEST_INTEGRATION_COVERAGE=true`; its helper runs
+the integration test image on the Compose service network, copies the measured
+Cobertura report back with `docker cp`, and includes it in the 80% diff check.
+This avoids depending on host-published ports with the separate CI Docker
+daemon. The standalone integration job still runs independently.
+
 ### Auth PostgreSQL coverage execution contract
 
 Root `pnpm run test:coverage` invokes `scripts/run-auth-coverage.sh` from

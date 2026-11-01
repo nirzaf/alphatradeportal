@@ -10,6 +10,14 @@ from app.modules.administration.access_models import (
     UserPermissionOverride,
 )
 from app.modules.administration.campaign_models import CampaignJob, CampaignRecipient
+from app.modules.administration.promotion_models import (
+    PromotionBannerSchedule,
+    PromotionDecision,
+    PromotionDraft,
+    PromotionRevision,
+    PromotionScheduleEvent,
+    PromotionWorkflowState,
+)
 from app.modules.administration.runtime_settings import SystemSetting
 from app.modules.analytics.models import CatalogAnalyticsEvent
 from app.modules.buyers.models import BuyerNotificationPreference, DraftCart, SavedProduct, User
@@ -81,7 +89,13 @@ from app.modules.orders.return_models import (
 )
 from app.modules.reporting.models import RetentionSnapshot
 from app.modules.reporting.sales_models import SalesTarget
-from app.modules.tasks.models import InternalTask, TaskHistory, TaskOperation
+from app.modules.tasks.models import (
+    InternalTask,
+    TaskComment,
+    TaskHistory,
+    TaskOperation,
+    TaskReminderReceipt,
+)
 from app.platform.observability.audit import AuditEvent
 from app.platform.observability.worker_heartbeat import WorkerHeartbeat
 from app.platform.storage.models import DerivedAssetCleanupJob
@@ -106,6 +120,12 @@ __all__ = [
     "AuditEvent",
     "CampaignJob",
     "CampaignRecipient",
+    "PromotionBannerSchedule",
+    "PromotionDecision",
+    "PromotionDraft",
+    "PromotionRevision",
+    "PromotionScheduleEvent",
+    "PromotionWorkflowState",
     "CatalogAnalyticsEvent",
     "BuyerNotificationPreference",
     "CommunicationDeliveryEvent",
@@ -122,6 +142,8 @@ __all__ = [
     "InventoryBalance",
     "InventoryCommand",
     "InternalTask",
+    "TaskComment",
+    "TaskReminderReceipt",
     "ReservationAllocation",
     "StockMovement",
     "MailTransactionEvent",

@@ -38,6 +38,9 @@ async def test_notification_preferences_concurrent_first_reads_create_one_defaul
         "stockAlertInApp": True,
         "stockAlertEmail": False,
         "stockAlertSms": False,
+        "orderUpdateInApp": True,
+        "orderUpdateEmail": True,
+        "orderUpdateSms": True,
     }
 
     responses = await asyncio.wait_for(
@@ -345,7 +348,9 @@ async def test_stock_subscription_rejects_disabled_channels_and_missing_destinat
 
 
 @pytest.mark.asyncio
-async def test_campaign_confirmation_conflict_rolls_back_and_all_active_is_snapshotted():
+async def test_campaign_confirmation_conflict_rolls_back_and_all_active_is_snapshotted(
+    approved_promotion_revision,
+):
     from app.modules.administration.campaigns import count_audience, create_campaign_job
     from app.platform.database.database import async_session
     from fastapi import HTTPException
@@ -356,8 +361,16 @@ async def test_campaign_confirmation_conflict_rolls_back_and_all_active_is_snaps
         link_url="",
         created_by=2,
         idempotency_key="integration-campaign-confirmation",
+        promotion_revision_id="",
     )
     async with async_session() as session:
+        fields["promotion_revision_id"] = await approved_promotion_revision(
+            session,
+            created_by=2,
+            campaign_type="promotional_offers",
+            asset_url="https://example.com/banner.webp",
+            destination_url="",
+        )
         assert await count_audience(session, {}) == 1
         with pytest.raises(HTTPException) as conflict:
             await create_campaign_job(session, **fields, expected_audience_count=2)
@@ -371,6 +384,13 @@ async def test_campaign_confirmation_conflict_rolls_back_and_all_active_is_snaps
             await connection.execute(text("SELECT count(*) FROM campaign_recipients"))
         ).scalar_one() == 0
     async with async_session() as session:
+        fields["promotion_revision_id"] = await approved_promotion_revision(
+            session,
+            created_by=2,
+            campaign_type="promotional_offers",
+            asset_url="https://example.com/banner.webp",
+            destination_url="",
+        )
         job = await create_campaign_job(session, **fields, expected_audience_count=1)
         assert job.audience_count == 1 and job.audience_criteria == {}
         await session.commit()

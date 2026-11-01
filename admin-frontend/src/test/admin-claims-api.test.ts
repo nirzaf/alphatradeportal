@@ -42,12 +42,14 @@ it("sends audience criteria and the confirmed preview count", async () => {
   expect(request).toHaveBeenLastCalledWith("/admin/business-content/broadcast", {
     method: "POST",
     headers: { "Idempotency-Key": "campaign-intent-1" },
+    noAutomaticRetry: true,
     body: '{"audience":{"province":"Western"},"expectedAudienceCount":12}',
   });
   await broadcastPromo({ idempotencyKey: "campaign-intent-2", expectedAudienceCount: 0 });
   expect(request).toHaveBeenLastCalledWith("/admin/business-content/broadcast", {
     method: "POST",
     headers: { "Idempotency-Key": "campaign-intent-2" },
+    noAutomaticRetry: true,
     body: '{"expectedAudienceCount":0}',
   });
 });

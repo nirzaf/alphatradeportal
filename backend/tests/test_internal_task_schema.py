@@ -29,6 +29,8 @@ def test_task_create_validates_canonical_ids_utc_and_unknown_fields():
         {"due_at": 1234},
         {"title": "  "},
         {"priority": "urgent"},
+        {"reminder_enabled": "true"},
+        {"reminder_enabled": True},
         {"reason": "short"},
         {"status": "completed"},
         {"operation_id": str(uuid4()).upper()},
@@ -43,6 +45,8 @@ def test_task_patch_omission_and_explicit_due_date_clear_are_distinct():
     assert "due_at" not in patch.model_fields_set
     patch = TaskPatch(**base, due_at=None)
     assert "due_at" in patch.model_fields_set and patch.due_at is None
+    with pytest.raises(ValidationError):
+        TaskPatch(**base, reminder_enabled=None)
     for changes in ({}, {"title": None}, {"priority": None}, {"expected_version": True}):
         with pytest.raises(ValidationError):
             TaskPatch(**(base | changes))

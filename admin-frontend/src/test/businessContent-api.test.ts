@@ -16,7 +16,7 @@ describe("admin business content API client", () => {
     expect(request).toHaveBeenCalledWith("/admin/business-content");
   });
 
-  it("sends the full values and an audited reason when saving", async () => {
+  it("keeps legacy banner fields out of ordinary settings saves", async () => {
     const values = {
       delivery_free_threshold: 75000,
       promo_banner_url: "https://cdn.alphatrade.lk/promo.png",
@@ -25,7 +25,10 @@ describe("admin business content API client", () => {
     await saveBusinessContent(values, "Updated the wholesale delivery threshold");
     expect(request).toHaveBeenCalledWith("/admin/business-content", {
       method: "PATCH",
-      body: JSON.stringify({ values, reason: "Updated the wholesale delivery threshold" }),
+      body: JSON.stringify({
+        values: { delivery_free_threshold: 75000 },
+        reason: "Updated the wholesale delivery threshold",
+      }),
     });
   });
 });

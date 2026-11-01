@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { MemoryRouter, useNavigate } from "react-router-dom";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { LanguageProvider } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import type { Task } from "@/api/tasks";
@@ -14,6 +14,8 @@ const mocks = vi.hoisted(() => ({
   detail: vi.fn(),
   people: vi.fn(),
   history: vi.fn(),
+  comments: vi.fn(),
+  postComment: vi.fn(),
   create: vi.fn(),
   patch: vi.fn(),
   transition: vi.fn(),
@@ -36,6 +38,8 @@ vi.mock("@/api/tasks", () => ({
   getTask: mocks.detail,
   listTaskAssignees: mocks.people,
   getTaskHistory: mocks.history,
+  getTaskComments: mocks.comments,
+  postTaskComment: mocks.postComment,
   createTask: mocks.create,
   patchTask: mocks.patch,
   transitionTask: mocks.transition,
@@ -53,6 +57,7 @@ const task: Task = {
   created_by: "3",
   priority: "normal",
   due_at: "2026-11-02T04:30:00Z",
+  reminder_enabled: false,
   status: "pending",
   version: 1,
   created_at: "2026-10-30T00:00:00Z",
@@ -77,6 +82,8 @@ beforeEach(() => {
     limit: 100,
   });
   mocks.history.mockResolvedValue({ rows: [], total_count: 0, page: 1, limit: 25 });
+  mocks.comments.mockResolvedValue({ rows: [], total_count: 0, page: 1, limit: 25 });
+  mocks.postComment.mockResolvedValue({});
 });
 afterEach(() => {
   cleanup();
@@ -106,8 +113,10 @@ function mount(
 
 function HistoryProbe() {
   const navigate = useNavigate();
+  const location = useLocation();
   return (
     <>
+      <output data-testid="admin-search">{location.search}</output>
       <button type="button" onClick={() => navigate(-1)}>
         Test back
       </button>
@@ -117,6 +126,57 @@ function HistoryProbe() {
     </>
   );
 }
+
+it("keeps the overdue task filter in URL state", async () => {
+  mount("/?section=tasks");
+  fireEvent.click(await screen.findByRole("button", { name: "Show overdue tasks" }));
+  await waitFor(() =>
+    expect(screen.getByTestId("admin-search").textContent).toContain("taskOverdue=true"),
+  );
+  expect(screen.getByRole("heading", { name: "Overdue tasks" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Show all tasks" }));
+  await waitFor(() =>
+    expect(screen.getByTestId("admin-search").textContent).not.toContain("taskOverdue"),
+  );
+  expect(screen.getByRole("heading", { name: "All tasks" })).toBeTruthy();
+});
+
+it("seals comment retries and renders comment content as text", async () => {
+  mocks.postComment.mockRejectedValueOnce(new Error("network uncertain")).mockResolvedValueOnce({});
+  mocks.comments
+    .mockResolvedValueOnce({ rows: [], total_count: 0, page: 1, limit: 25 })
+    .mockResolvedValue({
+      rows: [
+        {
+          id: "9",
+          task_id: "2",
+          author_id: "7",
+          author_name: "Test Staff",
+          body: "<script>text only</script>",
+          operation_id: "b3f75d44-41e5-43d6-b082-bb468aa5ed85",
+          created_at: "2026-11-01T10:00:00Z",
+          replayed: false,
+        },
+      ],
+      total_count: 1,
+      page: 1,
+      limit: 25,
+    });
+  mount("/?section=tasks&taskId=2");
+  const comment = "Please inspect this order";
+  fireEvent.change(await screen.findByLabelText("Add a comment"), {
+    target: { value: comment },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Post comment" }));
+  expect(await screen.findByText(/result is not confirmed/i)).toBeTruthy();
+  const exactRequest = mocks.postComment.mock.calls[0][1];
+  expect(exactRequest.body).toBe(comment);
+  fireEvent.click(screen.getByRole("button", { name: "Retry the same comment" }));
+  await waitFor(() => expect(mocks.postComment).toHaveBeenCalledTimes(2));
+  expect(mocks.postComment.mock.calls[1][1]).toEqual(exactRequest);
+  expect(await screen.findByText("<script>text only</script>")).toBeTruthy();
+  expect(document.querySelector("script")).toBeNull();
+});
 
 it("enforces section permission and loads an authorized direct task URL", async () => {
   mocks.read = false;

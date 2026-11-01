@@ -15,7 +15,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, literal_column, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.buyers.public import User
+from app.modules.buyers.public import User, get_order_update_preferences
 from app.modules.inventory.public import (
     fence_order_inventory_effects,
     release_reservations_for_items,
@@ -603,34 +603,39 @@ async def alter_order(
 
     # Queue in-app notification & email for buyer
     modified_buyer = await _buyer_user(db, order)
-    await create_notification(
-        db,
-        user_id=order.buyer_id,
-        notification_type="order_status",
-        title=f"Order {order.order_number} modified by administration",
-        body=history_reason,
-        title_key="notificationOrderProcessingTitle",
-        body_key="notificationOrderProcessingBody",
-        variables={"orderNumber": order.order_number},
-        entity_type="order",
-        entity_id=order.order_number,
+    order_update_in_app, order_update_email, _ = await get_order_update_preferences(
+        db, order.buyer_id
     )
+    if order_update_in_app:
+        await create_notification(
+            db,
+            user_id=order.buyer_id,
+            notification_type="order_status",
+            title=f"Order {order.order_number} modified by administration",
+            body=history_reason,
+            title_key="notificationOrderProcessingTitle",
+            body_key="notificationOrderProcessingBody",
+            variables={"orderNumber": order.order_number},
+            entity_type="order",
+            entity_id=order.order_number,
+        )
 
-    await queue_email(
-        db,
-        "order-status-update",
-        await _buyer_email(db, order, buyer=modified_buyer),
-        {
-            "name": order.contact_name or "",
-            "businessName": order.business_name or "",
-            "orderNumber": order.order_number,
-            "status": f"{order.status} (modified)",
-            "reason": history_reason or "",
-        },
-        entity_type="order",
-        entity_id=order.order_number,
-        language=modified_buyer.language_preference if modified_buyer else "en",
-    )
+    if order_update_email:
+        await queue_email(
+            db,
+            "order-status-update",
+            await _buyer_email(db, order, buyer=modified_buyer),
+            {
+                "name": order.contact_name or "",
+                "businessName": order.business_name or "",
+                "orderNumber": order.order_number,
+                "status": f"{order.status} (modified)",
+                "reason": history_reason or "",
+            },
+            entity_type="order",
+            entity_id=order.order_number,
+            language=modified_buyer.language_preference if modified_buyer else "en",
+        )
 
     return {
         "ok": True,

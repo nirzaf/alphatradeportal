@@ -83,15 +83,13 @@ async def test_broadcast_promo_banner_enqueues_durable_job_without_request_time_
     from starlette.datastructures import Headers
 
     admin = make_user(user_id=1, role="admin", email="admin@alphatrade.test")
-    mock_values = {
-        "promo_banner_active": True,
-        "promo_banner_url": "https://cdn.alphatrade.test/promo.jpg",
-        "promo_banner_link_url": "https://alphatradecentre.com/catalog",
-        "campaign_type": "new_products",
-    }
-
-    async def mock_get_values(_db):
-        return mock_values
+    revision = SimpleNamespace(
+        id="11111111-1111-4111-8111-111111111111",
+        campaign_type="new_products",
+        asset_url_snapshot="https://cdn.alphatrade.test/promo.jpg",
+        destination_url="https://alphatradecentre.com/catalog",
+        audience_criteria={},
+    )
 
     job = SimpleNamespace(
         id="11111111-1111-4111-8111-111111111111",
@@ -107,7 +105,9 @@ async def test_broadcast_promo_banner_enqueues_durable_job_without_request_time_
     )
     create_job = AsyncMock(return_value=job)
     audit = AsyncMock()
-    monkeypatch.setattr(business_content_router, "get_values", mock_get_values)
+    monkeypatch.setattr(
+        business_content_router, "approved_promotion_revision", AsyncMock(return_value=revision)
+    )
     monkeypatch.setattr(business_content_router, "create_campaign_job", create_job)
     monkeypatch.setattr(business_content_router, "record_audit_event", audit)
 
@@ -119,7 +119,9 @@ async def test_broadcast_promo_banner_enqueues_durable_job_without_request_time_
         db=session,
         admin=admin,
         idempotency_key="campaign-request-123",
-        body=business_content_router.CampaignAudienceRequest(expectedAudienceCount=10),
+        body=business_content_router.CampaignAudienceRequest(
+            expectedAudienceCount=10, promotionRevisionId=revision.id
+        ),
     )
 
     assert result["ok"] is True
@@ -131,24 +133,23 @@ async def test_broadcast_promo_banner_enqueues_durable_job_without_request_time_
     create_job.assert_awaited_once()
     assert create_job.await_args.kwargs["idempotency_key"] == "campaign-request-123"
     assert create_job.await_args.kwargs["link_url"] == "https://alphatradecentre.com/catalog"
+    assert create_job.await_args.kwargs["promotion_revision_id"] == revision.id
     assert session.added == []
     audit.assert_awaited_once()
 
 
 @pytest.mark.asyncio
-async def test_broadcast_uses_configured_buyer_origin_when_banner_link_is_blank(monkeypatch):
+async def test_broadcast_uses_approved_revision_destination(monkeypatch):
     from app.modules.administration.business_content_router import broadcast_promo_banner
     from starlette.datastructures import Headers
 
-    mock_values = {
-        "promo_banner_active": True,
-        "promo_banner_url": "https://cdn.alphatrade.test/promo.jpg",
-        "promo_banner_link_url": "",
-        "campaign_type": "new_products",
-    }
-
-    async def mock_get_values(_db):
-        return mock_values
+    revision = SimpleNamespace(
+        id="22222222-2222-4222-8222-222222222222",
+        campaign_type="new_products",
+        asset_url_snapshot="https://cdn.alphatrade.test/promo.jpg",
+        destination_url="https://staging.example.test/?product=8",
+        audience_criteria={},
+    )
 
     job = SimpleNamespace(
         id="11111111-1111-4111-8111-111111111111",
@@ -163,12 +164,11 @@ async def test_broadcast_uses_configured_buyer_origin_when_banner_link_is_blank(
         completed_at=None,
     )
     create_job = AsyncMock(return_value=job)
-    monkeypatch.setattr(business_content_router, "get_values", mock_get_values)
+    monkeypatch.setattr(
+        business_content_router, "approved_promotion_revision", AsyncMock(return_value=revision)
+    )
     monkeypatch.setattr(business_content_router, "create_campaign_job", create_job)
     monkeypatch.setattr(business_content_router, "record_audit_event", AsyncMock())
-    monkeypatch.setattr(
-        business_content_router.settings, "buyer_base_url", "https://staging.example.test"
-    )
     request = Request({"type": "http", "headers": Headers({"x-request-id": "req-456"}).raw})
 
     await broadcast_promo_banner(
@@ -176,10 +176,12 @@ async def test_broadcast_uses_configured_buyer_origin_when_banner_link_is_blank(
         db=FakeSession([]),
         admin=make_user(user_id=1, role="admin", email="admin@alphatrade.test"),
         idempotency_key="campaign-request-456",
-        body=business_content_router.CampaignAudienceRequest(expectedAudienceCount=10),
+        body=business_content_router.CampaignAudienceRequest(
+            expectedAudienceCount=10, promotionRevisionId=revision.id
+        ),
     )
 
-    assert create_job.await_args.kwargs["link_url"] == "https://staging.example.test"
+    assert create_job.await_args.kwargs["link_url"] == revision.destination_url
 
 
 @pytest.mark.asyncio
@@ -189,6 +191,21 @@ async def test_public_business_content_supports_etag_revalidation(monkeypatch):
         "get_values",
         AsyncMock(return_value=dict(SETTING_DEFAULTS)),
     )
+    monkeypatch.setattr(
+        business_content_router,
+        "effective_public_banner",
+        AsyncMock(
+            return_value=(
+                {
+                    "promo_banner_url": "",
+                    "promo_banner_link_url": "",
+                    "promo_banner_active": False,
+                    "campaign_type": "promotional_offers",
+                },
+                None,
+            )
+        ),
+    )
     request = Request(
         {"type": "http", "method": "GET", "path": "/api/v1/business-content", "headers": []}
     )
@@ -196,7 +213,7 @@ async def test_public_business_content_supports_etag_revalidation(monkeypatch):
     response = await business_content_router.get_public_business_content(request, FakeSession([]))
     payload = json.loads(response.body)
     assert payload["content"]["delivery_enabled"] is True
-    assert response.headers["cache-control"] == "public, max-age=60, stale-while-revalidate=300"
+    assert response.headers["cache-control"] == "public, max-age=60, must-revalidate"
 
     cached_request = Request(
         {
@@ -236,7 +253,7 @@ async def test_business_content_patch_fetches_existing_settings_once(monkeypatch
         {"type": "http", "method": "PATCH", "path": "/api/v1/admin/business-content", "headers": []}
     )
     body = BusinessContentPatch(
-        values={"delivery_headline": "Updated", "promo_banner_active": True},
+        values={"delivery_headline": "Updated"},
         reason="Refreshing buyer-facing presentation settings",
     )
 
@@ -246,5 +263,25 @@ async def test_business_content_patch_fetches_existing_settings_once(monkeypatch
 
     assert existing.value_json == "Updated"
     assert sum("FROM system_settings" in str(statement) for statement in session.statements) == 1
-    assert len(session.added) == 1
+    assert len(session.added) == 0
     assert result["values"]["delivery_headline"] == "Updated"
+
+
+@pytest.mark.asyncio
+async def test_legacy_banner_settings_require_review_workflow():
+    from fastapi import HTTPException
+
+    admin = make_user(role="admin")
+    request = Request(
+        {"type": "http", "method": "PATCH", "path": "/api/v1/admin/business-content", "headers": []}
+    )
+    body = BusinessContentPatch(
+        values={"promo_banner_active": True},
+        reason="Attempt to bypass the reviewed promotion workflow",
+    )
+    with pytest.raises(HTTPException) as raised:
+        await business_content_router.patch_admin_business_content(
+            body, request, FakeSession([]), admin
+        )
+    assert raised.value.status_code == 409
+    assert raised.value.detail == "PROMOTION_WORKFLOW_REQUIRED"

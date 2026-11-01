@@ -14,10 +14,13 @@ from app.modules.buyers.public import User
 from app.modules.catalog.public import Product
 from app.modules.inventory.public import InventoryLocation
 from app.modules.orders.public import Order, OrderItem
-from app.modules.tasks.models import InternalTask, TaskHistory, TaskOperation
+from app.modules.tasks.models import InternalTask, TaskComment, TaskHistory, TaskOperation
 from app.modules.tasks.schemas import (
     RestrictedTaskContext,
     TaskAssigneePage,
+    TaskCommentCreate,
+    TaskCommentOut,
+    TaskCommentPage,
     TaskContextOut,
     TaskContextPut,
     TaskContextUpdated,
@@ -175,6 +178,7 @@ def _task_out(
         created_by=str(row.created_by),
         priority=cast(TaskPriority, row.priority),
         due_at=row.due_at,
+        reminder_enabled=row.reminder_enabled,
         status=cast(TaskStatus, row.status),
         version=row.version,
         created_at=row.created_at,
@@ -229,6 +233,7 @@ def _snapshot(row: InternalTask) -> dict:
         "assignee_id": str(row.assignee_id),
         "priority": row.priority,
         "due_at": row.due_at.isoformat() if row.due_at else None,
+        "reminder_enabled": row.reminder_enabled,
         "status": row.status,
         "version": row.version,
         "completed_at": row.completed_at.isoformat() if row.completed_at else None,
@@ -271,6 +276,7 @@ async def create_task(
         created_by=actor.id,
         priority=body.priority,
         due_at=body.due_at,
+        reminder_enabled=body.reminder_enabled,
     )
     db.add(row)
     await db.flush()
@@ -356,6 +362,10 @@ async def patch_task(
     values = body.model_dump(exclude_unset=True, exclude={"expected_version", "reason"})
     if "assignee_id" in values:
         values["assignee_id"] = new_assignee
+    effective_due_at = values.get("due_at", row.due_at)
+    effective_reminder = values.get("reminder_enabled", row.reminder_enabled)
+    if effective_reminder and effective_due_at is None:
+        task_error("INPUT_INVALID", 422)
     changed = {key: value for key, value in values.items() if getattr(row, key) != value}
     if not changed:
         return TaskUpdated(id=str(row.id), version=row.version, status="noop")
@@ -717,6 +727,7 @@ async def list_tasks(
     status: str | None = None,
     assignee_id: int | None = None,
     priority: str | None = None,
+    overdue: bool = False,
     page: int = 1,
     limit: int = 25,
 ) -> TaskPage:
@@ -733,6 +744,14 @@ async def list_tasks(
         filters.append(InternalTask.status == status)
     if priority is not None:
         filters.append(InternalTask.priority == priority)
+    if overdue:
+        filters.extend(
+            (
+                InternalTask.due_at.is_not(None),
+                InternalTask.due_at <= datetime.now(timezone.utc),
+                InternalTask.status != "completed",
+            )
+        )
     total = await db.scalar(select(func.count()).select_from(InternalTask).where(*filters))
     rows = (
         await db.execute(
@@ -803,6 +822,113 @@ async def list_task_history(
         page=page,
         limit=limit,
     )
+
+
+def _task_comment_out(row: TaskComment, *, replayed: bool = False) -> TaskCommentOut:
+    return TaskCommentOut(
+        id=str(row.id),
+        task_id=str(row.task_id),
+        author_id=str(row.author_id),
+        author_name=row.author_name_snapshot,
+        body=row.body,
+        operation_id=row.operation_id,
+        created_at=row.created_at,
+        replayed=replayed,
+    )
+
+
+async def list_task_comments(
+    db: AsyncSession,
+    actor: AuthenticatedUser,
+    task_id: int,
+    *,
+    page: int = 1,
+    limit: int = 25,
+) -> TaskCommentPage:
+    await read_task(db, actor, task_id)
+    total = await db.scalar(
+        select(func.count()).select_from(TaskComment).where(TaskComment.task_id == task_id)
+    )
+    rows = (
+        await db.scalars(
+            select(TaskComment)
+            .where(TaskComment.task_id == task_id)
+            .order_by(TaskComment.created_at.desc(), TaskComment.id.desc())
+            .offset((page - 1) * limit)
+            .limit(limit)
+        )
+    ).all()
+    return TaskCommentPage(
+        rows=[_task_comment_out(row) for row in rows],
+        total_count=total or 0,
+        page=page,
+        limit=limit,
+    )
+
+
+async def create_task_comment(
+    db: AsyncSession,
+    actor: AuthenticatedUser,
+    task_id: int,
+    body: TaskCommentCreate,
+    *,
+    request_id: str | None = None,
+) -> TaskCommentOut:
+    await policy_lock(db)
+    manager = await _authorize(db, actor, permission="tasks.update", write=True)
+    await _lock_operation(db, body.operation_id)
+    await _authorize(db, actor, permission="tasks.update", write=True)
+    task = await db.scalar(
+        select(InternalTask)
+        .where(InternalTask.id == task_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if task is None or (not manager and task.assignee_id != actor.id):
+        task_error("RESOURCE_NOT_FOUND", 404)
+    await _authorize(db, actor, permission="tasks.update", write=True)
+    digest = hashlib.sha256(
+        json.dumps(
+            {
+                "action": "comment",
+                "actor_id": str(actor.id),
+                "task_id": str(task_id),
+                "body": body.body,
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+    prior = await db.scalar(
+        select(TaskComment).where(TaskComment.operation_id == body.operation_id)
+    )
+    if prior is not None:
+        if prior.author_id != actor.id or prior.task_id != task_id or prior.request_hash != digest:
+            task_error("OPERATION_CONFLICT")
+        return _task_comment_out(prior, replayed=True)
+
+    comment = TaskComment(
+        operation_id=body.operation_id,
+        request_hash=digest,
+        task_id=task_id,
+        author_id=actor.id,
+        author_name_snapshot=_actor_name(actor),
+        body=body.body,
+    )
+    db.add(comment)
+    await db.flush()
+    await record_event(
+        db,
+        event_type="internal_task_comment_added",
+        actor_id=actor.id,
+        target_type="task_comment",
+        target_id=comment.id,
+        new={"task_id": str(task_id), "body_length": len(body.body)},
+        request_id=request_id[:64] if request_id else None,
+    )
+    await db.flush()
+    return _task_comment_out(comment)
 
 
 async def list_eligible_assignees(

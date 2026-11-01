@@ -1,6 +1,7 @@
 from typing import Any
+from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class BusinessContentPatch(BaseModel):
@@ -30,5 +31,13 @@ class CampaignAudience(BaseModel):
 class CampaignAudienceRequest(BaseModel):
     audience: CampaignAudience | None = None
     expected_audience_count: int | None = Field(default=None, alias="expectedAudienceCount", ge=0)
+    promotion_revision_id: str | None = Field(default=None, alias="promotionRevisionId")
+
+    @field_validator("promotion_revision_id")
+    @classmethod
+    def canonical_revision_id(cls, value: str | None) -> str | None:
+        if value is not None and value != str(UUID(value)):
+            raise ValueError("INPUT_INVALID")
+        return value
 
     model_config = {"extra": "forbid"}

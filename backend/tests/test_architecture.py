@@ -82,6 +82,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "UserStatus",
         "get_current_buyer_model",
         "get_current_portal_user",
+        "get_order_update_preferences",
         "clear_buyer_draft_cart",
         "load_user_for_auth",
         "revoke_buyer_sessions_after_commit",
