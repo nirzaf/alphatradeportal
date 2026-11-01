@@ -68,6 +68,12 @@ async def reset_database(monkeypatch):
             # Restore only the migrated singleton after isolated-test truncation;
             # never seed commercial categories or buyer assignments.
             await connection.execute(text("INSERT INTO pricing_revision(id,version) VALUES(1,1)"))
+        if "staff_low_stock_alert_config" in table_names:
+            # Low-stock alerts are opt-in; truncation restores only the disabled
+            # singleton and never invents recipients.
+            await connection.execute(
+                text("INSERT INTO staff_low_stock_alert_config(id,version) VALUES(1,1)")
+            )
         # The migrated system templates are authorization data, not an allow-all
         # dependency override. Recreate their explicit seeds after fixture reset.
         for persona, grants in DEFAULT_PERMISSIONS.items():

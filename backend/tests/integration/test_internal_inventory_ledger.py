@@ -1,11 +1,19 @@
 """T009/T010: migrated constraints and atomic, authorized ledger posting."""
 
+import asyncio
 from uuid import uuid4
 
+import asyncpg
 import pytest
 from app.modules.inventory import ledger_service
 from app.modules.inventory.ledger_schemas import AllocationChange, BalanceDelta, InventorySource
+from app.modules.notifications.realtime import (
+    STOCK_CHANGE_CHANNEL,
+    STOCK_CHANGE_PAYLOAD,
+    _asyncpg_dsn,
+)
 from app.platform.database.database import async_session, engine
+from app.platform.settings.config import settings
 from fastapi import HTTPException
 from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
@@ -500,6 +508,17 @@ async def test_063_upgrade_preserves_legacy_stock_and_order_flags():
             ):
                 assert await db.scalar(text(f"SELECT count(*) FROM {table}")) == 0
                 await db.execute(text(f"DROP TABLE {table}"))
+            # Migration 069 adds an empty episode FK to inventory_commands.
+            # Remove its dependents inside this rollback-only schema rehearsal.
+            for table in (
+                "low_stock_alert_deliveries",
+                "low_stock_episodes",
+                "staff_low_stock_alert_recipients",
+            ):
+                assert await db.scalar(text(f"SELECT count(*) FROM {table}")) == 0
+                await db.execute(text(f"DROP TABLE {table}"))
+            # The singleton config row is intentionally seeded by migration 069.
+            await db.execute(text("DROP TABLE staff_low_stock_alert_config"))
             await db.execute(text("DROP TABLE inventory_count_lines"))
             await db.execute(text("DROP TABLE inventory_counts"))
             await db.execute(text("DROP TABLE stock_adjustment_request_lines"))
@@ -976,6 +995,69 @@ async def test_combined_keys_noop_and_exact_replay_preserve_original_result():
             )
             == 2
         )
+
+
+async def test_committed_effective_ledger_change_emits_only_transactional_stock_wake():
+    actor, product, first, second, _, _ = await posting_fixture()
+    operation = uuid4()
+    connection = await asyncpg.connect(_asyncpg_dsn(settings.database_url))
+    delivered = asyncio.Event()
+    payloads = []
+
+    def on_stock_change(_connection, _pid, channel, payload):
+        if channel == STOCK_CHANGE_CHANNEL:
+            payloads.append(payload)
+            delivered.set()
+
+    await connection.add_listener(STOCK_CHANGE_CHANNEL, on_stock_change)
+    try:
+        async with async_session() as db:
+            transaction = await db.begin()
+            posting_identity(db)
+            await post_receipt(db, actor, product, first, operation=operation)
+            await transaction.rollback()
+        await asyncio.sleep(0.05)
+        assert payloads == []
+
+        async with async_session() as db, db.begin():
+            posting_identity(db)
+            receipt = await post_receipt(db, actor, product, first, operation=operation)
+            assert receipt.status == "recorded"
+        await asyncio.wait_for(delivered.wait(), timeout=2)
+        assert payloads == [STOCK_CHANGE_PAYLOAD]
+
+        delivered.clear()
+        async with async_session() as db, db.begin():
+            posting_identity(db)
+            replay = await post_receipt(db, actor, product, first, operation=operation)
+            assert replay.replayed is True
+            noop = await ledger_service.post_inventory_command(
+                db,
+                operation_id=uuid4(),
+                actor_id=actor,
+                kind="receipt",
+                request_hash="e" * 64,
+                source=InventorySource(type="manual"),
+                reason_code=None,
+                reason=None,
+                deltas=[
+                    BalanceDelta(
+                        product_id=product, location_id=second, on_hand=1, expected_version=0
+                    ),
+                    BalanceDelta(
+                        product_id=product, location_id=second, on_hand=-1, expected_version=0
+                    ),
+                ],
+                allocation_changes=[],
+                order_id=None,
+                request_id=None,
+            )
+            assert noop.status == "noop"
+        await asyncio.sleep(0.05)
+        assert payloads == [STOCK_CHANGE_PAYLOAD]
+    finally:
+        await connection.remove_listener(STOCK_CHANGE_CHANNEL, on_stock_change)
+        await connection.close()
 
 
 @pytest.mark.parametrize("changed", ["intent", "actor", "permission", "session", "support"])
@@ -1466,4 +1548,275 @@ async def test_opposite_transfers_lock_bins_in_one_order():
                 {"id": product},
             )
             == 30
+        )
+
+
+async def test_low_stock_crossing_and_staff_delivery_follow_ledger_transaction_and_live_access(
+    api_client,
+):
+    from app.modules.notifications.low_stock_alerts import process_low_stock_alert_batch
+
+    actor, product, first, _, _, _ = await posting_fixture()
+    admin_headers = {"Authorization": "Bearer admin-token"}
+    settings_url = "/api/v1/admin/inventory/low-stock-alerts"
+
+    # The feature has no implicit grant, even for an Admin who can adjust stock.
+    denied = await api_client.get(settings_url, headers=admin_headers)
+    assert denied.status_code == 403
+    denied_update = await api_client.put(
+        settings_url,
+        headers=admin_headers,
+        json={"expectedVersion": 1, "recipientIds": []},
+    )
+    assert denied_update.status_code == 403, denied_update.text
+    async with engine.connect() as db:
+        updated_at, original_threshold = (
+            await db.execute(
+                text("SELECT updated_at,low_stock_threshold FROM products WHERE id=:id"),
+                {"id": product},
+            )
+        ).one()
+    threshold_denied = await api_client.patch(
+        f"/api/v1/admin/products/{product}",
+        headers=admin_headers,
+        json={
+            "expected_updated_at": updated_at.isoformat(),
+            "low_stock_threshold": 5,
+        },
+    )
+    assert threshold_denied.status_code == 403, threshold_denied.text
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(
+                text("SELECT low_stock_threshold FROM products WHERE id=:id"),
+                {"id": product},
+            )
+        ) == original_threshold
+
+    await assign_role(
+        [
+            "inventory.read",
+            "catalog.read",
+            "inventory.adjust",
+            "inventory.approve",
+            "inventory.alerts.manage",
+        ]
+    )
+    staff_subject = "low-stock-integration-staff"
+    async with engine.begin() as db:
+        await db.execute(
+            text(
+                "INSERT INTO auth_users(id,name,email,email_verified) "
+                "VALUES (:id,'Alert Staff','low-stock-staff@example.test',true)"
+            ),
+            {"id": staff_subject},
+        )
+        staff_id = await db.scalar(
+            text(
+                "INSERT INTO portal_users "
+                "(business_name,contact_name,email,auth_user_id,role,status,language_preference) "
+                "VALUES ('Alert Staff','Alert Staff','low-stock-staff@example.test',:subject,"
+                "'catalog_staff','active','en') RETURNING id"
+            ),
+            {"subject": staff_subject},
+        )
+    await assign_role(["inventory.read"], subject=staff_subject, base="catalog_staff")
+
+    initial = await api_client.get(settings_url, headers=admin_headers)
+    assert initial.status_code == 200, initial.text
+    assert initial.json()["version"] == 1
+    assert initial.json()["selectedRecipients"] == []
+    assert {row["id"] for row in initial.json()["eligibleRecipients"]} == {
+        str(actor),
+        str(staff_id),
+    }
+    async with engine.connect() as db:
+        buyer_id = await db.scalar(
+            text("SELECT id FROM portal_users WHERE auth_user_id='integration-buyer'")
+        )
+    ineligible = await api_client.put(
+        settings_url,
+        headers=admin_headers,
+        json={"expectedVersion": 1, "recipientIds": [str(buyer_id)]},
+    )
+    assert ineligible.status_code == 422
+    assert ineligible.json()["detail"] == "LOW_STOCK_RECIPIENT_INELIGIBLE"
+    unchanged = await api_client.get(settings_url, headers=admin_headers)
+    assert unchanged.status_code == 200
+    assert unchanged.json()["version"] == 1
+    assert unchanged.json()["selectedRecipients"] == []
+
+    # A current Catalog Staff role is insufficient if inventory.read was revoked.
+    await assign_role([], subject=staff_subject, base="catalog_staff")
+    ineligible_staff = await api_client.put(
+        settings_url,
+        headers=admin_headers,
+        json={"expectedVersion": 1, "recipientIds": [str(staff_id)]},
+    )
+    assert ineligible_staff.status_code == 422
+    assert ineligible_staff.json()["detail"] == "LOW_STOCK_RECIPIENT_INELIGIBLE"
+    unchanged_after_staff = await api_client.get(settings_url, headers=admin_headers)
+    assert unchanged_after_staff.status_code == 200
+    assert unchanged_after_staff.json()["version"] == 1
+    assert unchanged_after_staff.json()["selectedRecipients"] == []
+    await assign_role(["inventory.read"], subject=staff_subject, base="catalog_staff")
+
+    configured = await api_client.put(
+        settings_url,
+        headers=admin_headers,
+        json={"expectedVersion": 1, "recipientIds": [str(actor), str(staff_id)]},
+    )
+    assert configured.status_code == 200, configured.text
+    assert configured.json()["version"] == 2
+    assert {row["id"] for row in configured.json()["selectedRecipients"]} == {
+        str(actor),
+        str(staff_id),
+    }
+
+    # Selection alone is insufficient: worker delivery rechecks current grants.
+    await assign_role([], subject=staff_subject, base="catalog_staff")
+    async with engine.begin() as db:
+        await db.execute(
+            text("UPDATE products SET low_stock_threshold=18 WHERE id=:id"),
+            {"id": product},
+        )
+
+    async def adjust_stock(delta: int, *, balance_version: int, source_id: int):
+        async with async_session() as db, db.begin():
+            posting_identity(db)
+            return await ledger_service.post_inventory_command(
+                db,
+                operation_id=uuid4(),
+                actor_id=actor,
+                kind="adjustment",
+                request_hash=(str(source_id) * 64)[:64],
+                source=InventorySource(type="adjustment", id=source_id, version=1),
+                reason_code="reviewed",
+                reason="Synthetic low-stock integration adjustment",
+                deltas=[
+                    BalanceDelta(
+                        product_id=product,
+                        location_id=first,
+                        on_hand=delta,
+                        expected_version=balance_version,
+                    )
+                ],
+                allocation_changes=[],
+                order_id=None,
+                request_id=f"low-stock-{source_id}",
+            )
+
+    # A rolled-back stock posting must not leave an episode or pending delivery.
+    async with async_session() as db:
+        transaction = await db.begin()
+        posting_identity(db)
+        await ledger_service.post_inventory_command(
+            db,
+            operation_id=uuid4(),
+            actor_id=actor,
+            kind="adjustment",
+            request_hash="f" * 64,
+            source=InventorySource(type="adjustment", id=201, version=1),
+            reason_code="reviewed",
+            reason="Synthetic rolled-back low-stock adjustment",
+            deltas=[
+                BalanceDelta(
+                    product_id=product,
+                    location_id=first,
+                    on_hand=-2,
+                    expected_version=1,
+                )
+            ],
+            allocation_changes=[],
+            order_id=None,
+            request_id="low-stock-rollback",
+        )
+        await transaction.rollback()
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(text("SELECT stock FROM products WHERE id=:id"), {"id": product}) == 20
+        )
+        assert await db.scalar(text("SELECT count(*) FROM low_stock_episodes")) == 0
+        assert await db.scalar(text("SELECT count(*) FROM low_stock_alert_deliveries")) == 0
+
+    await adjust_stock(-2, balance_version=1, source_id=202)
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM low_stock_episodes WHERE product_id=:id"),
+                {"id": product},
+            )
+            == 1
+        )
+        assert await db.scalar(text("SELECT count(*) FROM low_stock_alert_deliveries")) == 2
+
+    assert await process_low_stock_alert_batch() == 2
+    assert await process_low_stock_alert_batch() == 0
+    async with engine.connect() as db:
+        deliveries = (
+            await db.execute(
+                text(
+                    "SELECT recipient_id,status,suppression_code FROM low_stock_alert_deliveries "
+                    "ORDER BY recipient_id"
+                )
+            )
+        ).all()
+        assert deliveries == [
+            (actor, "delivered", None),
+            (staff_id, "suppressed", "recipient_ineligible"),
+        ]
+        notice = (
+            await db.execute(
+                text(
+                    "SELECT type,title_key,body_key,entity_type,entity_id,variables_json "
+                    "FROM notifications WHERE user_id=:actor AND type='low_stock'"
+                ),
+                {"actor": actor},
+            )
+        ).one()
+        assert notice.type == "low_stock"
+        assert notice.title_key == "lowStockAlertNotificationTitle"
+        assert notice.body_key == "lowStockAlertNotificationBody"
+        assert notice.entity_type == "inventory_product"
+        assert notice.entity_id == str(product)
+        assert notice.variables_json["unit"] == "12pc"
+        assert (
+            await db.scalar(
+                text(
+                    "SELECT count(*) FROM notifications WHERE user_id=:staff AND type='low_stock'"
+                ),
+                {"staff": staff_id},
+            )
+            == 0
+        )
+
+    # Re-arm only after stock rises above the threshold, then crosses down again.
+    await adjust_stock(2, balance_version=2, source_id=203)
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM low_stock_episodes WHERE product_id=:id"),
+                {"id": product},
+            )
+            == 1
+        )
+    await adjust_stock(-2, balance_version=3, source_id=204)
+    assert await process_low_stock_alert_batch() == 2
+    assert await process_low_stock_alert_batch() == 0
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM low_stock_episodes WHERE product_id=:id"),
+                {"id": product},
+            )
+            == 2
+        )
+        assert (
+            await db.scalar(text("SELECT count(*) FROM notifications WHERE type='low_stock'")) == 2
+        )
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM low_stock_alert_deliveries WHERE status='suppressed'")
+            )
+            == 2
         )

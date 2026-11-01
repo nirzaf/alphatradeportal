@@ -37,6 +37,26 @@ umask 077
 exec 9>/run/lock/alphatrade-deploy.lock
 flock -n 9 || { echo "Another AlphaTrade deployment/recovery operator is active." >&2; exit 1; }
 app_dir="/opt/ckc"
+recovery_dir="/var/lib/ckc-recovery"
+recovery_marker="$recovery_dir/activation-pending.json"
+if [ -e "$recovery_dir" ] || [ -L "$recovery_dir" ]; then
+  if [ -L "$recovery_dir" ] || [ ! -d "$recovery_dir" ] \
+    || [ "$(stat -c '%u' "$recovery_dir")" != 0 ] \
+    || [ "$(stat -c '%a' "$recovery_dir")" != 700 ]; then
+    echo "Invalid root-owned recovery state directory; deployment blocked." >&2
+    exit 1
+  fi
+  if [ -e "$recovery_marker" ] || [ -L "$recovery_marker" ]; then
+    if [ -L "$recovery_marker" ] || [ ! -f "$recovery_marker" ] \
+      || [ "$(stat -c '%u' "$recovery_marker")" != 0 ] \
+      || [ "$(stat -c '%a' "$recovery_marker")" != 600 ]; then
+      echo "Invalid recovery activation marker; deployment blocked." >&2
+      exit 1
+    fi
+    echo "Automatic deployment blocked: a recovery-controlled activation is pending root review." >&2
+    exit 1
+  fi
+fi
 stage_root="/opt/ckc-deploy-staging"
 stage_dir="$stage_root/$release_sha"
 backup_file="$app_dir/deploy-backups/pre-$release_sha.tar.gz"

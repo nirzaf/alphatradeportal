@@ -35,7 +35,9 @@ import time
 from datetime import datetime, timezone
 
 ROOT = Path('/var/lib/ckc-recovery')
+PENDING_MARKER = ROOT / 'activation-pending.json'
 TOOL = Path('/opt/ckc-recovery-tooling/scripts/recovery_release_plan.py')
+OPERATOR = TOOL.with_name('recovery-controlled-release.sh')
 APP = Path('/opt/ckc')
 PRE = 'fad70ddcd053b29f3bebcd4e4485e69707088bdb'
 POST = '7748c2a2cb2333406a9d5c1a7a099024b0e9e6eb'
@@ -55,13 +57,14 @@ HOST_JOBS = ('backup-health', 'backup-restore-drill', 'backup-verify', 'media-ba
              'storage-health', 'storage-maintenance')
 HISTORICAL_UNITS = {'alphatrade-hotfix-backup-20261019.service',
                     'alphatrade-hotfix-checkpoint-20261019.service'}
-STEPS = '''Operator phases: build, prepare, validate, fence, activate.
-build reads input/build-request.json (action BUILD_IMMUTABLE_RELEASE_INPUTS and
-approved_candidate_sha); emits build-SHA/build.json before any plan or rehearsal.
+HOST_WRITER_REFERENCES = ('/opt/ckc', '/etc/ckc', '/var/lib/ckc', 'alphatrade',
+                          'neon-mirror', 'rustfs', 'database_url', 'auth_database_url')
+STEPS = '''Operator phases: build, prepare, validate, activate.
+build reads input/build-request.json (action BUILD_IMMUTABLE_RELEASE_INPUTS,
+profile_version and approved_candidate_sha); emits build-SHA/build.json before any plan or rehearsal.
 prepare binds the reviewed plan to these exact IDs without rebuilding.
 validate requires the full measured forward-only rehearsal.
-Fence holds the shared deployment lock until explicit operator interruption.
-Activate performs fence and activation in one lock-holding process. Any failure
+Activate performs fencing and activation in one lock-holding process. Any failure
 after maintenance starts retains the lock and maintenance until operator review.
 Activation requirements and sequence:
 1. Authenticate root-owned rehearsal outputs against plan-contract.json, exact
@@ -77,12 +80,14 @@ Activation requirements and sequence:
    grafana, all oneoffs, maintenance jobs, Neon and storage paths. Stop RustFS.
 5. Prove all others stopped and no foreign DB clients; terminate old sessions,
    recheck, then and only then restart DB and verify exclusive writer ownership.
-6. Run migration checker and reviewed 059/060 migration commands with pinned
-   images. Never run the automatic deployment wrapper to bypass its policy.
-7. Only after all gates switch immutable sources/images. On failure retain 503:
-   old fad fallback is permitted ONLY while DB is still exactly 058; after 059
-   keep fenced unless a fallback is independently proven compatible; after 060
-   only verified compatible060/registry2 images may write. Otherwise all writers stay off.
+6. Run the migration checker and profile-bound 059..target migration commands
+   with pinned images. Never run the automatic deployment wrapper to bypass policy.
+7. Only after all gates switch immutable sources/images. On failure retain 503
+   and all writers fenced until root review. The old fad fallback is permitted
+   ONLY while DB is still exactly 058. After schema change, only the exact plan-bound
+   fallback image with the matching target schema and permission registry may
+   write; otherwise all writers stay off. No database restore or automatic
+   application rollback is performed.
 8. Database restore is NOT implemented. Only the explicit root-reviewed
    forward_only_no_database_restore plan mode is accepted. Retain the verified
    Recovery Point; acknowledge restore is untested. Never rotate token epochs,
@@ -156,6 +161,41 @@ def save_runtime_state(state):
     finally:
         temporary.unlink(missing_ok=True)
 
+def create_pending_activation_marker(plan, result):
+    protected(ROOT, directory=True)
+    require(not PENDING_MARKER.exists() and not PENDING_MARKER.is_symlink(),
+            'an earlier controlled activation still needs operator review')
+    record = {
+        'status': 'activation_in_progress',
+        'plan_sha256': result['plan_sha256'],
+        'candidate_sha': plan['approved_candidate_sha'],
+        'pre_change_sha': plan['pre_change_sha'],
+        'target_schema': plan['target_schema'],
+        'started_at': datetime.now(timezone.utc).isoformat().replace('+00:00', 'Z'),
+    }
+    descriptor = os.open(PENDING_MARKER, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        with os.fdopen(descriptor, 'w') as target:
+            json.dump(record, target, sort_keys=True)
+            target.flush()
+            os.fsync(target.fileno())
+        sync_directory(ROOT)
+    finally:
+        if PENDING_MARKER.exists():
+            require(stat.S_IMODE(PENDING_MARKER.stat().st_mode) == 0o600,
+                    'activation marker mode is not protected')
+
+def clear_pending_activation_marker(plan, result):
+    protected(PENDING_MARKER)
+    marker = read_protected(PENDING_MARKER)
+    require(marker.get('plan_sha256') == result['plan_sha256'] and
+            marker.get('candidate_sha') == plan['approved_candidate_sha'] and
+            marker.get('target_schema') == plan['target_schema'] and
+            marker.get('status') == 'activation_in_progress',
+            'activation marker identity mismatch')
+    PENDING_MARKER.unlink()
+    sync_directory(ROOT)
+
 def wait_inactive(unit):
     for attempt in range(181):
         state = run('systemctl', 'show', unit, '--property=ActiveState', '--value')
@@ -210,7 +250,7 @@ def activation_gate(plan, result):
             'exact candidate green GitHub Release Gate evidence required')
     review = read_protected(ROOT / 'input/activation-review.json')
     expected_review = {
-        'action': 'RECOVERY_CONTROLLED_RELEASE_058_TO_060',
+        'action': result['review_action'],
         'plan_sha256': result['plan_sha256'],
         'receipt_sha256': result['receipt_sha256'],
         'release_gate_sha256': canonical(ci),
@@ -237,9 +277,18 @@ def activation_gate(plan, result):
     stage = ROOT / ('prepared-' + result['plan_sha256'])
     prepared = read_protected(stage / 'prepared.json')
     require(prepared['plan_sha256'] == result['plan_sha256'], 'preparation plan mismatch')
+    assert_post_schema_fallback_boundary(plan, result)
+    require(set(prepared['sources']) == {'candidate', 'pre_change', 'post_schema_fallback'},
+            'prepared source roles are incomplete or unexpected')
+    expected_shas = {
+        'candidate': plan['approved_candidate_sha'],
+        'pre_change': plan['pre_change_sha'],
+        'post_schema_fallback': plan['post_schema_fallback_sha'],
+    }
     for role, record in prepared['sources'].items():
-        sha = PRE if role == 'pre_change' else (plan['approved_candidate_sha'] if role == 'candidate' else POST)
-        require(record['sha'] == sha, 'prepared source SHA mismatch')
+        require(role in expected_shas and record['sha'] == expected_shas[role],
+                'prepared source SHA mismatch')
+        sha = expected_shas[role]
         archive_path = protected(stage / role / (sha + '.tar'))
         require(hashlib.sha256(archive_path.read_bytes()).hexdigest() == record['archive_sha256'],
                 'prepared archive changed')
@@ -253,8 +302,17 @@ def activation_gate(plan, result):
         for service, image in record['images'].items():
             require(run('docker', 'image', 'inspect', '--format', '{{.Id}}', image) == image,
                     'prepared image unavailable')
+        if plan['version'] >= 2:
+            require(set(record['images']) == set(plan['source_images'][role]),
+                    'prepared source contains an unbound image')
         for service, image in plan['source_images'][role].items():
             require(record['images'].get(service) == image, 'rehearsal image mismatch')
+    if plan['version'] >= 2:
+        verify_runner_provenance(
+            plan['version'],
+            code_hashes,
+            stage / 'candidate' / plan['approved_candidate_sha'],
+        )
     require(set(prepared['sources']) == {'candidate', 'pre_change', 'post_schema_fallback'},
             'missing prepared sources')
     protected(COLLECTOR)
@@ -262,6 +320,54 @@ def activation_gate(plan, result):
     # No pull is attempted after ingress or writer mutation.
     run('docker', 'image', 'inspect', '--format', '{{.Id}}', NGINX)
     return stage, prepared
+
+def verify_runner_provenance(plan_version, code_hashes, candidate_source):
+    suffix = {2: '068', 3: '069'}.get(plan_version)
+    require(suffix is not None, 'unsupported recovery runner profile')
+    expected_paths = {
+        'recovery-controlled-release.sh': candidate_source / 'scripts/recovery-controlled-release.sh',
+        'recovery-forward-probe-058-to-' + suffix + '.py': candidate_source / ('scripts/recovery-forward-probe-058-to-' + suffix + '.py'),
+        'recovery-forward-runtime-058-to-' + suffix + '.py': candidate_source / ('scripts/recovery-forward-runtime-058-to-' + suffix + '.py'),
+        'recovery_release_plan.py': candidate_source / 'scripts/recovery_release_plan.py',
+        'recovery_writer_fence.py': candidate_source / 'scripts/recovery_writer_fence.py',
+    }
+    require(set(code_hashes) == set(expected_paths),
+            'schema-' + suffix + ' review must bind the exact rehearsal and operator code set')
+    installed = {
+        'recovery-controlled-release.sh': OPERATOR,
+        'recovery_release_plan.py': TOOL,
+        'recovery_writer_fence.py': COLLECTOR,
+    }
+    for name, source_file in expected_paths.items():
+        reviewed_hash = code_hashes[name]
+        source_file = protected(source_file)
+        runner_file = protected(ROOT / 'input/runner' / name)
+        require(hashlib.sha256(source_file.read_bytes()).hexdigest() == reviewed_hash and
+                hashlib.sha256(runner_file.read_bytes()).hexdigest() == reviewed_hash,
+                'reviewed runner code is not from the exact candidate')
+        if name in installed:
+            installed_file = protected(installed[name])
+            require(hashlib.sha256(installed_file.read_bytes()).hexdigest() == reviewed_hash,
+                    'installed recovery tool differs from reviewed candidate')
+
+def verify_v2_runner_provenance(code_hashes, candidate_source):
+    verify_runner_provenance(2, code_hashes, candidate_source)
+
+def assert_post_schema_fallback_boundary(plan, result):
+    allowed = set(result.get('compatible_source_diff_allowlist', []))
+    if not allowed:
+        return
+    repository = protected(ROOT / 'source.git', directory=True)
+    fallback = plan['post_schema_fallback_sha']
+    candidate = plan['approved_candidate_sha']
+    require(fallback != candidate, 'post-schema fallback must be a distinct source commit')
+    require(run('git', '--git-dir=' + str(repository), 'merge-base', fallback, candidate) == fallback,
+            'post-schema fallback must be an ancestor of the candidate')
+    changed = set(run('git', '--git-dir=' + str(repository), 'diff', '--no-renames', '--name-only',
+                      fallback, candidate).splitlines())
+    require(changed <= allowed,
+            'candidate changes application runtime beyond the schema-' +
+            plan['target_schema'].split('_', 1)[0] + ' fallback')
 
 def maintenance_image(source):
     dockerfile = protected(source / 'nginx/Dockerfile')
@@ -500,6 +606,21 @@ def fence_host_jobs(source):
                 run('systemctl', 'show', name, '--property=TriggeredBy', '--value') == '' and
                 run('systemctl', 'show', name, '--property=Triggers', '--value') == '',
                 'unreviewed or active AlphaTrade host unit')
+    # A writer need not use our service-name prefix. Inspect every other loaded
+    # service/timer definition for direct references to the application, its
+    # protected state, or its database/object-store credentials. Do not stop
+    # unrelated host services; stop the release if a unit needs manual review.
+    for name in sorted(names - allowed - HISTORICAL_UNITS):
+        if not name.endswith(('.service', '.timer', '.path', '.socket')):
+            continue
+        definition = run(
+            'systemctl', 'show', name,
+            '--property=FragmentPath', '--property=DropInPaths',
+            '--property=ExecStart', '--property=ExecStartPre', '--property=ExecStartPost',
+            '--property=EnvironmentFiles', '--value',
+        ).lower()
+        require(not any(marker in definition for marker in HOST_WRITER_REFERENCES),
+                'unreviewed host unit may access AlphaTrade state')
     # Cron is never disabled globally or rewritten. An unaccounted host mutator
     # must be manually removed/fenced and independently reviewed first.
     for root in (Path('/etc/cron.d'), Path('/etc/cron.hourly'), Path('/etc/cron.daily'),
@@ -615,7 +736,7 @@ def verify_503():
                 raise
             time.sleep(1)
 
-def fence(plan, stage):
+def fence(plan, stage, result):
     global STATE_FILE
     STATE_FILE = stage / 'runtime-state.json'
     rows = inventory()
@@ -653,6 +774,7 @@ def fence(plan, stage):
                            for row in rows]}
         save_runtime_state(state)
     require(state['db'] == db['Id'], 'database identity changed since original fence')
+    create_pending_activation_marker(plan, result)
     jobs = fence_host_jobs(stage / 'candidate' / plan['approved_candidate_sha'])
     # Restart=no fences Docker restarts as well as the current processes.
     for row in rows:
@@ -718,7 +840,8 @@ def start_maintenance():
         NGINX, 'nginx', '-g', 'daemon off;')
 
 def compose(source, override, *args):
-    return run('docker', 'compose', '--env-file', str(APP / '.env'), '--env-file',
+    return run('docker', 'compose', '--project-directory', str(APP),
+               '--env-file', str(APP / '.env'), '--env-file',
                str(source / '.release.env'), '-p', 'ckc', '-f', str(source / 'docker-compose.yml'),
                '-f', str(source / 'docker-compose.prod.yml'), '-f', str(override), *args)
 
@@ -767,18 +890,19 @@ def runtime_override(stage, role, prepared):
     path.write_text(json.dumps({'services': services}))
     return path
 
-def start_compatible(stage, role, prepared, db):
+def start_compatible(stage, role, prepared, db, plan, result):
     source = stage / role / prepared['sources'][role]['sha']
     override = runtime_override(stage, role, prepared)
-    require(sql(db, 'SELECT version_num FROM alembic_version') == '060_sales_reporting_targets',
-            'compatible fallback requires actual schema060')
+    require(sql(db, 'SELECT version_num FROM alembic_version') == plan['target_schema'],
+            'compatible release image requires the exact target schema')
     epoch = int(time.time())
     compose(source, override, 'up', '-d', '--no-build', '--no-deps',
             'rustfs', 'auth-service', 'app', 'worker', 'worker-media', 'worker-maintenance')
     require(compose(source, override, 'exec', '-T', 'app', 'python', '-c',
                     'from app.platform.auth.permissions import REGISTRY_VERSION; '
-                    'assert REGISTRY_VERSION == 2; print(REGISTRY_VERSION)') == '2',
-            'registry2 runtime not verified')
+                    'assert REGISTRY_VERSION == ' + str(result['registry_version']) +
+                    '; print(REGISTRY_VERSION)') == str(result['registry_version']),
+            'target permission registry not verified')
     stable_samples = 0
     for attempt in range(60):
         services = {row['Config']['Labels']['com.docker.compose.service']: row for row in inventory()}
@@ -842,9 +966,9 @@ def refence():
                   file=sys.stderr, flush=True)
     return successful
 
-def activate(plan, stage, prepared, db):
+def activate(plan, stage, prepared, db, result):
     try:
-        return activate_steps(plan, stage, prepared, db)
+        return activate_steps(plan, stage, prepared, db, result)
     except BaseException:
         # Covers migration, rsync, static extraction, ingress, and signals.
         # Fail closed even when failure occurs after the application started.
@@ -854,30 +978,27 @@ def activate(plan, stage, prepared, db):
         refence()
         raise
 
-def activate_steps(plan, stage, prepared, db):
+def activate_steps(plan, stage, prepared, db, result):
     candidate = plan['approved_candidate_sha']
     source = stage / 'candidate' / candidate
     override = runtime_override(stage, 'candidate', prepared)
     collect_fence()
     # Run checker normally; do not use the automatic-release mode, which rightly
-    # rejects this incompatible release. Alembic's one transaction covers 059/060.
+    # rejects this incompatible release. The exact approved plan supplies the
+    # target revision; the runner rehearses the complete migration and fallback.
     run('python3', str(source / 'scripts/check_migration_safety.py'), '--root', str(source))
     isolated_migration(source, override, prepared, db, 'migrate')
-    require(sql(db, 'SELECT version_num FROM alembic_version') == '060_sales_reporting_targets',
+    require(sql(db, 'SELECT version_num FROM alembic_version') == plan['target_schema'],
             'target schema not committed')
     isolated_migration(source, override, prepared, db, 'auth-migrate')
     restore_listener(db)
-    source, override = start_compatible(stage, 'candidate', prepared, db)
-    # Source activation is last, preserving the existing wrapper's persistent
-    # data paths and release artifacts. Retain complete prior static image/ID.
+    source, override = start_compatible(stage, 'candidate', prepared, db, plan, result)
+    # Retain the previous source state and static image before exposure. The live
+    # source tree stays at the last accepted release until every health and
+    # restoration gate succeeds; automatic CD is blocked by the marker meanwhile.
     run('tar', '-czf', str(stage / 'pre-activation-files.tar.gz'), '--exclude=./.env',
         '--exclude=./deploy-backups', '--exclude=./backups', '--exclude=./db-data',
         '--exclude=./rustfs-data', '-C', str(APP), '.')
-    run('rsync', '-a', '--delete', '--exclude=.env', '--exclude=deploy-backups/',
-        '--exclude=backups/', '--exclude=nginx/ssl/', '--exclude=nginx/acme/',
-        '--exclude=nginx/cache/', '--exclude=nginx/letsencrypt/', '--exclude=db-data/',
-        '--exclude=rustfs-data/', str(source) + '/', str(APP) + '/')
-    (APP / '.deployed-commit').write_text(candidate + '\n')
     # Public exposure remains an explicit final gate; old static assets are
     # retained on disk before any ingress container is replaced.
     previous = stage / 'previous-static'
@@ -931,8 +1052,29 @@ def activate_steps(plan, stage, prepared, db):
         run('docker', 'start', MAINTENANCE)
         verify_503()
         raise
+    # Host jobs execute scripts from APP. Synchronize the reviewed candidate
+    # before starting any restored services so they cannot run old files against
+    # the migrated schema. The pending marker continues to block automatic CD
+    # until every health and restoration gate below has succeeded.
+    run('rsync', '-a', '--delete', '--exclude=.env', '--exclude=.deployed-commit',
+        '--exclude=deploy-backups/', '--exclude=backups/', '--exclude=nginx/ssl/',
+        '--exclude=nginx/acme/', '--exclude=nginx/cache/',
+        '--exclude=nginx/letsencrypt/', '--exclude=db-data/', '--exclude=rustfs-data/',
+        str(source) + '/', str(APP) + '/')
     restore_observability(stage, source, override)
     restore_host_jobs()
+    # Do not advance CD's migration baseline until every restoration gate has
+    # succeeded. If either restore fails, the activation marker remains and the
+    # previous identity still makes a later automatic CD reject migration 069.
+    identity_temp = APP / '.deployed-commit.pending'
+    descriptor = os.open(identity_temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(descriptor, 'w') as target:
+        target.write(candidate + '\n')
+        target.flush()
+        os.fsync(target.fileno())
+    os.replace(identity_temp, APP / '.deployed-commit')
+    sync_directory(APP)
+    clear_pending_activation_marker(plan, result)
     print(json.dumps({'status': 'activated', 'sha': candidate,
                       'host_jobs': 'prior recurring jobs restored; Neon remains paused pending DDL alignment'}), flush=True)
 
@@ -991,8 +1133,10 @@ def evidence(require_receipt=True):
             require(path.stat().st_size <= module.MAX_BYTES, 'oversized runner output')
             outputs[name] = path.read_bytes()
         result = module.validate_evidence(plan, receipt, outputs)
+    profile = module.plan_profile(plan['version'])
     require(plan['pre_change_sha'] == PRE, 'pre-change SHA must be deployed fad70')
-    require(plan['post_schema_fallback_sha'] == POST, 'incompatible fallback')
+    require(plan['post_schema_fallback_sha'] == profile['post_schema_fallback_sha'],
+            'incompatible fallback')
     protected(APP / '.deployed-commit')
     require((APP / '.deployed-commit').read_text().strip() == PRE,
             'deployed identity changed; prepare a new plan')
@@ -1065,12 +1209,24 @@ def archive(sha, destination):
     return source, hashlib.sha256(target.read_bytes()).hexdigest()
 
 def prepare(plan, result, bootstrap=False):
+    require(type(plan.get('version')) is int, 'release profile version required')
+    require(result.get('plan_version', plan['version']) == plan['version'],
+            'build and reviewed plan profiles differ')
+    assert_post_schema_fallback_boundary(plan, result)
     if not bootstrap:
         # Bind already-built images; rebuilding can change immutable IDs even
         # for identical source. Rehearsal and activation use these exact IDs.
         built = ROOT / ('build-' + plan['approved_candidate_sha'])
         manifest = read_protected(built / 'build.json')
+        require(manifest.get('profile_version') == plan['version'] and
+                manifest.get('candidate_sha') == plan['approved_candidate_sha'] and
+                manifest.get('post_schema_fallback_sha') == plan['post_schema_fallback_sha'],
+                'bootstrapped source profile does not match reviewed plan')
         for role in ('candidate', 'pre_change', 'post_schema_fallback'):
+            if plan['version'] >= 2:
+                require(set(manifest['sources'][role]['images']) ==
+                        set(plan['source_images'][role]),
+                        'unbound or unexpected bootstrapped image')
             for name, expected in plan['source_images'][role].items():
                 require(manifest['sources'][role]['images'].get(name) == expected,
                         'plan does not bind bootstrapped images')
@@ -1093,20 +1249,22 @@ def prepare(plan, result, bootstrap=False):
     # production backup pruning, image pruning or previous-static-asset deletion.
     pre = stage / 'pre_change'
     pre.mkdir(mode=0o700)
-    _, checksum = archive(PRE, pre)
+    pre_sha = plan['pre_change_sha']
+    _, checksum = archive(pre_sha, pre)
     for expected in plan['source_images']['pre_change'].values():
         require(run('docker', 'image', 'inspect', '--format', '{{.Id}}', expected) == expected,
                 'pre-change immutable image missing')
-    records['pre_change'] = {'sha': PRE, 'archive_sha256': checksum,
+    records['pre_change'] = {'sha': pre_sha, 'archive_sha256': checksum,
                              'images': plan['source_images']['pre_change']}
     for role in ('candidate', 'post_schema_fallback'):
-        sha = plan['approved_candidate_sha'] if role == 'candidate' else POST
+        sha = (plan['approved_candidate_sha'] if role == 'candidate'
+               else plan['post_schema_fallback_sha'])
         work = stage / role
         work.mkdir(mode=0o700)
         source, checksum = archive(sha, work)
         run('python3', str(source / 'scripts/check_migration_safety.py'), '--root', str(source))
         run('python3', str(source / 'scripts/check_migration_safety.py'), '--root', str(source),
-            '--database-revision', '060_sales_reporting_targets')
+            '--database-revision', plan['target_schema'])
         release = source / '.release.env'
         release.write_text('RELEASE_SHA=' + sha + '\nAPP_VERSION=1.0.0\n')
         # Override every buildable service image, including the explicit nginx
@@ -1118,6 +1276,10 @@ def prepare(plan, result, bootstrap=False):
         config = json.loads(run(*base, 'config', '--format', 'json'))
         images = {name: {'image': 'ckc-recovery-' + role.replace('_', '-') + '-' + name + ':' + sha}
                   for name, service in config['services'].items() if 'build' in service}
+        if plan['version'] >= 2:
+            expected_images = set(result.get('image_sets', {}).get(role, []))
+            require(expected_images and set(images) == expected_images,
+                    'buildable service image set differs from reviewed plan')
         override = work / 'images.json'
         override.write_text(json.dumps({'services': images}))
         build = [*base, '-f', str(override)]
@@ -1125,16 +1287,27 @@ def prepare(plan, result, bootstrap=False):
         ids = {name: run('docker', 'image', 'inspect', '--format', '{{.Id}}',
                          entry['image']) for name, entry in images.items()}
         records[role] = {'sha': sha, 'archive_sha256': checksum, 'images': ids}
-    (stage / 'build.json').write_text(json.dumps({'sources': records}, sort_keys=True))
+    (stage / 'build.json').write_text(json.dumps({
+        'profile_version': plan['version'],
+        'candidate_sha': plan['approved_candidate_sha'],
+        'post_schema_fallback_sha': plan['post_schema_fallback_sha'],
+        'sources': records,
+    }, sort_keys=True))
     print(json.dumps({'status': 'build_only', 'directory': str(stage),
                       'activation_authorized': False}))
 
 def bootstrap_build():
     request = read_protected(ROOT / 'input/build-request.json')
-    require(set(request) == {'action', 'approved_candidate_sha'} and
+    require(set(request) == {'action', 'profile_version', 'approved_candidate_sha'} and
             request['action'] == 'BUILD_IMMUTABLE_RELEASE_INPUTS' and
+            type(request['profile_version']) is int and request['profile_version'] in (1, 2, 3) and
             re.fullmatch('[0-9a-f]{40}', request['approved_candidate_sha']) is not None,
             'exact root-reviewed candidate build request required')
+    protected(TOOL)
+    spec = importlib.util.spec_from_file_location('recovery_release_plan', TOOL)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    profile = module.plan_profile(request['profile_version'])
     protected(APP / '.deployed-commit')
     require((APP / '.deployed-commit').read_text().strip() == PRE, 'pre-change release mismatch')
     observed = {}
@@ -1144,12 +1317,27 @@ def bootstrap_build():
             require(service not in observed, 'ambiguous pre-change service image')
             observed[service] = row['Image']
     require(set(observed) == {'app', 'auth-service', 'nginx'}, 'missing pre-change image identity')
-    prepare({'approved_candidate_sha': request['approved_candidate_sha'],
-             'source_images': {'pre_change': observed}}, {}, bootstrap=True)
+    plan = {
+        'version': request['profile_version'],
+        'approved_candidate_sha': request['approved_candidate_sha'],
+        'pre_change_sha': PRE,
+        'pre_schema': profile['pre_schema'],
+        'target_schema': profile['target_schema'],
+        'post_schema_fallback_sha': profile['post_schema_fallback_sha'],
+        'source_images': {'pre_change': observed},
+    }
+    result = {
+        'plan_version': request['profile_version'],
+        'image_sets': {
+            role: list(services) for role, services in profile['image_sets'].items()
+        },
+        'compatible_source_diff_allowlist': list(profile['compatible_source_diff_allowlist']),
+    }
+    prepare(plan, result, bootstrap=True)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('phase', choices=('steps', 'build', 'validate', 'prepare', 'fence', 'activate'))
+    parser.add_argument('phase', choices=('steps', 'build', 'validate', 'prepare', 'activate'))
     args = parser.parse_args()
     if args.phase == 'steps':
         print(STEPS)
@@ -1183,10 +1371,9 @@ def main():
                 try:
                     signal.signal(signal.SIGINT, interrupted)
                     signal.signal(signal.SIGTERM, interrupted)
-                    db = fence(plan, stage)
-                    if args.phase == 'activate':
-                        activate(plan, stage, prepared, db)
-                        return 0
+                    db = fence(plan, stage, result)
+                    activate(plan, stage, prepared, db, result)
+                    return 0
                 except BaseException:
                     print('Fencing/activation failed; no automatic data restore.', file=sys.stderr)
                     # A signal while fencing must also stop any remaining

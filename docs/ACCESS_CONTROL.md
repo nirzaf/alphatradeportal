@@ -2,7 +2,7 @@
 
 > **Status:** Verified locally; production rollout not performed
 > **Source review:** 2026-10-29, existing `main` worktree, baseline `fad70ddc`
-> **Backend migration head:** `068_internal_tasks`
+> **Backend migration head:** `069_staff_low_stock_alerts`
 > **Documentation map:** [Handbook](./README.md)
 
 This document owns the Group 1 staff authorization contract, implementation
@@ -38,7 +38,7 @@ ownership and the elevated Super Admin security plane retain their dedicated
 checks. No permission grants elevation, recovery, impersonation or Buyer ownership.
 
 The code-owned registry is
-[`permissions.py`](../backend/app/platform/auth/permissions.py), registry version `3`. The following keys have explicit default seeds; adding
+[`permissions.py`](../backend/app/platform/auth/permissions.py), registry version `4`. The following keys have explicit default seeds; adding
 a future key never automatically broadens a stored role.
 
 T001 extends the registry with eight explicitly ungranted internal capabilities:
@@ -52,6 +52,14 @@ This registers future functionality, not new HTTP routes or completed inventory,
 pricing or task workflows. The migration is high-risk and authorization-incompatible
 with old binaries; activation requires the existing controlled recovery procedure.
 
+The local migration `069_staff_low_stock_alerts` adds the separate Admin-only
+`inventory.alerts.manage` capability. It requires `catalog.read`, is not granted
+to either default staff role, and controls product-threshold writes and the
+versioned alert-recipient settings API. Its frozen SQL evaluator is updated in
+the same migration. Migration 069 is high-risk, irreversible, and requires a
+verified Recovery Point and the controlled release procedure; local source
+verification does not establish production activation.
+
 | Permission                 | Persona ceiling     | Required permissions                         | Default Catalog Staff | Default Admin |
 | -------------------------- | ------------------- | -------------------------------------------- | --------------------- | ------------- |
 | `inventory.read`           | Both staff personas | —                                            | Yes                   | Yes           |
@@ -59,6 +67,7 @@ with old binaries; activation requires the existing controlled recovery procedur
 | `catalog.write`            | Both                | `catalog.read`                               | Yes                   | Yes           |
 | `catalog.prices.write`     | Both                | `catalog.read`                               | Yes                   | Yes           |
 | `inventory.adjust`         | Both                | `inventory.read`                             | Yes                   | Yes           |
+| `inventory.alerts.manage`  | Admin               | `catalog.read`                               | No                    | No            |
 | `categories.write`         | Both                | `catalog.read`                               | Yes                   | Yes           |
 | `media.read`               | Both                | —                                            | Yes                   | Yes           |
 | `media.write`              | Both                | `media.read`                                 | Yes                   | Yes           |

@@ -25,9 +25,10 @@ import { queryKeys } from "../src/query/keys";
 
 let queryClient: QueryClient;
 let onChanged: (() => void) | undefined;
+let onStockChanged: (() => void) | undefined;
 let finishStream: (() => void) | undefined;
 function Harness() {
-  useNotifications(12, 20, { realtime: true, surface: "super_admin", role: "super_admin" });
+  useNotifications(12, 20, { realtime: true, surface: "buyer", role: "buyer" });
   queryClient = useQueryClient();
   return null;
 }
@@ -38,6 +39,7 @@ describe("realtime notification query integration", () => {
       defaultOptions: { queries: { retry: false, gcTime: Infinity } },
     });
     onChanged = undefined;
+    onStockChanged = undefined;
     finishStream = undefined;
     apiMocks.getNotificationPage.mockReset().mockResolvedValue({
       notifications: [],
@@ -50,12 +52,20 @@ describe("realtime notification query integration", () => {
     apiMocks.requestStream.mockReset().mockResolvedValue(new Response("", { status: 200 }));
     apiMocks.consumeNotificationStream
       .mockReset()
-      .mockImplementation((_response: Response, _signal: AbortSignal, changed: () => void) => {
-        onChanged = changed;
-        return new Promise<void>((resolve) => {
-          finishStream = resolve;
-        });
-      });
+      .mockImplementation(
+        (
+          _response: Response,
+          _signal: AbortSignal,
+          changed: () => void,
+          stockChanged: () => void,
+        ) => {
+          onChanged = changed;
+          onStockChanged = stockChanged;
+          return new Promise<void>((resolve) => {
+            finishStream = resolve;
+          });
+        },
+      );
   });
   afterEach(() => {
     finishStream?.();
@@ -88,7 +98,11 @@ describe("realtime notification query integration", () => {
         }),
       { timeout: 1000 },
     );
-    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(
+      refetch.mock.calls.filter(
+        ([filters]) => filters.queryKey?.[0] === "notifications" && filters.queryKey?.[1] === 12,
+      ),
+    ).toHaveLength(1);
     expect(queryClient.getQueryCache().find({ queryKey: queryKeys.buyerOrders() })).toBeUndefined();
     expect(
       queryClient.getQueryCache().find({ queryKey: queryKeys.portalData("buyer") }),
@@ -112,6 +126,28 @@ describe("realtime notification query integration", () => {
     ).toBe(60_000);
   });
 
+  it("refreshes stock readers on a stock wake and bounds duplicate wakes", async () => {
+    render(
+      <QueryClientProvider client={queryClient}>
+        <Harness />
+      </QueryClientProvider>,
+    );
+    await waitFor(() => expect(onStockChanged).toBeDefined());
+    const invalidate = vi.spyOn(queryClient, "invalidateQueries");
+
+    onStockChanged?.();
+    onStockChanged?.();
+
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ["catalog"], type: "active" }),
+    );
+    expect(
+      invalidate.mock.calls.filter(
+        ([filters]) => JSON.stringify(filters.queryKey) === JSON.stringify(["catalog"]),
+      ),
+    ).toHaveLength(1);
+  });
+
   it("reconciles once after the first successful stream connection", async () => {
     render(
       <QueryClientProvider client={queryClient}>
@@ -127,7 +163,11 @@ describe("realtime notification query integration", () => {
         }),
       { timeout: 1000 },
     );
-    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(
+      refetch.mock.calls.filter(
+        ([filters]) => filters.queryKey?.[0] === "notifications" && filters.queryKey?.[1] === 12,
+      ),
+    ).toHaveLength(1);
   });
 
   it("aborts the stream when the consumer unmounts", async () => {

@@ -10,7 +10,7 @@ refresh or check this model lives in
 >
 > **Last code audit:** 2026-09-03 on current `main`
 >
-> **Backend migration head:** `068_internal_tasks`
+> **Backend migration head:** `069_staff_low_stock_alerts`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)
@@ -304,7 +304,8 @@ compatibility role for local operators.
 
 1. email and SMS outbox flush;
 2. durable `campaign-fanout` drained in resumable keyset batches;
-3. `stock-alert` one-shot delivery with explicit Buyer rearming;
+3. `stock-alert` Buyer restock delivery with explicit rearming and staff
+   low-stock in-app delivery; each processor has independent failure handling;
 4. product-image enhancement;
 5. responsive `image-variants` generation and derivative cleanup;
 6. media-library enhancement;
@@ -325,6 +326,13 @@ Group membership: `notification` = loops 1-3; `media` = loops 4, 5, 6, and 9;
 `maintenance` = loops 7, 8, 10, 11, 12, 13, and 14; `core` = `notification` ∪
 `maintenance`. Evidence: [worker composition root](../../backend/app/worker.py).
 
+Staff low-stock episodes are written by the inventory ledger in the same
+transaction as the crossing command. The existing `stock-alert` loop later
+creates in-app notifications only after rechecking selected recipients and
+their current staff role and `inventory.read` permission. No email/SMS delivery
+or separate worker loop is added; see [Business Lifecycles](../BUSINESS_LIFECYCLES.md)
+for threshold, re-arm, rollback and recipient rules.
+
 Email/SMS claims use short transactions and lock-safe claiming. Delivery uses
 detached sessions, records success/failure afterward, recovers rows left in
 `processing` for ten minutes, and applies exponential retry delays from 15 to
@@ -336,14 +344,23 @@ OTP content.
 
 Evidence: [worker root](../../backend/app/worker.py),
 [notification worker](../../backend/app/modules/notifications/worker.py),
+[staff low-stock notification processor](../../backend/app/modules/notifications/low_stock_alerts.py),
 [outbox implementation](../../backend/app/modules/notifications/outbox.py),
 [delivery ledger](../../auth-service/src/delivery-ledger.ts), and
 [communication metrics](../../auth-service/src/communication-metrics.ts).
 
 ## 7. Data model and reliability invariants
 
-The current Alembic head is **`060_sales_reporting_targets`**. Migration 025 adds
-the foundational database checks for:
+The detailed migration narrative in this section was last audited through
+migration 045 on 2026-09-03. The current repository source head is
+**`069_staff_low_stock_alerts`**; this is not a claim about the live database.
+Intervening schema and feature ownership is summarized in
+[Project Features](../PROJECT_FEATURES.md) §14 and §22. Migration 069 adds
+opt-in staff low-stock alert settings, immutable threshold-crossing episodes,
+delivery evidence, and the frozen authorization evaluator. It is high-risk,
+irreversible, and requires a verified Recovery Point and controlled release.
+
+Migration 025 adds the foundational database checks for:
 
 - valid order and email/SMS outbox states;
 - non-negative product price, stock, reserved stock, order totals, item counts,

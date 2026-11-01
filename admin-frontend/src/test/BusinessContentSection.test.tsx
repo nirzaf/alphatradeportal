@@ -1,4 +1,5 @@
 import { StrictMode, type ReactNode } from "react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { transferableAbortController } from "node:util";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -151,6 +152,16 @@ async function renderEditor() {
   return { ...view, onDirtyChange };
 }
 
+function renderEditorWithClient(queryClient: QueryClient) {
+  return render(
+    <LanguageProvider fixedLanguage="en">
+      <QueryClientProvider client={queryClient}>
+        <BusinessContentSection />
+      </QueryClientProvider>
+    </LanguageProvider>,
+  );
+}
+
 function editBanner(value = "https://cdn.example.test/changed.webp") {
   fireEvent.change(screen.getByLabelText("Promotional Banner Image URL"), { target: { value } });
 }
@@ -180,6 +191,7 @@ afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
   vi.resetAllMocks();
+  window.sessionStorage.clear();
   window.history.replaceState(null, "", "/");
 });
 
@@ -211,9 +223,87 @@ describe("campaign draft and saved snapshot", () => {
     expect(dialog.textContent).toContain("Western");
     expect(dialog.textContent).not.toContain("All active Buyers");
     fireEvent.click(within(dialog).getByRole("button", { name: "Broadcast to selected Buyers" }));
-    await waitFor(() =>
-      expect(mocks.broadcastPromo).toHaveBeenCalledWith({ province: "Western" }, 3),
+    await waitFor(() => expect(mocks.broadcastPromo).toHaveBeenCalledOnce());
+    expect(mocks.broadcastPromo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+        audience: { province: "Western" },
+        expectedAudienceCount: 3,
+      }),
     );
+  });
+
+  it("retries the same sealed broadcast after close and reopen when the response is lost", async () => {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mocks.broadcastPromo.mockRejectedValueOnce(new Error("Network response lost"));
+    mocks.broadcastPromo.mockResolvedValueOnce({
+      job_id: "job-123",
+      status: "queued",
+      processed_count: 0,
+      sms_queued: 0,
+      emails_queued: 0,
+      notifications_created: 0,
+    });
+
+    const firstView = renderEditorWithClient(queryClient);
+    fireEvent.click(screen.getByRole("button", { name: "Preview audience" }));
+    await screen.findByText("3 active buyers match");
+    fireEvent.click(screen.getByRole("button", { name: "Broadcast to selected Buyers" }));
+    const firstDialog = screen.getByRole("dialog");
+    fireEvent.click(
+      within(firstDialog).getByRole("button", { name: "Broadcast to selected Buyers" }),
+    );
+    await screen.findByText("Network response lost");
+
+    const firstIntent = mocks.broadcastPromo.mock.calls[0]?.[0];
+    expect(firstIntent).toEqual({
+      idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+      expectedAudienceCount: 3,
+    });
+    expect(
+      (screen.getByLabelText("Promotional Banner Image URL") as HTMLInputElement).disabled,
+    ).toBe(true);
+    firstView.unmount();
+
+    renderEditorWithClient(queryClient);
+    expect(screen.getAllByText(/previous broadcast may have reached the server/i)).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: "Retry same broadcast" }));
+    const retryDialog = screen.getByRole("dialog");
+    fireEvent.click(within(retryDialog).getByRole("button", { name: "Retry same broadcast" }));
+
+    await waitFor(() => expect(mocks.broadcastPromo).toHaveBeenCalledTimes(2));
+    expect(mocks.broadcastPromo.mock.calls[1]?.[0]).toEqual(firstIntent);
+    expect(screen.getByText(/Broadcast queued safely/i)).toBeTruthy();
+  });
+
+  it("requires explicit review after reload before another campaign can start", async () => {
+    const firstClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    mocks.broadcastPromo.mockRejectedValueOnce(new Error("Network response lost"));
+    const firstView = renderEditorWithClient(firstClient);
+    fireEvent.click(screen.getByRole("button", { name: "Preview audience" }));
+    await screen.findByText("3 active buyers match");
+    fireEvent.click(screen.getByRole("button", { name: "Broadcast to selected Buyers" }));
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Broadcast to selected Buyers",
+      }),
+    );
+    await screen.findByText("Network response lost");
+    firstView.unmount();
+
+    renderEditorWithClient(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    expect(screen.getByRole("alert").textContent).toContain(
+      "This page was reloaded before the previous broadcast result was confirmed",
+    );
+    expect(
+      (screen.getByRole("button", { name: "Broadcast to selected Buyers" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(mocks.broadcastPromo).toHaveBeenCalledOnce();
+
+    fireEvent.click(screen.getByRole("button", { name: "I verified no campaign job was created" }));
+    expect(screen.queryByText(/This page was reloaded/i)).toBeNull();
+    expect(mocks.broadcastPromo).toHaveBeenCalledOnce();
   });
   it("keeps newer edits dirty when an earlier in-flight save completes", async () => {
     await renderEditor();

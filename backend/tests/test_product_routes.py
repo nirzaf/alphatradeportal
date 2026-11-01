@@ -35,6 +35,7 @@ from app.modules.catalog.products_router import (
 )
 from app.platform.settings.config import settings
 from fastapi import HTTPException
+from pydantic import ValidationError
 from starlette.requests import Request
 
 from .conftest import FakeResult, make_user
@@ -70,6 +71,23 @@ def make_product(sku="SKU-1"):
     product.images = []
     product.updated_at = datetime(2026, 8, 14, tzinfo=timezone.utc)
     return product
+
+
+@pytest.mark.parametrize("value", [None, 0, 1, 2147483647])
+def test_product_patch_accepts_optional_nonnegative_integer_low_stock_threshold(value):
+    assert ProductPatch.model_validate({"low_stock_threshold": value}).low_stock_threshold == value
+
+
+@pytest.mark.parametrize("value", [True, False, -1, 1.5, "1", 2147483648])
+def test_product_patch_rejects_non_integer_or_out_of_range_low_stock_threshold(value):
+    with pytest.raises(ValidationError):
+        ProductPatch.model_validate({"low_stock_threshold": value})
+
+
+def test_low_stock_threshold_is_patch_only_and_omitted_is_not_a_clear():
+    assert "low_stock_threshold" not in ProductCreate.model_fields
+    assert "low_stock_threshold" not in ProductReplace.model_fields
+    assert "low_stock_threshold" not in ProductPatch.model_validate({}).model_fields_set
 
 
 def product_body(sku):

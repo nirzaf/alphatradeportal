@@ -1,5 +1,9 @@
 """T001: internal capabilities are deliberate grants, never implicit defaults."""
 
+import json
+import re
+from pathlib import Path
+
 import pytest
 from app.platform.auth.permissions import (
     DEFAULT_PERMISSIONS,
@@ -16,6 +20,7 @@ INTERNAL = {
     "inventory.locations.manage": ({"admin", "catalog_staff"}, {"inventory.read"}),
     "inventory.count": ({"admin", "catalog_staff"}, {"inventory.read"}),
     "inventory.approve": ({"admin"}, {"inventory.read"}),
+    "inventory.alerts.manage": ({"admin"}, {"catalog.read"}),
     "customer.categories.manage": ({"admin"}, {"buyers.read"}),
     "pricing.rules.manage": ({"admin"}, {"catalog.prices.write", "buyers.read"}),
     "tasks.read": ({"admin", "catalog_staff"}, set()),
@@ -60,7 +65,7 @@ def test_internal_capabilities_do_not_change_default_grants():
             "staff.manage",
         },
     }
-    assert REGISTRY_VERSION == 3
+    assert REGISTRY_VERSION == 4
     assert all(not set(INTERNAL) & grants for grants in DEFAULT_PERMISSIONS.values())
 
 
@@ -82,6 +87,20 @@ def test_internal_capability_contract_and_prerequisite_revocation(key):
         )
         assert not result.valid
         assert not result.permissions
+
+
+def test_low_stock_migration_freezes_the_exact_runtime_permission_registry():
+    migration = Path(__file__).parents[1] / "app/migrations/versions/069_staff_low_stock_alerts.py"
+    source = migration.read_text()
+    match = re.search(r"registry constant jsonb := '([^']+)'::jsonb", source)
+    assert match is not None
+    frozen = json.loads(match.group(1))
+    runtime = {
+        key: {"personas": sorted(permission.personas), "requires": list(permission.prerequisites)}
+        for key, permission in PERMISSIONS.items()
+    }
+    assert frozen == runtime
+    assert "inventory.alerts.manage" not in set().union(*DEFAULT_PERMISSIONS.values())
 
 
 @pytest.mark.parametrize(

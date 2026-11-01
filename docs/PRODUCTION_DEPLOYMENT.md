@@ -6,8 +6,8 @@ the release procedure — [Deployment](./DEPLOYMENT.md) owns release, verificati
 preservation, and rollback.
 
 > **Status:** Current source-controlled production reference
-> **Last code audit:** 2026-09-03
-> **Backend migration head:** `068_internal_tasks`
+> **Last code audit:** 2026-10-31
+> **Backend migration head:** `069_staff_low_stock_alerts`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Release procedure:** [Production deployment runbook](./DEPLOYMENT.md)
 
@@ -189,7 +189,7 @@ cutoffs that older role-only code ignores. Automatic deployment must block newly
 staged 059; use the separately authorized procedure in
 [Deployment](./DEPLOYMENT.md#group-1-authorization-cutover-gate). No deployed
 enforcement-compatible source rollback has yet been demonstrated.
-The repository source head is `068_internal_tasks`. This source-controlled reference
+The repository source head is `069_staff_low_stock_alerts`. Migration 069 adds staff low-stock alert records and is high-risk/irreversible; its Recovery Point and controlled-release requirements are not evidence of live activation. This source-controlled reference
 does not prove the live database head; the live version must match the currently deployed
 commit. Migrations 053–055 are high-risk because older application code cannot interpret the
 expanded price-unit semantics or composition; automatic Release Gate/CD must block them and the
@@ -228,9 +228,11 @@ docker compose --env-file .env -p ckc \
   'SELECT version_num FROM alembic_version;'
 ```
 
-The source command must report `060_sales_reporting_targets`. Compare the live result with
-the deployed commit's migration head; it may remain at the prior head until the approved release
-has completed. Do not infer live state from this document.
+The source command reports the migration head present in the deployed source tree; do not
+hard-code a repository-wide revision in this procedure. Compare the database revision with that
+deployed source head. A release candidate must be checked separately at its exact source SHA; the
+current repository source head is `069_staff_low_stock_alerts`, but this does not imply production
+activation. Do not infer live state from this document.
 
 Production CD starts the migration services through Compose dependency
 conditions. It does not create a database dump or run a downgrade. Every

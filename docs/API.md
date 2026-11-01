@@ -552,7 +552,9 @@ legacy company metadata is supplied to the generator.
 | GET    | `/api/v1/admin/products`                                        | Paginated products with search, category, stock, and active/archive filters (fixed maximum 10 rows)                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | GET    | `/api/v1/admin/products/sku-availability`                       | Debounced SKU uniqueness check; the database constraint remains authoritative                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | GET    | `/api/v1/admin/products/{product_id}`                           | Authoritative Admin product detail including exact stock, buyer visibility, inactive products, description, operational metadata, ordered images, enhancement state, and update version                                                                                                                                                                                                                                                                                                                             |
-| PATCH  | `/api/v1/admin/products/{product_id}`                           | Partial product update including the editable description and `show_stock_to_buyers`; pack size may be cleared                                                                                                                                                                                                                                                                                                                                                                                                      |
+| PATCH  | `/api/v1/admin/products/{product_id}`                           | Partial product update; `low_stock_threshold` is nullable, non-negative, and measured in sellable units; threshold writes require `inventory.alerts.manage`                                                                                                                                                                                                                                                                                                                                                         |
+| GET    | `/api/v1/admin/inventory/low-stock-alerts`                      | Read versioned selected and eligible staff recipients (migration 069 local candidate; no email addresses are returned)                                                                                                                                                                                                                                                                                                                                                                                              |
+| PUT    | `/api/v1/admin/inventory/low-stock-alerts`                      | Replace selected recipient IDs with an `expectedVersion` guard; Admin-only `inventory.alerts.manage` capability, not granted by default                                                                                                                                                                                                                                                                                                                                                                             |
 | PUT    | `/api/v1/admin/products/{product_id}`                           | Full product replacement; an omitted or blank `sku` keeps the stored SKU, and an explicit `null` returns `422`                                                                                                                                                                                                                                                                                                                                                                                                      |
 | PATCH  | `/api/v1/admin/products/{product_id}/status`                    | Audited archive/restore; archival requires a reason                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | POST   | `/api/v1/admin/products/bulk-upsert`                            | Spreadsheet bulk import; each row may omit or blank `sku` to receive a generated unique SKU, distinct from every other generated and explicit SKU in the payload; an explicit `null` returns `422`, and per-row errors stay keyed by row index                                                                                                                                                                                                                                                                      |
@@ -596,6 +598,26 @@ reservations, creation time and low-stock threshold. PATCH preserves omissions;
 explicit null clears nullable fields only. Validation responses retain existing
 keys and add `errors` entries with safe `field`, `message` and `code` values.
 Bulk domain errors include zero-based `products.N.field` paths in `data.errors`.
+
+### Staff low-stock settings (migration 069 local candidate)
+
+The dedicated `inventory.alerts.manage` capability is Admin-only, requires
+`catalog.read`, and is not granted to either default staff role. `GET` accepts
+an optional literal substring `search` up to 80 characters and returns a
+configuration `version`, `selectedRecipients`, at most 100 `eligibleRecipients`,
+and `eligibleTruncated`. Recipient records contain ID, display name, role,
+status, and eligibility; email addresses are not exposed. A selectable recipient
+must be an active Admin or Catalog Staff account with current `inventory.read`.
+
+`PUT` accepts `expectedVersion` and at most 100 unique canonical decimal
+`recipientIds`. Stale configuration returns `409 LOW_STOCK_SETTINGS_CONFLICT`;
+an inactive, wrong-role, or currently unauthorized recipient returns
+`422 LOW_STOCK_RECIPIENT_INELIGIBLE`. Empty recipients are valid and mean no
+notifications will be delivered. Product PATCH threshold edits and recipient
+settings require this capability; reads and notifications revalidate current
+recipient eligibility. Delivery is in-app only. Migration 069 is high-risk and
+requires a verified Recovery Point and controlled release; this local API
+contract is not evidence of production activation.
 
 Legacy catalog PUT updates only fields actually supplied by its schema. Legacy bulk rows follow
 the same `sku` rules: an omitted or blank `sku` generates a unique value, and an explicit `null`
@@ -1310,8 +1332,10 @@ stock remains null when hidden and is available quantity only when tracking is
 enabled and disclosure is opted in. With tracking disabled, existing purchase and
 opted-in raw on-hand disclosure behavior remains intact. inventoryEnabled=false is
 explicit in bootstrap/reporting and the existing panels explain disabled checks
-rather than treating their fallback stock metrics as observed zeros. No new low-stock
-notification, threshold, channel, queue or physical return workflow is introduced.
+rather than treating their fallback stock metrics as observed zeros. This T016
+projection does not add an alert channel; staff low-stock episodes are the separate
+G3-07 migration 069 candidate described above, and do not alter Buyer back-in-stock
+preferences or existing order messages.
 
 Inventory read models (T017, locally staged): GET
 /api/v1/admin/inventory/balances and /api/v1/admin/inventory/movements require

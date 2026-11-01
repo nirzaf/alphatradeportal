@@ -401,6 +401,23 @@ def test_deployment_checks_migrations_before_build_or_live_mutation():
     assert gate < build < activation
 
 
+def test_automatic_deploy_fails_closed_during_controlled_recovery():
+    deployment = (REPOSITORY_ROOT / "infra/github-runners/deploy-commit").read_text(
+        encoding="utf-8"
+    )
+    recovery_marker = deployment.index('recovery_marker="$recovery_dir/activation-pending.json"')
+    marker_block = deployment.index(
+        "Automatic deployment blocked: a recovery-controlled activation is pending root review."
+    )
+    migration_gate = deployment.index("--automatic-release")
+    build = deployment.index("# Build the exact release before mutating the live source tree.")
+
+    assert recovery_marker < marker_block < migration_gate < build
+    assert '[ -L "$recovery_marker" ]' in deployment
+    assert '[ "$(stat -c \'%u\' "$recovery_marker")" != 0 ]' in deployment
+    assert '[ "$(stat -c \'%a\' "$recovery_marker")" != 600 ]' in deployment
+
+
 def two_releases(tmp_path: Path, *, retained_classification: str = "expand") -> tuple[Path, Path]:
     """A previous release ending at 001 and a failed release that added 002."""
     previous = tmp_path / "previous"

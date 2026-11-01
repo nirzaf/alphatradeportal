@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   adjust: true,
   orders: false,
   support: false,
+  lowStockManage: false,
+  lowStockSettings: vi.fn(),
+  updateLowStockSettings: vi.fn(),
   version: 1,
   balances: vi.fn(),
   movements: vi.fn(),
@@ -30,7 +33,9 @@ vi.mock("@alphatrade/shared", async (original) => ({
         ? mocks.read
         : key === "inventory.adjust"
           ? mocks.adjust
-          : key === "orders.read" && mocks.orders,
+          : key === "inventory.alerts.manage"
+            ? mocks.lowStockManage
+            : key === "orders.read" && mocks.orders,
   }),
 }));
 vi.mock("@alphatrade/shared/auth", () => ({
@@ -44,6 +49,10 @@ vi.mock("@/api/inventory", () => ({
   transferStock: mocks.transfer,
   createLocation: vi.fn(),
   patchLocation: vi.fn(),
+}));
+vi.mock("@/api/lowStockAlerts", () => ({
+  getLowStockAlertSettings: mocks.lowStockSettings,
+  updateLowStockAlertSettings: mocks.updateLowStockSettings,
 }));
 import InventorySection from "@/components/dashboard/inventory/InventorySection";
 import type { InventoryBalanceRow, InventoryLocation, MovementRow } from "@/api/inventory";
@@ -159,7 +168,20 @@ beforeEach(() => {
     adjust: true,
     orders: false,
     support: false,
+    lowStockManage: false,
     version: 1,
+  });
+  mocks.lowStockSettings.mockReset().mockResolvedValue({
+    version: 1,
+    selectedRecipients: [],
+    eligibleRecipients: [],
+    eligibleTruncated: false,
+  });
+  mocks.updateLowStockSettings.mockReset().mockResolvedValue({
+    version: 2,
+    selectedRecipients: [],
+    eligibleRecipients: [],
+    eligibleTruncated: false,
   });
   mocks.balances
     .mockReset()
@@ -214,6 +236,56 @@ async function openTransfer(name = "Transfer free stock") {
 }
 
 describe("T018 inventory interface", () => {
+  it("shows staff-alert settings only with the dedicated grant and outside support mode", async () => {
+    mocks.lowStockManage = true;
+    const first = mount();
+    expect(await screen.findByRole("heading", { name: "Low-stock staff alerts" })).toBeTruthy();
+    expect(mocks.lowStockSettings).toHaveBeenCalledTimes(1);
+
+    first.unmount();
+    first.cache.clear();
+    mocks.support = true;
+    mount();
+    await screen.findByRole("heading", { name: "Inventory" });
+    expect(screen.queryByRole("heading", { name: "Low-stock staff alerts" })).toBeNull();
+    expect(mocks.lowStockSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the Admin dirty guard active when another inventory tab mounts", async () => {
+    mocks.lowStockManage = true;
+    mocks.lowStockSettings.mockResolvedValue({
+      version: 1,
+      selectedRecipients: [],
+      eligibleRecipients: [
+        {
+          id: "12",
+          displayName: "Sam Catalog",
+          role: "catalog_staff",
+          status: "active",
+          eligible: true,
+        },
+      ],
+      eligibleTruncated: false,
+    });
+    const dirty = vi.fn();
+    mount("/?section=inventory&inventoryTab=balances", dirty);
+    await screen.findByRole("heading", { name: "Low-stock staff alerts" });
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Sam Catalog/ }));
+    await waitFor(() => expect(dirty).toHaveBeenLastCalledWith(true));
+
+    fireEvent.click(screen.getByRole("link", { name: "Locations" }));
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole("navigation", { name: "Inventory" }))
+          .getByRole("link", {
+            name: "Locations",
+          })
+          .getAttribute("aria-current"),
+      ).toBe("page"),
+    );
+    expect(dirty).toHaveBeenLastCalledWith(true);
+  });
+
   it("shows_four_quantities_and_unit_basis", async () => {
     mount();
     const row = await screen.findByRole("heading", { name: "Ten-piece product" });

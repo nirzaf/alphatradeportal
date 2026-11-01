@@ -64,7 +64,51 @@ def plan():
     }
 
 
+def schema_068_plan(base):
+    profile = policy.plan_profile(2)
+    result = copy.deepcopy(base)
+    result.update(
+        version=2,
+        pre_schema=profile["pre_schema"],
+        target_schema=profile["target_schema"],
+        post_schema_fallback_sha=profile["post_schema_fallback_sha"],
+        source_images={
+            role: {service: "sha256:" + "4" * 64 for service in services}
+            for role, services in profile["image_sets"].items()
+        },
+    )
+    if "rustfs" in profile["writer_services"]:
+        result["expected_fenced_inventory"].append(
+            {
+                "service": "rustfs",
+                "project": policy.PROJECT,
+                "state": "stopped",
+                "instances": 0,
+            }
+        )
+    result["rollback"]["after_schema_policy"] = profile["rollback_policy"]
+    return result
+
+
+def schema_069_plan(base):
+    profile = policy.plan_profile(3)
+    result = schema_068_plan(base)
+    result.update(
+        version=3,
+        pre_schema=profile["pre_schema"],
+        target_schema=profile["target_schema"],
+        post_schema_fallback_sha=profile["post_schema_fallback_sha"],
+        source_images={
+            role: {service: "sha256:" + "5" * 64 for service in services}
+            for role, services in profile["image_sets"].items()
+        },
+    )
+    result["rollback"]["after_schema_policy"] = profile["rollback_policy"]
+    return result
+
+
 def evidence(plan):
+    profile = policy.plan_profile(plan["version"])
     observations = {
         "writer_fence": {
             "expected_inventory_sha256": policy.digest(plan["expected_fenced_inventory"]),
@@ -86,11 +130,15 @@ def evidence(plan):
             "external_project": "l4l_excluded",
         },
         "maintenance": {"public_http_status": 503, "auth_http_status": 503, "api_http_status": 503},
-        "migration": {"from": policy.PRE_SCHEMA, "to": policy.TARGET_SCHEMA, "registry_version": 2},
+        "migration": {
+            "from": profile["pre_schema"],
+            "to": profile["target_schema"],
+            "registry_version": profile["registry_version"],
+        },
         "application_fallback": {
-            "release_sha": policy.POST_SCHEMA_FALLBACK,
-            "schema": policy.TARGET_SCHEMA,
-            "registry_version": 2,
+            "release_sha": profile["post_schema_fallback_sha"],
+            "schema": profile["target_schema"],
+            "registry_version": profile["registry_version"],
             "restricted_request_status": 403,
         },
         "security": {
@@ -99,9 +147,84 @@ def evidence(plan):
             "restricted_request_status": 403,
         },
     }
+    if plan["version"] >= 3:
+        observations["security"]["low_stock_ungranted_status"] = 403
+        revisions = [
+            "060_sales_reporting_targets",
+            "061_internal_capabilities",
+            "062_order_activity",
+            "063_inventory_ledger",
+            "064_inventory_workflows",
+            "065_physical_returns",
+            "066_customer_pricing",
+            "067_catalog_change_plans",
+            "068_internal_tasks",
+            "069_staff_low_stock_alerts",
+        ]
+        revision_hashes = {
+            revision: hashlib.sha256(revision.encode()).hexdigest() for revision in revisions
+        }
+        revision_evidence = {
+            revision: {
+                "before_rows_sha256": revision_hashes[revision],
+                "after_rows_sha256": revision_hashes[revision],
+                "before_table_manifest_sha256": "c" * 64,
+                "after_table_manifest_sha256": "c" * 64,
+                "preexisting_table_count": 12,
+                "preexisting_row_count": 18,
+                "sequences_before_sha256": "d" * 64,
+                "preexisting_sequences_after_sha256": "d" * 64,
+                "preexisting_sequence_count": 4,
+                "sequence_count_after": 4,
+                "sequences_nonregressing": True,
+                "preexisting_rows_preserved": True,
+            }
+            for revision in revisions
+        }
+        observations[policy.DATA_PRESERVATION_CHECK] = {
+            "preexisting_rows": {
+                "pre_058_sha256": "a" * 64,
+                "post_059_sha256": "a" * 64,
+                "unchanged_at_059": True,
+                "058_table_manifest_sha256": "b" * 64,
+                "059_table_manifest_sha256": "b" * 64,
+                "058_sequence_manifest_sha256": "c" * 64,
+                "059_sequence_manifest_sha256": "c" * 64,
+                "058_sequence_count": 4,
+                "059_sequence_count": 4,
+                "059_sequences_nonregressing": True,
+                "observed_later_revisions": revisions,
+                "later_revision_sha256": revision_hashes,
+                "later_revision_evidence": revision_evidence,
+                "legacy_table_count": 12,
+                "legacy_row_count": 18,
+                "pending_sms": 1,
+                "invoice_version": 7,
+                "access_version": 9,
+            },
+            "credential_account": {
+                "seeded_before_alembic_sha256": "f" * 64,
+                "after_alembic_sha256": "f" * 64,
+                "after_auth_migrate_sha256": "f" * 64,
+                "after_fallback_sha256": "f" * 64,
+                "preserved": True,
+            },
+            "low_stock_rows": {
+                "config": 1,
+                "recipients": 1,
+                "inventory_commands": 1,
+                "episodes": 1,
+                "deliveries": 1,
+            },
+            "candidate_fallback": {
+                "candidate_after_http_sha256": "b" * 64,
+                "fallback_before_http_sha256": "b" * 64,
+                "unchanged_after_http": True,
+            },
+        }
     receipt = {
         "version": 1,
-        "runner": "recovery-rehearsal-v1",
+        "runner": profile["runner"],
         "isolation": "disposable_compose",
         "rehearsal_project": "recovery-rehearsal-test",
         "completed_at": STAMP,
@@ -276,6 +399,196 @@ def test_prepare_is_not_restore_proof(plan):
     assert result["incompatible_revisions"] == list(policy.INCOMPATIBLE_REVISIONS)
     assert result["restore_gate"] == "not_applicable_forward_only_restore_untested"
     assert result["restore_status"] == "untested_not_required_for_forward_only"
+
+
+def test_schema_068_profile_requires_exact_candidate_fallback_and_registry(plan):
+    profile = policy.plan_profile(2)
+    schema_068 = schema_068_plan(plan)
+
+    receipt, artifacts = evidence(schema_068)
+    result = policy.validate_evidence(schema_068, receipt, artifacts, now=NOW)
+    prepared = policy.prepare_validation(schema_068, now=NOW)
+
+    assert result["activation_authorized"] is False
+    assert prepared["release_profile"] == "schema-058-to-068"
+    assert prepared["target_schema"] == "068_internal_tasks"
+    assert prepared["registry_version"] == 3
+    assert prepared["post_schema_fallback_sha"] == "bbd7da177e605a4d611f1903f8282c170a082149"
+    assert prepared["image_sets"]["candidate"] == list(profile["image_sets"]["candidate"])
+    assert prepared["writer_services"] == list(profile["writer_services"])
+    assert prepared["incompatible_revisions"] == [
+        "059_staff_access_policy",
+        "060_sales_reporting_targets",
+        "061_internal_capabilities",
+        "063_inventory_ledger",
+    ]
+
+
+def test_schema_069_profile_requires_registry_v4_and_an_exact_ancestor_fallback(plan):
+    profile = policy.plan_profile(3)
+    schema_069 = schema_069_plan(plan)
+
+    receipt, artifacts = evidence(schema_069)
+    result = policy.validate_evidence(schema_069, receipt, artifacts, now=NOW)
+    prepared = policy.prepare_validation(schema_069, now=NOW)
+
+    assert result["activation_authorized"] is False
+    assert prepared["release_profile"] == "schema-058-to-069"
+    assert prepared["target_schema"] == "069_staff_low_stock_alerts"
+    assert prepared["registry_version"] == 4
+    assert prepared["required_checks"] == sorted(policy.checks_for_version(3))
+    assert prepared["post_schema_fallback_sha"] == "646d0b45c300f98605432d3caf4a5c9f9dc865d2"
+    assert prepared["rollback_policy"] == profile["rollback_policy"]
+    assert prepared["writer_services"] == list(profile["writer_services"])
+    assert prepared["incompatible_revisions"][-1] == "069_staff_low_stock_alerts"
+    allowlist = prepared["compatible_source_diff_allowlist"]
+    assert len(allowlist) == len(set(allowlist))
+    assert "scripts/recovery-forward-probe-058-to-069.py" in allowlist
+    assert "scripts/recovery-forward-runtime-058-to-069.py" in allowlist
+    assert "backend/app/platform/auth/permissions.py" not in allowlist
+    runtime_prefixes = (
+        "auth-service/src/",
+        "backend/app/",
+        "buyers-frontend/src/",
+        "packages/shared/src/",
+        "super-admin-frontend/src/",
+    )
+    assert not any(path.startswith(runtime_prefixes) for path in allowlist)
+    assert not any(
+        path.startswith("admin-frontend/src/") and "/test/" not in path for path in allowlist
+    )
+
+
+@pytest.mark.parametrize(
+    "mutation",
+    [
+        "missing_revision",
+        "malformed_revision_hash",
+        "missing_revision_evidence",
+        "first_migration_manifest_changed",
+        "first_migration_sequence_regressed",
+        "migration_row_changed",
+        "sequence_regressed",
+        "table_manifest_changed",
+        "missing_low_stock_episode",
+        "credential_account_changed",
+        "candidate_fallback_mismatch",
+        "boolean_row_count",
+    ],
+)
+def test_schema_069_requires_measured_data_preservation(plan, mutation):
+    schema_069 = schema_069_plan(plan)
+    receipt, artifacts = evidence(schema_069)
+    check = policy.DATA_PRESERVATION_CHECK
+    if mutation == "missing_revision":
+        del artifacts[check]
+    else:
+        output = json.loads(artifacts[check])
+        observed = output["observations"]
+        if mutation == "malformed_revision_hash":
+            observed["preexisting_rows"]["later_revision_sha256"]["063_inventory_ledger"] = (
+                "not-a-digest"
+            )
+        elif mutation == "missing_revision_evidence":
+            del observed["preexisting_rows"]["later_revision_evidence"]["063_inventory_ledger"]
+        elif mutation == "first_migration_manifest_changed":
+            observed["preexisting_rows"]["059_table_manifest_sha256"] = "e" * 64
+        elif mutation == "first_migration_sequence_regressed":
+            observed["preexisting_rows"]["059_sequences_nonregressing"] = False
+        elif mutation == "migration_row_changed":
+            observed["preexisting_rows"]["later_revision_evidence"]["063_inventory_ledger"][
+                "preexisting_rows_preserved"
+            ] = False
+        elif mutation == "sequence_regressed":
+            observed["preexisting_rows"]["later_revision_evidence"]["063_inventory_ledger"][
+                "sequences_nonregressing"
+            ] = False
+        elif mutation == "table_manifest_changed":
+            observed["preexisting_rows"]["later_revision_evidence"]["063_inventory_ledger"][
+                "after_table_manifest_sha256"
+            ] = "e" * 64
+        elif mutation == "missing_low_stock_episode":
+            observed["low_stock_rows"]["episodes"] = 0
+        elif mutation == "credential_account_changed":
+            observed["credential_account"]["after_auth_migrate_sha256"] = "e" * 64
+        elif mutation == "candidate_fallback_mismatch":
+            observed["candidate_fallback"]["fallback_before_http_sha256"] = "c" * 64
+        else:
+            observed["low_stock_rows"]["episodes"] = True
+        artifacts[check] = json.dumps(output).encode()
+        receipt["outputs"][check] = hashlib.sha256(artifacts[check]).hexdigest()
+    with pytest.raises(policy.PlanError):
+        policy.validate_evidence(schema_069, receipt, artifacts, now=NOW)
+
+
+@pytest.mark.parametrize(
+    "path,value",
+    [
+        (("target_schema",), "068_internal_tasks"),
+        (("pre_schema",), "057_index_hygiene"),
+        (("post_schema_fallback_sha",), "bbd7da177e605a4d611f1903f8282c170a082149"),
+        (("rollback", "after_schema_policy"), "compatible_068_fallback_preserve_data_keep_fenced"),
+    ],
+)
+def test_schema_069_profile_rejects_partial_or_unapproved_transition(plan, path, value):
+    schema_069 = schema_069_plan(plan)
+    target = schema_069
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+
+    with pytest.raises(policy.PlanError):
+        policy.validate_plan(schema_069, now=NOW)
+
+
+@pytest.mark.parametrize(
+    "path,value",
+    [
+        (("target_schema",), "060_sales_reporting_targets"),
+        (("pre_schema",), "057_index_hygiene"),
+        (("post_schema_fallback_sha",), "88e6e768ba371bc54a492b897cbfa307486d3967"),
+        (("rollback", "after_schema_policy"), "compatible_060_fallback_preserve_data_keep_fenced"),
+    ],
+)
+def test_schema_068_profile_rejects_partial_or_unapproved_transition(plan, path, value):
+    schema_068 = schema_068_plan(plan)
+    target = schema_068
+    for key in path[:-1]:
+        target = target[key]
+    target[path[-1]] = value
+
+    with pytest.raises(policy.PlanError):
+        policy.validate_plan(schema_068, now=NOW)
+
+
+def test_schema_068_profile_rejects_a_schema_060_rehearsal_observation(plan):
+    schema_068 = schema_068_plan(plan)
+    receipt, artifacts = evidence(schema_068)
+    output = json.loads(artifacts["migration"])
+    output["observations"]["to"] = "060_sales_reporting_targets"
+    artifacts["migration"] = json.dumps(output).encode()
+    receipt["outputs"]["migration"] = hashlib.sha256(artifacts["migration"]).hexdigest()
+
+    with pytest.raises(policy.PlanError, match="migration: observations failed"):
+        policy.validate_evidence(schema_068, receipt, artifacts, now=NOW)
+
+
+def test_schema_068_plan_pins_every_buildable_candidate_image(plan):
+    schema_068 = schema_068_plan(plan)
+    del schema_068["source_images"]["candidate"]["worker-media"]
+
+    with pytest.raises(policy.PlanError, match="candidate image set: unexpected/missing fields"):
+        policy.validate_plan(schema_068, now=NOW)
+
+
+def test_schema_068_plan_requires_rustfs_writer_fence(plan):
+    schema_068 = schema_068_plan(plan)
+    schema_068["expected_fenced_inventory"] = [
+        row for row in schema_068["expected_fenced_inventory"] if row["service"] != "rustfs"
+    ]
+
+    with pytest.raises(policy.PlanError, match="incomplete writer coverage"):
+        policy.validate_plan(schema_068, now=NOW)
 
 
 @pytest.mark.parametrize("service", ["health-monitor", "seed", "seed-auth"])

@@ -6,8 +6,8 @@ the configuration reference ([Production deployment](./PRODUCTION_DEPLOYMENT.md)
 and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPERATIONS.md)).
 
 > **Status:** Current production release runbook
-> **Last code audit:** 2026-10-30
-> **Backend migration head:** `068_internal_tasks`
+> **Last code audit:** 2026-11-01
+> **Backend migration head:** `069_staff_low_stock_alerts`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -47,11 +47,13 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
 
 ## Group 1 authorization cutover gate
 
-The local source head is `068_internal_tasks` (locally staged inventory/physical-return/commercial-category persistence; wave inactive).
-The combined candidate includes high-risk 059–061 and 063, requires a
-verified Recovery Point and rejects older role-only authorization behavior. The
-automatic release path must block newly staged high-risk revisions.
+The local repository source head is `069_staff_low_stock_alerts`; this does not establish the live database head or activation state. The combined Group 1 candidate includes high-risk migrations 059–061 and 063, requires a verified Recovery Point, and rejects older role-only authorization behavior. The automatic release path must block newly staged high-risk revisions.
 This documentation update authorizes no production operation.
+
+Migration 069 independently adds opt-in staff low-stock alerts. It is
+high-risk and irreversible, requires a verified Recovery Point, and must use
+the controlled release procedure below; repository source head does not imply
+production activation.
 
 Before any separately authorized rollout, complete the acceptance register in
 [Access control](./ACCESS_CONTROL.md), drain old auth/backend/profile writers,
@@ -825,26 +827,46 @@ failure, not an instruction to repair indexes automatically.
 ### Recovery-controlled high-risk release procedure
 
 High-risk migrations cannot use the normal Release Gate → Production CD path.
-They require a separately authorized operator change with all of the following
-evidence recorded before any writer is stopped or schema is changed:
+The automatic deployment wrapper must stop before building or activating a newly
+staged high-risk revision. A separately authorized operator release requires the
+following evidence before any writer is stopped or schema is changed:
 
 1. The migration checker accepts the declaration, while its automatic-release
    mode proves the release is blocked as high risk.
-2. The existing host backup jobs produce a fresh Recovery Point whose status is
-   `verified`, database archive is available, database and media checksums are
-   present, migration head matches the currently deployed pre-change head, and
-   application release SHA matches `.deployed-commit`.
-3. The Recovery Point is staged and validated through the existing recovery
-   control plane; the Recovery Point ID and validation job ID are retained in
-   the change evidence.
-4. The tested plan explicitly fences FastAPI, auth-service, every worker, and
-   PostgreSQL/RustFS writers; defines the database restore, previous-source
-   compatibility, session/invoice invalidation, queue quarantine, and public
-   maintenance behavior; and names the rollback decision point.
-5. A human operator performs the separately approved maintenance release and
-   post-change verification. No repository automation currently bypasses the
-   automatic high-risk block or claims that V1 metadata-only staging performs a
-   production restore.
+2. The approved Recovery Point mode is explicitly
+   `forward_only_no_database_restore`: it retains a current encrypted database
+   archive and off-host media snapshot but does not restore or decrypt them.
+   The point must be `verified`, fresh, have both checksums, match the current
+   deployed application SHA and pre-change migration head, and pass metadata
+   staging/validation in the recovery control plane. Metadata validation is not
+   a restore test. The point ID and validation job ID belong in the release
+   evidence.
+3. The plan binds the exact candidate commit, image IDs, runner source hashes,
+   pre-change source, target schema, and a distinct post-schema fallback. The
+   schema-058-to-069 profile designates
+   `646d0b45c300f98605432d3caf4a5c9f9dc865d2` as the post-schema source fallback
+   and requires permission registry v4. The exact candidate/fallback images must
+   complete the disposable rehearsal on the same migrated database before that
+   fallback is considered compatible.
+4. The schema-058-to-069 rehearsal seeds synthetic pre-existing facts, compares
+   their rows and table/column manifests across each migration 059–069, checks
+   that existing PostgreSQL sequences do not regress, and then compares the
+   low-stock records before and after candidate HTTP and fallback startup. This
+   is bounded synthetic evidence; it is not a production-data scan or database
+   restore rehearsal.
+5. The operator must fence FastAPI, auth-service, every worker and one-off
+   writer, host jobs, ingress, PostgreSQL/RustFS and Neon/storage mutation paths;
+   verify zero remaining database clients and retain public maintenance. The
+   read-only Compose observer is only one input: it cannot prove host-job,
+   ingress, or root-operator exclusivity. The operator plan names the decision
+   boundary and keeps writers fenced and maintenance enabled on failure.
+6. A separately authorized root operator performs migration 059–069, starts
+   only the exact candidate or rehearsed schema-069/registry-v4 fallback, and
+   verifies the final health state. Database restore, downgrade, automatic
+   source rollback, session/invoice invalidation and queue quarantine are not
+   part of this approved forward-only plan. If neither application binary is
+   healthy, leave maintenance on and writers stopped for a separately approved
+   recovery decision.
 
 A PR checkbox, same-host source archive, Neon warm copy, or unverified backup
 statement is not Recovery Point evidence.
@@ -853,25 +875,24 @@ statement is not Recovery Point evidence.
 
 The operator-selected mode `forward_only_no_database_restore` preserves current
 production data. It does not decrypt or restore historical backups, downgrade
-Alembic, or run the old role-only application after 059/060. A verified pre-change
-Recovery Point remains a safety asset; metadata validation is not represented as
-an executed restore. This mode was explicitly selected for the October 2026
-release. Disaster restoration is a separate, unqualified incident procedure.
+Alembic, or run an older role-only application after the authorization cutover.
+A verified pre-change Recovery Point remains a safety asset; metadata validation
+is not represented as an executed restore. This mode was explicitly selected
+for the October 2026 release. Disaster restoration is a separate, unqualified
+incident procedure.
 
 The standalone `scripts/recovery-controlled-release.sh` is separate from
-ordinary CD. Source preparation, image binding, forward-migration/fallback
-rehearsal, exact candidate CI, protected evidence and fresh writer observations
-must pass before activation. It uses `scripts/recovery_release_plan.py` to reject
-incompatible or incomplete evidence. The old `fad70ddc` application is permitted
-only while the database is still exactly schema 058. The retained `7748c2a2`
-application supports schema 060/registry v2 and is the proposed post-migration
-application fallback; it must be rehearsed against the same retained schema.
-That checked-in operator plan is specifically bounded to 058→060. A candidate
-whose migration head is later than 060 must not reuse it or merely change its
-schema constants: it needs a separately reviewed plan, a distinct fallback
-binary that supports the exact resulting schema, and a measured forward/fallback
-rehearsal on that schema. At the 2026-10-31 review, production was at 058 and
-the source candidate was at 068; no compatible 068 fallback had been proven.
+ordinary CD. Its schema-058-to-069 profile is version 3 and requires the exact
+candidate CI result, profile-specific input checks, candidate/pre-change/fallback
+image binding, the measured synthetic data-preservation rehearsal, protected
+evidence, and fresh writer observations before activation. It verifies the
+installed operator and rehearsal tool hashes against the reviewed candidate;
+example JSON, self-asserted receipts and signatures alone do not prove that a
+scenario ran. The old `fad70ddc` application is permitted only while the database
+is still exactly schema 058. After a schema change, only the exact plan-bound
+fallback that passed the same-schema rehearsal may write. The profile's fallback
+SHA is not itself evidence of compatibility; the rehearsal and live gates must
+pass for the exact candidate.
 
 Ordinary CD and the root operator share `/run/lock/alphatrade-deploy.lock`; the
 automatic high-risk migration block is unchanged. The read-only
@@ -881,14 +902,19 @@ not authorization to activate and does not prove host-job or ingress fencing.
 Published PostgreSQL/Neon access and RustFS mutation paths also need explicit
 fencing. Preserve unrelated projects, including `l4l`.
 
-**Qualification remains incomplete until recorded:** the complete disposable
-forward-migration/application-fallback and maintenance-fence rehearsal, exact
-source/image and hosted CI results, and live paused-mirror evidence. Do not
-construct successful receipts from example JSON or treat a signature as proof
-that a scenario executed. V1 portal staging remains metadata-only. Synthetic
-writer-observation probes and unit tests are scoped supporting evidence, not a
-completed production cutover. Restore-only session/invoice invalidation and queue
-quarantine must not be invented or applied to an ordinary forward migration.
+**Qualification is not complete until current evidence says otherwise:** exact
+candidate and fallback source/image builds, successful hosted Release Gate on
+the exact candidate, complete disposable migration/fallback rehearsal, staged
+verified Recovery Point, fresh Neon mirror state, and proof for every writer,
+host-job and ingress boundary. The release plan must keep old source rollback,
+Recovery Point evidence and forward-only schema compatibility as separate facts.
+Synthetic writer-observation probes and unit tests are supporting evidence, not
+a completed production cutover. This forward-only release does not restore a
+database or apply restore-only session/invoice invalidation or queue quarantine.
+
+Recovery Point metadata retention keeps the newest three well-formed verified
+records. Incomplete, malformed, and otherwise unverified records are retained
+as operational evidence and must not be removed by successful point creation.
 
 `scripts/neon_mirror_schema_forward.py` emits reviewed schema-only DDL for a
 mirror at 057 or 058 advancing to 060. It never connects, applies SQL, seeds
@@ -1007,6 +1033,14 @@ for the private `claims-private` bucket. Configure these before activating the u
 scripts; missing claims configuration fails closed.
 Shell configuration values are passed explicitly to the manifest helper, so
 `RCLONE_CONFIG` and `RCLONE_DEST` do not need `export` declarations in the file.
+Both recent and full copies regenerate the recursive product-destination
+manifest after copying and atomically publish its SHA-256 and object count with
+the success report. A failed listing or invalid manifest leaves the preceding
+success report intact. `scripts/check-backup-health.py` rejects missing or
+malformed manifest metadata, and `scripts/record-recovery-point.py` accepts only
+64-character lowercase SHA-256 values for the database archive and media
+manifest. The manifest is metadata evidence; the separate one-way size/download
+verification remains required and metadata staging is not a restore test.
 Media-reference checks use `RUSTFS_PUBLIC_URL` to distinguish CDN roots (whose
 proxy adds the bucket) from direct bucket-prefixed storage URLs.
 Set `RUSTFS_CONTAINER=alphatrade-rustfs` in that environment to resolve the current

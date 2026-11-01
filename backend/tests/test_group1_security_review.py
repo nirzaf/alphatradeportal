@@ -127,6 +127,7 @@ PRICING = {
     "custom_unit_label",
 }
 STOCK = {"stock", "show_stock_to_buyers"}
+LOW_STOCK_ALERT = {"low_stock_threshold"}
 MEDIA = {"image_url", "image_urls", "staged_upload_ids"}
 CONTROL = {"expected_updated_at", "reason"}
 
@@ -136,7 +137,9 @@ CONTROL = {"expected_updated_at", "reason"}
     [ProductCreate, ProductPatch, ProductReplace, ProductStatusUpdate, ProductBulkImportRow],
 )
 def test_every_product_input_field_has_an_explicit_reviewed_permission_domain(schema):
-    assert set(schema.model_fields) <= METADATA | PRICING | STOCK | MEDIA | CONTROL
+    assert (
+        set(schema.model_fields) <= METADATA | PRICING | STOCK | LOW_STOCK_ALERT | MEDIA | CONTROL
+    )
 
 
 @pytest.mark.parametrize(
@@ -145,6 +148,7 @@ def test_every_product_input_field_has_an_explicit_reviewed_permission_domain(sc
         *[(field, "catalog.write") for field in sorted(METADATA - {"additional_category_ids"})],
         *[(field, "catalog.prices.write") for field in sorted(PRICING)],
         *[(field, "inventory.adjust") for field in sorted(STOCK)],
+        *[(field, "inventory.alerts.manage") for field in sorted(LOW_STOCK_ALERT)],
         *[(field, "media.write") for field in sorted(MEDIA)],
     ],
 )
@@ -164,6 +168,17 @@ def test_unchanged_pricing_and_category_order_do_not_require_write_grants():
     )
     assert product_change_permissions({"additional_category_ids": []}, previous) == {
         "catalog.write"
+    }
+
+
+def test_threshold_changes_require_only_the_dedicated_alert_permission():
+    previous = SimpleNamespace(low_stock_threshold=5)
+    assert product_change_permissions({"low_stock_threshold": 5}, previous) == set()
+    assert product_change_permissions({"low_stock_threshold": 0}, previous) == {
+        "inventory.alerts.manage"
+    }
+    assert product_change_permissions({"low_stock_threshold": None}, previous) == {
+        "inventory.alerts.manage"
     }
 
 

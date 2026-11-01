@@ -2,7 +2,7 @@
 
 > **Authority:** current executable lifecycle reference.
 > **Last code audit:** 2026-09-09
-> **Backend migration head:** `068_internal_tasks`
+> **Backend migration head:** `069_staff_low_stock_alerts`
 
 This document describes the business state machines implemented by the portal.
 Identity proof, business approval, order fulfilment, payment, and support cases
@@ -197,6 +197,30 @@ When inventory enforcement is disabled, Buyer catalog payloads carry
 `inventoryEnabled: false`; physical stock does not cap a valid order, while
 other product rules and authorization remain active. The API and Buyer UI do
 not offer stock alerts in that mode.
+
+### Staff low-stock alert episodes (migration 069 local candidate)
+
+A product's nullable, non-negative `low_stock_threshold` is measured in its
+current sellable units. A staff alert episode is recorded only when inventory
+tracking is enabled and an active, initialized product's available quantity
+moves from above the threshold to at or below it. Available quantity is
+on-hand minus reserved and non-sellable stock. Initial inventory opening and
+threshold edits do not create episodes. Moving back above the threshold rearms
+the next downward crossing.
+
+Episode evidence and the canonical inventory command share one transaction;
+a failed command leaves neither. The crossing snapshots the product name, unit,
+threshold, before/after quantities, and the recipients selected at that time.
+There are no default recipients, and later recipient changes do not backfill
+older episodes. The worker creates in-app notifications only after rechecking
+that each recipient is still selected, active, an Admin or Catalog Staff member,
+and currently has `inventory.read`; removed or ineligible recipients are
+suppressed. This feature adds no email/SMS channel and does not change Buyer
+back-in-stock subscriptions or order messages. Managing thresholds/recipients
+requires the dedicated Admin-only, ungranted-by-default
+`inventory.alerts.manage` capability. Migration 069 is high-risk and requires
+Recovery Point and controlled-release acceptance; production activation is not
+verified by this local candidate.
 
 New orders persist a non-null ownership marker. That marker ensures a later
 cancellation, rejection, dispatch, or quantity reduction closes the reservation
@@ -550,6 +574,16 @@ are unchanged. Admin quantity metadata exposes the separate counters and readine
 so uninitialized records are not conflated with observed zero ledger stock. A restock
 availability change reuses the existing one-notification-per-subscription-cycle path;
 this adds neither a return/approval workflow nor another delivery channel.
+
+G3-06 stock visibility is a best-effort invalidation hint. The canonical inventory
+writer queues a fixed PostgreSQL notification inside the same transaction as an
+effective ledger change, so rollback, exact replay and no-op commands emit nothing.
+After commit, the existing authenticated notification SSE carries `stock.changed`
+without product IDs, quantities or other stock data. Buyer and Admin clients
+refetch only active stock queries they can already read; Catalog Staff do not
+invalidate balance/movement queries. Duplicate wakes are coalesced, and focused,
+online/resume and 60-second refreshes recover from missed events. Refetched API
+values remain authoritative; the event never acknowledges or replays a mutation.
 
 Inventory readers (T017, locally staged) distinguish physical location balances
 from uninitialized legacy product counters and observed empty initialization.

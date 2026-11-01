@@ -15,10 +15,222 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 
 PRE_CHANGE_SHA = "fad70ddcd053b29f3bebcd4e4485e69707088bdb"
-INCOMPATIBLE_REVISIONS = ("059_staff_access_policy", "060_sales_reporting_targets")
 PRE_SCHEMA = "058_explicit_fulfillment"
 TARGET_SCHEMA = "060_sales_reporting_targets"
 POST_SCHEMA_FALLBACK = "7748c2a2cb2333406a9d5c1a7a099024b0e9e6eb"
+
+# Version 3 is tied to an exact post-schema fallback ancestor. Every changed
+# source path between that fallback and its candidate must be reviewed here.
+COMPATIBLE_069_SOURCE_DIFF_ALLOWLIST = (
+    "AGENTS.md",
+    "README.md",
+    "admin-frontend/src/test/App.test.tsx",
+    "admin-frontend/src/test/BusinessContentSection.test.tsx",
+    "admin-frontend/src/test/ProductFormFields.test.tsx",
+    "admin-frontend/src/test/admin-claims-api.test.ts",
+    "admin-frontend/src/test/internal-inventory-ui.test.tsx",
+    "admin-frontend/src/test/low-stock-alerts.test.tsx",
+    "backend/tests/integration/conftest.py",
+    "backend/tests/integration/test_internal_inventory_ledger.py",
+    "backend/tests/integration/test_internal_task_authorization.py",
+    "backend/tests/integration/test_sales_security_review.py",
+    "backend/tests/test_architecture.py",
+    "backend/tests/test_group1_security_review.py",
+    "backend/tests/test_internal_capabilities.py",
+    "backend/tests/test_low_stock_alerts.py",
+    "backend/tests/test_migration_safety.py",
+    "backend/tests/test_notification_realtime.py",
+    "backend/tests/test_product_routes.py",
+    "backend/tests/test_recovery_controlled_release.py",
+    "backend/tests/test_recovery_release_plan.py",
+    "backend/tests/test_record_recovery_point.py",
+    "docs/ACCESS_CONTROL.md",
+    "docs/API.md",
+    "docs/BUSINESS_LIFECYCLES.md",
+    "docs/DEPLOYMENT.md",
+    "docs/IMPLEMENTATION-CHECKLIST.md",
+    "docs/PERFORMANCE.md",
+    "docs/PRODUCTION_DEPLOYMENT.md",
+    "docs/PROJECT_FEATURES.md",
+    "docs/README.md",
+    "docs/RELIABILITY.md",
+    "docs/architecture/ARCHITECTURE_UNDERSTANDING.md",
+    "docs/architecture/LIVING_ARCHITECTURE_CHECKS.md",
+    "docs/architecture/SYSTEM_MODEL_EVIDENCE.md",
+    "docs/openapi.json",
+    "infra/github-runners/deploy-commit",
+    "packages/shared/test/notification-destinations.test.ts",
+    "packages/shared/test/notification-realtime.test.ts",
+    "packages/shared/test/notification-stream.test.ts",
+    "packages/shared/test/useNotifications.test.tsx",
+    "scripts/export_openapi.py",
+    "scripts/recovery-controlled-release.sh",
+    "scripts/recovery-forward-probe-058-to-068.py",
+    "scripts/recovery-forward-probe-058-to-069.py",
+    "scripts/recovery-forward-runtime-058-to-068.py",
+    "scripts/recovery-forward-runtime-058-to-069.py",
+    "scripts/recovery_release_plan.py",
+    "scripts/record-recovery-point.py",
+)
+
+# Version 1 is the original, narrowly scoped 058 -> 060 plan. Version 2 is a
+# separate qualification profile for the current 058 -> 068 candidate. Its
+# post-schema fallback is the already Release-Gate-passed application source;
+# the new candidate is permitted to differ from it only in release tooling,
+# tests, and documentation. The operator validates that source boundary again
+# before building or activation.
+PLAN_PROFILES = {
+    1: {
+        "name": "schema-058-to-060",
+        "runner": "recovery-rehearsal-v1",
+        "pre_schema": "058_explicit_fulfillment",
+        "target_schema": "060_sales_reporting_targets",
+        "post_schema_fallback_sha": "7748c2a2cb2333406a9d5c1a7a099024b0e9e6eb",
+        "incompatible_revisions": (
+            "059_staff_access_policy",
+            "060_sales_reporting_targets",
+        ),
+        "registry_version": 2,
+        "rollback_policy": "compatible_060_fallback_preserve_data_keep_fenced",
+        "review_action": "RECOVERY_CONTROLLED_RELEASE_058_TO_060",
+        "image_sets": {
+            "candidate": ("app", "auth-service", "nginx"),
+            "pre_change": ("app", "auth-service", "nginx"),
+            "post_schema_fallback": ("app", "auth-service", "nginx"),
+        },
+        "writer_services": (
+            "app",
+            "auth-service",
+            "worker",
+            "worker-media",
+            "worker-maintenance",
+            "health-monitor",
+            "seed",
+            "seed-auth",
+        ),
+        "compatible_source_diff_allowlist": (),
+    },
+    2: {
+        "name": "schema-058-to-068",
+        "runner": "recovery-rehearsal-v2",
+        "pre_schema": "058_explicit_fulfillment",
+        "target_schema": "068_internal_tasks",
+        "post_schema_fallback_sha": "bbd7da177e605a4d611f1903f8282c170a082149",
+        "incompatible_revisions": (
+            "059_staff_access_policy",
+            "060_sales_reporting_targets",
+            "061_internal_capabilities",
+            "063_inventory_ledger",
+        ),
+        "registry_version": 3,
+        "rollback_policy": "compatible_068_fallback_preserve_data_keep_fenced",
+        "review_action": "RECOVERY_CONTROLLED_RELEASE_058_TO_068",
+        # Every built image that the operator can start or use for a migration
+        # is pinned by the plan, including inherited workers and one-shot jobs.
+        "image_sets": {
+            "candidate": (
+                "app",
+                "auth-service",
+                "nginx",
+                "migrate",
+                "auth-migrate",
+                "worker",
+                "worker-media",
+                "worker-maintenance",
+                "rustfs-init",
+            ),
+            "pre_change": ("app", "auth-service", "nginx"),
+            "post_schema_fallback": (
+                "app",
+                "auth-service",
+                "nginx",
+                "migrate",
+                "auth-migrate",
+                "worker",
+                "worker-media",
+                "worker-maintenance",
+                "rustfs-init",
+            ),
+        },
+        "writer_services": (
+            "app",
+            "auth-service",
+            "worker",
+            "worker-media",
+            "worker-maintenance",
+            "health-monitor",
+            "seed",
+            "seed-auth",
+            "rustfs",
+        ),
+        "compatible_source_diff_allowlist": (
+            "backend/tests/test_recovery_controlled_release.py",
+            "backend/tests/test_recovery_release_plan.py",
+            "docs/DEPLOYMENT.md",
+            "docs/IMPLEMENTATION-CHECKLIST.md",
+            "docs/PROJECT_FEATURES.md",
+            "scripts/recovery-controlled-release.sh",
+            "scripts/recovery-forward-probe-058-to-068.py",
+            "scripts/recovery-forward-runtime-058-to-068.py",
+            "scripts/recovery_release_plan.py",
+        ),
+    },
+    3: {
+        "name": "schema-058-to-069",
+        "runner": "recovery-rehearsal-v3",
+        "pre_schema": "058_explicit_fulfillment",
+        "target_schema": "069_staff_low_stock_alerts",
+        "post_schema_fallback_sha": "646d0b45c300f98605432d3caf4a5c9f9dc865d2",
+        "incompatible_revisions": (
+            "059_staff_access_policy",
+            "060_sales_reporting_targets",
+            "061_internal_capabilities",
+            "063_inventory_ledger",
+            "069_staff_low_stock_alerts",
+        ),
+        "registry_version": 4,
+        "rollback_policy": "compatible_069_fallback_preserve_data_keep_fenced",
+        "review_action": "RECOVERY_CONTROLLED_RELEASE_058_TO_069",
+        "image_sets": {
+            "candidate": (
+                "app",
+                "auth-service",
+                "nginx",
+                "migrate",
+                "auth-migrate",
+                "worker",
+                "worker-media",
+                "worker-maintenance",
+                "rustfs-init",
+            ),
+            "pre_change": ("app", "auth-service", "nginx"),
+            "post_schema_fallback": (
+                "app",
+                "auth-service",
+                "nginx",
+                "migrate",
+                "auth-migrate",
+                "worker",
+                "worker-media",
+                "worker-maintenance",
+                "rustfs-init",
+            ),
+        },
+        "writer_services": (
+            "app",
+            "auth-service",
+            "worker",
+            "worker-media",
+            "worker-maintenance",
+            "health-monitor",
+            "seed",
+            "seed-auth",
+            "rustfs",
+        ),
+        "compatible_source_diff_allowlist": COMPATIBLE_069_SOURCE_DIFF_ALLOWLIST,
+    },
+}
+INCOMPATIBLE_REVISIONS = PLAN_PROFILES[1]["incompatible_revisions"]
 PROJECT = "ckc"
 OPTIONAL_WRITERS = frozenset({"migrate", "auth-migrate", "rustfs-init"})
 NON_WRITERS = frozenset({"vector", "grafana", "loki"})
@@ -43,12 +255,31 @@ CHECKS = frozenset(
         "security",
     }
 )
+DATA_PRESERVATION_CHECK = "data_preservation"
+
+
+def checks_for_version(version: Any) -> frozenset[str]:
+    """Keep legacy receipts stable while requiring row proofs for schema 069."""
+    profile = plan_profile(version)
+    if profile["target_schema"] == "069_staff_low_stock_alerts":
+        return CHECKS | {DATA_PRESERVATION_CHECK}
+    return CHECKS
+
+
 MAX_BYTES = 256 * 1024
 MAX_AGE = timedelta(hours=24)
 
 
 class PlanError(ValueError):
     """Evidence is malformed, incomplete, stale or incompatible."""
+
+
+def plan_profile(version: Any) -> dict[str, Any]:
+    """Return a copy of the immutable allowlisted policy for a plan version."""
+    require(
+        type(version) is int and version in PLAN_PROFILES, "unsupported plan version"
+    )
+    return dict(PLAN_PROFILES[version])
 
 
 def require(condition: bool, message: str) -> None:
@@ -118,7 +349,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         },
         "plan",
     )
-    require(type(p["version"]) is int and p["version"] == 1, "unsupported plan version")
+    profile = plan_profile(p["version"])
     require(
         p["recovery_mode"] == "forward_only_no_database_restore",
         "unsupported recovery mode",
@@ -136,22 +367,23 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
     ):
         token(p[name], r"[0-9a-f]{40}", name)
     require(
-        p["pre_schema"] == PRE_SCHEMA and p["target_schema"] == TARGET_SCHEMA,
+        p["pre_schema"] == profile["pre_schema"]
+        and p["target_schema"] == profile["target_schema"],
         "schema boundary mismatch",
     )
     require(
-        p["post_schema_fallback_sha"] == POST_SCHEMA_FALLBACK,
+        p["post_schema_fallback_sha"] == profile["post_schema_fallback_sha"],
         "unapproved post-schema fallback",
     )
-    require(p["pre_change_sha"] == PRE_CHANGE_SHA, "unapproved pre-change release")
     require(p["pre_change_sha"] == PRE_CHANGE_SHA, "unapproved pre-change release")
     images = fields(
         p["source_images"],
         {"candidate", "pre_change", "post_schema_fallback"},
         "source images",
     )
-    for image_set in images.values():
-        fields(image_set, {"app", "auth-service", "nginx"}, "image set")
+    for role, image_set in images.items():
+        expected_services = set(profile["image_sets"][role])
+        fields(image_set, expected_services, role + " image set")
         for value in image_set.values():
             token(value, r"sha256:[0-9a-f]{64}", "immutable image digest")
     rp = fields(
@@ -236,7 +468,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
             "running writer or unclassified peer",
         )
         names.add(writer["service"])
-    require(WRITERS <= names, "incomplete writer coverage")
+    require(set(profile["writer_services"]) <= names, "incomplete writer coverage")
     rollback = fields(
         p["rollback"],
         {
@@ -255,7 +487,7 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         == {
             "decision_boundary": "before_schema_change",
             "pre_schema_fallback_sha": p["pre_change_sha"],
-            "after_schema_policy": "compatible_060_fallback_preserve_data_keep_fenced",
+            "after_schema_policy": profile["rollback_policy"],
             "session_invoice_policy": "preserve_current_epochs",
             "queue_policy": "preserve_current_queues",
             "storage_fence": "postgres_and_rustfs",
@@ -283,6 +515,7 @@ def validate_evidence(
     """
     now = now or datetime.now(timezone.utc)
     result = validate_plan(plan, now=now)
+    profile = plan_profile(plan["version"])
     digest(receipt)
     r = fields(
         receipt,
@@ -302,8 +535,7 @@ def validate_evidence(
         type(r["version"]) is int and r["version"] == 1, "unsupported receipt version"
     )
     require(
-        r["runner"] == "recovery-rehearsal-v1"
-        and r["isolation"] == "disposable_compose",
+        r["runner"] == profile["runner"] and r["isolation"] == "disposable_compose",
         "not an isolated runner",
     )
     token(
@@ -318,9 +550,10 @@ def validate_evidence(
         and r["source_images_sha256"] == digest(plan["source_images"]),
         "receipt plan/image mismatch",
     )
-    outputs = fields(r["outputs"], CHECKS, "runner outputs")
+    required_checks = checks_for_version(plan["version"])
+    outputs = fields(r["outputs"], required_checks, "runner outputs")
     require(
-        type(artifacts) is dict and set(artifacts) == CHECKS,
+        type(artifacts) is dict and set(artifacts) == required_checks,
         "missing/extra runner artifacts",
     )
     require(
@@ -332,7 +565,7 @@ def validate_evidence(
         "artifact total exceeds limit",
     )
     observations: dict[str, Any] = {}
-    for check in sorted(CHECKS):
+    for check in sorted(required_checks):
         token(outputs[check], r"[0-9a-f]{64}", "output checksum")
         raw = artifacts[check]
         require(
@@ -395,11 +628,15 @@ def validate_evidence(
             "auth_http_status": 503,
             "api_http_status": 503,
         },
-        "migration": {"from": PRE_SCHEMA, "to": TARGET_SCHEMA, "registry_version": 2},
+        "migration": {
+            "from": profile["pre_schema"],
+            "to": profile["target_schema"],
+            "registry_version": profile["registry_version"],
+        },
         "application_fallback": {
-            "release_sha": POST_SCHEMA_FALLBACK,
-            "schema": TARGET_SCHEMA,
-            "registry_version": 2,
+            "release_sha": profile["post_schema_fallback_sha"],
+            "schema": profile["target_schema"],
+            "registry_version": profile["registry_version"],
             "restricted_request_status": 403,
         },
         "security": {
@@ -408,18 +645,245 @@ def validate_evidence(
             "restricted_request_status": 403,
         },
     }
+    if plan["version"] >= 3:
+        expected["security"]["low_stock_ungranted_status"] = 403
     # Canonical JSON comparison distinguishes true from 1 and false from 0.
     for check, expected_output in expected.items():
         require(
             digest(observations[check]) == digest(expected_output),
             f"{check}: observations failed",
         )
+    if DATA_PRESERVATION_CHECK in required_checks:
+        _validate_data_preservation(observations[DATA_PRESERVATION_CHECK])
     return {
         **result,
         "evidence_status": "validated_isolated_outputs",
         "receipt_sha256": digest(receipt),
         "provenance": "caller_must_authenticate_runner",
     }
+
+
+def _validate_data_preservation(value: Any) -> None:
+    """Require measured per-migration row retention and fallback equality."""
+    observed = fields(
+        value,
+        {
+            "preexisting_rows",
+            "credential_account",
+            "low_stock_rows",
+            "candidate_fallback",
+        },
+        "data_preservation",
+    )
+    preexisting = fields(
+        observed["preexisting_rows"],
+        {
+            "pre_058_sha256",
+            "post_059_sha256",
+            "unchanged_at_059",
+            "058_table_manifest_sha256",
+            "059_table_manifest_sha256",
+            "058_sequence_manifest_sha256",
+            "059_sequence_manifest_sha256",
+            "058_sequence_count",
+            "059_sequence_count",
+            "059_sequences_nonregressing",
+            "observed_later_revisions",
+            "later_revision_sha256",
+            "later_revision_evidence",
+            "legacy_table_count",
+            "legacy_row_count",
+            "pending_sms",
+            "invoice_version",
+            "access_version",
+        },
+        "preexisting_rows",
+    )
+    migration_revisions = [
+        "060_sales_reporting_targets",
+        "061_internal_capabilities",
+        "062_order_activity",
+        "063_inventory_ledger",
+        "064_inventory_workflows",
+        "065_physical_returns",
+        "066_customer_pricing",
+        "067_catalog_change_plans",
+        "068_internal_tasks",
+        "069_staff_low_stock_alerts",
+    ]
+    token(preexisting["pre_058_sha256"], r"[0-9a-f]{64}", "pre-058 row digest")
+    token(preexisting["post_059_sha256"], r"[0-9a-f]{64}", "post-059 row digest")
+    require(
+        preexisting["unchanged_at_059"] is True
+        and preexisting["pre_058_sha256"] == preexisting["post_059_sha256"],
+        "058 rows changed during the first migration",
+    )
+    for key in (
+        "058_table_manifest_sha256",
+        "059_table_manifest_sha256",
+        "058_sequence_manifest_sha256",
+        "059_sequence_manifest_sha256",
+    ):
+        token(preexisting[key], r"[0-9a-f]{64}", key)
+    require(
+        preexisting["058_table_manifest_sha256"]
+        == preexisting["059_table_manifest_sha256"],
+        "058 table/column/row manifest changed during 059",
+    )
+    require(
+        preexisting["059_sequences_nonregressing"] is True
+        and type(preexisting["058_sequence_count"]) is int
+        and preexisting["058_sequence_count"] >= 0
+        and type(preexisting["059_sequence_count"]) is int
+        and preexisting["059_sequence_count"] >= preexisting["058_sequence_count"],
+        "058 sequence state regressed during 059",
+    )
+    require(
+        preexisting["observed_later_revisions"] == migration_revisions,
+        "row preservation was not checked at every later migration",
+    )
+    revision_hashes = fields(
+        preexisting["later_revision_sha256"],
+        set(migration_revisions),
+        "later revision row digests",
+    )
+    for revision, checksum in revision_hashes.items():
+        token(checksum, r"[0-9a-f]{64}", revision + " row digest")
+    revision_evidence = fields(
+        preexisting["later_revision_evidence"],
+        set(migration_revisions),
+        "per-revision preservation evidence",
+    )
+    for revision, value in revision_evidence.items():
+        evidence = fields(
+            value,
+            {
+                "before_rows_sha256",
+                "after_rows_sha256",
+                "before_table_manifest_sha256",
+                "after_table_manifest_sha256",
+                "preexisting_table_count",
+                "preexisting_row_count",
+                "sequences_before_sha256",
+                "preexisting_sequences_after_sha256",
+                "preexisting_sequence_count",
+                "sequence_count_after",
+                "sequences_nonregressing",
+                "preexisting_rows_preserved",
+            },
+            revision + " preservation evidence",
+        )
+        for key in (
+            "before_rows_sha256",
+            "after_rows_sha256",
+            "before_table_manifest_sha256",
+            "after_table_manifest_sha256",
+            "sequences_before_sha256",
+            "preexisting_sequences_after_sha256",
+        ):
+            token(evidence[key], r"[0-9a-f]{64}", revision + " " + key)
+        require(
+            evidence["preexisting_rows_preserved"] is True
+            and evidence["before_rows_sha256"] == evidence["after_rows_sha256"]
+            and evidence["before_table_manifest_sha256"]
+            == evidence["after_table_manifest_sha256"]
+            and revision_hashes[revision] == evidence["after_rows_sha256"],
+            revision + " changed pre-existing rows or their manifest",
+        )
+        require(
+            evidence["sequences_nonregressing"] is True
+            and type(evidence["preexisting_table_count"]) is int
+            and evidence["preexisting_table_count"] > 0
+            and type(evidence["preexisting_row_count"]) is int
+            and evidence["preexisting_row_count"] >= 0
+            and type(evidence["preexisting_sequence_count"]) is int
+            and evidence["preexisting_sequence_count"] >= 0
+            and type(evidence["sequence_count_after"]) is int
+            and evidence["sequence_count_after"]
+            >= evidence["preexisting_sequence_count"],
+            revision + " sequence or table coverage was not preserved",
+        )
+    require(
+        type(preexisting["legacy_table_count"]) is int
+        and preexisting["legacy_table_count"] > 0
+        and type(preexisting["legacy_row_count"]) is int
+        and preexisting["legacy_row_count"] >= 0
+        and digest(
+            {
+                "pending_sms": preexisting["pending_sms"],
+                "invoice_version": preexisting["invoice_version"],
+                "access_version": preexisting["access_version"],
+            }
+        )
+        == digest({"pending_sms": 1, "invoice_version": 7, "access_version": 9}),
+        "synthetic pre-existing row fixtures were missing or changed",
+    )
+    credential_account = fields(
+        observed["credential_account"],
+        {
+            "seeded_before_alembic_sha256",
+            "after_alembic_sha256",
+            "after_auth_migrate_sha256",
+            "after_fallback_sha256",
+            "preserved",
+        },
+        "Better Auth credential account preservation",
+    )
+    account_hashes = (
+        credential_account["seeded_before_alembic_sha256"],
+        credential_account["after_alembic_sha256"],
+        credential_account["after_auth_migrate_sha256"],
+        credential_account["after_fallback_sha256"],
+    )
+    for checksum in account_hashes:
+        token(checksum, r"[0-9a-f]{64}", "Better Auth account digest")
+    require(
+        credential_account["preserved"] is True and len(set(account_hashes)) == 1,
+        "Better Auth credential account changed across Alembic, auth:migrate or fallback",
+    )
+    low_stock = fields(
+        observed["low_stock_rows"],
+        {"config", "recipients", "inventory_commands", "episodes", "deliveries"},
+        "low-stock preserved rows",
+    )
+    require(
+        digest(low_stock)
+        == digest(
+            {
+                "config": 1,
+                "recipients": 1,
+                "inventory_commands": 1,
+                "episodes": 1,
+                "deliveries": 1,
+            }
+        ),
+        "synthetic low-stock state was incomplete before fallback",
+    )
+    candidate_fallback = fields(
+        observed["candidate_fallback"],
+        {
+            "candidate_after_http_sha256",
+            "fallback_before_http_sha256",
+            "unchanged_after_http",
+        },
+        "candidate/fallback row comparison",
+    )
+    token(
+        candidate_fallback["candidate_after_http_sha256"],
+        r"[0-9a-f]{64}",
+        "candidate post-HTTP row digest",
+    )
+    token(
+        candidate_fallback["fallback_before_http_sha256"],
+        r"[0-9a-f]{64}",
+        "fallback pre-HTTP row digest",
+    )
+    require(
+        candidate_fallback["unchanged_after_http"] is True
+        and candidate_fallback["candidate_after_http_sha256"]
+        == candidate_fallback["fallback_before_http_sha256"],
+        "compatible fallback changed persisted rows",
+    )
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -432,10 +896,26 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 
 def prepare_validation(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
     """Preflight only; current measured rehearsal and root review remain required."""
+    profile = plan_profile(plan.get("version") if type(plan) is dict else None)
     return {
         **validate_plan(plan, now=now),
-        "required_checks": sorted(CHECKS),
-        "incompatible_revisions": list(INCOMPATIBLE_REVISIONS),
+        "plan_version": plan["version"],
+        "required_checks": sorted(checks_for_version(plan["version"])),
+        "release_profile": profile["name"],
+        "runner": profile["runner"],
+        "target_schema": profile["target_schema"],
+        "post_schema_fallback_sha": profile["post_schema_fallback_sha"],
+        "registry_version": profile["registry_version"],
+        "rollback_policy": profile["rollback_policy"],
+        "review_action": profile["review_action"],
+        "image_sets": {
+            role: list(services) for role, services in profile["image_sets"].items()
+        },
+        "writer_services": list(profile["writer_services"]),
+        "compatible_source_diff_allowlist": list(
+            profile["compatible_source_diff_allowlist"]
+        ),
+        "incompatible_revisions": list(profile["incompatible_revisions"]),
         "restore_gate": "not_applicable_forward_only_restore_untested",
     }
 
