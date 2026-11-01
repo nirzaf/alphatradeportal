@@ -445,6 +445,10 @@ def test_schema_069_profile_requires_registry_v4_and_an_exact_ancestor_fallback(
     assert len(allowlist) == len(set(allowlist))
     assert "scripts/recovery-forward-probe-058-to-069.py" in allowlist
     assert "scripts/recovery-forward-runtime-058-to-069.py" in allowlist
+    assert "scripts/create-release-recovery-point.sh" in allowlist
+    assert "scripts/record-recovery-point.py" in allowlist
+    assert "backend/tests/test_release_checkpoint.py" in allowlist
+    assert "docs/VPS-INFRASTRUCTURE.md" in allowlist
     assert "backend/app/platform/auth/permissions.py" not in allowlist
     runtime_prefixes = (
         "auth-service/src/",
