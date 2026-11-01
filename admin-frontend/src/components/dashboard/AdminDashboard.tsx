@@ -58,7 +58,6 @@ import {
 import { useLanguage } from "@alphatrade/shared";
 import {
   BarChart3,
-  BookOpen,
   Check,
   ClipboardList,
   ExternalLink,
@@ -81,7 +80,6 @@ const loadCatalogSection = () => import("./CatalogSection");
 const loadOrdersSection = () => import("./OrdersSection");
 const loadOverviewSection = () => import("./OverviewSection");
 const loadMediaSection = () => import("./MediaSection");
-const loadAdminUserManual = () => import("../manual/AdminUserManual");
 const loadBusinessContentSection = () => import("./BusinessContentSection");
 const BuyersSection = lazy(loadBuyersSection);
 const CatalogSection = lazy(loadCatalogSection);
@@ -94,7 +92,6 @@ const OverviewSection = lazy(loadOverviewSection);
 const ProductDetailModal = lazy(() => import("./ProductDetailModal"));
 const MediaSection = lazy(loadMediaSection);
 const MediaPickerModal = lazy(() => import("./MediaPickerModal"));
-const AdminUserManual = lazy(loadAdminUserManual);
 const BusinessContentSection = lazy(loadBusinessContentSection);
 const loadStaffSection = () => import("./StaffSection");
 const StaffSection = lazy(loadStaffSection);
@@ -127,7 +124,6 @@ const adminSectionPreload: Record<AdminSection, () => Promise<unknown>> = {
   buyers: loadBuyersSection,
   catalog: loadCatalogSection,
   media: loadMediaSection,
-  manual: loadAdminUserManual,
   "business-content": loadBusinessContentSection,
   staff: loadStaffSection,
   sales: loadSalesSection,
@@ -343,9 +339,9 @@ function AdminDashboardContent({
     media: access.can("media.read"),
     "business-content": access.can("business.settings.manage") || access.can("banners.write"),
     staff: access.can("staff.read"),
-    manual: access.state === "ready" && !isCatalogStaff,
   };
-  const hasExplicitSection = new URLSearchParams(location.search).has("section");
+  const rawSection = new URLSearchParams(location.search).get("section");
+  const hasExplicitSection = rawSection !== null && rawSection === requestedSection;
   const entrySection = (
     [
       "overview",
@@ -357,7 +353,6 @@ function AdminDashboardContent({
       "media",
       "business-content",
       "staff",
-      "manual",
     ] as AdminSection[]
   ).find((value) => allowedSections[value]);
   const section = !hasExplicitSection && entrySection ? entrySection : requestedSection;
@@ -366,11 +361,23 @@ function AdminDashboardContent({
     catalogView === "commercialPricing" ||
     (!access.can("catalog.read") && access.can("buyers.read"));
   useEffect(() => {
-    if (!hasExplicitSection && section !== "overview" && access.state === "ready") {
+    if (
+      access.state === "ready" &&
+      ((!hasExplicitSection && section !== "overview") ||
+        (rawSection !== null && rawSection !== section))
+    ) {
       const query = updateAdminQuery(location.search, { section });
       navigate(`${location.pathname}?${query}`, { replace: true });
     }
-  }, [access.state, hasExplicitSection, section, location.pathname, location.search, navigate]);
+  }, [
+    access.state,
+    hasExplicitSection,
+    rawSection,
+    section,
+    location.pathname,
+    location.search,
+    navigate,
+  ]);
   const reopenProductIdAfterEdit = useRef<number | null>(null);
   const [showAddProduct, setShowAddProduct] = useState(false);
   const [editingProduct, setEditingProduct] = useState<EditingProduct | null>(null);
@@ -2236,29 +2243,6 @@ function AdminDashboardContent({
             </button>
           )}
 
-          {allowedSections.manual && (
-            <button
-              data-testid="admin-manual-nav"
-              onMouseEnter={() => void adminSectionPreload.manual()}
-              onFocus={() => void adminSectionPreload.manual()}
-              className={`flex items-center rounded-xl text-xs font-bold transition-[background-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${
-                navCollapsed
-                  ? "size-11 mx-auto justify-center"
-                  : "w-full min-h-11 gap-3 px-3 py-2.5"
-              } ${section === "manual" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
-              aria-current={section === "manual" ? "page" : undefined}
-              aria-label={navCollapsed ? t("adminUserManual") : undefined}
-              onClick={() => {
-                setSection("manual");
-                onCloseNav();
-              }}
-              title={navCollapsed ? t("adminUserManual") : undefined}
-            >
-              <BookOpen size={17} aria-hidden="true" className="shrink-0" />
-              {!navCollapsed && <span>{t("adminUserManual")}</span>}
-            </button>
-          )}
-
           {allowedSections.staff && (
             <button
               className={`flex items-center rounded-xl text-xs font-bold cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand ${navCollapsed ? "size-11 mx-auto justify-center" : "w-full min-h-11 gap-3 px-3 py-2.5"} ${section === "staff" ? "bg-brand text-white shadow-xs font-extrabold" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"}`}
@@ -2452,8 +2436,6 @@ function AdminDashboardContent({
               onInitialAssetClear={clearMediaAssetSelection}
             />
           )}
-
-          {sectionAllowed && section === "manual" && <AdminUserManual onNavigate={setSection} />}
 
           {sectionAllowed && section === "staff" && !isCatalogStaff && (
             <StaffSection onDirtyChange={onBusinessContentDirtyChange} />

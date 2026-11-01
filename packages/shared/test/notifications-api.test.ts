@@ -115,10 +115,17 @@ describe("notifications API", () => {
   });
 
   it("sends one bounded, deduplicated batch acknowledgement", async () => {
+    request.mockResolvedValue({ acknowledged: [7, 8], unavailable: [], unreadCount: 0 });
     await markNotificationsRead([7, 7, -2, 8, 1.5]);
     expect(request).toHaveBeenCalledWith("/notifications/read", {
       method: "PATCH",
       body: JSON.stringify({ ids: [7, 8] }),
     });
+  });
+
+  it("rejects malformed batch read receipts instead of updating local state", async () => {
+    request.mockResolvedValue({ acknowledged: ["7"], unavailable: [], unreadCount: 0 });
+
+    await expect(markNotificationsRead([7])).rejects.toThrow("Invalid notification read receipt");
   });
 });

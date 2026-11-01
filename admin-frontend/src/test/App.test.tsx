@@ -648,20 +648,21 @@ describe("admin application workflows", () => {
     expect(buyerParams.get("other")).toBe("keep");
   });
 
-  it("[NAV-ADMIN-002] opens the user manual from a deep link and returns to a live section", async () => {
-    window.history.replaceState(null, "", "/?section=manual");
+  it("[NAV-ADMIN-001 NAV-ADMIN-002] redirects removed manual deep links to the overview", async () => {
+    window.history.replaceState(null, "", "/?section=manual&other=keep");
     render(
       <LanguageProvider>
         <App />
       </LanguageProvider>,
     );
 
-    expect(await screen.findByRole("heading", { name: "User manual" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Maintain the catalog/ }));
-    fireEvent.click(screen.getByRole("button", { name: /Open section/ }));
-
-    expect(window.location.search).toContain("section=catalog");
-    await screen.findByRole("table", { name: "Catalog management" });
+    expect(await screen.findByRole("heading", { name: "Platform overview" })).toBeTruthy();
+    await waitFor(() => {
+      const params = new URLSearchParams(window.location.search);
+      expect(params.has("section")).toBe(false);
+      expect(params.get("other")).toBe("keep");
+    });
+    expect(screen.queryByTestId("admin-manual-nav")).toBeNull();
   });
 
   it("[NAV-ADMIN-004] opens the media comparison inspector from a notification deep link", async () => {

@@ -5,6 +5,7 @@ const notificationMessages = {
   en: {
     loadFailed: "Notifications could not be loaded.",
     markDisplayedRead: "Mark displayed as read",
+    viewNotification: "View notification",
     older: "Older notifications",
     backToLatest: "Back to latest",
     targetUnavailable: "Target unavailable or access denied.",
@@ -25,6 +26,7 @@ const notificationMessages = {
   ta: {
     loadFailed: "அறிவிப்புகளை ஏற்ற முடியவில்லை.",
     markDisplayedRead: "காட்டப்பட்டவற்றைப் படித்ததாகக் குறிக்கவும்",
+    viewNotification: "அறிவிப்பைப் பார்க்கவும்",
     older: "பழைய அறிவிப்புகள்",
     backToLatest: "சமீபத்தியவற்றுக்குத் திரும்பு",
     targetUnavailable: "இலக்கு கிடைக்கவில்லை அல்லது அணுகல் மறுக்கப்பட்டது.",
@@ -45,6 +47,7 @@ const notificationMessages = {
   si: {
     loadFailed: "දැනුම්දීම් පූරණය කළ නොහැකි විය.",
     markDisplayedRead: "පෙන්වන ඒවා කියවූ ලෙස සලකුණු කරන්න",
+    viewNotification: "දැනුම්දීම බලන්න",
     older: "පැරණි දැනුම්දීම්",
     backToLatest: "නවතම ඒවා වෙත ආපසු",
     targetUnavailable: "ඉලක්කය ලබා ගත නොහැක හෝ ප්‍රවේශය ප්‍රතික්ෂේප විය.",

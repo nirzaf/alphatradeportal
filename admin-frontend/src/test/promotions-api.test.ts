@@ -35,6 +35,7 @@ const revision: PromotionRevision = {
   status: "approved",
   latestReason: "Reviewed independently",
 };
+const generatedOperationId = "00000000-0000-4000-8000-000000000001";
 
 it("serializes revision, review, schedule, preview and campaign requests", async () => {
   const signal = new AbortController().signal;
@@ -47,7 +48,7 @@ it("serializes revision, review, schedule, preview and campaign requests", async
     audience: { province: "Western" },
     reason: "Prepare the campaign draft",
   };
-  vi.spyOn(crypto, "randomUUID").mockReturnValue("generated-operation");
+  vi.spyOn(crypto, "randomUUID").mockReturnValue(generatedOperationId);
 
   await listPromotionProducts(signal);
   expect(request).toHaveBeenLastCalledWith("/admin/promotions/products", { signal });
@@ -56,7 +57,7 @@ it("serializes revision, review, schedule, preview and campaign requests", async
   await createPromotionRevision(draft);
   expect(request).toHaveBeenLastCalledWith("/admin/promotions", {
     method: "POST",
-    body: JSON.stringify({ ...draft, operationId: "generated-operation" }),
+    body: JSON.stringify({ ...draft, operationId: generatedOperationId }),
   });
   await updatePromotionRevision("draft/1", { ...draft, expectedVersion: 3 }, "update-op");
   expect(request).toHaveBeenLastCalledWith("/admin/promotions/draft%2F1", {
@@ -67,7 +68,7 @@ it("serializes revision, review, schedule, preview and campaign requests", async
   expect(request).toHaveBeenLastCalledWith("/admin/promotions/revisions/submit", {
     method: "POST",
     body: JSON.stringify({
-      operationId: "generated-operation",
+      operationId: generatedOperationId,
       revisionId: revision.revisionId,
       reason: "Submit for review",
     }),
@@ -93,13 +94,13 @@ it("serializes revision, review, schedule, preview and campaign requests", async
   await schedulePromotionBanner(schedule);
   expect(request).toHaveBeenLastCalledWith("/admin/promotions/schedules", {
     method: "POST",
-    body: JSON.stringify({ ...schedule, operationId: "generated-operation" }),
+    body: JSON.stringify({ ...schedule, operationId: generatedOperationId }),
   });
   await cancelPromotionSchedule(4, 5, "Retire this schedule");
   expect(request).toHaveBeenLastCalledWith("/admin/promotions/schedules/4/cancel", {
     method: "POST",
     body: JSON.stringify({
-      operationId: "generated-operation",
+      operationId: generatedOperationId,
       expectedVersion: 5,
       reason: "Retire this schedule",
     }),

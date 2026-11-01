@@ -15,6 +15,7 @@ export const queryKeys = {
     limit: number,
     options: { unreadOnly?: boolean; cursor?: string | null } = {},
   ) => ["notifications", userId, { limit, ...options }] as const,
+  notificationReceiptRetries: (userId: number) => ["notification-receipt-retries", userId] as const,
   buyerOrderDetail: (orderNumber: string) => ["buyer", "order", orderNumber] as const,
   buyerOrders: (filters?: { page: number; search: string }) =>
     filters ? (["buyer", "orders", filters] as const) : (["buyer", "orders"] as const),

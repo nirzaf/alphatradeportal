@@ -66,6 +66,9 @@ for item in classes:
         filename = filename.removeprefix("/code/")
     elif filename.startswith("backend/"):
         filename = filename.removeprefix("backend/")
+    # pytest-cov reports paths relative to /code/app, but the merged report is backend-rooted.
+    if not filename.startswith("app/"):
+        filename = f"app/{filename}"
     resolved = (source / filename).resolve()
     if not filename.startswith("app/") or not resolved.is_relative_to(source) or not resolved.is_file():
         raise SystemExit("PostgreSQL integration coverage contains an unresolved backend source")
