@@ -44,6 +44,7 @@ COMPATIBLE_069_SOURCE_DIFF_ALLOWLIST = (
     "backend/tests/test_recovery_controlled_release.py",
     "backend/tests/test_recovery_release_plan.py",
     "backend/tests/test_record_recovery_point.py",
+    "backend/tests/test_release_checkpoint.py",
     "docs/ACCESS_CONTROL.md",
     "docs/API.md",
     "docs/BUSINESS_LIFECYCLES.md",
@@ -54,6 +55,7 @@ COMPATIBLE_069_SOURCE_DIFF_ALLOWLIST = (
     "docs/PROJECT_FEATURES.md",
     "docs/README.md",
     "docs/RELIABILITY.md",
+    "docs/VPS-INFRASTRUCTURE.md",
     "docs/architecture/ARCHITECTURE_UNDERSTANDING.md",
     "docs/architecture/LIVING_ARCHITECTURE_CHECKS.md",
     "docs/architecture/SYSTEM_MODEL_EVIDENCE.md",
@@ -70,6 +72,7 @@ COMPATIBLE_069_SOURCE_DIFF_ALLOWLIST = (
     "scripts/recovery-forward-runtime-058-to-068.py",
     "scripts/recovery-forward-runtime-058-to-069.py",
     "scripts/recovery_release_plan.py",
+    "scripts/create-release-recovery-point.sh",
     "scripts/record-recovery-point.py",
 )
 
