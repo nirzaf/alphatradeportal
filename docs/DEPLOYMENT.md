@@ -901,19 +901,23 @@ fallback that passed the same-schema rehearsal may write. The profile's fallback
 SHA is not itself evidence of compatibility; the rehearsal and live gates must
 pass for the exact candidate.
 
-The `resume` phase is a controlled continuation for a failed activation that
-still has public maintenance enabled. It reacquires both deployment locks and
-requires the unchanged deployed SHA, original container identities, database at
-the reviewed pre-change schema with a loopback-only listener, all application
-containers stopped, HTTP 503, and a fresh writer observation. A replacement
-candidate must descend from the candidate in the preserved pending marker and
-must pass the same exact CI, image, Recovery Point, and rehearsal checks as a
-new activation. Resume preserves the original runtime snapshot and archives the
-superseded marker before binding the new plan; it never clears a pending marker
-or starts services during preflight. Do not terminate a lock-holding failed
-operator or edit its marker by hand until the updated resume tool and complete
-candidate evidence are ready. If any precondition differs, retain maintenance
-and stop for root review.
+The `resume` phase is a controlled continuation for a failed activation and
+reacquires both deployment locks. It requires the unchanged deployed SHA,
+original container identities, and database at the reviewed pre-change schema.
+It accepts either an already established fence (loopback listener, stopped
+application containers, public HTTP 503, and a fresh writer observation) or an
+exact restoration of the saved pre-fence state (container running states and
+restart policies plus the full original database listener configuration). For
+that exact restored state, the locked activation path re-establishes maintenance
+and writer fencing before migration. Any state that matches neither case is
+rejected before the pending marker is rebound. A replacement candidate must
+descend from the candidate in the preserved pending marker and must pass the
+same exact CI, image, Recovery Point, and rehearsal checks as a new activation.
+Resume preserves the original runtime snapshot and archives the superseded
+marker before binding the new plan; it never clears a pending marker or starts
+application services during preflight. Do not terminate a lock-holding failed
+operator or edit its marker by hand. If any precondition differs, retain
+maintenance and stop for root review.
 
 Host-job fencing skips only uninstantiated systemd template definitions. Every
 concrete service, timer, path, or socket instance remains inspected. The Docker
