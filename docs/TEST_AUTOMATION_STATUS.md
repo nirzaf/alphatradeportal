@@ -436,10 +436,11 @@ daemon. The standalone integration job still runs independently.
 Root `pnpm run test:coverage` invokes `scripts/run-auth-coverage.sh` from
 `scripts/run-coverage.sh` for auth coverage. Without `TEST_DATABASE_URL`, the
 launcher provisions a unique disposable Compose project using the existing
-`docker-compose.test.yml` database and migration services, with an ephemeral
-published DB port. It applies backend and auth migrations before running the
-auth coverage suite with `AUTH_OTP_TEST_DATABASE_URL`, `AUTH_G1_TEST_DATABASE_URL`
-and `SUPPORT_TEST_DATABASE_URL`. An explicitly supplied `TEST_DATABASE_URL` uses
+`docker-compose.test.yml` database and migration services. Auth services use
+Compose service DNS, without a host-published database port. It applies backend
+and auth migrations before running the coverage suite with
+`AUTH_OTP_TEST_DATABASE_URL`, `AUTH_G1_TEST_DATABASE_URL` and
+`SUPPORT_TEST_DATABASE_URL`. An explicitly supplied `TEST_DATABASE_URL` uses
 the caller's isolated test DB after equivalent migrations; it does not select a
 production target automatically.
 
