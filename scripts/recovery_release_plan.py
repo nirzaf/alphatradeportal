@@ -699,6 +699,7 @@ def _validate_data_preservation(value: Any) -> None:
             "pending_sms",
             "invoice_version",
             "access_version",
+            "auth_account_sha256_after_alembic",
         },
         "preexisting_rows",
     )
@@ -716,6 +717,11 @@ def _validate_data_preservation(value: Any) -> None:
     ]
     token(preexisting["pre_058_sha256"], r"[0-9a-f]{64}", "pre-058 row digest")
     token(preexisting["post_059_sha256"], r"[0-9a-f]{64}", "post-059 row digest")
+    token(
+        preexisting["auth_account_sha256_after_alembic"],
+        r"[0-9a-f]{64}",
+        "Better Auth account digest after Alembic",
+    )
     require(
         preexisting["unchanged_at_059"] is True
         and preexisting["pre_058_sha256"] == preexisting["post_059_sha256"],

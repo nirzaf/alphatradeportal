@@ -201,6 +201,7 @@ def evidence(plan):
                 "pending_sms": 1,
                 "invoice_version": 7,
                 "access_version": 9,
+                "auth_account_sha256_after_alembic": "f" * 64,
             },
             "credential_account": {
                 "seeded_before_alembic_sha256": "f" * 64,
