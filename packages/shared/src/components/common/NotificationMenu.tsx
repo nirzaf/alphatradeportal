@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   Bell,
@@ -13,9 +13,11 @@ import {
 } from "lucide-react";
 import type { NotificationItem, NotificationListResponse, User } from "../../types";
 import { isTranslationKey, useLanguage } from "../../i18n";
+import { RequestError } from "../../api/client";
 import { markNotificationsRead } from "../../api/notifications";
 import { setActiveNotificationIntent } from "../../auth/notification-intent";
 import { notificationMenuId } from "../../api/notification-menu";
+import { queryKeys } from "../../query/keys";
 import {
   notificationDestinationHref,
   resolveNotificationAction,
@@ -59,7 +61,14 @@ function NotificationMenuForOwner({
   const [cursor, setCursor] = useState<string | null>(null);
   const [cursorHistory, setCursorHistory] = useState<Array<string | null>>([]);
   const [pendingIds, setPendingIds] = useState<Set<number>>(() => new Set());
-  const [failedIds, setFailedIds] = useState<Set<number>>(() => new Set());
+  const receiptRetryKey = queryKeys.notificationReceiptRetries(user.id);
+  const receiptRetries = useQuery<number[]>({
+    queryKey: receiptRetryKey,
+    queryFn: async () => [],
+    enabled: false,
+    initialData: () => queryClient.getQueryData<number[]>(receiptRetryKey) ?? [],
+  });
+  const failedIds = useMemo(() => new Set(receiptRetries.data), [receiptRetries.data]);
   const [targetMessage, setTargetMessage] = useState<string | null>(null);
   const menuId = notificationMenuId(user.id);
   const headingId = `${menuId}-heading`;
@@ -113,6 +122,11 @@ function NotificationMenuForOwner({
     setTargetMessage(null);
   };
 
+  function saveFailedIds(ids: number[]) {
+    const boundedIds = [...new Set(ids)].slice(-100);
+    queryClient.setQueryData(receiptRetryKey, boundedIds);
+  }
+
   const localizedText = (notification: NotificationItem, field: "title" | "body") => {
     const key = field === "title" ? notification.title_key : notification.body_key;
     const fallback = field === "title" ? notification.title : (notification.body ?? "");
@@ -149,10 +163,13 @@ function NotificationMenuForOwner({
       receiptFocusId.current = focusedId;
     eligible.forEach((id) => pendingRef.current.add(`${ownerId}:${id}`));
     setPendingIds((current) => new Set([...current, ...eligible]));
-    setFailedIds((current) => new Set([...current].filter((id) => !eligible.includes(id))));
     try {
       const receipt = await markNotificationsRead(eligible);
-      const acknowledged = new Set(receipt.acknowledged);
+      await queryClient.cancelQueries({ queryKey: ["notifications", ownerId] });
+      const acknowledged = new Set(receipt.acknowledged.filter((id) => eligible.includes(id)));
+      const unresolved = eligible.filter((id) => !acknowledged.has(id));
+      const previousFailures = queryClient.getQueryData<number[]>(receiptRetryKey) ?? [];
+      saveFailedIds([...previousFailures.filter((id) => !eligible.includes(id)), ...unresolved]);
       for (const [queryKey, current] of queryClient.getQueriesData<NotificationListResponse>({
         queryKey: ["notifications", ownerId],
       })) {
@@ -178,8 +195,15 @@ function NotificationMenuForOwner({
             : {}),
         });
       }
-    } catch {
-      setFailedIds((current) => new Set([...current, ...eligible]));
+    } catch (cause) {
+      if (cause instanceof RequestError && cause.status === 401) return;
+      const previousFailures = queryClient.getQueryData<number[]>(receiptRetryKey) ?? [];
+      if (cause instanceof RequestError && cause.status === 403) {
+        saveFailedIds(previousFailures.filter((id) => !eligible.includes(id)));
+        setTargetMessage(notificationText("targetUnavailable"));
+        return;
+      }
+      saveFailedIds([...previousFailures, ...eligible]);
     } finally {
       eligible.forEach((id) => pendingRef.current.delete(`${ownerId}:${id}`));
       setPendingIds((current) => new Set([...current].filter((id) => !eligible.includes(id))));
@@ -188,7 +212,8 @@ function NotificationMenuForOwner({
 
   useEffect(() => {
     const focusedId = receiptFocusId.current;
-    if (focusedId === null || notifications.some((item) => item.id === focusedId)) return;
+    const focusedNotification = notifications.find((item) => item.id === focusedId);
+    if (focusedId === null || (focusedNotification && !focusedNotification.read)) return;
     receiptFocusId.current = null;
     window.requestAnimationFrame(() => {
       const nextAction = menuRef.current?.querySelector<HTMLElement>(
@@ -260,25 +285,54 @@ function NotificationMenuForOwner({
             <Bell size={16} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <div className="flex items-start justify-between gap-2">
-              <h4 className="break-words text-sm font-bold text-slate-900">{title}</h4>
-              {!notification.read && <span className="sr-only">{t("unreadNotifications")}</span>}
-              {!notification.read && (
-                <span className="mt-1 size-2 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+            <button
+              type="button"
+              aria-disabled={notification.read || pending || undefined}
+              aria-label={`${notificationText("viewNotification")}: ${title}`}
+              data-notification-first-action={
+                !notification.read && index === 0 ? "true" : undefined
+              }
+              onClick={() => {
+                if (!notification.read && !pending) void acknowledge([notification.id]);
+              }}
+              className="block min-h-11 w-full rounded-lg py-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand aria-disabled:cursor-default"
+            >
+              <span className="flex items-start justify-between gap-2">
+                <span
+                  role="heading"
+                  aria-level={4}
+                  className="break-words text-sm font-bold text-slate-900"
+                >
+                  {title}
+                </span>
+                {!notification.read && <span className="sr-only">{t("unreadNotifications")}</span>}
+                {!notification.read && (
+                  <span className="mt-1 size-2 shrink-0 rounded-full bg-brand" aria-hidden="true" />
+                )}
+              </span>
+              {body && (
+                <span className="mt-1 block whitespace-pre-wrap break-words text-sm leading-5 text-slate-600">
+                  {body}
+                </span>
               )}
-            </div>
-            {body && (
-              <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-5 text-slate-600">
-                {body}
-              </p>
-            )}
-            {notification.bodyTruncated && (
-              <p className="mt-1 text-xs text-slate-600">{notificationText("bodyTruncated")}</p>
-            )}
-            <p className="mt-2 flex items-center gap-1 text-xs text-slate-500">
-              <Clock size={12} aria-hidden="true" />
-              {date}
-            </p>
+              {notification.bodyTruncated && (
+                <span className="mt-1 block text-xs text-slate-600">
+                  {notificationText("bodyTruncated")}
+                </span>
+              )}
+              <span className="mt-2 flex items-center gap-1 text-xs text-slate-500">
+                <Clock size={12} aria-hidden="true" />
+                {date}
+              </span>
+              {!notification.read && (
+                <span className="mt-1 inline-flex items-center gap-1 rounded-lg px-2 text-xs font-bold text-brand">
+                  {pending
+                    ? notificationText("receiptPending")
+                    : notificationText("viewNotification")}
+                  <ChevronRight size={14} aria-hidden="true" />
+                </span>
+              )}
+            </button>
             {action.kind === "action" ? (
               <a
                 href={notificationDestinationHref(action.destination, surface)}
@@ -292,7 +346,9 @@ function NotificationMenuForOwner({
                     ? "noopener noreferrer"
                     : undefined
                 }
-                data-notification-first-action={index === 0 ? "true" : undefined}
+                data-notification-first-action={
+                  index === 0 && notification.read ? "true" : undefined
+                }
                 onClick={(event) => {
                   if (
                     event.button !== 0 ||

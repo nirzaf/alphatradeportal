@@ -17,37 +17,81 @@ const TEST_ORDER_NUMBER = "E2E-RESTORE-001";
 type NavigationNotification = {
   id: number;
   title: string;
-  entityType: string;
-  entityId: string;
+  entityType: string | null;
+  entityId: string | null;
+  read?: boolean;
 };
+
+type NotificationMockOptions = { failReadReceipts?: number };
 
 async function mockNotifications(
   page: Page,
   notifications: NavigationNotification[],
+  options: NotificationMockOptions = {},
 ): Promise<void> {
+  let failedReceiptsRemaining = options.failReadReceipts ?? 0;
   await page.route(/\/api\/v1\/notifications(?:\/.*)?(?:\?.*)?$/, async (route) => {
-    if (route.request().url().includes("/stream")) {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/stream")) {
       await route.fulfill({ status: 401, contentType: "text/plain", body: "unauthorized" });
       return;
     }
     if (route.request().method() === "PATCH") {
-      await route.fulfill({ json: { ok: true } });
+      if (failedReceiptsRemaining > 0) {
+        failedReceiptsRemaining -= 1;
+        await route.fulfill({ status: 503, json: { detail: "temporarily unavailable" } });
+        return;
+      }
+      const batch = url.pathname.endsWith("/notifications/read");
+      const body = batch ? (route.request().postDataJSON() as { ids?: unknown }) : null;
+      const singleMatch = url.pathname.match(/\/notifications\/(\d+)\/read$/);
+      const requested = batch
+        ? Array.isArray(body?.ids)
+          ? [
+              ...new Set(
+                body.ids.filter(
+                  (id): id is number =>
+                    typeof id === "number" && Number.isSafeInteger(id) && id > 0,
+                ),
+              ),
+            ]
+          : []
+        : singleMatch
+          ? [Number(singleMatch[1])]
+          : [];
+      const acknowledged = requested.filter((id) => notifications.some((item) => item.id === id));
+      const acknowledgedIds = new Set(acknowledged);
+      for (const notification of notifications) {
+        if (acknowledgedIds.has(notification.id)) notification.read = true;
+      }
+      await route.fulfill({
+        json: {
+          acknowledged,
+          unavailable: requested.filter((id) => !acknowledgedIds.has(id)),
+          unreadCount: notifications.filter((item) => !item.read).length,
+        },
+      });
       return;
     }
-    const items = notifications.map((notification) => ({
+    const visibleNotifications =
+      url.searchParams.get("unreadOnly") === "true"
+        ? notifications.filter((notification) => !notification.read)
+        : notifications;
+    const items = visibleNotifications.map((notification) => ({
       id: notification.id,
       type: "navigation_regression",
       title: notification.title,
       body: "Navigation regression fixture",
       entity_type: notification.entityType,
       entity_id: notification.entityId,
-      read: false,
+      read: notification.read === true,
+      readAt: notification.read ? "2026-08-31T00:00:00Z" : null,
       created_at: "2026-08-31T00:00:00Z",
     }));
     await route.fulfill({
       json: {
         notifications: items,
-        unreadCount: items.length,
+        unreadCount: notifications.filter((notification) => !notification.read).length,
         totalCount: items.length,
         nextPage: null,
       },
@@ -193,6 +237,66 @@ test("@navigation @regression [NAV-BUYER-012] buyer order notifications open the
   await expect(notificationTrackingDialog).toBeVisible();
   expect(new URL(page.url()).searchParams.get("view")).toBe("buyer");
   expect(new URL(page.url()).searchParams.get("buyerSection")).toBe("orders");
+  await page.getByRole("button", { name: /notifications/i }).click();
+  await expect(page.getByText("Notifications (0)")).toBeVisible();
+  await page.getByRole("tab", { name: /unread/i }).click();
+  await expect(page.getByText("No unread notifications")).toBeVisible();
+});
+
+test("@navigation @regression deliberate viewing persists the receipt for an informational notification", async ({
+  page,
+}) => {
+  await mockNotification(page, {
+    id: 9910,
+    title: "Navigation information update",
+    entityType: null,
+    entityId: null,
+  });
+  await browserSignIn(page, BUYER_URL, BUYER_EMAIL);
+  await expect(page.getByRole("heading", { name: "All products" })).toBeVisible();
+  const originalUrl = page.url();
+
+  await page.getByRole("button", { name: "Notifications" }).click();
+  await expect(page.getByText("Notifications (1)")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Navigation information update" })).toBeVisible();
+  await page
+    .getByRole("button", { name: "View notification: Navigation information update" })
+    .click();
+  await expect(page.getByText("Notifications (0)")).toBeVisible();
+  await expect(page).toHaveURL(originalUrl);
+  await page.getByRole("tab", { name: /unread/i }).click();
+  await expect(page.getByText("No unread notifications")).toBeVisible();
+});
+
+test("@navigation @regression failed navigation receipts remain retryable after the panel remounts", async ({
+  page,
+}) => {
+  await mockNotifications(
+    page,
+    [
+      {
+        id: 9911,
+        title: "Navigation order receipt retry",
+        entityType: "order",
+        entityId: TEST_ORDER_NUMBER,
+      },
+    ],
+    { failReadReceipts: 1 },
+  );
+  await browserSignIn(page, BUYER_URL, BUYER_EMAIL);
+  await expect(page.getByRole("heading", { name: "All products" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Notifications" }).click();
+  await notificationTargetLink(page, "Navigation order receipt retry").click();
+  await expect(page.getByRole("region", { name: "Notifications" })).toHaveCount(0);
+  await page.getByRole("button", { name: /notifications/i }).click();
+  await expect(
+    page.getByRole("button", { name: "Could not save read status. Retry." }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Could not save read status. Retry." }).click();
+  await expect(page.getByText("Notifications (0)")).toBeVisible();
+  await page.getByRole("tab", { name: "Unread" }).click();
+  await expect(page.getByText("No unread notifications")).toBeVisible();
 });
 
 test("@navigation @regression [NAV-BUYER-004] buyer Tracking action uses the seeded order and follows history", async ({
@@ -273,6 +377,10 @@ test("@navigation @regression [NAV-ADMIN-003] typed Admin notifications open the
   await expect.poll(() => new URL(page.url()).searchParams.get("section")).toBe("orders");
   const params = new URL(page.url()).searchParams;
   expect(params.get("orderNumber")).toBe("E2E-OVERRIDE-001");
+  await page.getByRole("button", { name: /notifications/i }).click();
+  await expect(page.getByText("Notifications (0)")).toBeVisible();
+  await page.getByRole("tab", { name: /unread/i }).click();
+  await expect(page.getByText("No unread notifications")).toBeVisible();
 });
 
 test("@navigation @regression [NAV-SUPER-001 NAV-SUPER-005] Super Admin URL state follows two-step Back and Forward history", async ({
@@ -563,6 +671,10 @@ test("@navigation @regression [NAV-SUPER-002] typed Super Admin notifications ma
       expect(adminParams.get("productId")).toBe("19");
     }
   }
+  await page.getByRole("button", { name: /notifications/i }).click();
+  await expect(page.getByText("Notifications (0)")).toBeVisible();
+  await page.getByRole("tab", { name: /unread/i }).click();
+  await expect(page.getByText("No unread notifications")).toBeVisible();
 });
 
 test("@navigation @regression [NAV-SUPER-003 NAV-SUPER-004] dirty Settings guards and retains complete destinations", async ({

@@ -6,7 +6,6 @@ export type AdminSection =
   | "buyers"
   | "catalog"
   | "media"
-  | "manual"
   | "business-content"
   | "staff"
   | "sales"
@@ -19,7 +18,6 @@ const ADMIN_SECTIONS: readonly AdminSection[] = [
   "buyers",
   "catalog",
   "media",
-  "manual",
   "business-content",
   "staff",
   "sales",

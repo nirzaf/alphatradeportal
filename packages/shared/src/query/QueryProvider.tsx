@@ -15,7 +15,9 @@ const queryClientDefaults = {
 };
 
 export function createAppQueryClient() {
-  return new QueryClient({ defaultOptions: queryClientDefaults });
+  const queryClient = new QueryClient({ defaultOptions: queryClientDefaults });
+  queryClient.setQueryDefaults(["notification-receipt-retries"], { gcTime: Infinity });
+  return queryClient;
 }
 
 export default function QueryProvider({ children }: { children: ReactNode }) {

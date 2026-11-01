@@ -136,13 +136,29 @@ export function markNotificationRead(id: number) {
 }
 
 export function markNotificationsRead(ids: number[]) {
-  return request<{ acknowledged: number[]; unavailable: number[]; unreadCount: number }>(
-    "/notifications/read",
-    {
-      method: "PATCH",
-      body: JSON.stringify({
-        ids: [...new Set(ids)].filter((id) => Number.isSafeInteger(id) && id > 0),
-      }),
-    },
-  );
+  return request<unknown>("/notifications/read", {
+    method: "PATCH",
+    body: JSON.stringify({
+      ids: [...new Set(ids)].filter((id) => Number.isSafeInteger(id) && id > 0),
+    }),
+  }).then((value) => {
+    if (!value || typeof value !== "object") throw new Error("Invalid notification read receipt");
+    const receipt = value as Record<string, unknown>;
+    const acknowledged = receipt.acknowledged;
+    const unavailable = receipt.unavailable;
+    const validIds = (ids: unknown): ids is number[] =>
+      Array.isArray(ids) &&
+      ids.every((id) => Number.isSafeInteger(id) && (id as number) > 0) &&
+      new Set(ids).size === ids.length;
+    if (
+      !validIds(acknowledged) ||
+      !validIds(unavailable) ||
+      !Number.isSafeInteger(receipt.unreadCount) ||
+      (receipt.unreadCount as number) < 0 ||
+      acknowledged.some((id) => unavailable.includes(id))
+    ) {
+      throw new Error("Invalid notification read receipt");
+    }
+    return { acknowledged, unavailable, unreadCount: receipt.unreadCount as number };
+  });
 }
