@@ -127,6 +127,32 @@ def operator(monkeypatch):
     return module
 
 
+def systemd_properties(operator, **overrides):
+    values = {name: "" for name in operator.HOST_UNIT_PROPERTIES}
+    values.update(overrides)
+    return "\n".join(f"{name}={values[name]}" for name in operator.HOST_UNIT_PROPERTIES)
+
+
+def test_systemd_property_reader_defaults_omitted_empty_values(operator, monkeypatch):
+    returned = {
+        "FragmentPath": "/usr/lib/systemd/system/docker.service",
+        "ExecStart": "{ path=/usr/bin/dockerd ; argv[]=/usr/bin/dockerd }",
+    }
+    monkeypatch.setattr(
+        operator,
+        "run",
+        lambda *args: "\n".join(f"{key}={value}" for key, value in returned.items()),
+    )
+
+    values = operator.systemd_property_values("docker.service")
+
+    assert values["FragmentPath"] == returned["FragmentPath"]
+    assert values["ExecStart"] == returned["ExecStart"]
+    assert values["ExecCondition"] == ""
+    assert values["EnvironmentFiles"] == ""
+    assert set(values) == set(operator.HOST_UNIT_PROPERTIES)
+
+
 def test_activation_requires_root(operator, monkeypatch):
     monkeypatch.setattr(operator.os, "geteuid", lambda: 1000)
     monkeypatch.setattr(operator.sys, "argv", [str(SCRIPT), "activate"])
@@ -1263,7 +1289,7 @@ def test_nonprefixed_host_units_referencing_application_state_block_release(
         if args[1] == "list-units":
             return unit + " loaded active running catalog maintenance"
         if args[1] == "show" and args[2] == unit:
-            return "ExecStart=" + reference
+            return systemd_properties(operator, ExecStart=reference)
         pytest.fail("unexpected host-unit inspection command")
 
     monkeypatch.setattr(operator, "run", command)
@@ -1290,7 +1316,7 @@ def test_unrelated_nonprefixed_host_unit_is_inspected_without_being_stopped(oper
         if args[1] == "list-units":
             return unit + " loaded active running OpenSSH server"
         if args[1] == "show" and args[2] == unit:
-            return "ExecStart=/usr/sbin/sshd -D"
+            return systemd_properties(operator, ExecStart="/usr/sbin/sshd -D")
         pytest.fail("unexpected host-unit inspection command")
 
     monkeypatch.setattr(operator, "run", command)
@@ -1298,6 +1324,309 @@ def test_unrelated_nonprefixed_host_unit_is_inspected_without_being_stopped(oper
     assert operator.fence_host_jobs(None) == {}
     assert any(args[:3] == ("systemctl", "show", unit) for args in commands)
     assert not any(args[1] in {"stop", "mask", "start"} for args in commands)
+
+
+def test_uninstantiated_systemd_template_is_skipped_but_its_instance_is_inspected(
+    operator, monkeypatch
+):
+    template = "autovt@.service"
+    instance = "autovt@tty1.service"
+    commands = []
+    monkeypatch.setattr(operator, "runtime_state", lambda: {"host_units": {}})
+    monkeypatch.setattr(operator, "hold_mirror_lock", lambda: None)
+    monkeypatch.setattr(operator, "verify_mirror_disabled", lambda: None)
+    monkeypatch.setattr(Path, "rglob", lambda *args: iter(()))
+
+    def command(*args):
+        commands.append(args)
+        if args[1] == "list-unit-files":
+            return f"{template} static\n{instance} static"
+        if args[1] == "list-units":
+            return f"{instance} loaded active running Getty"
+        if args[1] == "show" and args[2] == instance:
+            return systemd_properties(
+                operator,
+                FragmentPath="/lib/systemd/system/autovt@.service",
+                ExecStart="/sbin/agetty",
+            )
+        pytest.fail("uninstantiated templates must not be queried or mutated")
+
+    monkeypatch.setattr(operator, "run", command)
+
+    assert operator.fence_host_jobs(None) == {}
+    assert any(args[:3] == ("systemctl", "show", instance) for args in commands)
+    assert not any(len(args) > 2 and args[2] == template for args in commands)
+    assert not any(args[1] in {"stop", "mask", "start"} for args in commands)
+
+
+def install_test_docker_boot_guard(operator, tmp_path, monkeypatch):
+    directory = tmp_path / "etc/ckc-neon-mirror"
+    dropin_directory = tmp_path / "etc/systemd/system/docker.service.d"
+    fragment_directory = tmp_path / "usr/lib/systemd/system"
+    directory.mkdir(parents=True)
+    dropin_directory.mkdir(parents=True)
+    fragment_directory.mkdir(parents=True)
+    operator.DOCKER_BOOT_GUARD_DROPIN = dropin_directory / "90-alphatrade-neon-publisher.conf"
+    operator.DOCKER_BOOT_GUARD_FRAGMENT = fragment_directory / "docker.service"
+    operator.DOCKER_BOOT_GUARD_RUNTIME = directory / "publisher-runtime.py"
+    operator.DOCKER_BOOT_GUARD_DIGEST = directory / "publisher-runtime.sha256"
+    operator.DOCKER_BOOT_GUARD_CONFIG = directory / "publisher.json"
+    payload = b"reviewed firewall-only pre-daemon helper"
+    digest = __import__("hashlib").sha256(payload).hexdigest()
+    operator.DOCKER_BOOT_GUARD_SHA256 = digest
+    operator.DOCKER_BOOT_GUARD_RUNTIME.write_bytes(payload)
+    operator.DOCKER_BOOT_GUARD_DIGEST.write_text(digest + "\n")
+    operator.DOCKER_BOOT_GUARD_CONFIG.write_text("{}\n")
+    operator.DOCKER_BOOT_GUARD_DROPIN.write_bytes(operator.expected_docker_boot_guard_dropin())
+    for path in (
+        operator.DOCKER_BOOT_GUARD_RUNTIME,
+        operator.DOCKER_BOOT_GUARD_DIGEST,
+        operator.DOCKER_BOOT_GUARD_CONFIG,
+        operator.DOCKER_BOOT_GUARD_DROPIN,
+    ):
+        path.chmod(0o600)
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    argv = [
+        "/usr/bin/python3",
+        str(operator.DOCKER_BOOT_GUARD_RUNTIME),
+        "--restore-firewall",
+        "--config",
+        str(operator.DOCKER_BOOT_GUARD_CONFIG),
+    ]
+    properties = {
+        "FragmentPath": str(operator.DOCKER_BOOT_GUARD_FRAGMENT),
+        "DropInPaths": str(operator.DOCKER_BOOT_GUARD_DROPIN),
+        "ExecStart": "{ path=/usr/bin/dockerd ; argv[]="
+        + " ".join(operator.DOCKER_BOOT_GUARD_EXECSTART)
+        + " ; ignore_errors=no ; status=0/0 }",
+        "ExecStartPre": "{ path="
+        + argv[0]
+        + " ; argv[]="
+        + " ".join(argv)
+        + " ; ignore_errors=no ; status=0/0 }",
+    }
+    return properties
+
+
+def test_docker_service_accepts_only_the_verified_firewall_boot_guard(
+    operator, monkeypatch, tmp_path
+):
+    properties = install_test_docker_boot_guard(operator, tmp_path, monkeypatch)
+    unit = "docker.service"
+    commands = []
+    monkeypatch.setattr(operator, "runtime_state", lambda: {"host_units": {}})
+    monkeypatch.setattr(operator, "hold_mirror_lock", lambda: None)
+    monkeypatch.setattr(operator, "verify_mirror_disabled", lambda: None)
+    monkeypatch.setattr(Path, "rglob", lambda *args: iter(()))
+
+    def command(*args):
+        commands.append(args)
+        if args[1] == "list-unit-files":
+            return unit + " static"
+        if args[1] == "list-units":
+            return unit + " loaded active running Docker"
+        if args[1] == "show" and args[2] == unit:
+            return systemd_properties(operator, **properties)
+        pytest.fail("unexpected host-unit operation")
+
+    monkeypatch.setattr(operator, "run", command)
+
+    assert operator.fence_host_jobs(None) == {}
+    assert not any(args[1] in {"stop", "mask", "start"} for args in commands)
+
+    for key, value in (
+        ("ExecStartPre", properties["ExecStartPre"] + " ; argv[]=/bin/sh -c /opt/ckc/write"),
+        ("ExecStart", properties["ExecStart"].replace("/usr/bin/dockerd", "/tmp/dockerd", 1)),
+        ("FragmentPath", str(tmp_path / "docker.service")),
+        ("DropInPaths", properties["DropInPaths"] + " /etc/systemd/system/other.conf"),
+    ):
+        unsafe = dict(properties)
+        unsafe[key] = value
+        monkeypatch.setattr(
+            operator,
+            "run",
+            lambda *args, unsafe=unsafe: (
+                "docker.service static"
+                if args[1] == "list-unit-files"
+                else "docker.service loaded active running Docker"
+                if args[1] == "list-units"
+                else systemd_properties(operator, **unsafe)
+            ),
+        )
+        with pytest.raises(ValueError, match="unreviewed Docker host unit"):
+            operator.fence_host_jobs(None)
+
+    operator.DOCKER_BOOT_GUARD_DIGEST.write_text("0" * 64 + "\n")
+    monkeypatch.setattr(
+        operator,
+        "run",
+        lambda *args: (
+            "docker.service static"
+            if args[1] == "list-unit-files"
+            else "docker.service loaded active running Docker"
+            if args[1] == "list-units"
+            else systemd_properties(operator, **properties)
+        ),
+    )
+    with pytest.raises(ValueError, match="unreviewed Docker host unit"):
+        operator.fence_host_jobs(None)
+
+
+def test_refence_host_jobs_rechecks_snapshot_without_host_unit_inventory(
+    operator, monkeypatch, tmp_path
+):
+    state_path = tmp_path / "prepared/runtime-state.json"
+    state_path.parent.mkdir()
+    state_path.write_text(json.dumps({"db": "db-id", "containers": [], "listener": {}}))
+    operator.STATE_FILE = state_path
+    calls = []
+    monkeypatch.setattr(operator, "fence_host_jobs", lambda source: calls.append(source))
+
+    operator.refence_host_jobs()
+
+    assert calls == [state_path.parent]
+
+
+def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
+    root = tmp_path / "recovery"
+    root.mkdir()
+    operator.ROOT = root
+    operator.PENDING_MARKER = root / "activation-pending.json"
+    operator.APP = tmp_path / "app"
+    operator.APP.mkdir()
+    (operator.APP / ".deployed-commit").write_text(operator.PRE + "\n")
+    operator.STATE_FILE = None
+    old_plan_sha = "a" * 64
+    old_candidate = "b" * 40
+    new_plan_sha = "c" * 64
+    new_candidate = "d" * 40
+    old_stage = root / ("prepared-" + old_plan_sha)
+    old_stage.mkdir(mode=0o700)
+    new_stage = root / ("prepared-" + new_plan_sha)
+    new_stage.mkdir(mode=0o700)
+    (root / "source.git").mkdir(mode=0o700)
+    old_prepared = {
+        "plan_sha256": old_plan_sha,
+        "target_schema": "069_staff_low_stock_alerts",
+        "sources": {"candidate": {"sha": old_candidate}},
+    }
+    (old_stage / "prepared.json").write_text(json.dumps(old_prepared))
+    containers = [
+        {"id": "db-id", "service": "db", "running": True},
+        {"id": "app-id", "service": "app", "running": True},
+    ]
+    previous_state = {
+        "db": "db-id",
+        "listener": {
+            "effective": "*",
+            "source": "configuration file",
+            "sourcefile": "/var/lib/postgresql/data/postgresql.conf",
+            "auto_override": None,
+        },
+        "containers": containers,
+    }
+    (old_stage / "runtime-state.json").write_text(json.dumps(previous_state))
+    marker = {
+        "status": "activation_in_progress",
+        "plan_sha256": old_plan_sha,
+        "candidate_sha": old_candidate,
+        "pre_change_sha": operator.PRE,
+        "target_schema": "069_staff_low_stock_alerts",
+        "started_at": "2026-11-01T09:30:00Z",
+    }
+    old_marker_bytes = json.dumps(marker, sort_keys=True).encode()
+    operator.PENDING_MARKER.write_bytes(old_marker_bytes)
+    plan = {
+        "approved_candidate_sha": new_candidate,
+        "pre_change_sha": operator.PRE,
+        "pre_schema": "058_explicit_fulfillment",
+        "target_schema": "069_staff_low_stock_alerts",
+    }
+    result = {"plan_sha256": new_plan_sha}
+    rows = [
+        {
+            "Id": "db-id",
+            "Config": {"Labels": {"com.docker.compose.service": "db"}},
+            "State": {"Running": True},
+        },
+        {
+            "Id": "app-id",
+            "Config": {"Labels": {"com.docker.compose.service": "app"}},
+            "State": {"Running": failure == "running_writer"},
+        },
+    ]
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(operator, "inventory", lambda: rows)
+    monkeypatch.setattr(
+        operator,
+        "run",
+        lambda *args: old_candidate,
+    )
+
+    def sql(_db, statement):
+        if statement.startswith("SELECT version_num"):
+            return "057_previous_schema" if failure == "schema" else "058_explicit_fulfillment"
+        if statement == "SHOW listen_addresses":
+            return "0.0.0.0" if failure == "listener" else "localhost"
+        pytest.fail("unexpected resume SQL")
+
+    monkeypatch.setattr(operator, "sql", sql)
+    if failure == "not_503":
+        monkeypatch.setattr(
+            operator, "verify_503", lambda: (_ for _ in ()).throw(ValueError("not 503"))
+        )
+    else:
+        monkeypatch.setattr(operator, "verify_503", lambda: None)
+    monkeypatch.setattr(operator, "collect_fence", lambda: {})
+    return plan, result, new_stage, previous_state, old_marker_bytes, rows
+
+
+def test_resume_rebinds_exact_failed_pre_schema_activation_without_losing_snapshot(
+    operator, monkeypatch, tmp_path
+):
+    plan, result, stage, prior_state, old_marker, _rows = make_resume_fixture(
+        operator, tmp_path, monkeypatch
+    )
+
+    state_path = operator.prepare_activation_resume(plan, result, stage)
+
+    assert state_path == stage / "runtime-state.json"
+    assert json.loads(state_path.read_text()) == prior_state
+    assert (stage / "superseded-activation-pending.json").read_bytes() == old_marker
+    assert json.loads(operator.PENDING_MARKER.read_text()) == {
+        "status": "activation_in_progress",
+        "plan_sha256": result["plan_sha256"],
+        "candidate_sha": plan["approved_candidate_sha"],
+        "pre_change_sha": plan["pre_change_sha"],
+        "target_schema": plan["target_schema"],
+        "started_at": "2026-11-01T09:30:00Z",
+        "resumed_at": json.loads(operator.PENDING_MARKER.read_text())["resumed_at"],
+        "resumed_from": {
+            "plan_sha256": "a" * 64,
+            "candidate_sha": "b" * 40,
+        },
+    }
+    assert operator.STATE_FILE == state_path
+    assert (
+        json.loads((operator.ROOT / ("prepared-" + "a" * 64) / "runtime-state.json").read_text())
+        == prior_state
+    )
+
+
+@pytest.mark.parametrize("failure", ["schema", "listener", "running_writer", "not_503"])
+def test_resume_rejects_changed_or_unfenced_production_state_before_rebinding(
+    operator, monkeypatch, tmp_path, failure
+):
+    plan, result, stage, _prior_state, old_marker, _rows = make_resume_fixture(
+        operator, tmp_path, monkeypatch, failure
+    )
+
+    with pytest.raises(ValueError):
+        operator.prepare_activation_resume(plan, result, stage)
+
+    assert operator.PENDING_MARKER.read_bytes() == old_marker
+    assert not (stage / "runtime-state.json").exists()
+    assert not (stage / "superseded-activation-pending.json").exists()
 
 
 @pytest.mark.parametrize("client_kind", ["owned", "walsender", "foreign-ip", "unknown-app"])
@@ -1520,7 +1849,7 @@ def test_shared_lock_is_held_during_validation_and_failed_maintenance(
         locked("validation")
         return {}, {}
 
-    def failed_fence(*args):
+    def failed_fence(*args, **kwargs):
         locked("fence")
         raise ValueError("injected failure")
 
