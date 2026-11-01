@@ -112,6 +112,14 @@ def test_release_checkpoint_refreshes_both_verification_reports_before_health_ga
     assert '"$systemctl_bin" start alphatrade-backup-verify.service' not in source
 
 
+def test_release_checkpoint_preserves_recovery_point_metadata_history():
+    script = Path(__file__).parents[2] / "scripts/create-release-recovery-point.sh"
+    source = script.read_text(encoding="utf-8")
+
+    assert "Recovery Point retention exceeded three verified records" not in source
+    assert "(history preserved)" in source
+
+
 @pytest.mark.parametrize("checkpoint_exit", [0, 1])
 def test_remote_health_probe_preserves_checkpoint_commands_on_stdin(tmp_path, checkpoint_exit):
     deployment = (Path(__file__).parents[2] / "infra/github-runners/deploy-commit").read_text(

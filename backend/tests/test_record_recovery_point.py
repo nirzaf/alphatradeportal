@@ -25,7 +25,7 @@ def write_report(root: Path, name: str, completed_at: str, **extra: object) -> N
     )
 
 
-def test_verified_recovery_point_uses_deployed_sha_and_preserves_incomplete_history(
+def test_verified_recovery_point_uses_deployed_sha_and_preserves_existing_history(
     tmp_path, monkeypatch, capsys
 ):
     recorder = load_recorder()
@@ -59,6 +59,8 @@ def test_verified_recovery_point_uses_deployed_sha_and_preserves_incomplete_hist
         ),
         encoding="utf-8",
     )
+    malformed_path = recovery_dir / "RP-malformed.json"
+    malformed_path.write_text("{not-json", encoding="utf-8")
 
     completed_at = datetime.now(timezone.utc).replace(microsecond=0)
     completed_text = completed_at.isoformat().replace("+00:00", "Z")
@@ -112,11 +114,19 @@ def test_verified_recovery_point_uses_deployed_sha_and_preserves_incomplete_hist
     assert saved["media"]["manifestChecksum"] == "e" * 64
 
     retained = sorted(recovery_dir.glob("RP-*.json"))
-    retained_records = [json.loads(path.read_text()) for path in retained]
+    retained_records = []
+    for path in retained:
+        try:
+            retained_records.append(json.loads(path.read_text()))
+        except json.JSONDecodeError:
+            continue
     verified_records = [record for record in retained_records if record["status"] == "verified"]
-    assert len(verified_records) == 3
-    assert len(retained_records) == 4
+    assert len(verified_records) == 6
+    assert len(retained_records) == 7
+    assert len(retained) == 8
     assert any(record["recoveryPointId"] == incomplete_id for record in retained_records)
+    assert all((recovery_dir / f"RP-2026010{index}-000000.json").is_file() for index in range(1, 6))
+    assert malformed_path.read_text(encoding="utf-8") == "{not-json"
     assert any(
         record["recoveryPointId"] == result["recoveryPointId"] for record in verified_records
     )

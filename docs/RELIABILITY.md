@@ -413,9 +413,10 @@ Every accepted production release records one point automatically.
 reuses the existing systemd backup timers rather than adding a scheduler, then
 records verified metadata through `scripts/record-recovery-point.py`. Only a
 point whose release SHA equals the deployed SHA, and which carries both a
-database checksum and a media manifest checksum, counts as restore evidence; at
-most three verified points are retained. Sequencing, the timer set, and failure
-behaviour are owned by [Deployment](./DEPLOYMENT.md) and are not restated here.
+database checksum and a media manifest checksum, counts as restore evidence; all
+existing Recovery Point metadata records are preserved. Sequencing, the timer
+set, and failure behaviour are owned by [Deployment](./DEPLOYMENT.md) and are
+not restated here.
 
 Any future cutover must first create and verify a fresh pre-cutover recovery
 point, fence FastAPI/auth-service/worker/PostgreSQL writers and RustFS mutation

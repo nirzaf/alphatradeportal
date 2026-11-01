@@ -199,7 +199,5 @@ if not any(
     for point in records
 ):
     raise SystemExit("verified Recovery Point does not match the deployed release")
-if len(records) > 3:
-    raise SystemExit("Recovery Point retention exceeded three verified records")
-print(f"Retained verified Recovery Points: {len(records)} (maximum 3)")
+print(f"Verified Recovery Point metadata records: {len(records)} (history preserved)")
 PY

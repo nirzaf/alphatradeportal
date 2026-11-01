@@ -33,8 +33,6 @@ REPORT_MAX_AGES = {
     "media-reference-last-success.json": ("MEDIA_REFERENCE_MAX_AGE_SECONDS", 90000),
 }
 SAFE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,95}$")
-RECOVERY_POINT_ID = re.compile(r"^RP-[0-9]{8}-[0-9]{6}$")
-RETAIN_VERIFIED_POINTS = 3
 
 
 def read_json(path: Path) -> dict[str, Any] | None:
@@ -64,33 +62,6 @@ def timestamp(value: object) -> datetime | None:
         return parsed.astimezone(timezone.utc)
     except ValueError:
         return None
-
-
-def retain_verified_recovery_points(recovery_dir: Path) -> None:
-    """Keep the newest three verified metadata records, never their artifacts."""
-    verified: list[tuple[datetime, str, Path]] = []
-    for path in recovery_dir.glob("RP-*.json"):
-        if path.is_symlink() or not path.is_file():
-            continue
-        payload = read_json(path)
-        if (
-            not payload
-            or payload.get("status") != "verified"
-            or not isinstance(payload.get("recoveryPointId"), str)
-            or not RECOVERY_POINT_ID.fullmatch(payload["recoveryPointId"])
-        ):
-            continue
-        created_at = timestamp(payload.get("createdAt"))
-        if created_at is None:
-            continue
-        verified.append((created_at, payload["recoveryPointId"], path))
-
-    verified.sort(key=lambda item: (item[0], item[1]), reverse=True)
-    # Retention applies only to older, well-formed verified points. Incomplete,
-    # malformed, or otherwise unverified records are operational evidence and
-    # must not be silently deleted when a later point succeeds.
-    for _, _, path in verified[RETAIN_VERIFIED_POINTS:]:
-        path.unlink()
 
 
 def write_recovery_point(output: Path, payload: dict[str, Any]) -> None:
@@ -296,8 +267,8 @@ def main() -> int:
 
     output = recovery_dir / f"{recovery_id}.json"
     write_recovery_point(output, payload)
-    if payload["status"] == "verified":
-        retain_verified_recovery_points(recovery_dir)
+    # Recovery Point metadata is operational history. Keep every prior record;
+    # artifact retention is managed independently by the backup system.
     print(json.dumps({"status": payload["status"], "recoveryPointId": recovery_id}))
     if checkpoint_lock is not None:
         checkpoint_lock.close()
