@@ -1511,9 +1511,22 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
         "sources": {"candidate": {"sha": old_candidate}},
     }
     (old_stage / "prepared.json").write_text(json.dumps(old_prepared))
+    app_was_running = failure != "running_writer"
+    db_restart = {"Name": "always", "MaximumRetryCount": 0}
+    app_restart = {"Name": "unless-stopped", "MaximumRetryCount": 0}
     containers = [
-        {"id": "db-id", "service": "db", "running": True},
-        {"id": "app-id", "service": "app", "running": True},
+        {
+            "id": "db-id",
+            "service": "db",
+            "running": True,
+            "restart_policy": db_restart,
+        },
+        {
+            "id": "app-id",
+            "service": "app",
+            "running": app_was_running,
+            "restart_policy": app_restart,
+        },
     ]
     previous_state = {
         "db": "db-id",
@@ -1522,6 +1535,7 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
             "source": "configuration file",
             "sourcefile": "/var/lib/postgresql/data/postgresql.conf",
             "auto_override": None,
+            "published_ports": {"5432/tcp": [{"HostIp": "127.0.0.1", "HostPort": "55433"}]},
         },
         "containers": containers,
     }
@@ -1548,11 +1562,22 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
             "Id": "db-id",
             "Config": {"Labels": {"com.docker.compose.service": "db"}},
             "State": {"Running": True},
+            "HostConfig": {
+                "RestartPolicy": db_restart,
+                "PortBindings": previous_state["listener"]["published_ports"],
+            },
         },
         {
             "Id": "app-id",
             "Config": {"Labels": {"com.docker.compose.service": "app"}},
-            "State": {"Running": failure == "running_writer"},
+            "State": {"Running": failure in {"running_writer", "restored", "restart_policy"}},
+            "HostConfig": {
+                "RestartPolicy": (
+                    {"Name": "no", "MaximumRetryCount": 0}
+                    if failure == "restart_policy"
+                    else app_restart
+                )
+            },
         },
     ]
     monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
@@ -1567,10 +1592,20 @@ def make_resume_fixture(operator, tmp_path, monkeypatch, failure=None):
         if statement.startswith("SELECT version_num"):
             return "057_previous_schema" if failure == "schema" else "058_explicit_fulfillment"
         if statement == "SHOW listen_addresses":
-            return "0.0.0.0" if failure == "listener" else "localhost"
+            if failure == "listener":
+                return "0.0.0.0"
+            return (
+                "*" if failure in {"restored", "running_writer", "restart_policy"} else "localhost"
+            )
         pytest.fail("unexpected resume SQL")
 
     monkeypatch.setattr(operator, "sql", sql)
+    observed_listener = {
+        key: value for key, value in previous_state["listener"].items() if key != "published_ports"
+    }
+    if failure == "listener":
+        observed_listener["effective"] = "0.0.0.0"
+    monkeypatch.setattr(operator, "listener_configuration", lambda _db: observed_listener)
     if failure == "not_503":
         monkeypatch.setattr(
             operator, "verify_503", lambda: (_ for _ in ()).throw(ValueError("not 503"))
@@ -1613,6 +1648,33 @@ def test_resume_rebinds_exact_failed_pre_schema_activation_without_losing_snapsh
     )
 
 
+def test_resume_re_fences_exact_restored_pre_schema_release_under_operator_locks(
+    operator, monkeypatch, tmp_path
+):
+    plan, result, stage, prior_state, old_marker, _rows = make_resume_fixture(
+        operator, tmp_path, monkeypatch, "restored"
+    )
+    monkeypatch.setattr(
+        operator,
+        "verify_503",
+        lambda: pytest.fail("restored old release must be fenced by the activation phase"),
+    )
+    monkeypatch.setattr(
+        operator,
+        "collect_fence",
+        lambda: pytest.fail("live old-release clients are drained by the activation phase"),
+    )
+
+    state_path = operator.prepare_activation_resume(plan, result, stage)
+
+    assert state_path == stage / "runtime-state.json"
+    assert json.loads(state_path.read_text()) == prior_state
+    assert (stage / "superseded-activation-pending.json").read_bytes() == old_marker
+    rebound = json.loads(operator.PENDING_MARKER.read_text())
+    assert rebound["candidate_sha"] == plan["approved_candidate_sha"]
+    assert rebound["resumed_from"]["candidate_sha"] == "b" * 40
+
+
 @pytest.mark.parametrize("failure", ["schema", "listener", "running_writer", "not_503"])
 def test_resume_rejects_changed_or_unfenced_production_state_before_rebinding(
     operator, monkeypatch, tmp_path, failure
@@ -1622,6 +1684,21 @@ def test_resume_rejects_changed_or_unfenced_production_state_before_rebinding(
     )
 
     with pytest.raises(ValueError):
+        operator.prepare_activation_resume(plan, result, stage)
+
+    assert operator.PENDING_MARKER.read_bytes() == old_marker
+    assert not (stage / "runtime-state.json").exists()
+    assert not (stage / "superseded-activation-pending.json").exists()
+
+
+def test_resume_rejects_restored_pre_schema_state_with_changed_restart_policy(
+    operator, monkeypatch, tmp_path
+):
+    plan, result, stage, _prior_state, old_marker, _rows = make_resume_fixture(
+        operator, tmp_path, monkeypatch, "restart_policy"
+    )
+
+    with pytest.raises(ValueError, match="exact restored pre-fence snapshot"):
         operator.prepare_activation_resume(plan, result, stage)
 
     assert operator.PENDING_MARKER.read_bytes() == old_marker

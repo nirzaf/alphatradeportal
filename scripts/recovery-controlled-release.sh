@@ -83,10 +83,12 @@ build reads input/build-request.json (action BUILD_IMMUTABLE_RELEASE_INPUTS,
 profile_version and approved_candidate_sha); emits build-SHA/build.json before any plan or rehearsal.
 prepare binds the reviewed plan to these exact IDs without rebuilding.
 validate requires the full measured forward-only rehearsal.
-resume is only for a prior failure with public maintenance active, all application
-containers stopped, the database still on the reviewed pre-schema, and the same
-original container/listener snapshot. It preserves the prior marker before binding
-the exact new reviewed plan; it never clears a pending activation.
+resume continues a prior activation only from either its exact fenced state
+(public maintenance, app containers stopped and loopback DB) or the exact original
+pre-fence container/restart-policy/listener snapshot at the reviewed pre-schema.
+In the latter case, it re-establishes the fence under both locks before migration.
+It preserves the prior marker before binding the exact new reviewed plan; it never
+clears a pending activation.
 Activate performs fencing and activation in one lock-holding process. Any failure
 after maintenance starts retains the lock and maintenance until operator review.
 Activation requirements and sequence:
@@ -375,15 +377,39 @@ def prepare_activation_resume(plan, result, stage):
     db = next((row for row in rows
                if row['Config']['Labels']['com.docker.compose.service'] == 'db'), None)
     require(db is not None and db['Id'] == previous_state['db'] and
-            db.get('State', {}).get('Running') is True and
-            all(not row.get('State', {}).get('Running', False)
-                for row in rows if row['Id'] != db['Id']),
-            'resume requires the original database only, with every application container stopped')
-    require(sql(db['Id'], 'SELECT version_num FROM alembic_version') == plan['pre_schema'] and
-            sql(db['Id'], 'SHOW listen_addresses') == 'localhost',
-            'resume requires the original schema and loopback-only database listener')
-    verify_503()
-    collect_fence()
+            db.get('State', {}).get('Running') is True,
+            'resume requires the original running database container')
+    schema = sql(db['Id'], 'SELECT version_num FROM alembic_version')
+    listener = sql(db['Id'], 'SHOW listen_addresses')
+    require(schema == plan['pre_schema'],
+            'resume requires the original reviewed pre-change schema')
+    applications_stopped = all(
+        not row.get('State', {}).get('Running', False)
+        for row in rows if row['Id'] != db['Id'])
+    if applications_stopped and listener == 'localhost':
+        # The ordinary continuation starts from an already-established fence.
+        verify_503()
+        collect_fence()
+    else:
+        # A previous attempt may have been brought back to the exact old
+        # deployment. Accept that state only when every saved container,
+        # restart policy and the complete PostgreSQL listener configuration
+        # still match the pre-fence snapshot. The caller holds both locks; the
+        # following fence() then installs 503 before stopping any writer.
+        saved = {row['id']: row for row in previous_state['containers']}
+        restored_snapshot = (
+            set(saved) == set(current) and
+            all(type(saved[identifier].get('running')) is bool and
+                saved[identifier]['running'] == row.get('State', {}).get('Running', False) and
+                isinstance(saved[identifier].get('restart_policy'), dict) and
+                saved[identifier]['restart_policy'] ==
+                row['HostConfig'].get('RestartPolicy', {'Name': 'no'})
+                for identifier, row in current.items())
+        )
+        observed_listener = listener_configuration(db['Id'])
+        observed_listener['published_ports'] = db['HostConfig'].get('PortBindings', {})
+        require(restored_snapshot and observed_listener == previous_state['listener'],
+                'resume requires either the existing fence or the exact restored pre-fence snapshot')
 
     protected(stage, directory=True)
     state_path = stage / 'runtime-state.json'
