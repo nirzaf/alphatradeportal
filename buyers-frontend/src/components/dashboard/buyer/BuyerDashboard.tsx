@@ -439,6 +439,37 @@ export default function BuyerDashboard({
                         </label>
                       ))}
                     </fieldset>
+                    <fieldset className="space-y-2" disabled={!preferences || preferencesSaving}>
+                      <legend className="text-xs font-extrabold text-ink">
+                        {t("orderUpdateNotifications")}
+                      </legend>
+                      <p className="text-xs leading-5 text-slate-600">
+                        {t("orderUpdateNotificationsHint")}
+                      </p>
+                      {(
+                        [
+                          ["orderUpdateInApp", t("inAppNotifications")],
+                          ["orderUpdateEmail", t("emailNotifications")],
+                          ["orderUpdateSms", t("smsNotifications")],
+                        ] as const
+                      ).map(([key, label]) => (
+                        <label
+                          key={key}
+                          className="flex min-h-11 items-center gap-2 text-xs font-semibold text-slate-700"
+                        >
+                          <input
+                            type="checkbox"
+                            className="size-4 accent-brand"
+                            checked={preferences?.[key] ?? false}
+                            onChange={(event) =>
+                              preferences &&
+                              setPreferences({ ...preferences, [key]: event.target.checked })
+                            }
+                          />
+                          {label}
+                        </label>
+                      ))}
+                    </fieldset>
                   </div>
                   <div className="mt-4 flex flex-wrap items-center gap-3">
                     <button

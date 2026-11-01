@@ -423,15 +423,24 @@ the measured baseline in the same change. New or changed executable lines must
 maintain at least 80% diff coverage. Floors are ratcheted upward only after a
 successful release-gate baseline is recorded.
 
+When `TEST_DATABASE_URL` is supplied, `scripts/run-coverage.sh` migrates that
+isolated database and appends PostgreSQL integration results to backend unit
+coverage. The Release Gate sets `TEST_INTEGRATION_COVERAGE=true`; its helper runs
+the integration test image on the Compose service network, copies the measured
+Cobertura report back with `docker cp`, and includes it in the 80% diff check.
+This avoids depending on host-published ports with the separate CI Docker
+daemon. The standalone integration job still runs independently.
+
 ### Auth PostgreSQL coverage execution contract
 
 Root `pnpm run test:coverage` invokes `scripts/run-auth-coverage.sh` from
 `scripts/run-coverage.sh` for auth coverage. Without `TEST_DATABASE_URL`, the
 launcher provisions a unique disposable Compose project using the existing
-`docker-compose.test.yml` database and migration services, with an ephemeral
-published DB port. It applies backend and auth migrations before running the
-auth coverage suite with `AUTH_OTP_TEST_DATABASE_URL`, `AUTH_G1_TEST_DATABASE_URL`
-and `SUPPORT_TEST_DATABASE_URL`. An explicitly supplied `TEST_DATABASE_URL` uses
+`docker-compose.test.yml` database and migration services. Auth services use
+Compose service DNS, without a host-published database port. It applies backend
+and auth migrations before running the coverage suite with
+`AUTH_OTP_TEST_DATABASE_URL`, `AUTH_G1_TEST_DATABASE_URL` and
+`SUPPORT_TEST_DATABASE_URL`. An explicitly supplied `TEST_DATABASE_URL` uses
 the caller's isolated test DB after equivalent migrations; it does not select a
 production target automatically.
 

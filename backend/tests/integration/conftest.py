@@ -1,4 +1,5 @@
 import time
+from uuid import uuid4
 
 import pytest
 from app.main import app
@@ -73,6 +74,12 @@ async def reset_database(monkeypatch):
             # singleton and never invents recipients.
             await connection.execute(
                 text("INSERT INTO staff_low_stock_alert_config(id,version) VALUES(1,1)")
+            )
+        if "promotion_workflow_state" in table_names:
+            await connection.execute(
+                text(
+                    "INSERT INTO promotion_workflow_state(id,enforced,schedule_version) VALUES(1,true,0)"
+                )
             )
         # The migrated system templates are authorization data, not an allow-all
         # dependency override. Recreate their explicit seeds after fixture reset.
@@ -170,6 +177,77 @@ async def reset_database(monkeypatch):
         """)
         )
     yield
+
+
+@pytest.fixture
+def approved_promotion_revision(reset_database):
+    async def create(
+        session,
+        *,
+        created_by: int,
+        campaign_type: str = "promotional_offers",
+        asset_url: str = "https://cdn.example.test/int-tea-front.jpg",
+        destination_url: str = "https://alphatradecentre.com/?product=1",
+        audience: dict | None = None,
+    ) -> str:
+        from app.modules.administration.promotion_models import (
+            PromotionDecision,
+            PromotionDraft,
+            PromotionRevision,
+        )
+        from app.modules.catalog.public import Product
+        from sqlalchemy import select
+
+        product = await session.scalar(select(Product).where(Product.active.is_(True)).limit(1))
+        assert product is not None
+        draft_id = str(uuid4())
+        revision_id = str(uuid4())
+        session.add(PromotionDraft(id=draft_id, created_by=created_by, current_version=1))
+        session.add(
+            PromotionRevision(
+                id=revision_id,
+                draft_id=draft_id,
+                version=1,
+                operation_id=uuid4(),
+                request_hash="a" * 64,
+                created_by=created_by,
+                product_id=product.id,
+                product_name_snapshot=product.name,
+                asset_url_snapshot=asset_url,
+                destination_url=destination_url,
+                captions_json={"en": "Promotion", "ta": "விளம்பரம்", "si": "ප්‍රවර්ධනය"},
+                campaign_type=campaign_type,
+                audience_criteria=audience or {},
+                content_hash="b" * 64,
+            )
+        )
+        await session.flush()
+        session.add_all(
+            [
+                PromotionDecision(
+                    operation_id=uuid4(),
+                    request_hash="c" * 64,
+                    draft_id=draft_id,
+                    revision_id=revision_id,
+                    actor_id=created_by,
+                    action="submitted",
+                    reason="Integration test submission",
+                ),
+                PromotionDecision(
+                    operation_id=uuid4(),
+                    request_hash="d" * 64,
+                    draft_id=draft_id,
+                    revision_id=revision_id,
+                    actor_id=created_by + 1,
+                    action="approved",
+                    reason="Independent integration test approval",
+                ),
+            ]
+        )
+        await session.flush()
+        return revision_id
+
+    return create
 
 
 @pytest.fixture

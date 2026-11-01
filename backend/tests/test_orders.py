@@ -782,6 +782,32 @@ def test_admin_reject_records_reason_visible_to_buyer(client, admin_identity):
     }
 
 
+def test_admin_reject_respects_disabled_optional_order_update_channels(
+    client, admin_identity, monkeypatch
+):
+    admin = make_user(user_id=9, role="admin", email="admin@example.com")
+    order = make_order(status="submitted", buyer_id=1)
+    buyer_row = make_user(user_id=1)
+    order_session = FakeSession([FakeResult(order), FakeResult(rows=[]), FakeResult(buyer_row)])
+    queue(client, FakeSession([FakeResult(admin), FakeResult("admin-session")]), order_session)
+
+    async def opted_out(_db, _buyer_id):
+        return False, False, False
+
+    monkeypatch.setattr("app.modules.orders.lifecycle.get_order_update_preferences", opted_out)
+    response = client.post(
+        f"/api/admin/orders/{order.id}/reject",
+        headers=AUTH,
+        json={"reason": "Items out of season"},
+    )
+
+    assert response.status_code == 200
+    assert order.status == "rejected"
+    assert not any(
+        isinstance(row, (EmailOutbox, SmsOutbox, Notification)) for row in order_session.added
+    )
+
+
 def test_admin_approve_records_history(client, admin_identity):
     admin = make_user(user_id=9, role="admin", email="admin@example.com")
     order = make_order(status="submitted", buyer_id=1)

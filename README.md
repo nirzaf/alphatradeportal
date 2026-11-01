@@ -5,7 +5,7 @@ built as a multi-service Docker stack with a shared package for cross-portal
 code.
 
 > **Last code audit:** 2026-10-19
-> **Backend repository migration head:** `069_staff_low_stock_alerts`
+> **Backend repository migration head:** `072_promotion_approvals`
 > **Documentation map:** [`docs/README.md`](docs/README.md)
 
 ## Where to read next
@@ -176,12 +176,13 @@ coverage, PostgreSQL integration, and blocking Playwright.
 blocking gate, the navigation gate family, the Playwright suites, and the
 coverage floors; [`AGENTS.md`](AGENTS.md) lists all commands verbatim.
 
-Root `pnpm run test:coverage` provisions isolated PostgreSQL test resources for
-the auth suite through `scripts/run-auth-coverage.sh` and existing test Compose
-migration services (or uses an explicitly supplied isolated `TEST_DATABASE_URL`).
-It copies/validates auth coverage reports for the unchanged package and diff
-coverage gates. Local `pnpm run test:auth` retains optional-PG behavior; a no-DB
-pass does not prove the PostgreSQL coverage path.
+Root `pnpm run test:coverage` includes PostgreSQL integration cases in backend
+coverage when given an isolated `TEST_DATABASE_URL`. The Release Gate uses
+`scripts/run-backend-integration-coverage.sh` on the Compose service network and
+copies its measured report back with `docker cp`; no host database port is
+required. Backend and auth migrations run before their database-backed coverage
+suites. Auth reports are also copied and validated. Local `pnpm run test:auth`
+retains optional-PG behavior; a no-DB pass does not prove the PostgreSQL path.
 
 Run `pnpm run test:ci` locally before pushing, and deploy only the exact commit
 that passed. Apply Alembic through the current head before recreating the API
@@ -191,8 +192,9 @@ service.
 
 - **Isolation.** Docker-backed commands use only `docker-compose.test.yml` under
   isolated test project names and test-only database/service credentials.
-  Auth coverage uses its own unique project and ephemeral DB port, with cleanup
-  restricted to that run's resources. PostgreSQL, Mailpit, and RustFS use
+  Auth coverage uses its own unique project and Compose service DNS, with cleanup
+  restricted to that run's resources and no host-published database port.
+  PostgreSQL, Mailpit, and RustFS use
   disposable storage and test-only credentials.
 - **Provider proofs.** A deterministic failing Resend endpoint proves automatic
   SMTP fallback through Mailpit. Gemini workers do not start.
@@ -320,7 +322,7 @@ is summarized here. Two behaviors are worth knowing before you read either:
 Schema ownership is the same: per-table columns, constraints, and migration
 history belong to `backend/app/migrations/versions/` and
 [`docs/PROJECT_FEATURES.md`](docs/PROJECT_FEATURES.md) §14. The current source
-tree's Alembic head is `069_staff_low_stock_alerts`; that does not establish the
+tree's Alembic head is `072_promotion_approvals`; that does not establish the
 live database head. Better Auth owns
 `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications`, `auth_jwks`,
 `auth_two_factor` (legacy compatibility TOTP data, not the current staff login

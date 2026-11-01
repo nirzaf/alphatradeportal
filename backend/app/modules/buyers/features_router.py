@@ -136,6 +136,9 @@ def _preferences_out(preferences: BuyerNotificationPreference) -> BuyerNotificat
             "stockAlertInApp": preferences.stock_alert_in_app,
             "stockAlertEmail": preferences.stock_alert_email,
             "stockAlertSms": preferences.stock_alert_sms,
+            "orderUpdateInApp": preferences.order_update_in_app,
+            "orderUpdateEmail": preferences.order_update_email,
+            "orderUpdateSms": preferences.order_update_sms,
         }
     )
 

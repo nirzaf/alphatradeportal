@@ -21,6 +21,9 @@ export type BuyerNotificationPreferences = {
   stockAlertInApp: boolean;
   stockAlertEmail: boolean;
   stockAlertSms: boolean;
+  orderUpdateInApp: boolean;
+  orderUpdateEmail: boolean;
+  orderUpdateSms: boolean;
 };
 
 export type StockAlert = {

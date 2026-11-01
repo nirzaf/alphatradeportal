@@ -9,6 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.tasks.schemas import (
     TaskAssigneePage,
+    TaskCommentCreate,
+    TaskCommentOut,
+    TaskCommentPage,
     TaskContextPut,
     TaskContextUpdated,
     TaskCreate,
@@ -26,7 +29,9 @@ from app.modules.tasks.schemas import (
 )
 from app.modules.tasks.service import (
     create_task,
+    create_task_comment,
     list_eligible_assignees,
+    list_task_comments,
     list_task_history,
     list_tasks,
     patch_task,
@@ -69,6 +74,7 @@ async def get_tasks(
     status: TaskStatus | None = None,
     assignee_id: str | None = None,
     priority: TaskPriority | None = None,
+    overdue: bool = False,
     page: Annotated[int, Query(ge=1, le=2147483647)] = 1,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> TaskPage:
@@ -79,6 +85,7 @@ async def get_tasks(
         status=status,
         assignee_id=parse_task_id(assignee_id) if assignee_id is not None else None,
         priority=priority,
+        overdue=overdue,
         page=page,
         limit=limit,
     )
@@ -130,6 +137,38 @@ async def get_task_history(
 ) -> TaskHistoryPage:
     response.headers["Cache-Control"] = "private, no-store"
     return await list_task_history(db, actor, parse_task_id(task_id), page=page, limit=limit)
+
+
+@router.get("/{task_id}/comments", response_model=TaskCommentPage)
+async def get_task_comments(
+    task_id: str,
+    response: Response,
+    actor: CatalogManager,
+    db: Annotated[AsyncSession, Depends(get_db)],
+    page: Annotated[int, Query(ge=1, le=2147483647)] = 1,
+    limit: Annotated[int, Query(ge=1, le=100)] = 25,
+) -> TaskCommentPage:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await list_task_comments(db, actor, parse_task_id(task_id), page=page, limit=limit)
+
+
+@router.post("/{task_id}/comments", response_model=TaskCommentOut)
+async def post_task_comment(
+    task_id: str,
+    body: TaskCommentCreate,
+    actor: CatalogManager,
+    request: Request,
+    response: Response,
+    db: Annotated[AsyncSession, Depends(get_commit_before_response_db, scope="function")],
+) -> TaskCommentOut:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await create_task_comment(
+        db,
+        actor,
+        parse_task_id(task_id),
+        body,
+        request_id=request.headers.get("x-request-id"),
+    )
 
 
 @router.patch("/{task_id}", response_model=TaskUpdated)

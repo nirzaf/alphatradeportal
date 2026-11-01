@@ -98,6 +98,9 @@ async def test_notification_preferences_patch_does_not_enable_unspecified_channe
         stock_alert_in_app=True,
         stock_alert_email=False,
         stock_alert_sms=False,
+        order_update_in_app=True,
+        order_update_email=True,
+        order_update_sms=True,
     )
     db = MagicMock()
     db.get = AsyncMock(return_value=preferences)
@@ -124,6 +127,9 @@ async def test_notification_preferences_initialization_uses_conflict_safe_insert
         stock_alert_in_app=True,
         stock_alert_email=False,
         stock_alert_sms=False,
+        order_update_in_app=True,
+        order_update_email=True,
+        order_update_sms=True,
     )
     db = MagicMock()
     db.get = AsyncMock(return_value=None)
@@ -138,7 +144,15 @@ async def test_notification_preferences_initialization_uses_conflict_safe_insert
         "stockAlertInApp": True,
         "stockAlertEmail": False,
         "stockAlertSms": False,
+        "orderUpdateInApp": True,
+        "orderUpdateEmail": True,
+        "orderUpdateSms": True,
     }
     insert_sql = str(db.execute.await_args_list[0].args[0].compile(dialect=postgresql.dialect()))
     assert "ON CONFLICT (buyer_id) DO NOTHING" in insert_sql
     assert len(db.execute.await_args_list) == 2
+
+
+def test_notification_preferences_reject_coerced_booleans():
+    with pytest.raises(ValueError):
+        BuyerNotificationPreferencesPatch(orderUpdateEmail="false")

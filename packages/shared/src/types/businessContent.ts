@@ -40,6 +40,7 @@ export type BusinessContent = {
   promo_banner_link_url?: string;
   campaign_type?: "new_products" | "promotional_offers";
   promo_banner_active?: boolean;
+  promo_banner_next_change_at?: string | null;
 };
 
 export type BusinessContentLocalizedKey =

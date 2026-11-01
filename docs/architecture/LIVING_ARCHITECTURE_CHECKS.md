@@ -9,7 +9,7 @@ mapping by [system model evidence](./SYSTEM_MODEL_EVIDENCE.md).
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `069_staff_low_stock_alerts`
+> **Backend migration head:** `072_promotion_approvals`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)

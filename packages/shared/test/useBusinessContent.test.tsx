@@ -53,6 +53,44 @@ describe("useBusinessContent", () => {
     expect(result.current.error).toBe("");
   });
 
+  it("refreshes when a scheduled banner reaches its change time", async () => {
+    getBusinessContent
+      .mockResolvedValueOnce({
+        content: {
+          promo_banner_active: true,
+          promo_banner_url: "https://cdn.example.test/soon.webp",
+          promo_banner_next_change_at: new Date(Date.now() + 50).toISOString(),
+        },
+      })
+      .mockResolvedValueOnce({ content: { promo_banner_active: false } });
+    const { result } = renderHook(() => useBusinessContent(), { wrapper: createQueryWrapper() });
+
+    await waitFor(() => expect(getBusinessContent).toHaveBeenCalledTimes(2), { timeout: 2000 });
+    await waitFor(() => expect(result.current.content.promo_banner_active).toBe(false));
+  });
+
+  it("clears a pending scheduled-banner timer when the hook unmounts", async () => {
+    const setTimeout = vi.spyOn(window, "setTimeout");
+    const clearTimeout = vi.spyOn(window, "clearTimeout");
+    getBusinessContent.mockResolvedValue({
+      content: {
+        promo_banner_active: true,
+        promo_banner_next_change_at: new Date(Date.now() + 60_000).toISOString(),
+      },
+    });
+    const { unmount } = renderHook(() => useBusinessContent(), { wrapper: createQueryWrapper() });
+    await waitFor(() => expect(getBusinessContent).toHaveBeenCalledOnce());
+    await waitFor(() =>
+      expect(setTimeout.mock.calls.some(([, delay]) => Number(delay) > 50_000)).toBe(true),
+    );
+    const scheduledTimer = setTimeout.mock.results.find(
+      (result, index) => Number(setTimeout.mock.calls[index]?.[1]) > 50_000,
+    )?.value;
+    expect(scheduledTimer).toBeDefined();
+    unmount();
+    expect(clearTimeout).toHaveBeenCalledWith(scheduledTimer);
+  });
+
   it("exposes a safe API error while retaining normalized defaults", async () => {
     getBusinessContent.mockRejectedValueOnce(new Error("Unable to load content"));
     const { result } = renderHook(() => useBusinessContent(), { wrapper: createQueryWrapper() });

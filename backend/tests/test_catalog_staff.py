@@ -13,6 +13,7 @@ from app.modules.reporting.portal_router import get_portal_data
 from app.platform.auth.access import require_catalog_manager, require_role
 from app.platform.auth.dependencies import get_current_portal_user
 from app.platform.auth.jwt_verifier import get_current_identity
+from app.platform.auth.policy import require_permissions
 from fastapi import HTTPException
 from pydantic import ValidationError
 from starlette.requests import Request
@@ -147,27 +148,20 @@ async def test_staff_edit_cannot_target_an_administrator(change_status):
 
 
 @pytest.mark.asyncio
-async def test_staff_can_publish_banner_with_audit(monkeypatch):
+async def test_catalog_staff_cannot_bypass_reviewed_promotion_workflow():
     actor = make_user(role="catalog_staff")
-    from app.modules.administration.runtime_settings import SETTING_DEFAULTS
-
-    monkeypatch.setattr(
-        business_content_router, "get_values", AsyncMock(return_value=SETTING_DEFAULTS)
+    body = BusinessContentPatch(
+        values={"promo_banner_active": False}, reason="Attempt to bypass promotion review"
     )
-    monkeypatch.setattr(business_content_router, "invalidate_settings_cache", Mock())
-    db = FakeSession([FakeResult(rows=[])], users=[actor])
-    result = await business_content_router.patch_admin_business_content(
-        BusinessContentPatch(
-            values={"promo_banner_active": False}, reason="Staff banner publication test"
-        ),
-        Request({"type": "http", "headers": []}),
-        db,
-        actor,
-    )
-    assert set(result["values"]) == set(business_content_router.BANNER_KEYS)
-    assert any(
-        getattr(item, "event_type", None) == "admin_business_content_changed" for item in db.added
-    )
+    with pytest.raises(HTTPException) as error:
+        await business_content_router.patch_admin_business_content(
+            body,
+            Request({"type": "http", "headers": []}),
+            FakeSession([]),
+            actor,
+        )
+    assert error.value.status_code == 409
+    assert error.value.detail == "PROMOTION_WORKFLOW_REQUIRED"
 
 
 @pytest.mark.asyncio
@@ -185,12 +179,11 @@ async def test_staff_can_publish_banner_with_audit(monkeypatch):
         ("empty_grants", "INSUFFICIENT_PERMISSION"),
     ],
 )
-async def test_banner_mutation_fails_closed_with_missing_invalid_or_restricted_policy(
+async def test_catalog_staff_permission_check_fails_closed_with_invalid_or_restricted_policy(
     policy_fault, detail
 ):
     actor = make_user(role="catalog_staff")
-    business_result = FakeResult(rows=[])
-    db = FakeSession([business_result], users=[actor])
+    db = FakeSession([], users=[actor])
     role_id = actor.access_role_id
     if policy_fault == "missing_profile":
         db.users.clear()
@@ -220,19 +213,11 @@ async def test_banner_mutation_fails_closed_with_missing_invalid_or_restricted_p
         ]
 
     with pytest.raises(HTTPException) as denied:
-        await business_content_router.patch_admin_business_content(
-            BusinessContentPatch(
-                values={"promo_banner_active": False}, reason="Attempt restricted banner update"
-            ),
-            Request({"type": "http", "headers": []}),
-            db,
-            actor,
-        )
+        await require_permissions(actor, db, "banners.write")
 
     assert denied.value.status_code == 403
     assert denied.value.detail == detail
     assert db.added == []
-    assert db.results == [business_result]
 
 
 @pytest.mark.asyncio

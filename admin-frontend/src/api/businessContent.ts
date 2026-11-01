@@ -1,4 +1,4 @@
-import { request } from "@alphatrade/shared/api";
+import { request, type RequestOptions } from "@alphatrade/shared/api";
 import type { BusinessContentLocalizedKey, LocalizedText } from "@alphatrade/shared";
 
 export type BusinessContentValues = {
@@ -39,9 +39,21 @@ export function getBusinessContent(signal?: AbortSignal) {
 }
 
 export function saveBusinessContent(values: Partial<BusinessContentValues>, reason: string) {
+  const settingsValues = Object.fromEntries(
+    Object.entries(values).filter(
+      ([key]) =>
+        ![
+          "promo_banner_url",
+          "promoBannerUrl",
+          "promo_banner_link_url",
+          "promo_banner_active",
+          "campaign_type",
+        ].includes(key),
+    ),
+  );
   return request<{ values: BusinessContentValues }>("/admin/business-content", {
     method: "PATCH",
-    body: JSON.stringify({ values, reason }),
+    body: JSON.stringify({ values: settingsValues, reason }),
   });
 }
 
@@ -56,18 +68,21 @@ export type CampaignAudience = {
 
 export type CampaignBroadcastIntent = {
   idempotencyKey: string;
+  promotionRevisionId?: string;
   audience?: CampaignAudience;
   expectedAudienceCount: number;
 };
 
 export function broadcastPromo(intent: CampaignBroadcastIntent) {
-  const options: RequestInit = {
+  const options: RequestOptions = {
     method: "POST",
     headers: { "Idempotency-Key": intent.idempotencyKey },
+    noAutomaticRetry: true,
   };
   options.body = JSON.stringify({
     ...(intent.audience ? { audience: intent.audience } : {}),
     expectedAudienceCount: intent.expectedAudienceCount,
+    ...(intent.promotionRevisionId ? { promotionRevisionId: intent.promotionRevisionId } : {}),
   });
   return request<CampaignJobResponse & { ok: boolean }>(
     "/admin/business-content/broadcast",
@@ -75,12 +90,15 @@ export function broadcastPromo(intent: CampaignBroadcastIntent) {
   );
 }
 
-export function previewPromo(audience?: CampaignAudience) {
+export function previewPromo(audience?: CampaignAudience, promotionRevisionId?: string) {
   return request<{ audience_count: number; audience_criteria: CampaignAudience | null }>(
     "/admin/business-content/broadcast/preview",
     {
       method: "POST",
-      body: JSON.stringify(audience && Object.keys(audience).length ? { audience } : {}),
+      body: JSON.stringify({
+        ...(audience && Object.keys(audience).length ? { audience } : {}),
+        ...(promotionRevisionId ? { promotionRevisionId } : {}),
+      }),
     },
   );
 }
