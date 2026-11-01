@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tarfile
 import types
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -141,6 +142,103 @@ def test_steps_are_available_without_root_or_runtime_commands(operator, monkeypa
     assert "ONLY while DB is still exactly 058" in output
     assert "all writers stay off" in output
     assert "Database restore is NOT implemented" in output
+
+
+def test_evidence_keeps_review_policy_when_measured_receipt_is_validated(
+    operator, tmp_path, monkeypatch
+):
+    now = datetime.now(timezone.utc)
+    created_at = (now - timedelta(seconds=30)).isoformat().replace("+00:00", "Z")
+    plan = {
+        "version": 3,
+        "recovery_mode": "forward_only_no_database_restore",
+        "pre_change_sha": operator.PRE,
+        "pre_schema": "058_explicit_fulfillment",
+        "post_schema_fallback_sha": "f" * 40,
+        "recovery_point": {
+            "id": "RP-20261101-063126",
+            "database_checksum": "d" * 64,
+            "media_manifest_checksum": "e" * 64,
+        },
+    }
+    metadata = {
+        "status": "verified",
+        "applicationReleaseSha": operator.PRE,
+        "createdAt": created_at,
+        "database": {
+            "archiveAvailable": True,
+            "migrationHead": "058_explicit_fulfillment",
+            "checksum": "d" * 64,
+            "completedAt": created_at,
+        },
+        "media": {
+            "manifestChecksum": "e" * 64,
+            "completedAt": created_at,
+        },
+        "verification": {
+            "backupCompletedAt": created_at,
+            "mediaReferencesCompletedAt": created_at,
+        },
+    }
+    app = tmp_path / "app"
+    app.mkdir()
+    (app / ".deployed-commit").write_text(operator.PRE + "\n")
+    operator.ROOT = tmp_path
+    operator.APP = app
+    operator.TOOL = tmp_path / "recovery_release_plan.py"
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+
+    class FakePolicy:
+        MAX_BYTES = 4096
+
+        @staticmethod
+        def prepare_validation(_plan):
+            return {
+                "plan_sha256": "a" * 64,
+                "required_checks": ["writer_fence"],
+                "review_action": "RECOVERY_CONTROLLED_RELEASE_058_TO_069",
+            }
+
+        @staticmethod
+        def validate_evidence(_plan, _receipt, _outputs):
+            return {
+                "plan_sha256": "a" * 64,
+                "receipt_sha256": "b" * 64,
+                "evidence_status": "validated_isolated_outputs",
+            }
+
+        @staticmethod
+        def plan_profile(_version):
+            return {"post_schema_fallback_sha": "f" * 40}
+
+    class Loader:
+        @staticmethod
+        def exec_module(module):
+            module.__dict__.update(FakePolicy.__dict__)
+
+    spec = types.SimpleNamespace(loader=Loader())
+    monkeypatch.setattr(operator.importlib.util, "spec_from_file_location", lambda *_: spec)
+    monkeypatch.setattr(
+        operator.importlib.util, "module_from_spec", lambda _spec: types.ModuleType("fake")
+    )
+
+    def load_json(path, _validator):
+        if path.name == "plan.json":
+            return plan
+        if path.name == "receipt.json":
+            return {"synthetic": True}
+        return metadata
+
+    monkeypatch.setattr(operator, "load_json", load_json)
+    output = tmp_path / "input" / "writer_fence.json"
+    output.parent.mkdir()
+    output.write_text("{}")
+    output.chmod(0o600)
+
+    _, result = operator.evidence()
+
+    assert result["review_action"] == "RECOVERY_CONTROLLED_RELEASE_058_TO_069"
+    assert result["receipt_sha256"] == "b" * 64
 
 
 def test_protected_rejects_symlink_before_read(operator, tmp_path):
@@ -650,7 +748,12 @@ def test_wrapper_uses_parent_validator_without_fabricating_outputs(
     _, result = operator.evidence(require_receipt=require_receipt)
     assert calls == (["receipt"] if require_receipt else [])
     assert result == (
-        {"evidence_status": "validated_isolated_outputs"}
+        {
+            "status": "plan_only",
+            "plan_version": 1,
+            "required_checks": ["writer_fence"],
+            "evidence_status": "validated_isolated_outputs",
+        }
         if require_receipt
         else {
             "status": "plan_only",
