@@ -336,8 +336,8 @@ and the dedicated systemd units without printing private configuration or SQL
 connection strings. Apply target DDL and publication changes deliberately before
 resuming after an application migration. An invalidated slot requires an
 operator-controlled new baseline; never widen the firewall or skip records to
-make a failed job appear healthy. Retain existing encrypted archives and the
-three verified release Recovery Points independently of this mirror.
+make a failed job appear healthy. Retain existing encrypted archives and all
+release Recovery Point metadata independently of this mirror.
 
 RustFS `1.0.0-beta.12` is pinned by repository digest in `docker-compose.yml`,
 with the pinned identity recorded by
@@ -368,11 +368,10 @@ Recovery Point writers so intermediate job reports cannot publish mixed
 release records. It archives PostgreSQL, refreshes
 the recent append-preserving media copy and its deterministic manifest, runs
 backup and live media-reference verification, then records the Recovery Point
-with the deployed commit SHA. After that verified record is written, only the
-three newest verified Recovery Point metadata files are retained; incomplete
-and older metadata files are pruned. This retention never deletes database
-archives or SharePoint media objects. When fewer than three verified points
-exist, all available verified points remain.
+with the deployed commit SHA. Existing verified, incomplete, malformed, and
+older Recovery Point metadata files are preserved as operational evidence.
+This policy does not affect database archive or SharePoint media object
+retention.
 
 Storage accumulation prevention uses two additional root-owned timers:
 

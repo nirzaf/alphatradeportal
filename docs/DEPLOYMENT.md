@@ -307,11 +307,10 @@ The deployment wrapper performs these operations:
     references. Every report must complete after this checkpoint starts, and
     the Recovery Point must contain the deployed SHA plus database and media
     checksums. The timers that were active are restarted on success or failure.
-    A successful write retains the newest three verified Recovery Point
-    metadata records and removes older or incomplete metadata; database and
-    media backup artifacts are not deleted by this retention step. Until three
-    verified points exist, all available verified points are retained. If the
-    checkpoint fails, CD reports failure while the health-checked release stays
+    A successful write preserves every existing Recovery Point metadata record,
+    including older and incomplete records; database and media backup artifacts
+    remain managed independently. If the checkpoint fails, CD reports failure
+    while the health-checked release stays
     active; the source rollback is not run after health has passed.
 15. After the Recovery Point succeeds, runs scoped best-effort storage
     maintenance: it keeps the five newest valid `pre-<sha>.tar.gz` source
@@ -915,9 +914,9 @@ Synthetic writer-observation probes and unit tests are supporting evidence, not
 a completed production cutover. This forward-only release does not restore a
 database or apply restore-only session/invoice invalidation or queue quarantine.
 
-Recovery Point metadata retention keeps the newest three well-formed verified
-records. Incomplete, malformed, and otherwise unverified records are retained
-as operational evidence and must not be removed by successful point creation.
+Recovery Point metadata records are operational evidence. Successful point
+creation preserves all existing verified, incomplete, malformed, and otherwise
+unverified records; database and media artifact retention remains independent.
 
 `scripts/neon_mirror_schema_forward.py` emits reviewed schema-only DDL for a
 mirror at 057 or 058 advancing to 060. It never connects, applies SQL, seeds
