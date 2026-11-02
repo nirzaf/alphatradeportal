@@ -316,6 +316,7 @@ PLAN_PROFILES[4] = {
         "backend/tests/test_recovery_074_release_boundaries.py",
         "backend/tests/test_recovery_controlled_release.py",
         "backend/tests/test_recovery_preservation_073.py",
+        "backend/tests/test_recovery_product_identity.py",
         "backend/tests/test_recovery_release_plan.py",
         "backend/tests/test_recovery_resume_unit_backups.py",
         "docs/DEPLOYMENT.md",

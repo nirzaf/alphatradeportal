@@ -1251,6 +1251,8 @@ qualify a 074 release or establish a production writer fence.
 Additional tests check the draft profile's handling of supplied original
 activation records. A matching synthetic record is not evidence of a live
 fence or preservation of production products.
+Focused operator tests exercise the draft product-ID comparison and failure
+handling. The check remains inactive while the 074 profile is review-only.
 
 An additional isolated promotion-privacy rehearsal, 2026-11-02, rotated the
 non-identifying proof generation and purged synthetic attribution rows in one

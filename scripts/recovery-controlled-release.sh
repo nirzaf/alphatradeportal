@@ -758,6 +758,57 @@ def collect_fence(allow_owned_clients=False):
             'exclusive writer fence not proven')
     return report
 
+# Bound the sorted aggregate so this read cannot grow without limit. The
+# products primary key supplies the order; no product data is written to the
+# operator output or its evidence files.
+PRODUCT_IDENTITY_LIMIT = 100000
+PRODUCT_IDENTITY_SQL = """WITH ids AS MATERIALIZED (
+    SELECT id FROM public.products ORDER BY id LIMIT 100001
+)
+SELECT pg_catalog.json_build_object(
+    'count', pg_catalog.count(*),
+    'sha256', pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(
+        COALESCE(pg_catalog.string_agg(id::text, ',' ORDER BY id), ''),
+        'UTF8')), 'hex'))
+FROM ids"""
+
+def observe_product_identity(stage, plan, result, db, phase):
+    """Record bounded ID-set evidence under an already established fence."""
+    require(plan.get('version') == 4, 'product identity requires the 074 plan')
+    require(phase in {'before', 'after-alembic', 'after-auth'}, 'invalid product observation phase')
+    require(STATE_FILE is not None and STATE_FILE.parent == stage and
+            re.fullmatch('[0-9a-f]{64}', db) is not None and runtime_state().get('db') == db,
+            'product observation database identity mismatch')
+    require(re.fullmatch('[0-9a-f]{64}', result.get('plan_sha256', '')) is not None and
+            canonical(plan) == result['plan_sha256'], 'product observation plan mismatch')
+    expected_schema = plan['pre_schema'] if phase == 'before' else plan['target_schema']
+    verify_503()
+    collect_fence()
+    require(sql(db, 'SHOW listen_addresses') == 'localhost' and
+            sql(db, 'SELECT version_num FROM alembic_version') == expected_schema,
+            'product observation requires the fenced database and expected schema')
+    observed = json.loads(sql(db, PRODUCT_IDENTITY_SQL))
+    require(type(observed) is dict and set(observed) == {'count', 'sha256'} and
+            type(observed['count']) is int and 0 <= observed['count'] <= PRODUCT_IDENTITY_LIMIT and
+            type(observed['sha256']) is str and
+            re.fullmatch('[0-9a-f]{64}', observed['sha256']) is not None,
+            'invalid or over-limit product identity observation')
+    require(sql(db, 'SHOW listen_addresses') == 'localhost' and
+            sql(db, 'SELECT version_num FROM alembic_version') == expected_schema,
+            'product observation database fence or schema changed')
+    collect_fence()
+    verify_503()
+    record = {'plan_sha256': result['plan_sha256'], 'database_container': db,
+              'schema': expected_schema, 'phase': phase, 'identity': observed}
+    path = stage / ('product-identity-' + phase + '.json')
+    content = (json.dumps(record, sort_keys=True, separators=(',', ':')) + '\n').encode()
+    if path.exists() or path.is_symlink():
+        require(read_protected(path) == record and stat.S_IMODE(path.stat().st_mode) == 0o600,
+                'existing product identity evidence differs')
+    else:
+        write_private_file_once(path, content)
+    return observed
+
 def drain_owned_clients(db, rows):
     clients = json.loads(sql(db, "SELECT COALESCE(json_agg(row_to_json(s)), '[]'::json) FROM "
         "(SELECT pid,usename,application_name,backend_type,client_addr::text AS client_addr "
@@ -1341,10 +1392,18 @@ def activate_steps(plan, stage, prepared, db, result):
     # rejects this incompatible release. The exact approved plan supplies the
     # target revision; the runner rehearses the complete migration and fallback.
     run('python3', str(source / 'scripts/check_migration_safety.py'), '--root', str(source))
+    product_identity = (observe_product_identity(stage, plan, result, db, 'before')
+                        if plan.get('version') == 4 else None)
     isolated_migration(source, override, prepared, db, 'migrate')
     require(sql(db, 'SELECT version_num FROM alembic_version') == plan['target_schema'],
             'target schema not committed')
+    if product_identity is not None:
+        require(observe_product_identity(stage, plan, result, db, 'after-alembic') == product_identity,
+                'product identities changed during migration; maintenance retained')
     isolated_migration(source, override, prepared, db, 'auth-migrate')
+    if product_identity is not None:
+        require(observe_product_identity(stage, plan, result, db, 'after-auth') == product_identity,
+                'product identities changed during auth migration; maintenance retained')
     restore_listener(db)
     source, override = start_compatible(stage, 'candidate', prepared, db, plan, result)
     # Retain the previous source state and static image before exposure. The live

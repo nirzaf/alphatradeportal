@@ -946,6 +946,13 @@ host-unit definitions referenced by the original runtime snapshot. Missing,
 modified or conflicting backups stop the continuation before marker rebinding.
 This safeguard does not qualify the review-only schema-074 profile.
 
+The draft 074 activation path additionally compares a bounded count and
+SHA-256 digest of ordered product IDs before migration, after Alembic and after
+auth migration, while maintenance and the writer fence remain in place. A
+mismatch stops before writers resume. This does not establish equality of
+product contents or detect deletion followed by reinsertion of the same ID;
+it does not enable the unqualified 074 profile.
+
 Host-job fencing skips only uninstantiated systemd template definitions. Every
 concrete service, timer, path, or socket instance remains inspected. The Docker
 daemon is accepted only when its vendor unit, effective start command, sole
