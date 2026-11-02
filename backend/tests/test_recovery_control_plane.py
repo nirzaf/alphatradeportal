@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import struct
 from datetime import datetime, timezone
 from pathlib import Path
@@ -126,6 +127,25 @@ def test_controller_stages_and_validates_only_verified_recovery_points(tmp_path,
     validated = controller.handle({"operation": "validate_restore", "jobId": staged["jobId"]})
     assert validated["state"] == "validated"
     assert validated["productionModified"] is False
+
+
+def test_controller_lists_recent_jobs_before_applying_the_limit(tmp_path, monkeypatch):
+    controller = load_controller()
+    monkeypatch.setattr(controller, "JOB_DIR", tmp_path)
+    job_ids = []
+    for index in range(55):
+        # Newer jobs deliberately have lower UUIDs than older jobs.
+        job_id = f"{55 - index:08x}-0000-4000-8000-{index:012x}"
+        job_ids.append(job_id)
+        path = tmp_path / f"{job_id}.json"
+        path.write_text(json.dumps({"jobId": job_id, "state": "staged"}), encoding="utf-8")
+        os.utime(path, ns=(1_700_000_000_000_000_000 + index,) * 2)
+
+    visible = controller.jobs()
+
+    assert len(visible) == 50
+    assert visible[0]["jobId"] == job_ids[-1]
+    assert job_ids[0] not in {job["jobId"] for job in visible}
 
 
 class FakeReader:

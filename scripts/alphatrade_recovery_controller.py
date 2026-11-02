@@ -8,6 +8,7 @@ path or shell command, and exposes only sanitized metadata to the application.
 
 from __future__ import annotations
 
+import heapq
 import json
 import os
 import re
@@ -184,7 +185,20 @@ def recovery_points() -> list[dict[str, Any]]:
 def jobs() -> list[dict[str, Any]]:
     values: list[dict[str, Any]] = []
     if JOB_DIR.exists():
-        for path in sorted(JOB_DIR.glob("*.json"), reverse=True)[:50]:
+
+        def last_modified(path: Path) -> tuple[int, str]:
+            try:
+                return path.stat().st_mtime_ns, path.name
+            except OSError:
+                # A job may disappear between listing and inspection.
+                return -1, path.name
+
+        # Job IDs are random UUIDs, so their names do not indicate recency.
+        # Keep the response bounded while selecting recently updated jobs.
+        paths = (
+            path for path in JOB_DIR.glob("*.json") if JOB_PATTERN.fullmatch(path.stem)
+        )
+        for path in heapq.nlargest(50, paths, key=last_modified):
             payload = read_json(path)
             if (
                 payload

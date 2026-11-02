@@ -450,6 +450,9 @@ The runtime directory belongs to group `999` with mode `0750` and survives
 controller restarts so the existing container bind mount stays valid. Linux
 peer credentials are decoded from the kernel's binary `ucred` structure before
 checking the configured UID/GID; malformed credentials remain denied.
+The candidate source selects at most 50 recently updated recovery job files
+before the portal displays its first ten; random job IDs are not used as a time
+order. Production adoption remains unverified until deployment.
 
 ## Release safety
 
