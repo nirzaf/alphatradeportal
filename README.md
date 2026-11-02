@@ -384,7 +384,7 @@ through a read-only `cockpitQueue` link. See [Project features](docs/PROJECT_FEA
 All auth and business mail is centralized in the auth service. Production selects
 the UseSend HTTPS gateway with `MAIL_PROVIDER=usesend` and retries through
 Resend when `MAIL_FALLBACK_PROVIDER=resend`; SMTP remains a configurable
-development/rollback transport. Transactional mail uses 26 branded templates,
+development/rollback transport. Transactional mail uses 27 branded templates,
 each defined for English, Sinhala, and Tamil, catalogued in
 [`docs/EMAIL_TEMPLATES.md`](docs/EMAIL_TEMPLATES.md). Business SMS — invoice
 download links and promotional broadcasts — is delivered through Text.lk via the

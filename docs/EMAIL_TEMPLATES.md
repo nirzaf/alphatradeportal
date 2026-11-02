@@ -67,7 +67,7 @@ addresses, user-agent strings, or click URL query parameters/fragments.
 
 ## 1. Global Email Design System & Branding Shell
 
-All 26 email templates use official branding and responsive, table-based HTML. The three OTP
+All 27 email templates use official branding and responsive, table-based HTML. The three OTP
 templates use a compact layout; other messages use the full notification shell. Every template
 is defined for the three supported mail locales — English (`en`), Sinhala (`si`), and Tamil
 (`ta`) — through `MAIL_TEMPLATE_NAMES`, `LOCALIZED_TEMPLATE_DEFINITIONS`, `MAIL_UI_LABELS`, and
@@ -112,7 +112,7 @@ link. Missing codes show localized recovery guidance instead of a code or expiry
 
 ---
 
-## 2. Full Catalog of Email Templates (26 Templates)
+## 2. Full Catalog of Email Templates (27 Templates)
 
 ### Category A: Authentication, Verification & Security
 
@@ -386,6 +386,24 @@ failed delivery/rotation must not be described as an account rollback or retried
 as new account creation. [Access control](./ACCESS_CONTROL.md) records the local
 implementation and still-open invitation/setup failure acceptance.
 
+### Selected Admin low-stock email (`staff-low-stock`)
+
+Transactional inventory alert for an explicitly selected active Admin with current
+`inventory.read`. Catalog Staff retain in-app delivery only. The queue is created
+in the same transaction as the low-stock notification and delivery record; replay
+of a processed delivery does not enqueue again. Existing stable email-outbox keys
+and bounded retry/provider fallback apply. Immediately before each provider call,
+the worker revalidates selection, active Admin role, inventory permission, matching
+portal/auth email and verified email ownership under the policy/configuration
+locks. Removed or ineligible recipients become terminal failed outbox entries
+with `LOW_STOCK_RECIPIENT_INELIGIBLE`, with no provider call or retry loop.
+
+English/Tamil/Sinhala templates include `productName`, crossing-time `available`,
+`threshold` and `unit`. These are episode snapshots, not a claim of current stock;
+the email asks the recipient to review current inventory. No price, Buyer details,
+authentication token or state-changing action link is included. This addition is
+implemented locally; production email delivery remains unverified and undeployed.
+
 ## 3. Data Fields Summary Matrix
 
 | Template Name              | `name` | `code` | `url` | `businessName` | `orderNumber` | `status` | `reason` |
@@ -414,6 +432,7 @@ implementation and still-open invitation/setup failure acceptance.
 | `feedback-notification`    |   —    |   —    |   ✓   |       ✓        |       —       |    —     |    —     |
 | `system-alert`             |   ✓    |   —    |   ✓   |       —        |       —       |    —     |    —     |
 | `claim-notification`       |   ✓    |   —    |   —   |       ✓        |       ✓       |    ✓     |    ✓     |
+| `staff-low-stock`          |   —    |   —    |   —   |       —        |       —       |    —     |    —     |
 | `stock-alert`              |   ✓    |   —    |   —   |       —        |       —       |    —     |    —     |
 | `image-enhancement-ready`  |   ✓    |   —    |   ✓   |       —        |       —       |    —     |    —     |
 

@@ -17,6 +17,7 @@ export const MAIL_TEMPLATE_NAMES = [
   "order-status-update",
   "claim-notification",
   "stock-alert",
+  "staff-low-stock",
   "admin-order-submitted",
   "admin-order-cancelled",
   "super-admin-otp",
@@ -191,6 +192,13 @@ const TEMPLATE_DEFINITIONS: Record<MailTemplate, TemplateDefinition> = {
     message: "Your order claim has been received or updated. The latest details are shown below.",
     actionLabel: "View order history",
     defaultAction: "order-history",
+  },
+  "staff-low-stock": {
+    subject: "Low stock alert",
+    title: "Low stock alert",
+    preheader: "An explicitly selected Admin stock alert.",
+    message:
+      "A product crossed its configured low-stock threshold. Review the current inventory before taking action.",
   },
   "stock-alert": {
     subject: "ALPHA TRADE CENTRE product is back in stock",
@@ -410,6 +418,13 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
       actionLabel: "ඇණවුම් ඉතිහාසය බලන්න",
       defaultAction: "order-history",
     },
+    "staff-low-stock": {
+      subject: "අඩු තොග දැනුම්දීම",
+      title: "අඩු තොග දැනුම්දීම",
+      preheader: "තෝරාගත් පරිපාලකයෙකු සඳහා තොග දැනුම්දීමකි.",
+      message:
+        "නිෂ්පාදනයක් නියමිත අඩු තොග සීමාවට පැමිණ ඇත. පියවර ගැනීමට පෙර වත්මන් තොගය පරීක්ෂා කරන්න.",
+    },
     "stock-alert": {
       subject: "ALPHA TRADE CENTRE නිෂ්පාදනය නැවත තොගයට පැමිණ ඇත",
       title: "නිෂ්පාදනය නැවත තොගයේ ඇත",
@@ -626,6 +641,13 @@ const LOCALIZED_TEMPLATE_DEFINITIONS: Record<
         "உங்கள் ஆர்டர் கோரிக்கை பெறப்பட்டது அல்லது புதுப்பிக்கப்பட்டது. சமீபத்திய விவரங்கள் கீழே உள்ளன.",
       actionLabel: "ஆர்டர் வரலாற்றைப் பார்க்கவும்",
       defaultAction: "order-history",
+    },
+    "staff-low-stock": {
+      subject: "குறைந்த கையிருப்பு அறிவிப்பு",
+      title: "குறைந்த கையிருப்பு அறிவிப்பு",
+      preheader: "தேர்ந்தெடுக்கப்பட்ட நிர்வாகிக்கான கையிருப்பு அறிவிப்பு.",
+      message:
+        "ஒரு பொருள் நிர்ணயிக்கப்பட்ட குறைந்த கையிருப்பு வரம்பை எட்டியுள்ளது. நடவடிக்கை எடுக்கும் முன் தற்போதைய கையிருப்பைச் சரிபார்க்கவும்.",
     },
     "stock-alert": {
       subject: "ALPHA TRADE CENTRE தயாரிப்பு மீண்டும் கையிருப்பில் உள்ளது",
@@ -1182,6 +1204,23 @@ function templateDetails(
       status ? localizedStatus(status, language) : fallback.missingStatus,
     ]);
     details.push([labels.reasonUpdate, reason || fallback.missingOrderUpdate]);
+  }
+  if (template === "staff-low-stock") {
+    const availableLabel =
+      language === "ta"
+        ? "கிடைக்கும் கையிருப்பு"
+        : language === "si"
+          ? "ලබා ගත හැකි තොගය"
+          : "Available stock";
+    const thresholdLabel =
+      language === "ta"
+        ? "எச்சரிக்கை வரம்பு"
+        : language === "si"
+          ? "දැනුම්දීමේ සීමාව"
+          : "Alert threshold";
+    details.push([labels.product, stringValue(data.productName)]);
+    details.push([availableLabel, `${stringValue(data.available)} ${stringValue(data.unit)}`]);
+    details.push([thresholdLabel, `${stringValue(data.threshold)} ${stringValue(data.unit)}`]);
   }
   if (template === "stock-alert") {
     const productName = stringValue(data.productName);

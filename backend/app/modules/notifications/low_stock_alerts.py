@@ -1,8 +1,9 @@
-"""Deliver bounded, in-app low-stock notices to currently eligible staff."""
+"""Deliver in-app notices and queue email for explicitly selected Admins."""
 
 from sqlalchemy import BigInteger, DateTime, Integer, String, and_, column, func, select, table
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.notifications.outbox import queue_email
 from app.modules.notifications.service import create_notification
 from app.platform.auth.policy import policy_lock
 from app.platform.database.database import async_session
@@ -41,6 +42,8 @@ _users = table(
     column("id", BigInteger),
     column("role", String),
     column("status", String),
+    column("email", String),
+    column("language_preference", String),
 )
 _BATCH_SIZE = 50
 
@@ -98,6 +101,8 @@ async def process_low_stock_alert_batch(db: AsyncSession | None = None) -> int:
                     _users.c.id,
                     _users.c.role,
                     _users.c.status,
+                    _users.c.email,
+                    _users.c.language_preference,
                     _recipients.c.recipient_id.is_not(None).label("selected"),
                     inventory_read.label("can_read_inventory"),
                 )
@@ -157,6 +162,21 @@ async def process_low_stock_alert_batch(db: AsyncSession | None = None) -> int:
                 entity_type="inventory_product",
                 entity_id=str(delivery["product_id"]),
             )
+            if recipient is not None and recipient["role"] == "admin" and recipient["email"]:
+                await queue_email(
+                    db,
+                    "staff-low-stock",
+                    recipient["email"],
+                    {
+                        "productName": delivery["product_name_snapshot"],
+                        "available": delivery["available_after"],
+                        "threshold": delivery["threshold"],
+                        "unit": delivery["unit_label_snapshot"],
+                    },
+                    language=recipient["language_preference"],
+                    entity_type="low_stock",
+                    entity_id=delivery["delivery_id"],
+                )
         await db.execute(
             _deliveries.update()
             .where(

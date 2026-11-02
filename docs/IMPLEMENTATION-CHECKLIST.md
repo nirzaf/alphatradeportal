@@ -139,6 +139,28 @@ Operator/topology tests cover connection startup failures, wrong releases,
 failed portals, malformed responses, mutable worker source and writable tool
 mounts. This subsequent source correction is not a new production deployment.
 
+**G3-07 email extension implemented locally (owner-approved):** low-stock email is limited
+to explicitly selected eligible Admins; Catalog Staff remain in-app only. The
+existing transactional email outbox and central localized templates are reused.
+Selection, active role, current inventory permission and verified matching email
+are rechecked before delivery. This new extension is not deployed. Verification passed: 36 focused backend
+tests, 19 template tests, 2,601 backend unit tests, 123 auth tests (seven optional
+PostgreSQL cases skipped there), the phase gate and a migrated PostgreSQL
+low-stock transaction/delivery scenario. The latter additionally proves queue
+rollback, repeat-processing deduplication and suppression after selection, role,
+permission, status, email ownership or address changes. The parent checkbox
+remains open pending exact release qualification and production acceptance.
+
+**External scope update:** WhatsApp automation is deferred by the owner. Read-only
+Meta discovery confirmed Alpha Trading Co (`1146780134464360`) and the
+AlphaTradeCentre Marketing app (`1163315516349201`). Its configured use case is
+Marketing API ads management; Page and Instagram use cases are available but
+actual publishing assets, permissions and delivery are not yet verified. The Page
+and Instagram use cases were subsequently added to this app and confirmed through
+a fresh connector read. Publishing permissions and target assets remain gated;
+no publication was attempted. These observations
+do not complete EXT-01/02 or imply an approved order-webhook receiver.
+
 ## Overall Business Objectives & Requirements Framework
 
 The 51 requirements in the AlphaTradeCentre Implementation Checklist define the intended capabilities of the platform, showing what each feature does (purpose) and the business result it should achieve (objective). These describe intended capabilities across the full functional scope, not necessarily features already deployed to production.

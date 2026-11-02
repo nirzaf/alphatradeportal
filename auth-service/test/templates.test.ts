@@ -66,6 +66,7 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
     status: "under_review",
     reason: "Damaged item",
   },
+  "staff-low-stock": { productName: "Test product", available: "2", threshold: "5", unit: "each" },
   "stock-alert": {
     name: "Buyer",
     productName: "Roasted Cashew Nuts",
@@ -143,7 +144,7 @@ const sampleData: Record<MailTemplate, Record<string, string>> = {
 };
 
 test("mail templates retain official branding and use the appropriate shell", () => {
-  assert.equal(MAIL_TEMPLATE_NAMES.length, 26);
+  assert.equal(MAIL_TEMPLATE_NAMES.length, 27);
   for (const template of MAIL_TEMPLATE_NAMES) {
     const rendered = renderTemplate(
       template,
@@ -716,4 +717,26 @@ test("staff invitation escapes credentials, preserves spaces and links to the co
   assert.ok(rendered.html.includes("&lt;Secret&amp;12&gt;"));
   assert.ok(rendered.html.includes('href="https://admin.example.com/"'));
   assert.ok(rendered.text.includes("choose your own password"));
+});
+
+test("staff low-stock email stays distinct from buyer restock and escapes product content", () => {
+  for (const language of ["en", "ta", "si"] as const) {
+    const rendered = renderTemplate(
+      "staff-low-stock",
+      "admin@example.test",
+      {
+        productName: "<script>unsafe</script>",
+        available: 2,
+        threshold: 5,
+        unit: "each",
+        language,
+      },
+      brandContext,
+    );
+    assert.ok(rendered.subject.length > 0);
+    assert.ok(!rendered.html.includes("<script>unsafe</script>"));
+    assert.match(rendered.text, /2 each/);
+    assert.match(rendered.text, /5 each/);
+    assert.ok(!rendered.subject.includes("back in stock"));
+  }
 });

@@ -419,12 +419,30 @@ async def try_deliver(
             if worker_cycle_id != entry_correlation_id
             else None,
         ):
-            await _send_mail_with_delivery_key(
-                entry.template,
-                entry.recipient,
-                entry.data_json or {},
-                f"email-outbox:{entry.id}",
-            )
+            if entry.template == "staff-low-stock":
+                from app.modules.notifications.low_stock_email import send_selected_admin_alert
+
+                eligible = entry.entity_type == "low_stock" and await send_selected_admin_alert(
+                    entry.entity_id,
+                    entry.recipient,
+                    entry.data_json or {},
+                    f"email-outbox:{entry.id}",
+                    _send_mail_with_delivery_key,
+                )
+                if not eligible:
+                    entry.status = "failed"
+                    entry.last_error = "LOW_STOCK_RECIPIENT_INELIGIBLE"
+                    entry.claimed_at = None
+                    entry.claim_token = None
+                    entry.next_attempt_at = None
+                    return False
+            else:
+                await _send_mail_with_delivery_key(
+                    entry.template,
+                    entry.recipient,
+                    entry.data_json or {},
+                    f"email-outbox:{entry.id}",
+                )
         entry.status = "sent"
         entry.sent_at = _utcnow()
         entry.last_error = None
@@ -637,6 +655,26 @@ async def _release_email_claim(entry: ClaimedEmail) -> None:
         await session.commit()
 
 
+async def _suppress_low_stock_email_claim(entry: ClaimedEmail) -> None:
+    async with async_session() as session:
+        await session.execute(
+            update(EmailOutbox)
+            .where(
+                EmailOutbox.id == entry.id,
+                EmailOutbox.status == "processing",
+                EmailOutbox.claim_token == entry.claim_token,
+            )
+            .values(
+                status="failed",
+                last_error="LOW_STOCK_RECIPIENT_INELIGIBLE",
+                claimed_at=None,
+                claim_token=None,
+                next_attempt_at=None,
+            )
+        )
+        await session.commit()
+
+
 async def _deliver_claimed_row(
     entry: ClaimedEmail,
     *,
@@ -670,12 +708,33 @@ async def _deliver_claimed_row(
             claim_to_send_ms=round((_utcnow() - entry.claimed_at).total_seconds() * 1000, 2),
         )
         try:
-            await _send_mail_with_delivery_key(
-                entry.template,
-                entry.recipient,
-                json.loads(entry.data_json),
-                f"email-outbox:{entry.id}",
-            )
+            if entry.template == "staff-low-stock":
+                from app.modules.notifications.low_stock_email import send_selected_admin_alert
+
+                eligible = entry.entity_type == "low_stock" and await send_selected_admin_alert(
+                    entry.entity_id,
+                    entry.recipient,
+                    json.loads(entry.data_json),
+                    f"email-outbox:{entry.id}",
+                    _send_mail_with_delivery_key,
+                )
+                if not eligible:
+                    await _suppress_low_stock_email_claim(entry)
+                    log_event(
+                        action="email.delivery.suppressed",
+                        status=200,
+                        level="INFO",
+                        message="Low-stock recipient no longer eligible",
+                        outbox_id=entry.id,
+                    )
+                    return False
+            else:
+                await _send_mail_with_delivery_key(
+                    entry.template,
+                    entry.recipient,
+                    json.loads(entry.data_json),
+                    f"email-outbox:{entry.id}",
+                )
         except asyncio.CancelledError:
             await asyncio.shield(_release_email_claim(entry))
             raise
