@@ -8,12 +8,17 @@ branch_labels = None
 depends_on = None
 migration_safety = {
     "revision": "072_promotion_approvals",
-    "classification": "expand",
-    "previous_release_compatible": True,
-    "destructive_operations": [],
-    "downgrade_strategy": "reversible",
-    "requires_recovery_point": False,
-    "recovery_strategy": "automatic",
+    "classification": "high_risk",
+    "previous_release_compatible": False,
+    "destructive_operations": [
+        "disable_unreviewed_legacy_banner",
+        "stop_legacy_unreviewed_campaign_jobs",
+        "require_approved_campaign_revision",
+        "block_legacy_banner_settings_writes",
+    ],
+    "downgrade_strategy": "irreversible",
+    "requires_recovery_point": True,
+    "recovery_strategy": "recovery_controlled_release",
 }
 
 
@@ -220,60 +225,5 @@ EXECUTE FUNCTION require_approved_revision_for_campaign_job()""")
 
 
 def downgrade() -> None:
-    # Reversible only while no reviewed promotion exists. The upgrade captured
-    # the pre-change banner settings and campaign rows, so the legacy state is
-    # restored before the enforcement objects are removed.
-    op.execute("""
-        DO $$
-        BEGIN
-            IF EXISTS (SELECT 1 FROM promotion_drafts)
-               OR EXISTS (SELECT 1 FROM promotion_revisions)
-               OR EXISTS (SELECT 1 FROM promotion_decisions)
-               OR EXISTS (SELECT 1 FROM promotion_banner_schedules)
-               OR EXISTS (SELECT 1 FROM promotion_schedule_events) THEN
-                RAISE EXCEPTION 'ROLLBACK_WOULD_DROP_REVIEWED_PROMOTIONS'
-                    USING ERRCODE = '23514';
-            END IF;
-        END $$
-    """)
-    op.execute(
-        "DROP TRIGGER IF EXISTS require_approved_revision_for_campaign_job_insert ON campaign_jobs"
-    )
-    op.execute("DROP FUNCTION IF EXISTS require_approved_revision_for_campaign_job()")
-    op.execute("ALTER TABLE campaign_jobs DROP COLUMN IF EXISTS promotion_revision_id")
-    op.execute("DROP TRIGGER IF EXISTS require_promotion_workflow_for_content ON system_settings")
-    op.execute("DROP FUNCTION IF EXISTS require_promotion_workflow_for_legacy_content()")
-    op.execute("""
-        UPDATE system_settings AS settings
-        SET value = (snapshot.settings_json -> settings.key)::json
-        FROM promotion_legacy_banner_snapshot AS snapshot
-        WHERE snapshot.id = 1
-          AND settings.key IN (
-              'promo_banner_url','promo_banner_link_url','promo_banner_active','campaign_type'
-          )
-          AND snapshot.settings_json ? settings.key
-    """)
-    op.execute("""
-        UPDATE campaign_jobs AS job
-        SET status = snapshot.campaign_json ->> 'status',
-            completed_at = (snapshot.campaign_json ->> 'completed_at')::timestamptz,
-            locked_until = (snapshot.campaign_json ->> 'locked_until')::timestamptz,
-            lock_token = snapshot.campaign_json ->> 'lock_token',
-            last_error = snapshot.campaign_json ->> 'last_error'
-        FROM promotion_legacy_campaign_snapshot AS snapshot
-        WHERE job.id = snapshot.campaign_job_id
-    """)
-    op.execute("DROP TRIGGER IF EXISTS promotion_revisions_immutable ON promotion_revisions")
-    op.execute("DROP TRIGGER IF EXISTS promotion_decisions_immutable ON promotion_decisions")
-    op.execute(
-        "DROP TRIGGER IF EXISTS promotion_schedule_events_immutable ON promotion_schedule_events"
-    )
-    op.execute("DROP FUNCTION IF EXISTS reject_promotion_evidence_change()")
-    op.execute("DROP TABLE IF EXISTS promotion_schedule_events")
-    op.execute("DROP TABLE IF EXISTS promotion_banner_schedules")
-    op.execute("DROP TABLE IF EXISTS promotion_decisions")
-    op.execute("DROP TABLE IF EXISTS promotion_revisions")
-    op.execute("DROP TABLE IF EXISTS promotion_drafts")
-    op.execute("DROP TABLE IF EXISTS promotion_legacy_campaign_snapshot")
-    op.execute("DROP TABLE IF EXISTS promotion_workflow_state")
-    op.execute("DROP TABLE IF EXISTS promotion_legacy_banner_snapshot")
+    # Approval and legacy snapshot evidence must survive application rollback.
+    op.execute("SELECT 1")

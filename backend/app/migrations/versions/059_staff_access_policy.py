@@ -13,12 +13,14 @@ branch_labels = None
 depends_on = None
 migration_safety = {
     "revision": "059_staff_access_policy",
-    "classification": "expand",
-    "previous_release_compatible": True,
-    "destructive_operations": [],
-    "downgrade_strategy": "reversible",
-    "requires_recovery_point": False,
-    "recovery_strategy": "automatic",
+    "classification": "high_risk",
+    "previous_release_compatible": False,
+    "destructive_operations": [
+        "authorization_and_session_cutoff_incompatible_with_role_only_rollback"
+    ],
+    "downgrade_strategy": "irreversible",
+    "requires_recovery_point": True,
+    "recovery_strategy": "recovery_controlled_release",
 }
 DEFAULT_GRANTS = {
     "admin": [
@@ -208,34 +210,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    # Reversible only while no custom role or per-user override exists. The
-    # upgrade backfilled the system roles onto existing staff, so dropping the
-    # assignments returns those accounts to their unchanged base role column.
-    op.execute("""
-        DO $$
-        BEGIN
-            IF EXISTS (SELECT 1 FROM user_permission_overrides)
-               OR EXISTS (SELECT 1 FROM access_roles WHERE NOT is_system)
-               OR EXISTS (
-                   SELECT 1 FROM access_roles WHERE is_system AND archived_at IS NOT NULL
-               ) THEN
-                RAISE EXCEPTION 'ROLLBACK_WOULD_DROP_STAFF_ACCESS_POLICY'
-                    USING ERRCODE = '23514';
-            END IF;
-        END $$
-    """)
-    op.execute("DROP TRIGGER IF EXISTS portal_access_assignment ON portal_users")
-    op.execute("DROP FUNCTION IF EXISTS enforce_access_assignment()")
-    op.execute("DROP FUNCTION IF EXISTS access_effective_permissions(bigint)")
-    op.execute("DROP INDEX IF EXISTS ux_auth_audit_session_operation")
-    op.drop_constraint("user_access_version", "portal_users", type_="check")
-    op.drop_constraint(
-        "fk_portal_users_access_role_id_access_roles", "portal_users", type_="foreignkey"
-    )
-    op.drop_index("ix_portal_users_access_role_id", table_name="portal_users")
-    op.drop_column("portal_users", "sessions_valid_after")
-    op.drop_column("portal_users", "access_version")
-    op.drop_column("portal_users", "access_role_id")
-    op.drop_table("user_permission_overrides")
-    op.drop_table("access_role_permissions")
-    op.drop_table("access_roles")
+    # Do not erase restrictive policies or cutoffs for a role-only rollback.
+    op.execute(sa.text("SELECT 1"))

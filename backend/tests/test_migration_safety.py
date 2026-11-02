@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import os
 import re
@@ -8,12 +9,52 @@ import shutil
 import subprocess
 import textwrap
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from scripts import check_migration_safety as policy
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 MISSING = object()
+
+
+@pytest.mark.parametrize(
+    "revision",
+    [
+        "059_staff_access_policy",
+        "060_sales_reporting_targets",
+        "061_internal_capabilities",
+        "069_staff_low_stock_alerts",
+        "072_promotion_approvals",
+        "074_promotion_attribution",
+    ],
+)
+def test_recovery_controlled_downgrades_preserve_migration_evidence(
+    monkeypatch: pytest.MonkeyPatch, revision: str
+) -> None:
+    migration = importlib.import_module(f"app.migrations.versions.{revision}")
+    statements: list[object] = []
+    monkeypatch.setattr(migration, "op", SimpleNamespace(execute=statements.append))
+
+    migration.downgrade()
+
+    assert len(statements) == 1
+    assert str(statements[0]).strip().upper() == "SELECT 1"
+
+
+def test_low_stock_alert_upgrade_dispatches_the_frozen_evaluator_and_guard(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    migration = importlib.import_module("app.migrations.versions.069_staff_low_stock_alerts")
+    statements: list[object] = []
+    monkeypatch.setattr(migration, "op", SimpleNamespace(execute=statements.append))
+
+    migration.upgrade()
+
+    assert len(statements) == 15
+    assert "CREATE OR REPLACE FUNCTION access_effective_permissions" in str(statements[0])
+    assert any("CREATE TABLE staff_low_stock_alert_config" in str(item) for item in statements)
+    assert "CREATE TRIGGER low_stock_delivery_terminal" in str(statements[-1])
 
 
 def initialize_root(root: Path) -> None:
