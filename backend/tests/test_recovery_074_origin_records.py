@@ -101,7 +101,7 @@ def test_matching_supplied_records_remain_non_authorizing(records):
         "real_product_preservation_verified",
     ):
         assert result[key] is False
-    with pytest.raises(policy.PlanError, match="rehearsal evidence is not qualified"):
+    with pytest.raises(policy.PlanError):
         policy.validate_evidence(plan, {}, {}, now=existing.NOW)
 
 

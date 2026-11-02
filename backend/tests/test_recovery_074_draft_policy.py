@@ -40,7 +40,7 @@ def test_draft_pins_distinct_074_source_and_all_required_check_categories(draft_
     assert profile["migration_chain"] == policy.MIGRATION_CHAIN_058_TO_074
     assert profile["migration_chain"][-1] == "074_promotion_attribution"
     assert result["activation_authorized"] is False
-    assert result["profile_status"] == "review_only_no_074_runner_or_continuation"
+    assert result["profile_status"] == "isolated_receipt_and_root_continuation_required"
     assert result["original_marker_verified"] is False
     assert result["fallback_qualified"] is False
     assert result["required_live_activation_gates"] == [
@@ -128,7 +128,7 @@ def test_draft_rejects_incomplete_identity_or_bindings(draft_plan, damage):
 
 
 def test_draft_cannot_validate_even_fabricated_rehearsal_evidence(draft_plan):
-    with pytest.raises(policy.PlanError, match="rehearsal evidence is not qualified"):
+    with pytest.raises(policy.PlanError):
         policy.validate_evidence(draft_plan, {}, {}, now=existing.NOW)
 
 
@@ -143,3 +143,161 @@ def test_draft_graph_probe_requires_the_exact_bound_074_chain(draft_plan):
     observed["chain"].remove("072_promotion_approvals")
     with pytest.raises(policy.PlanError, match="head or revision chain mismatch"):
         policy.validate_migration_image_graph(draft_plan, json.dumps(observed))
+
+
+def startup_observations(plan):
+    roles = {}
+    services = (
+        "app",
+        "auth-service",
+        "nginx",
+        "auth-migrate",
+        "rustfs-init",
+        "worker",
+        "worker-media",
+        "worker-maintenance",
+    )
+    groups = {
+        "worker": "notification",
+        "worker-media": "media",
+        "worker-maintenance": "maintenance",
+    }
+    for role in ("candidate", "post_schema_fallback"):
+        sha = (
+            plan["approved_candidate_sha"]
+            if role == "candidate"
+            else plan["post_schema_fallback_sha"]
+        )
+        requests = [
+            {"probe": key, "status": 200, "release": sha} for key in ("auth_ready", "backend_ready")
+        ]
+        requests += [
+            {"probe": host + path, "status": 200, "sha256": "a" * 64}
+            for host in ("example.test", "admin.example.test", "superadmin.example.test")
+            for path in ("/", "/manifest.webmanifest", "/sw.js")
+        ]
+        requests += [
+            {"probe": path, "status": status}
+            for path, status in (
+                ("/api/auth/jwks", 200),
+                ("/api/v1/health/ready", 200),
+                ("/api/v1/admin/orders", 401),
+            )
+        ]
+        roles[role] = {
+            "source_sha": sha,
+            "images": {name: plan["source_images"][role][name] for name in services},
+            "auth_container_started": True,
+            "auth_migration_exit_code": 0,
+            "storage_init_exit_code": 0,
+            "observations": {
+                "scope": "startup_readiness_static_assets_and_unauthenticated_edge_only",
+                "requests": requests,
+            },
+            "workers": {
+                name: {
+                    "group": group,
+                    "image": plan["source_images"][role][name],
+                    "restart_count": 0,
+                    "first_heartbeat": "2026-10-29T11:00:10Z",
+                    "second_heartbeat": "2026-10-29T11:00:40Z",
+                }
+                for name, group in groups.items()
+            },
+        }
+    return roles
+
+
+def complete_074_evidence(plan):
+    import hashlib
+
+    from tests import test_recovery_074_legacy_consent_review as promotion
+    from tests import test_recovery_074_preservation_review as preservation
+
+    receipt, artifacts = existing.evidence(plan)
+    receipt["completed_at"] = "2026-10-29T11:02:00Z"
+    supplements = {
+        "post_069_preservation": preservation.measurements(),
+        "promotion_fallback": {
+            "legacy_072": promotion.legacy_artifact(plan),
+            "consent_fallback": promotion.consent_artifact(plan),
+        },
+        "service_startup": startup_observations(plan),
+    }
+    for name, value in supplements.items():
+        artifacts[name] = json.dumps(
+            {
+                "check": name,
+                "plan_sha256": policy.digest(plan),
+                "source_images_sha256": policy.digest(plan["source_images"]),
+                "exit_code": 0,
+                "observations": value,
+            }
+        ).encode()
+        receipt["outputs"][name] = hashlib.sha256(artifacts[name]).hexdigest()
+    return receipt, artifacts
+
+
+def test_complete_074_isolated_evidence_validates_but_cannot_authorize_activation(draft_plan):
+    receipt, artifacts = complete_074_evidence(draft_plan)
+    result = policy.validate_evidence(draft_plan, receipt, artifacts, now=existing.NOW)
+    assert result["evidence_status"] == "validated_isolated_outputs"
+    assert result["activation_authorized"] is False
+    assert "live_activation_gates_verified" not in result
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        "missing_worker",
+        "stale_heartbeat",
+        "restart",
+        "wrong_image",
+        "wrong_release",
+        "auth_migration_failed",
+        "storage_failed",
+        "edge_auth",
+        "duplicate_portal",
+    ],
+)
+def test_074_service_qualification_rejects_incomplete_or_wrong_observations(draft_plan, damage):
+    observed = startup_observations(draft_plan)
+    role = observed["candidate"]
+    if damage == "missing_worker":
+        del role["workers"]["worker-media"]
+    elif damage == "stale_heartbeat":
+        role["workers"]["worker"]["second_heartbeat"] = role["workers"]["worker"]["first_heartbeat"]
+    elif damage == "restart":
+        role["workers"]["worker"]["restart_count"] = 1
+    elif damage == "wrong_image":
+        role["workers"]["worker"]["image"] = "sha256:" + "0" * 64
+    elif damage == "wrong_release":
+        role["observations"]["requests"][0]["release"] = "0" * 40
+    elif damage == "auth_migration_failed":
+        role["auth_migration_exit_code"] = 1
+    elif damage == "storage_failed":
+        role["storage_init_exit_code"] = False
+    elif damage == "edge_auth":
+        role["observations"]["requests"][-1]["status"] = 200
+    else:
+        role["observations"]["requests"][2] = role["observations"]["requests"][3]
+    with pytest.raises(policy.PlanError):
+        policy.inspect_074_service_startup(draft_plan, observed, now=existing.NOW)
+
+
+@pytest.mark.parametrize(
+    "check", ["post_069_preservation", "promotion_fallback", "service_startup"]
+)
+def test_074_receipt_rejects_each_missing_qualification(draft_plan, check):
+    receipt, artifacts = complete_074_evidence(draft_plan)
+    del artifacts[check]
+    del receipt["outputs"][check]
+    with pytest.raises(policy.PlanError):
+        policy.validate_evidence(draft_plan, receipt, artifacts, now=existing.NOW)
+
+
+def test_074_receipt_rejects_worker_observation_after_receipt_completion(draft_plan):
+    receipt, artifacts = complete_074_evidence(draft_plan)
+    receipt["completed_at"] = "2026-10-29T11:00:20Z"
+    with pytest.raises(policy.PlanError):
+        policy.validate_evidence(draft_plan, receipt, artifacts, now=existing.NOW)

@@ -295,12 +295,12 @@ PLAN_PROFILES = {
         "compatible_source_diff_allowlist": COMPATIBLE_069_SOURCE_DIFF_ALLOWLIST,
     },
 }
-# Review-only: the 074 runner, fallback evidence and continuation are not yet
-# qualified. Neither receipt validation nor the operator may activate it.
+# The complete 074 isolated evidence is validated below. Live activation still
+# requires the protected root continuation, fresh recovery point and host fence.
 PLAN_PROFILES[4] = {
     **PLAN_PROFILES[3],
-    "name": "schema-058-to-074-review-only",
-    "runner": "recovery-rehearsal-v4-unqualified",
+    "name": "schema-058-to-074",
+    "runner": "recovery-rehearsal-v4",
     "target_schema": "074_promotion_attribution",
     "migration_chain": MIGRATION_CHAIN_058_TO_074,
     "post_schema_fallback_sha": POST_SCHEMA_074_REVIEW_SOURCE,
@@ -378,6 +378,7 @@ def checks_for_version(version: Any) -> frozenset[str]:
             DATA_PRESERVATION_CHECK,
             "post_069_preservation",
             "promotion_fallback",
+            "service_startup",
         }
     if profile["target_schema"] == "069_staff_low_stock_alerts":
         return CHECKS | {DATA_PRESERVATION_CHECK}
@@ -895,7 +896,6 @@ def validate_evidence(
     """
     now = now or datetime.now(timezone.utc)
     result = validate_plan(plan, now=now)
-    require(plan["version"] != 4, "schema-074 rehearsal evidence is not qualified")
     profile = plan_profile(plan["version"])
     digest(receipt)
     r = fields(
@@ -1036,6 +1036,30 @@ def validate_evidence(
         )
     if DATA_PRESERVATION_CHECK in required_checks:
         _validate_data_preservation(observations[DATA_PRESERVATION_CHECK])
+    if plan["version"] == 4:
+        preservation = {
+            "check": "074_unchanged_rows_synthetic_review",
+            "plan_sha256": result["plan_sha256"],
+            "source_images_sha256": digest(plan["source_images"]),
+            "observations": observations["post_069_preservation"],
+        }
+        inspect_074_preservation_measurements(
+            plan, json.dumps(preservation).encode(), now=now
+        )
+        promotion = fields(
+            observations["promotion_fallback"],
+            {"legacy_072", "consent_fallback"},
+            "promotion fallback",
+        )
+        inspect_074_legacy_072_review(
+            plan, json.dumps(promotion["legacy_072"]).encode(), now=now
+        )
+        inspect_074_consent_fallback_review(
+            plan, json.dumps(promotion["consent_fallback"]).encode(), now=now
+        )
+        inspect_074_service_startup(
+            plan, observations["service_startup"], now=completed
+        )
     return {
         **result,
         "evidence_status": "validated_isolated_outputs",
@@ -1279,6 +1303,170 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         require(key not in result, "duplicate JSON key")
         result[key] = value
     return result
+
+
+def inspect_074_service_startup(
+    plan: Any, observed: Any, *, now: datetime | None = None
+) -> dict[str, Any]:
+    """Validate measured release-set startup; live activation remains separate."""
+    now = now or datetime.now(timezone.utc)
+    result = validate_plan(plan, now=now)
+    require(plan["version"] == 4, "074 startup inspection requires profile 4")
+    roles = fields(observed, {"candidate", "post_schema_fallback"}, "startup roles")
+    services = {
+        "app",
+        "auth-service",
+        "nginx",
+        "auth-migrate",
+        "rustfs-init",
+        "worker",
+        "worker-media",
+        "worker-maintenance",
+    }
+    groups = {
+        "worker": "notification",
+        "worker-media": "media",
+        "worker-maintenance": "maintenance",
+    }
+    for role, value in roles.items():
+        record = fields(
+            value,
+            {
+                "images",
+                "source_sha",
+                "observations",
+                "auth_container_started",
+                "auth_migration_exit_code",
+                "storage_init_exit_code",
+                "workers",
+            },
+            "startup role",
+        )
+        sha = (
+            plan["approved_candidate_sha"]
+            if role == "candidate"
+            else plan["post_schema_fallback_sha"]
+        )
+        require(record["source_sha"] == sha, "startup source mismatch")
+        images = fields(record["images"], services, "startup images")
+        require(
+            images == {name: plan["source_images"][role][name] for name in services},
+            "startup image mismatch",
+        )
+        require(
+            record["auth_container_started"] is True, "auth runtime was not started"
+        )
+        for name in ("auth_migration_exit_code", "storage_init_exit_code"):
+            require(
+                type(record[name]) is int and record[name] == 0,
+                "startup one-off failed",
+            )
+        workers = fields(record["workers"], set(groups), "startup workers")
+        for service, group in groups.items():
+            worker = fields(
+                workers[service],
+                {
+                    "group",
+                    "first_heartbeat",
+                    "second_heartbeat",
+                    "image",
+                    "restart_count",
+                },
+                "startup worker",
+            )
+            require(
+                worker["group"] == group and worker["image"] == images[service],
+                "worker identity mismatch",
+            )
+            require(
+                type(worker["restart_count"]) is int and worker["restart_count"] == 0,
+                "worker restarted",
+            )
+            first = fresh(worker["first_heartbeat"], now)
+            second = fresh(worker["second_heartbeat"], now)
+            require(
+                fresh(plan["created_at"], now) <= first < second <= now,
+                "worker heartbeat did not advance in this run",
+            )
+        http = fields(record["observations"], {"requests", "scope"}, "startup HTTP")
+        require(
+            http["scope"]
+            == "startup_readiness_static_assets_and_unauthenticated_edge_only",
+            "startup HTTP scope mismatch",
+        )
+        requests = http["requests"]
+        require(
+            type(requests) is list and len(requests) == 14,
+            "startup HTTP coverage incomplete",
+        )
+        by_probe = {}
+        for item in requests:
+            require(
+                type(item) is dict and type(item.get("probe")) is str,
+                "invalid startup request",
+            )
+            item = cast(dict[str, Any], item)
+            require(item["probe"] not in by_probe, "duplicate startup request")
+            by_probe[item["probe"]] = item
+        for probe in ("auth_ready", "backend_ready"):
+            row = fields(
+                by_probe.get(probe), {"probe", "status", "release"}, "readiness request"
+            )
+            require(
+                type(row["status"]) is int
+                and row["status"] == 200
+                and row["release"] == sha,
+                "startup release/readiness failed",
+            )
+        for probe, status in (
+            ("/api/auth/jwks", 200),
+            ("/api/v1/health/ready", 200),
+            ("/api/v1/admin/orders", 401),
+        ):
+            row = fields(by_probe.get(probe), {"probe", "status"}, "edge request")
+            require(
+                type(row["status"]) is int and row["status"] == status,
+                "edge auth/routing failed",
+            )
+        assets = set(by_probe) - {
+            "auth_ready",
+            "backend_ready",
+            "/api/auth/jwks",
+            "/api/v1/health/ready",
+            "/api/v1/admin/orders",
+        }
+        roots = {name[:-1] for name in assets if name.endswith("/")}
+        require(len(roots) == 3, "three portal roots required")
+        base = min(roots, key=len)
+        token(base, r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", "portal domain")
+        require(
+            roots == {base, "admin." + base, "superadmin." + base},
+            "portal domain set mismatch",
+        )
+        require(
+            assets
+            == {
+                host + path
+                for host in roots
+                for path in ("/", "/manifest.webmanifest", "/sw.js")
+            },
+            "portal asset coverage incomplete",
+        )
+        for probe in assets:
+            row = fields(
+                by_probe[probe], {"probe", "status", "sha256"}, "portal request"
+            )
+            require(
+                type(row["status"]) is int and row["status"] == 200,
+                "portal asset failed",
+            )
+            token(row["sha256"], r"[0-9a-f]{64}", "portal asset checksum")
+    return {
+        "plan_sha256": result["plan_sha256"],
+        "status": "validated_isolated_service_startup",
+        "activation_authorized": False,
+        "scope": "startup_and_worker_liveness_only",
+    }
 
 
 def inspect_074_preservation_measurements(
@@ -1850,7 +2038,7 @@ def prepare_validation(plan: Any, *, now: datetime | None = None) -> dict[str, A
     }
     if plan["version"] == 4:
         result.update(
-            profile_status="review_only_no_074_runner_or_continuation",
+            profile_status="isolated_receipt_and_root_continuation_required",
             original_marker_verified=False,
             fallback_qualified=False,
             required_live_activation_gates=list(

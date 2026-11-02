@@ -1260,7 +1260,12 @@ exercise each rejection; production fence qualification remains separate.
 The optional whole-service startup probe uses the review plan's exact
 backend/auth/nginx image sets and build domain. It measures readiness, portal
 assets, JWKS routing and unauthenticated Admin denial on the internal fixture
-network; authenticated workflows and worker execution remain separate gates.
+network. The expanded fixture also executes both release sets' auth migrations,
+storage initializers and all three worker entrypoints, requiring two advancing
+heartbeats per worker and zero restarts. Authenticated workflows and live
+production acceptance remain separate gates. Receipt validation rejects missing
+workers, stale heartbeats, wrong images, failed one-offs and incomplete portal
+or auth-routing observations.
 The guarded 074 operator checkpoint tests exercise sequential revision commands
 and stop after migration, schema, product-ID, fence or checkpoint-write failures.
 Earlier checkpoint records remain intact. These tests do not activate production.
@@ -1268,7 +1273,8 @@ Evidence-bundle tests verify verbatim baseline retention, checksum integrity,
 private permissions, refusal to overwrite or follow a directory symlink, and
 absence of a completion manifest when artifact serialization fails.
 Focused operator tests exercise the draft product-ID comparison and failure
-handling. The check remains inactive while the 074 profile is review-only.
+handling. Production activation still requires a complete exact-candidate
+receipt and the independently checked root continuation/fence/recovery gates.
 An earlier isolated 058-to-074 rehearsal passed the existing 069 checks and
 exercised later migrations, authorization and attribution using one local image
 for both roles. A subsequent AMD64 rehearsal used distinct candidate `b3d51c22`
