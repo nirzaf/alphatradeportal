@@ -33,7 +33,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_SHA = "dcbc23e5cf008e49a1fc05cb9c6ac027bc109506"
-FALLBACK_SHA = "a44f5e37a3360285de21307476cf0455c9e18fcf"
+FALLBACK_SHA = "a52da3484f8b981711f2b26009f67c8c7d42cf32"
 PG_IMAGE = "postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15"
 PREFLIGHT_OWNER = "recovery-image-probe-" + uuid4().hex[:16]
 RUNNER_CODE_FILES = (

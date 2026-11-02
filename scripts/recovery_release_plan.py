@@ -19,7 +19,7 @@ PRE_SCHEMA = "058_explicit_fulfillment"
 TARGET_SCHEMA = "060_sales_reporting_targets"
 POST_SCHEMA_FALLBACK = "7748c2a2cb2333406a9d5c1a7a099024b0e9e6eb"
 # A prospective source for review; hosted Gate and fallback qualification remain open.
-POST_SCHEMA_074_REVIEW_SOURCE = "a44f5e37a3360285de21307476cf0455c9e18fcf"
+POST_SCHEMA_074_REVIEW_SOURCE = "a52da3484f8b981711f2b26009f67c8c7d42cf32"
 
 # Version 3 is tied to an exact post-schema fallback ancestor. Every changed
 # source path between that fallback and its candidate must be reviewed here.
