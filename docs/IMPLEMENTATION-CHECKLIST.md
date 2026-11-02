@@ -2696,3 +2696,8 @@ replacement plan resumes an earlier activation. A review-only 074 planning
 profile names a prospective fallback source but rejects build, rehearsal receipt
 validation and activation; its marker, runner and fallback remain unqualified.
 This work does not repair the stopped Neon mirror or authorize a release.
+
+A later disposable 058-to-074 rehearsal passed the 069 baseline and measured
+the subsequent synthetic migrations, authorization and attribution behavior.
+Both application roles used the same local image. The real Recovery Point,
+writer fence, product-ID comparison and distinct fallback remain unqualified.

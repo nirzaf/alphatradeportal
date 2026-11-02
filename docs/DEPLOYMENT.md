@@ -66,6 +66,9 @@ deployment. No 074 production qualification has been established.
 Its planning checks can compare supplied original activation records, but do
 not establish their provenance, live writer fence, product preservation or
 fallback compatibility. The forward-only release does not perform a restore.
+The non-authorizing 074 rehearsal tooling runs the existing 069 checks before
+measuring the later migrations on a disposable database. Its synthetic Recovery
+Point and local image results do not qualify the production plan or fallback.
 
 Before any separately authorized rollout, complete the acceptance register in
 [Access control](./ACCESS_CONTROL.md), drain old auth/backend/profile writers,

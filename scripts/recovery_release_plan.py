@@ -312,6 +312,8 @@ PLAN_PROFILES[4] = {
     "required_live_activation_gates": ("same_fence_product_id_count_digest_unchanged",),
     "compatible_source_diff_allowlist": (
         "backend/tests/test_recovery_074_draft_policy.py",
+        "backend/tests/test_recovery_074_forward_rehearsal.py",
+        "backend/tests/test_compose_otp_mailbox.py",
         "backend/tests/test_recovery_074_origin_records.py",
         "backend/tests/test_recovery_074_resume_binding.py",
         "backend/tests/test_recovery_074_release_boundaries.py",
@@ -324,6 +326,8 @@ PLAN_PROFILES[4] = {
         "docs/IMPLEMENTATION-CHECKLIST.md",
         "docs/PROJECT_FEATURES.md",
         "docs/TEST_AUTOMATION_STATUS.md",
+        "docker-compose.test.yml",
+        "scripts/check-compose-topology.py",
         "scripts/recovery-controlled-release.sh",
         "scripts/recovery-forward-probe-058-to-074.py",
         "scripts/recovery-forward-runtime-058-to-074.py",

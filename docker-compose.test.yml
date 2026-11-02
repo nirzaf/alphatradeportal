@@ -295,6 +295,7 @@ services:
       TEST_AUTH_URL: http://test-auth:3000
       TEST_APP_URL: http://test-app:8000
       TEST_MAILPIT_URL: http://test-mailpit:8025
+      TEST_SUPER_ADMIN_OTP_EMAIL: ${TEST_SUPER_ADMIN_OTP_EMAIL:-quadrate.lk@gmail.com}
       TEST_RUSTFS_URL: http://test-rustfs:9000
       TEST_RUSTFS_PUBLIC_URL: http://test-rustfs:9000/products
       TEST_DATABASE_PSQL_URL: postgresql://alphatrade_test:${TEST_DB_PASSWORD:-local-test-database-password}@test-db:5432/alphatrade_test

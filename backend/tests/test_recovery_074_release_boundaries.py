@@ -33,7 +33,9 @@ def operator_module(monkeypatch):
     return module
 
 
-def test_074_resume_preserves_a_pending_069_activation(operator_module, monkeypatch, tmp_path):
+def test_074_resume_without_bound_origin_preserves_pending_069_activation(
+    operator_module, monkeypatch, tmp_path
+):
     plan, result, stage, _state, old_marker, _rows = make_resume_fixture(
         operator_module, tmp_path, monkeypatch
     )
@@ -47,7 +49,7 @@ def test_074_resume_preserves_a_pending_069_activation(operator_module, monkeypa
 
     monkeypatch.setattr(operator_module, "run", forbidden)
     monkeypatch.setattr(operator_module, "inventory", forbidden)
-    with pytest.raises(ValueError, match="pending activation is not resumable"):
+    with pytest.raises(ValueError, match="074 resume origin is missing"):
         operator_module.prepare_activation_resume(plan, result, stage)
 
     assert operator_module.PENDING_MARKER.read_bytes() == old_marker
@@ -63,12 +65,13 @@ def test_relabeling_a_synthetic_069_marker_does_not_create_a_074_resume(
         operator_module, tmp_path, monkeypatch
     )
     plan.update(version=4, target_schema=TARGET)
+    plan["resume_from"] = {"plan_sha256": "a" * 64, "candidate_sha": "b" * 40}
     marker = json.loads(operator_module.PENDING_MARKER.read_text())
     marker["target_schema"] = TARGET
     tampered = json.dumps(marker, sort_keys=True).encode()
     operator_module.PENDING_MARKER.write_bytes(tampered)
 
-    with pytest.raises(ValueError, match="does not match its prepared source"):
+    with pytest.raises(ValueError, match="074 retry does not match the original continuation"):
         operator_module.prepare_activation_resume(plan, result, stage)
 
     assert operator_module.PENDING_MARKER.read_bytes() == tampered
