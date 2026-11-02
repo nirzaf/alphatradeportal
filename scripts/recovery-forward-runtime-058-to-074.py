@@ -31,7 +31,7 @@ from uuid import uuid4
 
 ROOT = Path(__file__).resolve().parents[1]
 BASELINE_SHA = "dcbc23e5cf008e49a1fc05cb9c6ac027bc109506"
-FALLBACK_SHA = "7e2b89f514150c56aa5a42958e7398be0aab06bd"
+FALLBACK_SHA = "a44f5e37a3360285de21307476cf0455c9e18fcf"
 PG_IMAGE = "postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15"
 PREFLIGHT_OWNER = "recovery-image-probe-" + uuid4().hex[:16]
 
@@ -55,6 +55,12 @@ class RehearsalPolicy(Protocol):
     def validate_migration_image_graph(
         self, plan: Any, output: str | bytes
     ) -> None: ...
+
+    def digest(self, value: Any) -> str: ...
+
+    def inspect_074_preservation_measurements(
+        self, plan: Any, artifact: bytes
+    ) -> dict[str, Any]: ...
 
 
 class RehearsalRunner(Protocol):
@@ -108,7 +114,7 @@ def require_same_manifest(expected, actual):
 
 
 def verify_auth_source(image_id, image_config):
-    """Compare embedded source to 7e2 and rebuild its TypeScript without network."""
+    """Compare to the prospective fallback source and rebuild without network."""
     if (
         image_config.get("WorkingDir") != "/workspace/auth-service"
         or image_config.get("Cmd") != ["pnpm", "run", "auth:migrate"]
@@ -295,6 +301,33 @@ def synthetic_plan(policy, baseline, auth, nginx):
             "external_project": "l4l_excluded",
         },
     }
+
+
+def reviewed_plan(policy, raw, images, candidate_sha):
+    """Bind only the image roles this synthetic supplement actually measures."""
+    if type(raw) is not bytes or len(raw) > 256 * 1024:
+        raise ValueError("invalid review plan")
+
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate review plan field")
+            result[key] = value
+        return result
+
+    plan = json.loads(raw, object_pairs_hook=unique_object)
+    summary = policy.prepare_validation(plan)
+    if (
+        plan.get("version") != 4
+        or plan["approved_candidate_sha"] != candidate_sha
+        or plan["source_images"]["candidate"]["app"] != images["candidate"]
+        or plan["source_images"]["candidate"]["migrate"] != images["migration"]
+        or plan["source_images"]["post_schema_fallback"]["app"] != images["fallback"]
+        or summary["activation_authorized"] is not False
+    ):
+        raise ValueError("review plan does not match measured source and image roles")
+    return plan
 
 
 def validate_owned_database(project, pg_image):
@@ -544,6 +577,7 @@ def extend_074(project, pg_image, support, images, candidate_sha):
     validate_owned_database(project, pg_image)
     return {
         "revisions": upgrade["revisions"],
+        "preservation_measurements": upgrade["preservation"],
         "candidate_and_fallback_069_security_smokes": True,
         "consent_selective_discard_and_withdrawal": True,
     }
@@ -561,6 +595,7 @@ def main():
         "candidate-sha",
     ):
         parser.add_argument("--" + item, required=True)
+    parser.add_argument("--review-plan", type=Path)
     args = parser.parse_args()
     local_docker()
     if (
@@ -586,7 +621,6 @@ def main():
     }
     inspected = {name: image(value) for name, value in values.items()}
     pg_image = json.loads(command("docker", "image", "inspect", PG_IMAGE))[0]["Id"]
-    verify_auth_source(values["auth"], inspected["auth"]["Config"])
     runner = load_module(
         "old_recovery_runner", ROOT / "scripts/recovery-forward-runtime-058-to-069.py"
     )
@@ -595,6 +629,14 @@ def main():
     runner.command = command
     policy = runner.validator
     profile = policy.plan_profile(4)
+    if profile["post_schema_fallback_sha"] != FALLBACK_SHA:
+        raise ValueError("runner and review policy fallback sources differ")
+    verify_auth_source(values["auth"], inspected["auth"]["Config"])
+    bound_plan = (
+        reviewed_plan(policy, args.review_plan.read_bytes(), values, args.candidate_sha)
+        if args.review_plan is not None
+        else None
+    )
     graph_plan = {
         "version": 4,
         "pre_schema": profile["pre_schema"],
@@ -699,15 +741,41 @@ def main():
             policy.validate_evidence = actual_validate
         if not measured:
             raise RuntimeError("synthetic 074 extension was not measured")
+        review = None
+        if bound_plan is not None:
+            artifact = {
+                "check": "074_unchanged_rows_synthetic_review",
+                "plan_sha256": policy.digest(bound_plan),
+                "source_images_sha256": policy.digest(bound_plan["source_images"]),
+                "observations": measured["preservation_measurements"],
+            }
+            raw_artifact = json.dumps(
+                artifact, sort_keys=True, separators=(",", ":")
+            ).encode()
+            review = {
+                "inspection": policy.inspect_074_preservation_measurements(
+                    bound_plan, raw_artifact
+                ),
+                "image_roles_checked": [
+                    "candidate.app",
+                    "candidate.migrate",
+                    "post_schema_fallback.app",
+                ],
+                "other_release_images": "not_verified",
+                "artifact": artifact,
+            }
         print(
             json.dumps(
                 {
                     "status": "passed_synthetic_only",
                     "activation_authorized": False,
                     "profile4_evidence": "unqualified",
-                    "auth_migration_source_and_rebuild": "matched_7e2",
+                    "prospective_fallback_sha": FALLBACK_SHA,
+                    "fallback_qualified": False,
+                    "auth_migration_source_and_rebuild": "matches_prospective_fallback_source_only",
                     "069_runner_and_validator": "passed_with_synthetic_recovery_metadata",
                     "post_069": measured,
+                    "plan_bound_preservation_review": review,
                     "final_writer_fence_after_074": "not_qualified",
                     "real_recovery_point_marker_and_images": "not_verified",
                     "restore": "not_performed",
