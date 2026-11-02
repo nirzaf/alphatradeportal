@@ -1292,7 +1292,7 @@ def compose(source, override, *args):
                str(source / '.release.env'), '-p', 'ckc', '-f', str(source / 'docker-compose.yml'),
                '-f', str(source / 'docker-compose.prod.yml'), '-f', str(override), *args)
 
-def isolated_migration(source, override, prepared, db, service):
+def isolated_migration(source, override, prepared, db, service, *, revision=None):
     from urllib.parse import urlsplit, urlunsplit
     require(sql(db, 'SHOW listen_addresses') == 'localhost', 'DB must remain loopback fenced')
     collect_fence()
@@ -1303,6 +1303,11 @@ def isolated_migration(source, override, prepared, db, service):
     if service == 'migrate':
         require(command == ['alembic', '-c', '/code/alembic.ini', 'upgrade', 'head'],
                 'migration command differs from the checked Alembic configuration')
+    if revision is not None:
+        require(service == 'migrate' and type(revision) is str and
+                re.fullmatch('[0-9]{3}_[a-z0-9_]+', revision) is not None,
+                'invalid explicit Alembic checkpoint')
+        command = [*command[:-1], revision]
     environment = dict(rendered.get('environment', {}))
     if service == 'migrate':
         require(not ({'PATH', 'PYTHONPATH', 'PYTHONHOME', 'PYTHONUSERBASE'} & set(environment)),
@@ -1332,6 +1337,49 @@ def isolated_migration(source, override, prepared, db, service):
     finally:
         path.unlink(missing_ok=True)
     collect_fence()
+
+def migrate_074_revisions(plan, result, source, override, prepared, db, stage, product_identity):
+    """Future 074 path: separate commits under one uninterrupted writer fence."""
+    require(plan.get('version') == 4 and canonical(plan) == result.get('plan_sha256'),
+            '074 checkpoint plan binding mismatch')
+    require(STATE_FILE is not None and STATE_FILE.parent == stage and
+            runtime_state().get('db') == db and re.fullmatch('[0-9a-f]{64}', db) is not None,
+            '074 checkpoint database identity mismatch')
+    protected(TOOL)
+    spec = importlib.util.spec_from_file_location('recovery_release_plan', TOOL)
+    require(spec is not None and spec.loader is not None, 'recovery validator unavailable')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    profile = module.plan_profile(4)
+    chain = list(profile['migration_chain'])
+    require(result.get('migration_chain') == chain and
+            plan.get('pre_schema') == chain[0] and plan.get('target_schema') == chain[-1],
+            '074 checkpoint chain differs from the reviewed profile')
+    require(all(not (stage / ('migration-checkpoint-' + revision + '.json')).exists() and
+                not (stage / ('migration-checkpoint-' + revision + '.json')).is_symlink()
+                for revision in chain[1:]), '074 checkpoint evidence already exists; root review required')
+    previous = chain[0]
+    require(sql(db, 'SELECT version_num FROM alembic_version') == previous,
+            '074 checkpoint execution requires the original pre-schema')
+    for revision in chain[1:]:
+        verify_503()
+        collect_fence()
+        require(sql(db, 'SELECT version_num FROM alembic_version') == previous,
+                'schema changed between 074 checkpoints')
+        isolated_migration(source, override, prepared, db, 'migrate', revision=revision)
+        require(sql(db, 'SELECT version_num FROM alembic_version') == revision,
+                'Alembic checkpoint did not commit the expected revision')
+        observed = json.loads(sql(db, PRODUCT_IDENTITY_SQL))
+        require(canonical(observed) == canonical(product_identity),
+                'product identities changed at Alembic checkpoint; maintenance retained')
+        collect_fence()
+        verify_503()
+        record = {'plan_sha256': result['plan_sha256'], 'database_container': db,
+                  'from_revision': previous, 'revision': revision,
+                  'product_identity': observed, 'observed_at': datetime.now(timezone.utc).isoformat()}
+        write_private_file_once(stage / ('migration-checkpoint-' + revision + '.json'),
+                                (json.dumps(record, sort_keys=True) + '\n').encode())
+        previous = revision
 
 def runtime_override(stage, role, prepared):
     images = prepared['sources'][role]['images']
@@ -1444,7 +1492,10 @@ def activate_steps(plan, stage, prepared, db, result):
     run('python3', str(source / 'scripts/check_migration_safety.py'), '--root', str(source))
     product_identity = (observe_product_identity(stage, plan, result, db, 'before')
                         if plan.get('version') == 4 else None)
-    isolated_migration(source, override, prepared, db, 'migrate')
+    if plan.get('version') == 4:
+        migrate_074_revisions(plan, result, source, override, prepared, db, stage, product_identity)
+    else:
+        isolated_migration(source, override, prepared, db, 'migrate')
     require(sql(db, 'SELECT version_num FROM alembic_version') == plan['target_schema'],
             'target schema not committed')
     if product_identity is not None:

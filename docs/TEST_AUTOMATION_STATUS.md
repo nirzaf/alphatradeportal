@@ -1254,12 +1254,26 @@ fence or preservation of production products.
 Focused continuation tests exercise the protected-record binding, source
 ancestry boundary, tampering failures and same-attempt retry using synthetic
 records; they do not activate production.
+The final disposable-database fence rejects remaining rehearsal processes,
+database clients, changed ownership and the wrong schema. Focused negative tests
+exercise each rejection; production fence qualification remains separate.
+The optional whole-service startup probe uses the review plan's exact
+backend/auth/nginx image sets and build domain. It measures readiness, portal
+assets, JWKS routing and unauthenticated Admin denial on the internal fixture
+network; authenticated workflows and worker execution remain separate gates.
+The guarded 074 operator checkpoint tests exercise sequential revision commands
+and stop after migration, schema, product-ID, fence or checkpoint-write failures.
+Earlier checkpoint records remain intact. These tests do not activate production.
 Focused operator tests exercise the draft product-ID comparison and failure
 handling. The check remains inactive while the 074 profile is review-only.
-An isolated 058-to-074 rehearsal also passed the existing 069 checks, measured
-the later synthetic migrations and exercised authorization and attribution
-behavior. Its candidate and fallback application checks used the same local
-image; this is not a qualified distinct production fallback or release receipt.
+An earlier isolated 058-to-074 rehearsal passed the existing 069 checks and
+exercised later migrations, authorization and attribution using one local image
+for both roles. A subsequent AMD64 rehearsal used distinct candidate `b3d51c22`
+and prospective fallback `a44f5e37` images bound to supplied recovery records.
+Both backend/auth/nginx sets passed startup and 14 HTTP probes each on schema
+074, followed by a zero-client disposable-database fence. This is synthetic
+evidence; live activation, authenticated workflows and worker jobs remain
+separate from these startup probes. Neither run qualifies a production receipt.
 The review-only preservation supplement binds synthetic per-revision row,
 manifest and sequence measurements to a supplied plan and image identities.
 It excludes two tables intentionally changed by 072; their behavior and the

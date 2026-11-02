@@ -68,6 +68,18 @@ def test_draft_pins_distinct_074_source_and_all_required_check_categories(draft_
         not path.startswith(("backend/app/", "auth-service/src/", "buyers-frontend/src/"))
         for path in profile["compatible_source_diff_allowlist"]
     )
+    assert all(
+        not path.startswith("admin-frontend/src/") or "/test/" in path
+        for path in profile["compatible_source_diff_allowlist"]
+    )
+    assert {
+        "admin-frontend/src/test/PasswordRecovery.test.tsx",
+        "backend/tests/test_migration_safety.py",
+        "backend/tests/test_recovery_074_legacy_consent_review.py",
+        "backend/tests/test_recovery_control_plane.py",
+        "docs/RELIABILITY.md",
+        "scripts/alphatrade_recovery_controller.py",
+    } <= set(profile["compatible_source_diff_allowlist"])
 
 
 @pytest.mark.parametrize(

@@ -166,6 +166,7 @@ def test_changed_product_id_set_stops_before_listener_restore(
     monkeypatch.setattr(
         operator, "isolated_migration", lambda _s, _o, _p, _db, service: events.append(service)
     )
+    monkeypatch.setattr(operator, "migrate_074_revisions", lambda *_args: events.append("migrate"))
     monkeypatch.setattr(
         operator,
         "observe_product_identity",

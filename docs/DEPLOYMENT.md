@@ -74,6 +74,27 @@ The review runner additionally emits plan/image-bound measurements for migration
 late-observation rejection, withdrawal and retention. The inspectors reject
 changed bindings and inconsistent observations; their output remains synthetic
 review evidence and never qualifies a release receipt.
+After the 074 application probes, the runner requires the owned disposable
+database to be the only running rehearsal process, with schema 074 and no other
+database clients. This local measurement does not establish the production
+writer, host-job, ingress, Neon or storage fence.
+With `--review-plan` and `--service-domain` set to the image build domain, the
+runner also starts each bound backend/auth/nginx set with disposable RustFS,
+synthetic credentials and certificates on the internal fixture network. It
+publishes no host ports. The probes cover readiness, all three portal asset
+routes, auth JWKS routing and unauthenticated Admin denial. They do not exercise
+authenticated portal workflows, production secrets or production worker jobs.
+The isolated nginx fixture adds its owned internal-network gateway route before
+the normal entrypoint, using `NET_ADMIN` only in that disposable container; the
+Docker network remains internal. RustFS temporary directories belong to its
+image UID, and auth reuses the owned migration fixture's synthetic encryption
+secret so existing JWKS rows can be read. No production setting is changed.
+The guarded 074 operator path executes the reviewed revision chain one target
+at a time within one maintenance window. Each step checks the prior and committed
+revision, the writer fence and the unchanged product-ID digest, then writes a
+private checkpoint record. A failed migration, changed schema or product set,
+lost fence or unwritable record stops subsequent revisions. This implementation
+does not qualify profile 4 or permit replay of a partially committed attempt.
 The optional `--original-marker`, `--original-prepared` and
 `--original-runtime-state` inputs require a complete set with `--review-plan`.
 Their exact bytes must match the plan, and original pre-change image IDs must
