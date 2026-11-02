@@ -90,6 +90,47 @@ the subsequent Production CD run failed because a recovery-controlled activation
 was pending root review. This observation predates the current handoff changes and
 is not proof of a production deployment or of the current local candidate.
 
+## Current release and remaining acceptance — 2 November 2026
+
+Production was activated on application `78e36f648e7ba71b19a45e532b326e0dc69ec6ea`
+and schema `074_promotion_attribution`. All 16 ordered 059–074 migration
+checkpoints were recorded. The protected 069 continuation, verified Recovery
+Point `RP-20261102-191942`, native candidate/fallback rehearsal and exact clean
+candidate `check:phase` / `test:ci` passed before cutover. Post-schema fallback:
+`a52da3484f8b981711f2b26009f67c8c7d42cf32`. Recovery remains forward-only;
+no operational database restore is claimed.
+
+Live verification at 20:10 UTC found Buyer/Admin/Super Admin HTTPS 200, API
+readiness 200 with the exact release, JWKS 200, unauthenticated Admin access 401,
+and advancing notification/media/maintenance heartbeats. Product/order counts
+remained 2,090/3. Maintenance ended, the pending marker cleared and both deployment
+locks were available. Monitoring restoration required read-only health-tool
+mounts for Loki; deployment code-directory permissions were corrected for the
+notification worker. Retained runtime overrides are part of the operational
+handoff. Neon remains paused pending DDL alignment.
+
+Exact-candidate evidence: auth 152, PostgreSQL integration 1,576, built PWA 16,
+and blocking browser 219 passed with one existing skip. The password-reset race
+fix is included. User confirmation verified the removed Admin manual navigation.
+Live authenticated cross-feature acceptance, physical devices and independent
+privacy/restore acceptance remain open. Inventory opening and feature activation
+are separate from deploying schema 074; no inventory enablement is implied.
+
+Earlier statements below that migrations 069/074, source qualification, writer
+fencing or production activation have not occurred are historical snapshots,
+not the current release state. T062's candidate qualification/deployment portion
+is completed by this evidence; its remaining acceptance is as stated above.
+The eight open parent requirements remain open until their own exit criteria
+are met. External delivery stays disabled where explicitly deferred.
+
+**G8-04 correction implemented locally:** update-prompt usability now explains the
+signed-in/edited-work blocker before interaction, disables the unavailable action,
+retains Later, and preserves safe activation and cross-window locking. All 16
+built-output PWA browser cases passed across the three portals, including dirty
+work protection, Later, safe upgrade/rollback and cross-window deferral. The phase
+gate passed. This correction has not been deployed; it is separate from the
+completed release above.
+
 ## Overall Business Objectives & Requirements Framework
 
 The 51 requirements in the AlphaTradeCentre Implementation Checklist define the intended capabilities of the platform, showing what each feature does (purpose) and the business result it should achieve (objective). These describe intended capabilities across the full functional scope, not necessarily features already deployed to production.

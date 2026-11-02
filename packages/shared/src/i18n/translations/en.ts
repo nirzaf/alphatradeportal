@@ -261,6 +261,10 @@ export const en = {
   pwaChecking: "Checking connection…",
   pwaUnavailable: "The server is unavailable. Please try again.",
   pwaUpdateAvailable: "Update available",
+  pwaUpdateSignOut:
+    "Sign out before updating. Save your work first; you can dismiss this notice with Later.",
+  pwaUpdateFinishWork:
+    "Finish your current work, then close and reopen this window before updating.",
   pwaUpdateNow: "Update now",
   pwaLater: "Later",
   pwaUpdateSafety:

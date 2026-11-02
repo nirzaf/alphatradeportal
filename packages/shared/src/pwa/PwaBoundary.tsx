@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useIsMutating, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "../contexts/AuthContext";
 import { useLanguage } from "../i18n";
 import { useModalFocus } from "../components/common/Dialog";
@@ -37,6 +37,8 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
   const { t } = useLanguage();
   const { user, loading, refreshUser, authReadState } = useAuth();
   const client = useQueryClient();
+  const mutationCount = useIsMutating();
+  const [edited, setEdited] = useState(false);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [needsValidation, setNeedsValidation] = useState(() => !navigator.onLine);
   const [checking, setChecking] = useState(false);
@@ -92,6 +94,7 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
     const changed = (event: Event) => {
       if (event.isTrusted) {
         dirty.current = true;
+        setEdited(true);
         blockUpdates.current = true;
       }
     };
@@ -281,6 +284,11 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
     }
     holdWindow();
   };
+  const updateBlockReason = user
+    ? "pwaUpdateSignOut"
+    : edited || mutationCount > 0 || loading
+      ? "pwaUpdateFinishWork"
+      : undefined;
   const blocked =
     !online || needsValidation || checking || updating || authReadState === "unavailable";
   useModalFocus(connectionRef, enabled && blocked, () => {});
@@ -370,12 +378,18 @@ function EnabledPwaBoundary({ children, enabled, release, publicOfflineContent }
         >
           <p className="font-semibold">{t("pwaUpdateAvailable")}</p>
           <p className="my-3 text-sm">{t("pwaUpdateSafety")}</p>
-          {deferred && <p className="mb-3 text-sm">{t("pwaUpdateDeferred")}</p>}
+          {(updateBlockReason || deferred) && (
+            <p id="pwa-update-reason" className="mb-3 text-sm" role="status">
+              {t(updateBlockReason ?? "pwaUpdateDeferred")}
+            </p>
+          )}
           <div className="flex gap-3">
             <Button
               type="button"
               variant="secondary"
               loading={requestingUpdate}
+              disabled={Boolean(updateBlockReason)}
+              aria-describedby={updateBlockReason || deferred ? "pwa-update-reason" : undefined}
               onClick={() => void update()}
             >
               {t("pwaUpdateNow")}

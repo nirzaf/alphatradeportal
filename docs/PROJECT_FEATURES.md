@@ -1251,6 +1251,10 @@ their registers.
 
 ### 22.1 Current-release behavior notes
 
+Locally implemented PWA prompt correction (not deployed): signed-in and edited-work states explain
+why Update now is unavailable and disable that action. Later remains available;
+activation guards and cross-window locking remain mandatory.
+
 Local password-reset correction: credential-based session creation is bound to
 its request-local credential generation, checked again after insertion. Email
 and SMS resets sweep sessions again after the credential transaction commits,
@@ -2051,6 +2055,10 @@ Catalog robustness owns `backend/app/modules/catalog/validation.py`,
 security decisions are in [Catalog robustness](./CATALOG_ROBUSTNESS.md).
 
 ### 24.2 Feature → files
+
+PWA update eligibility and explanatory messages: `packages/shared/src/pwa/PwaBoundary.tsx`,
+`packages/shared/src/i18n/translations/`, `packages/shared/test/PwaBoundary.test.tsx`
+and the built-output browser scenarios in `e2e/pwa.spec.ts`.
 
 Password-reset/session ordering is owned by `auth-service/src/auth-factory.ts`;
 `auth-service/test/credential-reset-race.integration.test.ts` exercises real HTTP
