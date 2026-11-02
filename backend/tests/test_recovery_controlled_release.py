@@ -833,13 +833,14 @@ def test_schema_068_fallback_boundary_rejects_unreviewed_source(
         operator.assert_post_schema_fallback_boundary(plan, result)
 
 
+@pytest.mark.parametrize("version", [2, 4])
 @pytest.mark.parametrize("missing_service", [None, "worker-media"])
 def test_schema_068_bootstrap_build_binds_exact_compose_image_set(
-    operator, tmp_path, monkeypatch, missing_service
+    operator, tmp_path, monkeypatch, missing_service, version
 ):
     from scripts.recovery_release_plan import plan_profile
 
-    profile = plan_profile(2)
+    profile = plan_profile(version)
     operator.ROOT = tmp_path
     operator.APP = tmp_path / "app"
     operator.APP.mkdir()
@@ -885,7 +886,7 @@ def test_schema_068_bootstrap_build_binds_exact_compose_image_set(
 
     monkeypatch.setattr(operator, "run", run)
     plan = {
-        "version": 2,
+        "version": version,
         "pre_change_sha": operator.PRE,
         "approved_candidate_sha": "c" * 40,
         "target_schema": profile["target_schema"],
@@ -893,7 +894,7 @@ def test_schema_068_bootstrap_build_binds_exact_compose_image_set(
         "source_images": {"pre_change": pre_images},
     }
     result = {
-        "plan_version": 2,
+        "plan_version": version,
         "image_sets": {role: list(services) for role, services in profile["image_sets"].items()},
         "compatible_source_diff_allowlist": list(profile["compatible_source_diff_allowlist"]),
     }
@@ -2532,3 +2533,73 @@ def test_fence_host_jobs_keeps_helper_metadata_and_original_snapshot(host_mask_f
     assert final["unit_masks"][name]["kind"] == "local"
     assert final["unit_masks"][name]["phase"] == "masked"
     assert final["introduced_masks"] == [name]
+
+
+@pytest.mark.parametrize(
+    "damage",
+    [
+        None,
+        "sha",
+        "dirty",
+        "missing_check",
+        "failed_check",
+        "wrong_command",
+        "log_changed",
+        "future",
+        "extra",
+    ],
+)
+def test_direct_release_requires_complete_exact_candidate_verification(
+    operator, tmp_path, monkeypatch, damage
+):
+    from datetime import datetime, timezone
+
+    operator.ROOT = tmp_path
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    directory = tmp_path / "input/verification-logs"
+    directory.mkdir(parents=True)
+    raw = b"synthetic successful test log\n"
+    checksum = hashlib.sha256(raw).hexdigest()
+    log = directory / (checksum + ".log")
+    log.write_bytes(raw)
+    log.chmod(0o600)
+    plan = {"approved_candidate_sha": "a" * 40}
+    record = {
+        "kind": "local_exact_candidate",
+        "head_sha": "a" * 40,
+        "status": "completed",
+        "conclusion": "success",
+        "worktree_clean": True,
+        "source_archive_sha256": "b" * 64,
+        "completed_at": "2026-11-02T12:00:00Z",
+        "checks": {
+            name: {
+                "command": ["corepack", "pnpm", "run", name],
+                "exit_code": 0,
+                "log_sha256": checksum,
+            }
+            for name in ("check:phase", "test:ci")
+        },
+    }
+    if damage == "sha":
+        record["head_sha"] = "c" * 40
+    elif damage == "dirty":
+        record["worktree_clean"] = False
+    elif damage == "missing_check":
+        del record["checks"]["test:ci"]
+    elif damage == "failed_check":
+        record["checks"]["test:ci"]["exit_code"] = 1
+    elif damage == "wrong_command":
+        record["checks"]["test:ci"]["command"][-1] = "test:e2e:native"
+    elif damage == "log_changed":
+        log.write_bytes(b"different run")
+    elif damage == "future":
+        record["completed_at"] = "2026-11-03T12:00:00Z"
+    elif damage == "extra":
+        record["skip_checks"] = True
+    now = datetime(2026, 11, 2, 13, tzinfo=timezone.utc)
+    if damage:
+        with pytest.raises(ValueError):
+            operator.validate_release_verification(record, plan, now=now)
+    else:
+        operator.validate_release_verification(record, plan, now=now)

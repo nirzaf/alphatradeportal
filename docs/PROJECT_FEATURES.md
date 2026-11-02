@@ -1830,12 +1830,16 @@ After the 074 probes, the runtime runner measures that only its owned disposable
 database remains running, at schema 074 with no other database clients. This
 check covers local rehearsal cleanup and does not qualify the live writer fence.
 The runtime runner's optional `--service-domain` startup probe boots each
-review-plan-bound backend/auth/nginx set with disposable storage, checks
-readiness and portal assets, and probes auth/API routing without host ports.
-It is separate from authenticated workflow and production worker acceptance.
+review-plan-bound backend/auth/nginx set with disposable storage, executes each
+set's auth migration and storage initializer, checks readiness and portal assets,
+and requires advancing heartbeats without restarts from notification, media and
+maintenance workers. Authenticated workflows and live production acceptance
+remain separate. `--receipt-directory` retains complete isolated 074 outputs
+validated against the bound plan. The root operator requires this evidence,
+exact candidate verification and its protected continuation/live-fence checks.
 The guarded operator's `migrate_074_revisions` path commits one reviewed revision
 at a time and records schema, product-ID and fence checkpoints under a single
-maintenance window. Profile 4 remains review-only pending activation qualification.
+maintenance window. An isolated receipt does not authorize production activation.
 The optional `--evidence-directory` retains the original synthetic 069 receipt,
 verbatim artifacts and raw 074 security observations in a new private directory.
 A checksum manifest is written last; this bundle does not authorize activation.

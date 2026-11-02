@@ -89,8 +89,8 @@ pre-fence container/restart-policy/listener snapshot at the reviewed pre-schema.
 In the latter case, it re-establishes the fence under both locks before migration.
 It preserves the prior marker before binding the exact new reviewed plan; it never
 clears a pending activation. Saved host-unit definitions are checked and retained.
-The schema-074 profile is review-only: no operator build, evidence validation,
-activation or 069-to-074 continuation is enabled.
+The schema-074 profile requires complete isolated evidence and a protected
+069-to-074 continuation with fresh recovery evidence and live writer fencing.
 Activate performs fencing and activation in one lock-holding process. Any failure
 after maintenance starts retains the lock and maintenance until operator review.
 Activation requirements and sequence:
@@ -626,21 +626,59 @@ def hold_mirror_lock():
         raise
     MIRROR_LOCKS.append(holder)
 
+def validate_release_verification(record, plan, now=None):
+    require(record.get('head_sha') == plan['approved_candidate_sha'] and
+            record.get('status') == 'completed' and record.get('conclusion') == 'success',
+            'exact candidate successful verification required')
+    if record.get('kind') != 'local_exact_candidate':
+        require(record.get('path') == '.github/workflows/release-gate.yml' and
+                type(record.get('id')) is int and record['id'] > 0,
+                'exact candidate green GitHub Release Gate evidence required')
+        return
+    require(set(record) == {'kind', 'head_sha', 'status', 'conclusion', 'worktree_clean',
+                            'source_archive_sha256', 'completed_at', 'checks'},
+            'local verification fields mismatch')
+    require(record['worktree_clean'] is True and
+            re.fullmatch('[0-9a-f]{64}', record['source_archive_sha256']) is not None,
+            'local verification must bind a clean immutable source archive')
+    now = now or datetime.now(timezone.utc)
+    try:
+        completed = datetime.fromisoformat(record['completed_at'].replace('Z', '+00:00'))
+        require(completed.utcoffset() is not None and
+                0 <= (now - completed).total_seconds() <= 86400,
+                'local verification must be fresh')
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError('invalid local verification completion time') from exc
+    checks = record['checks']
+    require(type(checks) is dict and set(checks) == {'check:phase', 'test:ci'},
+            'complete phase and CI-equivalent local checks required')
+    for name, check in checks.items():
+        require(type(check) is dict and set(check) == {'command', 'exit_code', 'log_sha256'} and
+                check['command'] == ['corepack', 'pnpm', 'run', name] and
+                type(check['exit_code']) is int and check['exit_code'] == 0 and
+                type(check['log_sha256']) is str and
+                re.fullmatch('[0-9a-f]{64}', check['log_sha256']) is not None,
+                'local verification check failed or has incomplete provenance')
+        path = protected(ROOT / 'input/verification-logs' / (check['log_sha256'] + '.log'))
+        require(stat.S_IMODE(path.stat().st_mode) == 0o600 and
+                0 < path.stat().st_size <= 64 * 1024 * 1024,
+                'invalid local verification log')
+        with path.open('rb') as stream:
+            checksum = hashlib.file_digest(stream, 'sha256').hexdigest()
+        require(checksum == check['log_sha256'], 'local verification log changed')
+
+
 def activation_gate(plan, result):
     global NGINX
-    require(plan.get('version') != 4,
-            'schema-074 profile is review-only; activation is not qualified')
+    require(plan.get('version') != 4 or result.get('evidence_status') == 'validated_isolated_outputs',
+            'schema-074 requires complete validated isolated evidence before activation')
     require(plan.get('recovery_mode') == 'forward_only_no_database_restore',
             'only the explicitly approved forward-only recovery mode is supported')
     # Existing authenticated root custody establishes provenance. Hashes prevent
     # artifact/code mixups; neither JSON assertions nor signatures prove a run.
     protected(ROOT / 'input/receipt.json')
     ci = read_protected(ROOT / 'input/release-gate.json')
-    require(ci.get('head_sha') == plan['approved_candidate_sha'] and
-            ci.get('status') == 'completed' and ci.get('conclusion') == 'success' and
-            ci.get('path') == '.github/workflows/release-gate.yml' and
-            type(ci.get('id')) is int and ci['id'] > 0,
-            'exact candidate green GitHub Release Gate evidence required')
+    validate_release_verification(ci, plan)
     review = read_protected(ROOT / 'input/activation-review.json')
     expected_review = {
         'action': result['review_action'],
@@ -670,6 +708,9 @@ def activation_gate(plan, result):
     stage = ROOT / ('prepared-' + result['plan_sha256'])
     prepared = read_protected(stage / 'prepared.json')
     require(prepared['plan_sha256'] == result['plan_sha256'], 'preparation plan mismatch')
+    if ci.get('kind') == 'local_exact_candidate':
+        require(ci['source_archive_sha256'] == prepared['sources']['candidate']['archive_sha256'],
+                'local verification source archive differs from prepared candidate')
     assert_post_schema_fallback_boundary(plan, result)
     require(set(prepared['sources']) == {'candidate', 'pre_change', 'post_schema_fallback'},
             'prepared source roles are incomplete or unexpected')
@@ -1822,7 +1863,7 @@ def bootstrap_build():
     request = read_protected(ROOT / 'input/build-request.json')
     require(set(request) == {'action', 'profile_version', 'approved_candidate_sha'} and
             request['action'] == 'BUILD_IMMUTABLE_RELEASE_INPUTS' and
-            type(request['profile_version']) is int and request['profile_version'] in (1, 2, 3) and
+            type(request['profile_version']) is int and request['profile_version'] in (1, 2, 3, 4) and
             re.fullmatch('[0-9a-f]{40}', request['approved_candidate_sha']) is not None,
             'exact root-reviewed candidate build request required')
     protected(TOOL)

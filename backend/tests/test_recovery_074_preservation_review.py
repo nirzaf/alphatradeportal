@@ -87,7 +87,7 @@ def test_plan_bound_preservation_review_never_qualifies_receipt(plan):
     assert result["activation_authorized"] is False
     assert result["receipt_qualified"] is False
     assert result["provenance"] == "caller_must_authenticate_runner"
-    with pytest.raises(policy.PlanError, match="rehearsal evidence is not qualified"):
+    with pytest.raises(policy.PlanError):
         policy.validate_evidence(plan, {}, {}, now=existing.NOW)
 
 

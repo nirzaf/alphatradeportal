@@ -60,9 +60,10 @@ honor attribution withdrawal, observation deletion, or retention after the new
 feature is used. Its no-op downgrade preserves facts; it does not establish a
 safe older application rollback. A release requires a verified Recovery Point,
 effective writer fencing and a separately demonstrated compatible recovery
-path. A review-only 074 planning profile exists, but it cannot validate a
-rehearsal receipt, build operator inputs, resume an activation or authorize a
-deployment. No 074 production qualification has been established.
+path. The 074 profile validates complete isolated receipts and supports protected
+069-to-074 continuation. This does not establish production activation: fresh
+Recovery Point evidence, exact source/images, root review, original-record
+continuity and the live writer fence remain mandatory.
 Its planning checks can compare supplied original activation records, but do
 not establish their provenance, live writer fence, product preservation or
 fallback compatibility. The forward-only release does not perform a restore.
@@ -934,7 +935,22 @@ original synthetic 069 plan/receipt/artifact bytes alongside the measured 074
 summary. It refuses existing paths, writes private files, and publishes a
 checksum manifest only after both artifacts have been flushed. A missing
 manifest denotes incomplete evidence. This archive remains non-authorizing;
-it is not an activation receipt or a verified production Recovery Point.
+it is not an activation receipt or a verified production Recovery Point. The
+separate `--receipt-directory <new-directory>` option requires a bound review
+plan and `--service-domain`; it emits plan/image-bound isolated outputs only after
+migration, preservation, consent/fallback, maintenance, final fixture fencing,
+auth/storage initialization and all worker heartbeat checks pass. The output
+still does not authorize production operations. The root operator refuses incomplete receipts and independently verifies the
+protected continuation, source provenance, fresh Recovery Point and live fence.
+
+For a directly operated release, protected `release-gate.json` may instead carry
+`kind: local_exact_candidate`, the exact candidate SHA and source-archive checksum,
+a clean-worktree result, completion time, and successful `check:phase` and
+`test:ci` command records. Each record binds a private log by SHA-256 under
+`input/verification-logs/`. The operator verifies both logs and requires the
+source archive to match its prepared candidate. This is an alternative execution
+location for the verification; it does not waive tests, receipt validation,
+Recovery Point freshness, fencing, or explicit root review.
 
 ### Forward-only recovery-controlled operator tooling
 
@@ -978,7 +994,7 @@ that exact restored state, the locked activation path re-establishes maintenance
 and writer fencing before migration. Any state that matches neither case is
 rejected before the pending marker is rebound. A replacement candidate must
 descend from the candidate in the preserved pending marker and must pass the
-same exact CI, image, Recovery Point, and rehearsal checks as a new activation.
+same exact candidate verification, image, Recovery Point, and rehearsal checks as a new activation.
 Resume preserves the original runtime snapshot and archives the superseded
 marker before binding the new plan; it never clears a pending marker or starts
 application services during preflight. Do not terminate a lock-holding failed
@@ -988,18 +1004,16 @@ maintenance and stop for root review.
 For a replacement plan, resume also verifies and carries the protected saved
 host-unit definitions referenced by the original runtime snapshot. Missing,
 modified or conflicting backups stop the continuation before marker rebinding.
-This safeguard does not qualify the review-only schema-074 profile.
-The draft 074 continuation also checks the original protected marker, prepared
+The 074 continuation also checks the original protected marker, prepared
 record and runtime snapshot against the plan, requires source ancestry, and
-rejects changes to migrations through 069. It remains blocked from activation
-until the exact-image rehearsal and remaining live gates are qualified.
+rejects changes to migrations through 069. Activation additionally requires the exact-image rehearsal and all live gates.
 
-The draft 074 activation path additionally compares a bounded count and
+The 074 activation path additionally compares a bounded count and
 SHA-256 digest of ordered product IDs before migration, after Alembic and after
 auth migration, while maintenance and the writer fence remain in place. A
 mismatch stops before writers resume. This does not establish equality of
 product contents or detect deletion followed by reinsertion of the same ID;
-it does not enable the unqualified 074 profile.
+it does not replace the other preservation and activation gates.
 
 Host-job fencing skips only uninstantiated systemd template definitions. Every
 concrete service, timer, path, or socket instance remains inspected. The Docker

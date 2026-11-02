@@ -385,7 +385,19 @@ def test_final_database_fence_rejects_remaining_processes_clients_or_wrong_datab
 def test_service_startup_uses_bound_images_and_rejects_changed_source(monkeypatch):
     sources = {"candidate": "a" * 40, "post_schema_fallback": "b" * 40}
     sets = {
-        role: {name: "sha256:" + str(index) * 64 for name in ("app", "auth-service", "nginx")}
+        role: {
+            name: "sha256:" + str(index) * 64
+            for name in (
+                "app",
+                "auth-service",
+                "nginx",
+                "auth-migrate",
+                "rustfs-init",
+                "worker",
+                "worker-media",
+                "worker-maintenance",
+            )
+        }
         for index, role in enumerate(sources, 1)
     }
     plan = {
@@ -404,6 +416,38 @@ def test_service_startup_uses_bound_images_and_rejects_changed_source(monkeypatc
     assert result["post_schema_fallback"]["sha"] == "b" * 40
     labels[sets["candidate"]["app"]] = "c" * 40
     with pytest.raises(ValueError, match="source label"):
+        runner.service_startup_images(plan, "example.test")
+
+
+@pytest.mark.parametrize(
+    "missing", ["auth-migrate", "rustfs-init", "worker", "worker-media", "worker-maintenance"]
+)
+def test_service_startup_requires_each_bound_one_off_and_worker_image(monkeypatch, missing):
+    services = (
+        "app",
+        "auth-service",
+        "nginx",
+        "auth-migrate",
+        "rustfs-init",
+        "worker",
+        "worker-media",
+        "worker-maintenance",
+    )
+    plan = {
+        "approved_candidate_sha": "a" * 40,
+        "post_schema_fallback_sha": "b" * 40,
+        "source_images": {
+            "candidate": {name: "sha256:" + "1" * 64 for name in services},
+            "post_schema_fallback": {name: "sha256:" + "2" * 64 for name in services},
+        },
+    }
+    del plan["source_images"]["candidate"][missing]
+    monkeypatch.setattr(
+        runner,
+        "image",
+        lambda _: {"Config": {"Labels": {"org.opencontainers.image.revision": "a" * 40}}},
+    )
+    with pytest.raises(KeyError, match=missing):
         runner.service_startup_images(plan, "example.test")
 
 

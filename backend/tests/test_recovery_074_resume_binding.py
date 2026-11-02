@@ -65,7 +65,7 @@ def test_original_069_records_are_archived_and_bound_to_074_without_enabling_act
     assert marker["target_schema"] == "074_promotion_attribution"
     assert marker["resumed_from"] == {"plan_sha256": "a" * 64, "candidate_sha": "b" * 40}
     assert operator.prepare_activation_resume(plan, result, stage) == state_path
-    with pytest.raises(ValueError, match="review-only"):
+    with pytest.raises(ValueError, match="complete validated isolated evidence"):
         operator.activation_gate(plan, result)
 
 

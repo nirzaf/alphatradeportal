@@ -4,7 +4,8 @@
 The full existing 069 runtime and its actual evidence validator run first with
 synthetic plan/Recovery Point fixtures. The same database is then advanced by
 the 074 migration image and exercised by both supplied 074 application images.
-No result from this program is a profile-4 receipt or an activation authority.
+With --receipt-directory, all measured checks are bound to a profile-4 receipt.
+Neither a receipt nor a review summary grants production activation authority.
 """
 
 from __future__ import annotations
@@ -48,7 +49,7 @@ RUNNER_CODE_FILES = (
 )
 
 
-def write_evidence_bundle(directory, summary, baseline):
+def write_json_bundle(directory, payloads, status):
     """Retain original measured inputs without converting them into authority.
 
     A fresh private directory prevents overwriting a previous run or following
@@ -56,7 +57,6 @@ def write_evidence_bundle(directory, summary, baseline):
     have no completion manifest and are never usable as completed evidence.
     """
     directory.mkdir(mode=0o700, parents=False, exist_ok=False)
-    payloads = {"summary.json": summary, "baseline-069.json": baseline}
     digests = {}
     for name, value in payloads.items():
         raw = (json.dumps(value, sort_keys=True, indent=2) + "\n").encode()
@@ -67,7 +67,7 @@ def write_evidence_bundle(directory, summary, baseline):
             os.fsync(stream.fileno())
         digests[name] = hashlib.sha256(raw).hexdigest()
     manifest = {
-        "status": "completed_non_authorizing_rehearsal",
+        "status": status,
         "activation_authorized": False,
         "artifacts_sha256": digests,
     }
@@ -82,6 +82,173 @@ def write_evidence_bundle(directory, summary, baseline):
         os.fsync(descriptor)
     finally:
         os.close(descriptor)
+
+
+def write_evidence_bundle(directory, summary, baseline):
+    write_json_bundle(
+        directory,
+        {"summary.json": summary, "baseline-069.json": baseline},
+        "completed_non_authorizing_rehearsal",
+    )
+
+
+def capture_receipt_fence(project, pg_image, plan):
+    measured = final_database_fence(project, pg_image)
+    ids = (
+        command(
+            "docker",
+            "ps",
+            "-aq",
+            "--filter",
+            "label=com.docker.compose.project=" + project,
+        )
+        .decode()
+        .split()
+    )
+    rows = json.loads(command("docker", "inspect", *ids))
+    facts = []
+    for row in rows:
+        labels = row["Config"].get("Labels") or {}
+        if labels.get("com.docker.compose.project") != project:
+            raise RuntimeError("receipt fence project mismatch")
+        service = labels.get("com.docker.compose.service")
+        if service == "db":
+            continue
+        if row["State"]["Running"] or row["State"]["ExitCode"] != 0:
+            raise RuntimeError("receipt fence contains running or failed process")
+        facts.append(
+            {
+                "service": service,
+                "project": project,
+                "container_id": row["Id"],
+                "state": row["State"]["Status"],
+            }
+        )
+    present = {row["service"] for row in facts}
+    for expected in plan["expected_fenced_inventory"]:
+        if expected["service"] not in present:
+            facts.append(
+                {
+                    "service": expected["service"],
+                    "project": project,
+                    "container_id": None,
+                    "state": "absent",
+                }
+            )
+    return {
+        "captured_at": datetime.now(timezone.utc).isoformat(),
+        "captured_container_facts": facts,
+        "active_database_writers": measured["clients"],
+        "active_storage_writers": measured["running_non_database_processes"],
+        "active_network_writer_peers": measured["running_non_database_processes"],
+        "stop_scope": "rehearsal_project_network_peers",
+        "docker_operation_scope": "project_only",
+        "external_project": "l4l_excluded",
+    }
+
+
+def make_074_receipt(policy, plan, baseline, measured, fence):
+    """Derive final outputs from both real measured phases, without activation."""
+    policy.validate_evidence(
+        baseline["plan"],
+        baseline["receipt"],
+        {name: raw.encode() for name, raw in baseline["artifacts_utf8"].items()},
+    )
+    observed = {
+        name: json.loads(raw)["observations"]
+        for name, raw in baseline["artifacts_utf8"].items()
+    }
+    profile = policy.plan_profile(4)
+    if (
+        plan["version"] != 4
+        or observed["migration"]["to"] != "069_staff_low_stock_alerts"
+        or set(measured["revisions"]) != set(profile["migration_chain"][-5:])
+    ):
+        raise RuntimeError("incomplete measured migration chain")
+    smokes = measured["security_smoke_measurements"]
+    for role, sha in (
+        ("candidate", plan["approved_candidate_sha"]),
+        ("fallback", plan["post_schema_fallback_sha"]),
+    ):
+        validate_smoke(smokes[role], sha)
+    if (
+        smokes["candidate"]["after_http_sha256"]
+        != smokes["fallback"]["before_http_sha256"]
+    ):
+        raise RuntimeError("074 fallback persisted state differs")
+    statuses = {
+        row["scenario"]: row["status"] for row in smokes["candidate"]["requests"]
+    }
+    observed["security"] = {
+        "revoked_session_status": statuses["revoked_session"],
+        "revoked_invoice_status": statuses["superseded_invoice"],
+        "restricted_request_status": statuses["restricted"],
+        "low_stock_ungranted_status": statuses["low_stock_settings_ungranted"],
+    }
+    fallback = smokes["fallback"]
+    observed["application_fallback"] = {
+        "release_sha": fallback["release_sha"],
+        "schema": fallback["schema"],
+        "registry_version": fallback["registry_version"],
+        "restricted_request_status": next(
+            row["status"]
+            for row in fallback["requests"]
+            if row["scenario"] == "restricted"
+        ),
+    }
+    observed["migration"] = {
+        "from": observed["migration"]["from"],
+        "to": measured["final_database_fence"]["revision"],
+        "registry_version": fallback["registry_version"],
+    }
+    observed["writer_fence"] = {
+        **fence,
+        "expected_inventory_sha256": policy.digest(plan["expected_fenced_inventory"]),
+    }
+    observed["post_069_preservation"] = measured["preservation_measurements"]
+    reviews = supplemental_reviews(
+        policy,
+        plan,
+        measured,
+        {
+            "candidate": plan["source_images"]["candidate"]["app"],
+            "migration": plan["source_images"]["candidate"]["migrate"],
+            "fallback": plan["source_images"]["post_schema_fallback"]["app"],
+        },
+        plan["approved_candidate_sha"],
+    )
+    observed["promotion_fallback"] = {
+        name: value["artifact"] for name, value in reviews.items()
+    }
+    observed["service_startup"] = measured["service_startup"]
+    binding = {
+        "plan_sha256": policy.digest(plan),
+        "source_images_sha256": policy.digest(plan["source_images"]),
+    }
+    artifacts = {
+        name: (
+            json.dumps(
+                {"check": name, **binding, "exit_code": 0, "observations": value},
+                sort_keys=True,
+                indent=2,
+            )
+            + "\n"
+        ).encode()
+        for name, value in observed.items()
+    }
+    receipt = {
+        "version": 1,
+        "runner": profile["runner"],
+        "isolation": "disposable_compose",
+        "rehearsal_project": baseline["receipt"]["rehearsal_project"],
+        "completed_at": datetime.now(timezone.utc).isoformat(),
+        **binding,
+        "outputs": {
+            name: hashlib.sha256(raw).hexdigest() for name, raw in artifacts.items()
+        },
+    }
+    policy.validate_evidence(plan, receipt, artifacts)
+    return receipt, artifacts
 
 
 def runner_code_hashes():
@@ -634,7 +801,16 @@ def service_startup_images(plan, domain):
         ("post_schema_fallback", plan["post_schema_fallback_sha"]),
     ):
         result[role] = {"sha": sha, "images": {}}
-        for service in ("app", "auth-service", "nginx"):
+        for service in (
+            "app",
+            "auth-service",
+            "nginx",
+            "auth-migrate",
+            "rustfs-init",
+            "worker",
+            "worker-media",
+            "worker-maintenance",
+        ):
             value = plan["source_images"][role][service]
             detail = image(value)
             if (detail["Config"].get("Labels") or {}).get(
@@ -740,7 +916,7 @@ def service_startup(project, pg_image, support, sets, domain, auth_migration_ima
                 "--network",
                 network,
                 "--network-alias",
-                aliases[service],
+                aliases.get(service, service),
                 "--label",
                 "alphatrade.rehearsal=" + project,
                 "--label",
@@ -765,6 +941,12 @@ def service_startup(project, pg_image, support, sets, domain, auth_migration_ima
             "AUTH_JWT_ISSUER": "http://api." + domain,
             "AUTH_JWT_AUDIENCE": "isolated-rehearsal",
         }
+        storage_env = {
+            "RUSTFS_ENDPOINT": "http://rustfs:9000",
+            "RUSTFS_ACCESS_KEY": "rehearsal",
+            "RUSTFS_SECRET_KEY": secret,
+        }
+        worker_records = {}
         try:
             start(
                 "rustfs",
@@ -777,6 +959,36 @@ def service_startup(project, pg_image, support, sets, domain, auth_migration_ima
                 ),
                 {"RUSTFS_ACCESS_KEY": "rehearsal", "RUSTFS_SECRET_KEY": secret},
             )
+            # Run each exact release set's real auth migration on schema 074.
+            auth_migration = start(
+                "auth-migrate",
+                bound["images"]["auth-migrate"],
+                env={
+                    **common,
+                    "NODE_ENV": "test",
+                    "AUTH_DATABASE_URL": "postgresql://rehearsal:"
+                    + password
+                    + "@test-db:5432/forward_test",
+                    "AUTH_BASE_URL": "http://api." + domain,
+                    "BETTER_AUTH_SECRET": auth_secret,
+                    "SUPER_ADMIN_OTP_EMAIL": "synthetic-super@example.com",
+                    "SMTP_FROM": "synthetic@example.com",
+                    "SMTP_USERNAME": "synthetic@example.com",
+                    "MAIL_PROVIDER": "disabled",
+                    "SMS_PROVIDER": "disabled",
+                },
+            )
+            if command("docker", "wait", auth_migration, timeout=240).strip() != b"0":
+                raise RuntimeError("bound auth migration failed")
+            # By this point RustFS has had the auth migration's startup time.
+            storage_init = start(
+                "rustfs-init",
+                bound["images"]["rustfs-init"],
+                env=storage_env,
+                args=("python", "/code/scripts/init-rustfs-bucket.py"),
+            )
+            if command("docker", "wait", storage_init, timeout=120).strip() != b"0":
+                raise RuntimeError("bound storage initialization failed")
             auth = start(
                 "auth-service",
                 bound["images"]["auth-service"],
@@ -876,11 +1088,92 @@ print(json.dumps({'requests':results,'scope':'startup_readiness_static_assets_an
                 stdin=json.dumps({"domain": domain, "sha": bound["sha"]}).encode(),
                 timeout=240,
             )
+            # Exercise each actual worker entrypoint and require two advancing
+            # heartbeats from this nonce run, never a pre-existing fixture row.
+            for service, group in (
+                ("worker", "notification"),
+                ("worker-media", "media"),
+                ("worker-maintenance", "maintenance"),
+            ):
+                identity = uuid4().hex
+                name = start(
+                    service,
+                    bound["images"][service],
+                    env={
+                        **common,
+                        **storage_env,
+                        "WORKER_GROUP": group,
+                        "WORKER_ID": identity,
+                        "DATABASE_URL": "postgresql+asyncpg://rehearsal:"
+                        + password
+                        + "@test-db:5432/forward_test",
+                        "AUTH_SERVICE_URL": "http://auth-ingress:3000",
+                        "AUTH_JWKS_URL": "http://auth-ingress:3000/api/auth/jwks",
+                        "INVOICE_SIGNING_SECRET": secret,
+                        "GEMINI_WORKER_ENABLED": "false",
+                        "GEMINI_BATCH_ENABLED": "false",
+                    },
+                    args=("python", "-m", "app.worker"),
+                )
+                worker_records[service] = {
+                    "container": name,
+                    "group": group,
+                    "heartbeat_name": "worker-" + group + ":" + identity,
+                }
+            heartbeat_probe = r"""
+import asyncio,json
+from sqlalchemy import text
+from app.platform.database.database import async_session
+cfg=json.loads(input())
+async def main():
+ first={}; result={}
+ for attempt in range(90):
+  async with async_session() as db:
+   for service,record in cfg.items():
+    row=(await db.execute(text('SELECT worker_group, heartbeat_at FROM worker_heartbeats WHERE worker_name=:name'),{'name':record['heartbeat_name']})).first()
+    if row is None:continue
+    if row[0]!=record['group']:raise RuntimeError('worker group mismatch')
+    first.setdefault(service,row[1])
+    if row[1]>first[service]:result[service]={'group':row[0],'first_heartbeat':first[service].isoformat(),'second_heartbeat':row[1].isoformat()}
+  if len(result)==len(cfg):return result
+  await asyncio.sleep(1)
+ raise RuntimeError('worker heartbeats did not advance')
+print(json.dumps(asyncio.run(main())))
+"""
+            worker_observations = json.loads(
+                command(
+                    "docker",
+                    "exec",
+                    "-i",
+                    app,
+                    "python",
+                    "-c",
+                    heartbeat_probe,
+                    stdin=json.dumps(worker_records).encode(),
+                    timeout=120,
+                )
+            )
+            for service, record in worker_records.items():
+                detail = json.loads(command("docker", "inspect", record["container"]))[
+                    0
+                ]
+                if (
+                    detail["Image"] != bound["images"][service]
+                    or detail["State"]["Running"] is not True
+                    or detail["RestartCount"] != 0
+                ):
+                    raise RuntimeError("bound worker did not remain stable")
+                worker_observations[service].update(
+                    image=detail["Image"], restart_count=0
+                )
             observations[role] = {
                 "images": bound["images"],
                 "source_sha": bound["sha"],
                 "observations": json.loads(raw),
                 "auth_container_started": bool(auth),
+                "auth_migration_exit_code": 0,
+                "storage_init_exit_code": 0,
+                "workers": worker_observations,
             }
         finally:
             for name in reversed(names):
@@ -1063,6 +1356,7 @@ def main():
     ):
         parser.add_argument("--" + item, required=True)
     parser.add_argument("--evidence-directory", type=Path)
+    parser.add_argument("--receipt-directory", type=Path)
     parser.add_argument("--review-plan", type=Path)
     parser.add_argument("--original-marker", type=Path)
     parser.add_argument("--original-prepared", type=Path)
@@ -1076,6 +1370,13 @@ def main():
         args.evidence_directory.exists() or args.evidence_directory.is_symlink()
     ):
         raise ValueError("evidence directory must not already exist")
+    if args.receipt_directory is not None:
+        if args.review_plan is None or args.service_domain is None:
+            raise ValueError(
+                "receipt requires a bound plan and complete service startup"
+            )
+        if args.receipt_directory.exists() or args.receipt_directory.is_symlink():
+            raise ValueError("receipt directory must not already exist")
     original_records = original_record_inputs(
         args.review_plan,
         {
@@ -1208,6 +1509,7 @@ def main():
         actual_validate = policy.validate_evidence
         measured = {}
         baseline_evidence = {}
+        final_receipt_fence = {}
 
         def validate_then_extend(plan_arg, receipt, artifacts):
             def extend(project):
@@ -1226,6 +1528,12 @@ def main():
             verified = validate_baseline_then_extend(
                 actual_validate, extend, plan_arg, receipt, artifacts
             )
+            if args.receipt_directory is not None:
+                final_receipt_fence.update(
+                    capture_receipt_fence(
+                        receipt["rehearsal_project"], pg_image, bound_plan
+                    )
+                )
             baseline_evidence.update(
                 scope="synthetic_058_to_069_baseline_only",
                 plan=plan_arg,
@@ -1290,7 +1598,9 @@ def main():
         summary = {
             "status": "passed_synthetic_only",
             "activation_authorized": False,
-            "profile4_evidence": "unqualified",
+            "profile4_evidence": "validated_isolated_outputs"
+            if args.receipt_directory
+            else "unqualified",
             "runner_code_sha256": initial_code_hashes,
             "prospective_fallback_sha": FALLBACK_SHA,
             "fallback_qualified": False,
@@ -1303,6 +1613,22 @@ def main():
             "real_recovery_point_marker_and_images": "not_verified",
             "restore": "not_performed",
         }
+        if args.receipt_directory is not None:
+            receipt, artifacts = make_074_receipt(
+                policy, bound_plan, baseline_evidence, measured, final_receipt_fence
+            )
+            write_json_bundle(
+                args.receipt_directory,
+                {
+                    "receipt.json": receipt,
+                    "code-provenance.json": initial_code_hashes,
+                    **{
+                        name + ".json": json.loads(raw)
+                        for name, raw in artifacts.items()
+                    },
+                },
+                "validated_isolated_074_outputs",
+            )
         if args.evidence_directory is not None:
             write_evidence_bundle(args.evidence_directory, summary, baseline_evidence)
         print(json.dumps(summary, sort_keys=True))
