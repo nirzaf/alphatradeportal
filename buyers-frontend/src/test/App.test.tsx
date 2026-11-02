@@ -11,10 +11,16 @@ const activeBuyer = {
   role: "buyer",
   status: "active",
 };
+let appUser: typeof activeBuyer | null = activeBuyer;
 
-const { mockedUseCatalogProduct, translate } = vi.hoisted(() => ({
+const { mockedUseCatalogProduct, promotionHook, translate } = vi.hoisted(() => ({
   mockedUseCatalogProduct: vi.fn(),
+  promotionHook: vi.fn(),
   translate: (key: string) => key,
+}));
+
+vi.mock("@/analytics/usePromotionAttribution", () => ({
+  usePromotionAttribution: promotionHook,
 }));
 
 vi.mock("@/api/buyerFeatures", () => ({
@@ -80,10 +86,12 @@ vi.mock("@/components/layout/Header", () => ({
   default: ({
     onOpenBuyerSection,
     onNotificationNavigate,
+    onPromotionPrivacy,
     setView,
   }: {
     onOpenBuyerSection: (section: "orders") => void;
     onNotificationNavigate: (destination: { kind: "order"; orderNumber: string }) => void;
+    onPromotionPrivacy?: () => void;
     setView: (view: "catalog") => void;
   }) => (
     <>
@@ -93,6 +101,11 @@ vi.mock("@/components/layout/Header", () => ({
       <button type="button" onClick={() => setView("catalog")}>
         Open catalog
       </button>
+      {onPromotionPrivacy && (
+        <button type="button" onClick={onPromotionPrivacy}>
+          Open promotion privacy
+        </button>
+      )}
       <button
         type="button"
         onClick={() => onNotificationNavigate({ kind: "order", orderNumber: "ORD-99" })}
@@ -217,6 +230,9 @@ vi.mock("@/components/common/TrackingDrawer", () => ({
   ),
 }));
 vi.mock("@/components/layout/MobileTabBar", () => ({ default: () => null }));
+vi.mock("@/components/landing/PublicLandingPage", () => ({
+  default: () => <div>Public landing</div>,
+}));
 
 vi.mock("@/contexts/CartContext", () => ({
   CartProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
@@ -224,12 +240,14 @@ vi.mock("@/contexts/CartContext", () => ({
 
 vi.mock("@alphatrade/shared/auth", () => ({
   authClient: {},
+  isSupportSession: () => false,
+  SUPPORT_SESSION_CHANGED: "atc:support-session-changed",
   getAccessTokenClaims: () => ({
     super_admin_elevated: true,
     super_admin_elevated_until: Math.floor(Date.now() / 1000) + 900,
   }),
   useAuth: () => ({
-    user: activeBuyer,
+    user: appUser,
     loading: false,
     authReadState: "ready",
     logout: vi.fn(),
@@ -275,6 +293,22 @@ vi.mock("@alphatrade/shared", () => ({
   AuthReadBoundaryScreen: () => null,
   FeedbackDialog: () => null,
   Toast: () => null,
+  Dialog: ({
+    children,
+    title,
+    onClose,
+  }: {
+    children: ReactNode;
+    title: string;
+    onClose: () => void;
+  }) => (
+    <div role="dialog" aria-label={title}>
+      {children}
+      <button type="button" onClick={onClose}>
+        Close promotion dialog
+      </button>
+    </div>
+  ),
   resolveLocalizedText: (value: string) => value,
   useLanguage: () => ({
     t: translate,
@@ -302,6 +336,8 @@ afterEach(cleanup);
 beforeEach(() => {
   localStorage.clear();
   activeBuyer.id = 1;
+  appUser = activeBuyer;
+  promotionHook.mockReset().mockReturnValue({ available: false, pending: null });
   vi.mocked(getSavedProductIds).mockReset().mockResolvedValue([]);
   vi.mocked(importLegacyFavorites)
     .mockReset()
@@ -317,7 +353,106 @@ beforeEach(() => {
   }));
 });
 
+function promotionState(overrides: Record<string, unknown> = {}) {
+  return {
+    available: true,
+    pending: null,
+    checked: false,
+    setChecked: vi.fn(),
+    attempted: false,
+    needsWithdrawal: false,
+    busy: false,
+    cleanupStarted: false,
+    grantUncertain: false,
+    conflict: false,
+    error: false,
+    consented: true,
+    withdrawalConfirmed: false,
+    consentError: false,
+    retryConsent: vi.fn(),
+    requireResolution: vi.fn(),
+    confirm: vi.fn(),
+    withdraw: vi.fn(),
+    dismiss: vi.fn(),
+    ...overrides,
+  };
+}
+
 describe("Buyer app workflow navigation", () => {
+  it("keeps late privacy availability out of the catalog and exposes withdrawal on demand", async () => {
+    const attribution = promotionState({ available: false });
+    promotionHook.mockImplementation(() => attribution);
+    window.history.replaceState({}, "", "/?category=Tea");
+    const view = render(<App />);
+    const catalog = await screen.findByTestId("catalog-view");
+    expect(screen.queryByRole("region", { name: "promotionPrivacyTitle" })).toBeNull();
+    attribution.available = true;
+    view.rerender(<App />);
+    expect(screen.getByTestId("catalog-view")).toBe(catalog);
+    expect(screen.queryByRole("region", { name: "promotionPrivacyTitle" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Open promotion privacy" }));
+    expect(screen.getByRole("dialog", { name: "promotionSettingsTitle" })).toBeTruthy();
+    fireEvent.click(screen.getByText("promotionPrivacyTitle"));
+    fireEvent.click(screen.getByRole("button", { name: "promotionWithdraw" }));
+    expect(attribution.withdraw).toHaveBeenCalledOnce();
+  });
+
+  it("shows pending confirmation after a linked product drawer closes", async () => {
+    const attribution = promotionState({
+      pending: { revisionId: "12345678-1234-4234-8234-123456789abc", encounteredAt: 123 },
+    });
+    promotionHook.mockReturnValue(attribution);
+    window.history.replaceState({}, "", "/?product=42");
+    render(<App />);
+    expect(await screen.findByRole("dialog", { name: "Product Deep-linked tea" })).toBeTruthy();
+    expect(screen.queryByRole("dialog", { name: "promotionSettingsTitle" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close product" }));
+    expect(await screen.findByRole("dialog", { name: "promotionSettingsTitle" })).toBeTruthy();
+    expect(screen.getByRole("checkbox")).toHaveProperty("checked", false);
+    expect(attribution.confirm).not.toHaveBeenCalled();
+  });
+
+  it("shows pending confirmation if the linked product cannot be loaded", async () => {
+    const attribution = promotionState({
+      pending: { revisionId: "12345678-1234-4234-8234-123456789abc", encounteredAt: 123 },
+    });
+    promotionHook.mockReturnValue(attribution);
+    let isFetching = true;
+    mockedUseCatalogProduct.mockImplementation(() => ({ data: undefined, isFetching }));
+    window.history.replaceState({}, "", "/?product=999");
+    const view = render(<App />);
+    expect(screen.queryByRole("dialog", { name: "promotionSettingsTitle" })).toBeNull();
+
+    isFetching = false;
+    view.rerender(<App />);
+    expect(await screen.findByRole("dialog", { name: "promotionSettingsTitle" })).toBeTruthy();
+    expect(attribution.confirm).not.toHaveBeenCalled();
+  });
+
+  it("does not close an unresolved attempt without an explicit resolution", async () => {
+    const attribution = promotionState({
+      pending: { revisionId: "12345678-1234-4234-8234-123456789abc", encounteredAt: 123 },
+      attempted: true,
+    });
+    promotionHook.mockReturnValue(attribution);
+    window.history.replaceState({}, "", "/");
+    render(<App />);
+    await screen.findByRole("dialog", { name: "promotionSettingsTitle" });
+    fireEvent.click(screen.getByRole("button", { name: "Close promotion dialog" }));
+    expect(screen.getByRole("dialog", { name: "promotionSettingsTitle" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toBe("promotionResolveBeforeClose");
+    expect(attribution.dismiss).not.toHaveBeenCalled();
+    expect(attribution.withdraw).not.toHaveBeenCalled();
+  });
+
+  it("does not load a product deep link before authentication", async () => {
+    appUser = null;
+    window.history.replaceState({}, "", "/?product=42");
+    render(<App />);
+    await screen.findByText("Public landing");
+    expect(mockedUseCatalogProduct).toHaveBeenLastCalledWith(null);
+  });
+
   it("keeps favorite controls unavailable after a failed saved-ID load and retries it", async () => {
     window.history.replaceState({}, "", "/");
     vi.mocked(getSavedProductIds)

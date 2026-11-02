@@ -8,14 +8,25 @@ import {
   useLanguage,
 } from "@alphatrade/shared";
 import { useState } from "react";
+import type { User } from "@alphatrade/shared";
+import type { PromotionAttribution } from "@/analytics/usePromotionAttribution";
+import PromotionConsentControl from "@/components/common/PromotionConsentControl";
 
 type AccountStatusProps = {
   status: string;
   reason?: string | null;
   changedAt?: string | null;
+  promotionAttribution?: PromotionAttribution;
+  promotionUser?: User;
 };
 
-export default function AccountStatusScreen({ status, reason, changedAt }: AccountStatusProps) {
+export default function AccountStatusScreen({
+  status,
+  reason,
+  changedAt,
+  promotionAttribution,
+  promotionUser,
+}: AccountStatusProps) {
   const { t, language } = useLanguage();
   const { logout } = useAuth();
   const [loggingOut, setLoggingOut] = useState(false);
@@ -75,6 +86,9 @@ export default function AccountStatusScreen({ status, reason, changedAt }: Accou
           <p className="text-sm text-slate-600 mb-6 leading-relaxed">
             {t("accountStatusSupportGuidance")}
           </p>
+        )}
+        {promotionAttribution && promotionUser && (
+          <PromotionConsentControl attribution={promotionAttribution} user={promotionUser} />
         )}
         <details className="my-4">
           <summary className="min-h-11 cursor-pointer font-bold">{t("securityTitle")}</summary>

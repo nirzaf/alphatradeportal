@@ -55,7 +55,7 @@ export function CatalogToolbar({
   );
 
   return (
-    <div className="sm:sticky sm:top-[69px] z-30 -mx-2 mb-3 flex min-w-0 flex-col gap-2 rounded-2xl bg-surface-subtle/95 px-2 py-2 backdrop-blur-md sm:mb-4 sm:gap-4 sm:py-3">
+    <div className="sm:sticky sm:top-[69px] z-30 -mx-2 mb-0 flex min-w-0 flex-col gap-2 rounded-2xl bg-surface-subtle/95 px-2 py-2 backdrop-blur-md sm:mb-4 sm:gap-4 sm:py-3">
       <div className="flex min-w-0 flex-col items-start gap-1 sm:block">
         <span className="hidden sm:inline text-[11px] font-extrabold uppercase tracking-wider text-brand">
           {t("tradeCatalog")}

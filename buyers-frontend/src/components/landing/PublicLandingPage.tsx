@@ -1,3 +1,4 @@
+import { Link, useLocation } from "react-router-dom";
 import {
   ArrowRight,
   BellRing,
@@ -33,6 +34,12 @@ function ContentCardView({ icon: Icon, title, description }: ContentCard) {
 
 export default function PublicLandingPage() {
   const { t } = useLanguage();
+  const location = useLocation();
+  const authDestination = (mode: "login" | "register") => {
+    const params = new URLSearchParams(location.search);
+    params.set("auth", mode);
+    return `/?${params.toString()}`;
+  };
 
   const objectives: ContentCard[] = [
     {
@@ -121,18 +128,18 @@ export default function PublicLandingPage() {
           </nav>
           <div className="flex items-center gap-2 sm:gap-3">
             <LanguageSwitcher />
-            <a
-              href="/?auth=login"
+            <Link
+              to={authDestination("login")}
               className="hidden rounded-xl px-3 py-2 text-sm font-extrabold text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft sm:inline-flex"
             >
               {t("signInToPortal")}
-            </a>
-            <a
-              href="/?auth=register"
+            </Link>
+            <Link
+              to={authDestination("register")}
               className="inline-flex min-h-11 items-center justify-center rounded-xl bg-brand px-4 py-2 text-sm font-extrabold text-white shadow-[0_8px_20px_rgba(237,28,36,.18)] transition hover:bg-brand-dark focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
             >
               {t("createBuyerAccount")}
-            </a>
+            </Link>
           </div>
         </div>
       </header>
@@ -153,19 +160,19 @@ export default function PublicLandingPage() {
                 {t("landingHeroBody")}
               </p>
               <div className="mt-9 flex flex-col gap-3 sm:flex-row">
-                <a
-                  href="/?auth=register"
+                <Link
+                  to={authDestination("register")}
                   className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-extrabold text-brand-dark transition hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40"
                 >
                   {t("createBuyerAccount")}
                   <ArrowRight aria-hidden="true" className="size-4" />
-                </a>
-                <a
-                  href="/?auth=login"
+                </Link>
+                <Link
+                  to={authDestination("login")}
                   className="inline-flex min-h-12 items-center justify-center rounded-xl border border-white/30 px-5 py-3 text-sm font-extrabold text-white transition hover:border-white hover:bg-white/10 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40"
                 >
                   {t("signInToPortal")}
-                </a>
+                </Link>
               </div>
               <p className="mb-0 mt-4 max-w-xl text-sm leading-6 text-white/60">
                 {t("landingCtaHint")}
@@ -270,13 +277,13 @@ export default function PublicLandingPage() {
                 {t("landingSecurityDesc")}
               </p>
             </div>
-            <a
-              href="/?auth=register"
+            <Link
+              to={authDestination("register")}
               className="inline-flex min-h-12 shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-5 py-3 text-sm font-extrabold text-brand-dark transition hover:bg-brand-soft focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-white/40"
             >
               {t("createBuyerAccount")}
               <ArrowRight aria-hidden="true" className="size-4" />
-            </a>
+            </Link>
           </div>
         </section>
       </main>
@@ -287,12 +294,12 @@ export default function PublicLandingPage() {
             <BrandLogo variant="white" className="h-9 w-auto" />
             <span className="text-xs font-bold text-white/60">{t("wholesaleMarketplace")}</span>
           </div>
-          <a
-            href="/?auth=login"
+          <Link
+            to={authDestination("login")}
             className="inline-flex w-fit rounded-md text-sm font-bold text-white/70 transition hover:text-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-soft"
           >
             {t("signInToPortal")}
-          </a>
+          </Link>
         </div>
       </footer>
     </div>

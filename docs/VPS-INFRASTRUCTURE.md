@@ -290,7 +290,7 @@ DDL and sequence counters do not replicate.
   activation steps. A narrowly scoped administrator-owned function returns only
   validated connection metadata to that owner; it never returns the password.
 - `scripts/neon-mirror.py` is the scheduled root-only catch-up runner. Its
-  `/etc/ckc-neon-mirror.env` and password file must be root-owned mode 0600. The
+  `/etc/ckc-neon-mirror.env` and password file must be root-owned mode 0600.
   Copy the qualified runner to root-only `/etc/ckc-neon-mirror/mirror-runtime.py`
   before installing its service, and record its SHA256. The service uses this
   stable copy so application rollback does not replace the hourly worker.

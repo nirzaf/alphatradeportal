@@ -9,12 +9,21 @@ import {
   getCitiesForDistrict,
 } from "@alphatrade/shared";
 import { useAuth } from "@alphatrade/shared/auth";
+import type { User } from "@alphatrade/shared";
+import type { PromotionAttribution } from "@/analytics/usePromotionAttribution";
+import PromotionConsentControl from "@/components/common/PromotionConsentControl";
 
 type ProfileSetupScreenProps = {
   onSwitchToSignIn: () => Promise<void>;
+  promotionAttribution?: PromotionAttribution;
+  promotionUser?: User;
 };
 
-export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScreenProps) {
+export default function ProfileSetupScreen({
+  onSwitchToSignIn,
+  promotionAttribution,
+  promotionUser,
+}: ProfileSetupScreenProps) {
   const { t, language } = useLanguage();
   const { refreshUser } = useAuth();
 
@@ -97,6 +106,17 @@ export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScr
 
     setSaving(true);
     try {
+      if (promotionAttribution?.pending) {
+        if (promotionAttribution.checked) {
+          if (!(await promotionAttribution.confirm())) return;
+        } else if (promotionAttribution.needsWithdrawal) {
+          promotionAttribution.requireResolution();
+          return;
+        } else if (!(await promotionAttribution.dismiss())) return;
+      } else if (promotionAttribution?.needsWithdrawal) {
+        promotionAttribution.requireResolution();
+        return;
+      }
       await createOnboardingProfile({
         business_name: form.business_name.trim(),
         contact_name: form.contact_name.trim(),
@@ -303,6 +323,14 @@ export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScr
               </div>
             </label>
 
+            {promotionAttribution && promotionUser && (
+              <PromotionConsentControl
+                attribution={promotionAttribution}
+                user={promotionUser}
+                profile
+              />
+            )}
+
             {error && (
               <div
                 className="p-3 rounded-xl border border-red-200 bg-red-50 text-red-700 text-xs font-medium"
@@ -316,7 +344,15 @@ export default function ProfileSetupScreen({ onSwitchToSignIn }: ProfileSetupScr
             <button
               type="submit"
               className="w-full min-h-11 mt-3 border-0 bg-brand text-white rounded-xl font-bold text-sm flex items-center justify-center hover:bg-brand-dark transition-colors disabled:opacity-60 cursor-pointer shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
-              disabled={saving}
+              disabled={
+                saving ||
+                promotionAttribution?.busy ||
+                Boolean(
+                  promotionAttribution?.pending &&
+                  promotionAttribution.checked &&
+                  promotionAttribution.consented === null,
+                )
+              }
             >
               {saving ? t("submitting") : t("submitForApproval")}
             </button>

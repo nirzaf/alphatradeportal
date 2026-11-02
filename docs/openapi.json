@@ -6,6 +6,55 @@
     "description": "Backend API for the ALPHA TRADE CENTRE wholesale buyers portal. Authentication uses EdDSA JWTs issued by the auth-service (Better Auth), verified against its JWKS endpoint. Protected routes require a valid bearer token; admin routes additionally require the Admin role and email OTP (`mfa: true` claim), or elevated Super Admin. Catalog Staff has explicit product/media/banner permissions only."
   },
   "paths": {
+    "/api/v1/admin/analytics/promotions/{revision_id}": {
+      "get": {
+        "tags": [
+          "promotion analytics"
+        ],
+        "summary": "Get Promotion Aggregate",
+        "operationId": "get_promotion_aggregate_api_v1_admin_analytics_promotions__revision_id__get",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "revision_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Revision Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionAggregate"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "description": "**Requires admin role and MFA.**"
+      }
+    },
     "/api/v1/admin/business-content": {
       "get": {
         "tags": [
@@ -9245,6 +9294,292 @@
         ]
       }
     },
+    "/api/v1/analytics/promotion-consent": {
+      "get": {
+        "tags": [
+          "promotion analytics"
+        ],
+        "summary": "Get Promotion Consent",
+        "operationId": "get_promotion_consent_api_v1_analytics_promotion_consent_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionConsentRead"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "promotion analytics"
+        ],
+        "summary": "Put Promotion Consent",
+        "operationId": "put_promotion_consent_api_v1_analytics_promotion_consent_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionConsentUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionConsent"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/analytics/promotion-consent/intents": {
+      "post": {
+        "tags": [
+          "promotion analytics"
+        ],
+        "summary": "Post Promotion Consent Intent",
+        "description": "Prepare an explicit consent choice without persisting an intent.",
+        "operationId": "post_promotion_consent_intent_api_v1_analytics_promotion_consent_intents_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionConsentIntentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionIntentResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/analytics/promotion-observations": {
+      "post": {
+        "tags": [
+          "promotion analytics"
+        ],
+        "summary": "Post Promotion Observation",
+        "operationId": "post_promotion_observation_api_v1_analytics_promotion_observations_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Promotion-Consent-Epoch",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "X-Promotion-Consent-Epoch"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionObservation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionObservationResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/promotion-observations/intents": {
+      "post": {
+        "tags": [
+          "promotion analytics"
+        ],
+        "summary": "Post Promotion Observation Intent",
+        "description": "Bind an approximate encounter to a bounded retry token after consent.",
+        "operationId": "post_promotion_observation_intent_api_v1_analytics_promotion_observations_intents_post",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Promotion-Consent-Epoch",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "X-Promotion-Consent-Epoch"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromotionObservationIntentRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PromotionObservationIntentResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/analytics/promotion-observations/{observation_id}": {
+      "delete": {
+        "tags": [
+          "promotion analytics"
+        ],
+        "summary": "Delete Promotion Observation",
+        "description": "Discard this Buyer's observation without withdrawing prior consent.",
+        "operationId": "delete_promotion_observation_api_v1_analytics_promotion_observations__observation_id__delete",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "observation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Observation Id"
+            }
+          },
+          {
+            "name": "X-Promotion-Consent-Epoch",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "X-Promotion-Consent-Epoch"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/business-content": {
       "get": {
         "tags": [
@@ -17741,8 +18076,7 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               }
             ],
             "title": "Price"
@@ -17800,8 +18134,7 @@
                 "minimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -17816,8 +18149,7 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -18633,7 +18965,6 @@
           },
           "spend": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Spend"
           },
           "orders": {
@@ -19254,7 +19585,6 @@
           },
           "price": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Price"
           },
           "pricedForQuantity": {
@@ -19270,8 +19600,7 @@
           "oldPrice": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -25426,7 +25755,6 @@
           },
           "total": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           },
           "items": {
@@ -25494,7 +25822,6 @@
           },
           "total": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           },
           "currency": {
@@ -25855,8 +26182,7 @@
                 "type": "number"
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -26040,7 +26366,6 @@
           },
           "unit_price": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Unit Price"
           },
           "price_unit": {
@@ -26095,8 +26420,7 @@
           "original_price": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -26107,8 +26431,7 @@
           "line_total": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -26196,7 +26519,6 @@
           },
           "amount": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Amount"
           },
           "status": {
@@ -26299,7 +26621,6 @@
           },
           "amount": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Amount"
           },
           "status": {
@@ -26368,17 +26689,14 @@
           },
           "grossOrderValue": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Grossordervalue"
           },
           "periodGrossOrderValue": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Periodgrossordervalue"
           },
           "averageOrderValue": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Averageordervalue"
           },
           "statusBreakdown": {
@@ -27228,7 +27546,6 @@
           },
           "grossOrderValue": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Grossordervalue"
           },
           "totalProducts": {
@@ -27782,12 +28099,10 @@
           },
           "expected": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Expected"
           },
           "current": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Current"
           },
           "expected_price_unit": {
@@ -28013,8 +28328,7 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               }
             ],
             "title": "Price"
@@ -28072,8 +28386,7 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -28253,8 +28566,7 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -28314,8 +28626,7 @@
                 "minimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -28330,8 +28641,7 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -28565,8 +28875,7 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               }
             ],
             "title": "Price"
@@ -28624,8 +28933,7 @@
                 "minimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -28640,8 +28948,7 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -28898,7 +29205,6 @@
           },
           "price": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Price"
           },
           "pricedForQuantity": {
@@ -28914,8 +29220,7 @@
           "oldPrice": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -29175,6 +29480,214 @@
         ],
         "title": "PromotionActionIn"
       },
+      "PromotionAggregate": {
+        "properties": {
+          "revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision Id"
+          },
+          "observations": {
+            "type": "integer",
+            "title": "Observations"
+          },
+          "registrations": {
+            "type": "integer",
+            "title": "Registrations"
+          },
+          "orders": {
+            "type": "integer",
+            "title": "Orders"
+          }
+        },
+        "type": "object",
+        "required": [
+          "revision_id",
+          "observations",
+          "registrations",
+          "orders"
+        ],
+        "title": "PromotionAggregate"
+      },
+      "PromotionConsent": {
+        "properties": {
+          "consented": {
+            "type": "boolean",
+            "title": "Consented"
+          },
+          "consent_epoch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Epoch"
+          },
+          "withdrawal_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawal Version"
+          }
+        },
+        "type": "object",
+        "required": [
+          "consented",
+          "consent_epoch",
+          "withdrawal_version"
+        ],
+        "title": "PromotionConsent"
+      },
+      "PromotionConsentIntentRequest": {
+        "properties": {
+          "consented": {
+            "type": "boolean",
+            "title": "Consented"
+          },
+          "expected_epoch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Epoch"
+          },
+          "expected_withdrawal_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Withdrawal Version"
+          },
+          "state_proof": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "State Proof",
+            "description": "The proof from the same consent GET as the expected state values."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "consented",
+          "expected_epoch",
+          "expected_withdrawal_version",
+          "state_proof"
+        ],
+        "title": "PromotionConsentIntentRequest"
+      },
+      "PromotionConsentRead": {
+        "properties": {
+          "consented": {
+            "type": "boolean",
+            "title": "Consented"
+          },
+          "consent_epoch": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Consent Epoch"
+          },
+          "withdrawal_version": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Withdrawal Version"
+          },
+          "state_proof": {
+            "type": "string",
+            "title": "State Proof",
+            "description": "Short-lived, session-bound proof of this consent state."
+          },
+          "state_proof_expires_in": {
+            "type": "integer",
+            "maximum": 900.0,
+            "minimum": 1.0,
+            "title": "State Proof Expires In",
+            "description": "Remaining proof lifetime in seconds at response generation."
+          }
+        },
+        "type": "object",
+        "required": [
+          "consented",
+          "consent_epoch",
+          "withdrawal_version",
+          "state_proof",
+          "state_proof_expires_in"
+        ],
+        "title": "PromotionConsentRead"
+      },
+      "PromotionConsentUpdate": {
+        "properties": {
+          "consented": {
+            "type": "boolean",
+            "title": "Consented"
+          },
+          "intent_token": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Intent Token"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "consented",
+          "intent_token"
+        ],
+        "title": "PromotionConsentUpdate"
+      },
+      "PromotionIntentResult": {
+        "properties": {
+          "intent_token": {
+            "type": "string",
+            "title": "Intent Token"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In"
+          }
+        },
+        "type": "object",
+        "required": [
+          "intent_token",
+          "expires_in"
+        ],
+        "title": "PromotionIntentResult"
+      },
       "PromotionListOut": {
         "properties": {
           "revisions": {
@@ -29203,6 +29716,102 @@
           "scheduleVersion"
         ],
         "title": "PromotionListOut"
+      },
+      "PromotionObservation": {
+        "properties": {
+          "revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision Id"
+          },
+          "observation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Observation Id"
+          },
+          "intent_token": {
+            "type": "string",
+            "maxLength": 2048,
+            "minLength": 1,
+            "title": "Intent Token"
+          },
+          "age_ms": {
+            "type": "integer",
+            "exclusiveMaximum": 2592000000.0,
+            "minimum": 0.0,
+            "title": "Age Ms",
+            "description": "Approximate, untrusted client-reported milliseconds since the link encounter; must match the age supplied when preparing the intent. Send only after explicit consent."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision_id",
+          "observation_id",
+          "intent_token",
+          "age_ms"
+        ],
+        "title": "PromotionObservation"
+      },
+      "PromotionObservationIntentRequest": {
+        "properties": {
+          "revision_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Revision Id"
+          },
+          "age_ms": {
+            "type": "integer",
+            "exclusiveMaximum": 2592000000.0,
+            "minimum": 0.0,
+            "title": "Age Ms",
+            "description": "Approximate, untrusted client-reported milliseconds since the link encounter. Send only after explicit consent and reuse this exact age on observation retries."
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "revision_id",
+          "age_ms"
+        ],
+        "title": "PromotionObservationIntentRequest"
+      },
+      "PromotionObservationIntentResult": {
+        "properties": {
+          "intent_token": {
+            "type": "string",
+            "title": "Intent Token"
+          },
+          "expires_in": {
+            "type": "integer",
+            "title": "Expires In"
+          },
+          "observation_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Observation Id"
+          }
+        },
+        "type": "object",
+        "required": [
+          "intent_token",
+          "expires_in",
+          "observation_id"
+        ],
+        "title": "PromotionObservationIntentResult"
+      },
+      "PromotionObservationResult": {
+        "properties": {
+          "accepted": {
+            "type": "boolean",
+            "title": "Accepted"
+          }
+        },
+        "type": "object",
+        "required": [
+          "accepted"
+        ],
+        "title": "PromotionObservationResult"
       },
       "PromotionProductOption": {
         "properties": {
@@ -29802,7 +30411,6 @@
           },
           "total": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           },
           "createdAt": {
@@ -30265,8 +30873,7 @@
           "current_price": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -30288,8 +30895,7 @@
           "historical_price": {
             "anyOf": [
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -30498,7 +31104,6 @@
           },
           "rate": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Rate"
           },
           "snapshotDate": {
@@ -33460,7 +34065,6 @@
           },
           "total": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           }
         },
@@ -33490,7 +34094,6 @@
           },
           "total": {
             "type": "string",
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Total"
           }
         },
@@ -36106,8 +36709,7 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               }
             ],
             "title": "Price"
@@ -36165,8 +36767,7 @@
                 "minimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -36181,8 +36782,7 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               },
               {
                 "type": "null"
@@ -36376,8 +36976,7 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               }
             ],
             "title": "Price"
@@ -36435,8 +37034,7 @@
                 "exclusiveMinimum": 0.0
               },
               {
-                "type": "string",
-                "pattern": "^(?!^[-+.]*$)[+-]?0*(?:\\d{0,12}|(?=[\\d.]{1,15}0*$)\\d{0,12}\\.\\d{0,2}0*$)"
+                "type": "string"
               },
               {
                 "type": "null"

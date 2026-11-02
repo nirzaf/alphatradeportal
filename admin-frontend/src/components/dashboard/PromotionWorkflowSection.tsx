@@ -5,6 +5,7 @@ import { Dialog, resolvePortalUrl, useLanguage } from "@alphatrade/shared";
 import { RequestError } from "@alphatrade/shared/api";
 import { notificationDestinationHref } from "@alphatrade/shared/api/notification-destinations";
 import type { CampaignAudience } from "@/api/businessContent";
+import PromotionOutcomesPanel from "./PromotionOutcomesPanel";
 import {
   broadcastPromotion,
   cancelPromotionSchedule,
@@ -38,6 +39,16 @@ const audienceFields = [
 ] as const;
 type AudienceField = (typeof audienceFields)[number][0];
 type AudienceInputs = Record<AudienceField, string>;
+
+function buyerPromotionUrl(revision: PromotionRevision): string {
+  const path = notificationDestinationHref(
+    { kind: "product", productId: revision.productId },
+    "buyer",
+  );
+  const url = new URL(path, resolvePortalUrl("buyer"));
+  url.hash = new URLSearchParams({ promotion: revision.revisionId }).toString();
+  return url.toString();
+}
 
 const emptyAudienceInputs: AudienceInputs = {
   province: "",
@@ -438,10 +449,11 @@ export default function PromotionWorkflowSection() {
   }
 
   async function copyText(text: string, success: string) {
+    setNotice("");
+    setError("");
     try {
       await navigator.clipboard.writeText(text);
       setNotice(success);
-      setError("");
     } catch {
       setError(t("promotionClipboardUnavailable"));
     }
@@ -449,23 +461,22 @@ export default function PromotionWorkflowSection() {
 
   async function shareApproved() {
     if (!selected || !canPublish) return;
-    const productPath = notificationDestinationHref(
-      { kind: "product", productId: selected.productId },
-      "buyer",
-    );
-    const productUrl = new URL(productPath, resolvePortalUrl("buyer")).toString();
+    setNotice("");
+    setError("");
+    const productUrl = buyerPromotionUrl(selected);
+    const caption = { en: selected.captionEn, ta: selected.captionTa, si: selected.captionSi }[
+      handoffLanguage
+    ];
     try {
       if (navigator.share) {
         await navigator.share({
           title: selected.productName,
-          text: { en: selected.captionEn, ta: selected.captionTa, si: selected.captionSi }[
-            handoffLanguage
-          ],
+          text: caption,
           url: productUrl,
         });
         setNotice(t("promotionShareReady"));
       } else {
-        await copyText(`${selected.captionEn}\n${productUrl}`, t("promotionLinkCopied"));
+        await copyText(`${caption}\n${productUrl}`, t("promotionLinkCopied"));
       }
     } catch (cause) {
       if (cause instanceof DOMException && cause.name === "AbortError") return;
@@ -533,11 +544,7 @@ export default function PromotionWorkflowSection() {
 
   const copyLink = useMemo(() => {
     if (!selected) return "";
-    const path = notificationDestinationHref(
-      { kind: "product", productId: selected.productId },
-      "buyer",
-    );
-    return new URL(path, resolvePortalUrl("buyer")).toString();
+    return buyerPromotionUrl(selected);
   }, [selected]);
   const whatsappHref = useMemo(() => {
     if (!selected) return "";
@@ -824,6 +831,8 @@ export default function PromotionWorkflowSection() {
                 )}
               </div>
             </div>
+
+            {selected && <PromotionOutcomesPanel revisionId={selected.revisionId} />}
 
             {selected && canPublish && (
               <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-4">

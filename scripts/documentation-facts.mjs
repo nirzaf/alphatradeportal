@@ -40,6 +40,8 @@ const DOCUMENTED_COMMAND =
 const TRACKED_COUNT_CLAIM = /(\d{2,3})\s+tracked\s+Markdown\s+files/gi;
 const CURRENT_HEAD_CLAIM =
   /(?:(?:is\s+the\s+)?(?<!then-)\bcurrent(?:\s+[a-z-]+){0,3}\s+(?:head|baseline)(?:\s+is)?\s*(?:[,:;=-]\s*)?(?:migration\s+)?`?(0\d{2})(?:_[a-z0-9_]+)?`?|`?(0\d{2})(?:_[a-z0-9_]+)?`?\s+(?:is\s+)?(?:the\s+)?(?<!then-)\bcurrent(?:\s+[a-z-]+){0,3}\s+(?:head|baseline))/gi;
+const MIGRATION_HEAD_BANNER =
+  /^[ \t]*(?:>\s*)?\*\*Backend migration head:\*\*\s*`(0\d{2}_[a-z0-9_]+)`/gim;
 
 /** Phrases that state how many mail templates exist. */
 export const TEMPLATE_COUNT_PHRASES = [
@@ -168,7 +170,13 @@ export function findCompetingHeadClaims(markdown, migrationHead) {
       findings.push({ line: lineNumberAt(markdown, match.index), revision });
     }
   }
-  return findings;
+  MIGRATION_HEAD_BANNER.lastIndex = 0;
+  for (const match of markdown.matchAll(MIGRATION_HEAD_BANNER)) {
+    if (match[1] !== migrationHead) {
+      findings.push({ line: lineNumberAt(markdown, match.index), revision: match[1] });
+    }
+  }
+  return findings.sort((a, b) => a.line - b.line);
 }
 
 /** Hard-coded tracked-Markdown counts that disagree with the real count. */

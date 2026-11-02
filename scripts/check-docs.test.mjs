@@ -231,6 +231,15 @@ describe("migration head drift", () => {
     assert.equal(findings[0].revision, "034");
   });
 
+  it("rejects a stale explicit migration-head banner even when the current head appears elsewhere", () => {
+    const stale = `> **Backend migration head:** \`034_old\`\n\nCurrent schema: \`${head}\`.\n`;
+    assert.deepEqual(findCompetingHeadClaims(stale, head), [{ line: 1, revision: "034_old" }]);
+    assert.deepEqual(
+      findCompetingHeadClaims("> **Backend migration head:** `045_other_revision`\n", head),
+      [{ line: 1, revision: "045_other_revision" }],
+    );
+  });
+
   it("accepts the derived head and historical revisions not called current", () => {
     assert.deepEqual(
       findCompetingHeadClaims(`> **Backend migration head:** \`${head}\`\n`, head),

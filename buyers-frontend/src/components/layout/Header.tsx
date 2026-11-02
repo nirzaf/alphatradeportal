@@ -24,6 +24,7 @@ import {
   Sparkles,
   LogOut,
   ShoppingCart,
+  ShieldCheck,
   Store,
   User as UserIcon,
   MessageSquare,
@@ -42,6 +43,8 @@ type Props = {
   onOpenBuyerSection: (section: "overview" | "orders" | "saved") => void;
   onLogout: () => void | Promise<void>;
   onProfile: () => void;
+  onPromotionPrivacy?: () => void;
+  promotionPending?: boolean;
   onFeedback?: () => void;
   onNotificationNavigate?: (destination: NotificationDestination) => void;
   businessContent: BusinessContent;
@@ -53,6 +56,8 @@ export default function Header({
   setCartOpen,
   onLogout,
   onProfile,
+  onPromotionPrivacy,
+  promotionPending = false,
   onFeedback,
   onNotificationNavigate = () => undefined,
   businessContent,
@@ -217,6 +222,32 @@ export default function Header({
             <ShoppingBag size={15} aria-hidden="true" />
             <span>{t("myOrders")}</span>
           </Link>
+          {onPromotionPrivacy && (
+            <Tooltip label={t("promotionPrivacyNav")}>
+              <button
+                type="button"
+                aria-label={t("promotionPrivacyTitle")}
+                aria-describedby={promotionPending ? "buyer-promotion-pending-desktop" : undefined}
+                aria-haspopup="dialog"
+                onClick={onPromotionPrivacy}
+                className="relative inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-xl px-3 text-xs font-bold text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              >
+                <ShieldCheck size={16} aria-hidden="true" />
+                <span className="hidden xl:inline">{t("promotionPrivacyNav")}</span>
+                {promotionPending && (
+                  <>
+                    <span
+                      className="absolute top-1 right-1 size-2 rounded-full bg-brand"
+                      aria-hidden="true"
+                    />
+                    <span id="buyer-promotion-pending-desktop" className="sr-only">
+                      {t("promotionPending")}
+                    </span>
+                  </>
+                )}
+              </button>
+            </Tooltip>
+          )}
         </nav>
 
         {/* Actions & Navigation */}
@@ -248,7 +279,7 @@ export default function Header({
           <div className="relative" ref={accountMenuRef}>
             <button
               ref={accountMenuTriggerRef}
-              className="flex items-center gap-1 sm:gap-2.5 p-1 sm:p-1.5 pl-1 sm:pl-2 pr-1.5 sm:pr-3 min-h-11 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+              className="relative flex items-center gap-1 sm:gap-2.5 p-1 sm:p-1.5 pl-1 sm:pl-2 pr-1.5 sm:pr-3 min-h-11 bg-white hover:bg-slate-50 border border-slate-200 rounded-xl transition-[background-color,border-color,color,box-shadow] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
               type="button"
               aria-expanded={accountMenuOpen}
               aria-haspopup="menu"
@@ -266,6 +297,15 @@ export default function Header({
                 </b>
               </span>
               <ChevronDown size={14} className="text-slate-400 shrink-0" aria-hidden="true" />
+              {promotionPending && (
+                <>
+                  <span
+                    className="absolute -top-1 -right-1 size-2.5 rounded-full bg-brand"
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only">{t("promotionPending")}</span>
+                </>
+              )}
             </button>
 
             {accountMenuOpen && (
@@ -344,6 +384,22 @@ export default function Header({
                   <UserIcon size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
                   <span>{t("manageProfile")}</span>
                 </button>
+
+                {onPromotionPrivacy && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    aria-haspopup="dialog"
+                    onClick={() => {
+                      setAccountMenuOpen(false);
+                      onPromotionPrivacy();
+                    }}
+                    className="w-full min-h-11 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-slate-900 rounded-xl flex items-center gap-2.5 text-left transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand"
+                  >
+                    <ShieldCheck size={15} className="text-slate-400 shrink-0" aria-hidden="true" />
+                    <span>{t("promotionPrivacyTitle")}</span>
+                  </button>
+                )}
 
                 <button
                   type="button"

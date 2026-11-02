@@ -67,6 +67,14 @@ async def test_promotion_migration_preserves_legacy_values_and_stops_unreviewed_
                 )
             )
 
+            original_jobs = dict(
+                (
+                    await connection.execute(
+                        text("SELECT id, to_jsonb(job) FROM campaign_jobs AS job ORDER BY id")
+                    )
+                ).all()
+            )
+
             await _run_migration(connection, migration.upgrade)
 
             snapshot = (
@@ -103,6 +111,47 @@ async def test_promotion_migration_preserves_legacy_values_and_stops_unreviewed_
             assert jobs[2]["completed_at"] is not None
             assert all(row["locked_until"] is None and row["lock_token"] is None for row in jobs)
             assert all(row["last_error"] == "LEGACY_PROMOTION_REQUIRES_REVIEW" for row in jobs[1:])
+            snapshots = dict(
+                (
+                    await connection.execute(
+                        text(
+                            "SELECT campaign_job_id, campaign_json "
+                            "FROM promotion_legacy_campaign_snapshot"
+                        )
+                    )
+                ).all()
+            )
+            assert snapshots == {key: original_jobs[key] for key in ("queued", "processing")}
+            migrated_jobs = dict(
+                (
+                    await connection.execute(
+                        text("SELECT id, to_jsonb(job) FROM campaign_jobs AS job ORDER BY id")
+                    )
+                ).all()
+            )
+            # The new nullable column is the only permitted change to a completed job.
+            assert migrated_jobs["completed"] == {
+                **original_jobs["completed"],
+                "promotion_revision_id": None,
+            }
+            changed_fields = {
+                "status",
+                "completed_at",
+                "locked_until",
+                "lock_token",
+                "last_error",
+                "promotion_revision_id",
+            }
+            for job_id in ("queued", "processing"):
+                assert {
+                    key: value
+                    for key, value in migrated_jobs[job_id].items()
+                    if key not in changed_fields
+                } == {
+                    key: value
+                    for key, value in original_jobs[job_id].items()
+                    if key not in changed_fields
+                }
             assert (
                 await connection.execute(
                     text("SELECT enforced FROM promotion_workflow_state WHERE id = 1")

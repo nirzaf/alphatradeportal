@@ -63,7 +63,7 @@ Buyer dashboard through its dedicated support access dependency; Buyer-only owne
 routes remain Buyer-only. Endpoint reference: [docs/API.md](docs/API.md) and
 [docs/PORTAL_ACCESS.md](docs/PORTAL_ACCESS.md).
 -Backend schema migrations live in `backend/app/migrations` (Alembic, repository head
-`072_promotion_approvals`, config `backend/alembic.ini`); migrations 070–072 add task reminders/comments, Buyer order-update preferences, and reviewed promotion scheduling; migration 033 replaces legacy
+`074_promotion_attribution`, config `backend/alembic.ini`); migrations 070–072 add task reminders/comments, Buyer order-update preferences, and reviewed promotion scheduling; migration 073 adds a disabled order-webhook outbox preparation with no live sender; migration 033 replaces legacy
 catalog categories and reassigns existing products; migration 044 persists image-provider
 provenance; migration 045 hardens image-queue claims, immutable source identity, candidate
 cleanup, and worker heartbeat metadata; migration 046 adds Buyer saved products, draft carts,

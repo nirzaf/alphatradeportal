@@ -13,6 +13,13 @@ spec is checked in at [docs/openapi.json](./openapi.json) and is generated
 from the application code. Route changes must regenerate and commit that file;
 the current CI contract check generates TypeScript from the checked-in JSON and
 does not by itself prove that the JSON was regenerated from the running app.
+The backend exporter regression test separately compares the saved JSON with a
+fresh export using the repository-pinned Python dependencies.
+
+The Pydantic 2.14 schema generator no longer emits its earlier decimal-string
+regular expressions. Backend Decimal validation still applies its declared
+constraints; consumers must not treat the broader string schema as proof that
+every string will be accepted by the server.
 
 FastAPI business endpoints are canonical under `/api/v1`. Existing `/api/*`
 application callers remain temporarily supported by a compatibility rewrite;
@@ -419,15 +426,77 @@ access.
 
 ### Portal & catalog
 
-| Method | Path                                | Purpose                                                                                                                                                                                       |
-| ------ | ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| GET    | `/api/v1/portal`                    | Aggregated payload (products with safe stock fields, `images[]`, active `categories`, orders, retention, stats, unread notification count); admin-only sections populated for admins          |
-| GET    | `/api/v1/admin/reporting/retention` | Admin-only bounded legacy snapshots and buyer-order activity; supports `page` (default 1) and `limit` (default 20, max 100); Catalog Staff is forbidden                                       |
-| GET    | `/api/v1/catalog`                   | Active product list (paginated); each product includes ordered `images[]`, legacy `image`, and buyer-safe stock visibility                                                                    |
-| GET    | `/api/v1/catalog/v2`                | Cursor-paginated catalog (default 24, max 100) with `sku`, facets, pg_trgm substring search, stable ordered preferred images, approved enhancements when available, and legacy-image fallback |
-| GET    | `/api/v1/catalog/categories`        | Active configurable product categories                                                                                                                                                        |
-| GET    | `/api/v1/catalog/{product_id}`      | Single product with ordered `images[]`, legacy `image`, and buyer-safe stock visibility                                                                                                       |
-| POST   | `/api/v1/analytics/events`          | Buyer-only bounded batch of allowlisted catalog analytics events; buyer identity is derived from the authenticated session                                                                    |
+| Method  | Path                                                        | Purpose                                                                                                                                                                                       |
+| ------- | ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET     | `/api/v1/portal`                                            | Aggregated payload (products with safe stock fields, `images[]`, active `categories`, orders, retention, stats, unread notification count); admin-only sections populated for admins          |
+| GET     | `/api/v1/admin/reporting/retention`                         | Admin-only bounded legacy snapshots and buyer-order activity; supports `page` (default 1) and `limit` (default 20, max 100); Catalog Staff is forbidden                                       |
+| GET     | `/api/v1/catalog`                                           | Active product list (paginated); each product includes ordered `images[]`, legacy `image`, and buyer-safe stock visibility                                                                    |
+| GET     | `/api/v1/catalog/v2`                                        | Cursor-paginated catalog (default 24, max 100) with `sku`, facets, pg_trgm substring search, stable ordered preferred images, approved enhancements when available, and legacy-image fallback |
+| GET     | `/api/v1/catalog/categories`                                | Active configurable product categories                                                                                                                                                        |
+| GET     | `/api/v1/catalog/{product_id}`                              | Single product with ordered `images[]`, legacy `image`, and buyer-safe stock visibility                                                                                                       |
+| POST    | `/api/v1/analytics/events`                                  | Buyer-only bounded batch of allowlisted catalog analytics events; buyer identity is derived from the authenticated session                                                                    |
+| GET/PUT | `/api/v1/analytics/promotion-consent`                       | Read or explicitly change the current Buyer's promotion-attribution consent.                                                                                                                  |
+| POST    | `/api/v1/analytics/promotion-consent/intents`               | Prepare an explicit consent choice against the signed state returned by the preceding read.                                                                                                   |
+| POST    | `/api/v1/analytics/promotion-observations/intents`          | Prepare a server-generated observation identity after consent, scoped to the current consent epoch.                                                                                           |
+| POST    | `/api/v1/analytics/promotion-observations`                  | Record an approved promotion revision using the prepared observation identity and intent.                                                                                                     |
+| DELETE  | `/api/v1/analytics/promotion-observations/{observation_id}` | Discard the current Buyer's observation and associated conversions without withdrawing unrelated consent or history.                                                                          |
+| GET     | `/api/v1/admin/analytics/promotions/{revision_id}`          | Read rolling aggregate promotion observations, registrations, and placed orders; requires `reports.read` or elevated Super Admin.                                                             |
+
+Promotion attribution is local candidate behavior from migration 074; its
+presence in source does not establish production activation. The Buyer routes
+require a live normal session, including a phone-verified pre-profile session,
+and reject support sessions. Consent is account-scoped and independent of
+message preferences. Consent GET is read-only and returns a session-bound state
+proof with its remaining lifetime, at most 900 seconds. After an explicit
+choice, prepare an intent with that proof and the same returned epoch and
+withdrawal version; the PUT accepts the resulting intent. A stale, expired or
+mismatched proof is rejected with 409. Refresh the displayed state and obtain
+a new explicit choice instead of silently replaying an old one.
+
+Withdrawing consent deletes that account's observations and conversions in the
+same transaction. A minimal account-linked withdrawal fence contains an opaque
+subject, random version and expiry, and no promotion, click, order or contact
+details. It expires logically after 29 days; the periodic cleanup normally has
+a day of margin before 30 days, but physical deletion can lag during an outage
+or backlog. The approved future-restore policy clears promotion consent and
+attribution from the restored copy before reopening; a qualified purge and
+verification procedure, including invalidation of pre-restore promotion proofs,
+remains a release gate. The local candidate binds proofs to a non-identifying
+generation; an isolated test rotated that generation in the same transaction as
+an attribution purge. The test is not an operational restore procedure and does
+not establish that restored authentication sessions have been reconciled.
+
+Observation preparation requires the `X-Promotion-Consent-Epoch` header and
+the approved revision plus an `age_ms` value from zero to less than 30 days. It
+returns a server-generated UUID and a session-bound intent that binds those
+values to one server-anchored encounter time. The observation POST requires the
+same header, UUID, intent, revision and age; retry an ambiguous request with all
+of those original values. Age is approximate and client-reported, not trusted
+proof of when a link was clicked. An eligible first observation returns
+`accepted: true`; an unknown or ineligible revision returns `accepted: false`.
+The server does not extend the recorded time on retry. The epoch-scoped DELETE
+returns 204 for a discarded, already removed, unknown or stale-epoch observation.
+Invalid, mismatched or expired intents return 409.
+
+The Buyer client keeps promotion attempts and their original retry intents in
+memory only. A reload loses the identifier needed to selectively remove an
+ambiguous observation; the Buyer can instead explicitly ensure consent is
+disabled, which withdraws consent and removes the account's promotion history.
+The UI confirms that action only after a matching fresh read. On startup it
+tries to remove the former promotion recovery key from session storage; copies
+already held by other tabs remain until those tabs run the updated code or close.
+
+The server attributes a registration submitted for approval or a placed order
+to the most recent still approved observation within 30 days. Later cancellation
+or rejection does not remove the placed-order event. Attribution is best effort:
+optional analytics failure or a bounded lock timeout does not block signup or
+checkout.
+
+The Admin result counts distinct consenting Buyers with recorded observations,
+not all clicks or Meta reach, plus recorded registrations and orders. Results
+exclude records at 30 days and can decrease on withdrawal. A bounded worker
+deletes expired records; physical deletion may lag during an outage or backlog.
+No Meta reporting access or external event delivery is implied.
 
 Buyer category filters match the primary or an additional product assignment
 at the selected node and its effectively active descendants. A correlated

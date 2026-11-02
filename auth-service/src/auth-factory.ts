@@ -1,4 +1,5 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth";
+import { APIError, createAuthMiddleware, isAPIError } from "better-auth/api";
 import { recordRecoveryDelivery } from "./recovery-delivery.js";
 import { normalSessionState, portalAccessValid } from "./normal-session.js";
 import { jwt, phoneNumber, twoFactor } from "better-auth/plugins";
@@ -120,6 +121,36 @@ export function createAuthService(options: AuthFactoryOptions) {
         mfaVerifiedAt: { type: "date", required: false, input: false },
         superAdminVerifiedAt: { type: "date", required: false, input: false },
       },
+    },
+    hooks: {
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-out" || isAPIError(ctx.context.returned)) return;
+        try {
+          // Use the same verified cookie and auth adapter as native sign-out.
+          // Its handler catches deletion errors, so confirm the row is gone.
+          const token = await ctx.getSignedCookie(
+            ctx.context.authCookies.sessionToken.name,
+            ctx.context.secret,
+          );
+          if (token) {
+            const remaining = await ctx.context.adapter.findOne({
+              model: "session",
+              where: [{ field: "token", value: token }],
+            });
+            if (!remaining) return;
+          }
+          // Without a verified cookie there is no session to check.
+        } catch {
+          // A failed confirmation is not evidence that the session was removed.
+        }
+        // Native sign-out already prepared cookie deletion. Keep the cookie on
+        // failure so the existing unconfirmed-logout flow can retry revocation.
+        ctx.context.responseHeaders?.delete("set-cookie");
+        throw new APIError("SERVICE_UNAVAILABLE", {
+          code: "SESSION_REVOCATION_UNCONFIRMED",
+          message: "Session revocation could not be confirmed.",
+        });
+      }),
     },
     account: {
       modelName: "auth_accounts",

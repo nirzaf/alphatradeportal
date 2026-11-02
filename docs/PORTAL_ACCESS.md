@@ -31,6 +31,13 @@ privileges or inflates target activity.
 Normal JWTs now bind to their owned live auth session and profile cutoff, including
 Buyer and profile-less onboarding sessions. Support keeps the separate validated
 operator/grant/target chain. Own security/session APIs reject support context.
+Normal sign-out is confirmed only when the signed session cookie identifies a
+session and the auth database confirms that its row is absent. A deletion or
+confirmation failure returns `SESSION_REVOCATION_UNCONFIRMED` and keeps the
+cookie available for the existing retry action. A missing or invalid cookie also
+returns an unconfirmed result: without it, that retry cannot identify the prior
+session, so the user must manage any remaining session after signing in or wait
+for it to expire.
 Admin cross-user session and activity reads require independent grants absent from
 the default Admin seed; `staff.read` alone is insufficient. New sensitive staff
 security writes require Admin email OTP within 15 minutes; this does not change

@@ -112,6 +112,72 @@ test("@smoke password visibility is accessible and consistent across all portals
   }
 });
 
+test("@regression password toggle keeps keyboard focus across a pending selection frame", async ({
+  page,
+}) => {
+  type FrameWindow = Window & {
+    pendingPasswordFrames?: () => number;
+    flushPasswordFrames?: () => void;
+  };
+
+  for (const portalUrl of [BUYER_URL, ADMIN_URL, SUPER_ADMIN_URL]) {
+    await page.goto(`${portalUrl}/reset-password?token=visibility-test`);
+    const input = page.getByLabel("New password", { exact: true });
+    const toggle = page.locator(".passwordField").first().locator(".passwordToggle");
+    await input.fill("VisiblePassword12!");
+
+    for (const keyboardBeforeFrame of [false, true]) {
+      await input.focus();
+      await input.evaluate((element) =>
+        (element as HTMLInputElement).setSelectionRange(3, 10, "forward"),
+      );
+      const box = await toggle.boundingBox();
+      expect(box).not.toBeNull();
+
+      await page.evaluate(() => {
+        const originalRequest = window.requestAnimationFrame.bind(window);
+        const originalCancel = window.cancelAnimationFrame.bind(window);
+        const pending = new Map<number, FrameRequestCallback>();
+        let nextId = -1;
+        window.requestAnimationFrame = (callback) => {
+          const id = nextId--;
+          pending.set(id, callback);
+          return id;
+        };
+        window.cancelAnimationFrame = (id) => {
+          if (id < 0) pending.delete(id);
+          else originalCancel(id);
+        };
+        const controlled = window as FrameWindow;
+        controlled.pendingPasswordFrames = () => pending.size;
+        controlled.flushPasswordFrames = () => {
+          window.requestAnimationFrame = originalRequest;
+          window.cancelAnimationFrame = originalCancel;
+          const callbacks = [...pending.values()];
+          pending.clear();
+          callbacks.forEach((callback) => callback(performance.now()));
+        };
+      });
+
+      await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+      await expect(input).toHaveAttribute("type", "text");
+      await expect(input).toBeFocused();
+      expect(
+        await page.evaluate(() => (window as FrameWindow).pendingPasswordFrames?.()),
+      ).toBeGreaterThan(0);
+      await toggle.focus();
+      if (keyboardBeforeFrame) await page.keyboard.press("Space");
+      await page.evaluate(() => (window as FrameWindow).flushPasswordFrames?.());
+      await expect(toggle).toBeFocused();
+      if (!keyboardBeforeFrame) await page.keyboard.press("Space");
+
+      await expect(input).toHaveAttribute("type", "password");
+      await expect(input).toHaveValue("VisiblePassword12!");
+      await expect(toggle).toBeFocused();
+    }
+  }
+});
+
 test("@regression buyer verifies a mandatory SMS OTP before mobile-number login", async ({
   page,
 }, testInfo) => {

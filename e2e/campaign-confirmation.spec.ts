@@ -1,11 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { expect, test } from "@playwright/test";
-import { ADMIN_URL, browserAdminSignIn } from "./helpers";
+import { expect, test, type Page } from "@playwright/test";
+import { ADMIN_URL, BUYER_URL, browserAdminSignIn, browserSignIn, latestOtp } from "./helpers";
 
-function provisionIndependentReviewer(imageUrl: string): { email: string; productId: string } {
+function provisionIndependentReviewer(imageUrl: string): {
+  email: string;
+  productId: string;
+  productName: string;
+} {
   const connection = process.env.TEST_DATABASE_PSQL_URL;
   if (!connection)
     throw new Error("An isolated test database is required for promotion browser tests");
@@ -56,15 +60,32 @@ function provisionIndependentReviewer(imageUrl: string): { email: string; produc
     },
   ).trim();
   if (!/^\d+$/.test(productId)) throw new Error("Promotion product fixture was not created");
-  return { email, productId };
+  return { email, productId, productName };
+}
+
+async function selectFixturePromotion(page: Page, productName: string) {
+  await page.getByRole("button", { name: new RegExp(productName) }).click();
+}
+
+function promotionOutcome(page: Page, label: string) {
+  return page
+    .getByRole("heading", { name: "Recorded promotion outcomes" })
+    .locator("..")
+    .getByText(label, { exact: true })
+    .locator("..")
+    .locator("dd");
 }
 
 test("@regression promotion requires independent approval before preview, broadcast, and schedule", async ({
   page,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
   const promotionAssetUrl = new URL("/e2e-promotion-fixture.png", ADMIN_URL).toString();
-  const { email: reviewerEmail, productId } = provisionIndependentReviewer(promotionAssetUrl);
+  const {
+    email: reviewerEmail,
+    productId,
+    productName,
+  } = provisionIndependentReviewer(promotionAssetUrl);
   const imageFixture = await readFile(
     resolve(process.cwd(), "packages/shared/src/assets/atc-logo-transparent.png"),
   );
@@ -103,7 +124,9 @@ test("@regression promotion requires independent approval before preview, broadc
       response.request().method() === "POST" && response.url().endsWith("/admin/promotions"),
   );
   await page.getByRole("button", { name: "Save new revision", exact: true }).click();
-  expect((await saved).status()).toBe(200);
+  const savedResponse = await saved;
+  expect(savedResponse.status()).toBe(200);
+  const { revisionId } = (await savedResponse.json()) as { revisionId: string };
   await expect(page.getByText("A new immutable promotion revision was saved.")).toBeVisible();
 
   await page
@@ -123,9 +146,26 @@ test("@regression promotion requires independent approval before preview, broadc
   const reviewerContext = await browser.newContext();
   try {
     const reviewer = await reviewerContext.newPage();
+    await reviewer.addInitScript(() => {
+      Object.defineProperty(navigator, "share", { configurable: true, value: undefined });
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async (text: string) => {
+            if (
+              (window as Window & { promotionClipboardFailure?: boolean }).promotionClipboardFailure
+            )
+              throw new Error("Synthetic clipboard failure");
+            (window as Window & { promotionClipboard?: string }).promotionClipboard = text;
+          },
+        },
+      });
+    });
     await browserAdminSignIn(reviewer, reviewerEmail);
     await reviewer.goto(`${ADMIN_URL}/?section=business-content`);
+    await selectFixturePromotion(reviewer, productName);
     await expect(reviewer.getByText(/Status: submitted/)).toBeVisible();
+    await expect(reviewer.getByRole("button", { name: "Open share options" })).toHaveCount(0);
     await reviewer
       .getByLabel("Reason for this action", { exact: true })
       .fill("Independent review approved");
@@ -137,6 +177,183 @@ test("@regression promotion requires independent approval before preview, broadc
     await reviewer.getByRole("button", { name: "Approve", exact: true }).click();
     expect((await approved).status()).toBe(200);
     await expect(reviewer.getByText(/Status: approved/)).toBeVisible();
+
+    await reviewer.getByLabel("Caption language for handoff").selectOption("ta");
+    await reviewer.getByRole("button", { name: "Open share options" }).click();
+    await expect
+      .poll(() =>
+        reviewer.evaluate(
+          () => (window as Window & { promotionClipboard?: string }).promotionClipboard,
+        ),
+      )
+      .toContain("சோதனை விளம்பரம்\n");
+    const shared = await reviewer.evaluate(
+      () => (window as Window & { promotionClipboard?: string }).promotionClipboard ?? "",
+    );
+    const sharedLink = new URL(shared.split("\n")[1]!);
+    expect(sharedLink.searchParams.get("product")).toBe(productId);
+    expect(new URLSearchParams(sharedLink.hash.slice(1)).get("promotion")).toBe(revisionId);
+    await expect(reviewer.getByText("The Buyer product link was copied.")).toBeVisible();
+    await reviewer.evaluate(() => {
+      (window as Window & { promotionClipboardFailure?: boolean }).promotionClipboardFailure = true;
+    });
+    await reviewer.getByRole("button", { name: "Open share options" }).click();
+    await expect(reviewer.getByRole("alert")).toContainText("Copy is unavailable");
+    await expect(reviewer.getByText("The Buyer product link was copied.")).toHaveCount(0);
+
+    const buyerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    try {
+      const buyer = await buyerContext.newPage();
+      await browserSignIn(buyer, BUYER_URL, "buyer@e2e.example.com");
+      await expect(buyer.getByRole("heading", { name: "All products" })).toBeVisible();
+      let promotionWritesBeforeConsent = 0;
+      buyer.on("request", (request) => {
+        if (
+          ["POST", "PUT", "PATCH", "DELETE"].includes(request.method()) &&
+          request.url().includes("/analytics/promotion-")
+        )
+          promotionWritesBeforeConsent += 1;
+      });
+      await buyer.goto(`${BUYER_URL}/?product=${productId}#promotion=${revisionId}`);
+      const productDrawer = buyer.getByRole("dialog");
+      await expect(productDrawer).toBeVisible();
+      await buyer.keyboard.press("Escape");
+      await expect(
+        buyer.getByRole("heading", { name: "Confirm this promotion link" }),
+      ).toBeVisible();
+      expect(promotionWritesBeforeConsent).toBe(0);
+      await buyer
+        .getByRole("checkbox", { name: "I agree to link this promotion to my buyer account." })
+        .check();
+      const observation = buyer.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          response.url().endsWith("/analytics/promotion-observations"),
+      );
+      await buyer.getByRole("button", { name: "Confirm link", exact: true }).click();
+      expect(await (await observation).json()).toEqual({ accepted: true });
+
+      await reviewer.reload();
+      await selectFixturePromotion(reviewer, productName);
+      await expect(promotionOutcome(reviewer, "Buyers with confirmed link")).toHaveText("1");
+
+      await buyer.getByText("Promotion attribution privacy", { exact: true }).click();
+      const withdrawal = buyer.waitForResponse(
+        (response) =>
+          response.request().method() === "PUT" &&
+          response.url().endsWith("/analytics/promotion-consent"),
+      );
+      await buyer
+        .getByRole("button", { name: "Withdraw promotion consent and delete records" })
+        .click();
+      expect(await (await withdrawal).json()).toMatchObject({ consented: false });
+      await reviewer.reload();
+      await selectFixturePromotion(reviewer, productName);
+      await expect(promotionOutcome(reviewer, "Buyers with confirmed link")).toHaveText("0");
+      await reviewer
+        .getByLabel("Reason for this action", { exact: true })
+        .fill("Independent review approved");
+    } finally {
+      await buyerContext.close();
+    }
+
+    const newBuyerContext = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    try {
+      const buyer = await newBuyerContext.newPage();
+      const phone = `077${randomInt(1_000_000, 10_000_000)}`;
+      const email = `promotion-buyer-${randomUUID()}@e2e.example.com`;
+      const privacyEvents: string[] = [];
+      let promotionWritesBeforeConsent = 0;
+      let consentSelected = false;
+      buyer.on("request", (request) => {
+        if (
+          !consentSelected &&
+          ["POST", "PUT", "PATCH", "DELETE"].includes(request.method()) &&
+          request.url().includes("/analytics/promotion-")
+        )
+          promotionWritesBeforeConsent += 1;
+        if (request.method() !== "POST") return;
+        if (request.url().endsWith("/analytics/promotion-observations"))
+          privacyEvents.push("observation-request");
+        if (request.url().endsWith("/onboarding/profile")) privacyEvents.push("profile-request");
+      });
+      buyer.on("response", (response) => {
+        if (
+          response.request().method() === "POST" &&
+          response.url().endsWith("/analytics/promotion-observations")
+        )
+          privacyEvents.push("observation-response");
+      });
+      await buyer.goto(`${BUYER_URL}/?product=${productId}#promotion=${revisionId}`);
+      await buyer.getByRole("link", { name: "Create buyer account" }).first().click();
+      await buyer.getByLabel("Contact name").fill("Promotion Buyer");
+      await buyer.getByLabel("Mobile number").fill(phone);
+      await buyer.getByLabel("Email (optional)").fill(email);
+      await buyer.getByLabel("Password", { exact: true }).fill("TestingPassword12!");
+      const requestedAfter = Date.now() - 1_000;
+      await buyer.getByRole("button", { name: "Send verification code" }).click();
+      await expect(buyer.getByLabel("Verification code", { exact: true })).toBeVisible();
+      await buyer
+        .getByLabel("Verification code", { exact: true })
+        .fill(await latestOtp(email, requestedAfter, "buyer-phone-verification"));
+      await buyer.getByRole("button", { name: "Verify and continue" }).click();
+      await expect(
+        buyer.getByRole("heading", { name: "Complete your trade profile" }),
+      ).toBeVisible();
+      await buyer.getByLabel("Business name").fill("Promotion Buyer Shop");
+      await buyer.getByLabel("Contact name").fill("Promotion Buyer");
+      await buyer.getByLabel("Province").selectOption("Western");
+      await buyer.getByLabel("District").selectOption("Colombo");
+      await buyer.getByLabel("City").selectOption("Fort");
+      expect(privacyEvents).toEqual([]);
+      expect(promotionWritesBeforeConsent).toBe(0);
+      await buyer
+        .getByRole("checkbox", { name: "I agree to link this promotion to my buyer account." })
+        .check();
+      consentSelected = true;
+      const observation = buyer.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" &&
+          response.url().endsWith("/analytics/promotion-observations"),
+      );
+      const profile = buyer.waitForResponse(
+        (response) =>
+          response.request().method() === "POST" && response.url().endsWith("/onboarding/profile"),
+      );
+      await buyer.getByRole("button", { name: "Submit for approval" }).click();
+      expect(await (await observation).json()).toEqual({ accepted: true });
+      expect((await profile).status()).toBe(201);
+      expect(privacyEvents).toEqual([
+        "observation-request",
+        "observation-response",
+        "profile-request",
+      ]);
+      await expect(buyer.getByRole("heading", { name: "Approval is pending" })).toBeVisible();
+
+      await reviewer.reload();
+      await selectFixturePromotion(reviewer, productName);
+      await expect(promotionOutcome(reviewer, "Buyers with confirmed link")).toHaveText("1");
+      await expect(promotionOutcome(reviewer, "Registrations submitted")).toHaveText("1");
+      await buyer.getByText("Promotion attribution privacy", { exact: true }).click();
+      const withdrawal = buyer.waitForResponse(
+        (response) =>
+          response.request().method() === "PUT" &&
+          response.url().endsWith("/analytics/promotion-consent"),
+      );
+      await buyer
+        .getByRole("button", { name: "Withdraw promotion consent and delete records" })
+        .click();
+      expect(await (await withdrawal).json()).toMatchObject({ consented: false });
+      await reviewer.reload();
+      await selectFixturePromotion(reviewer, productName);
+      await expect(promotionOutcome(reviewer, "Buyers with confirmed link")).toHaveText("0");
+      await expect(promotionOutcome(reviewer, "Registrations submitted")).toHaveText("0");
+      await reviewer
+        .getByLabel("Reason for this action", { exact: true })
+        .fill("Independent review approved");
+    } finally {
+      await newBuyerContext.close();
+    }
 
     const preview = reviewer.waitForResponse((response) =>
       response.url().endsWith("/admin/business-content/broadcast/preview"),

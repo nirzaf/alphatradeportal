@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, text
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -37,3 +37,61 @@ async def cleanup_catalog_analytics_batch(
         delete(CatalogAnalyticsEvent).where(CatalogAnalyticsEvent.id.in_(ids))
     )
     return int(cast(CursorResult[Any], result).rowcount or 0)
+
+
+async def cleanup_promotion_attribution_batch(db: AsyncSession, *, batch_size: int = 500) -> int:
+    """Delete at most 500 rows per attribution table in one transaction."""
+    limit = max(1, min(batch_size, 500))
+    observations = await db.execute(
+        text("""
+        WITH expired AS (
+            SELECT subject,observation_id FROM promotion_attribution_observations
+            WHERE observed_at <= clock_timestamp()-INTERVAL '30 days'
+            ORDER BY observed_at,subject,observation_id LIMIT :limit FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM promotion_attribution_observations o USING expired e
+        WHERE o.subject=e.subject AND o.observation_id=e.observation_id
+    """),
+        {"limit": limit},
+    )
+    conversions = await db.execute(
+        text("""
+        WITH expired AS (
+            SELECT id FROM promotion_attribution_conversions
+            WHERE occurred_at <= clock_timestamp()-INTERVAL '30 days'
+            ORDER BY occurred_at,id LIMIT :limit FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM promotion_attribution_conversions c USING expired e WHERE c.id=e.id
+    """),
+        {"limit": limit},
+    )
+    discards = await db.execute(
+        text("""
+        WITH expired AS (
+            SELECT subject,observation_id FROM promotion_attribution_discards
+            WHERE discarded_at <= clock_timestamp()-INTERVAL '30 days'
+            ORDER BY discarded_at,subject,observation_id LIMIT :limit FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM promotion_attribution_discards d USING expired e
+        WHERE d.subject=e.subject AND d.observation_id=e.observation_id
+    """),
+        {"limit": limit},
+    )
+    fences = await db.execute(
+        text("""
+        WITH expired AS (
+            SELECT subject FROM promotion_consent_withdrawal_fences
+            WHERE expires_at <= clock_timestamp()
+            ORDER BY expires_at,subject LIMIT :limit FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM promotion_consent_withdrawal_fences f USING expired e
+        WHERE f.subject=e.subject
+    """),
+        {"limit": limit},
+    )
+    return (
+        int(cast(CursorResult[Any], observations).rowcount or 0)
+        + int(cast(CursorResult[Any], conversions).rowcount or 0)
+        + int(cast(CursorResult[Any], discards).rowcount or 0)
+        + int(cast(CursorResult[Any], fences).rowcount or 0)
+    )

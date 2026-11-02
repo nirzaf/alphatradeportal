@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import ast
+import hashlib
+import importlib.util
 import io
 import json
 import os
@@ -18,6 +20,8 @@ import pytest
 SCRIPT = Path(__file__).parents[2] / "scripts/recovery-controlled-release.sh"
 PROBE_069 = Path(__file__).parents[2] / "scripts/recovery-forward-probe-058-to-069.py"
 RUNTIME_069 = Path(__file__).parents[2] / "scripts/recovery-forward-runtime-058-to-069.py"
+RUNTIME_068 = Path(__file__).parents[2] / "scripts/recovery-forward-runtime-058-to-068.py"
+POLICY = Path(__file__).parents[2] / "scripts/recovery_release_plan.py"
 
 
 def test_schema_069_auth_migrations_reuse_one_ephemeral_secret():
@@ -125,6 +129,280 @@ def operator(monkeypatch):
 
     monkeypatch.setattr(module, "run", forbidden)
     return module
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        None,
+        "unbound",
+        "wrong_head",
+        "missing_revision",
+        "malformed",
+        "wrong_directory",
+        "entrypoint",
+        "inspect_failure",
+        "probe_failure",
+    ],
+)
+def test_preflight_checks_the_actual_plan_bound_migration_image(
+    operator, monkeypatch, version, failure
+):
+    from scripts import recovery_release_plan as policy
+
+    profile = policy.plan_profile(version)
+    app_image = "sha256:" + "a" * 64
+    migration_image = app_image if version == 1 else "sha256:" + "b" * 64
+    candidate_images = {"app": app_image}
+    if version >= 2:
+        candidate_images["migrate"] = migration_image
+    plan = {
+        "version": version,
+        "pre_schema": profile["pre_schema"],
+        "target_schema": profile["target_schema"],
+        "source_images": {"candidate": candidate_images},
+    }
+    actual_image = "sha256:" + "c" * 64 if failure == "unbound" else migration_image
+    prepared = {"sources": {"candidate": {"images": {"migrate": actual_image}}}}
+    observed = {"head": profile["target_schema"], "chain": list(profile["migration_chain"])}
+    if failure == "wrong_head":
+        observed["head"] = "072_promotion_approvals"
+    elif failure == "missing_revision":
+        observed["chain"].pop(1)
+    calls = []
+    operator.TOOL = POLICY
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+
+    def run(*args):
+        calls.append(args)
+        if args[:3] == ("docker", "image", "inspect"):
+            assert args[-1] == actual_image
+            if failure == "inspect_failure":
+                raise subprocess.CalledProcessError(1, args)
+            config = {"WorkingDir": "/code"}
+            if failure == "wrong_directory":
+                config["WorkingDir"] = "/other"
+            elif failure == "entrypoint":
+                config["Entrypoint"] = ["unreviewed"]
+            return json.dumps(config)
+        assert args[:3] == ("docker", "run", "--rm")
+        assert args[args.index("--network") + 1] == "none"
+        assert args[args.index("--entrypoint") + 2] == actual_image
+        assert "--read-only" in args and "--pull=never" in args
+        if failure == "probe_failure":
+            raise subprocess.CalledProcessError(1, args)
+        return "not-json" if failure == "malformed" else json.dumps(observed)
+
+    monkeypatch.setattr(operator, "run", run)
+    if failure is None:
+        operator.verify_candidate_migration_image(plan, prepared)
+        assert len(calls) == 2
+    else:
+        with pytest.raises((ValueError, subprocess.CalledProcessError)):
+            operator.verify_candidate_migration_image(plan, prepared)
+        if failure == "unbound":
+            assert calls == []
+
+
+def test_activation_stops_before_migration_when_the_image_graph_fails(
+    operator, monkeypatch, tmp_path
+):
+    events = []
+    plan = {"approved_candidate_sha": "a" * 40}
+    monkeypatch.setattr(operator, "runtime_override", lambda *args: tmp_path / "override")
+    monkeypatch.setattr(operator, "collect_fence", lambda: events.append("fence observed"))
+
+    def reject(*args):
+        events.append("image rejected")
+        raise ValueError("candidate migration image head or revision chain mismatch")
+
+    monkeypatch.setattr(operator, "verify_candidate_migration_image", reject)
+    monkeypatch.setattr(operator, "isolated_migration", lambda *args: events.append("migration"))
+    monkeypatch.setattr(operator, "run", lambda *args: events.append("command"))
+    with pytest.raises(ValueError, match="head or revision chain mismatch"):
+        operator.activate_steps(plan, tmp_path, {}, "db", {})
+    assert events == ["fence observed", "image rejected"]
+
+
+def test_operator_rejects_a_later_image_head_before_fencing_or_marker_creation(
+    operator, monkeypatch, tmp_path
+):
+    from scripts import recovery_release_plan as policy
+
+    profile = policy.plan_profile(3)
+    candidate, pre_change, fallback = "a" * 40, "b" * 40, "c" * 40
+    plan_hash = "d" * 64
+    image = "sha256:" + "e" * 64
+    plan = {
+        "version": 3,
+        "recovery_mode": "forward_only_no_database_restore",
+        "approved_candidate_sha": candidate,
+        "pre_change_sha": pre_change,
+        "post_schema_fallback_sha": fallback,
+        "pre_schema": profile["pre_schema"],
+        "target_schema": profile["target_schema"],
+        "source_images": {
+            "candidate": {"migrate": image},
+            "pre_change": {"app": image},
+            "post_schema_fallback": {"app": image},
+        },
+    }
+    result = {
+        "plan_sha256": plan_hash,
+        "receipt_sha256": "f" * 64,
+        "review_action": profile["review_action"],
+    }
+    operator.ROOT = tmp_path
+    operator.LOCK = tmp_path / "deploy.lock"
+    operator.TOOL = POLICY
+    operator.PENDING_MARKER = tmp_path / "activation-pending.json"
+    inputs = tmp_path / "input"
+    runner = inputs / "runner"
+    runner.mkdir(parents=True)
+    reviewed_code = runner / "reviewed.py"
+    reviewed_code.write_bytes(b"synthetic reviewed code")
+    reviewed_code.chmod(0o600)
+    ci = {
+        "head_sha": candidate,
+        "status": "completed",
+        "conclusion": "success",
+        "path": ".github/workflows/release-gate.yml",
+        "id": 1,
+    }
+    review = {
+        "action": result["review_action"],
+        "plan_sha256": plan_hash,
+        "receipt_sha256": result["receipt_sha256"],
+        "release_gate_sha256": operator.canonical(ci),
+        "project": "ckc",
+        "recovery_mode": "forward_only_no_database_restore",
+        "data_recovery_acknowledgment": "FORWARD_ONLY_NO_DATABASE_RESTORE_RECOVERY_POINT_RETAINED_RESTORE_UNTESTED",
+        "runner_code_sha256": {
+            reviewed_code.name: hashlib.sha256(reviewed_code.read_bytes()).hexdigest()
+        },
+    }
+    for name, value in (
+        ("receipt.json", {}),
+        ("release-gate.json", ci),
+        ("activation-review.json", review),
+    ):
+        path = inputs / name
+        path.write_text(json.dumps(value))
+        path.chmod(0o600)
+
+    stage = tmp_path / ("prepared-" + plan_hash)
+    sources = {}
+    for role, sha in (
+        ("candidate", candidate),
+        ("pre_change", pre_change),
+        ("post_schema_fallback", fallback),
+    ):
+        directory = stage / role
+        directory.mkdir(parents=True)
+        archive = directory / (sha + ".tar")
+        with tarfile.open(archive, "w"):
+            pass
+        sources[role] = {
+            "sha": sha,
+            "archive_sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
+            "images": plan["source_images"][role],
+        }
+    (stage / "prepared.json").write_text(json.dumps({"plan_sha256": plan_hash, "sources": sources}))
+    monkeypatch.setattr(operator.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(operator, "protected", lambda path, **kwargs: path)
+    monkeypatch.setattr(operator, "evidence", lambda **kwargs: (plan, result))
+    monkeypatch.setattr(operator, "assert_post_schema_fallback_boundary", lambda *args: None)
+    monkeypatch.setattr(operator, "verify_runner_provenance", lambda *args: None)
+    monkeypatch.setattr(sys, "argv", [str(SCRIPT), "activate"])
+    events = []
+    monkeypatch.setattr(operator, "preflight_listener", lambda: events.append("listener"))
+    monkeypatch.setattr(operator, "fence", lambda *args, **kwargs: events.append("fence"))
+
+    def run(*args):
+        if args[:3] == ("docker", "image", "inspect"):
+            if args[4] == "{{.Id}}":
+                return args[-1]
+            return json.dumps({"WorkingDir": "/code", "Entrypoint": None})
+        assert args[:3] == ("docker", "run", "--rm")
+        events.append("image probed")
+        return json.dumps(
+            {"head": "072_promotion_approvals", "chain": list(profile["migration_chain"])}
+        )
+
+    monkeypatch.setattr(operator, "run", run)
+    with pytest.raises(ValueError, match="head or revision chain mismatch"):
+        operator.main()
+    assert events == ["image probed"]
+    assert not operator.PENDING_MARKER.exists()
+
+
+@pytest.mark.parametrize("runtime_path", [RUNTIME_068, RUNTIME_069])
+def test_rehearsal_rejects_migration_image_drift_before_creating_database(
+    runtime_path, monkeypatch, tmp_path
+):
+    spec = importlib.util.spec_from_file_location("recovery_runtime_under_test", runtime_path)
+    runtime = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(runtime)
+    version = 2 if runtime_path == RUNTIME_068 else 3
+    profile = runtime.validator.plan_profile(version)
+    app_image = "sha256:" + "a" * 64
+    migration_image = "sha256:" + "b" * 64
+    plan = {
+        "version": version,
+        "pre_schema": profile["pre_schema"],
+        "target_schema": profile["target_schema"],
+        "source_images": {
+            "candidate": {
+                "app": app_image,
+                "migrate": migration_image,
+                "auth-migrate": "sha256:" + "c" * 64,
+                "nginx": "sha256:" + "d" * 64,
+            },
+            "pre_change": {},
+            "post_schema_fallback": {"app": "sha256:" + "e" * 64},
+        },
+    }
+    root = tmp_path / "recovery"
+    (root / "input").mkdir(parents=True)
+    plan_path = root / "input/plan.json"
+    plan_path.write_text(json.dumps(plan))
+    monkeypatch.setattr(
+        runtime.validator, "prepare_validation", lambda value: {"plan_sha256": "f" * 64}
+    )
+    monkeypatch.setattr(
+        runtime,
+        "image",
+        lambda image: {"Id": image, "Config": {"WorkingDir": "/code", "Entrypoint": None}},
+    )
+    monkeypatch.setattr(runtime, "HERE", tmp_path)
+    monkeypatch.delenv("DOCKER_HOST", raising=False)
+    monkeypatch.delenv("DOCKER_CONTEXT", raising=False)
+    monkeypatch.setattr(
+        sys, "argv", [str(runtime_path), "--plan", str(plan_path), "--recovery-root", str(root)]
+    )
+    calls = []
+
+    def command(*args, **kwargs):
+        calls.append(args)
+        if args == ("docker", "context", "inspect"):
+            return json.dumps(
+                [{"Endpoints": {"docker": {"Host": "unix:///tmp/docker.sock"}}}]
+            ).encode()
+        assert args[:3] == ("docker", "run", "--rm")
+        checked_image = args[args.index("--entrypoint") + 2]
+        observed = {"head": profile["target_schema"], "chain": list(profile["migration_chain"])}
+        if checked_image == migration_image:
+            observed["head"] = "072_promotion_approvals"
+        else:
+            assert checked_image == app_image
+        return json.dumps(observed).encode()
+
+    monkeypatch.setattr(runtime, "command", command)
+    with pytest.raises(ValueError, match="head or revision chain mismatch"):
+        runtime.main()
+    assert len(calls) == 3  # local context, app graph, migration-image graph
+    assert not list(tmp_path.glob("runtime-recovery-rehearsal-*"))
 
 
 def systemd_properties(operator, **overrides):
@@ -986,7 +1264,9 @@ def test_migrations_use_exact_image_db_namespace_and_private_loopback_env(
                     key: "postgresql://alphatrade:fixture-secret@db:5432/alphatrade",
                     "OTHER": "retained",
                 },
-                "command": ["alembic", "upgrade", "head"] if service == "migrate" else None,
+                "command": ["alembic", "-c", "/code/alembic.ini", "upgrade", "head"]
+                if service == "migrate"
+                else None,
             }
         }
     }
@@ -1020,6 +1300,47 @@ def test_migrations_use_exact_image_db_namespace_and_private_loopback_env(
         operator.isolated_migration(source, tmp_path / "override", prepared, "db-id", service)
     assert len(observed) == 1
     assert not (tmp_path / (service + "-loopback.env")).exists()
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["alembic", "upgrade", "head"],
+        ["alembic", "-c", "/code/alembic.ini", "upgrade", "069_staff_low_stock_alerts"],
+    ],
+)
+def test_migration_rejects_an_unchecked_alembic_command_before_container_run(
+    operator, monkeypatch, tmp_path, command
+):
+    source = tmp_path / "source"
+    source.mkdir()
+    rendered = {"services": {"migrate": {"environment": {}, "command": command}}}
+    monkeypatch.setattr(operator, "sql", lambda *args: "localhost")
+    monkeypatch.setattr(operator, "collect_fence", lambda: {})
+    monkeypatch.setattr(operator, "compose", lambda *args: json.dumps(rendered))
+    with pytest.raises(ValueError, match="migration command differs"):
+        operator.isolated_migration(source, tmp_path / "override", {}, "db-id", "migrate")
+    assert not (tmp_path / "migrate-loopback.env").exists()
+
+
+@pytest.mark.parametrize("name", ["PATH", "PYTHONPATH", "PYTHONHOME", "PYTHONUSERBASE"])
+def test_migration_rejects_interpreter_environment_overrides(operator, monkeypatch, tmp_path, name):
+    source = tmp_path / "source"
+    source.mkdir()
+    rendered = {
+        "services": {
+            "migrate": {
+                "environment": {name: "unreviewed"},
+                "command": ["alembic", "-c", "/code/alembic.ini", "upgrade", "head"],
+            }
+        }
+    }
+    monkeypatch.setattr(operator, "sql", lambda *args: "localhost")
+    monkeypatch.setattr(operator, "collect_fence", lambda: {})
+    monkeypatch.setattr(operator, "compose", lambda *args: json.dumps(rendered))
+    with pytest.raises(ValueError, match="migration environment can change"):
+        operator.isolated_migration(source, tmp_path / "override", {}, "db-id", "migrate")
+    assert not (tmp_path / "migrate-loopback.env").exists()
 
 
 @pytest.mark.parametrize("auto_override", [None, "*", "127.0.0.1"])
@@ -1866,6 +2187,7 @@ def test_real_activation_path_refences_on_late_command_or_signal(
 
     monkeypatch.setattr(operator, "compose", compose)
     monkeypatch.setattr(operator, "isolated_migration", lambda *args: None)
+    monkeypatch.setattr(operator, "verify_candidate_migration_image", lambda *args: None)
     monkeypatch.setattr(operator, "restore_listener", lambda *args: None)
     monkeypatch.setattr(operator, "restore_observability", lambda *args: None)
 

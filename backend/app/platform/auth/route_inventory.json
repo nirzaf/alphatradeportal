@@ -699,6 +699,48 @@
     "permissions": [],
     "endpoint": "app.modules.analytics.router.ingest_catalog_events"
   },
+  "GET /api/v1/analytics/promotion-consent": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.analytics.promotion_router.get_promotion_consent",
+    "support_forbidden": true
+  },
+  "PUT /api/v1/analytics/promotion-consent": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.analytics.promotion_router.put_promotion_consent",
+    "support_forbidden": true
+  },
+  "POST /api/v1/analytics/promotion-consent/intents": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.analytics.promotion_router.post_promotion_consent_intent",
+    "support_forbidden": true
+  },
+  "POST /api/v1/analytics/promotion-observations": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.analytics.promotion_router.post_promotion_observation",
+    "support_forbidden": true
+  },
+  "POST /api/v1/analytics/promotion-observations/intents": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.analytics.promotion_router.post_promotion_observation_intent",
+    "support_forbidden": true
+  },
+  "DELETE /api/v1/analytics/promotion-observations/{observation_id}": {
+    "kind": "self",
+    "permissions": [],
+    "endpoint": "app.modules.analytics.promotion_router.delete_promotion_observation",
+    "support_forbidden": true
+  },
+  "GET /api/v1/admin/analytics/promotions/{revision_id}": {
+    "kind": "staff",
+    "permissions": ["reports.read"],
+    "endpoint": "app.modules.analytics.promotion_router.get_promotion_aggregate",
+    "support_forbidden": true
+  },
   "POST /api/v1/feedback": {
     "kind": "buyer",
     "permissions": [],

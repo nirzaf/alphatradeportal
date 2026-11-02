@@ -1993,7 +1993,7 @@ export const en = {
     "Copy or open the approved material for manual Facebook or Instagram use. This does not publish a post.",
   promotionOpenAsset: "Open image",
   promotionCaptionCopied: "Approved caption copied.",
-  promotionCopyCaption: "Copy English caption",
+  promotionCopyCaption: "Copy caption",
   promotionCopyLink: "Copy product link",
   promotionShareOptions: "Open share options",
   promotionShareWhatsApp: "Share with WhatsApp",
@@ -2746,4 +2746,52 @@ export const en = {
   tasksContextSelected: "Selected: {name}",
   tasksContextReviewLatest: "Use the refreshed task version",
   tasksContextReload: "Reload task while keeping selections",
+  promotionMetricsTitle: "Recorded promotion outcomes",
+  promotionMetricsHint:
+    "Last 30 days, for buyers who consented and confirmed this link. Counts can decrease after withdrawal or expiry; they are not Meta reach or total clicks.",
+  promotionMetricsVisitors: "Buyers with confirmed link",
+  promotionMetricsRegistrations: "Registrations submitted",
+  promotionMetricsOrders: "Orders placed",
+  promotionMetricsUnavailable: "Promotion outcomes are unavailable. Please retry.",
+  promotionMetricsRetry: "Retry",
+  promotionPrivacyTitle: "Promotion attribution privacy",
+  promotionSettingsTitle: "Promotion link settings",
+  promotionPrivacyNav: "Privacy",
+  promotionPending: "Promotion confirmation pending",
+  promotionResolveBeforeClose: "Resolve this request using the actions below before closing.",
+  promotionConfirmTitle: "Confirm this promotion link",
+  promotionAccount: "Buyer account: {account}",
+  promotionConsentExplanation:
+    "With your permission, we use your most recently confirmed approved promotion link to understand registrations and orders for 30 days. Observations and outcomes are kept for 30 days. You can withdraw consent here; withdrawal deletes these records. This is separate from communication preferences.",
+  promotionConfirmCheckbox: "I agree to link this promotion to my buyer account.",
+  promotionConfirm: "Confirm link",
+  promotionRetry: "Retry",
+  promotionContinueWithout: "Continue without this link",
+  promotionWithdrawAndContinue: "Withdraw consent and continue without attribution",
+  promotionRetryOrWithdrawHint:
+    "If the result is uncertain, retry the same request or withdraw consent to delete recorded promotion data before continuing.",
+  promotionWithdraw: "Withdraw promotion consent and delete records",
+  promotionNotConsented: "Promotion attribution consent currently appears off.",
+  promotionEnsureDisabled: "Ensure promotion consent is disabled",
+  promotionEnsureDisabledHint:
+    "An earlier consent request may still be processing. Choose this to prevent it from enabling consent. This also deletes any recorded promotion data.",
+  promotionWithdrawalConfirmed: "Your request to disable promotion attribution was confirmed.",
+  promotionLoading: "Loading promotion privacy settings…",
+  promotionActionFailed: "The promotion action could not be confirmed. Please retry.",
+  promotionConsentReadFailed:
+    "Unable to load promotion consent. Retry before confirming this link.",
+  promotionExistingConsentRetryHint:
+    "If the response was lost, this link may already have been recorded. Retry, or continue without it; any record for this link will first be removed while your consent and other records remain.",
+  promotionCleanupRetryHint:
+    "Removal could not be confirmed. Choose Continue without this link again to retry; your consent and other records remain.",
+  promotionGrantUncertainHint:
+    "The earlier consent request may still be processing. Review the current privacy setting, then choose withdrawal to stop the request and delete promotion records.",
+  promotionIntentChangedHint:
+    "This request expired or promotion settings changed. Continue without this link, then open it and confirm again if you still want to use it.",
+  promotionPrivacyConflictHint:
+    "Promotion settings changed or the request expired. Review your choice and select the action again if you still want to disable promotion attribution.",
+  promotionGrantMemoryHint:
+    "Keep this page open until the consent request is resolved. Reloading loses this pending request; after reloading, use the privacy settings to ensure consent is disabled if you no longer want it.",
+  promotionRecoveryMemoryHint:
+    "Keep this page open until the result is resolved. Reloading loses the ability to retry or remove only this link. You can withdraw consent in privacy settings to delete all promotion records.",
 };

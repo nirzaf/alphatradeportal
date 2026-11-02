@@ -10,6 +10,7 @@ const createRoot = vi.fn(() => ({ render }));
 vi.mock("react-dom/client", () => ({ createRoot }));
 vi.mock("@alphatrade/shared/auth", () => ({
   initializeSupportSession: vi.fn().mockResolvedValue(undefined),
+  isSupportSession: () => false,
   AuthProvider: ({ children }: { children: ReactNode }) => (
     <div data-provider="auth">{children}</div>
   ),
@@ -28,7 +29,7 @@ vi.mock("@alphatrade/shared", () => ({
     <div data-provider="language">{children}</div>
   ),
 }));
-vi.mock("../App", () => ({ default: () => <main>Buyer portal</main> }));
+vi.mock("../App", () => ({ AppContent: () => <main>Buyer portal</main> }));
 
 document.body.innerHTML = '<div id="root"></div>';
 await import("../main");

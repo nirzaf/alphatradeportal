@@ -186,6 +186,37 @@ def test_high_risk_migration_has_valid_metadata_but_automatic_release_blocks(tmp
     assert "high_risk_automatic_release" in issue_codes(release_report)
 
 
+def test_promotion_attribution_blocks_automatic_release_and_older_rollback(tmp_path: Path):
+    previous = tmp_path / "previous"
+    migrations = previous / policy.MIGRATION_DIRECTORY
+    migrations.parent.mkdir(parents=True)
+
+    def omit_newer(_directory: str, names: list[str]) -> list[str]:
+        omitted = ["__pycache__"]
+        for name in names:
+            match = re.match(r"^(\d+)_", name)
+            if match and int(match.group(1)) >= 74:
+                omitted.append(name)
+        return omitted
+
+    shutil.copytree(REPOSITORY_ROOT / policy.MIGRATION_DIRECTORY, migrations, ignore=omit_newer)
+    baseline = previous / policy.BASELINE_PATH
+    baseline.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy(REPOSITORY_ROOT / policy.BASELINE_PATH, baseline)
+
+    release = policy.check_automatic_release(REPOSITORY_ROOT, previous)
+    assert any(
+        issue.code == "high_risk_automatic_release"
+        and issue.path.endswith("074_promotion_attribution.py")
+        for issue in release.issues
+    )
+    rollback = policy.check_database_revision(
+        REPOSITORY_ROOT, "074_promotion_attribution", previous
+    )
+    assert rollback["status"] == "blocked"
+    assert "rollback_incompatible_migration" in {error["code"] for error in rollback["errors"]}
+
+
 DROP_REDUNDANT = 'op.execute("DROP INDEX CONCURRENTLY IF EXISTS ix_items_note")'
 RECREATE_REDUNDANT = (
     'op.execute("CREATE INDEX CONCURRENTLY IF NOT EXISTS ix_items_note ON items (note)")'

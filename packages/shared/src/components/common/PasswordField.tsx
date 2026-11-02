@@ -24,6 +24,7 @@ export default function PasswordField({ label, id, disabled, ...inputProps }: Pa
   useLayoutEffect(() => {
     const selection = restoreSelection.current;
     const input = inputRef.current;
+    restoreSelection.current = null;
     if (!selection || !input) return;
 
     function restoreInputSelection(target: HTMLInputElement, snapshot: SelectionSnapshot) {
@@ -35,8 +36,7 @@ export default function PasswordField({ label, id, disabled, ...inputProps }: Pa
 
     restoreInputSelection(input, selection);
     const animationFrame = requestAnimationFrame(() => {
-      restoreInputSelection(input, selection);
-      restoreSelection.current = null;
+      if (document.activeElement === input) restoreInputSelection(input, selection);
     });
     return () => cancelAnimationFrame(animationFrame);
   }, [visible]);
@@ -76,7 +76,10 @@ export default function PasswordField({ label, id, disabled, ...inputProps }: Pa
           title={toggleLabel}
           disabled={disabled}
           onPointerDown={preserveFocusedInputSelection}
-          onClick={() => setVisible((current) => !current)}
+          onClick={() => {
+            if (document.activeElement !== inputRef.current) restoreSelection.current = null;
+            setVisible((current) => !current);
+          }}
         >
           {visible ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
         </button>
