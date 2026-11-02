@@ -338,6 +338,39 @@ def reviewed_plan(policy, raw, images, candidate_sha):
     return plan
 
 
+def reviewed_origin(policy, plan, records):
+    """Inspect supplied record bytes, without asserting their host provenance."""
+    if set(records) != {"marker", "prepared", "runtime_state"}:
+        raise ValueError("all three original records are required")
+    result = policy.inspect_074_resume_origin(plan, **records)
+    if result.get("activation_authorized") is not False:
+        raise ValueError("origin review must remain non-authorizing")
+    prepared = json.loads(records["prepared"])
+    if (
+        prepared["sources"]["pre_change"]["images"]
+        != plan["source_images"]["pre_change"]
+    ):
+        raise ValueError("original preparation and plan pre-change images differ")
+    return result
+
+
+def original_record_inputs(plan_path, paths):
+    """Reject incomplete input before the runner touches any Docker resources."""
+    supplied = [value is not None for value in paths.values()]
+    if not any(supplied):
+        return None
+    if not all(supplied) or plan_path is None:
+        raise ValueError("original records require a review plan and all three files")
+    records = {}
+    for key, path in paths.items():
+        with path.open("rb") as stream:
+            raw = stream.read(256 * 1024 + 1)
+        if not 0 < len(raw) <= 256 * 1024:
+            raise ValueError("original record size out of range")
+        records[key] = raw
+    return records
+
+
 def supplemental_reviews(policy, plan, measured, images, candidate_sha):
     """Bind and validate only the two newly measured, non-authorizing checks."""
     binding = {
@@ -648,7 +681,18 @@ def main():
     ):
         parser.add_argument("--" + item, required=True)
     parser.add_argument("--review-plan", type=Path)
+    parser.add_argument("--original-marker", type=Path)
+    parser.add_argument("--original-prepared", type=Path)
+    parser.add_argument("--original-runtime-state", type=Path)
     args = parser.parse_args()
+    original_records = original_record_inputs(
+        args.review_plan,
+        {
+            "marker": args.original_marker,
+            "prepared": args.original_prepared,
+            "runtime_state": args.original_runtime_state,
+        },
+    )
     local_docker()
     if (
         not re.fullmatch(r"[0-9a-f]{40}", args.candidate_sha)
@@ -687,6 +731,11 @@ def main():
     bound_plan = (
         reviewed_plan(policy, args.review_plan.read_bytes(), values, args.candidate_sha)
         if args.review_plan is not None
+        else None
+    )
+    origin_review = (
+        reviewed_origin(policy, bound_plan, original_records)
+        if original_records is not None
         else None
     )
     graph_plan = {
@@ -833,6 +882,7 @@ def main():
                     "069_runner_and_validator": "passed_with_synthetic_recovery_metadata",
                     "post_069": measured,
                     "plan_bound_preservation_review": review,
+                    "original_records_review": origin_review,
                     "final_writer_fence_after_074": "not_qualified",
                     "real_recovery_point_marker_and_images": "not_verified",
                     "restore": "not_performed",

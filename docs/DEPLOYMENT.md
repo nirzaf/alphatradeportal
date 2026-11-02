@@ -74,6 +74,10 @@ The review runner additionally emits plan/image-bound measurements for migration
 late-observation rejection, withdrawal and retention. The inspectors reject
 changed bindings and inconsistent observations; their output remains synthetic
 review evidence and never qualifies a release receipt.
+The optional `--original-marker`, `--original-prepared` and
+`--original-runtime-state` inputs require a complete set with `--review-plan`.
+Their exact bytes must match the plan, and original pre-change image IDs must
+match its image set. Supplied files do not prove protected-host provenance.
 
 Before any separately authorized rollout, complete the acceptance register in
 [Access control](./ACCESS_CONTROL.md), drain old auth/backend/profile writers,

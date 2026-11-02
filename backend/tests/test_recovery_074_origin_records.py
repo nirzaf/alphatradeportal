@@ -5,11 +5,13 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+from types import SimpleNamespace
 
 import pytest
 from scripts import recovery_release_plan as policy
 
 from tests import test_recovery_074_draft_policy as draft
+from tests import test_recovery_074_forward_rehearsal as runtime_test
 from tests import test_recovery_release_plan as existing
 
 
@@ -206,3 +208,70 @@ def test_duplicate_json_fields_are_rejected_even_when_digest_matches(records):
     plan["resume_from"]["marker_sha256"] = hashlib.sha256(raw["marker"]).hexdigest()
     with pytest.raises(policy.PlanError, match="malformed original marker"):
         policy.inspect_074_resume_origin(plan, **raw, now=existing.NOW)
+
+
+def origin_policy():
+    return SimpleNamespace(
+        inspect_074_resume_origin=lambda plan, **raw: policy.inspect_074_resume_origin(
+            plan, **raw, now=existing.NOW
+        )
+    )
+
+
+def test_runner_binds_original_pre_change_images(records):
+    plan, values = records
+    values["prepared"]["sources"]["pre_change"]["images"] = copy.deepcopy(
+        plan["source_images"]["pre_change"]
+    )
+    raw = bind(plan, values)
+    result = runtime_test.runner.reviewed_origin(origin_policy(), plan, raw)
+    assert result["plan_sha256"] == policy.digest(plan)
+    assert result["record_provenance_verified"] is False
+    assert result["activation_authorized"] is False
+
+
+def test_runner_rejects_original_pre_change_image_mismatch(records):
+    plan, values = records
+    images = values["prepared"]["sources"]["pre_change"]["images"]
+    images[next(iter(images))] = "sha256:" + "9" * 64
+    raw = bind(plan, values)
+    with pytest.raises(ValueError, match="pre-change images differ"):
+        runtime_test.runner.reviewed_origin(origin_policy(), plan, raw)
+
+
+@pytest.mark.parametrize("record", ["marker", "prepared", "runtime_state"])
+def test_runner_rejects_replaced_original_bytes(records, record):
+    plan, values = records
+    raw = bind(plan, values)
+    raw[record] += b" "
+    with pytest.raises(policy.PlanError, match="digest mismatch"):
+        runtime_test.runner.reviewed_origin(origin_policy(), plan, raw)
+
+
+def test_original_file_inputs_require_plan_and_complete_set(tmp_path):
+    path = tmp_path / "record.json"
+    path.write_bytes(b"{}")
+    paths = dict.fromkeys(("marker", "prepared", "runtime_state"), path)
+    with pytest.raises(ValueError, match="require a review plan"):
+        runtime_test.runner.original_record_inputs(None, paths)
+    paths["marker"] = None
+    with pytest.raises(ValueError, match="all three files"):
+        runtime_test.runner.original_record_inputs(path, paths)
+
+
+@pytest.mark.parametrize("payload", [b"", b"x" * (256 * 1024 + 1)])
+def test_original_file_inputs_reject_unbounded_or_empty_records(tmp_path, payload):
+    path = tmp_path / "record.json"
+    path.write_bytes(payload)
+    paths = dict.fromkeys(("marker", "prepared", "runtime_state"), path)
+    with pytest.raises(ValueError, match="size out of range"):
+        runtime_test.runner.original_record_inputs(path, paths)
+
+
+def test_original_file_inputs_are_optional_or_return_exact_bytes(tmp_path):
+    keys = ("marker", "prepared", "runtime_state")
+    assert runtime_test.runner.original_record_inputs(None, dict.fromkeys(keys)) is None
+    path = tmp_path / "record.json"
+    path.write_bytes(b'{"original":true}\n')
+    result = runtime_test.runner.original_record_inputs(path, dict.fromkeys(keys, path))
+    assert result == dict.fromkeys(keys, path.read_bytes())

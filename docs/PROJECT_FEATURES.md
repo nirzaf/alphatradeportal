@@ -1823,6 +1823,9 @@ campaign changes and consent/deletion behavior; the runtime runner emits bounded
 artifacts checked by `scripts/recovery_release_plan.py`. These plan/image-bound
 synthetic checks do not authorize activation, qualify a receipt or establish
 production fallback compatibility.
+The runtime runner can also inspect all three original activation records
+against the review plan and reject changed record bytes or pre-change images.
+It does not authenticate their host provenance or enable continuation.
 
 The shared password visibility control preserves pointer selection without
 reclaiming focus after a user moves to the keyboard toggle.
