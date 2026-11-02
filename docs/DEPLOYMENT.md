@@ -1521,3 +1521,15 @@ for the next qualified deployment. Compose rendering validates the mounts but
 cannot establish that a host binary exists or is static. The current VPS binary
 and live Loki health were verified during recovery; other hosts need their own
 preflight. This change does not authorize a production restart.
+
+### Selected Admin low-stock email rollout boundary
+
+The local `staff-low-stock` template extension requires matching backend,
+notification-worker and auth-service releases. Qualify that exact service set
+before enabling live delivery. Previous generic email workers do not implement
+the new recipient revalidation guard. Do not run an old email worker against
+pending `staff-low-stock` rows: retain the new guarded worker or fence delivery
+and explicitly reconcile those rows under reviewed recovery before reverting.
+Template compatibility alone is not a recipient-authorization guarantee. Keep
+inventory opening and activation separately controlled; deploying this code does
+not approve opening balances, locations, recipients or inventory enablement.

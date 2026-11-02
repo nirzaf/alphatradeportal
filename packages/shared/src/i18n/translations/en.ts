@@ -1375,7 +1375,7 @@ export const en = {
     "Leave blank to disable alerts. Zero is valid. The threshold is compared with available stock in this product’s current selling unit.",
   lowStockAlertsTitle: "Low-stock staff alerts",
   lowStockAlertsHelp:
-    "Alerts are in-app only. No recipients are configured by default. Select active Admin or Catalog Staff accounts that currently have inventory-read access.",
+    "Selected eligible Admins receive in-app and email alerts; selected Catalog Staff receive in-app alerts only. No recipients are configured by default. Email delivery requires a verified account email and current inventory-read access.",
   lowStockAlertsSearch: "Search eligible staff",
   lowStockAlertsEligible: "Eligible recipients",
   lowStockAlertsSelected: "Selected recipients",

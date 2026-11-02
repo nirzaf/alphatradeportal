@@ -1106,7 +1106,7 @@ cannot be reconstructed from the stored error code alone.
 
 - Authentication and business emails are rendered and sent by the auth
   service. Production uses the UseSend HTTPS API; Resend is the supported
-  fallback selected with `MAIL_FALLBACK_PROVIDER`. The same 26 branded
+  fallback selected with `MAIL_FALLBACK_PROVIDER`. The same 27 branded
   templates, each defined for English, Sinhala, and Tamil, provide
   embedded-logo HTML and plain-text parity, with available
   decision reasons, order references, and status context. Provider secrets are

@@ -1553,6 +1553,7 @@ async def test_opposite_transfers_lock_bins_in_one_order():
 
 async def test_low_stock_crossing_and_staff_delivery_follow_ledger_transaction_and_live_access(
     api_client,
+    monkeypatch,
 ):
     from app.modules.notifications.low_stock_alerts import process_low_stock_alert_batch
 
@@ -1750,6 +1751,34 @@ async def test_low_stock_crossing_and_staff_delivery_follow_ledger_transaction_a
         )
         assert await db.scalar(text("SELECT count(*) FROM low_stock_alert_deliveries")) == 2
 
+    from app.modules.notifications import low_stock_alerts as low_stock_worker
+
+    original_queue = low_stock_worker.queue_email
+
+    async def unavailable_queue(*_args, **_kwargs):
+        raise RuntimeError("Injected mail queue failure")
+
+    monkeypatch.setattr(low_stock_worker, "queue_email", unavailable_queue)
+    with pytest.raises(RuntimeError, match="Injected mail queue failure"):
+        await process_low_stock_alert_batch()
+    async with engine.connect() as db:
+        assert (
+            await db.scalar(text("SELECT count(*) FROM notifications WHERE type='low_stock'")) == 0
+        )
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM email_outbox WHERE template='staff-low-stock'")
+            )
+            == 0
+        )
+        assert (
+            await db.scalar(
+                text("SELECT count(*) FROM low_stock_alert_deliveries WHERE status='pending'")
+            )
+            == 2
+        )
+    monkeypatch.setattr(low_stock_worker, "queue_email", original_queue)
+
     assert await process_low_stock_alert_batch() == 2
     assert await process_low_stock_alert_batch() == 0
     async with engine.connect() as db:
@@ -1790,6 +1819,39 @@ async def test_low_stock_crossing_and_staff_delivery_follow_ledger_transaction_a
             == 0
         )
 
+    from unittest.mock import AsyncMock
+
+    from app.modules.notifications.low_stock_email import send_selected_admin_alert
+
+    async with engine.connect() as db:
+        queued = (
+            await db.execute(
+                text(
+                    "SELECT recipient,entity_type,entity_id FROM email_outbox WHERE template='staff-low-stock'"
+                )
+            )
+        ).one()
+        assert queued.recipient == "admin@example.com"
+        assert queued.entity_type == "low_stock"
+    sender = AsyncMock()
+    assert await send_selected_admin_alert(
+        queued.entity_id, queued.recipient, {}, "stable-low-stock-key", sender
+    )
+    sender.assert_awaited_once()
+    async with engine.begin() as db:
+        await db.execute(
+            text("UPDATE auth_users SET email_verified=false WHERE id='integration-admin'")
+        )
+    sender.reset_mock()
+    assert not await send_selected_admin_alert(
+        queued.entity_id, queued.recipient, {}, "stable-low-stock-key", sender
+    )
+    sender.assert_not_called()
+    async with engine.begin() as db:
+        await db.execute(
+            text("UPDATE auth_users SET email_verified=true WHERE id='integration-admin'")
+        )
+
     # Re-arm only after stock rises above the threshold, then crosses down again.
     await adjust_stock(2, balance_version=2, source_id=203)
     async with engine.connect() as db:
@@ -1820,3 +1882,85 @@ async def test_low_stock_crossing_and_staff_delivery_follow_ledger_transaction_a
             )
             == 2
         )
+
+    # Revalidate all recipient boundaries immediately before provider delivery.
+    async with engine.begin() as db:
+        await db.execute(
+            text("UPDATE portal_users SET status='suspended' WHERE id=:id"), {"id": actor}
+        )
+    sender.reset_mock()
+    assert not await send_selected_admin_alert(
+        queued.entity_id, queued.recipient, {}, "stable-low-stock-key", sender
+    )
+    sender.assert_not_called()
+    async with engine.begin() as db:
+        await db.execute(
+            text("UPDATE portal_users SET status='active' WHERE id=:id"), {"id": actor}
+        )
+        await db.execute(
+            text("UPDATE auth_users SET email='changed@example.test' WHERE id='integration-admin'")
+        )
+    assert not await send_selected_admin_alert(
+        queued.entity_id, queued.recipient, {}, "stable-low-stock-key", sender
+    )
+    async with engine.begin() as db:
+        await db.execute(
+            text("UPDATE auth_users SET email='admin@example.com' WHERE id='integration-admin'")
+        )
+    async with engine.begin() as db:
+        original_role = await db.scalar(
+            text("SELECT access_role_id FROM portal_users WHERE id=:id"), {"id": actor}
+        )
+        catalog_role = await db.scalar(
+            text(
+                "INSERT INTO access_roles(key,name,normalized_name,base_role) VALUES ('email_catalog_test','email_catalog_test','email_catalog_test','catalog_staff') RETURNING id"
+            )
+        )
+        await db.execute(
+            text(
+                "INSERT INTO access_role_permissions(access_role_id,permission_code) VALUES (:id,'inventory.read')"
+            ),
+            {"id": catalog_role},
+        )
+        await db.execute(
+            text("UPDATE portal_users SET role='catalog_staff',access_role_id=:role WHERE id=:id"),
+            {"role": catalog_role, "id": actor},
+        )
+    assert not await send_selected_admin_alert(
+        queued.entity_id, queued.recipient, {}, "stable-low-stock-key", sender
+    )
+    async with engine.begin() as db:
+        await db.execute(
+            text("UPDATE portal_users SET role='admin',access_role_id=:role WHERE id=:id"),
+            {"role": original_role, "id": actor},
+        )
+    await assign_role([], base="admin")
+    assert not await send_selected_admin_alert(
+        queued.entity_id, queued.recipient, {}, "stable-low-stock-key", sender
+    )
+    await assign_role(["inventory.read"], base="admin")
+    async with engine.begin() as db:
+        await db.execute(
+            text("DELETE FROM staff_low_stock_alert_recipients WHERE recipient_id=:id"),
+            {"id": actor},
+        )
+    assert not await send_selected_admin_alert(
+        queued.entity_id, queued.recipient, {}, "stable-low-stock-key", sender
+    )
+    sender.assert_not_called()
+
+    from app.modules.notifications import outbox
+
+    monkeypatch.setattr(outbox, "_send_mail_with_delivery_key", sender)
+    claims = await outbox._claim_pending_entries(max_items=50)
+    alert = next(entry for entry in claims if entry.template == "staff-low-stock")
+    assert not await outbox._deliver_claimed_row(alert)
+    sender.assert_not_called()
+    async with engine.connect() as db:
+        row = (
+            await db.execute(
+                text("SELECT status,retry_count,last_error FROM email_outbox WHERE id=:id"),
+                {"id": alert.id},
+            )
+        ).one()
+        assert tuple(row) == ("failed", 0, "LOW_STOCK_RECIPIENT_INELIGIBLE")
