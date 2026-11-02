@@ -58,6 +58,15 @@ def assert_no_host_ports(config: dict, name: str) -> None:
         )
 
 
+def assert_test_super_admin_mailbox(config: dict) -> None:
+    """The browser must read the same OTP inbox used by the test auth service."""
+    auth = service(config, "test-auth").get("environment") or {}
+    browser = service(config, "test-e2e").get("environment") or {}
+    mailbox = auth.get("SUPER_ADMIN_OTP_EMAIL")
+    if not mailbox or browser.get("TEST_SUPER_ADMIN_OTP_EMAIL") != mailbox:
+        raise AssertionError("test auth and browser Super Admin OTP mailboxes differ")
+
+
 def assert_healthcheck_disabled(config: dict, name: str) -> None:
     healthcheck = service(config, name).get("healthcheck") or {}
     if healthcheck.get("disable") is not True:
@@ -180,6 +189,7 @@ def main() -> int:
     local = compose_config("docker-compose.yml")
     test = compose_config("docker-compose.test.yml")
 
+    assert_test_super_admin_mailbox(test)
     assert_no_runtime_dependency_install(test, "test-e2e")
     rustfs_image = assert_pinned_rustfs_image(
         (production, "rustfs"),

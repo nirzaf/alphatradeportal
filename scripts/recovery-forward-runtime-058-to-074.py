@@ -1,0 +1,728 @@
+#!/usr/bin/env python3
+"""Run a non-authorizing 058--074 rehearsal on a newly created Docker database.
+
+The full existing 069 runtime and its actual evidence validator run first with
+synthetic plan/Recovery Point fixtures. The same database is then advanced by
+the 074 migration image and exercised by both supplied 074 application images.
+No result from this program is a profile-4 receipt or an activation authority.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from collections.abc import Callable
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Protocol, cast
+from uuid import uuid4
+
+ROOT = Path(__file__).resolve().parents[1]
+BASELINE_SHA = "dcbc23e5cf008e49a1fc05cb9c6ac027bc109506"
+FALLBACK_SHA = "7e2b89f514150c56aa5a42958e7398be0aab06bd"
+PG_IMAGE = "postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15"
+PREFLIGHT_OWNER = "recovery-image-probe-" + uuid4().hex[:16]
+
+
+class RehearsalPolicy(Protocol):
+    PRE_CHANGE_SHA: str
+    PRE_SCHEMA: str
+    PROJECT: str
+    validate_evidence: Callable[..., Any]
+
+    def plan_profile(self, version: int) -> dict[str, Any]: ...
+
+    def prepare_validation(self, plan: Any) -> dict[str, Any]: ...
+
+    def validate_migration_image_config(self, config: Any) -> None: ...
+
+    def migration_image_probe_command(
+        self, plan: Any, image_id: str, *, service: str = "migrate"
+    ) -> list[str]: ...
+
+    def validate_migration_image_graph(
+        self, plan: Any, output: str | bytes
+    ) -> None: ...
+
+
+class RehearsalRunner(Protocol):
+    HERE: Path
+    command: Callable[..., bytes]
+    validator: RehearsalPolicy
+
+    def verify_source(self, image_id: str, sha: str, recovery_root: Path) -> str: ...
+
+    def main(self) -> None: ...
+
+
+def label_probe(args):
+    if tuple(args[:2]) != ("docker", "run"):
+        return args
+    owned = any(
+        args[index] == "--label"
+        and index + 1 < len(args)
+        and args[index + 1].startswith("alphatrade.rehearsal=")
+        for index in range(len(args))
+    )
+    if owned:
+        return args
+    return (*args[:2], "--label", "alphatrade.rehearsal=" + PREFLIGHT_OWNER, *args[2:])
+
+
+def command(*args, timeout=240, stdin=None):
+    try:
+        result = subprocess.run(
+            label_probe(args),
+            cwd=ROOT,
+            input=stdin,
+            capture_output=True,
+            timeout=timeout,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        raise RuntimeError(
+            "synthetic command could not complete; output withheld"
+        ) from None
+    if result.returncode:
+        raise RuntimeError("synthetic command failed; output withheld")
+    return result.stdout
+
+
+def require_same_manifest(expected, actual):
+    if not expected or actual != expected:
+        raise ValueError(
+            "auth migration image source does not match the reviewed revision"
+        )
+
+
+def verify_auth_source(image_id, image_config):
+    """Compare embedded source to 7e2 and rebuild its TypeScript without network."""
+    if (
+        image_config.get("WorkingDir") != "/workspace/auth-service"
+        or image_config.get("Cmd") != ["pnpm", "run", "auth:migrate"]
+        or image_config.get("Entrypoint") != ["docker-entrypoint.sh"]
+    ):
+        raise ValueError(
+            "auth migration image command differs from the reviewed workflow"
+        )
+    roots = ["auth-service/src", "packages/shared/src"]
+    files = [
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "auth-service/package.json",
+        "auth-service/tsconfig.json",
+        "packages/shared/package.json",
+        "buyers-frontend/package.json",
+        "admin-frontend/package.json",
+        "super-admin-frontend/package.json",
+    ]
+    archive = command(
+        "git", "--no-optional-locks", "archive", FALLBACK_SHA, *roots, *files
+    )
+    expected = {}
+    with tarfile.open(fileobj=io.BytesIO(archive)) as source:
+        for member in source:
+            if member.isfile():
+                contents = source.extractfile(member)
+                if contents is None:
+                    raise RuntimeError("auth source archive is unreadable")
+                expected[member.name] = hashlib.sha256(contents.read()).hexdigest()
+            elif not member.isdir():
+                raise ValueError("auth source archive contains an unsupported entry")
+    js = """const fs=require('fs'), crypto=require('crypto'), path=require('path');
+const cfg=JSON.parse(fs.readFileSync(0,'utf8')); const result={};
+function file(p) {const s=fs.lstatSync(p); if(!s.isFile()) throw Error('bad file');
+result[p]=crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');}
+function walk(p) {for(const e of fs.readdirSync(p,{withFileTypes:true})) {
+const v=path.posix.join(p,e.name); if(e.isDirectory()) walk(v); else if(e.isFile()) file(v); else throw Error('bad entry');}}
+for(const p of cfg.roots) walk(p); for(const p of cfg.files) file(p); process.stdout.write(JSON.stringify(result));"""
+    actual = json.loads(
+        command(
+            "docker",
+            "run",
+            "--rm",
+            "-i",
+            "--pull=never",
+            "--network",
+            "none",
+            "--read-only",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges",
+            "--workdir",
+            "/workspace",
+            "--entrypoint",
+            "node",
+            image_id,
+            "-e",
+            js,
+            stdin=json.dumps({"roots": roots, "files": files}).encode(),
+        )
+    )
+    require_same_manifest(expected, actual)
+    # The migration command executes built JS, not the checked-in TypeScript.
+    # Compare the image's build with a networkless rebuild using its compiler.
+    compare = """const f=require('fs'),p=require('path'),c=require('crypto');
+function walk(base,dir='',out={}) {for(const e of f.readdirSync(p.join(base,dir),{withFileTypes:true})) {
+const n=p.join(dir,e.name); if(e.isDirectory()) walk(base,n,out); else if(e.isFile()) out[n]=c.createHash('sha256').update(f.readFileSync(p.join(base,n))).digest('hex'); else throw Error('bad entry');} return out;}
+const a=walk('dist'),b=walk('/tmp/rebuilt'); if(JSON.stringify(Object.entries(a).sort())!==JSON.stringify(Object.entries(b).sort())||!Object.keys(a).length) process.exit(1);"""
+    command(
+        "docker",
+        "run",
+        "--rm",
+        "--pull=never",
+        "--network",
+        "none",
+        "--read-only",
+        "--tmpfs",
+        "/tmp",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--entrypoint",
+        "sh",
+        image_id,
+        "-c",
+        "./node_modules/.bin/tsc -p tsconfig.json --outDir /tmp/rebuilt >/dev/null && node -e "
+        + shlex.quote(compare),
+    )
+
+
+def load_module(name: str, path: Path) -> RehearsalRunner:
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError("required rehearsal module unavailable")
+    result = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(result)
+    return cast(RehearsalRunner, result)
+
+
+def image(value):
+    if not re.fullmatch(r"sha256:[0-9a-f]{64}", value):
+        raise ValueError("full immutable local image ID required")
+    info = json.loads(command("docker", "image", "inspect", value))[0]
+    if info.get("Id") != value:
+        raise ValueError("local image identity mismatch")
+    return info
+
+
+def local_docker():
+    if os.environ.get("DOCKER_HOST") or os.environ.get("DOCKER_CONTEXT"):
+        raise ValueError("Docker environment overrides are not permitted")
+    context = json.loads(command("docker", "context", "inspect"))[0]
+    if not context["Endpoints"]["docker"]["Host"].startswith("unix://"):
+        raise ValueError("only a local Unix-socket Docker context is allowed")
+
+
+def synthetic_plan(policy, baseline, auth, nginx):
+    """Fixture only. It does not represent a real Recovery Point or release."""
+    profile = policy.plan_profile(3)
+    now = datetime.now(timezone.utc)
+    stamp = now.isoformat()
+    rp_id = now.strftime("RP-%Y%m%d-%H%M%S")
+    images = {}
+    for role, services in profile["image_sets"].items():
+        images[role] = {
+            name: (
+                auth
+                if name == "auth-migrate"
+                else nginx
+                if name == "nginx"
+                else baseline
+            )
+            for name in services
+        }
+    return {
+        "version": 3,
+        "recovery_mode": "forward_only_no_database_restore",
+        "forward_only_authorization": "no need to restore from backups, just fix the issues occurs during release and release it",
+        "created_at": stamp,
+        "approved_candidate_sha": BASELINE_SHA,
+        "pre_change_sha": policy.PRE_CHANGE_SHA,
+        "pre_schema": profile["pre_schema"],
+        "target_schema": profile["target_schema"],
+        "post_schema_fallback_sha": profile["post_schema_fallback_sha"],
+        "source_images": images,
+        "recovery_point": {
+            "id": rp_id,
+            "status": "verified",
+            "created_at": stamp,
+            "application_release_sha": policy.PRE_CHANGE_SHA,
+            "migration_head": policy.PRE_SCHEMA,
+            "database_checksum": "1" * 64,
+            "media_manifest_checksum": "2" * 64,
+            "archive_available": True,
+        },
+        "validation_job": {
+            "id": "synthetic-only",
+            "recovery_point_id": rp_id,
+            "status": "validated",
+            "mode": "metadata_only",
+            "limitation_acknowledgment": "V1_METADATA_ONLY_IS_NOT_A_RESTORE",
+            "completed_at": stamp,
+        },
+        "expected_fenced_inventory": [
+            {
+                "service": service,
+                "project": policy.PROJECT,
+                "state": "stopped",
+                "instances": 0,
+            }
+            for service in sorted(profile["writer_services"])
+        ],
+        "rollback": {
+            "decision_boundary": "before_schema_change",
+            "pre_schema_fallback_sha": policy.PRE_CHANGE_SHA,
+            "after_schema_policy": profile["rollback_policy"],
+            "session_invoice_policy": "preserve_current_epochs",
+            "queue_policy": "preserve_current_queues",
+            "storage_fence": "postgres_and_rustfs",
+            "external_project": "l4l_excluded",
+        },
+    }
+
+
+def validate_owned_database(project, pg_image):
+    """Independently identify the runner's sole internal, temporary DB container."""
+    if not re.fullmatch(r"recovery-rehearsal-[0-9a-f]{16}", project):
+        raise ValueError("unexpected synthetic project")
+    network, name = project + "-net", project + "-db"
+    net = json.loads(command("docker", "network", "inspect", network))[0]
+    db = json.loads(command("docker", "inspect", name))[0]
+    container_id = db.get("Id", "")
+    labels = db.get("Config", {}).get("Labels") or {}
+    host = db.get("HostConfig", {})
+    state = db.get("NetworkSettings", {})
+    env = dict(
+        row.split("=", 1) for row in db.get("Config", {}).get("Env", []) if "=" in row
+    )
+    password = env.get("POSTGRES_PASSWORD", "")
+    if (
+        not re.fullmatch(r"[0-9a-f]{64}", container_id)
+        or db.get("Name") != "/" + name
+        or db.get("Image") != pg_image
+        or labels.get("alphatrade.rehearsal") != project
+        or labels.get("com.docker.compose.project") != project
+        or not db.get("State", {}).get("Running")
+        or net.get("Name") != network
+        or not net.get("Internal")
+        or (net.get("Labels") or {}).get("alphatrade.rehearsal") != project
+        or set(net.get("Containers") or {}) != {container_id}
+        or set(state.get("Networks") or {}) != {network}
+        or "test-db"
+        not in (state.get("Networks", {}).get(network, {}).get("Aliases") or [])
+        or any((state.get("Ports") or {}).values())
+        or host.get("PortBindings")
+        or host.get("Binds")
+        or host.get("VolumesFrom")
+        or "/var/lib/postgresql" not in (host.get("Tmpfs") or {})
+        or db.get("Mounts")
+        or env.get("POSTGRES_DB") != "forward_test"
+        or env.get("POSTGRES_USER") != "rehearsal"
+        or not re.fullmatch(r"[0-9a-f]{32}", password)
+    ):
+        raise RuntimeError("synthetic database isolation could not be established")
+    return container_id, network, password
+
+
+def read_result(raw, prefix):
+    lines = [
+        line[len(prefix) :]
+        for line in raw.decode().splitlines()
+        if line.startswith(prefix)
+    ]
+    if len(lines) != 1:
+        raise RuntimeError("synthetic phase did not return exactly one result")
+    value = json.loads(lines[0])
+    if type(value) is not dict:
+        raise RuntimeError("synthetic phase result is invalid")
+    return value
+
+
+def validate_baseline_then_extend(validate, extend, plan, receipt, artifacts):
+    """Do not continue if any unmodified 069 receipt check fails."""
+    verified = validate(plan, receipt, artifacts)
+    extend(receipt["rehearsal_project"])
+    return verified
+
+
+def validate_smoke(smoke, sha):
+    requests = smoke.get("requests")
+    if (
+        type(requests) is not list
+        or len(requests) != 5
+        or any(type(row) is not dict for row in requests)
+    ):
+        raise RuntimeError("074 application security measurements incomplete")
+    statuses = {row.get("scenario"): row.get("status") for row in requests}
+    before_digest = smoke.get("before_http_sha256")
+    if (
+        statuses
+        != {
+            "authenticated_control": 200,
+            "restricted": 403,
+            "low_stock_settings_ungranted": 403,
+            "revoked_session": 401,
+            "superseded_invoice": 401,
+        }
+        or smoke.get("schema") != "074_promotion_attribution"
+        or smoke.get("registry_version") != 4
+        or smoke.get("release_sha") != sha
+        or before_digest != smoke.get("after_http_sha256")
+        or not isinstance(before_digest, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", before_digest)
+    ):
+        raise RuntimeError("074 application security or data smoke failed")
+
+
+def remove_owned_phase(name, project):
+    """Clean up an interrupted phase only after verifying its owned identity."""
+    result = subprocess.run(
+        ["docker", "inspect", name], capture_output=True, timeout=10, check=False
+    )
+    if result.returncode:
+        return
+    detail = json.loads(result.stdout)[0]
+    container_id = detail.get("Id", "")
+    if (
+        not re.fullmatch(r"[0-9a-f]{64}", container_id)
+        or detail.get("Name") != "/" + name
+        or (detail.get("Config", {}).get("Labels") or {}).get("alphatrade.rehearsal")
+        != project
+    ):
+        raise RuntimeError("refusing to remove an unowned phase container")
+    command("docker", "rm", "-f", container_id)
+
+
+def extend_074(project, pg_image, support, images, candidate_sha):
+    db_id, network, password = validate_owned_database(project, pg_image)
+    marker, secret = uuid4().hex, uuid4().hex + uuid4().hex
+    command(
+        "docker",
+        "exec",
+        db_id,
+        "psql",
+        "-X",
+        "-v",
+        "ON_ERROR_STOP=1",
+        "-U",
+        "rehearsal",
+        "-d",
+        "forward_test",
+        "-c",
+        "CREATE TABLE rehearsal_074_guard(marker text NOT NULL); INSERT INTO rehearsal_074_guard VALUES ('"
+        + marker
+        + "')",
+    )
+    url = "postgresql+asyncpg://rehearsal:" + password + "@test-db:5432/forward_test"
+    env = {
+        "DATABASE_URL": url,
+        "REHEARSAL_MARKER": marker,
+        "ENVIRONMENT": "test",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONPATH": "/rehearsal:/code",
+        "AUTH_JWKS_URL": "http://127.0.0.1:39001/api/auth/jwks",
+        "AUTH_JWT_ISSUER": "http://isolated-rehearsal.test",
+        "AUTH_JWT_AUDIENCE": "isolated-rehearsal",
+        "EXPECTED_TARGET_SCHEMA": "074_promotion_attribution",
+        "EXPECTED_REGISTRY_VERSION": "4",
+        "INVOICE_SIGNING_SECRET": secret,
+    }
+
+    def phase(image_id, script, mode, extra=None):
+        validate_owned_database(project, pg_image)
+        options = [
+            value
+            for key, val in {**env, **(extra or {})}.items()
+            for value in ("-e", key + "=" + val)
+        ]
+        name = project + "-074-" + uuid4().hex[:12]
+        try:
+            return command(
+                "docker",
+                "run",
+                "--rm",
+                "--pull=never",
+                "--name",
+                name,
+                "--network",
+                network,
+                "--label",
+                "alphatrade.rehearsal=" + project,
+                "--read-only",
+                "--tmpfs",
+                "/tmp",
+                "--cap-drop",
+                "ALL",
+                "--security-opt",
+                "no-new-privileges",
+                "--mount",
+                "type=bind,source=" + str(support) + ",target=/rehearsal,readonly",
+                *options,
+                "--entrypoint",
+                "python",
+                image_id,
+                "-B",
+                script,
+                mode,
+                timeout=420,
+            )
+        finally:
+            remove_owned_phase(name, project)
+
+    upgrade = read_result(
+        phase(images["migration"], "/rehearsal/probe074.py", "upgrade"),
+        "REHEARSAL_074=",
+    )
+    if set(upgrade.get("revisions", {})) != {
+        "070_task_comments_and_reminders",
+        "071_order_update_prefs",
+        "072_promotion_approvals",
+        "073_order_webhook_outbox",
+        "074_promotion_attribution",
+    }:
+        raise RuntimeError("074 extension migration measurements incomplete")
+    # Re-run all existing 069 HTTP/security and persisted-state smoke checks on
+    # both 074 application images after the actual 074 migration.
+    smokes = []
+    for role, sha in (("candidate", candidate_sha), ("fallback", FALLBACK_SHA)):
+        smoke = read_result(
+            phase(
+                images[role],
+                "/rehearsal/old_probe.py",
+                "fallback",
+                {"RELEASE_SHA": sha},
+            ),
+            "REHEARSAL_RESULT=",
+        )
+        validate_smoke(smoke, sha)
+        smokes.append(smoke)
+    if smokes[0]["after_http_sha256"] != smokes[1]["before_http_sha256"]:
+        raise RuntimeError("candidate and fallback persisted states differ")
+    cap = read_result(
+        phase(
+            images["candidate"],
+            "/rehearsal/probe074.py",
+            "candidate",
+            {"REHEARSAL_REVISION": upgrade["revision"]},
+        ),
+        "REHEARSAL_074=",
+    )
+    fallback = read_result(
+        phase(
+            images["fallback"],
+            "/rehearsal/probe074.py",
+            "fallback",
+            {"REHEARSAL_CAPABILITIES": json.dumps(cap)},
+        ),
+        "REHEARSAL_074=",
+    )
+    if fallback != {
+        "selective_discard": True,
+        "cross_subject_discard": True,
+        "discard_replay_denied": True,
+        "manipulated_age_denied": True,
+        "revoked_session_denied": True,
+        "withdrawal": True,
+    }:
+        raise RuntimeError("074 consent fallback measurements incomplete")
+    validate_owned_database(project, pg_image)
+    return {
+        "revisions": upgrade["revisions"],
+        "candidate_and_fallback_069_security_smokes": True,
+        "consent_selective_discard_and_withdrawal": True,
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for item in (
+        "baseline-image",
+        "auth-migrate-image",
+        "nginx-image",
+        "candidate-image",
+        "migration-image",
+        "fallback-image",
+        "candidate-sha",
+    ):
+        parser.add_argument("--" + item, required=True)
+    args = parser.parse_args()
+    local_docker()
+    if (
+        not re.fullmatch(r"[0-9a-f]{40}", args.candidate_sha)
+        or args.candidate_sha == FALLBACK_SHA
+    ):
+        raise ValueError("distinct full candidate source SHA required")
+    command(
+        "git",
+        "--no-optional-locks",
+        "merge-base",
+        "--is-ancestor",
+        FALLBACK_SHA,
+        args.candidate_sha,
+    )
+    values = {
+        "baseline": args.baseline_image,
+        "auth": args.auth_migrate_image,
+        "nginx": args.nginx_image,
+        "candidate": args.candidate_image,
+        "migration": args.migration_image,
+        "fallback": args.fallback_image,
+    }
+    inspected = {name: image(value) for name, value in values.items()}
+    pg_image = json.loads(command("docker", "image", "inspect", PG_IMAGE))[0]["Id"]
+    verify_auth_source(values["auth"], inspected["auth"]["Config"])
+    runner = load_module(
+        "old_recovery_runner", ROOT / "scripts/recovery-forward-runtime-058-to-069.py"
+    )
+    # Keep the unchanged 069 workflow, but label even its network-none image
+    # probes with this run's owner and suppress all subprocess diagnostics.
+    runner.command = command
+    policy = runner.validator
+    profile = policy.plan_profile(4)
+    graph_plan = {
+        "version": 4,
+        "pre_schema": profile["pre_schema"],
+        "target_schema": profile["target_schema"],
+        "source_images": {
+            "candidate": {"app": values["candidate"], "migrate": values["migration"]}
+        },
+    }
+    policy.validate_migration_image_config(inspected["migration"]["Config"])
+    for service in ("app", "migrate"):
+        value = graph_plan["source_images"]["candidate"][service]
+        policy.validate_migration_image_graph(
+            graph_plan,
+            command(
+                *policy.migration_image_probe_command(
+                    graph_plan, value, service=service
+                )
+            ),
+        )
+    fallback_plan = {
+        **graph_plan,
+        "source_images": {"candidate": {"app": values["fallback"]}},
+    }
+    policy.validate_migration_image_graph(
+        fallback_plan,
+        command(
+            *policy.migration_image_probe_command(
+                fallback_plan, values["fallback"], service="app"
+            )
+        ),
+    )
+    with tempfile.TemporaryDirectory(prefix="recovery-forward-074-", dir="/tmp") as tmp:
+        base = Path(tmp)
+        (base / "input").mkdir()
+        (base / "source.git").symlink_to(ROOT / ".git", target_is_directory=True)
+        for role, sha in (
+            ("candidate", args.candidate_sha),
+            ("migration", args.candidate_sha),
+            ("fallback", FALLBACK_SHA),
+        ):
+            runner.verify_source(values[role], sha, base)
+        plan = synthetic_plan(
+            policy, values["baseline"], values["auth"], values["nginx"]
+        )
+        policy.prepare_validation(plan)
+        plan_path = base / "input/plan.json"
+        plan_path.write_text(json.dumps(plan))
+        support = base / "support"
+        (support / "scripts").mkdir(parents=True)
+        (support / "scripts/__init__.py").write_text("")
+        for source, target in (
+            ("recovery-forward-probe-058-to-069.py", "old_probe.py"),
+            ("recovery-forward-probe-058-to-074.py", "probe074.py"),
+            (
+                "recovery_preservation_070_to_073.py",
+                "scripts/recovery_preservation_070_to_073.py",
+            ),
+            ("check_migration_safety.py", "scripts/check_migration_safety.py"),
+        ):
+            shutil.copy2(ROOT / "scripts" / source, support / target)
+        # The old runner writes only in a private temporary copy of its source directory.
+        runner_dir = base / "runner"
+        runner_dir.mkdir()
+        for name in (
+            "recovery-forward-probe-058-to-069.py",
+            "recovery_release_plan.py",
+            "recovery_writer_fence.py",
+            "recovery-controlled-release.sh",
+        ):
+            shutil.copy2(ROOT / "scripts" / name, runner_dir / name)
+        runner.HERE = runner_dir
+        actual_validate = policy.validate_evidence
+        measured = {}
+
+        def validate_then_extend(plan_arg, receipt, artifacts):
+            def extend(project):
+                measured.update(
+                    extend_074(project, pg_image, support, values, args.candidate_sha)
+                )
+
+            return validate_baseline_then_extend(
+                actual_validate, extend, plan_arg, receipt, artifacts
+            )
+
+        policy.validate_evidence = validate_then_extend
+        original_argv = sys.argv
+        try:
+            sys.argv = [
+                "synthetic-069-baseline",
+                "--plan",
+                str(plan_path),
+                "--recovery-root",
+                str(base),
+            ]
+            with (
+                contextlib.redirect_stdout(io.StringIO()),
+                contextlib.redirect_stderr(io.StringIO()),
+            ):
+                runner.main()
+        finally:
+            sys.argv = original_argv
+            policy.validate_evidence = actual_validate
+        if not measured:
+            raise RuntimeError("synthetic 074 extension was not measured")
+        print(
+            json.dumps(
+                {
+                    "status": "passed_synthetic_only",
+                    "activation_authorized": False,
+                    "profile4_evidence": "unqualified",
+                    "auth_migration_source_and_rebuild": "matched_7e2",
+                    "069_runner_and_validator": "passed_with_synthetic_recovery_metadata",
+                    "post_069": measured,
+                    "final_writer_fence_after_074": "not_qualified",
+                    "real_recovery_point_marker_and_images": "not_verified",
+                    "restore": "not_performed",
+                },
+                sort_keys=True,
+            )
+        )
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception:
+        print(
+            "Synthetic 074 rehearsal failed; diagnostic output withheld.",
+            file=sys.stderr,
+        )
+        raise SystemExit(1) from None

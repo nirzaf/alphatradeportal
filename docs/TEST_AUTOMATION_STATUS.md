@@ -1256,6 +1256,12 @@ ancestry boundary, tampering failures and same-attempt retry using synthetic
 records; they do not activate production.
 Focused operator tests exercise the draft product-ID comparison and failure
 handling. The check remains inactive while the 074 profile is review-only.
+An isolated 058-to-074 rehearsal also passed the existing 069 checks, measured
+the later synthetic migrations and exercised authorization and attribution
+behavior. Its candidate and fallback application checks used the same local
+image; this is not a qualified distinct production fallback or release receipt.
+The isolated E2E Compose configuration passes a configured Super Admin OTP
+mailbox to both auth and browser services; the Compose gate checks they match.
 
 An additional isolated promotion-privacy rehearsal, 2026-11-02, rotated the
 non-identifying proof generation and purged synthetic attribution rows in one
