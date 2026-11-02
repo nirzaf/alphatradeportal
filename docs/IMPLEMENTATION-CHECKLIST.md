@@ -90,80 +90,83 @@ the subsequent Production CD run failed because a recovery-controlled activation
 was pending root review. This observation predates the current handoff changes and
 is not proof of a production deployment or of the current local candidate.
 
-## Current release and remaining acceptance — 2 November 2026
+## Current release and remaining acceptance — 3 November 2026
 
-Production was activated on application `78e36f648e7ba71b19a45e532b326e0dc69ec6ea`
-and schema `074_promotion_attribution`. All 16 ordered 059–074 migration
-checkpoints were recorded. The protected 069 continuation, verified Recovery
-Point `RP-20261102-191942`, native candidate/fallback rehearsal and exact clean
-candidate `check:phase` / `test:ci` passed before cutover. Post-schema fallback:
-`a52da3484f8b981711f2b26009f67c8c7d42cf32`. Recovery remains forward-only;
-no operational database restore is claimed.
+**Released and live-verified:** application `6349fcf511b4f786ece952e4c96e712bd9cdb7c5`
+was pushed to `main` and activated at 21:13:43 UTC on 2 November (00:13:43 Qatar,
+3 November). It includes the Update now explanation/disabled-state correction,
+selected eligible Admin low-stock emails, immutable worker source, Loki HTTP
+health-tool mounts and bounded gateway startup verification. Exact clean-candidate
+`check:phase` and `test:ci` passed: 2,601 backend unit tests, PostgreSQL integration,
+auth coverage, 16 built-PWA scenarios and 219 blocking browser tests; one opt-in
+browser case was skipped. These are local exact-candidate results. Redundant
+hosted Release Gate run `41526112557` was cancelled after direct activation;
+it must not be described as a passing hosted gate. Automatic Production CD was
+restored after required hosted jobs became terminal-cancelled, preventing a
+second deployment. The worktree and remote `main` matched the released SHA.
 
-Live verification at 20:10 UTC found Buyer/Admin/Super Admin HTTPS 200, API
-readiness 200 with the exact release, JWKS 200, unauthenticated Admin access 401,
-and advancing notification/media/maintenance heartbeats. Product/order counts
-remained 2,090/3. Maintenance ended, the pending marker cleared and both deployment
-locks were available. Monitoring restoration required read-only health-tool
-mounts for Loki; deployment code-directory permissions were corrected for the
-notification worker. Retained runtime overrides are part of the operational
-handoff. Neon remains paused pending DDL alignment.
+Live verification at 21:18:59 UTC found Buyer/Admin/Super Admin HTTPS 200 and
+candidate application HTML (Cloudflare adds its analytics script to some public
+responses; origin index bytes matched exactly). API readiness reported the exact
+release, JWKS returned 200 and unauthenticated Admin orders returned 401. The
+application, auth, database, Loki and Vector were healthy; all three worker groups
+advanced over 30 seconds with matching candidate images and zero restarts.
+Products/orders remained 2,090/3. The pending activation marker was absent and
+both deployment locks were available. Authenticated production business flows
+were not exercised by these smoke checks.
 
-Exact-candidate evidence: auth 152, PostgreSQL integration 1,576, built PWA 16,
-and blocking browser 219 passed with one existing skip. The password-reset race
-fix is included. User confirmation verified the removed Admin manual navigation.
-Live authenticated cross-feature acceptance, physical devices and independent
-privacy/restore acceptance remain open. Inventory opening and feature activation
-are separate from deploying schema 074; no inventory enablement is implied.
+Schema remains `074_promotion_attribution`; this application release ran no
+Alembic or auth migration. The preceding `78e36f648e7ba71b19a45e532b326e0dc69ec6ea`
+release completed all 16 ordered 059–074 checkpoints with qualified recovery and
+writer fencing. It is retained as the quick application rollback target,
+separate from prechange Recovery Point `RP-20261102-205357` and verified
+postrelease point `RP-20261102-211921`. Both points bind to schema 074; the latter
+binds to application `6349fcf`. Recovery remains forward-only: no operational
+production database restore is claimed. Before an older notification worker
+rollback, retain the guarded worker or fence/reconcile queued `staff-low-stock`
+mail so current recipient eligibility remains enforced.
 
-Earlier statements below that migrations 069/074, source qualification, writer
-fencing or production activation have not occurred are historical snapshots,
-not the current release state. T062's candidate qualification/deployment portion
-is completed by this evidence; its remaining acceptance is as stated above.
-The eight open parent requirements remain open until their own exit criteria
-are met. External delivery stays disabled where explicitly deferred.
+### Remaining work and actual prerequisites
 
-**G8-04 correction implemented locally:** update-prompt usability now explains the
-signed-in/edited-work blocker before interaction, disables the unavailable action,
-retains Later, and preserves safe activation and cross-window locking. All 16
-built-output PWA browser cases passed across the three portals, including dirty
-work protection, Later, safe upgrade/rollback and cross-window deferral. The phase
-gate passed. This correction has not been deployed; it is separate from the
-completed release above.
+| Requirement            | Completed portion                                                                                                                    | Remaining acceptance or prerequisite                                                                                                                                                    |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| G3-07 low-stock alerts | Schema, in-app crossing/deduplication and selected eligible Admin email delivery deployed; local transaction/permission tests passed | Approved production locations/opening balances, explicit recipients and controlled inventory activation; live alert acceptance. Inventory remains disabled; no recipients are invented. |
+| G5-05 webhooks         | Transactional order-event preparation and isolated test transport                                                                    | Approved receiver URL, signing/operations agreement and observed signed delivery. Owner's disabled-delivery decision remains in force.                                                  |
+| G7-06 measurements     | Consented first-party attribution and privacy controls deployed, with isolated PostgreSQL/browser evidence                           | Independent privacy review, qualified restored-copy purge/session reconciliation and authenticated production acceptance. Platform Insights remains separately gated.                   |
+| G9-01 scope            | Ordered tasks and measurable local scenarios documented                                                                              | Named accountable business owners and remaining formal acceptance decisions.                                                                                                            |
+| G9-02 security         | Exact-candidate local permission/transaction suites and live auth-deny smoke passed                                                  | Authenticated production cross-feature acceptance and independent restore qualification. The actual sign-out regression passed in an isolated browser fixture (see below).              |
+| G9-03 accessibility    | Locale parity, component keyboard/mobile and Chromium responsive suites passed                                                       | Physical devices, required non-Chromium browsers and assistive technology.                                                                                                              |
+| G9-04 regression       | Exact release candidate phase/full CI passed                                                                                         | Additional acceptance variants above; later edits require their own affected verification.                                                                                              |
+| G9-05 rollout          | Schema cutover, application release, live smoke, backup, lock clearance and rollback source retention verified                       | Recovery/restore and business acceptance above; ongoing monitoring is not proof of every workflow.                                                                                      |
 
-**G9-05 follow-up prepared locally:** production workers use immutable image
-source without the development bind; Loki retains its HTTP readiness probe with
-read-only host static-BusyBox tool mounts; gateway startup checks retry within a
-fixed bound and still require all three portals plus exact release identity.
-Operator/topology tests cover connection startup failures, wrong releases,
-failed portals, malformed responses, mutable worker source and writable tool
-mounts. This subsequent source correction is not a new production deployment.
+**Additional acceptance completed locally (3 November 2026):** the real-service
+Chromium promotion journey now prepares a valid consent intent, calls the actual
+Better Auth `/api/auth/sign-out` endpoint, and proves the previous JWT cannot
+read consent or replay the intent to opt in again (200 sign-out; 401 replay and
+read). The full journey passed 1/1 without retries on disposable migrated
+PostgreSQL/auth/API services. A subsequent Firefox/WebKit attempt could not
+build its fixture because local Docker's build-cache filesystem became read-only;
+no browser assertion ran in that attempt, so it is not a feature failure or a pass. This closes the simulated-session-deletion-only
+browser gap. It does not qualify a restored database, independently review privacy
+or exercise real production accounts. Source: `e2e/campaign-confirmation.spec.ts`.
 
-**G3-07 email extension implemented locally (owner-approved):** low-stock email is limited
-to explicitly selected eligible Admins; Catalog Staff remain in-app only. The
-existing transactional email outbox and central localized templates are reused.
-Selection, active role, current inventory permission and verified matching email
-are rechecked before delivery. This new extension is not deployed. Verification passed: 36 focused backend
-tests, 19 template tests, 2,601 backend unit tests, 123 auth tests (seven optional
-PostgreSQL cases skipped there), the phase gate and a migrated PostgreSQL
-low-stock transaction/delivery scenario. The latter additionally proves queue
-rollback, repeat-processing deduplication and suppression after selection, role,
-permission, status, email ownership or address changes. The parent checkbox
-remains open pending exact release qualification and production acceptance.
+The eight parent checkboxes remain open for these specific gaps. Earlier dated
+statements below about unactivated migrations, unqualified source or pending
+cutover are historical snapshots superseded by this release record. T062's
+candidate qualification/deployment portion is complete; its device, independent
+privacy/restore and business acceptance portions remain open. Feature deployment
+does not authorize inventory opening or activation. Neon remains paused pending
+DDL alignment; the co-located `l4l` project is out of scope.
 
-**External scope update:** WhatsApp automation is deferred by the owner. Read-only
-Meta discovery confirmed Alpha Trading Co (`1146780134464360`) and the
-AlphaTradeCentre Marketing app (`1163315516349201`). Its configured use case is
-Marketing API ads management; Page and Instagram use cases are available but
-actual publishing assets, permissions and delivery are not yet verified. The Page
-and Instagram use cases were subsequently added to this app and confirmed through
-a fresh connector read. Publishing permissions and target assets remain gated;
-no publication was attempted. A subsequent read found the app in development
-mode, no configured base domains and no configured privacy-policy URL; the
-review-readiness endpoint reported business verification not passed. It reported
-submission allowed, not approval or publication readiness. Page/Instagram asset
-authorization and the selected publishing flow remain pending. These observations
-do not complete EXT-01/02 or imply an approved order-webhook receiver.
+WhatsApp automation is deferred by the owner. Meta discovery confirmed Alpha
+Trading Co (`1146780134464360`) and AlphaTradeCentre Marketing app
+`1163315516349201`; Page and Instagram use cases were added and read back. The
+last inspected app was in development mode without configured base domains or a
+privacy-policy URL, and business verification was not passed. Submission allowed
+is not approval. Authorized publishing assets, permissions and actual publication
+remain unverified; no publication was attempted. The current evidence contains app setup, not authorized Page/Instagram asset
+enumeration or a publishing-token grant.
+These observations do not complete EXT-01/02 or authorize webhook delivery.
 
 ## Overall Business Objectives & Requirements Framework
 
@@ -343,10 +346,10 @@ partially verified/external scenarios. This is not production deployment evidenc
   - **Status: Implemented locally; production rollout pending** — Effective committed ledger changes emit a transaction-bound, payload-free PostgreSQL notification; rollback, replay and no-op remain silent. The existing authenticated SSE stream carries only a stock invalidation event. Buyer and Admin clients refetch active authorized stock reads, with coalescing and foreground/online/60-second fallback refresh; Catalog Staff inventory readers are not refreshed. Server responses remain authoritative.
   - **Evidence:** `backend/app/modules/inventory/ledger_service.py`; `backend/app/platform/stock_invalidation_hooks.py`; `backend/app/modules/notifications/realtime.py`; `packages/shared/src/api/stock-invalidation.ts`; `packages/shared/src/hooks/useNotifications.ts`; `backend/tests/integration/test_internal_inventory_ledger.py`; `packages/shared/test/notification-realtime.test.ts`; `packages/shared/test/useNotifications.test.tsx`
   - **Verification (local, 2026-10-31):** The committed-change/rollback/replay/no-op PostgreSQL integration case passed 1/1; backend notification/realtime tests passed 26/26; shared SSE/cache invalidation tests passed 16/16. Interactive browser acceptance and production rollout remain pending.
-- [ ] **Low-stock alerts** — Configure sellable-unit thresholds and explicit staff recipients; send transactional in-app alerts on downward crossings. Local implementation is verified in focused tests, but migration 069 is not production-activated. <!-- G3-07 -->
+- [ ] **Low-stock alerts** — Configure sellable-unit thresholds and explicit staff recipients; send transactional in-app alerts on downward crossings. Schema and application delivery are deployed; production inventory activation and alert acceptance remain open. <!-- G3-07 -->
   - **Purpose:** Notify staff when stock reaches reorder thresholds.
   - **Objective:** Prevent stock shortages.
-  - **Status: Implemented locally; production activation pending** — The dedicated Admin-only `inventory.alerts.manage` permission has no default grants. Active initialized products create an immutable episode only when enabled-inventory available stock crosses from above to at/below the threshold; opening and threshold edits do not alert. Recipients are explicitly selected, none by default, and revalidated for current `inventory.read`; delivery is in-app only. The checkbox remains open until the high-risk migration's Recovery Point, writer-fencing, compatible rollback, full release gates and production activation are verified.
+  - **Status: Deployed; inventory activation and live alert acceptance pending** — The dedicated Admin-only `inventory.alerts.manage` permission has no default grants. Active initialized products create an immutable episode only when enabled-inventory available stock crosses from above to at/below the threshold; opening and threshold edits do not alert. Recipients are explicitly selected, none by default, and revalidated for current `inventory.read`; eligible selected Admins additionally receive email after a final role, permission and verified-address check. Catalog Staff remain in-app only. Schema cutover and exact-candidate release gates passed; the checkbox remains open for approved inventory opening/activation, explicit recipients and live alert acceptance.
   - **Evidence:** `backend/app/migrations/versions/069_staff_low_stock_alerts.py`; `backend/app/modules/inventory/low_stock_service.py`; `backend/app/modules/inventory/low_stock_router.py`; `backend/app/modules/notifications/low_stock_alerts.py`; `admin-frontend/src/components/dashboard/inventory/LowStockAlertsPanel.tsx`; focused Admin and isolated PostgreSQL tests.
   - **Verification (local, 2026-11-01):** The focused Admin Vitest cohort passed 42/42; backend low-stock unit tests passed 15/15; an isolated PostgreSQL cohort passed 147/147, including crossing, rollback, re-arm, deduplication, live-recipient authorization and physical-return cases; backend notification/realtime tests passed 26/26; shared SSE/cache tests passed 16/16. The full `pnpm run test:ci` completed on the local working tree: 2,093 backend unit tests and 1,499 PostgreSQL integration tests passed, as did 16 built-PWA checks and 214 browser tests; one opt-in browser case was skipped. Builds, bundle budgets and 82% changed-line coverage passed. `pnpm run check:phase` passed. The low-stock settings panel has component/API coverage but no dedicated authenticated browser journey. Migration 069 is not production-activated; Recovery Point qualification, complete writer fencing, compatible fallback rehearsal and production acceptance remain outstanding. `inventory.alerts.manage` is dedicated and has no default grants. Delivery is in-app only; the current order email/SMS messages remain unchanged.
   - **Verification update (local, 2026-11-02):** An isolated Chromium journey passed (1/1) using test auth, API and PostgreSQL services: an explicitly permitted Admin selected a recipient, saved and reloaded the selection at 390px, and an Admin without the dedicated capability received 403. The test restored its recipient change. This does not verify alert delivery in a browser or production activation.
@@ -529,11 +532,11 @@ partially verified/external scenarios. This is not production deployment evidenc
 - [ ] **Marketing measurements** — Track measurable campaign outcomes such as link clicks, registrations, and attributable orders without exposing restricted data. <!-- G7-06 -->
   - **Purpose:** Track campaign clicks, registrations and sales.
   - **Objective:** Measure marketing effectiveness.
-  - **Status: Partial; attribution implementation and verification in progress** — Existing catalog analytics and delivery counts are separate from the new, unactivated consented promotion-attribution candidate. Broader acceptance and release qualification remain incomplete.
+  - **Status: Deployed first-party attribution; broader privacy/recovery acceptance incomplete** — Existing catalog analytics and delivery counts remain separate from consented promotion attribution. Schema 074 and application delivery are verified above; independent privacy/restore and authenticated production acceptance remain open. Platform Insights requires EXT-06.
   - **Evidence:** `backend/app/modules/notifications/usesend_webhook.py`; `backend/app/modules/reporting/cockpit_service.py`; `backend/app/modules/administration/campaigns.py`
   - **Approved direction (2026-11-02):** The user approved aggregate attribution only with explicit Buyer consent, using the most recent approved promotion link clicked within 30 days. A registration is a new Buyer profile submitted for approval; an order is a placed order even if later cancelled. Attribution records are retained for 30 days and deleted when a Buyer withdraws consent. Implementation is in progress; no new attribution collection is active.
   - **Focused verification (2026-11-02):** An isolated Chromium journey passed independent approval, existing and new Buyer consent, registration attribution and withdrawal (1/1). In the built-in browser, a synthetic Buyer confirmed a link, withdrew consent and saw the test database observation count change from one to zero; at 390px, continuing without a link left it at zero. A normal sign-out returned to the public page and the browser console showed no errors. These checks used disposable data and an uncommitted snapshot.
-  - **Privacy and recovery gates:** The user approved a minimal account-linked safety marker for up to 30 days after withdrawal, with an opaque identifier and random version and no promotion, click, order or contact details. The local backend uses a 29-day logical expiry and signed, session-bound state and intent proofs; 56 isolated PostgreSQL tests passed after adding a non-identifying proof generation. A separate synthetic transaction rotated that generation while purging attribution and preserved other business rows. The session-deletion tests do not exercise the full Better Auth sign-out endpoint. After a privacy review, Buyer retry intents are memory-only; 100 focused Buyer tests and 15 localization checks passed, with synthetic browser and database probes of explicit disablement. A reload loses selective recovery of an ambiguous observation; withdrawal removes account-wide promotion history. Broader integrated acceptance and independent review remain pending. The five-minute cleanup can lag during an outage or backlog. The approved future-restore policy clears all promotion consent and attribution from the restored copy before reopening; a qualified operator purge and restored-session reconciliation remain pending. Migration 074 is classified high-risk because the previous application cannot honor withdrawal or retention; compatible recovery and an effective writer fence remain unverified. Do not activate the candidate until these gates and the required acceptance checks are resolved.
+  - **Privacy and recovery gates:** The user approved a minimal account-linked safety marker for up to 30 days after withdrawal, with an opaque identifier and random version and no promotion, click, order or contact details. The local backend uses a 29-day logical expiry and signed, session-bound state and intent proofs; 56 isolated PostgreSQL tests passed after adding a non-identifying proof generation. A separate synthetic transaction rotated that generation while purging attribution and preserved other business rows. That historical session-deletion cohort did not exercise the full Better Auth sign-out endpoint; the 3 November real-service browser regression above now does. After a privacy review, Buyer retry intents are memory-only; 100 focused Buyer tests and 15 localization checks passed, with synthetic browser and database probes of explicit disablement. A reload loses selective recovery of an ambiguous observation; withdrawal removes account-wide promotion history. Broader integrated acceptance and independent review remain pending. The five-minute cleanup can lag during an outage or backlog. The approved future-restore policy clears all promotion consent and attribution from the restored copy before reopening; a qualified operator purge and restored-session reconciliation remain pending. Migration 074 is classified high-risk because the previous application cannot honor withdrawal or retention; compatible recovery and an effective writer fence remain unverified. Do not activate the candidate until these gates and the required acceptance checks are resolved.
 
 ## 8. Progressive Web App (PWA)
 
