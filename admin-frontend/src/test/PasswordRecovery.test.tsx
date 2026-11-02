@@ -119,16 +119,16 @@ describe("admin password recovery", () => {
     render(<ResetPasswordScreen />);
 
     fireEvent.change(screen.getByLabelText("newPassword"), {
-      target: { value: "ReplacementPassword12!" },
+      target: { value: "NewPassword12!" },
     });
     fireEvent.change(screen.getByLabelText("confirmPassword"), {
-      target: { value: "ReplacementPassword12!" },
+      target: { value: "NewPassword12!" },
     });
     fireEvent.click(screen.getByRole("button", { name: "updatePassword" }));
 
     await waitFor(() =>
       expect(authMocks.resetPassword).toHaveBeenCalledWith({
-        newPassword: "ReplacementPassword12!",
+        newPassword: "NewPassword12!",
         token: "reset-token",
       }),
     );
