@@ -5,6 +5,8 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
+import subprocess
+import sys
 from datetime import datetime, timezone
 
 import pytest
@@ -476,6 +478,176 @@ def test_schema_069_profile_requires_registry_v4_and_an_exact_ancestor_fallback(
     )
 
 
+@pytest.mark.parametrize("version", [1, 2, 3])
+def test_migration_probe_binds_the_image_and_complete_profile_chain(plan, version):
+    candidate = {1: lambda value: value, 2: schema_068_plan, 3: schema_069_plan}[version](plan)
+    profile = policy.plan_profile(version)
+    image = candidate["source_images"]["candidate"]["app" if version == 1 else "migrate"]
+
+    command = policy.migration_image_probe_command(candidate, image)
+    assert command[:3] == ["docker", "run", "--rm"]
+    assert "--pull=never" in command
+    assert command[command.index("--network") + 1] == "none"
+    assert "--read-only" in command
+    assert command[command.index("--entrypoint") + 1 :][:2] == ["python", image]
+    assert command[-2:] == ["/code/alembic.ini", profile["pre_schema"]]
+    assert profile["migration_chain"][0] == profile["pre_schema"]
+    assert profile["migration_chain"][-1] == profile["target_schema"]
+    assert policy.prepare_validation(candidate, now=NOW)["migration_chain"] == list(
+        profile["migration_chain"]
+    )
+    policy.validate_migration_image_graph(
+        candidate,
+        json.dumps({"head": profile["target_schema"], "chain": list(profile["migration_chain"])}),
+    )
+
+
+@pytest.mark.parametrize(
+    "change", ["different_image", "app_instead_of_migrate", "unknown_service", "wrong_target"]
+)
+def test_migration_probe_rejects_unbound_images_or_plan_boundaries(plan, change):
+    candidate = schema_069_plan(plan)
+    candidate["source_images"]["candidate"]["app"] = "sha256:" + "6" * 64
+    image = candidate["source_images"]["candidate"]["migrate"]
+    service = "migrate"
+    if change == "different_image":
+        image = "sha256:" + "7" * 64
+    elif change == "app_instead_of_migrate":
+        image = candidate["source_images"]["candidate"]["app"]
+    elif change == "unknown_service":
+        service = "worker"
+    else:
+        candidate["target_schema"] = "072_promotion_approvals"
+    with pytest.raises(policy.PlanError):
+        policy.migration_image_probe_command(candidate, image, service=service)
+
+
+@pytest.mark.parametrize("sources", [None, {}, {"candidate": None}, {"candidate": []}])
+def test_migration_probe_rejects_missing_or_invalid_candidate_bindings(plan, sources):
+    candidate = schema_069_plan(plan)
+    candidate["source_images"] = sources
+    with pytest.raises(policy.PlanError, match="missing candidate image bindings"):
+        policy.migration_image_probe_command(candidate, "sha256:" + "5" * 64)
+
+
+@pytest.mark.parametrize(
+    "change", ["head", "omitted", "reordered", "extra", "extra_field", "duplicate_key"]
+)
+def test_migration_graph_rejects_unreviewed_or_malformed_observations(plan, change):
+    candidate = schema_069_plan(plan)
+    profile = policy.plan_profile(3)
+    observed = {"head": profile["target_schema"], "chain": list(profile["migration_chain"])}
+    if change == "head":
+        observed["head"] = "072_promotion_approvals"
+    elif change == "omitted":
+        observed["chain"].pop(3)
+    elif change == "reordered":
+        observed["chain"][3:5] = reversed(observed["chain"][3:5])
+    elif change == "extra":
+        observed["chain"].insert(3, "unreviewed_revision")
+    elif change == "extra_field":
+        observed["status"] = "passed"
+    output = json.dumps(observed)
+    if change == "duplicate_key":
+        output = output[:-1] + ', "head": "069_staff_low_stock_alerts"}'
+    with pytest.raises(policy.PlanError):
+        policy.validate_migration_image_graph(candidate, output)
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {},
+        {"WorkingDir": "/wrong"},
+        {"WorkingDir": "/code", "Entrypoint": ["sh"]},
+        {"WorkingDir": "/code", "Entrypoint": "sh"},
+    ],
+)
+def test_migration_image_config_rejects_unchecked_execution_context(config):
+    with pytest.raises(policy.PlanError):
+        policy.validate_migration_image_config(config)
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"WorkingDir": "/code"},
+        {"WorkingDir": "/code", "Entrypoint": None},
+        {"WorkingDir": "/code", "Entrypoint": []},
+    ],
+)
+def test_migration_image_config_accepts_omitted_or_empty_entrypoint(config):
+    policy.validate_migration_image_config(config)
+
+
+@pytest.mark.parametrize("version", [2, 3])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "none",
+        "later_head",
+        "extra_intermediate",
+        "branch",
+        "merge",
+        "missing",
+        "duplicate",
+        "dependency",
+    ],
+)
+def test_alembic_probe_reads_real_isolated_revision_graph(plan, tmp_path, version, change):
+    candidate = {2: schema_068_plan, 3: schema_069_plan}[version](plan)
+    chain = list(policy.plan_profile(version)["migration_chain"])
+    scripts = tmp_path / "migrations"
+    versions = scripts / "versions"
+    versions.mkdir(parents=True)
+    config = tmp_path / "alembic.ini"
+    config.write_text(f"[alembic]\nscript_location = {scripts}\n")
+
+    def revision_file(name, revision, parent, dependency=None):
+        (versions / name).write_text(
+            f"revision = {revision!r}\ndown_revision = {parent!r}\n"
+            f"branch_labels = None\ndepends_on = {dependency!r}\n"
+        )
+
+    for index, revision in enumerate(chain):
+        if change == "missing" and index == 2:
+            continue
+        parent = chain[index - 1] if index else None
+        if change == "extra_intermediate" and index == len(chain) - 1:
+            parent = "extra_intermediate"
+        elif change == "merge" and index == len(chain) - 1:
+            parent = (chain[-2], "other_branch")
+        dependency = chain[1] if change == "dependency" and index == len(chain) - 1 else None
+        revision_file(f"{index:03}.py", revision, parent, dependency)
+    if change == "later_head":
+        revision_file("extra.py", "later_head", chain[-1])
+    elif change in {"extra_intermediate", "merge"}:
+        branch = "extra_intermediate" if change == "extra_intermediate" else "other_branch"
+        revision_file("extra.py", branch, chain[-2])
+    elif change == "branch":
+        revision_file("extra.py", "other_branch", chain[-2])
+    elif change == "duplicate":
+        revision_file("extra.py", chain[-1], chain[-2])
+
+    result = subprocess.run(
+        [sys.executable, "-B", "-c", policy.MIGRATION_GRAPH_PROBE, str(config), chain[0]],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=15,
+    )
+    if change == "none":
+        assert result.returncode == 0, result.stderr
+        policy.validate_migration_image_graph(candidate, result.stdout)
+    elif change in {"later_head", "extra_intermediate"}:
+        assert result.returncode == 0, result.stderr
+        with pytest.raises(policy.PlanError, match="head or revision chain mismatch"):
+            policy.validate_migration_image_graph(candidate, result.stdout)
+    else:
+        assert result.returncode != 0
+
+
 @pytest.mark.parametrize(
     "mutation",
     [
@@ -755,3 +927,14 @@ def test_forward_only_receipt_never_claims_restore(plan):
     receipt["outputs"]["data_restore"] = hashlib.sha256(artifacts["data_restore"]).hexdigest()
     with pytest.raises(policy.PlanError):
         policy.validate_evidence(plan, receipt, artifacts, now=NOW)
+
+
+@pytest.mark.parametrize("version", [1, 2, 3])
+def test_existing_profile_cannot_retarget_older_evidence_to_073(plan, version):
+    candidate = {1: lambda value: value, 2: schema_068_plan, 3: schema_069_plan}[version](plan)
+    receipt, artifacts = evidence(candidate)
+    candidate["target_schema"] = "073_order_webhook_outbox"
+    with pytest.raises(policy.PlanError, match="schema boundary mismatch"):
+        policy.validate_plan(candidate, now=NOW)
+    with pytest.raises(policy.PlanError):
+        policy.validate_evidence(candidate, receipt, artifacts, now=NOW)

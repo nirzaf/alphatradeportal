@@ -19,7 +19,14 @@ from app.modules.administration.promotion_models import (
     PromotionWorkflowState,
 )
 from app.modules.administration.runtime_settings import SystemSetting
-from app.modules.analytics.models import CatalogAnalyticsEvent
+from app.modules.analytics.models import (
+    CatalogAnalyticsEvent,
+    PromotionAttributionConsent,
+    PromotionAttributionConversion,
+    PromotionAttributionDiscard,
+    PromotionAttributionObservation,
+    PromotionConsentWithdrawalFence,
+)
 from app.modules.buyers.models import BuyerNotificationPreference, DraftCart, SavedProduct, User
 from app.modules.catalog.customer_pricing_models import (
     BuyerPriceCategory,
@@ -127,6 +134,11 @@ __all__ = [
     "PromotionScheduleEvent",
     "PromotionWorkflowState",
     "CatalogAnalyticsEvent",
+    "PromotionAttributionConsent",
+    "PromotionAttributionConversion",
+    "PromotionAttributionDiscard",
+    "PromotionAttributionObservation",
+    "PromotionConsentWithdrawalFence",
     "BuyerNotificationPreference",
     "CommunicationDeliveryEvent",
     "DerivedAssetCleanupJob",

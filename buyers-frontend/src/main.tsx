@@ -2,6 +2,7 @@ import { LogoutNotice } from "@alphatrade/shared";
 import { PwaBoundary } from "@alphatrade/shared/pwa";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { BrowserRouter } from "react-router-dom";
 import { AuthProvider, initializeSupportSession } from "@alphatrade/shared/auth";
 import {
   ErrorBoundary,
@@ -10,10 +11,13 @@ import {
   QueryProvider,
   SupportSessionBoundary,
 } from "@alphatrade/shared";
-import App from "./App";
+import { AppContent } from "./App";
+import { captureInitialPromotionFragment } from "./analytics/promotionLink";
+import PromotionFragmentSync from "./analytics/PromotionFragmentSync";
 import PublicOfflineGuide from "./pwa/PublicOfflineGuideView";
 import "./index.css";
 
+captureInitialPromotionFragment();
 void initializeSupportSession("buyer").then(() => {
   installClientDiagnostics({
     portal: "buyer",
@@ -27,16 +31,19 @@ void initializeSupportSession("buyer").then(() => {
         <QueryProvider>
           <ErrorBoundary>
             <AuthProvider>
-              <SupportSessionBoundary>
-                <PwaBoundary
-                  enabled={import.meta.env.PROD && !import.meta.env.PWA_REMOVING}
-                  release={import.meta.env.VITE_RELEASE_SHA}
-                  publicOfflineContent={<PublicOfflineGuide />}
-                >
-                  <LogoutNotice />
-                  <App />
-                </PwaBoundary>
-              </SupportSessionBoundary>
+              <BrowserRouter>
+                <PromotionFragmentSync />
+                <SupportSessionBoundary>
+                  <PwaBoundary
+                    enabled={import.meta.env.PROD && !import.meta.env.PWA_REMOVING}
+                    release={import.meta.env.VITE_RELEASE_SHA}
+                    publicOfflineContent={<PublicOfflineGuide />}
+                  >
+                    <LogoutNotice />
+                    <AppContent />
+                  </PwaBoundary>
+                </SupportSessionBoundary>
+              </BrowserRouter>
             </AuthProvider>
           </ErrorBoundary>
         </QueryProvider>

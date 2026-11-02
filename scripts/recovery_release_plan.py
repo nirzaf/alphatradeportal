@@ -78,6 +78,54 @@ COMPATIBLE_069_SOURCE_DIFF_ALLOWLIST = (
     "scripts/record-recovery-point.py",
 )
 
+# Ordered, inclusive Alembic chain for the existing recovery profiles. This is
+# independent of the incompatible-revision list: every revision must be checked.
+MIGRATION_CHAIN_058_TO_069 = (
+    "058_explicit_fulfillment",
+    "059_staff_access_policy",
+    "060_sales_reporting_targets",
+    "061_internal_capabilities",
+    "062_order_activity",
+    "063_inventory_ledger",
+    "064_inventory_workflows",
+    "065_physical_returns",
+    "066_customer_pricing",
+    "067_catalog_change_plans",
+    "068_internal_tasks",
+    "069_staff_low_stock_alerts",
+)
+
+# Run inside the plan-bound image, without a database connection. Alembic itself
+# resolves the image's configuration and revision graph; multiple heads, merges,
+# missing ancestors, dependencies and duplicate-revision warnings fail closed.
+MIGRATION_GRAPH_PROBE = """\
+import json
+import sys
+import warnings
+from alembic.config import Config
+from alembic.script import ScriptDirectory
+
+warnings.simplefilter("error", UserWarning)
+scripts = ScriptDirectory.from_config(Config(sys.argv[1]))
+heads = scripts.get_heads()
+if len(heads) != 1:
+    raise ValueError("expected exactly one Alembic head")
+revision = scripts.get_revision(heads[0])
+chain = []
+while revision is not None:
+    if revision.revision in chain or revision.dependencies is not None:
+        raise ValueError("unsupported cyclic or dependent migration chain")
+    chain.append(revision.revision)
+    if revision.revision == sys.argv[2]:
+        break
+    if not isinstance(revision.down_revision, str):
+        raise ValueError("migration chain does not have one parent")
+    revision = scripts.get_revision(revision.down_revision)
+if not chain or chain[-1] != sys.argv[2]:
+    raise ValueError("pre-change revision is not an ancestor")
+print(json.dumps({"head": heads[0], "chain": list(reversed(chain))}))
+"""
+
 # Version 1 is the original, narrowly scoped 058 -> 060 plan. Version 2 is a
 # separate qualification profile for the current 058 -> 068 candidate. Its
 # post-schema fallback is the already Release-Gate-passed application source;
@@ -90,6 +138,7 @@ PLAN_PROFILES = {
         "runner": "recovery-rehearsal-v1",
         "pre_schema": "058_explicit_fulfillment",
         "target_schema": "060_sales_reporting_targets",
+        "migration_chain": MIGRATION_CHAIN_058_TO_069[:3],
         "post_schema_fallback_sha": "7748c2a2cb2333406a9d5c1a7a099024b0e9e6eb",
         "incompatible_revisions": (
             "059_staff_access_policy",
@@ -120,6 +169,7 @@ PLAN_PROFILES = {
         "runner": "recovery-rehearsal-v2",
         "pre_schema": "058_explicit_fulfillment",
         "target_schema": "068_internal_tasks",
+        "migration_chain": MIGRATION_CHAIN_058_TO_069[:-1],
         "post_schema_fallback_sha": "bbd7da177e605a4d611f1903f8282c170a082149",
         "incompatible_revisions": (
             "059_staff_access_policy",
@@ -185,6 +235,7 @@ PLAN_PROFILES = {
         "runner": "recovery-rehearsal-v3",
         "pre_schema": "058_explicit_fulfillment",
         "target_schema": "069_staff_low_stock_alerts",
+        "migration_chain": MIGRATION_CHAIN_058_TO_069,
         "post_schema_fallback_sha": "77ad2fc4c3a4927ef4d3f8219cb8c866bdf61fd0",
         "incompatible_revisions": (
             "059_staff_access_policy",
@@ -315,6 +366,89 @@ def token(value: Any, pattern: str, label: str) -> None:
     require(
         type(value) is str and re.fullmatch(pattern, value) is not None,
         f"invalid {label}",
+    )
+
+
+def migration_image_probe_command(
+    plan: Any, image_id: Any, *, service: str = "migrate"
+) -> list[str]:
+    """Build a no-network probe for an image bound to an existing plan profile."""
+    require(type(plan) is dict, "migration probe requires a plan")
+    profile = plan_profile(plan.get("version"))
+    require(
+        plan.get("pre_schema") == profile["pre_schema"]
+        and plan.get("target_schema") == profile["target_schema"],
+        "migration probe schema boundary mismatch",
+    )
+    require(service in {"app", "migrate"}, "unsupported migration probe image")
+    sources = plan.get("source_images")
+    candidate = sources.get("candidate") if type(sources) is dict else None
+    require(type(candidate) is dict, "missing candidate image bindings")
+    candidate_images = cast(dict[str, Any], candidate)
+    # Legacy v1 binds only the app image. Its migration image must be identical
+    # to that bound image; a distinct, unbound migration image is not trusted.
+    image_key = "app" if service == "migrate" and plan["version"] == 1 else service
+    token(image_id, r"sha256:[0-9a-f]{64}", "migration probe image")
+    require(
+        candidate_images.get(image_key) == image_id, "migration image is not plan-bound"
+    )
+    return [
+        "docker",
+        "run",
+        "--rm",
+        "--pull=never",
+        "--network",
+        "none",
+        "--read-only",
+        "--cap-drop",
+        "ALL",
+        "--security-opt",
+        "no-new-privileges",
+        "--entrypoint",
+        "python",
+        image_id,
+        "-B",
+        "-c",
+        MIGRATION_GRAPH_PROBE,
+        "/code/alembic.ini",
+        profile["pre_schema"],
+    ]
+
+
+def validate_migration_image_config(config: Any) -> None:
+    """Ensure the probe and migration command use the same image context."""
+    require(
+        type(config) is dict
+        and config.get("WorkingDir") == "/code"
+        and config.get("Entrypoint") in (None, []),
+        "migration image working directory or entrypoint differs from the probe",
+    )
+
+
+def validate_migration_image_graph(plan: Any, output: str | bytes) -> None:
+    """Compare measured image graph to the complete profile, not a claim of success."""
+    require(type(plan) is dict, "migration graph requires a plan")
+    profile = plan_profile(plan.get("version"))
+    require(
+        plan.get("pre_schema") == profile["pre_schema"]
+        and plan.get("target_schema") == profile["target_schema"],
+        "migration graph schema boundary mismatch",
+    )
+    require(
+        type(output) in (str, bytes) and len(output) <= MAX_BYTES,
+        "invalid migration graph output",
+    )
+    try:
+        observed = json.loads(output, object_pairs_hook=_unique_object)
+    except (ValueError, UnicodeError, RecursionError) as exc:
+        raise PlanError("malformed migration graph output") from exc
+    require(
+        observed
+        == {
+            "head": profile["target_schema"],
+            "chain": list(profile["migration_chain"]),
+        },
+        "candidate migration image head or revision chain mismatch",
     )
 
 
@@ -915,6 +1049,7 @@ def prepare_validation(plan: Any, *, now: datetime | None = None) -> dict[str, A
         "release_profile": profile["name"],
         "runner": profile["runner"],
         "target_schema": profile["target_schema"],
+        "migration_chain": list(profile["migration_chain"]),
         "post_schema_fallback_sha": profile["post_schema_fallback_sha"],
         "registry_version": profile["registry_version"],
         "rollback_policy": profile["rollback_policy"],

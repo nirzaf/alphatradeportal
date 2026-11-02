@@ -7,7 +7,7 @@ and does not own workflow triggers ([GitHub CI/CD operations](./GITHUB_CI_CD_OPE
 
 > **Status:** Current production release runbook
 > **Last code audit:** 2026-11-01
-> **Backend migration head:** `072_promotion_approvals`
+> **Backend migration head:** `074_promotion_attribution`
 > **Documentation map:** [Documentation handbook](./README.md)
 
 This is the canonical release, verification, and rollback procedure for ALPHA
@@ -47,13 +47,21 @@ and [`validate_prod_env.py`](../scripts/validate_prod_env.py).
 
 ## Group 1 authorization cutover gate
 
-The local repository source head is `072_promotion_approvals`; migrations 070–072 add task comments/reminders, Buyer order-update preferences, and recovery-controlled promotion approvals. This does not establish the live database head or activation state. The combined Group 1 candidate includes high-risk migrations 059–061 and 063, requires a verified Recovery Point, and rejects older role-only authorization behavior. The automatic release path must block newly staged high-risk revisions.
+The local repository source head is `074_promotion_attribution`; migration 073 prepares a disabled order-event outbox without a live sender or scheduled delivery; migrations 070–072 add task comments/reminders, Buyer order-update preferences, and recovery-controlled promotion approvals. This does not establish the live database head or activation state. The combined Group 1 candidate includes high-risk migrations 059–061 and 063, requires a verified Recovery Point, and rejects older role-only authorization behavior. The automatic release path must block newly staged high-risk revisions.
 This documentation update authorizes no production operation.
 
 Migration 069 independently adds opt-in staff low-stock alerts. It is
 high-risk and irreversible, requires a verified Recovery Point, and must use
 the controlled release procedure below; repository source head does not imply
 production activation.
+
+The unactivated migration 074 is also high-risk: an older application cannot
+honor attribution withdrawal, observation deletion, or retention after the new
+feature is used. Its no-op downgrade preserves facts; it does not establish a
+safe older application rollback. A release requires a verified Recovery Point,
+effective writer fencing and a separately demonstrated compatible recovery
+path. No 074 controlled-release profile or production qualification has been
+established.
 
 Before any separately authorized rollout, complete the acceptance register in
 [Access control](./ACCESS_CONTROL.md), drain old auth/backend/profile writers,
@@ -903,6 +911,14 @@ fallback that passed the same-schema rehearsal may write. The profile's fallback
 SHA is not itself evidence of compatibility; the rehearsal and live gates must
 pass for the exact candidate.
 
+Before fencing and again before the Alembic migration, the operator checks the
+plan-bound migration image's actual single head and complete revision chain in
+a network-isolated container. It also requires the reviewed image working
+directory, entrypoint and migration command. The 068/069 rehearsal runners
+check their candidate application and migration images against the same profile.
+Changing these scripts changes their reviewed hashes and requires a fresh
+rehearsal; these checks do not create a recovery profile for schema 072 or 073.
+
 The `resume` phase is a controlled continuation for a failed activation and
 reacquires both deployment locks. It requires the unchanged deployed SHA,
 original container identities, and database at the reviewed pre-change schema.
@@ -1018,24 +1034,31 @@ chmod 600 "$BACKUP_FILE"
 Do not treat the same-host file as sufficient recovery. Transfer it to the
 approved encrypted off-host store and verify a restore separately.
 
-Restore is an incident operation. Stop every application writer first:
+Restore is an incident operation. Preserve existing products and related
+catalog data. Do not run an in-place `pg_restore --clean` against the existing
+application database: an older archive can overwrite or remove products added
+after that archive was created. Stage a restore in an isolated database, compare
+and reconcile its catalog against the current catalog, and verify product and
+media references before any separately authorized cutover. Stop and fence every
+writer before a cutover. A product-preserving cutover procedure has not yet been
+qualified, so staging a restore alone does not authorize replacing live data.
 
-```bash
-cd /opt/ckc
-: "${BACKUP_FILE:?set the reviewed backup file path}"
-test -s "$BACKUP_FILE"
-"${COMPOSE[@]}" stop nginx app worker auth-service
-"${COMPOSE[@]}" exec -T db psql -U alphatrade -d postgres -v ON_ERROR_STOP=1 \
-  -c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname='alphatrade' AND pid <> pg_backend_pid();"
-"${COMPOSE[@]}" exec -T db pg_restore \
-  -U alphatrade -d alphatrade --clean --if-exists --exit-on-error < "$BACKUP_FILE"
-"${COMPOSE[@]}" run --rm auth-migrate
-"${COMPOSE[@]}" run --rm migrate
-"${COMPOSE[@]}" --profile observability up -d --no-build
-```
+Before restarting writers or reopening traffic, the approved promotion privacy
+policy requires clearing all restored promotion-consent and attribution records,
+including withdrawal fences, from the restored copy. Buyers must opt in again
+and historical promotion totals are lost; other business data must be preserved.
+No qualified, tested procedure for this purge exists yet. Keep writers fenced
+and traffic closed until that procedure and its verification are available and
+the incident's remaining recovery gates are satisfied. The procedure must also
+invalidate pre-restore promotion proofs: deleting the rows alone can make an old
+proof match an empty restored state. A local synthetic test rotated the candidate's
+non-identifying proof generation atomically with that purge, but provides no
+operator procedure or isolation proof for a restored copy. Reconcile restored
+authentication sessions as well: a session revoked after the backup could
+otherwise reappear. This policy authorizes no restore now.
 
-Re-run migration, readiness, authentication, order, invoice, worker, and
-provider smoke checks before reopening the incident.
+After the recovery gates pass, re-run migration, readiness, authentication,
+order, invoice, worker, and provider smoke checks before reopening the incident.
 
 `pnpm run test:operational` is an isolated test-data restore drill. It validates
 the PostgreSQL records and, when the test RustFS service is available, the
@@ -1048,6 +1071,13 @@ than the separate headless shell, which has an intermittent native new-tab
 WebKit remain unchanged; no-retry stability and flaky-test rejection still apply.
 
 ## Neon mirror and object-storage recovery
+
+The scheduled hourly query mirror uses `scripts/neon-mirror.py` and the
+[incremental mirror procedure](VPS-INFRASTRUCTURE.md#hourly-incremental-neon-query-mirror).
+Its schema and WAL checks fail closed. Do not run the legacy full-mirror script
+to repair an unhealthy incremental mirror: it replaces target data and needs a
+separately reviewed destructive operation. Review both endpoint catalogs and
+replication state before selecting a data-preserving repair.
 
 `scripts/backup-to-neon.sh` streams a destructive full logical mirror to a Neon
 target. It is not a retained point-in-time backup. The pipeline is now

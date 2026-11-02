@@ -23,3 +23,8 @@ def test_export_preserves_auth_annotations_for_included_routers(tmp_path):
     catalog = output["paths"]["/api/v1/admin/business-content"]["patch"]
     assert "Catalog Staff" in catalog["description"]
     assert module.app.openapi() == original
+
+    # Generated clients can agree with a stale JSON file. Compare the saved
+    # contract to the actual exporter as well, using the repository-pinned stack.
+    saved = Path(__file__).parents[2] / "docs/openapi.json"
+    assert output == json.loads(saved.read_text())

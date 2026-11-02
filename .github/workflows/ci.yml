@@ -40,6 +40,12 @@ jobs:
           git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "${GITHUB_SHA}"
           git checkout --detach "${GITHUB_SHA}"
           test "$(git rev-parse HEAD)" = "${GITHUB_SHA}"
+          fixture_sha="$(cat backend/tests/recovery_073_fallback.sha)"
+          [[ "$fixture_sha" =~ ^[0-9a-f]{40}$ ]]
+          if ! git cat-file -e "${fixture_sha}^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "$fixture_sha"
+          fi
+          git cat-file -e "${fixture_sha}^{commit}"
       - name: Set up repository runtime
         uses: ./.github/actions/setup-repository-runtime
       - name: Verify runner toolchains

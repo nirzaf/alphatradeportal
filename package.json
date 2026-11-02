@@ -82,7 +82,7 @@
     "test:e2e:agent": "E2E_AUTONOMOUS_OTP=true E2E_OTP_SOURCE=logs pnpm run test:e2e",
     "test:e2e:logs-otp": "E2E_OTP_RETRIEVAL=logs pnpm run test:e2e",
     "test:coverage": "bash scripts/run-coverage.sh",
-    "test:ci": "pnpm run check:docs && pnpm run check:api-contract && pnpm run build && pnpm run test:incident-bridge && pnpm run test:coverage && pnpm run test:integration && pnpm run test:e2e",
+    "test:ci": "pnpm run check:docs && pnpm run check:api-contract && pnpm run build && pnpm run test:incident-bridge && TEST_INTEGRATION_COVERAGE=true pnpm run test:coverage && pnpm run test:integration && pnpm run test:e2e",
     "test:operational": "bash scripts/test-backup-restore.sh && pnpm run test:grafana-volume-recovery",
     "test:grafana-volume-recovery": "bash scripts/test-grafana-volume-recovery.sh",
     "backup:media": "bash scripts/backup-rustfs-to-sharepoint.sh recent",

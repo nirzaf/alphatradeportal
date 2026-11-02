@@ -5,6 +5,7 @@ import { CartProvider } from "@/contexts/CartContext";
 import { useBusinessContent, usePortalData } from "@alphatrade/shared/api";
 import {
   Toast,
+  Dialog,
   AuthReadBoundaryScreen,
   PortalSupportAccessGate,
   resolveLocalizedText,
@@ -30,6 +31,9 @@ import MobileTabBar from "@/components/layout/MobileTabBar";
 import type { TrackingOrder } from "@/components/common/TrackingDrawer";
 import { trackCatalogEvent } from "@/analytics/catalogAnalytics";
 import { applyBuyerSeo } from "@/seo";
+import { usePromotionAttribution } from "@/analytics/usePromotionAttribution";
+import PromotionFragmentSync from "@/analytics/PromotionFragmentSync";
+import PromotionConsentControl from "@/components/common/PromotionConsentControl";
 
 const CatalogView = lazy(() => import("@/components/catalog/CatalogView"));
 const LoginScreen = lazy(() => import("@/components/auth/LoginScreen"));
@@ -78,7 +82,7 @@ function readFavoriteIds(): number[] {
   }
 }
 
-function AppContent() {
+export function AppContent() {
   const { t, language } = useLanguage();
   const { user, loading: authLoading, authReadState, refreshUser, logout } = useAuth();
   const claims = getAccessTokenClaims();
@@ -87,6 +91,7 @@ function AppContent() {
     Number(claims.super_admin_elevated_until || 0) > Date.now() / 1000;
   const canLoadBuyerPortal =
     !!user &&
+    user.status === "active" &&
     user.role !== "admin" &&
     user.role !== "catalog_staff" &&
     (user.role !== "super_admin" || superAdminElevated);
@@ -133,11 +138,17 @@ function AppContent() {
   const confirmedFavorites = useRef(new Set<number>());
   const { toast, showToast } = useToast();
   const location = useLocation();
+  const promotionAttribution = usePromotionAttribution(
+    user,
+    !authLoading && authReadState === "ready",
+  );
   const [searchParams, setSearchParams] = useSearchParams();
   const view: "catalog" | "buyer" = searchParams.get("view") === "buyer" ? "buyer" : "catalog";
   const [cartOpen, setCartOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [showProfileModal, setShowProfileModal] = useState(false);
+  const [showPromotionPrivacy, setShowPromotionPrivacy] = useState(false);
+  const [promotionCloseBlocked, setPromotionCloseBlocked] = useState(false);
   const [showFeedbackDialog, setShowFeedbackDialog] = useState(false);
   const [showDeliveryPolicy, setShowDeliveryPolicy] = useState(false);
   const [showSupplierAssurance, setShowSupplierAssurance] = useState(false);
@@ -155,7 +166,9 @@ function AppContent() {
     rawProductId && Number.isInteger(parsedProductId) && parsedProductId > 0
       ? parsedProductId
       : null;
-  const productDetailQuery = useCatalogProduct(productId);
+  const pendingPromotionRevision = promotionAttribution.pending?.revisionId;
+  const pendingPromotionEncounter = promotionAttribution.pending?.encounteredAt;
+  const productDetailQuery = useCatalogProduct(canLoadBuyerPortal ? productId : null);
   const canLoadFavoriteProducts =
     canLoadBuyerPortal && user?.status === "active" && user.role === "buyer";
   const favoriteProductsQuery = useCatalogProductsByIds(favoriteIds, canLoadFavoriteProducts);
@@ -178,6 +191,22 @@ function AppContent() {
     productId === null
       ? null
       : (productDetailQuery.data ?? (selectedProduct?.id === productId ? selectedProduct : null));
+  const productDrawerPending =
+    productId !== null && (productDetailQuery.isFetching || Boolean(activeProduct));
+  useEffect(() => {
+    if (!promotionAttribution.available || user?.status !== "active") {
+      setShowPromotionPrivacy(false);
+      setPromotionCloseBlocked(false);
+    } else if (pendingPromotionRevision && !productDrawerPending) {
+      setShowPromotionPrivacy(true);
+    }
+  }, [
+    promotionAttribution.available,
+    user?.status,
+    pendingPromotionRevision,
+    pendingPromotionEncounter,
+    productDrawerPending,
+  ]);
 
   const updateQuery = useCallback(
     (updates: Record<string, string | undefined>, replace = true) => {
@@ -569,7 +598,11 @@ function AppContent() {
   if (user.status === "profile_required")
     return (
       <Suspense fallback={null}>
-        <ProfileSetupScreen onSwitchToSignIn={logout} />
+        <ProfileSetupScreen
+          onSwitchToSignIn={logout}
+          promotionAttribution={promotionAttribution}
+          promotionUser={user}
+        />
       </Suspense>
     );
   if (user.status !== "active")
@@ -579,6 +612,8 @@ function AppContent() {
           status={user.status}
           reason={user.status_reason}
           changedAt={user.status_changed_at}
+          promotionAttribution={promotionAttribution}
+          promotionUser={user}
         />
       </Suspense>
     );
@@ -624,6 +659,10 @@ function AppContent() {
           onOpenBuyerSection={openBuyerSection}
           onLogout={logout}
           onProfile={() => setShowProfileModal(true)}
+          onPromotionPrivacy={
+            promotionAttribution.available ? () => setShowPromotionPrivacy(true) : undefined
+          }
+          promotionPending={promotionAttribution.available && Boolean(promotionAttribution.pending)}
           onFeedback={() => setShowFeedbackDialog(true)}
           onNotificationNavigate={handleNotificationNavigate}
           businessContent={businessContent}
@@ -689,6 +728,12 @@ function AppContent() {
               setView={setView}
               onOpenBuyerSection={openBuyerSection}
               setCartOpen={openCart}
+              onPromotionPrivacy={
+                promotionAttribution.available ? () => setShowPromotionPrivacy(true) : undefined
+              }
+              promotionPending={
+                promotionAttribution.available && Boolean(promotionAttribution.pending)
+              }
             />
 
             {cartOpen && (
@@ -729,6 +774,26 @@ function AppContent() {
               />
             )}
           </Suspense>
+          {showPromotionPrivacy && promotionAttribution.available && (
+            <Dialog
+              title={t("promotionSettingsTitle")}
+              closeLabel={t("close")}
+              onClose={() => {
+                if (promotionAttribution.busy || promotionAttribution.attempted) {
+                  setPromotionCloseBlocked(true);
+                  return;
+                }
+                setPromotionCloseBlocked(false);
+                setShowPromotionPrivacy(false);
+              }}
+            >
+              <PromotionConsentControl attribution={promotionAttribution} user={user} />
+              {promotionCloseBlocked &&
+                (promotionAttribution.busy || promotionAttribution.attempted) && (
+                  <p role="alert">{t("promotionResolveBeforeClose")}</p>
+                )}
+            </Dialog>
+          )}
           <Suspense fallback={null}>
             {activeTrackingOrder && (
               <TrackingDrawer order={activeTrackingOrder} onClose={closeTrackingOrder} />
@@ -762,6 +827,7 @@ function AppContent() {
 export default function App() {
   return (
     <BrowserRouter>
+      <PromotionFragmentSync />
       <AppContent />
     </BrowserRouter>
   );

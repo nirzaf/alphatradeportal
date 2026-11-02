@@ -128,9 +128,12 @@ fast checks are not repeated on the release critical path.
 The runner-trust facts are the job set and the source-identity rule: the jobs
 are `Repository checks` (45-minute timeout) and `Navigation regression gate`
 (60-minute timeout, `needs: quality`), both on
-`[self-hosted, linux, alphatrade-ci]`. Each cleans the workspace, fetches only
-the exact `GITHUB_SHA`, checks it out detached, and fails before running tests
-if `HEAD` does not match that SHA. Every job in the separate `Release Gate`
+`[self-hosted, linux, alphatrade-ci]`. Each cleans the workspace, fetches the
+exact `GITHUB_SHA`, checks it out detached, and fails before running tests
+if `HEAD` does not match that SHA. Repository checks and Release Gate coverage
+also fetch the exact commit named in `backend/tests/recovery_073_fallback.sha`
+when their shallow checkout does not already contain that recovery-test fixture;
+they do not check it out. Every job in the separate `Release Gate`
 enforces the same source-identity check, and the full gate pins `origin/main`
 to the checked-out commit's first parent so changed-line coverage compares the
 candidate with its actual base without checking out or testing that revision.
@@ -174,7 +177,10 @@ pnpm run test:ci
 ```
 
 This runs documentation validation, builds, coverage, PostgreSQL integration,
-and Playwright E2E. It does not include the restore drill. Run that separately
+and Playwright E2E. The local CI command includes PostgreSQL integration
+coverage in its changed-line gate, matching the hosted Release Gate; the
+separate integration stage also exercises the auth database cases. It does not
+include the restore drill. Run that separately
 for migration, database, backup, or restore changes:
 
 ```bash

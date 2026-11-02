@@ -16,6 +16,7 @@ from app.modules.notifications.models import (
     Notification,
     StockAlert,
 )
+from app.modules.notifications.order_webhook import queue_order_status_event
 from app.modules.notifications.outbox import (
     backlog_snapshot,
     flush_pending,
@@ -50,6 +51,7 @@ __all__ = [
     "flush_pending",
     "queue_email",
     "queue_sms",
+    "queue_order_status_event",
     "normalize_locale",
     "order_approval_sms",
     "order_status_sms",

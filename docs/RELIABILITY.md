@@ -7,7 +7,7 @@ triage guide ([Debugging](./DEBUGGING.md)).
 
 > **Status:** Current implemented guarantees and known gaps
 > **Last code audit:** 2026-09-03
-> **Backend migration head:** `072_promotion_approvals`
+> **Backend migration head:** `074_promotion_attribution`
 > **Documentation map:** [Documentation handbook](./README.md)
 > **Diagnosis:** [Debugging guide](./DEBUGGING.md)
 
@@ -181,7 +181,7 @@ The migration graph must have one head:
 PYTHONPATH=backend python3 scripts/migration_head.py
 ```
 
-The current repository head is `072_promotion_approvals`; this command output does not establish the live database revision.
+The current repository head is `074_promotion_attribution`; this command output does not establish the live database revision.
 
 Product price-unit checks admit legacy `each`, `10pc`, `12pc`, `24pc`, `40pc`,
 `60pc` and configurable `pcs`, `card`, `case`, `box`, `bottle`, `pack`,
@@ -519,8 +519,13 @@ point-in-time recovery comes from the encrypted archive script and must be
 restored and verified independently.
 
 Database restore requires every writer—including app, worker, and auth-service—to
-be stopped. Schema migrations must then run before reopening traffic. See
-[DEPLOYMENT.md](./DEPLOYMENT.md) for the executable incident procedure.
+be stopped. Schema migrations must then run before reopening traffic. The
+approved policy also requires clearing promotion consent and attribution from
+the restored copy so that withdrawn records cannot reappear. Buyers must opt in
+again and historical promotion totals are lost. A qualified purge and
+verification procedure has not yet been established; keep writers fenced until
+it and the other recovery gates are satisfied. See [DEPLOYMENT.md](./DEPLOYMENT.md)
+for the incident procedure.
 
 ## Observability guarantees
 

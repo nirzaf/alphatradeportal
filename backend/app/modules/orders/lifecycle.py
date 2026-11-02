@@ -23,6 +23,7 @@ from app.modules.notifications.public import (
     order_approval_sms,
     order_status_sms,
     queue_email,
+    queue_order_status_event,
     queue_sms,
 )
 from app.modules.orders.activity_service import history_actor_snapshot
@@ -331,18 +332,18 @@ async def transition_order_lifecycle(
         order.rejection_reason = normalized_reason
     elif to_status == "approved":
         order.rejection_reason = None
-    db.add(
-        OrderStatusHistory(
-            order_id=order.id,
-            from_status=previous_status,
-            to_status=to_status,
-            actor_id=actor_id,
-            actor_role=actor_role,
-            **(await history_actor_snapshot(db, actor_id)),
-            reason=normalized_reason,
-            request_id=request_id or job_id,
-        )
+    history = OrderStatusHistory(
+        order_id=order.id,
+        from_status=previous_status,
+        to_status=to_status,
+        actor_id=actor_id,
+        actor_role=actor_role,
+        **(await history_actor_snapshot(db, actor_id)),
+        reason=normalized_reason,
+        request_id=request_id or job_id,
     )
+    db.add(history)
+    await queue_order_status_event(db, history=history, order_reference=order.order_number)
     await record_audit_event(
         db,
         event_type="order_status_changed",

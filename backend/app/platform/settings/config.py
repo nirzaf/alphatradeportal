@@ -1,6 +1,6 @@
 import re
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     enable_inventory: bool = False
     # Idempotency keys are retained for this long (spec §8.2)
     idempotency_ttl_hours: int = 24
+    # Preparation only: activation is permitted exclusively in ENVIRONMENT=test.
+    # No production sender or scheduled delivery worker is installed; a receiver
+    # identifier is an internal alias, never an endpoint or approval.
+    order_webhook_enabled: bool = False
+    order_webhook_receiver_id: str = ""
+    order_webhook_signing_secret: SecretStr = SecretStr("")
     # Outbox delivery loop: enabled by default; set to false to disable the
     # background flusher (e.g. when an external worker drains email_outbox).
     outbox_flush_enabled: bool = True
@@ -174,8 +180,31 @@ class Settings(BaseSettings):
             return f"https://superadmin.{self.base_domain}"
         return "http://localhost:5175"
 
+    def order_webhook_credentials(self) -> tuple[str, bytes] | None:
+        if not self.order_webhook_enabled:
+            return None
+        if self.environment.lower() != "test":
+            raise ValueError(
+                "ORDER_WEBHOOK_ENABLED is supported only in the test environment; "
+                "no production sender or scheduled worker is installed"
+            )
+        receiver = self.order_webhook_receiver_id
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}", receiver):
+            raise ValueError("ORDER_WEBHOOK_RECEIVER_ID must be a bounded receiver identifier")
+        secret = self.order_webhook_signing_secret.get_secret_value()
+        if (
+            not secret.strip()
+            or len(secret.encode()) < 32
+            or secret.strip().lower().startswith("change-me")
+        ):
+            raise ValueError(
+                "ORDER_WEBHOOK_SIGNING_SECRET must be at least 32 non-placeholder bytes"
+            )
+        return receiver, secret.encode()
+
     @model_validator(mode="after")
     def validate_production_secrets(self) -> "Settings":
+        self.order_webhook_credentials()
         if not self.feedback_notification_email.strip() or not re.fullmatch(
             r"[^@\s]+@[^@\s]+\.[^@\s]+", self.feedback_notification_email.strip()
         ):

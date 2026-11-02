@@ -407,3 +407,43 @@ test("@regression Buyer category selection keeps the visible sidebar stable whil
   await expect(page.getByText("0 products available", { exact: true })).toBeVisible();
   expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentTimeOrigin);
 });
+
+test("@regression Buyer privacy controls keep category position and focus stable", async ({
+  page,
+}) => {
+  await browserSignIn(page, BUYER_URL, "buyer@e2e.example.com");
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await expect(page.getByRole("heading", { name: "All products", exact: true })).toBeVisible();
+  const categories = page.getByRole("navigation", { name: "Categories" });
+  const category = categories.locator("button.group").first();
+  await category.scrollIntoViewIfNeeded();
+  await category.focus();
+  const before = await categories.evaluate((element) => ({
+    y: element.getBoundingClientRect().y,
+    scrollTop: element.scrollTop,
+    pageY: window.scrollY,
+  }));
+
+  const privacy = page.getByRole("button", { name: "Promotion attribution privacy", exact: true });
+  await expect(privacy).toBeVisible();
+  // Keep focus on the category so the dialog's focus restoration is observable.
+  await privacy.evaluate((button: HTMLButtonElement) => button.click());
+  const dialog = page.getByRole("dialog", { name: "Promotion link settings", exact: true });
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toBeFocused();
+  await dialog.getByText("Promotion attribution privacy", { exact: true }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Ensure promotion consent is disabled" }),
+  ).toBeVisible();
+  const during = await categories.evaluate((element) => ({
+    y: element.getBoundingClientRect().y,
+    scrollTop: element.scrollTop,
+    pageY: window.scrollY,
+  }));
+  expect(Math.abs(during.y - before.y)).toBeLessThanOrEqual(1);
+  expect(during.scrollTop).toBe(before.scrollTop);
+  expect(during.pageY).toBe(before.pageY);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(category).toBeFocused();
+});

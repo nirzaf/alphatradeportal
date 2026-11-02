@@ -138,6 +138,26 @@ test(
       rateLimit: { enabled: false },
     });
     await (await auth.$context).runMigrations();
+    // CREATE TABLE ... LIKE does not copy foreign keys. Preserve Better Auth's
+    // session ownership constraint and its user-row lock in this private schema.
+    const sessionUserForeignKey = (
+      await pool.query(
+        `SELECT EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conrelid=$1::regclass AND confrelid=$2::regclass
+          AND contype='f' AND confdeltype='c'
+          AND conkey=ARRAY[(SELECT attnum FROM pg_attribute
+            WHERE attrelid=$1::regclass AND attname='user_id')]::smallint[]
+          AND confkey=ARRAY[(SELECT attnum FROM pg_attribute
+            WHERE attrelid=$2::regclass AND attname='id')]::smallint[]
+      ) AS present`,
+        [`${schema}.auth_sessions`, `${schema}.auth_users`],
+      )
+    ).rows[0].present;
+    if (!sessionUserForeignKey) {
+      await pool.query(`ALTER TABLE ${schema}.auth_sessions ADD CONSTRAINT session_user_fk
+        FOREIGN KEY (user_id) REFERENCES ${schema}.auth_users(id) ON DELETE CASCADE`);
+    }
     await pool.query(
       `CREATE TABLE auth_super_admin_challenges(id text PRIMARY KEY,user_id text,session_id text,code_hash text,expires_at timestamptz,attempts integer DEFAULT 0,last_sent_at timestamptz DEFAULT NOW(),consumed_at timestamptz,created_at timestamptz DEFAULT NOW())`,
     );
@@ -553,6 +573,75 @@ test(
         assert.equal((await own.json()).items[0].portal_access_valid, false);
       },
     );
+    await t.test("native sign-out confirms deletion and waits for a fenced session", async () => {
+      const p = await person("buyer");
+      const otherSession = await extra(p);
+      assert.equal((await native("/token", p)).status, 200);
+      await pool.query(`CREATE FUNCTION reject_signout_for_test() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'synthetic session deletion failure'; END $$`);
+      await pool.query(`CREATE TRIGGER reject_signout_for_test BEFORE DELETE ON auth_sessions
+        FOR EACH ROW WHEN (OLD.id = '${p.sessionId}') EXECUTE FUNCTION reject_signout_for_test()`);
+      try {
+        const failed = await native("/sign-out", p, {});
+        assert.equal(failed.status, 503);
+        assert.equal((await failed.json()).code, "SESSION_REVOCATION_UNCONFIRMED");
+        assert.equal(failed.headers.getSetCookie().length, 0);
+        assert.equal(
+          (
+            await pool.query("SELECT count(*)::int AS count FROM auth_sessions WHERE id=$1", [
+              p.sessionId,
+            ])
+          ).rows[0].count,
+          1,
+        );
+      } finally {
+        await pool.query("DROP TRIGGER IF EXISTS reject_signout_for_test ON auth_sessions");
+        await pool.query("DROP FUNCTION IF EXISTS reject_signout_for_test()");
+      }
+
+      const holder = await pool.connect();
+      let signout!: Promise<Response>;
+      try {
+        await holder.query("BEGIN");
+        await holder.query("SELECT id FROM auth_sessions WHERE id=$1 FOR SHARE", [p.sessionId]);
+        signout = native("/sign-out", p, {});
+        let blocked = false;
+        const deadline = Date.now() + 5000;
+        while (Date.now() < deadline && !blocked) {
+          blocked = (
+            await pool.query(`SELECT EXISTS (
+              SELECT 1 FROM pg_stat_activity WHERE datname=current_database()
+              AND wait_event_type='Lock' AND query ILIKE '%delete%auth_sessions%'
+            ) AS blocked`)
+          ).rows[0].blocked;
+          if (!blocked) await new Promise((resolve) => setTimeout(resolve, 20));
+        }
+        assert.equal(blocked, true, "sign-out did not wait on the fenced session");
+      } finally {
+        await holder.query("ROLLBACK");
+        holder.release();
+      }
+      const result = await signout;
+      assert.equal(result.status, 200);
+      assert.equal((await result.json()).success, true);
+      assert.equal(
+        (
+          await pool.query("SELECT count(*)::int AS count FROM auth_sessions WHERE id=$1", [
+            p.sessionId,
+          ])
+        ).rows[0].count,
+        0,
+      );
+      assert.equal(
+        (
+          await pool.query("SELECT count(*)::int AS count FROM auth_sessions WHERE id=$1", [
+            otherSession,
+          ])
+        ).rows[0].count,
+        1,
+      );
+      assert.equal((await native("/token", p)).status, 401);
+    });
     await t.test(
       "cross-user sessions require independent grants, correct target class and recent verification",
       async () => {

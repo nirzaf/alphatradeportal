@@ -21,6 +21,7 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.analytics.public import best_effort_conversion
 from app.modules.buyers.public import User, capture_sales_snapshot, clear_buyer_draft_cart
 from app.modules.catalog.public import load_pricing_context, lock_pricing_context
 from app.modules.inventory.public import (
@@ -563,6 +564,7 @@ async def create_order(
         language=buyer.language_preference,
     )
     await _notify_admins_new_order(db, order, total_items)
+    await best_effort_conversion(db, db.info.get("request_identity", {}), "order", order.id)
     log_event(
         action="email.outbox.queued",
         status=200,

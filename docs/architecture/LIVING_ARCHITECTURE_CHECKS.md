@@ -9,7 +9,7 @@ mapping by [system model evidence](./SYSTEM_MODEL_EVIDENCE.md).
 >
 > **Last code audit:** 2026-09-03
 >
-> **Backend migration head:** `072_promotion_approvals`
+> **Backend migration head:** `074_promotion_attribution`
 >
 > **Documentation authority:** [documentation handbook](../README.md) and
 > [project README](../../README.md)

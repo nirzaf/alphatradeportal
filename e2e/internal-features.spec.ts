@@ -4,7 +4,7 @@ import { expect, test, type Page } from "@playwright/test";
 import { ADMIN_URL, BUYER_URL, browserAdminSignIn, browserSignIn } from "./helpers";
 
 // Only a deliberately isolated E2E database may be used for identity fixtures.
-function provision() {
+function provision({ lowStockAlerts = false }: { lowStockAlerts?: boolean } = {}) {
   const connection = process.env.TEST_DATABASE_PSQL_URL;
   if (!connection) throw new Error("An isolated test database is required");
   const url = new URL(connection);
@@ -23,6 +23,7 @@ function provision() {
   const buyer = `t060buyer_${seed}@e2e.example.com`;
   const firstBuyer = `t060first_${seed}@e2e.example.com`;
   const role = `t060_${seed}`;
+  const reviewerName = lowStockAlerts ? `T060 Reviewer ${seed.slice(0, 8)}` : "T060 Reviewer";
   const sql = `BEGIN;
     INSERT INTO access_roles(key,name,normalized_name,base_role) VALUES ('${role}','${role}','${role}','admin');
     INSERT INTO access_role_permissions(access_role_id,permission_code)
@@ -30,10 +31,12 @@ function provision() {
         ('inventory.read'),('inventory.adjust'),('inventory.approve'),('inventory.locations.manage'),
         ('catalog.read'),('catalog.write'),('catalog.prices.write'),('buyers.read'),
         ('customer.categories.manage'),('pricing.rules.manage'),('orders.read'),('orders.manage'),
-        ('tasks.read'),('tasks.update'),('tasks.manage'),('reports.read')) p(permission) WHERE key='${role}';
+        ('tasks.read'),('tasks.update'),('tasks.manage'),('reports.read')${
+          lowStockAlerts ? ",('inventory.alerts.manage')" : ""
+        }) p(permission) WHERE key='${role}';
     INSERT INTO auth_users(id,name,email,email_verified,created_at,updated_at) VALUES
       ('${firstId}','T060 Manager','${first}',true,NOW(),NOW()),
-      ('${secondId}','T060 Reviewer','${second}',true,NOW(),NOW()),
+      ('${secondId}','${reviewerName}','${second}',true,NOW(),NOW()),
       ('${buyerId}','T060 Buyer','${buyer}',true,NOW(),NOW()),
       ('${firstBuyerId}','T060 First Buyer','${firstBuyer}',true,NOW(),NOW());
     INSERT INTO auth_accounts(id,user_id,account_id,provider_id,issuer,password,created_at,updated_at)
@@ -45,7 +48,7 @@ function provision() {
       JOIN auth_accounts a ON a.user_id=v.source AND a.provider_id='credential';
     INSERT INTO portal_users(auth_user_id,business_name,contact_name,email,role,status,access_role_id)
       SELECT v.id,v.name,v.name,v.email,'admin','active',r.id FROM access_roles r
-      CROSS JOIN (VALUES ('${firstId}','T060 Manager','${first}'),('${secondId}','T060 Reviewer','${second}')) v(id,name,email)
+      CROSS JOIN (VALUES ('${firstId}','T060 Manager','${first}'),('${secondId}','${reviewerName}','${second}')) v(id,name,email)
       WHERE r.key='${role}';
     INSERT INTO portal_users(auth_user_id,business_name,contact_name,email,role,status)
       VALUES ('${buyerId}','T060 Buyer','T060 Buyer','${buyer}','buyer','active'),
@@ -61,7 +64,7 @@ function provision() {
     },
     stdio: "pipe",
   });
-  return { first, second, buyer, firstBuyer, role };
+  return { first, second, buyer, firstBuyer, role, reviewerName };
 }
 
 function revokeOrderRead(role: string) {
@@ -568,5 +571,58 @@ test("@regression internal feature real operator sessions", async ({ browser }) 
       buyerContext.close(),
       firstBuyerContext.close(),
     ]);
+  }
+});
+
+test("@regression low-stock recipients require an explicit permission and persist", async ({
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  expect(["localhost", "127.0.0.1"]).toContain(new URL(ADMIN_URL).hostname);
+  const users = provision({ lowStockAlerts: true });
+  const managerContext = await browser.newContext({ viewport: { width: 390, height: 800 } });
+  const unprivilegedContext = await browser.newContext();
+  try {
+    const manager = await managerContext.newPage();
+    await browserAdminSignIn(manager, users.first);
+    await manager.goto(`${ADMIN_URL}/?section=inventory`);
+    await expect(manager.getByRole("heading", { name: "Low-stock staff alerts" })).toBeVisible();
+    await manager.getByLabel("Search eligible staff").fill(users.reviewerName);
+    const recipient = manager.getByRole("checkbox", { name: `${users.reviewerName} · admin` });
+    await expect(recipient).toBeVisible();
+    await recipient.check();
+    await manager.getByRole("button", { name: "Save recipients" }).click();
+    await expect(manager.getByText("Alert recipients saved.")).toBeVisible();
+    await manager.reload();
+    await expect(recipient).toBeChecked();
+    expect(
+      await manager.evaluate(
+        () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+
+    const unprivileged = await unprivilegedContext.newPage();
+    await browserAdminSignIn(unprivileged, "admin@e2e.example.com");
+    await unprivileged.goto(`${ADMIN_URL}/?section=inventory`);
+    const denied = await unprivileged.evaluate(async () => {
+      const session = await fetch("/api/auth/token", { signal: AbortSignal.timeout(10000) });
+      const { token } = await session.json();
+      const response = await fetch("/api/v1/admin/inventory/low-stock-alerts", {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(10000),
+      });
+      return response.status;
+    });
+    expect(denied).toBe(403);
+    await expect(unprivileged.getByRole("heading", { name: "Low-stock staff alerts" })).toHaveCount(
+      0,
+    );
+
+    // Restore the disposable configuration through the real UI for later tests.
+    await recipient.uncheck();
+    await manager.getByRole("button", { name: "Save recipients" }).click();
+    await expect(manager.getByText("Alert recipients saved.")).toBeVisible();
+  } finally {
+    await Promise.all([managerContext.close(), unprivilegedContext.close()]);
   }
 });

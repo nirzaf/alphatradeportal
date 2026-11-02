@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import PasswordField from "../src/components/common/PasswordField";
 import { LanguageProvider } from "../src/i18n";
 
@@ -16,8 +16,29 @@ function renderPasswordField(props: Partial<React.ComponentProps<typeof Password
   };
 }
 
+function controlAnimationFrames() {
+  let nextId = 0;
+  const callbacks = new Map<number, FrameRequestCallback>();
+  vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
+    const id = ++nextId;
+    callbacks.set(id, callback);
+    return id;
+  });
+  vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => {
+    callbacks.delete(id);
+  });
+  return () => {
+    const pending = [...callbacks.values()];
+    callbacks.clear();
+    pending.forEach((callback) => callback(performance.now()));
+  };
+}
+
 describe("PasswordField", () => {
-  afterEach(cleanup);
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
 
   it("associates an exact label with the hidden input and generated control id", () => {
     const { input, toggle } = renderPasswordField();
@@ -46,17 +67,69 @@ describe("PasswordField", () => {
   });
 
   it("preserves focus and selection for pointer activation", () => {
+    const runFrames = controlAnimationFrames();
     const { input, toggle } = renderPasswordField();
     input.focus();
     input.setSelectionRange(2, 8, "forward");
 
     fireEvent.pointerDown(toggle);
-    fireEvent.click(toggle);
+    fireEvent.click(toggle, { detail: 1 });
+    runFrames();
 
     expect(document.activeElement).toBe(input);
     expect(input.selectionStart).toBe(2);
     expect(input.selectionEnd).toBe(8);
     expect(input.selectionDirection).toBe("forward");
+  });
+
+  it("does not reclaim focus after a pointer toggle when focus moves before the next frame", () => {
+    const runFrames = controlAnimationFrames();
+    const { input, toggle } = renderPasswordField();
+    input.focus();
+    input.setSelectionRange(2, 8, "forward");
+
+    fireEvent.pointerDown(toggle);
+    fireEvent.click(toggle, { detail: 1 });
+    toggle.focus();
+    runFrames();
+
+    expect(document.activeElement).toBe(toggle);
+    fireEvent.click(toggle, { detail: 0 });
+    expect(document.activeElement).toBe(toggle);
+    expect(input.type).toBe("password");
+    expect(input.value).toBe("SecretPassword12!");
+  });
+
+  it("keeps focus on a keyboard activation made before the pointer restoration frame", () => {
+    const runFrames = controlAnimationFrames();
+    const { input, toggle } = renderPasswordField();
+    input.focus();
+    input.setSelectionRange(2, 8, "forward");
+
+    fireEvent.pointerDown(toggle);
+    fireEvent.click(toggle, { detail: 1 });
+    toggle.focus();
+    fireEvent.click(toggle, { detail: 0 });
+    runFrames();
+
+    expect(document.activeElement).toBe(toggle);
+    expect(input.type).toBe("password");
+    expect(input.value).toBe("SecretPassword12!");
+  });
+
+  it("does not reuse a pointer snapshot after focus moves without a pointer click", () => {
+    const runFrames = controlAnimationFrames();
+    const { input, toggle } = renderPasswordField();
+    input.focus();
+    input.setSelectionRange(2, 8, "forward");
+
+    fireEvent.pointerDown(toggle);
+    toggle.focus();
+    fireEvent.click(toggle, { detail: 0 });
+    runFrames();
+
+    expect(document.activeElement).toBe(toggle);
+    expect(input.type).toBe("text");
   });
 
   it("keeps keyboard focus on the toggle when activated from the keyboard", () => {

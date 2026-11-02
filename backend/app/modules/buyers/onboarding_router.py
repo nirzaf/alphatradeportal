@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.analytics.public import best_effort_conversion
 from app.modules.buyers.locations import validate_sri_lankan_location
 from app.modules.buyers.models import User
 from app.modules.buyers.user_schemas import OnboardingProfile, OnboardingStatus
@@ -167,6 +168,7 @@ async def create_profile(
             entity_type="buyer",
             entity_id=str(user.id),
         )
+    await best_effort_conversion(db, identity, "registration", user.id)
     return OnboardingStatus(
         status="pending_approval",
         profile_required=False,

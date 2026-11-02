@@ -22,6 +22,7 @@ from app.modules.administration.customer_category_router import router as custom
 from app.modules.administration.pricing_router import router as pricing_router
 from app.modules.administration.public import get_values as admin_get_values
 from app.modules.administration.public import load_effective_access, lock_security_profile_rows
+from app.modules.analytics import promotion_router as promotion_analytics
 from app.modules.analytics import router as analytics
 from app.modules.buyers import admin_router as buyers
 from app.modules.buyers import features_router as buyer_features
@@ -222,5 +223,6 @@ app.include_router(super_admin.router)
 app.include_router(communications.router)
 app.include_router(recovery_router.router)
 app.include_router(analytics.router)
+app.include_router(promotion_analytics.router)
 app.include_router(feedback.router)
 app.include_router(super_admin_feedback.router)

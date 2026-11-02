@@ -130,12 +130,26 @@ def main():
     summary = validator.prepare_validation(plan)
     profile = validator.plan_profile(plan["version"])
     candidate = image(plan["source_images"]["candidate"]["app"])
+    candidate_migration = image(plan["source_images"]["candidate"]["migrate"])
     fallback = image(plan["source_images"]["post_schema_fallback"]["app"])
     auxiliary = image(plan["source_images"]["candidate"]["auth-migrate"])
     nginx_image = image(plan["source_images"]["candidate"]["nginx"])
     for role in ("candidate", "pre_change", "post_schema_fallback"):
         for image_id in plan["source_images"][role].values():
             image(image_id)
+    validator.validate_migration_image_config(candidate_migration["Config"])
+    for service, image_id in (
+        ("app", candidate["Id"]),
+        ("migrate", candidate_migration["Id"]),
+    ):
+        validator.validate_migration_image_graph(
+            plan,
+            command(
+                *validator.migration_image_probe_command(
+                    plan, image_id, service=service
+                )
+            ),
+        )
     manifests = {
         "candidate": verify_source(
             candidate["Id"], plan["approved_candidate_sha"], recovery_root

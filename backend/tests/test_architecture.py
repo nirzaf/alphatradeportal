@@ -21,12 +21,12 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
         "orders",
         "reporting",
     },
-    "buyers": {"notifications", "catalog"},
+    "buyers": {"analytics", "notifications", "catalog"},
     "catalog": set(),
     "inventory": {"catalog"},
     "media": {"catalog"},
     "notifications": set(),
-    "orders": {"buyers", "catalog", "inventory", "media", "notifications"},
+    "orders": {"analytics", "buyers", "catalog", "inventory", "media", "notifications"},
     "reporting": {"buyers", "catalog", "notifications", "orders"},
     "feedback": {"buyers", "notifications"},
     "tasks": {"buyers", "catalog", "inventory", "orders"},
@@ -37,6 +37,7 @@ EXPECTED_MODULE_DEPENDENCIES: dict[str, set[str]] = {
 # exposed are justified in docs/architecture/MODULAR_MONOLITH_FINAL_REPORT.md
 # (section "ORM exports intentionally retained and why").
 EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
+    "analytics": {"best_effort_conversion"},
     "tasks": set(),
     "administration": {
         "load_effective_access",
@@ -222,6 +223,7 @@ EXPECTED_PUBLIC_EXPORTS: dict[str, set[str]] = {
         "order_approval_sms",
         "order_status_sms",
         "queue_email",
+        "queue_order_status_event",
         "queue_sms",
         "try_deliver",
         "try_deliver_sms",

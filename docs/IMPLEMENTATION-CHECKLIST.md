@@ -73,7 +73,7 @@ Two pre-existing release-tool edits are preserved and excluded from this audit�
 exact-commit CI claims. That documentation-only audit edited only this checklist.
 The subsequent T001–T057 implementation is recorded below.
 
-**Current implementation audit — 30 October 2026:** application source `b1ad4313`
+**Historical implementation audit — 30 October 2026:** application source `b1ad4313`
 (pushed to `origin/main`) implements the T001–T057 wave locally. This review checks
 13 additional requirements — G3-01, G3-02, G3-03, G3-04, G3-08, G4-02, G4-03,
 G4-06, G4-07, G5-01, G6-01, G6-02 and G6-03 — bringing the current register to
@@ -81,6 +81,14 @@ G4-06, G4-07, G5-01, G6-01, G6-02 and G6-03 — bringing the current register to
 subsequent focused local verification; T061 has also passed its scoped contract checks and T062 remains open. Checked items are local implementation and focused-evidence claims;
 whole-wave activation, authenticated end-to-end acceptance, full CI and production
 deployment remain separate gates.
+
+**Checklist update — 2 November 2026:** this register records 43 checked and eight
+unchecked requirements after the locally verified manual promotion handoff fix.
+Checked status remains limited to each item's stated evidence. GitHub's Release
+Gate passed all four jobs for `4a569ae13dcc62598d33495380cbb2d18668b04c`, but
+the subsequent Production CD run failed because a recovery-controlled activation
+was pending root review. This observation predates the current handoff changes and
+is not proof of a production deployment or of the current local candidate.
 
 ## Overall Business Objectives & Requirements Framework
 
@@ -266,6 +274,7 @@ partially verified/external scenarios. This is not production deployment evidenc
   - **Status: Implemented locally; production activation pending** — The dedicated Admin-only `inventory.alerts.manage` permission has no default grants. Active initialized products create an immutable episode only when enabled-inventory available stock crosses from above to at/below the threshold; opening and threshold edits do not alert. Recipients are explicitly selected, none by default, and revalidated for current `inventory.read`; delivery is in-app only. The checkbox remains open until the high-risk migration's Recovery Point, writer-fencing, compatible rollback, full release gates and production activation are verified.
   - **Evidence:** `backend/app/migrations/versions/069_staff_low_stock_alerts.py`; `backend/app/modules/inventory/low_stock_service.py`; `backend/app/modules/inventory/low_stock_router.py`; `backend/app/modules/notifications/low_stock_alerts.py`; `admin-frontend/src/components/dashboard/inventory/LowStockAlertsPanel.tsx`; focused Admin and isolated PostgreSQL tests.
   - **Verification (local, 2026-11-01):** The focused Admin Vitest cohort passed 42/42; backend low-stock unit tests passed 15/15; an isolated PostgreSQL cohort passed 147/147, including crossing, rollback, re-arm, deduplication, live-recipient authorization and physical-return cases; backend notification/realtime tests passed 26/26; shared SSE/cache tests passed 16/16. The full `pnpm run test:ci` completed on the local working tree: 2,093 backend unit tests and 1,499 PostgreSQL integration tests passed, as did 16 built-PWA checks and 214 browser tests; one opt-in browser case was skipped. Builds, bundle budgets and 82% changed-line coverage passed. `pnpm run check:phase` passed. The low-stock settings panel has component/API coverage but no dedicated authenticated browser journey. Migration 069 is not production-activated; Recovery Point qualification, complete writer fencing, compatible fallback rehearsal and production acceptance remain outstanding. `inventory.alerts.manage` is dedicated and has no default grants. Delivery is in-app only; the current order email/SMS messages remain unchanged.
+  - **Verification update (local, 2026-11-02):** An isolated Chromium journey passed (1/1) using test auth, API and PostgreSQL services: an explicitly permitted Admin selected a recipient, saved and reloaded the selection at 390px, and an Admin without the dedicated capability received 403. The test restored its recipient change. This does not verify alert delivery in a browser or production activation.
 - [x] **Reconciliation & audit** — Provide cycle counts/reconciliation and a history of stock changes by user, time, quantity, and location. <!-- G3-08 -->
   - **Purpose:** Compare physical counts with system records.
   - **Objective:** Detect and correct stock discrepancies.
@@ -357,8 +366,10 @@ partially verified/external scenarios. This is not production deployment evidenc
 - [ ] **Integration webhooks** — Where external systems need updates, use authenticated/signed webhooks, retry controls, and idempotent event processing. <!-- G5-05 -->
   - **Purpose:** Send order events securely to external systems.
   - **Objective:** Enable reliable system integration.
-  - **Status: Missing** — A signed inbound UseSend delivery/click webhook exists, but no outbound signed order-event integration with retry and idempotent consumer contract was found.
-  - **Evidence:** `backend/app/modules/notifications/usesend_webhook.py`; `backend/app/modules/orders/`
+  - **Status: Partial; local preparation only** — Migration 073 and a transactional outbox prepare the approved minimal order-status payload. An injected test transport exercises bounded retries, stable event IDs and terminal cleanup; enabling capture outside `ENVIRONMENT=test` fails closed. No live transport, scheduler, approved receiver protocol or production delivery exists, so the integration remains open.
+  - **Owner decision (2026-11-02):** Leave order-webhook delivery disabled for now. The Meta Marketing API app is not an order-status receiver; select and approve a separate receiver and signing protocol before enabling this integration.
+  - **Evidence:** `backend/app/modules/notifications/order_webhook.py`; `backend/app/modules/orders/lifecycle.py`; `backend/app/migrations/versions/073_order_webhook_outbox.py`; `backend/tests/test_order_webhook.py`; `backend/tests/integration/test_order_webhook.py`; external gate EXT-05.
+  - **Verification (local, 2026-11-02):** The webhook/architecture unit cohort passed 43/43 and the isolated PostgreSQL webhook suite passed 14/14, covering transaction boundaries, stable identities, retries and the disabled-production guard. Terminal cleanup runs only when explicitly invoked; production receiver security, delivery and operations remain unverified.
 - [x] **Order traceability** — Maintain a visible history of status changes, responsible users, and relevant operational notes. <!-- G5-06 -->
   - **Purpose:** Record order changes, responsible staff and notes.
   - **Objective:** Establish operational accountability.
@@ -424,11 +435,12 @@ partially verified/external scenarios. This is not production deployment evidenc
   - **Objective:** Automate planned promotions.
   - **Status: Implemented locally (migration 072)** — Versioned approved schedules use timezone-aware half-open windows, reject overlap, retire by cancellation, and bound public cache lifetime to the next transition. Full production qualification remains separate.
   - **Evidence:** `backend/app/modules/administration/promotion_service.py`; `backend/app/modules/administration/business_content_router.py`; `backend/tests/integration/test_promotions.py`; migration `072_promotion_approvals.py`
-- [ ] **Facebook & Instagram sharing** — Provide manual handoff of approved product captions, assets, and links; automated platform publishing remains separately gated. <!-- G7-03 -->
+- [x] **Facebook & Instagram sharing** — Provide manual handoff of approved product captions, assets, and links; automated platform publishing remains separately gated. <!-- G7-03 -->
   - **Purpose:** Share approved product promotions on social media.
   - **Objective:** Reach more potential buyers.
-  - **Status: Manual handoff implemented locally; automated publishing remains externally gated** — Approved revisions expose an image, localized caption and product link through the device share sheet and copy controls. No Meta account, token, or publish API is assumed.
+  - **Status: Manual handoff implemented and focused-verified locally; automated publishing remains externally gated** — Approved revisions expose an image, selected-language caption and revision-specific product link through the device share sheet and copy controls. When native sharing is unavailable, the clipboard fallback uses the selected caption language. The revision is carried in the URL fragment; no attribution is collected merely by constructing the link. No Meta account, token, or publish API is assumed.
   - **Evidence:** `admin-frontend/src/components/dashboard/PromotionWorkflowSection.tsx`; `admin-frontend/src/test/PromotionWorkflowSection.test.tsx`; external gates EXT-01/02
+  - **Verification (local, 2026-11-02):** The promotion component suite passed 18/18, including native-share, fallback, revision-specific links, a success followed by clipboard failure, and unapproved-revision cases. An earlier snapshot passed all 417 Admin and 314 shared tests, Admin typecheck and localization parity. A built-in browser fixture exercised Tamil and Sinhala fallback, Sinhala caption copy, an unapproved revision, and the controls at 390px. An isolated Chromium E2E using test auth, API and PostgreSQL services passed independent approval, revision-specific Tamil sharing and success-then-clipboard-failure (1/1); it used a temporary snapshot, not the complete current candidate. Native device share sheets, actual Meta publication and production activation remain unverified.
 - [x] **WhatsApp sharing & campaigns** — Provide an explicit user-initiated WhatsApp product-link handoff; automated messaging remains separately gated. <!-- G7-04 -->
   - **Purpose:** Share product links and consent-based promotions.
   - **Objective:** Increase customer engagement.
@@ -442,8 +454,11 @@ partially verified/external scenarios. This is not production deployment evidenc
 - [ ] **Marketing measurements** — Track measurable campaign outcomes such as link clicks, registrations, and attributable orders without exposing restricted data. <!-- G7-06 -->
   - **Purpose:** Track campaign clicks, registrations and sales.
   - **Objective:** Measure marketing effectiveness.
-  - **Status: Partial** — First-party promotion impressions/clicks, provider email events and campaign delivery counts exist; campaign-linked registrations and attributable orders are not measured.
+  - **Status: Partial; attribution implementation and verification in progress** — Existing catalog analytics and delivery counts are separate from the new, unactivated consented promotion-attribution candidate. Broader acceptance and release qualification remain incomplete.
   - **Evidence:** `backend/app/modules/notifications/usesend_webhook.py`; `backend/app/modules/reporting/cockpit_service.py`; `backend/app/modules/administration/campaigns.py`
+  - **Approved direction (2026-11-02):** The user approved aggregate attribution only with explicit Buyer consent, using the most recent approved promotion link clicked within 30 days. A registration is a new Buyer profile submitted for approval; an order is a placed order even if later cancelled. Attribution records are retained for 30 days and deleted when a Buyer withdraws consent. Implementation is in progress; no new attribution collection is active.
+  - **Focused verification (2026-11-02):** An isolated Chromium journey passed independent approval, existing and new Buyer consent, registration attribution and withdrawal (1/1). In the built-in browser, a synthetic Buyer confirmed a link, withdrew consent and saw the test database observation count change from one to zero; at 390px, continuing without a link left it at zero. A normal sign-out returned to the public page and the browser console showed no errors. These checks used disposable data and an uncommitted snapshot.
+  - **Privacy and recovery gates:** The user approved a minimal account-linked safety marker for up to 30 days after withdrawal, with an opaque identifier and random version and no promotion, click, order or contact details. The local backend uses a 29-day logical expiry and signed, session-bound state and intent proofs; 56 isolated PostgreSQL tests passed after adding a non-identifying proof generation. A separate synthetic transaction rotated that generation while purging attribution and preserved other business rows. The session-deletion tests do not exercise the full Better Auth sign-out endpoint. After a privacy review, Buyer retry intents are memory-only; 100 focused Buyer tests and 15 localization checks passed, with synthetic browser and database probes of explicit disablement. A reload loses selective recovery of an ambiguous observation; withdrawal removes account-wide promotion history. Broader integrated acceptance and independent review remain pending. The five-minute cleanup can lag during an outage or backlog. The approved future-restore policy clears all promotion consent and attribution from the restored copy before reopening; a qualified operator purge and restored-session reconciliation remain pending. Migration 074 is classified high-risk because the previous application cannot honor withdrawal or retention; compatible recovery and an effective writer fence remain unverified. Do not activate the candidate until these gates and the required acceptance checks are resolved.
 
 ## 8. Progressive Web App (PWA)
 
@@ -467,6 +482,7 @@ partially verified/external scenarios. This is not production deployment evidenc
   - **Objective:** Offer limited access without internet.
   - **Status: Implemented within the accepted public-guide scope and verified locally (T058–T060)** — The 32 KiB, 24-hour Buyer snapshot retains only public availability flags and fetch time; fixed EN/TA/SI copy replaces endpoint text. Authenticated API responses and private catalog/report data are not cached, and no writes replay offline. Physical-device acceptance remains open.
   - **Evidence:** `buyers-frontend/src/pwa/publicOfflineGuide.ts`; `buyers-frontend/src/pwa/PublicOfflineGuideView.tsx`; `buyers-frontend/src/test/public-offline-reading.test.tsx`; `e2e/pwa.spec.ts`
+  - **Verification update (local, 2026-11-02):** The opt-in authenticated Buyer PWA journey passed separately against an isolated loopback auth/API/PostgreSQL stack and the production build. It checked the offline guide, excluded API requests from service-worker caches and confirmed an offline order attempt was not replayed. This is Chromium automation, not physical-device or production acceptance.
 - [x] **Safe offline restrictions** — Do not silently place orders, adjust stock, or assume current prices while offline; require fresh server validation. <!-- G8-03 -->
   - **Purpose:** Prevent orders or stock changes while offline.
   - **Objective:** Avoid invalid transactions.
@@ -474,8 +490,8 @@ partially verified/external scenarios. This is not production deployment evidenc
 - [x] **Updates & data protection** — Handle service-worker updates and cache expiry, clear sensitive data when required, and test low-connectivity behavior. <!-- G8-04 -->
   - **Purpose:** Manage application updates and cached information safely.
   - **Objective:** Protect user data and maintain reliability.
-  - **Status: Verified locally (built Chromium fixtures)** — Inspected prompted registration and the static-cache allowlist; the executed 15-case built PWA cohort covers three portals × five scenarios: manifest/static-cache/offline cold launch/no API mutation replay; dirty-form/Later update deferral; cross-tab deferral plus explicit upgrade/rollback; responsive keyboard/connection controls; and same-path worker removal/cache clearing. This supersedes the earlier “not run in this audit” limitation for this local scope. Physical install/device and non-Chromium acceptance remain unverified.
-  - **Evidence:** `packages/shared/src/pwa/PwaBoundary.tsx`; `packages/shared/src/pwa/registration.ts`; `e2e/pwa.spec.ts` (the five named tests, once per portal); all three Vite PWA configs (`runtimeCaching: []`, cleanupOutdatedCaches and selfDestroying); pre-patch full-CI log and final fresh-image 15-PWA result.
+  - **Status: Verified locally (built Chromium fixtures)** — Inspected prompted registration and the static-cache allowlist; the current 16-case built PWA cohort covers three portals × five scenarios plus the Buyer public-guide case: manifest/static-cache/offline cold launch/no API mutation replay; dirty-form/Later update deferral; cross-tab deferral plus explicit upgrade/rollback; responsive keyboard/connection controls; and same-path worker removal/cache clearing. Physical install/device and non-Chromium acceptance remain unverified.
+  - **Evidence:** `packages/shared/src/pwa/PwaBoundary.tsx`; `packages/shared/src/pwa/registration.ts`; `e2e/pwa.spec.ts`; all three Vite PWA configs (`runtimeCaching: []`, cleanupOutdatedCaches and selfDestroying); the local 16/16 built-PWA run on 2026-11-02.
 
 ## 9. Cross-Cutting Implementation & Release Checks
 
@@ -503,6 +519,7 @@ These five items are quality and deployment controls rather than customer-facing
   - **Objective:** Maintain secure, accurate operations.
   - **Status: Partial** — Security, permission boundaries, audit history and transaction safety have executed local Group 1/2 evidence. T001–T057 add focused PostgreSQL/API evidence for customer-specific pricing, the single inventory writer, counts/adjustments/returns, imports/bulk edits and task authorization. Authenticated browser-to-database E2E, recovery and production verification remain pending.
   - **Evidence:** `backend/app/platform/auth/`; `backend/app/modules/catalog/customer_pricing.py`; `backend/app/modules/inventory/ledger_service.py`; `backend/app/modules/tasks/service.py`; `backend/tests/integration/test_internal_context_pricing.py`, `test_internal_inventory_ledger.py`, `test_internal_task_authorization.py`; `backend/tests/integration/test_group1_security_review.py`, `test_sales_security_review.py`
+  - **Open reset/session issue (local, 2026-11-02):** Disposable Better Auth/PostgreSQL probes reproduced a pre-existing session surviving a reset when the auth clock ran ahead of the database. A real HTTP probe also paused sign-in after reading the old password; after password reset succeeded, that sign-in completed and obtained a usable token. The opt-in `auth-service/test/credential-reset-race.integration.test.ts` regression fails at this assertion. A separate concurrent sign-in returned success but its token was rejected by the timestamp cutoff. A reset-only prototype did not resolve these cases and was discarded. Coordinated session issuance and reset ordering still require a reviewed fix; live behavior and clocks were not measured.
 - [ ] **Accessibility & localization** — Verify keyboard/mobile usability and required language parity on buyer and admin experiences. <!-- G9-03 -->
   - **Purpose:** Support mobile, keyboard and required languages.
   - **Objective:** Make the system usable for all target users.
@@ -513,11 +530,13 @@ These five items are quality and deployment controls rather than customer-facing
   - **Objective:** Prevent new changes from breaking working features.
   - **Status: Partial** — Historical Group 1/2 local evidence is preserved above, and T001–T057 record focused unit, isolated PostgreSQL and synthetic-browser evidence for the new workflows. This documentation review did not rerun those suites; an exact-candidate full Release Gate, authenticated E2E and production acceptance remain required.
   - **Evidence:** `docs/ACCESS_CONTROL.md`; `docs/REPORTING_SALES_TARGETS.md`; `docs/TEST_AUTOMATION_STATUS.md`; `.github/workflows/release-gate.yml`; `package.json`
+  - **Verification update (local, 2026-11-02):** `check:phase` and `test:ci` passed on the working-tree snapshot based on `4a569ae1`: 2,218 backend unit tests, two 1,520-case isolated PostgreSQL runs, 55 auth PostgreSQL tests, 16 built-PWA checks and 217 browser tests. One opt-in authenticated PWA case was skipped in `test:ci` and passed separately. Later recovery and attribution edits require their own validation; no exact committed candidate or release is implied.
 - [ ] **Controlled rollout** — Update relevant documentation/contracts and monitor the release; use reversible rollout or rollback measures where appropriate. <!-- G9-05 -->
   - **Purpose:** Release changes with monitoring and recovery plans.
   - **Objective:** Minimize production deployment risks.
   - **Status: Unverified** — Repository release/rollback workflows and high-risk migration procedures are documented, but live production rollout, monitoring, and Recovery Point verification were not performed in this local check.
   - **Evidence:** `.github/workflows/release-gate.yml`; `.github/workflows/cd.yml`; `docs/DEPLOYMENT.md`
+  - **Verification update (local, 2026-11-02):** An isolated rehearsal applied migrations 059–074 to a synthetic schema-058 catalog initialized from `fad70ddc`; product, category, image, media, order and related rows and references were preserved. It rejected the old application as a schema-074 fallback. The rehearsal does not establish a verified live Recovery Point, writer fence, media restoration or a compatible schema-074 fallback; those release gates remain open.
 
 ## Sequential Category A execution register
 
@@ -592,9 +611,43 @@ The broader A/B/C source audit below remains the historical 509cff17 baseline.
 | T061 — Contracts, permissions and owning documentation         | Focused verification passed: the live-generated OpenAPI exactly matched the tracked contract, generated TypeScript contract, locale parity and docs gates passed, and 58 access-policy/architecture unit tests passed. Seven isolated PostgreSQL cross-feature tests passed, including route-inventory coverage and SQL/Python parity across Admin permissions and each individual deny. Lifecycle and offline-retention documentation now state the implemented boundaries. Production and full release evidence remain separate.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  | T062 — Qualify the exact candidate and prepare the operational handoff.                        |
 | T062 — Candidate qualification                                 | Local `pnpm run test:ci` completed successfully on 1 Nov 2026 on the uncommitted working tree based on `ba7a5952df6aa336ffed2b7efb30f610f2458fb7`: 2,087 backend unit, 1,499 PostgreSQL integration, 16 built-PWA and 214 blocking browser tests passed; one browser case was skipped. The separate `pnpm run check:phase` gate also passed on the formatted working tree. No clean committed candidate has been qualified. Latest read-only production evidence (2026-10-31 22:53 UTC) found the storage monitor healthy but the newest Recovery Point incomplete, the writer fence blocked, and Neon mirror unhealthy; the installed release plan was last observed stale at 21:52 UTC. Recovery Point, writer fencing, compatible fallback/rehearsal and exact-candidate release gates remain open.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              | Run required checks and preserve the prior production rollback target and recovery boundaries. |
 
+**T062 update — 2 November 2026:** the row above records the earlier local snapshot. The hosted Release Gate passed all four jobs for committed `4a569ae13dcc62598d33495380cbb2d18668b04c`; Production CD then failed because recovery-controlled activation was pending root review. Recovery Point, writer fencing, compatible fallback/rehearsal and production acceptance remain open. The current local handoff changes are not covered by that hosted gate.
+
+**Read-only production observation — 2 November 2026, 06:19–06:28 Qatar:**
+the deployed application marker was `fad70ddcd053b29f3bebcd4e4485e69707088bdb`
+and the database revision was `058_explicit_fulfillment`. Encrypted database/media
+backup freshness passed. The latest Neon mirror attempt
+failed preflight with `slot_wal_budget_low`; its last successful cycle was
+24 October at 23:00:57 Qatar. The inactive slot was reserved and had no reported
+invalidation, with 880,314,192 bytes retained and 204,596,040 safe WAL bytes,
+below the configured 268,435,456-byte minimum. The mirror timer was enabled and
+active. The source catalog did not match its approved fingerprint; the target
+did match, with 48 source and target tables and no unready subscription tables.
+The subscription was paused with no workers. The recovery activation marker was
+present. The local recovery plan profiles end at schema 069 while migration 072 is also high risk; schema-072
+recovery qualification and a fresh production cutover review remain outstanding.
+No production services, data, configuration or Recovery Point records were changed.
+An isolated PostgreSQL migration test now also verifies the complete saved
+queued/processing campaign snapshots and limits changes to the intended legacy
+job fields; it passed 1/1. This does not qualify a fallback application.
+
+The local recovery operator now verifies the plan-bound migration image's
+Alembic head and complete revision chain before fencing and again before
+migration. Focused recovery tests passed, and a network-isolated container test
+accepted a locally built 069 image and rejected a 072 image against the 069
+profile. This strengthens the existing profiles only: modified tool hashes
+require fresh rehearsal, and no schema-072/073 compatible fallback is qualified.
+
+At 06:35 Qatar, the newest Recovery Point metadata (`RP-20261102-032214`)
+reported `verified`, both checksum fields present, the deployed application SHA
+above and schema 058. It has not been staged or validated for the current
+candidate. The read-only writer observer remained blocked with 11 running
+non-database containers and 22 database clients; it does not prove host-job,
+ingress or root-operator fencing.
+
 OQ-06 decision, 2026-10-30, confirmed 2026-10-31: the user approved the bounded public delivery/pickup snapshot and specifically approved its existing fixed EN/TA/SI fallback copy. The implementation retains only the two public availability booleans, original successful fetch time, and that bundled wording; editable endpoint strings (including the live headline and blank translations) are ignored. The approval does not authorize private offline data, API caching or background replay; release remains subject to the separate Recovery Point, writer-fencing and compatible-rollback gates.
 
-T062 current gate evidence: the `b1ad4313` Release Gate failed all four jobs; its
+Historical T062 gate evidence: the `b1ad4313` Release Gate failed all four jobs; its
 Production CD was skipped. The first full local integration rerun passed 1,450
 cases and failed four; after fixture and rehearsal corrections, the full isolated
 integration rerun passed 1,455 PostgreSQL cases and the auth integration checks.
@@ -1035,16 +1088,16 @@ rules; backend/frontend owners implement; QA/security and release owner verify.
 | `G7-01`     | Product-based post creator  | Implemented locally; controlled release pending                      | B                | Existing catalog/media APIs and picker; existing storage access required for media; no AI SaaS                     | Approved product-based immutable revisions; personalized price is never included            | Independent revision review is required before public handoff or dispatch                                                                                              | Editable EN/TA/SI captions, selected safe product image/link snapshot, preview and copy/share controls; no generated graphic-template renderer       | Ineligible product/image rejection, no personalized price leakage, immutable revision, localized editor, and public URL safety tests                                                                                                 | backend/app/modules/administration/promotion_service.py; admin-frontend/src/components/dashboard/PromotionWorkflowSection.tsx; backend/tests/integration/test_promotions.py                                                                                                                                                            |
 | `G7-05`     | Campaign approvals          | Implemented locally; controlled release pending                      | B                | Existing campaigns preview/idempotency/audit/outboxes; delivery requires selected existing channel config          | Existing campaign preview/outbox plus migration 072 immutable approved-revision enforcement | Independent approval/revocation and explicit legacy active-banner/queued-job disposition                                                                               | Immutable authored revisions, separate reviewer, stable operations, confirmed campaign audience, and dispatch bound to the approved revision         | Self-approval denial, changed payload/revision, revocation, stale preview/count, same-key retry, legacy route/worker bypass denial                                                                                                   | backend/app/modules/administration/{promotion_service.py,campaigns.py,business_content_router.py}; admin-frontend/src/components/dashboard/PromotionWorkflowSection.tsx; backend/tests/integration/test_promotions.py; migration 072                                                                                                   |
 | `G7-02`     | Scheduled banners           | Implemented locally; controlled release pending                      | B                | Existing business-content banner and campaign workers; website publishing needs no mail provider                   | Versioned approved-revision schedules, no mail provider required for website banners        | Accepted Asia/Colombo input, UTC persistence, half-open windows, overlap rejection, audited cancellation                                                               | Effective approved banner projection with next-transition cache bound and minimal schedule list                                                      | Start/end, timezone, overlap, cancellation, revocation, stale version and scheduled-public-content transitions                                                                                                                       | backend/app/modules/administration/{promotion_service.py,business_content_router.py}; packages/shared/src/hooks/useBusinessContent.ts; backend/tests/integration/test_promotions.py; migration 072                                                                                                                                     |
-| `G7-06`     | Marketing measurements      | Partial; Blocked—business approval                                   | B                | Catalog analytics, promo click/impression + mail events; existing UseSend verification config for actual callbacks | G7-05 for campaign identity; attribution policy                                             | Consent, campaign linkage, attribution window and retention                                                                                                            | First-party registration/order attribution and bounded metrics; platform Insights is EXT-06 child                                                    | Consent, dedupe, attribution boundaries and permission-safe aggregation tests                                                                                                                                                        | backend/app/modules/analytics/router.py; buyers-frontend/src/analytics/catalogAnalytics.ts; backend/app/modules/notifications/usesend_webhook.py; backend/tests/integration/test_catalog_analytics.py                                                                                                                                  |
+| `G7-06`     | Marketing measurements      | In progress locally; approved policy and verification pending        | B                | Catalog analytics, promo click/impression + mail events; existing UseSend verification config for actual callbacks | G7-05 for campaign identity; attribution policy                                             | Approved: explicit Buyer consent, latest approved link within 30 days, aggregate-only results, 30-day retention and deletion on withdrawal                             | First-party registration/order attribution and bounded metrics; platform Insights is EXT-06 child                                                    | Consent, dedupe, attribution boundaries and permission-safe aggregation tests                                                                                                                                                        | backend/app/modules/analytics/promotion_router.py; buyers-frontend/src/analytics/usePromotionAttribution.ts; backend/tests/integration/test_promotion_attribution.py                                                                                                                                                                   |
 | `G5-04`     | Notification preferences    | Existing channels implemented locally; Browser Push separately gated | B                | Buyer preference API + existing in-app/email/SMS outboxes; selected existing transport config must be verified     | Buyer preferences and existing in-app/email/SMS outboxes; Browser Push requires EXT-04      | Defaults preserve existing delivery; approval/invoice SMS stays a separate transactional path                                                                          | Add optional order-status channel choices and enforce each at lifecycle enqueue without changing required approval SMS                               | Partial update, default compatibility, each channel opted out, approval SMS boundary, and current Buyer locale/destination tests                                                                                                     | backend/app/modules/buyers/{features_router.py,features_schemas.py,models.py}; backend/app/modules/orders/lifecycle.py; backend/tests/integration/test_buyer_feature_hardening.py; migration 071                                                                                                                                       |
 
 ### Canonical Pending C — 3 parents
 
-| Original ID | Original feature             | Source status / readiness                                                             | primary_category | reuse / required_config                                                                                     | Predecessors                                                                            | Business approval                                                        | Minimal implementation                                                                               | Acceptance gate                                                                                                                  | Evidence (repository-relative)                                                                                                                                     |
-| ----------- | ---------------------------- | ------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `G5-05`     | Integration webhooks         | Missing; Blocked—external                                                             | C                | Existing inbound UseSend callback is not outbound delivery; approved real receiver/signing agreement needed | 01; event contract; G5-01 only for return-event child; EXT-05                           | Approve events, fields, receiver owner and retry/replay semantics        | A preparation: transactional events/outbox/local receiver; C activation: approved signed destination | Local rollback/retry/replay tests, then signed observed delivery and receiver idempotency                                        | backend/app/modules/orders/lifecycle.py; backend/app/modules/notifications/{outbox.py,usesend_webhook.py,webhook_router.py}; backend/tests/test_usesend_webhook.py |
-| `G7-03`     | Facebook & Instagram sharing | Manual handoff implemented locally; provider publishing blocked external              | C                | Manual export/copy can use catalog/media; automation needs authorized Meta assets/flow                      | Approved product caption/image/link and device share sheet; no Meta credentials assumed | Manual handoff only; EXT-01/02 remain separate provider gates            | Expose approved revision asset, copyable localized caption/link, and user-invoked native share       | Approved revision only, manual handoff content and accessible copy/share controls; external account test required for automation | admin-frontend/src/components/dashboard/PromotionWorkflowSection.tsx; admin-frontend/src/test/PromotionWorkflowSection.test.tsx; migration 072                     |
-| `G7-04`     | WhatsApp sharing & campaigns | Manual product-link handoff implemented locally; automated messaging blocked external | C                | Existing email/SMS campaigns are not WhatsApp; new account/number/API access for automation                 | Approved `wa.me` user handoff; no inherited SMS consent or automated sender             | Manual user action only; EXT-03 required for automated WhatsApp messages | Share selected localized approved caption and Buyer product link through the WhatsApp composer       | Exact product link/caption, explicit user handoff, no automatic send or consent leakage                                          | admin-frontend/src/components/dashboard/PromotionWorkflowSection.tsx; admin-frontend/src/test/PromotionWorkflowSection.test.tsx; migration 072                     |
+| Original ID | Original feature             | Source status / readiness                                                             | primary_category | reuse / required_config                                                                                     | Predecessors                                                                            | Business approval                                                                             | Minimal implementation                                                                               | Acceptance gate                                                                                                                  | Evidence (repository-relative)                                                                                                                 |
+| ----------- | ---------------------------- | ------------------------------------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `G5-05`     | Integration webhooks         | Partial; local outbox prepared, external receiver and signing agreement missing       | C                | Existing inbound UseSend callback is not outbound delivery; approved real receiver/signing agreement needed | 01; event contract; G5-01 only for return-event child; EXT-05                           | Approved minimal order-status fields; receiver, signing and operational agreement remain open | A preparation: transactional events/outbox/test transport; C activation: approved signed destination | Local rollback/retry/replay tests, then signed observed delivery and receiver idempotency                                        | backend/app/modules/orders/lifecycle.py; backend/app/modules/notifications/order_webhook.py; backend/tests/integration/test_order_webhook.py   |
+| `G7-03`     | Facebook & Instagram sharing | Manual handoff implemented locally; provider publishing blocked external              | C                | Manual export/copy can use catalog/media; automation needs authorized Meta assets/flow                      | Approved product caption/image/link and device share sheet; no Meta credentials assumed | Manual handoff only; EXT-01/02 remain separate provider gates                                 | Expose approved revision asset, copyable localized caption/link, and user-invoked native share       | Approved revision only, manual handoff content and accessible copy/share controls; external account test required for automation | admin-frontend/src/components/dashboard/PromotionWorkflowSection.tsx; admin-frontend/src/test/PromotionWorkflowSection.test.tsx; migration 072 |
+| `G7-04`     | WhatsApp sharing & campaigns | Manual product-link handoff implemented locally; automated messaging blocked external | C                | Existing email/SMS campaigns are not WhatsApp; new account/number/API access for automation                 | Approved `wa.me` user handoff; no inherited SMS consent or automated sender             | Manual user action only; EXT-03 required for automated WhatsApp messages                      | Share selected localized approved caption and Buyer product link through the WhatsApp composer       | Exact product link/caption, explicit user handoff, no automatic send or consent leakage                                          | admin-frontend/src/components/dashboard/PromotionWorkflowSection.tsx; admin-frontend/src/test/PromotionWorkflowSection.test.tsx; migration 072 |
 
 ### Canonical Completed / No Work — 20 parents
 
@@ -2526,7 +2579,7 @@ focused tests; all1,879 backend units,107 focused adapters and60 contracts. Coun
 overlap. Pyright/Ruff, shared/Buyer types, root build/PWA/bundle budgets,181-path API,
 docs59 and agent27 pass. No interactive UI/device or whole-wave release claim.
 
-## Current candidate and release evidence — 2026-11-01
+## Historical candidate and release evidence — 2026-11-01
 
 The full local `pnpm run test:ci` completed on `main` at
 `646d0b45c300f98605432d3caf4a5c9f9dc865d2` plus the current allowlisted working
@@ -2583,3 +2636,57 @@ production writer fence is not established, and the installed recovery plan
 and compatible-fallback rehearsal do not match schema 069. No production
 backup job, service, database, configuration or writer was changed in this
 snapshot.
+
+**Read-only release recheck — 2026-11-02 06:43 UTC (09:43 Qatar):** the running
+application is `fad70ddc` on schema 058, with 2,090 products. The encrypted
+database, media, backup-verification and media-reference freshness checks
+passed. Recovery Point metadata `RP-20261102-063838` reported `verified` for
+`fad70ddc` / schema 058, an available database archive and a media-manifest
+checksum; it was not checked against a final candidate plan or restored. All
+127 Recovery Point metadata records observed at that time were preserved.
+The Neon mirror remains unhealthy: its last successful cycle was
+2026-10-24 20:00:57 UTC, and its latest preflight reported low replication-slot
+WAL headroom. The inactive slot was `reserved`, with approximately 857 MiB
+retained and 178 MiB of safe WAL remaining. The paused subscriber had 48/48
+tables ready and zero active workers, but its product count was 1,430; the
+counts were read separately and do not establish row-level consistency. A
+subsequent read-only ID comparison found all 1,430 mirror product IDs in the
+source and 660 source IDs absent from the mirror. It does not prove what queued
+WAL will do. Its approved schema lacks the schema-058
+`order_items.fulfilled_quantity_explicit` column present on the source. The
+subscriber still matched its approved catalog. Do not treat the mirror as
+current or merely approve the schema drift.
+
+A separate, isolated two-node PostgreSQL 18 trial replayed synthetic product and
+fulfilment changes after adding the subscriber column and backfilling its prior
+positive quantities. A second trial added the subscriber column without any
+target backfill and replayed the source updates successfully. The resulting
+synthetic rows matched, and a bounded file-based WAL cap reloaded. An earlier
+trial showed that a command-line WAL setting takes precedence over `ALTER
+SYSTEM`. These trials did not exercise Neon, its protected catalog approvals or
+live data, and do not authorize repair.
+
+The existing protected activation marker names an earlier schema-069 attempt;
+no recovery operator was observed running. Its saved container inventory and
+database identity matched the current host in a read-only comparison, but this
+does not prove the full resume preconditions or qualify a schema-074 release.
+The latest remote-main Production CD was blocked by that marker. No marker,
+product, database setting, subscription, backup or service was changed during
+this recheck. A fresh candidate-bound Recovery Point, complete writer and
+ingress fencing, reviewed mirror repair and compatible schema-074 recovery
+remain outstanding.
+
+**Local release-gate recheck — 2026-11-02:** the later uncommitted candidate
+passed `pnpm run check:phase` and `pnpm run test:ci` with browser retries
+disabled. The latter included 2,323 backend unit tests, two 1,576-case isolated
+PostgreSQL runs, 92% changed-line coverage, 16 PWA checks and 219 browser tests;
+one opt-in browser test was skipped. The focused password-toggle fix also
+passed component and Chromium/Firefox/WebKit checks. These results do not close
+the separate opt-in credential-reset race or qualify a schema-074 fallback.
+
+A read-only source check at 08:30 UTC found 2,090 products and a valid inactive
+mirror slot with about 166 MiB of safe WAL remaining, below the runner's 256 MiB
+minimum. The last successful mirror cycle remained 2026-10-24 20:00:57 UTC.
+No live slot, configuration, service, marker or product was changed. A bounded
+capacity exception, queue audit and replay require a separately reviewed plan;
+an old application is not a compatible schema-074 fallback.

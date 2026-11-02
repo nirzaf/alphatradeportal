@@ -1218,3 +1218,98 @@ The test-container image now includes the migration revisions and inventory open
 script needed by its existing fixtures; seven focused container tests passed. The
 `b1ad4313` Release Gate failed (coverage, quality, PostgreSQL and browser jobs), so
 neither that run nor these focused checks qualify the current candidate for release.
+
+Local checklist verification, 2026-11-02: on the uncommitted working-tree snapshot
+based on `4a569ae13dcc62598d33495380cbb2d18668b04c`, `check:phase` and `test:ci`
+passed. The latter included 2,218 backend unit tests, two isolated 1,520-test
+PostgreSQL runs, 55 PostgreSQL-backed auth tests, 16 built-PWA cases and 217 browser
+cases. The standard browser run skipped one opt-in authenticated Buyer PWA case;
+that case passed separately with the production build and isolated loopback
+services. This snapshot predates subsequent recovery-tool work. Neither these
+results nor automated Chromium viewport emulation establishes physical-device,
+exact committed-candidate, hosted Release Gate or production acceptance.
+
+Later local promotion verification, 2026-11-02: on a further uncommitted snapshot,
+the focused attribution PostgreSQL suite passed 56 tests and the isolated
+`campaign-confirmation.spec.ts` Chromium journey passed 1/1. A built-in browser
+exercise used a synthetic Buyer to confirm and withdraw a link, checked the test
+database count before and after, and exercised the mobile continue-without path
+and normal logout. This is not a full-candidate release gate, a restore rehearsal,
+or evidence about existing application data.
+
+The isolated `recovery_catalog_rehearsal_058_to_074.py` rehearsal initialized
+schema 058 from `fad70ddc` and applied migrations 059–074 to synthetic catalog
+and order data. It preserved the compared rows and references and rejected the
+old application as a schema-074 fallback. Its 28 isolation and preservation guard
+tests passed. This is not an exact-image release rehearsal, a physical-media
+restore, a live Recovery Point, a writer fence, or a compatible fallback proof.
+
+An additional isolated promotion-privacy rehearsal, 2026-11-02, rotated the
+non-identifying proof generation and purged synthetic attribution rows in one
+transaction. It exercised old proofs, session validity, lock ordering, rollback
+after a partial failure and preservation of synthetic business rows. All 56
+PostgreSQL attribution tests passed after the generation change. This is not an
+operational restore, proof that restored sessions are safe, or a release gate.
+
+The CI repository-checks and Release Gate coverage checkouts now fetch the
+specific historical 073 fallback fixture when it is absent. A synthetic Git
+exercise passed for shallow depth-one and depth-two checkouts without changing
+the checked-out candidate, and 57 focused recovery tests passed locally.
+The updated workflows have not yet run in hosted CI.
+
+The subsequent local `pnpm run check:phase` passed after promotion-fragment
+navigation and documentation formatting were corrected. This is an uncommitted
+working-tree result, not a full CI run or release approval. The opt-in
+credential-reset race regression still fails and the recovery profile remains
+unqualified.
+
+A later isolated `test:ci` attempt without PostgreSQL integration coverage
+stopped at the unchanged 80% changed-line gate with 68%. With
+`TEST_INTEGRATION_COVERAGE=true`, as in the hosted Release Gate, coverage reached
+93%, PostgreSQL integration completed, and all 16 PWA checks passed. The browser
+suite then failed four Buyer catalog layout cases (desktop category stability and
+EN/TA/SI mobile product-first layout); 105 passed, one was skipped and 108 did
+not run. These results precede the layout correction and are not a release pass.
+The `test:ci` command now enables the same PostgreSQL integration-coverage mode
+by default; the revised command still requires a complete rerun on the final candidate.
+
+The Buyer layout correction subsequently passed six isolated Chromium journeys
+without retries, including the four previously failing catalog cases and privacy
+focus and confirmation paths. Its focused unit suite passed 173 tests. In the
+in-app browser, a synthetic Buyer exercised category selection and privacy access
+at 320 CSS pixels; the first product started at 356 pixels. These results cover
+the layout change, not the complete release candidate.
+
+The FastAPI 0.162.0 dependency refresh was resolved with the repository's pinned
+`uv` version and universal hashed locks. An isolated environment installed the
+updated runtime and test locks with hash enforcement and passed 476 focused API,
+authorization, migration and recovery tests. The lock contract's three tests and
+`uv lock --check` also passed after applying the locks.
+
+Another local `test:ci` run began before that lock refresh. Its 2,323 backend
+unit tests, both 1,576-case PostgreSQL runs and 16 PWA checks passed. Its browser
+run was stopped after the test auth service and browser fixture used different
+Super Admin OTP mailboxes; those failures were caused by the local test setup.
+An unrelated password-visibility keyboard test failed once and passed on retry;
+the focus fix later passed eight focused component tests and six isolated browser
+tests across Chromium, Firefox and WebKit. This interrupted run is not a release
+pass and does not validate the refreshed lockfiles.
+
+On the later uncommitted candidate, `pnpm run check:phase` and `pnpm run test:ci`
+passed with the refreshed dependency locks and browser retries disabled. The run
+included 2,323 backend unit tests, two 1,576-case isolated PostgreSQL runs, 92%
+changed-line coverage, 16 PWA checks and 219 browser tests; one opt-in browser
+test was skipped. A built-in browser check also exercised the empty password
+field's pointer and keyboard visibility controls without submitting the form;
+focus remained on the toggle and no console errors were observed. These results
+do not qualify the 074 recovery path, resolve the opt-in credential-reset race,
+or establish a hosted Release Gate or production deployment.
+
+Buyer promotion privacy follow-up, 2026-11-02: 100 focused Buyer tests and
+Buyer type, lint, formatting and localization checks passed on a subsequent
+uncommitted snapshot. Synthetic Chromium exercises covered popup storage,
+ambiguous observation and cleanup retries, reload, explicit consent disablement
+and conflict handling. Disposable PostgreSQL probes exercised both delayed-grant
+orderings. Retry intent is now memory-only; a reload loses selective observation
+recovery, and withdrawal is the available account-wide cleanup. This does not
+establish full integrated acceptance, physical-device behavior or release readiness.

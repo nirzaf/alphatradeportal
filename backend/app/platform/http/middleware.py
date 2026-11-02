@@ -111,6 +111,7 @@ def register_middleware(app: FastAPI) -> None:
             "Authorization",
             "Content-Type",
             "Idempotency-Key",
+            "X-Promotion-Consent-Epoch",
             "X-Correlation-ID",
             "X-Request-ID",
             "X-Parent-Correlation-ID",

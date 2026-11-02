@@ -36,6 +36,7 @@ type HarnessOptions = {
   adminOtpDelivery?: (deliveryNumber: number) => Promise<void>;
   failVerificationMail?: boolean;
   rateLimitMax?: number;
+  disableRateLimit?: boolean;
   secureCookies?: boolean;
   cookieDomain?: string;
   failAuthHandler?: boolean;
@@ -290,7 +291,7 @@ async function createHarness(options: HarnessOptions = {}) {
     },
     // Credential-setup tests isolate password behavior from the separately tested HTTP limiter.
     rateLimit: {
-      enabled: !options.catalogStaffSetup,
+      enabled: !options.catalogStaffSetup && !options.disableRateLimit,
       window: 60,
       max: options.rateLimitMax ?? 100,
       storage: "memory",
@@ -660,6 +661,146 @@ test("production session cookie survives the get-session round trip", async (t) 
   const session = await harness.get("/api/auth/get-session", signIn.cookie);
   assert.equal(session.response.status, 200);
   assert.equal(asJsonObject(asJsonObject(session.payload)?.user)?.email, email);
+});
+
+test("sign-out confirms session deletion and preserves the cookie for a failed retry", async (t) => {
+  const harness = await createHarness({ portalRole: "buyer", disableRateLimit: true });
+  t.after(() => harness.database.close());
+  const email = "signout-retry@example.test";
+  const password = "StrongPassword12!";
+  assert.equal(
+    (await harness.post("/api/auth/sign-up/email", { name: "Buyer", email, password })).response
+      .status,
+    200,
+  );
+  harness.database.prepare("UPDATE auth_users SET email_verified=1 WHERE email=?").run(email);
+  const first = await harness.post("/api/auth/sign-in/email", { email, password });
+  const second = await harness.post("/api/auth/sign-in/email", { email, password });
+  assert.equal(first.response.status, 200);
+  assert.equal(second.response.status, 200);
+  assert.ok(first.cookie && second.cookie);
+
+  harness.database.exec(`CREATE TRIGGER reject_logout BEFORE DELETE ON auth_sessions
+    BEGIN SELECT RAISE(ABORT, 'synthetic logout deletion failure'); END`);
+  const failed = await harness.post("/api/auth/sign-out", {}, first.cookie);
+  assert.equal(failed.response.status, 503);
+  assert.equal(failed.payload?.code, "SESSION_REVOCATION_UNCONFIRMED");
+  assert.equal(failed.setCookies.length, 0);
+  assert.ok((await harness.get("/api/auth/get-session", first.cookie)).payload?.user);
+  assert.ok((await harness.get("/api/auth/get-session", second.cookie)).payload?.user);
+
+  harness.database.exec("DROP TRIGGER reject_logout");
+  const retry = await harness.post("/api/auth/sign-out", {}, first.cookie);
+  assert.equal(retry.response.status, 200);
+  assert.equal(retry.payload?.success, true);
+  assert.ok(retry.setCookies.some((cookie) => /Max-Age=0/i.test(cookie)));
+  assert.equal((await harness.get("/api/auth/get-session", first.cookie)).payload, null);
+  assert.ok((await harness.get("/api/auth/get-session", second.cookie)).payload?.user);
+  assert.equal(
+    (
+      harness.database.prepare("SELECT count(*) AS count FROM auth_sessions").get() as {
+        count: number;
+      }
+    ).count,
+    1,
+  );
+});
+
+test("sign-out retains origin, support and signed-cookie boundaries", async (t) => {
+  const harness = await createHarness({ portalRole: "buyer", disableRateLimit: true });
+  t.after(() => harness.database.close());
+  const email = "signout-boundaries@example.test";
+  const password = "StrongPassword12!";
+  assert.equal(
+    (await harness.post("/api/auth/sign-up/email", { name: "Buyer", email, password })).response
+      .status,
+    200,
+  );
+  harness.database.prepare("UPDATE auth_users SET email_verified=1 WHERE email=?").run(email);
+  const signedIn = await harness.post("/api/auth/sign-in/email", { email, password });
+  assert.equal(signedIn.response.status, 200);
+  assert.ok(signedIn.cookie);
+
+  const badOrigin = await harness.postWithHeaders(
+    "/api/auth/sign-out",
+    {},
+    signedIn.cookie,
+    new Headers({ origin: "https://untrusted.example" }),
+  );
+  assert.equal(badOrigin.response.status, 403);
+  const supportJwt = await harness.auth.api.signJWT({
+    body: { payload: { sub: "synthetic", support_session_id: "synthetic-support" } },
+  });
+  const support = await harness.postWithHeaders(
+    "/api/auth/sign-out",
+    {},
+    signedIn.cookie,
+    new Headers({ authorization: `Bearer ${supportJwt.token}` }),
+  );
+  assert.equal(support.response.status, 403);
+  const badCallback = await harness.post(
+    "/api/auth/sign-out",
+    { callbackURL: "https://untrusted.example/after" },
+    signedIn.cookie,
+  );
+  assert.equal(badCallback.response.status, 403);
+  const invalidBody = await harness.post(
+    "/api/auth/sign-out",
+    { disableRedirect: "invalid" },
+    signedIn.cookie,
+  );
+  assert.equal(invalidBody.response.status, 400);
+  const invalid = await harness.post("/api/auth/sign-out", {}, "better-auth.session_token=invalid");
+  assert.equal(invalid.response.status, 503);
+  assert.equal(invalid.payload?.code, "SESSION_REVOCATION_UNCONFIRMED");
+  const absent = await harness.post("/api/auth/sign-out", {});
+  assert.equal(absent.response.status, 503);
+  assert.equal(absent.payload?.code, "SESSION_REVOCATION_UNCONFIRMED");
+  assert.ok((await harness.get("/api/auth/get-session", signedIn.cookie)).payload?.user);
+});
+
+test("sign-out does not confirm success when the post-deletion read fails", async (t) => {
+  const harness = await createHarness({ portalRole: "buyer", disableRateLimit: true });
+  t.after(() => harness.database.close());
+  const email = "signout-read-failure@example.test";
+  const password = "StrongPassword12!";
+  assert.equal(
+    (await harness.post("/api/auth/sign-up/email", { name: "Buyer", email, password })).response
+      .status,
+    200,
+  );
+  harness.database.prepare("UPDATE auth_users SET email_verified=1 WHERE email=?").run(email);
+  const signedIn = await harness.post("/api/auth/sign-in/email", { email, password });
+  assert.equal(signedIn.response.status, 200);
+  assert.ok(signedIn.cookie);
+
+  const adapter = (await harness.auth.$context).adapter;
+  const findOne = adapter.findOne.bind(adapter);
+  let failConfirmation = true;
+  Object.assign(adapter, {
+    findOne: async (...args: Parameters<typeof findOne>) => {
+      if (failConfirmation && args[0].model === "session" && !args[0].join) {
+        throw new Error("synthetic confirmation read failure");
+      }
+      return findOne(...args);
+    },
+  });
+  const unconfirmed = await harness.post("/api/auth/sign-out", {}, signedIn.cookie);
+  assert.equal(unconfirmed.response.status, 503);
+  assert.equal(unconfirmed.payload?.code, "SESSION_REVOCATION_UNCONFIRMED");
+  assert.equal(unconfirmed.setCookies.length, 0);
+  assert.equal(
+    (
+      harness.database.prepare("SELECT count(*) AS count FROM auth_sessions").get() as {
+        count: number;
+      }
+    ).count,
+    0,
+  );
+  failConfirmation = false;
+  const retry = await harness.post("/api/auth/sign-out", {}, signedIn.cookie);
+  assert.equal(retry.response.status, 200);
+  assert.equal(retry.payload?.success, true);
 });
 
 test("registration and OTP logs and audit payloads never contain credentials", async (t) => {

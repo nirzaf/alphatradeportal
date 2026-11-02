@@ -23,6 +23,10 @@ vi.mock("@alphatrade/shared/auth", () => ({
   useAuth: () => ({ user: { id: mocks.actorId }, loading: false }),
 }));
 
+vi.mock("@/components/dashboard/PromotionOutcomesPanel", () => ({
+  default: () => null,
+}));
+
 vi.mock("@/api/promotions", () => ({
   listPromotionProducts: mocks.products,
   listPromotions: mocks.promotions,
@@ -91,6 +95,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.resetAllMocks();
+  vi.unstubAllGlobals();
   window.sessionStorage.clear();
 });
 
@@ -317,13 +322,122 @@ describe("promotion workflow", () => {
     const whatsapp = await screen.findByRole("link", { name: "Share with WhatsApp" });
     const englishShare = new URL(whatsapp.getAttribute("href")!).searchParams.get("text")!;
     expect(englishShare.split("\n")[0]).toBe("Fresh tea");
-    expect(new URL(englishShare.split("\n")[1]!).searchParams.get("product")).toBe("7");
+    const englishLink = new URL(englishShare.split("\n")[1]!);
+    expect(englishLink.searchParams.get("product")).toBe("7");
+    expect(new URLSearchParams(englishLink.hash.slice(1)).get("promotion")).toBe(
+      approvedRevision.revisionId,
+    );
     fireEvent.change(screen.getByLabelText("Caption language for handoff"), {
       target: { value: "ta" },
     });
     const tamilShare = new URL(whatsapp.getAttribute("href")!).searchParams.get("text")!;
     expect(tamilShare.split("\n")[0]).toBe("புதிய தேநீர்");
     expect(new URL(tamilShare.split("\n")[1]!).searchParams.get("product")).toBe("7");
+  });
+
+  it.each([
+    ["en", "Fresh tea"],
+    ["ta", "புதிய தேநீர்"],
+    ["si", "නැවුම් තේ"],
+  ])(
+    "copies the selected %s caption when native sharing is unavailable",
+    async (language, caption) => {
+      const writeText = vi.fn().mockResolvedValue(undefined);
+      vi.stubGlobal("navigator", { clipboard: { writeText } });
+      renderWorkflow();
+
+      fireEvent.change(await screen.findByLabelText("Caption language for handoff"), {
+        target: { value: language },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Open share options" }));
+
+      await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+      const copied = writeText.mock.calls[0]![0] as string;
+      const [copiedCaption, copiedUrl] = copied.split("\n");
+      expect(copiedCaption).toBe(caption);
+      const link = new URL(copiedUrl!);
+      expect(link.searchParams.get("product")).toBe("7");
+      expect(new URLSearchParams(link.hash.slice(1)).get("promotion")).toBe(
+        approvedRevision.revisionId,
+      );
+    },
+  );
+
+  it("passes the selected caption to the native share sheet", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { share });
+    renderWorkflow();
+
+    fireEvent.change(await screen.findByLabelText("Caption language for handoff"), {
+      target: { value: "ta" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Open share options" }));
+
+    await waitFor(() => expect(share).toHaveBeenCalledOnce());
+    expect(share).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Integration tea", text: "புதிய தேநீர்" }),
+    );
+    const link = new URL(share.mock.calls[0]![0].url);
+    expect(link.searchParams.get("product")).toBe("7");
+    expect(new URLSearchParams(link.hash.slice(1)).get("promotion")).toBe(
+      approvedRevision.revisionId,
+    );
+  });
+
+  it("copies a revision-specific product link", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    renderWorkflow();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Copy product link" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    const link = new URL(writeText.mock.calls[0]![0] as string);
+    expect(link.searchParams.get("product")).toBe("7");
+    expect(new URLSearchParams(link.hash.slice(1)).get("promotion")).toBe(
+      approvedRevision.revisionId,
+    );
+  });
+
+  it("copies the selected caption from the clearly labelled copy action", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    renderWorkflow();
+
+    fireEvent.change(await screen.findByLabelText("Caption language for handoff"), {
+      target: { value: "si" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Copy caption" }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("නැවුම් තේ"));
+  });
+
+  it("reports a clipboard failure without claiming the link was copied", async () => {
+    const writeText = vi
+      .fn()
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("Clipboard unavailable"));
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    renderWorkflow();
+
+    fireEvent.click(await screen.findByRole("button", { name: "Open share options" }));
+    await screen.findByText("The Buyer product link was copied.");
+    fireEvent.click(screen.getByRole("button", { name: "Open share options" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain("Copy is unavailable");
+    expect(screen.queryByText("The Buyer product link was copied.")).toBeNull();
+  });
+
+  it("does not expose handoff controls for an unapproved revision", async () => {
+    mocks.promotions.mockResolvedValue({
+      revisions: [{ ...approvedRevision, status: "submitted" }],
+      schedules: [],
+      scheduleVersion: 0,
+    });
+    renderWorkflow();
+
+    await screen.findByText(/Status: submitted/);
+    expect(screen.queryByRole("button", { name: "Open share options" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Share with WhatsApp" })).toBeNull();
   });
 
   it("reuses the same create operation after an uncertain response", async () => {

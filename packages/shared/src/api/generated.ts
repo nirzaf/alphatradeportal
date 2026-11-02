@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/admin/analytics/promotions/{revision_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Promotion Aggregate
+         * @description **Requires admin role and MFA.**
+         */
+        get: operations["get_promotion_aggregate_api_v1_admin_analytics_promotions__revision_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/business-content": {
         parameters: {
             query?: never;
@@ -2356,6 +2376,101 @@ export interface paths {
         /** Ingest Catalog Events */
         post: operations["ingest_catalog_events_api_v1_analytics_events_post"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/promotion-consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Promotion Consent */
+        get: operations["get_promotion_consent_api_v1_analytics_promotion_consent_get"];
+        /** Put Promotion Consent */
+        put: operations["put_promotion_consent_api_v1_analytics_promotion_consent_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/promotion-consent/intents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Promotion Consent Intent
+         * @description Prepare an explicit consent choice without persisting an intent.
+         */
+        post: operations["post_promotion_consent_intent_api_v1_analytics_promotion_consent_intents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/promotion-observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Post Promotion Observation */
+        post: operations["post_promotion_observation_api_v1_analytics_promotion_observations_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/promotion-observations/intents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Post Promotion Observation Intent
+         * @description Bind an approximate encounter to a bounded retry token after consent.
+         */
+        post: operations["post_promotion_observation_intent_api_v1_analytics_promotion_observations_intents_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/analytics/promotion-observations/{observation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Promotion Observation
+         * @description Discard this Buyer's observation without withdrawing prior consent.
+         */
+        delete: operations["delete_promotion_observation_api_v1_analytics_promotion_observations__observation_id__delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -8447,6 +8562,76 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** PromotionAggregate */
+        PromotionAggregate: {
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /** Observations */
+            observations: number;
+            /** Registrations */
+            registrations: number;
+            /** Orders */
+            orders: number;
+        };
+        /** PromotionConsent */
+        PromotionConsent: {
+            /** Consented */
+            consented: boolean;
+            /** Consent Epoch */
+            consent_epoch: string | null;
+            /** Withdrawal Version */
+            withdrawal_version: string | null;
+        };
+        /** PromotionConsentIntentRequest */
+        PromotionConsentIntentRequest: {
+            /** Consented */
+            consented: boolean;
+            /** Expected Epoch */
+            expected_epoch: string | null;
+            /** Expected Withdrawal Version */
+            expected_withdrawal_version: string | null;
+            /**
+             * State Proof
+             * @description The proof from the same consent GET as the expected state values.
+             */
+            state_proof: string;
+        };
+        /** PromotionConsentRead */
+        PromotionConsentRead: {
+            /** Consented */
+            consented: boolean;
+            /** Consent Epoch */
+            consent_epoch: string | null;
+            /** Withdrawal Version */
+            withdrawal_version: string | null;
+            /**
+             * State Proof
+             * @description Short-lived, session-bound proof of this consent state.
+             */
+            state_proof: string;
+            /**
+             * State Proof Expires In
+             * @description Remaining proof lifetime in seconds at response generation.
+             */
+            state_proof_expires_in: number;
+        };
+        /** PromotionConsentUpdate */
+        PromotionConsentUpdate: {
+            /** Consented */
+            consented: boolean;
+            /** Intent Token */
+            intent_token: string;
+        };
+        /** PromotionIntentResult */
+        PromotionIntentResult: {
+            /** Intent Token */
+            intent_token: string;
+            /** Expires In */
+            expires_in: number;
+        };
         /** PromotionListOut */
         PromotionListOut: {
             /** Revisions */
@@ -8455,6 +8640,56 @@ export interface components {
             schedules: components["schemas"]["PromotionScheduleOut"][];
             /** Scheduleversion */
             scheduleVersion: number;
+        };
+        /** PromotionObservation */
+        PromotionObservation: {
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /**
+             * Observation Id
+             * Format: uuid
+             */
+            observation_id: string;
+            /** Intent Token */
+            intent_token: string;
+            /**
+             * Age Ms
+             * @description Approximate, untrusted client-reported milliseconds since the link encounter; must match the age supplied when preparing the intent. Send only after explicit consent.
+             */
+            age_ms: number;
+        };
+        /** PromotionObservationIntentRequest */
+        PromotionObservationIntentRequest: {
+            /**
+             * Revision Id
+             * Format: uuid
+             */
+            revision_id: string;
+            /**
+             * Age Ms
+             * @description Approximate, untrusted client-reported milliseconds since the link encounter. Send only after explicit consent and reuse this exact age on observation retries.
+             */
+            age_ms: number;
+        };
+        /** PromotionObservationIntentResult */
+        PromotionObservationIntentResult: {
+            /** Intent Token */
+            intent_token: string;
+            /** Expires In */
+            expires_in: number;
+            /**
+             * Observation Id
+             * Format: uuid
+             */
+            observation_id: string;
+        };
+        /** PromotionObservationResult */
+        PromotionObservationResult: {
+            /** Accepted */
+            accepted: boolean;
         };
         /** PromotionProductOption */
         PromotionProductOption: {
@@ -11044,6 +11279,37 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_promotion_aggregate_api_v1_admin_analytics_promotions__revision_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                revision_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionAggregate"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_admin_business_content_api_v1_admin_business_content_get: {
         parameters: {
             query?: never;
@@ -15878,6 +16144,193 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["CatalogAnalyticsAccepted"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_promotion_consent_api_v1_analytics_promotion_consent_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionConsentRead"];
+                };
+            };
+        };
+    };
+    put_promotion_consent_api_v1_analytics_promotion_consent_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionConsentUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionConsent"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_promotion_consent_intent_api_v1_analytics_promotion_consent_intents_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionConsentIntentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionIntentResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_promotion_observation_api_v1_analytics_promotion_observations_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Promotion-Consent-Epoch": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionObservation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionObservationResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_promotion_observation_intent_api_v1_analytics_promotion_observations_intents_post: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Promotion-Consent-Epoch": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromotionObservationIntentRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PromotionObservationIntentResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_promotion_observation_api_v1_analytics_promotion_observations__observation_id__delete: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-Promotion-Consent-Epoch": string;
+            };
+            path: {
+                observation_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

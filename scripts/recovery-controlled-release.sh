@@ -138,6 +138,27 @@ def run(*args):
     return subprocess.run(args, check=True, stdin=subprocess.DEVNULL,
                           capture_output=True, text=True).stdout.strip()
 
+def verify_candidate_migration_image(plan, prepared):
+    """Inspect the exact plan-bound migration image without database access."""
+    protected(TOOL)
+    spec = importlib.util.spec_from_file_location('recovery_release_plan', TOOL)
+    require(spec is not None and spec.loader is not None, 'recovery validator unavailable')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    sources = prepared.get('sources') if type(prepared) is dict else None
+    candidate = sources.get('candidate') if type(sources) is dict else None
+    images = candidate.get('images') if type(candidate) is dict else None
+    require(type(images) is dict, 'prepared candidate images missing')
+    image = images.get('migrate')
+    command = module.migration_image_probe_command(plan, image)
+    try:
+        config = json.loads(run('docker', 'image', 'inspect', '--format', '{{json .Config}}', image),
+                            object_pairs_hook=module._unique_object)
+    except (ValueError, UnicodeError, RecursionError) as exc:
+        raise ValueError('invalid migration image configuration') from exc
+    module.validate_migration_image_config(config)
+    module.validate_migration_image_graph(plan, run(*command))
+
 def load_json(path, validator):
     protected(path)
     if path.is_relative_to(ROOT / 'input'):
@@ -578,6 +599,9 @@ def activation_gate(plan, result):
         )
     require(set(prepared['sources']) == {'candidate', 'pre_change', 'post_schema_fallback'},
             'missing prepared sources')
+    # Do this before maintenance, writer fencing, or any migration. Repeat it
+    # at the migration boundary in case this function is ever bypassed.
+    verify_candidate_migration_image(plan, prepared)
     protected(COLLECTOR)
     NGINX = maintenance_image(stage / 'candidate' / plan['approved_candidate_sha'])
     # No pull is attempted after ingress or writer mutation.
@@ -1113,7 +1137,16 @@ def isolated_migration(source, override, prepared, db, service):
     require(sql(db, 'SHOW listen_addresses') == 'localhost', 'DB must remain loopback fenced')
     collect_fence()
     rendered = json.loads(compose(source, override, 'config', '--format', 'json'))['services'][service]
+    require(not rendered.get('entrypoint'), 'unreviewed migration entrypoint')
+    command = rendered.get('command') or []
+    command = shlex.split(command) if isinstance(command, str) else command
+    if service == 'migrate':
+        require(command == ['alembic', '-c', '/code/alembic.ini', 'upgrade', 'head'],
+                'migration command differs from the checked Alembic configuration')
     environment = dict(rendered.get('environment', {}))
+    if service == 'migrate':
+        require(not ({'PATH', 'PYTHONPATH', 'PYTHONHOME', 'PYTHONUSERBASE'} & set(environment)),
+                'migration environment can change the checked Python or Alembic imports')
     key = 'DATABASE_URL' if service == 'migrate' else 'AUTH_DATABASE_URL'
     parts = urlsplit(environment[key])
     require(parts.hostname == 'db' and parts.path == '/alphatrade', 'unexpected migration DB target')
@@ -1133,10 +1166,8 @@ def isolated_migration(source, override, prepared, db, service):
         args = ['docker', 'run', '--rm', '--network', 'container:' + db, '--env-file', str(path),
                 '--label', 'com.docker.compose.project=' + PROJECT,
                 '--label', 'com.docker.compose.service=' + service]
-        require(not rendered.get('entrypoint'), 'unreviewed migration entrypoint')
         args.append(prepared['sources']['candidate']['images'][service])
-        command = rendered.get('command') or []
-        args.extend(shlex.split(command) if isinstance(command, str) else command)
+        args.extend(command)
         run(*args)
     finally:
         path.unlink(missing_ok=True)
@@ -1246,6 +1277,7 @@ def activate_steps(plan, stage, prepared, db, result):
     source = stage / 'candidate' / candidate
     override = runtime_override(stage, 'candidate', prepared)
     collect_fence()
+    verify_candidate_migration_image(plan, prepared)
     # Run checker normally; do not use the automatic-release mode, which rightly
     # rejects this incompatible release. The exact approved plan supplies the
     # target revision; the runner rehearses the complete migration and fallback.
