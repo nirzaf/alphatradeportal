@@ -255,6 +255,8 @@ services:
           memory: 512M
 
   worker:
+    # Production runs the immutable image, never the development source bind.
+    volumes: !reset []
     build:
       context: .
       dockerfile: backend/Dockerfile
@@ -434,6 +436,12 @@ services:
           memory: 256M
 
   loki:
+    # This distroless image has no shell or wget. Production hosts supply the
+    # verified static BusyBox binary; retain the real HTTP /ready healthcheck.
+    volumes:
+      - /usr/bin/busybox:/bin/sh:ro
+      - /usr/bin/busybox:/usr/bin/wget:ro
+      - /usr/bin/busybox:/usr/bin/grep:ro
     restart: always
     deploy:
       resources:

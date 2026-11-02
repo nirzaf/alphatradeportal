@@ -38,3 +38,25 @@ def test_missing_or_mismatched_browser_mailbox_is_rejected(topology, browser_mai
     }
     with pytest.raises(AssertionError, match="mailboxes differ"):
         topology.assert_test_super_admin_mailbox(config)
+
+
+def test_production_workers_reject_development_source_mount(topology):
+    config = {"services": {name: {} for name in ("worker", "worker-media", "worker-maintenance")}}
+    topology.assert_immutable_worker_source(config)
+    config["services"]["worker"]["volumes"] = [
+        {"type": "bind", "target": "/code/app", "source": "/host/backend/app"}
+    ]
+    with pytest.raises(AssertionError, match="immutable image"):
+        topology.assert_immutable_worker_source(config)
+
+
+def test_loki_health_tools_must_be_read_only(topology):
+    mounts = [
+        {"type": "bind", "source": "/usr/bin/busybox", "target": target, "read_only": True}
+        for target in ("/bin/sh", "/usr/bin/wget", "/usr/bin/grep")
+    ]
+    config = {"services": {"loki": {"volumes": mounts}}}
+    topology.assert_loki_health_tools(config)
+    mounts[0]["read_only"] = False
+    with pytest.raises(AssertionError, match="read-only"):
+        topology.assert_loki_health_tools(config)

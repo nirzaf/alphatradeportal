@@ -1500,3 +1500,24 @@ image set do not qualify this binding. Rebuild and rehearse both immutable
 service sets, validate the exact candidate, and bind a fresh Recovery Point and
 protected original activation records before requesting cutover authorization.
 This pin is preparation, not production activation or fallback qualification.
+
+### Release recovery corrections prepared after the 074 cutover
+
+The production notification worker removes the development `/code/app` bind
+mount and uses its immutable image. This avoids mixed source and host-directory
+permission failures. The explicit controlled operator now retries gateway and
+readiness probes for a bounded startup period; all three portals must return
+200 and readiness must report the exact candidate before source synchronization,
+job restoration and release-identity commit. Exhaustion retains maintenance.
+
+The pinned Loki image is distroless, while its existing healthcheck invokes a
+shell, wget and grep. Production therefore mounts the host static BusyBox at
+those three executable paths read-only. Provision and verify a root-owned,
+world-executable, statically linked `/usr/bin/busybox` on the Linux production
+host before deployment; a dynamically linked binary is not suitable for this
+image. Keep the actual HTTP `/ready` probe. The successful 074 recovery used
+these read-only mounts; the repository correction prepares their persistence
+for the next qualified deployment. Compose rendering validates the mounts but
+cannot establish that a host binary exists or is static. The current VPS binary
+and live Loki health were verified during recovery; other hosts need their own
+preflight. This change does not authorize a production restart.

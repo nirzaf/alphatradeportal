@@ -630,7 +630,7 @@ def test_candidate_source_sync_precedes_restore_and_identity_commit_is_last():
         0
     ]
 
-    health = activation.index("ready = json.loads")
+    health = activation.index("wait_public_release(candidate, domain)")
     observability = activation.index("restore_observability(stage, source, override)")
     host_jobs = activation.index("restore_host_jobs()")
     source_sync = activation.index("run('rsync', '-a', '--delete'")
@@ -644,7 +644,8 @@ def test_candidate_source_sync_precedes_restore_and_identity_commit_is_last():
     # Production Cloudflare Tunnel terminates TLS and forwards HTTPS over the
     # local HTTP origin. The release probes must reproduce that header or
     # Nginx correctly redirects them instead of returning the health response.
-    assert activation.count("'X-Forwarded-Proto: https'") == 2
+    helper = source.split("def wait_public_release(", 1)[1].split("\ndef start_compatible(", 1)[0]
+    assert helper.count("'X-Forwarded-Proto: https'") == 2
 
 
 def test_schema_068_runner_provenance_binds_candidate_and_installed_tools(
@@ -2603,3 +2604,42 @@ def test_direct_release_requires_complete_exact_candidate_verification(
             operator.validate_release_verification(record, plan, now=now)
     else:
         operator.validate_release_verification(record, plan, now=now)
+
+
+def test_public_release_waits_for_gateway_startup(operator, monkeypatch):
+    calls = []
+    sleeps = []
+
+    def run(*args):
+        calls.append(args)
+        if len(calls) == 1:
+            raise subprocess.CalledProcessError(7, args)
+        return json.dumps({"release": "candidate"}) if args[-1].endswith("/ready") else "200"
+
+    monkeypatch.setattr(operator, "run", run)
+    monkeypatch.setattr(operator.time, "sleep", sleeps.append)
+    operator.wait_public_release("candidate", "example.test")
+    assert sleeps == [2]
+    assert len(calls) == 5
+
+
+@pytest.mark.parametrize("failure", ["wrong_release", "failed_portal", "connection", "malformed"])
+def test_public_release_never_accepts_incomplete_health(operator, monkeypatch, failure):
+    sleeps = []
+
+    def run(*args):
+        if failure == "connection":
+            raise subprocess.CalledProcessError(7, args)
+        if args[-1].endswith("/ready"):
+            return (
+                "not-json"
+                if failure == "malformed"
+                else json.dumps({"release": "old" if failure == "wrong_release" else "candidate"})
+            )
+        return "503" if failure == "failed_portal" else "200"
+
+    monkeypatch.setattr(operator, "run", run)
+    monkeypatch.setattr(operator.time, "sleep", sleeps.append)
+    with pytest.raises(ValueError, match="maintenance retained"):
+        operator.wait_public_release("candidate", "example.test")
+    assert sleeps == [2] * 29
