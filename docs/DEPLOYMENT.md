@@ -937,7 +937,9 @@ checksum manifest only after both artifacts have been flushed. A missing
 manifest denotes incomplete evidence. This archive remains non-authorizing;
 it is not an activation receipt or a verified production Recovery Point. The
 separate `--receipt-directory <new-directory>` option requires a bound review
-plan and `--service-domain`; it emits plan/image-bound isolated outputs only after
+plan and `--service-domain`. `--storage-image` accepts only an immutable local
+fixture image ID when Docker daemons use different image-store identities; it
+never selects an existing container or storage volume. The runner emits plan/image-bound isolated outputs only after
 migration, preservation, consent/fallback, maintenance, final fixture fencing,
 auth/storage initialization and all worker heartbeat checks pass. The output
 still does not authorize production operations. The root operator refuses incomplete receipts and independently verifies the
