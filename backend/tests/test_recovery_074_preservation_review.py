@@ -223,7 +223,7 @@ def test_review_runner_binds_only_its_measured_image_roles(plan):
 
 def test_rehearsal_and_profile_share_the_review_only_fallback():
     assert runner.FALLBACK_SHA == policy.POST_SCHEMA_074_REVIEW_SOURCE
-    assert runner.FALLBACK_SHA == "a44f5e37a3360285de21307476cf0455c9e18fcf"
+    assert runner.FALLBACK_SHA == "a52da3484f8b981711f2b26009f67c8c7d42cf32"
 
 
 def test_rehearsal_rejects_the_fallback_as_its_candidate_before_image_use(monkeypatch):

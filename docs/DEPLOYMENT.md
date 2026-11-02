@@ -1490,3 +1490,13 @@ behavior unchanged; no-op downgrade retains commercial facts and revision state 
 idempotent re-upgrade. It seeds no assignment/rule and does not change the price resolver; T032–T034 separately add authorized definition/assignment APIs and UI. Rule management is still T036. This narrow
 compatibility declaration does not remove the earlier 063 controlled activation,
 writer fencing or compatible Recovery Point/recovery requirements for the wave.
+
+### Updated 074 fallback source — pending exact-candidate qualification
+
+The 074 profile pins `a52da3484f8b981711f2b26009f67c8c7d42cf32` as its
+post-schema fallback so both candidate and fallback retain the coordinated
+password-reset/session correction. Earlier receipts for a different source or
+image set do not qualify this binding. Rebuild and rehearse both immutable
+service sets, validate the exact candidate, and bind a fresh Recovery Point and
+protected original activation records before requesting cutover authorization.
+This pin is preparation, not production activation or fallback qualification.

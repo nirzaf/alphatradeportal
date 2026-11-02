@@ -35,7 +35,7 @@ def test_draft_pins_distinct_074_source_and_all_required_check_categories(draft_
     profile = policy.plan_profile(4)
     result = policy.prepare_validation(draft_plan, now=existing.NOW)
 
-    assert profile["post_schema_fallback_sha"] == "a44f5e37a3360285de21307476cf0455c9e18fcf"
+    assert profile["post_schema_fallback_sha"] == "a52da3484f8b981711f2b26009f67c8c7d42cf32"
     assert draft_plan["approved_candidate_sha"] != profile["post_schema_fallback_sha"]
     assert profile["migration_chain"] == policy.MIGRATION_CHAIN_058_TO_074
     assert profile["migration_chain"][-1] == "074_promotion_attribution"
