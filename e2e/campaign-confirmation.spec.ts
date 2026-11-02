@@ -250,6 +250,44 @@ test("@regression promotion requires independent approval before preview, broadc
       await reviewer.reload();
       await selectFixturePromotion(reviewer, productName);
       await expect(promotionOutcome(reviewer, "Buyers with confirmed link")).toHaveText("0");
+      // Exercise the actual Better Auth endpoint, rather than simulating session
+      // deletion in SQL. A valid consent intent and unexpired JWT must both stop
+      // working once this browser has signed out.
+      const signedOutPrivacy = await buyer.evaluate(async () => {
+        const tokenResponse = await fetch("/api/auth/token");
+        if (tokenResponse.status !== 200) throw new Error("Buyer token unavailable");
+        const { token } = await tokenResponse.json();
+        const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+        const consentResponse = await fetch("/api/v1/analytics/promotion-consent", { headers });
+        if (consentResponse.status !== 200) throw new Error("Consent state unavailable");
+        const state = await consentResponse.json();
+        if (state.consented !== false) throw new Error("Withdrawal did not persist");
+        const intentResponse = await fetch("/api/v1/analytics/promotion-consent/intents", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            consented: true,
+            expected_epoch: state.consent_epoch,
+            expected_withdrawal_version: state.withdrawal_version,
+            state_proof: state.state_proof,
+          }),
+        });
+        if (intentResponse.status !== 200) throw new Error("Consent intent unavailable");
+        const intent = await intentResponse.json();
+        const signout = await fetch("/api/auth/sign-out", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: "{}",
+        });
+        const replay = await fetch("/api/v1/analytics/promotion-consent", {
+          method: "PUT",
+          headers,
+          body: JSON.stringify({ consented: true, intent_token: intent.intent_token }),
+        });
+        const read = await fetch("/api/v1/analytics/promotion-consent", { headers });
+        return { signout: signout.status, replay: replay.status, read: read.status };
+      });
+      expect(signedOutPrivacy).toEqual({ signout: 200, replay: 401, read: 401 });
       await reviewer
         .getByLabel("Reason for this action", { exact: true })
         .fill("Independent review approved");

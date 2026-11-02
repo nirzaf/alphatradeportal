@@ -1214,6 +1214,17 @@ production opening and legacy writer conversion remain unverified/pending.
 
 ## 22. Implementation-Status Matrix
 
+Additional local acceptance (3 November 2026): the real-service promotion browser
+journey exercises Better Auth sign-out and rejects stale JWT consent reads and
+replay of a valid prepared consent intent. This is isolated test evidence, not
+production account or restored-copy qualification.
+
+Current operational qualification: application `6349fcf511b4` and schema 074 were
+live-verified on 3 November 2026 Qatar time. The checklist's dated release record
+separates completed local/full-CI and production smoke from remaining inventory,
+privacy/restore, external-provider and physical-device acceptance. Historical
+local-candidate labels are not evidence that the current schema cutover is pending.
+
 Local candidate T044–T049 provides bounded catalog import review, explicitly replayable import and sparse bulk catalog commits, and separate inventory-proposal review/submission. Admin operators can select bounded product batches, review only selected fields and submit stock corrections for separate approval. This is implementation/test evidence, not a claim of production release.
 
 The local T050–T057 candidate adds assigned-task records, append-only action and operation evidence, permission-scoped delegation and transition APIs, and an Admin task section. Ordinary authorized staff can read and transition only their own assigned tasks; managers can create, edit and reassign to eligible staff and reopen completed tasks. The interface exposes server-permitted transitions and compact history, preserves uncertain requests and stale edit drafts, and requires an explicit reload after a conflict. Existing users receive no automatic assignments or grants. Typed context links use current owning-domain permissions for both manager and assignee, redact restricted details, and do not grant business-operation access. Authorized navigation retains the selected task for return. Production acceptance remains pending.
@@ -1837,6 +1848,17 @@ provider outages do not break ordering.
 ---
 
 ## 24. Codebase Navigation Guide
+
+Promotion sign-out boundary: `e2e/campaign-confirmation.spec.ts` uses the actual
+auth endpoint and subsequent backend consent calls; supporting session-lock and
+no-effect cases remain in `backend/tests/integration/test_promotion_attribution.py`.
+
+Release evidence navigation (3 November 2026): the current dated section in
+[Implementation checklist](./IMPLEMENTATION-CHECKLIST.md#current-release-and-remaining-acceptance--3-november-2026)
+records production application `6349fcf511b4`, schema 074, exact local full-CI
+results, live smoke and remaining acceptance. Follow that record instead of
+historical local-candidate labels below. Deployment does not enable inventory
+or complete external provider, restore or real-device acceptance.
 
 Recovery rehearsal measurement (§22/§24 supplement; local, not activated):
 `scripts/recovery-forward-probe-058-to-074.py` measures intentional legacy
