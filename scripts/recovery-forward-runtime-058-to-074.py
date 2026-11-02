@@ -867,7 +867,9 @@ def fixture_auth_secret(project, migration_image):
     return secret
 
 
-def service_startup(project, pg_image, support, sets, domain, auth_migration_image):
+def service_startup(
+    project, pg_image, support, sets, domain, auth_migration_image, storage_image=None
+):
     """Boot actual images on the owned internal network; publish no host ports."""
     _db, network, password = validate_owned_database(project, pg_image)
     gateway = fixture_gateway(project, network)
@@ -890,7 +892,10 @@ def service_startup(project, pg_image, support, sets, domain, auth_migration_ima
         "-out",
         str(certs / "fullchain.pem"),
     )
-    rustfs = "sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2"
+    rustfs = (
+        storage_image
+        or "sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2"
+    )
     image(rustfs)  # Never pull an unreviewed fixture during execution.
     observations = {}
     for role, bound in sets.items():
@@ -1183,7 +1188,14 @@ print(json.dumps(asyncio.run(main())))
 
 
 def extend_074(
-    project, pg_image, support, images, candidate_sha, startup_sets=None, domain=None
+    project,
+    pg_image,
+    support,
+    images,
+    candidate_sha,
+    startup_sets=None,
+    domain=None,
+    storage_image=None,
 ):
     db_id, network, password = validate_owned_database(project, pg_image)
     marker, secret = uuid4().hex, uuid4().hex + uuid4().hex
@@ -1323,7 +1335,13 @@ def extend_074(
         raise RuntimeError("074 consent fallback measurements incomplete")
     startup = (
         service_startup(
-            project, pg_image, support, startup_sets, domain, images["auth"]
+            project,
+            pg_image,
+            support,
+            startup_sets,
+            domain,
+            images["auth"],
+            storage_image,
         )
         if startup_sets is not None
         else None
@@ -1357,6 +1375,10 @@ def main():
         parser.add_argument("--" + item, required=True)
     parser.add_argument("--evidence-directory", type=Path)
     parser.add_argument("--receipt-directory", type=Path)
+    parser.add_argument(
+        "--storage-image",
+        help="Immutable local RustFS fixture image ID; never a production container",
+    )
     parser.add_argument("--review-plan", type=Path)
     parser.add_argument("--original-marker", type=Path)
     parser.add_argument("--original-prepared", type=Path)
@@ -1386,6 +1408,8 @@ def main():
         },
     )
     local_docker()
+    if args.storage_image is not None:
+        image(args.storage_image)
     if (
         not re.fullmatch(r"[0-9a-f]{40}", args.candidate_sha)
         or args.candidate_sha == FALLBACK_SHA
@@ -1522,6 +1546,7 @@ def main():
                         args.candidate_sha,
                         startup_sets,
                         args.service_domain,
+                        args.storage_image,
                     )
                 )
 
