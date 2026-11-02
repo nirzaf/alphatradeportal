@@ -14,6 +14,7 @@ import contextlib
 import hashlib
 import importlib.util
 import io
+import ipaddress
 import json
 import os
 import re
@@ -520,7 +521,323 @@ def remove_owned_phase(name, project):
     command("docker", "rm", "-f", container_id)
 
 
-def extend_074(project, pg_image, support, images, candidate_sha):
+def final_database_fence(project, pg_image):
+    """Measure the disposable post-074 fence; this is not a live-host fence."""
+    db_id, _network, _password = validate_owned_database(project, pg_image)
+    running = (
+        command(
+            "docker",
+            "ps",
+            "-q",
+            "--no-trunc",
+            "--filter",
+            "label=alphatrade.rehearsal=" + project,
+        )
+        .decode()
+        .split()
+    )
+    if running != [db_id]:
+        raise RuntimeError("post-074 rehearsal still has running processes")
+    measured = json.loads(
+        command(
+            "docker",
+            "exec",
+            db_id,
+            "psql",
+            "-X",
+            "-At",
+            "-v",
+            "ON_ERROR_STOP=1",
+            "-U",
+            "rehearsal",
+            "-d",
+            "forward_test",
+            "-c",
+            "SELECT json_build_object('revision', (SELECT version_num FROM alembic_version), "
+            "'clients', (SELECT count(*) FROM pg_stat_activity "
+            "WHERE datname=current_database() AND pid<>pg_backend_pid() "
+            "AND backend_type IN ('client backend','walsender')))",
+        )
+    )
+    if measured != {"revision": "074_promotion_attribution", "clients": 0}:
+        raise RuntimeError("post-074 database revision or client fence failed")
+    return {
+        **measured,
+        "scope": "disposable_database_only",
+        "running_non_database_processes": 0,
+    }
+
+
+def service_startup_images(plan, domain):
+    """Pin the additional startup probes to a supplied non-authorizing plan."""
+    if plan is None or not re.fullmatch(
+        r"[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?", domain
+    ):
+        raise ValueError("service startup requires a review plan and its build domain")
+    result = {}
+    for role, sha in (
+        ("candidate", plan["approved_candidate_sha"]),
+        ("post_schema_fallback", plan["post_schema_fallback_sha"]),
+    ):
+        result[role] = {"sha": sha, "images": {}}
+        for service in ("app", "auth-service", "nginx"):
+            value = plan["source_images"][role][service]
+            detail = image(value)
+            if (detail["Config"].get("Labels") or {}).get(
+                "org.opencontainers.image.revision"
+            ) != sha:
+                raise ValueError("service startup source label differs from bound plan")
+            result[role]["images"][service] = value
+    return result
+
+
+def fixture_gateway(project, network):
+    detail = json.loads(command("docker", "network", "inspect", network))[0]
+    if (
+        detail.get("Name") != network
+        or not detail.get("Internal")
+        or (detail.get("Labels") or {}).get("alphatrade.rehearsal") != project
+    ):
+        raise RuntimeError("startup fixture network ownership changed")
+    configs = detail.get("IPAM", {}).get("Config", [])
+    gateways = [
+        ipaddress.ip_address(row["Gateway"]) for row in configs if row.get("Gateway")
+    ]
+    ipv4 = [
+        gateway for gateway in gateways if gateway.version == 4 and gateway.is_private
+    ]
+    if len(ipv4) != 1:
+        raise RuntimeError("startup fixture requires one private IPv4 gateway")
+    return str(ipv4[0])
+
+
+def fixture_auth_secret(project, migration_image):
+    """Reuse the owned fixture's JWKS encryption secret without exporting it."""
+    name = project + "-auth-migrate-post-schema"
+    detail = json.loads(command("docker", "inspect", name))[0]
+    labels = detail.get("Config", {}).get("Labels") or {}
+    state = detail.get("State", {})
+    values = dict(
+        row.split("=", 1)
+        for row in detail.get("Config", {}).get("Env", [])
+        if "=" in row
+    )
+    secret = values.get("BETTER_AUTH_SECRET", "")
+    if (
+        detail.get("Name") != "/" + name
+        or labels.get("alphatrade.rehearsal") != project
+        or labels.get("com.docker.compose.project") != project
+        or detail.get("Image") != image(migration_image)["Id"]
+        or state.get("Running") is not False
+        or state.get("ExitCode") != 0
+        or values.get("ENVIRONMENT") != "test"
+        or not re.fullmatch(r"[0-9a-f]{64}", secret)
+    ):
+        raise RuntimeError("auth migration fixture identity or secret is invalid")
+    return secret
+
+
+def service_startup(project, pg_image, support, sets, domain, auth_migration_image):
+    """Boot actual images on the owned internal network; publish no host ports."""
+    _db, network, password = validate_owned_database(project, pg_image)
+    gateway = fixture_gateway(project, network)
+    auth_secret = fixture_auth_secret(project, auth_migration_image)
+    certs = support / "startup-certs"
+    certs.mkdir(mode=0o700)
+    command(
+        "openssl",
+        "req",
+        "-x509",
+        "-newkey",
+        "rsa:2048",
+        "-nodes",
+        "-days",
+        "1",
+        "-subj",
+        "/CN=" + domain,
+        "-keyout",
+        str(certs / "privkey.pem"),
+        "-out",
+        str(certs / "fullchain.pem"),
+    )
+    rustfs = "sha256:ed9210d6411d77ffceb70d94b964a3cb7d225983368bc25bebe01e995293dcc2"
+    image(rustfs)  # Never pull an unreviewed fixture during execution.
+    observations = {}
+    for role, bound in sets.items():
+        validate_owned_database(project, pg_image)
+        names = []
+
+        def start(service, image_id, options=(), env=None, args=()):
+            name = project + "-074-" + uuid4().hex[:12]
+            names.append(name)
+            aliases = {
+                "app": "app-ingress",
+                "auth-service": "auth-ingress",
+                "nginx": "startup-nginx",
+                "rustfs": "rustfs",
+            }
+            command(
+                "docker",
+                "run",
+                "-d",
+                "--pull=never",
+                "--name",
+                name,
+                "--network",
+                network,
+                "--network-alias",
+                aliases[service],
+                "--label",
+                "alphatrade.rehearsal=" + project,
+                "--label",
+                "com.docker.compose.project=" + project,
+                "--label",
+                "com.docker.compose.service=" + service,
+                *options,
+                *(
+                    item
+                    for key, val in (env or {}).items()
+                    for item in ("-e", key + "=" + val)
+                ),
+                image_id,
+                *args,
+            )
+            return name
+
+        secret = uuid4().hex + uuid4().hex
+        common = {
+            "ENVIRONMENT": "test",
+            "RELEASE_SHA": bound["sha"],
+            "AUTH_JWT_ISSUER": "http://api." + domain,
+            "AUTH_JWT_AUDIENCE": "isolated-rehearsal",
+        }
+        try:
+            start(
+                "rustfs",
+                rustfs,
+                (
+                    "--tmpfs",
+                    "/data:uid=10001,gid=10001,mode=0700",
+                    "--tmpfs",
+                    "/logs:uid=10001,gid=10001,mode=0700",
+                ),
+                {"RUSTFS_ACCESS_KEY": "rehearsal", "RUSTFS_SECRET_KEY": secret},
+            )
+            auth = start(
+                "auth-service",
+                bound["images"]["auth-service"],
+                env={
+                    **common,
+                    "AUTH_DATABASE_URL": "postgresql://rehearsal:"
+                    + password
+                    + "@test-db:5432/forward_test",
+                    "AUTH_BASE_URL": "http://api." + domain,
+                    "BASE_DOMAIN": domain,
+                    "BETTER_AUTH_SECRET": auth_secret,
+                    "MAIL_PROVIDER": "disabled",
+                    "MAIL_FALLBACK_PROVIDER": "disabled",
+                    "SMS_PROVIDER": "disabled",
+                },
+            )
+            app = start(
+                "app",
+                bound["images"]["app"],
+                env={
+                    **common,
+                    "DATABASE_URL": "postgresql+asyncpg://rehearsal:"
+                    + password
+                    + "@test-db:5432/forward_test",
+                    "AUTH_SERVICE_URL": "http://auth-ingress:3000",
+                    "AUTH_JWKS_URL": "http://auth-ingress:3000/api/auth/jwks",
+                    "INVOICE_SIGNING_SECRET": secret,
+                },
+            )
+            start(
+                "nginx",
+                bound["images"]["nginx"],
+                (
+                    "--cap-add",
+                    "NET_ADMIN",
+                    "--entrypoint",
+                    "sh",
+                    "--mount",
+                    "type=bind,source="
+                    + str(certs)
+                    + ",target=/etc/nginx/ssl,readonly",
+                ),
+                args=(
+                    "-c",
+                    "set -e; ip route add default via "
+                    + gateway
+                    + "; exec /docker-entrypoint.sh nginx -g 'daemon off;'",
+                ),
+            )
+            probe = r"""
+import json,time,urllib.request,urllib.error,hashlib
+cfg=json.loads(input()); results=[]
+def request(url,host=None):
+ req=urllib.request.Request(url,headers={'Host':host or 'api.'+cfg['domain'],'X-Forwarded-Proto':'https'})
+ try:
+  with urllib.request.urlopen(req,timeout=3) as r:return r.status,r.read(),r.headers.get('Content-Type','')
+ except urllib.error.HTTPError as e:return e.code,e.read(),e.headers.get('Content-Type','')
+for service,url in [('auth','http://auth-ingress:3000/health/ready'),('backend','http://127.0.0.1:8000/api/v1/health/ready')]:
+ for attempt in range(90):
+  try:
+   status,raw,_=request(url); data=json.loads(raw)
+   if status==200 and data.get('status')=='ready' and data.get('release')==cfg['sha']:break
+  except Exception:pass
+  time.sleep(1)
+ else:raise RuntimeError('service readiness failed')
+ results.append({'probe':service+'_ready','status':status,'release':data['release']})
+for prefix in ['', 'admin.', 'superadmin.']:
+ host=prefix+cfg['domain']
+ for path in ['/', '/manifest.webmanifest', '/sw.js']:
+  for attempt in range(30):
+   try:
+    status,raw,ctype=request('http://startup-nginx'+path,host)
+    if status==200 and raw:break
+   except Exception:pass
+   time.sleep(1)
+  else:raise RuntimeError('portal asset failed')
+  if path=='/' and 'text/html' not in ctype:raise RuntimeError('portal is not HTML')
+  if path=='/manifest.webmanifest':json.loads(raw)
+  results.append({'probe':host+path,'status':status,'sha256':hashlib.sha256(raw).hexdigest()})
+for path,expected in [('/api/auth/jwks',200),('/api/v1/health/ready',200),('/api/v1/admin/orders',401)]:
+ status,raw,_=request('http://startup-nginx'+path)
+ if status!=expected:raise RuntimeError('edge routing or authentication failed')
+ data=json.loads(raw)
+ if path.endswith('/jwks') and not data.get('keys'):raise RuntimeError('auth route did not serve keys')
+ if path.endswith('/ready') and data.get('release')!=cfg['sha']:raise RuntimeError('backend route release differs')
+ results.append({'probe':path,'status':status})
+print(json.dumps({'requests':results,'scope':'startup_readiness_static_assets_and_unauthenticated_edge_only'}))
+"""
+            raw = command(
+                "docker",
+                "exec",
+                "-i",
+                app,
+                "python",
+                "-c",
+                probe,
+                stdin=json.dumps({"domain": domain, "sha": bound["sha"]}).encode(),
+                timeout=240,
+            )
+            observations[role] = {
+                "images": bound["images"],
+                "source_sha": bound["sha"],
+                "observations": json.loads(raw),
+                "auth_container_started": bool(auth),
+            }
+        finally:
+            for name in reversed(names):
+                remove_owned_phase(name, project)
+        final_database_fence(project, pg_image)
+    return observations
+
+
+def extend_074(
+    project, pg_image, support, images, candidate_sha, startup_sets=None, domain=None
+):
     db_id, network, password = validate_owned_database(project, pg_image)
     marker, secret = uuid4().hex, uuid4().hex + uuid4().hex
     command(
@@ -657,7 +974,14 @@ def extend_074(project, pg_image, support, images, candidate_sha):
         or type(fallback["measurements"]) is not dict
     ):
         raise RuntimeError("074 consent fallback measurements incomplete")
-    validate_owned_database(project, pg_image)
+    startup = (
+        service_startup(
+            project, pg_image, support, startup_sets, domain, images["auth"]
+        )
+        if startup_sets is not None
+        else None
+    )
+    final_fence = final_database_fence(project, pg_image)
     return {
         "revisions": upgrade["revisions"],
         "preservation_measurements": upgrade["preservation"],
@@ -665,6 +989,8 @@ def extend_074(project, pg_image, support, images, candidate_sha):
         "consent_fallback_measurements": fallback["measurements"],
         "candidate_and_fallback_069_security_smokes": True,
         "consent_selective_discard_and_withdrawal": True,
+        "final_database_fence": final_fence,
+        "service_startup": startup,
     }
 
 
@@ -684,6 +1010,10 @@ def main():
     parser.add_argument("--original-marker", type=Path)
     parser.add_argument("--original-prepared", type=Path)
     parser.add_argument("--original-runtime-state", type=Path)
+    parser.add_argument(
+        "--service-domain",
+        help="Enable whole-service startup using this review plan's image build domain",
+    )
     args = parser.parse_args()
     original_records = original_record_inputs(
         args.review_plan,
@@ -731,6 +1061,11 @@ def main():
     bound_plan = (
         reviewed_plan(policy, args.review_plan.read_bytes(), values, args.candidate_sha)
         if args.review_plan is not None
+        else None
+    )
+    startup_sets = (
+        service_startup_images(bound_plan, args.service_domain)
+        if args.service_domain is not None
         else None
     )
     origin_review = (
@@ -815,7 +1150,15 @@ def main():
         def validate_then_extend(plan_arg, receipt, artifacts):
             def extend(project):
                 measured.update(
-                    extend_074(project, pg_image, support, values, args.candidate_sha)
+                    extend_074(
+                        project,
+                        pg_image,
+                        support,
+                        values,
+                        args.candidate_sha,
+                        startup_sets,
+                        args.service_domain,
+                    )
                 )
 
             return validate_baseline_then_extend(

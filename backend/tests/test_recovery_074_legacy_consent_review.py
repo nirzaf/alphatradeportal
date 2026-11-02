@@ -393,7 +393,11 @@ def test_runner_returns_measurements_without_candidate_capabilities(plan, monkey
     }
 
     def fake_command(*args, **_kwargs):
+        if args[1] == "ps":
+            return b"id\n"
         if args[1] == "exec":
+            if "-At" in args:
+                return encoded({"revision": "074_promotion_attribution", "clients": 0})
             return b""
         script, mode = args[-2:]
         if script.endswith("probe074.py"):

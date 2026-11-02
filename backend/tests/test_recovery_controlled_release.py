@@ -1250,13 +1250,15 @@ def test_fence_stops_all_scoped_writers_before_db_restart(
 
 @pytest.mark.parametrize("service", ["migrate", "auth-migrate"])
 @pytest.mark.parametrize("failure", [False, True])
+@pytest.mark.parametrize("explicit_checkpoint", [False, True])
 def test_migrations_use_exact_image_db_namespace_and_private_loopback_env(
-    operator, monkeypatch, tmp_path, service, failure
+    operator, monkeypatch, tmp_path, service, failure, explicit_checkpoint
 ):
     source = tmp_path / "source"
     source.mkdir()
     key = "DATABASE_URL" if service == "migrate" else "AUTH_DATABASE_URL"
     image = "sha256:" + "1" * 64
+    revision = "059_staff_access_policy" if explicit_checkpoint and service == "migrate" else None
     rendered = {
         "services": {
             service: {
@@ -1286,6 +1288,14 @@ def test_migrations_use_exact_image_db_namespace_and_private_loopback_env(
             in path.read_text()
         )
         assert image in args
+        if service == "migrate":
+            assert args[-5:] == (
+                "alembic",
+                "-c",
+                "/code/alembic.ini",
+                "upgrade",
+                revision or "head",
+            )
         assert not any("fixture-secret" in arg for arg in args)
         if failure:
             raise subprocess.CalledProcessError(1, args)
@@ -1295,9 +1305,13 @@ def test_migrations_use_exact_image_db_namespace_and_private_loopback_env(
     prepared = {"sources": {"candidate": {"images": {service: image}}}}
     if failure:
         with pytest.raises(subprocess.CalledProcessError):
-            operator.isolated_migration(source, tmp_path / "override", prepared, "db-id", service)
+            operator.isolated_migration(
+                source, tmp_path / "override", prepared, "db-id", service, revision=revision
+            )
     else:
-        operator.isolated_migration(source, tmp_path / "override", prepared, "db-id", service)
+        operator.isolated_migration(
+            source, tmp_path / "override", prepared, "db-id", service, revision=revision
+        )
     assert len(observed) == 1
     assert not (tmp_path / (service + "-loopback.env")).exists()
 

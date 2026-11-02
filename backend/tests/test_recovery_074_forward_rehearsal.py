@@ -322,3 +322,145 @@ def test_synthetic_plan_is_only_a_plan_and_uses_profile_three():
     assert plan["version"] == 3
     assert summary["activation_authorized"] is False
     assert policy.plan_profile(4)["target_schema"] == "074_promotion_attribution"
+
+
+@pytest.mark.parametrize("failure", [None, "process", "client", "revision", "ownership"])
+def test_final_database_fence_rejects_remaining_processes_clients_or_wrong_database(
+    monkeypatch, failure
+):
+    project = "recovery-rehearsal-" + "1" * 16
+    database_id = "2" * 64
+    calls = []
+
+    def owned(*_args):
+        if failure == "ownership":
+            raise RuntimeError("ownership changed")
+        return database_id, project + "-net", "3" * 32
+
+    def command(*args):
+        calls.append(args)
+        if args[:2] == ("docker", "ps"):
+            return (database_id + ("\n" + "4" * 64 if failure == "process" else "")).encode()
+        return json.dumps(
+            {
+                "revision": "069_staff_low_stock_alerts"
+                if failure == "revision"
+                else "074_promotion_attribution",
+                "clients": 1 if failure == "client" else 0,
+            }
+        ).encode()
+
+    monkeypatch.setattr(runner, "validate_owned_database", owned)
+    monkeypatch.setattr(runner, "command", command)
+    if failure:
+        with pytest.raises(RuntimeError):
+            runner.final_database_fence(project, "image")
+        if failure == "ownership":
+            assert calls == []
+        elif failure == "process":
+            assert len(calls) == 1
+    else:
+        result = runner.final_database_fence(project, "image")
+        assert result["scope"] == "disposable_database_only"
+        assert result["clients"] == result["running_non_database_processes"] == 0
+        assert "label=alphatrade.rehearsal=" + project in calls[0]
+
+
+def test_service_startup_uses_bound_images_and_rejects_changed_source(monkeypatch):
+    sources = {"candidate": "a" * 40, "post_schema_fallback": "b" * 40}
+    sets = {
+        role: {name: "sha256:" + str(index) * 64 for name in ("app", "auth-service", "nginx")}
+        for index, role in enumerate(sources, 1)
+    }
+    plan = {
+        "approved_candidate_sha": sources["candidate"],
+        "post_schema_fallback_sha": sources["post_schema_fallback"],
+        "source_images": sets,
+    }
+    labels = {images["app"]: sources[role] for role, images in sets.items()}
+    monkeypatch.setattr(
+        runner,
+        "image",
+        lambda value: {"Config": {"Labels": {"org.opencontainers.image.revision": labels[value]}}},
+    )
+    result = runner.service_startup_images(plan, "example.test")
+    assert result["candidate"]["images"] == sets["candidate"]
+    assert result["post_schema_fallback"]["sha"] == "b" * 40
+    labels[sets["candidate"]["app"]] = "c" * 40
+    with pytest.raises(ValueError, match="source label"):
+        runner.service_startup_images(plan, "example.test")
+
+
+@pytest.mark.parametrize(
+    "plan,domain",
+    [(None, "example.test"), ({}, ""), ({}, "https://example.test"), ({}, "example.test/path")],
+)
+def test_service_startup_rejects_missing_plan_or_non_domain_before_inspection(
+    monkeypatch, plan, domain
+):
+    monkeypatch.setattr(
+        runner, "image", lambda _: pytest.fail("must reject before Docker inspection")
+    )
+    with pytest.raises(ValueError):
+        runner.service_startup_images(plan, domain)
+
+
+@pytest.mark.parametrize(
+    "damage", [None, "ownership", "public_network", "public_gateway", "duplicate_gateway"]
+)
+def test_startup_gateway_is_from_exact_owned_internal_network(monkeypatch, damage):
+    detail = {
+        "Name": "fixture-net",
+        "Internal": True,
+        "Labels": {"alphatrade.rehearsal": "fixture"},
+        "IPAM": {"Config": [{"Gateway": "172.20.0.1"}]},
+    }
+    if damage == "ownership":
+        detail["Labels"]["alphatrade.rehearsal"] = "other"
+    elif damage == "public_network":
+        detail["Internal"] = False
+    elif damage == "public_gateway":
+        detail["IPAM"]["Config"][0]["Gateway"] = "8.8.8.8"
+    elif damage == "duplicate_gateway":
+        detail["IPAM"]["Config"].append({"Gateway": "172.21.0.1"})
+    monkeypatch.setattr(runner, "command", lambda *args: json.dumps([detail]).encode())
+    if damage:
+        with pytest.raises(RuntimeError):
+            runner.fixture_gateway("fixture", "fixture-net")
+    else:
+        assert runner.fixture_gateway("fixture", "fixture-net") == "172.20.0.1"
+
+
+@pytest.mark.parametrize("damage", [None, "ownership", "image", "running", "failed", "secret"])
+def test_startup_reuses_only_successful_owned_auth_migration_secret(monkeypatch, damage):
+    project = "recovery-rehearsal-" + "1" * 16
+    image_id = "sha256:" + "2" * 64
+    secret = "3" * 64
+    detail = {
+        "Name": "/" + project + "-auth-migrate-post-schema",
+        "Image": image_id,
+        "State": {"Running": False, "ExitCode": 0},
+        "Config": {
+            "Labels": {"alphatrade.rehearsal": project, "com.docker.compose.project": project},
+            "Env": ["ENVIRONMENT=test", "BETTER_AUTH_SECRET=" + secret],
+        },
+    }
+    if damage == "ownership":
+        detail["Config"]["Labels"]["alphatrade.rehearsal"] = "other"
+    elif damage == "image":
+        detail["Image"] = "sha256:" + "4" * 64
+    elif damage == "running":
+        detail["State"]["Running"] = True
+    elif damage == "failed":
+        detail["State"]["ExitCode"] = 1
+    elif damage == "secret":
+        detail["Config"]["Env"] = ["ENVIRONMENT=test", "BETTER_AUTH_SECRET=invalid-secret"]
+    monkeypatch.setattr(runner, "command", lambda *args: json.dumps([detail]).encode())
+    monkeypatch.setattr(runner, "image", lambda _: {"Id": image_id})
+    if damage:
+        with pytest.raises(RuntimeError) as error:
+            runner.fixture_auth_secret(project, image_id)
+        assert secret not in str(error.value)
+        assert "invalid-secret" not in str(error.value)
+    else:
+        assert runner.fixture_auth_secret(project, image_id) == secret

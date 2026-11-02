@@ -1826,6 +1826,16 @@ production fallback compatibility.
 The runtime runner can also inspect all three original activation records
 against the review plan and reject changed record bytes or pre-change images.
 It does not authenticate their host provenance or enable continuation.
+After the 074 probes, the runtime runner measures that only its owned disposable
+database remains running, at schema 074 with no other database clients. This
+check covers local rehearsal cleanup and does not qualify the live writer fence.
+The runtime runner's optional `--service-domain` startup probe boots each
+review-plan-bound backend/auth/nginx set with disposable storage, checks
+readiness and portal assets, and probes auth/API routing without host ports.
+It is separate from authenticated workflow and production worker acceptance.
+The guarded operator's `migrate_074_revisions` path commits one reviewed revision
+at a time and records schema, product-ID and fence checkpoints under a single
+maintenance window. Profile 4 remains review-only pending activation qualification.
 
 The shared password visibility control preserves pointer selection without
 reclaiming focus after a user moves to the keyboard toggle.
