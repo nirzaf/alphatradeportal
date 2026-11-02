@@ -43,7 +43,17 @@ def test_draft_pins_distinct_074_source_and_all_required_check_categories(draft_
     assert result["profile_status"] == "review_only_no_074_runner_or_continuation"
     assert result["original_marker_verified"] is False
     assert result["fallback_qualified"] is False
-    assert result["restore_gate"] == "unqualified_restore_purge_and_session_reconciliation_required"
+    assert result["required_live_activation_gates"] == [
+        "same_fence_product_id_count_digest_unchanged"
+    ]
+    assert result["live_activation_gates_verified"] is False
+    assert "same_fence_product_id_count_digest_unchanged" not in result["required_checks"]
+    assert result["restore_gate"] == "not_applicable_forward_only_restore_untested"
+    assert (
+        result["future_restore_policy"]
+        == "clear_promotion_consent_attribution_rotate_proofs_and_reconcile_sessions_before_reopening"
+    )
+    assert result["future_restore_procedure"] == "unqualified"
     assert set(result["required_checks"]) >= {
         "writer_fence",
         "maintenance",

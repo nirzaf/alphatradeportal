@@ -63,6 +63,9 @@ effective writer fencing and a separately demonstrated compatible recovery
 path. A review-only 074 planning profile exists, but it cannot validate a
 rehearsal receipt, build operator inputs, resume an activation or authorize a
 deployment. No 074 production qualification has been established.
+Its planning checks can compare supplied original activation records, but do
+not establish their provenance, live writer fence, product preservation or
+fallback compatibility. The forward-only release does not perform a restore.
 
 Before any separately authorized rollout, complete the acceptance register in
 [Access control](./ACCESS_CONTROL.md), drain old auth/backend/profile writers,
