@@ -158,7 +158,11 @@ Marketing API ads management; Page and Instagram use cases are available but
 actual publishing assets, permissions and delivery are not yet verified. The Page
 and Instagram use cases were subsequently added to this app and confirmed through
 a fresh connector read. Publishing permissions and target assets remain gated;
-no publication was attempted. These observations
+no publication was attempted. A subsequent read found the app in development
+mode, no configured base domains and no configured privacy-policy URL; the
+review-readiness endpoint reported business verification not passed. It reported
+submission allowed, not approval or publication readiness. Page/Instagram asset
+authorization and the selected publishing flow remain pending. These observations
 do not complete EXT-01/02 or imply an approved order-webhook receiver.
 
 ## Overall Business Objectives & Requirements Framework
