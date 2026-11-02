@@ -395,13 +395,63 @@ def preserve_resume_unit_backups(prior_stage, stage, previous_state):
         if not target.exists() and not target.is_symlink():
             write_private_file_once(target, contents)
 
+def verify_074_resume_origin(plan, result, stage, marker):
+    """Check the original protected 069 records before a future 074 resume."""
+    require(plan.get('version') == 4 and type(plan.get('resume_from')) is dict,
+            '074 resume origin is missing')
+    origin = plan['resume_from']
+    require(re.fullmatch('[0-9a-f]{64}', origin.get('plan_sha256', '')) is not None and
+            re.fullmatch('[0-9a-f]{40}', origin.get('candidate_sha', '')) is not None,
+            'invalid original activation identity')
+    prior_stage = protected(ROOT / ('prepared-' + origin['plan_sha256']), directory=True)
+    original_marker = (PENDING_MARKER if marker.get('target_schema') == '069_staff_low_stock_alerts'
+                       else stage / 'superseded-activation-pending.json')
+    if original_marker != PENDING_MARKER:
+        require(marker.get('target_schema') == plan['target_schema'] and
+                marker.get('plan_sha256') == result['plan_sha256'] and
+                marker.get('candidate_sha') == plan['approved_candidate_sha'] and
+                marker.get('resumed_from') == {
+                    'plan_sha256': origin['plan_sha256'], 'candidate_sha': origin['candidate_sha']},
+                '074 retry does not match the original continuation')
+    protected(TOOL)
+    spec = importlib.util.spec_from_file_location('recovery_release_plan', TOOL)
+    require(spec is not None and spec.loader is not None, 'recovery validator unavailable')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    def original_bytes(path):
+        path = protected(path)
+        require(0 < path.stat().st_size <= module.MAX_BYTES, 'invalid original record size')
+        return path.read_bytes()
+    reviewed = module.inspect_074_resume_origin(
+        plan, marker=original_bytes(original_marker),
+        prepared=original_bytes(prior_stage / 'prepared.json'),
+        runtime_state=original_bytes(prior_stage / 'runtime-state.json'))
+    require(reviewed.get('plan_sha256') == result['plan_sha256'] and
+            reviewed.get('activation_authorized') is False,
+            'original 069 records are not bound to this plan')
+    repository = protected(ROOT / 'source.git', directory=True)
+    old_candidate, new_candidate = origin['candidate_sha'], plan['approved_candidate_sha']
+    require(run('git', '--git-dir=' + str(repository), 'rev-parse', old_candidate + '^{commit}') == old_candidate and
+            run('git', '--git-dir=' + str(repository), 'merge-base', old_candidate, new_candidate) == old_candidate,
+            '074 candidate must descend from the original activation')
+    changed = run('git', '--git-dir=' + str(repository), 'diff', '--no-renames', '--name-only',
+                  old_candidate, new_candidate, '--', 'backend/app/migrations/versions').splitlines()
+    require(all(re.fullmatch(r'backend/app/migrations/versions/0(?:70|71|72|73|74)_[A-Za-z0-9_]+\.py', path)
+                for path in changed), 'earlier migration source changed since the original activation')
+
 def prepare_activation_resume(plan, result, stage):
     """Resume only a fenced, still-pre-schema activation after exact validation."""
     global STATE_FILE
     marker = read_protected(PENDING_MARKER)
+    target_matches = marker.get('target_schema') == plan['target_schema']
+    if plan.get('version') == 4:
+        require(marker.get('target_schema') in {'069_staff_low_stock_alerts', plan['target_schema']},
+                '074 continuation has an unexpected original schema')
+        verify_074_resume_origin(plan, result, stage, marker)
+        target_matches = True
     require(marker.get('status') == 'activation_in_progress' and
             marker.get('pre_change_sha') == plan['pre_change_sha'] == PRE and
-            marker.get('target_schema') == plan['target_schema'] and
+            target_matches and
             re.fullmatch(r'[0-9a-f]{64}', marker.get('plan_sha256', '')) is not None and
             re.fullmatch(r'[0-9a-f]{40}', marker.get('candidate_sha', '')) is not None,
             'pending activation is not resumable by this release plan')

@@ -1251,6 +1251,9 @@ qualify a 074 release or establish a production writer fence.
 Additional tests check the draft profile's handling of supplied original
 activation records. A matching synthetic record is not evidence of a live
 fence or preservation of production products.
+Focused continuation tests exercise the protected-record binding, source
+ancestry boundary, tampering failures and same-attempt retry using synthetic
+records; they do not activate production.
 Focused operator tests exercise the draft product-ID comparison and failure
 handling. The check remains inactive while the 074 profile is review-only.
 
