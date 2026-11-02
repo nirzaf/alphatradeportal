@@ -313,6 +313,7 @@ PLAN_PROFILES[4] = {
     "compatible_source_diff_allowlist": (
         "backend/tests/test_recovery_074_draft_policy.py",
         "backend/tests/test_recovery_074_origin_records.py",
+        "backend/tests/test_recovery_074_resume_binding.py",
         "backend/tests/test_recovery_074_release_boundaries.py",
         "backend/tests/test_recovery_controlled_release.py",
         "backend/tests/test_recovery_preservation_073.py",

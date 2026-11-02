@@ -945,6 +945,10 @@ For a replacement plan, resume also verifies and carries the protected saved
 host-unit definitions referenced by the original runtime snapshot. Missing,
 modified or conflicting backups stop the continuation before marker rebinding.
 This safeguard does not qualify the review-only schema-074 profile.
+The draft 074 continuation also checks the original protected marker, prepared
+record and runtime snapshot against the plan, requires source ancestry, and
+rejects changes to migrations through 069. It remains blocked from activation
+until the exact-image rehearsal and remaining live gates are qualified.
 
 The draft 074 activation path additionally compares a bounded count and
 SHA-256 digest of ordered product IDs before migration, after Alembic and after
