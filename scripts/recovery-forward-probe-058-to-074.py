@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import importlib
 import importlib.util
 import json
@@ -210,6 +211,86 @@ def preservation_measurement(
     }
 
 
+def evidence_sha(value):
+    return hashlib.sha256(
+        json.dumps(value, sort_keys=True, separators=(",", ":"), default=str).encode()
+    ).hexdigest()
+
+
+def legacy_072_measurement(before, after, banner, snapshots, bindings, workflow):
+    """Only normalized facts and digests from the runner's synthetic fixtures."""
+    old_settings = {row["key"]: row for row in before["system_settings"]}
+    new_settings = {row["key"]: row for row in after["system_settings"]}
+    keys = (
+        "promo_banner_url",
+        "promo_banner_link_url",
+        "promo_banner_active",
+        "campaign_type",
+    )
+
+    def normalized(rows):
+        return [
+            {**row, "value": "<intentional-active-change>"}
+            if row["key"] == "promo_banner_active"
+            else row
+            for row in sorted(rows.values(), key=lambda item: item["key"])
+        ]
+
+    old_jobs = {row["id"]: row for row in before["campaign_jobs"]}
+    new_jobs = {row["id"]: row for row in after["campaign_jobs"]}
+    revision_bindings = {row["id"]: row["promotion_revision_id"] for row in bindings}
+    expected_ids = {"synthetic-queued", "synthetic-processing", "synthetic-completed"}
+    if (
+        set(old_jobs) != expected_ids
+        or set(new_jobs) != expected_ids
+        or set(revision_bindings) != expected_ids
+    ):
+        raise RuntimeError("synthetic legacy campaign fixture coverage changed")
+    mutable = {"status", "completed_at", "locked_until", "lock_token", "last_error"}
+    facts = {}
+    for key in sorted(expected_ids):
+        original, current = old_jobs[key], new_jobs[key]
+        snapshot = snapshots.get(key)
+        facts[key] = {
+            "status_before": original["status"],
+            "status_after": current["status"],
+            "before_full_sha256": evidence_sha(original),
+            "after_full_sha256": evidence_sha(current),
+            "snapshot_sha256": evidence_sha(snapshot) if snapshot is not None else None,
+            "before_unchanged_sha256": evidence_sha(
+                {k: v for k, v in original.items() if k not in mutable}
+            ),
+            "after_unchanged_sha256": evidence_sha(
+                {k: v for k, v in current.items() if k not in mutable}
+            ),
+            "locked_until_after_is_null": current["locked_until"] is None,
+            "lock_token_after_is_null": current["lock_token"] is None,
+            "expected_error_after": current["last_error"]
+            == "LEGACY_PROMOTION_REQUIRES_REVIEW",
+            "completed_at_after": current["completed_at"],
+            "revision_id_after_is_null": revision_bindings[key] is None,
+        }
+    return {
+        "banner": {
+            "active_before": old_settings["promo_banner_active"]["value"],
+            "active_after": new_settings["promo_banner_active"]["value"],
+            "expected_snapshot_sha256": evidence_sha(
+                {key: old_settings[key]["value"] for key in keys}
+            ),
+            "actual_snapshot_sha256": evidence_sha(banner),
+        },
+        "settings": {
+            "count_before": len(old_settings),
+            "count_after": len(new_settings),
+            "unchanged_before_sha256": evidence_sha(normalized(old_settings)),
+            "unchanged_after_sha256": evidence_sha(normalized(new_settings)),
+        },
+        "snapshot_ids": sorted(snapshots),
+        "jobs": facts,
+        "workflow": workflow,
+    }
+
+
 async def upgrade():
     sys.path.insert(0, "/rehearsal")
     preservation = importlib.import_module("scripts.recovery_preservation_070_to_073")
@@ -224,6 +305,7 @@ async def upgrade():
     db = await guarded_connection()
     results = {}
     measurements = {}
+    legacy_072 = None
     try:
         if (
             await db.fetchval("SELECT version_num FROM alembic_version")
@@ -313,6 +395,9 @@ async def upgrade():
                     bindings,
                     workflow,
                 )
+                legacy_072 = legacy_072_measurement(
+                    before, after, banner, jobs, bindings, workflow
+                )
             elif revision.startswith("073_"):
                 preservation.validate_073(
                     before,
@@ -388,6 +473,7 @@ async def upgrade():
         )
         return {
             "revisions": results,
+            "legacy_072": legacy_072,
             "preservation": {
                 "revision_order": list(REVISIONS),
                 "revisions": measurements,
@@ -412,6 +498,86 @@ def require_consent_epoch(epoch: UUID | None) -> UUID:
     if epoch is None:
         raise RuntimeError("consent grant did not return an epoch")
     return epoch
+
+
+async def subject_measurement(db, subject, first, second):
+    """Return counts and digests only; no subject, capability or raw UUID."""
+    from sqlalchemy import text
+
+    epoch = await db.scalar(
+        text(
+            "SELECT consent_epoch::text FROM promotion_attribution_consents WHERE subject=:subject"
+        ),
+        {"subject": subject},
+    )
+    observations = (
+        (
+            await db.execute(
+                text(
+                    "SELECT observation_id::text AS id, observed_at FROM promotion_attribution_observations WHERE subject=:subject"
+                ),
+                {"subject": subject},
+            )
+        )
+        .mappings()
+        .all()
+    )
+    conversions = (
+        (
+            await db.execute(
+                text(
+                    "SELECT observation_id::text FROM promotion_attribution_conversions WHERE subject=:subject"
+                ),
+                {"subject": subject},
+            )
+        )
+        .scalars()
+        .all()
+    )
+    discards = (
+        (
+            await db.execute(
+                text(
+                    "SELECT observation_id::text FROM promotion_attribution_discards WHERE subject=:subject"
+                ),
+                {"subject": subject},
+            )
+        )
+        .scalars()
+        .all()
+    )
+    marker_count = await db.scalar(
+        text(
+            "SELECT count(*) FROM promotion_consent_withdrawal_fences WHERE subject=:subject"
+        ),
+        {"subject": subject},
+    )
+
+    def counts(ids):
+        return {
+            "first": sum(value == first for value in ids),
+            "second": sum(value == second for value in ids),
+            "other": sum(value not in (first, second) for value in ids),
+        }
+
+    def observed_time(identifier):
+        values = [row["observed_at"] for row in observations if row["id"] == identifier]
+        if len(values) > 1:
+            raise RuntimeError("duplicate synthetic observation")
+        return evidence_sha(values[0].isoformat()) if values else None
+
+    return {
+        "consent_count": 1 if epoch is not None else 0,
+        "epoch_sha256": evidence_sha(epoch) if epoch is not None else None,
+        "observations": counts([row["id"] for row in observations]),
+        "observed_at_sha256": {
+            "first": observed_time(first),
+            "second": observed_time(second),
+        },
+        "conversions": counts(conversions),
+        "discards": counts(discards),
+        "withdrawal_marker_count": marker_count,
+    }
 
 
 async def candidate(revision):
@@ -461,6 +627,7 @@ async def candidate(revision):
         granted_epoch, _ = await set_consent(session, who["sub"], True, grant, who)
         epoch = require_consent_epoch(granted_epoch)
     capabilities = []
+    retry_times = []
     for age in (2500, 1000):
         async with async_session.begin() as session:
             oid, token = await prepare_observation_intent(
@@ -489,6 +656,14 @@ async def candidate(revision):
             )
             if repeated != observed:
                 raise RuntimeError("retry changed encounter time")
+            if observed is None:
+                raise RuntimeError("synthetic observation time missing")
+            retry_times.append(
+                {
+                    "before_sha256": evidence_sha(observed.isoformat()),
+                    "after_sha256": evidence_sha(repeated.isoformat()),
+                }
+            )
         capabilities.append({"id": str(oid), "token": token, "age": age})
     async with async_session.begin() as session:
         for index, capability in enumerate(capabilities):
@@ -503,8 +678,21 @@ async def candidate(revision):
                     "id": 810000 + index,
                 },
             )
+    async with async_session() as session:
+        first, second = (item["id"] for item in capabilities)
+        state_a = await subject_measurement(session, who["sub"], first, second)
+        state_b = await subject_measurement(session, "rehearsal-other", first, second)
     await engine.dispose()
-    return {"epoch": str(epoch), "revision": revision, "capabilities": capabilities}
+    return {
+        "epoch": str(epoch),
+        "revision": revision,
+        "capabilities": capabilities,
+        "measurements": {
+            "candidate_a": state_a,
+            "candidate_b": state_b,
+            "retry_times": retry_times,
+        },
+    }
 
 
 async def fallback(data):
@@ -579,6 +767,12 @@ async def fallback(data):
             != 2
         ):
             raise RuntimeError("cross-subject discard changed buyer history")
+        cross_a = await subject_measurement(
+            session, who["sub"], first["id"], other["id"]
+        )
+        cross_b = await subject_measurement(
+            session, second["sub"], first["id"], other["id"]
+        )
     async with async_session.begin() as session:
         await session.execute(
             text("DELETE FROM auth_sessions WHERE id=:sid"),
@@ -595,7 +789,13 @@ async def fallback(data):
     async with async_session.begin() as session:
         await discard_observation(session, who["sub"], first["id"], epoch, who)
         await discard_observation(session, who["sub"], first["id"], epoch, who)
-        if await observe(
+        discard_a = await subject_measurement(
+            session, who["sub"], first["id"], other["id"]
+        )
+        discard_b = await subject_measurement(
+            session, second["sub"], first["id"], other["id"]
+        )
+        late_post_recorded = await observe(
             session,
             who["sub"],
             data["revision"],
@@ -604,8 +804,15 @@ async def fallback(data):
             epoch,
             first["token"],
             who,
-        ):
+        )
+        if late_post_recorded:
             raise RuntimeError("discarded observation was revived")
+        late_a = await subject_measurement(
+            session, who["sub"], first["id"], other["id"]
+        )
+        late_b = await subject_measurement(
+            session, second["sub"], first["id"], other["id"]
+        )
         rows = (
             (
                 await session.execute(
@@ -658,6 +865,12 @@ async def fallback(data):
             != 1
         ):
             raise RuntimeError("withdrawal safety marker missing")
+        withdrawn_a = await subject_measurement(
+            session, who["sub"], first["id"], other["id"]
+        )
+        withdrawn_b = await subject_measurement(
+            session, second["sub"], first["id"], other["id"]
+        )
     await engine.dispose()
     return {
         "selective_discard": True,
@@ -666,6 +879,18 @@ async def fallback(data):
         "manipulated_age_denied": True,
         "revoked_session_denied": True,
         "withdrawal": True,
+        "measurements": {
+            **data["measurements"],
+            "cross_a": cross_a,
+            "cross_b": cross_b,
+            "discard_a": discard_a,
+            "discard_b": discard_b,
+            "late_a": late_a,
+            "late_b": late_b,
+            "withdrawn_a": withdrawn_a,
+            "withdrawn_b": withdrawn_b,
+            "late_post_recorded": late_post_recorded,
+        },
     }
 
 

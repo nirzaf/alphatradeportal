@@ -62,6 +62,14 @@ class RehearsalPolicy(Protocol):
         self, plan: Any, artifact: bytes
     ) -> dict[str, Any]: ...
 
+    def inspect_074_legacy_072_review(
+        self, plan: Any, artifact: bytes
+    ) -> dict[str, Any]: ...
+
+    def inspect_074_consent_fallback_review(
+        self, plan: Any, artifact: bytes
+    ) -> dict[str, Any]: ...
+
 
 class RehearsalRunner(Protocol):
     HERE: Path
@@ -330,6 +338,43 @@ def reviewed_plan(policy, raw, images, candidate_sha):
     return plan
 
 
+def supplemental_reviews(policy, plan, measured, images, candidate_sha):
+    """Bind and validate only the two newly measured, non-authorizing checks."""
+    binding = {
+        "plan_sha256": policy.digest(plan),
+        "source_images_sha256": policy.digest(plan["source_images"]),
+        "candidate_sha": candidate_sha,
+        "fallback_sha": FALLBACK_SHA,
+        "candidate_image": images["candidate"],
+        "fallback_image": images["fallback"],
+        "migration_image": images["migration"],
+    }
+    legacy = {
+        **binding,
+        "check": "074_legacy_072_synthetic_review",
+        "observations": measured["legacy_072_measurements"],
+    }
+    consent = {
+        **binding,
+        "check": "074_consent_fallback_synthetic_review",
+        "observations": measured["consent_fallback_measurements"],
+    }
+    legacy_bytes = json.dumps(legacy, sort_keys=True, separators=(",", ":")).encode()
+    consent_bytes = json.dumps(consent, sort_keys=True, separators=(",", ":")).encode()
+    return {
+        "legacy_072": {
+            "inspection": policy.inspect_074_legacy_072_review(plan, legacy_bytes),
+            "artifact": legacy,
+        },
+        "consent_fallback": {
+            "inspection": policy.inspect_074_consent_fallback_review(
+                plan, consent_bytes
+            ),
+            "artifact": consent,
+        },
+    }
+
+
 def validate_owned_database(project, pg_image):
     """Independently identify the runner's sole internal, temporary DB container."""
     if not re.fullmatch(r"recovery-rehearsal-[0-9a-f]{16}", project):
@@ -565,19 +610,26 @@ def extend_074(project, pg_image, support, images, candidate_sha):
         ),
         "REHEARSAL_074=",
     )
-    if fallback != {
+    expected_flags = {
         "selective_discard": True,
         "cross_subject_discard": True,
         "discard_replay_denied": True,
         "manipulated_age_denied": True,
         "revoked_session_denied": True,
         "withdrawal": True,
-    }:
+    }
+    if (
+        set(fallback) != set(expected_flags) | {"measurements"}
+        or any(fallback[key] is not True for key in expected_flags)
+        or type(fallback["measurements"]) is not dict
+    ):
         raise RuntimeError("074 consent fallback measurements incomplete")
     validate_owned_database(project, pg_image)
     return {
         "revisions": upgrade["revisions"],
         "preservation_measurements": upgrade["preservation"],
+        "legacy_072_measurements": upgrade["legacy_072"],
+        "consent_fallback_measurements": fallback["measurements"],
         "candidate_and_fallback_069_security_smokes": True,
         "consent_selective_discard_and_withdrawal": True,
     }
@@ -764,6 +816,11 @@ def main():
                 "other_release_images": "not_verified",
                 "artifact": artifact,
             }
+            review.update(
+                supplemental_reviews(
+                    policy, bound_plan, measured, values, args.candidate_sha
+                )
+            )
         print(
             json.dumps(
                 {

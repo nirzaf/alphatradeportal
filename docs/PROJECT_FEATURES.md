@@ -1817,6 +1817,13 @@ provider outages do not break ordering.
 
 ## 24. Codebase Navigation Guide
 
+Recovery rehearsal measurement (§22/§24 supplement; local, not activated):
+`scripts/recovery-forward-probe-058-to-074.py` measures intentional legacy
+campaign changes and consent/deletion behavior; the runtime runner emits bounded
+artifacts checked by `scripts/recovery_release_plan.py`. These plan/image-bound
+synthetic checks do not authorize activation, qualify a receipt or establish
+production fallback compatibility.
+
 The shared password visibility control preserves pointer selection without
 reclaiming focus after a user moves to the keyboard toggle.
 

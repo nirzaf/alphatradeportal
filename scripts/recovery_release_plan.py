@@ -1449,6 +1449,372 @@ def inspect_074_preservation_measurements(
     }
 
 
+def _read_074_synthetic_review(
+    plan: Any, artifact: bytes, check: str, now: datetime | None
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    result = validate_plan(plan, now=now)
+    require(plan["version"] == 4, "synthetic review requires profile 4")
+    require(
+        type(artifact) is bytes and len(artifact) <= MAX_BYTES,
+        "invalid review artifact",
+    )
+    try:
+        payload = json.loads(artifact, object_pairs_hook=_unique_object)
+    except (ValueError, UnicodeError, RecursionError) as exc:
+        raise PlanError("malformed review artifact") from exc
+    envelope = fields(
+        payload,
+        {
+            "check",
+            "plan_sha256",
+            "source_images_sha256",
+            "candidate_sha",
+            "fallback_sha",
+            "candidate_image",
+            "fallback_image",
+            "migration_image",
+            "observations",
+        },
+        "synthetic review artifact",
+    )
+    require(
+        envelope["check"] == check
+        and envelope["plan_sha256"] == result["plan_sha256"]
+        and envelope["source_images_sha256"] == digest(plan["source_images"])
+        and envelope["candidate_sha"] == plan["approved_candidate_sha"]
+        and envelope["fallback_sha"] == plan["post_schema_fallback_sha"]
+        and envelope["candidate_image"] == plan["source_images"]["candidate"]["app"]
+        and envelope["fallback_image"]
+        == plan["source_images"]["post_schema_fallback"]["app"]
+        and envelope["migration_image"]
+        == plan["source_images"]["candidate"]["migrate"],
+        "synthetic review plan/source/image binding mismatch",
+    )
+    return result, envelope
+
+
+def _synthetic_review_result(
+    result: dict[str, Any], artifact: bytes, scope: str
+) -> dict[str, Any]:
+    return {
+        "status": "review_only_synthetic_measurements",
+        "activation_authorized": False,
+        "receipt_qualified": False,
+        "plan_sha256": result["plan_sha256"],
+        "artifact_sha256": hashlib.sha256(artifact).hexdigest(),
+        "scope": scope,
+        "provenance": "caller_must_authenticate_runner",
+    }
+
+
+def inspect_074_legacy_072_review(
+    plan: Any, artifact: bytes, *, now: datetime | None = None
+) -> dict[str, Any]:
+    """Validate normalized synthetic 072 changes; this never qualifies a receipt."""
+    result, envelope = _read_074_synthetic_review(
+        plan, artifact, "074_legacy_072_synthetic_review", now
+    )
+    observed = fields(
+        envelope["observations"],
+        {"banner", "settings", "snapshot_ids", "jobs", "workflow"},
+        "072 observations",
+    )
+    banner = fields(
+        observed["banner"],
+        {
+            "active_before",
+            "active_after",
+            "expected_snapshot_sha256",
+            "actual_snapshot_sha256",
+        },
+        "072 banner",
+    )
+    for key in ("expected_snapshot_sha256", "actual_snapshot_sha256"):
+        token(banner[key], r"[0-9a-f]{64}", "072 banner digest")
+    require(
+        banner["active_before"] is True
+        and banner["active_after"] is False
+        and banner["expected_snapshot_sha256"] == banner["actual_snapshot_sha256"],
+        "072 banner snapshot or disposition mismatch",
+    )
+    settings = fields(
+        observed["settings"],
+        {
+            "count_before",
+            "count_after",
+            "unchanged_before_sha256",
+            "unchanged_after_sha256",
+        },
+        "072 settings",
+    )
+    require(
+        type(settings["count_before"]) is int
+        and settings["count_before"] >= 4
+        and type(settings["count_after"]) is int
+        and settings["count_before"] == settings["count_after"],
+        "072 settings coverage mismatch",
+    )
+    for key in ("unchanged_before_sha256", "unchanged_after_sha256"):
+        token(settings[key], r"[0-9a-f]{64}", "072 settings digest")
+    require(
+        settings["unchanged_before_sha256"] == settings["unchanged_after_sha256"],
+        "072 unrelated settings changed",
+    )
+    require(
+        observed["snapshot_ids"] == ["synthetic-processing", "synthetic-queued"],
+        "072 snapshot coverage mismatch",
+    )
+    jobs = fields(
+        observed["jobs"],
+        {"synthetic-queued", "synthetic-processing", "synthetic-completed"},
+        "072 jobs",
+    )
+    for key, original_status in (
+        ("synthetic-queued", "queued"),
+        ("synthetic-processing", "processing"),
+        ("synthetic-completed", "completed"),
+    ):
+        job = fields(
+            jobs[key],
+            {
+                "status_before",
+                "status_after",
+                "before_full_sha256",
+                "after_full_sha256",
+                "snapshot_sha256",
+                "before_unchanged_sha256",
+                "after_unchanged_sha256",
+                "locked_until_after_is_null",
+                "lock_token_after_is_null",
+                "expected_error_after",
+                "completed_at_after",
+                "revision_id_after_is_null",
+            },
+            "072 job",
+        )
+        for name in (
+            "before_full_sha256",
+            "after_full_sha256",
+            "before_unchanged_sha256",
+            "after_unchanged_sha256",
+        ):
+            token(job[name], r"[0-9a-f]{64}", "072 job digest")
+        require(
+            all(
+                type(job[name]) is bool
+                for name in (
+                    "locked_until_after_is_null",
+                    "lock_token_after_is_null",
+                    "expected_error_after",
+                    "revision_id_after_is_null",
+                )
+            ),
+            "072 normalized job fields must be boolean",
+        )
+        require(
+            job["status_before"] == original_status
+            and job["revision_id_after_is_null"] is True
+            and job["before_unchanged_sha256"] == job["after_unchanged_sha256"],
+            "072 job coverage or unrelated fields changed",
+        )
+        if original_status == "completed":
+            require(
+                job["status_after"] == "completed"
+                and job["snapshot_sha256"] is None
+                and job["before_full_sha256"] == job["after_full_sha256"],
+                "072 terminal job changed",
+            )
+        else:
+            token(job["snapshot_sha256"], r"[0-9a-f]{64}", "072 job snapshot")
+            require(
+                job["snapshot_sha256"] == job["before_full_sha256"]
+                and job["status_after"] == "failed"
+                and job["locked_until_after_is_null"] is True
+                and job["lock_token_after_is_null"] is True
+                and job["expected_error_after"] is True,
+                "072 job snapshot or disposition mismatch",
+            )
+            require(
+                type(job["completed_at_after"]) is str,
+                "072 completion timestamp missing",
+            )
+            try:
+                completed = datetime.fromisoformat(
+                    job["completed_at_after"].replace("Z", "+00:00")
+                )
+            except ValueError as exc:
+                raise PlanError("invalid 072 completion timestamp") from exc
+            require(
+                completed.utcoffset() is not None,
+                "072 completion timestamp lacks timezone",
+            )
+    require(
+        digest(observed["workflow"])
+        == digest([{"id": 1, "enforced": True, "schedule_version": 0}]),
+        "072 workflow not enforced",
+    )
+    return _synthetic_review_result(
+        result, artifact, "072_synthetic_legacy_changes_only"
+    )
+
+
+def inspect_074_consent_fallback_review(
+    plan: Any, artifact: bytes, *, now: datetime | None = None
+) -> dict[str, Any]:
+    """Validate measured synthetic consent transitions, not image provenance."""
+    result, envelope = _read_074_synthetic_review(
+        plan, artifact, "074_consent_fallback_synthetic_review", now
+    )
+    observed = fields(
+        envelope["observations"],
+        {
+            "candidate_a",
+            "candidate_b",
+            "retry_times",
+            "cross_a",
+            "cross_b",
+            "discard_a",
+            "discard_b",
+            "late_a",
+            "late_b",
+            "withdrawn_a",
+            "withdrawn_b",
+            "late_post_recorded",
+        },
+        "consent observations",
+    )
+    state_fields = {
+        "consent_count",
+        "epoch_sha256",
+        "observations",
+        "observed_at_sha256",
+        "conversions",
+        "discards",
+        "withdrawal_marker_count",
+    }
+
+    def state(name: str) -> dict[str, Any]:
+        row = fields(observed[name], state_fields, name)
+        for key in ("consent_count", "withdrawal_marker_count"):
+            require(
+                type(row[key]) is int and 0 <= row[key] <= 1, name + " invalid count"
+            )
+        if row["consent_count"]:
+            token(row["epoch_sha256"], r"[0-9a-f]{64}", name + " epoch digest")
+        else:
+            require(row["epoch_sha256"] is None, name + " retained consent epoch")
+        for key in ("observations", "conversions", "discards"):
+            counts = fields(row[key], {"first", "second", "other"}, name + " " + key)
+            require(
+                all(type(value) is int and value >= 0 for value in counts.values()),
+                name + " invalid fact count",
+            )
+        times = fields(
+            row["observed_at_sha256"], {"first", "second"}, name + " observation times"
+        )
+        for key in ("first", "second"):
+            if row["observations"][key] == 1:
+                token(times[key], r"[0-9a-f]{64}", name + " encounter digest")
+            else:
+                require(times[key] is None, name + " unexpected encounter time")
+        return row
+
+    values = {
+        name: state(name)
+        for name in (
+            "candidate_a",
+            "candidate_b",
+            "cross_a",
+            "cross_b",
+            "discard_a",
+            "discard_b",
+            "late_a",
+            "late_b",
+            "withdrawn_a",
+            "withdrawn_b",
+        )
+    }
+    zero = {"first": 0, "second": 0, "other": 0}
+    both = {"first": 1, "second": 1, "other": 0}
+    first = {"first": 1, "second": 0, "other": 0}
+    second = {"first": 0, "second": 1, "other": 0}
+    empty = {
+        "consent_count": 0,
+        "epoch_sha256": None,
+        "observations": zero,
+        "observed_at_sha256": {"first": None, "second": None},
+        "conversions": zero,
+        "discards": zero,
+        "withdrawal_marker_count": 0,
+    }
+    a = values["candidate_a"]
+    b = values["cross_b"]
+    require(
+        a["consent_count"] == 1
+        and a["withdrawal_marker_count"] == 0
+        and digest(a["observations"]) == digest(both)
+        and digest(a["conversions"]) == digest(both)
+        and digest(a["discards"]) == digest(zero),
+        "candidate consent fixture incomplete",
+    )
+    require(
+        digest(values["candidate_b"]) == digest(empty)
+        and digest(values["cross_a"]) == digest(a),
+        "cross-subject discard changed other history",
+    )
+    require(
+        b["consent_count"] == 1
+        and b["withdrawal_marker_count"] == 0
+        and digest(b["observations"]) == digest(zero)
+        and digest(b["conversions"]) == digest(zero)
+        and digest(b["discards"]) == digest(first),
+        "other subject consent or discard fence mismatch",
+    )
+    after_a = {
+        **a,
+        "observations": second,
+        "observed_at_sha256": {
+            "first": None,
+            "second": a["observed_at_sha256"]["second"],
+        },
+        "conversions": second,
+        "discards": first,
+    }
+    require(
+        digest(values["discard_a"]) == digest(after_a)
+        and digest(values["discard_b"]) == digest(b),
+        "discard changed unrelated consent or history",
+    )
+    require(
+        observed["late_post_recorded"] is False
+        and digest(values["late_a"]) == digest(after_a)
+        and digest(values["late_b"]) == digest(b),
+        "late post recreated discarded attribution",
+    )
+    require(
+        digest(values["withdrawn_a"]) == digest({**empty, "withdrawal_marker_count": 1})
+        and digest(values["withdrawn_b"]) == digest(b),
+        "withdrawal did not preserve other subject",
+    )
+    retries = observed["retry_times"]
+    require(
+        type(retries) is list and len(retries) == 2,
+        "retry measurement coverage mismatch",
+    )
+    for key, value in zip(("first", "second"), retries):
+        pair = fields(value, {"before_sha256", "after_sha256"}, "retry times")
+        token(pair["before_sha256"], r"[0-9a-f]{64}", "retry encounter digest")
+        require(
+            pair["before_sha256"]
+            == pair["after_sha256"]
+            == a["observed_at_sha256"][key],
+            "retry changed encounter time",
+        )
+    return _synthetic_review_result(
+        result, artifact, "consent_fallback_synthetic_state_only"
+    )
+
+
 def prepare_validation(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
     """Preflight only; current measured rehearsal and root review remain required."""
     profile = plan_profile(plan.get("version") if type(plan) is dict else None)
