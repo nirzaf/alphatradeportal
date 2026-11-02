@@ -69,6 +69,11 @@ fallback compatibility. The forward-only release does not perform a restore.
 The non-authorizing 074 rehearsal tooling runs the existing 069 checks before
 measuring the later migrations on a disposable database. Its synthetic Recovery
 Point and local image results do not qualify the production plan or fallback.
+The review runner additionally emits plan/image-bound measurements for migration
+072 legacy campaign snapshots and for 074 consent epochs, selective deletion,
+late-observation rejection, withdrawal and retention. The inspectors reject
+changed bindings and inconsistent observations; their output remains synthetic
+review evidence and never qualifies a release receipt.
 
 Before any separately authorized rollout, complete the acceptance register in
 [Access control](./ACCESS_CONTROL.md), drain old auth/backend/profile writers,
