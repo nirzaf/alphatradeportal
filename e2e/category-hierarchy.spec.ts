@@ -411,39 +411,105 @@ test("@regression Buyer category selection keeps the visible sidebar stable whil
 test("@regression Buyer privacy controls keep category position and focus stable", async ({
   page,
 }) => {
-  await browserSignIn(page, BUYER_URL, "buyer@e2e.example.com");
-  await page.setViewportSize({ width: 1440, height: 700 });
-  await expect(page.getByRole("heading", { name: "All products", exact: true })).toBeVisible();
-  const categories = page.getByRole("navigation", { name: "Categories" });
-  const category = categories.locator("button.group").first();
-  await category.scrollIntoViewIfNeeded();
-  await category.focus();
-  const before = await categories.evaluate((element) => ({
-    y: element.getBoundingClientRect().y,
-    scrollTop: element.scrollTop,
-    pageY: window.scrollY,
-  }));
+  let releaseResponse!: () => void;
+  let promotedCategory: string | null = null;
+  const pendingResponse = new Promise<void>((resolve) => {
+    releaseResponse = resolve;
+  });
+  await page.route("**/api/v1/catalog/v2*", async (route) => {
+    const response = await route.fetch();
+    const payload = await response.json();
+    await pendingResponse;
+    const counts = payload.facets?.categoryCounts;
+    if (counts && promotedCategory) {
+      const highestCount = Math.max(0, ...Object.values(counts).map(Number));
+      counts[promotedCategory] = highestCount + 1;
+    }
+    await route.fulfill({ response, json: payload });
+  });
+  try {
+    await browserSignIn(page, BUYER_URL, "buyer@e2e.example.com");
+    await page.setViewportSize({ width: 1440, height: 700 });
+    await expect(page.getByRole("heading", { name: "All products", exact: true })).toBeVisible();
+    const categories = page.getByRole("navigation", { name: "Categories" });
+    const firstCategory = categories.locator("button.group").first();
+    const originalCategory = await firstCategory.locator("[title]").getAttribute("title");
+    promotedCategory = await categories
+      .locator("button.group")
+      .last()
+      .locator("[title]")
+      .getAttribute("title");
+    expect(originalCategory).toBeTruthy();
+    expect(promotedCategory).toBeTruthy();
+    expect(promotedCategory).not.toBe(originalCategory);
+    const category = categories.locator("button.group").filter({
+      has: page.getByTitle(originalCategory!, { exact: true }),
+    });
+    const originalNode = await category.elementHandle();
+    expect(originalNode).not.toBeNull();
+    await category.scrollIntoViewIfNeeded();
+    await category.focus();
+    await expect(category).toBeFocused();
+    const before = await categories.evaluate((element) => ({
+      y: element.getBoundingClientRect().y,
+      scrollTop: element.scrollTop,
+      pageY: window.scrollY,
+    }));
 
-  const privacy = page.getByRole("button", { name: "Promotion attribution privacy", exact: true });
-  await expect(privacy).toBeVisible();
-  // Keep focus on the category so the dialog's focus restoration is observable.
-  await privacy.evaluate((button: HTMLButtonElement) => button.click());
-  const dialog = page.getByRole("dialog", { name: "Promotion link settings", exact: true });
-  await expect(dialog).toBeVisible();
-  await expect(dialog).toBeFocused();
-  await dialog.getByText("Promotion attribution privacy", { exact: true }).click();
-  await expect(
-    dialog.getByRole("button", { name: "Ensure promotion consent is disabled" }),
-  ).toBeVisible();
-  const during = await categories.evaluate((element) => ({
-    y: element.getBoundingClientRect().y,
-    scrollTop: element.scrollTop,
-    pageY: window.scrollY,
-  }));
-  expect(Math.abs(during.y - before.y)).toBeLessThanOrEqual(1);
-  expect(during.scrollTop).toBe(before.scrollTop);
-  expect(during.pageY).toBe(before.pageY);
-  await page.keyboard.press("Escape");
-  await expect(dialog).toBeHidden();
-  await expect(category).toBeFocused();
+    const privacy = page.getByRole("button", {
+      name: "Promotion attribution privacy",
+      exact: true,
+    });
+    await expect(privacy).toBeVisible();
+    // Simulate a dialog opening while another control retains keyboard focus.
+    await privacy.evaluate((button: HTMLButtonElement) => button.click());
+    const dialog = page.getByRole("dialog", { name: "Promotion link settings", exact: true });
+    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeFocused();
+    const disclosure = dialog.getByText("Promotion attribution privacy", { exact: true });
+    await disclosure.click();
+    await expect(
+      dialog.getByRole("button", { name: "Ensure promotion consent is disabled" }),
+    ).toBeVisible();
+    const during = await categories.evaluate((element) => ({
+      y: element.getBoundingClientRect().y,
+      scrollTop: element.scrollTop,
+      pageY: window.scrollY,
+    }));
+    expect(Math.abs(during.y - before.y)).toBeLessThanOrEqual(1);
+    expect(during.scrollTop).toBe(before.scrollTop);
+    expect(during.pageY).toBe(before.pageY);
+
+    // A late facets response can reorder the same connected category buttons.
+    releaseResponse();
+    await expect
+      .poll(() => firstCategory.locator("[title]").getAttribute("title"))
+      .toBe(promotedCategory);
+    expect(await originalNode!.evaluate((element) => element.isConnected)).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(category).toBeFocused();
+    expect(await originalNode!.evaluate((element) => document.activeElement === element)).toBe(
+      true,
+    );
+
+    // Exercise the normal keyboard entry and exit path as well.
+    await privacy.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(disclosure).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(
+      dialog.getByRole("button", { name: "Ensure promotion consent is disabled" }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(privacy).toBeFocused();
+  } finally {
+    releaseResponse();
+    await page.unrouteAll({ behavior: "wait" });
+  }
 });

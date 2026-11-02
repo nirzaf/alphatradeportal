@@ -1260,8 +1260,21 @@ An isolated 058-to-074 rehearsal also passed the existing 069 checks, measured
 the later synthetic migrations and exercised authorization and attribution
 behavior. Its candidate and fallback application checks used the same local
 image; this is not a qualified distinct production fallback or release receipt.
+The review-only preservation supplement binds synthetic per-revision row,
+manifest and sequence measurements to a supplied plan and image identities.
+It excludes two tables intentionally changed by 072; their behavior and the
+remaining plan-bound release evidence are not qualified by this supplement.
 The isolated E2E Compose configuration passes a configured Super Admin OTP
 mailbox to both auth and browser services; the Compose gate checks they match.
+On 2026-11-02, the manually dispatched Release Gate for tagged source
+`7e2b89f5` passed its PostgreSQL integration job but its blocking browser job
+failed because the Buyer privacy-dialog focus test passed only on retry. That
+run does not qualify the source for release.
+A controlled reproduction showed that a late category reorder can change the
+test's live first-item locator while focus returns to the original button. The
+revised test passed ten consecutive isolated Chromium runs and checks keyboard
+entry and exit. The failed hosted run did not retain a focus trace, so its
+exact sequence remains unverified.
 
 An additional isolated promotion-privacy rehearsal, 2026-11-02, rotated the
 non-identifying proof generation and purged synthetic attribution rows in one

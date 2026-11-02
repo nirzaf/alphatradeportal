@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import { useRef, useState } from "react";
 import Dialog from "../src/components/common/Dialog";
@@ -6,6 +6,49 @@ import Dialog from "../src/components/common/Dialog";
 afterEach(cleanup);
 
 describe("Dialog focus management", () => {
+  it("restores the original focused element after its list is reordered", async () => {
+    function ReorderedCategories({ categories }: { categories: string[] }) {
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <ul aria-label="Categories">
+            {categories.map((category) => (
+              <li key={category}>
+                <button type="button">{category}</button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open privacy settings
+          </button>
+          {open && (
+            <Dialog title="Privacy settings" closeLabel="Close" onClose={() => setOpen(false)}>
+              Privacy controls
+            </Dialog>
+          )}
+        </>
+      );
+    }
+
+    const { rerender } = render(<ReorderedCategories categories={["Cleaning", "Toys"]} />);
+    const original = screen.getByRole("button", { name: "Cleaning" });
+    original.focus();
+    fireEvent.click(screen.getByRole("button", { name: "Open privacy settings" }));
+    const dialog = screen.getByRole("dialog", { name: "Privacy settings" });
+    dialog.focus();
+
+    rerender(<ReorderedCategories categories={["Toys", "Cleaning"]} />);
+    expect(within(screen.getByRole("list", { name: "Categories" })).getAllByRole("button")[0]).toBe(
+      screen.getByRole("button", { name: "Toys" }),
+    );
+    expect(original.isConnected).toBe(true);
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Privacy settings" })).toBeNull(),
+    );
+    expect(document.activeElement).toBe(original);
+  });
+
   it("keeps the body locked until the last nested dialog closes", async () => {
     function NestedDialogs() {
       const [parentOpen, setParentOpen] = useState(false);
