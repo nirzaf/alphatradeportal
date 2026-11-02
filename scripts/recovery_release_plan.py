@@ -18,6 +18,8 @@ PRE_CHANGE_SHA = "fad70ddcd053b29f3bebcd4e4485e69707088bdb"
 PRE_SCHEMA = "058_explicit_fulfillment"
 TARGET_SCHEMA = "060_sales_reporting_targets"
 POST_SCHEMA_FALLBACK = "7748c2a2cb2333406a9d5c1a7a099024b0e9e6eb"
+# A prospective source for review, not a qualified application fallback.
+POST_SCHEMA_074_REVIEW_SOURCE = "7e2b89f514150c56aa5a42958e7398be0aab06bd"
 
 # Version 3 is tied to an exact post-schema fallback ancestor. Every changed
 # source path between that fallback and its candidate must be reviewed here.
@@ -93,6 +95,13 @@ MIGRATION_CHAIN_058_TO_069 = (
     "067_catalog_change_plans",
     "068_internal_tasks",
     "069_staff_low_stock_alerts",
+)
+MIGRATION_CHAIN_058_TO_074 = MIGRATION_CHAIN_058_TO_069 + (
+    "070_task_comments_and_reminders",
+    "071_order_update_prefs",
+    "072_promotion_approvals",
+    "073_order_webhook_outbox",
+    "074_promotion_attribution",
 )
 
 # Run inside the plan-bound image, without a database connection. Alembic itself
@@ -286,6 +295,37 @@ PLAN_PROFILES = {
         "compatible_source_diff_allowlist": COMPATIBLE_069_SOURCE_DIFF_ALLOWLIST,
     },
 }
+# Review-only: the 074 runner, fallback evidence and continuation are not yet
+# qualified. Neither receipt validation nor the operator may activate it.
+PLAN_PROFILES[4] = {
+    **PLAN_PROFILES[3],
+    "name": "schema-058-to-074-review-only",
+    "runner": "recovery-rehearsal-v4-unqualified",
+    "target_schema": "074_promotion_attribution",
+    "migration_chain": MIGRATION_CHAIN_058_TO_074,
+    "post_schema_fallback_sha": POST_SCHEMA_074_REVIEW_SOURCE,
+    "incompatible_revisions": PLAN_PROFILES[3]["incompatible_revisions"]
+    + ("072_promotion_approvals", "074_promotion_attribution"),
+    "rollback_policy": "compatible_074_fallback_preserve_data_keep_fenced",
+    "review_action": "RECOVERY_CONTROLLED_RELEASE_058_TO_074",
+    "compatible_source_diff_allowlist": (
+        "backend/tests/test_recovery_074_draft_policy.py",
+        "backend/tests/test_recovery_074_release_boundaries.py",
+        "backend/tests/test_recovery_controlled_release.py",
+        "backend/tests/test_recovery_preservation_073.py",
+        "backend/tests/test_recovery_release_plan.py",
+        "backend/tests/test_recovery_resume_unit_backups.py",
+        "docs/DEPLOYMENT.md",
+        "docs/IMPLEMENTATION-CHECKLIST.md",
+        "docs/PROJECT_FEATURES.md",
+        "docs/TEST_AUTOMATION_STATUS.md",
+        "scripts/recovery-controlled-release.sh",
+        "scripts/recovery-forward-probe-058-to-074.py",
+        "scripts/recovery-forward-runtime-058-to-074.py",
+        "scripts/recovery_release_plan.py",
+        "scripts/recovery_writer_fence.py",
+    ),
+}
 INCOMPATIBLE_REVISIONS = PLAN_PROFILES[1]["incompatible_revisions"]
 PROJECT = "ckc"
 OPTIONAL_WRITERS = frozenset({"migrate", "auth-migrate", "rustfs-init"})
@@ -317,6 +357,12 @@ DATA_PRESERVATION_CHECK = "data_preservation"
 def checks_for_version(version: Any) -> frozenset[str]:
     """Keep legacy receipts stable while requiring row proofs for schema 069."""
     profile = plan_profile(version)
+    if version == 4:
+        return CHECKS | {
+            DATA_PRESERVATION_CHECK,
+            "post_069_preservation",
+            "promotion_fallback",
+        }
     if profile["target_schema"] == "069_staff_low_stock_alerts":
         return CHECKS | {DATA_PRESERVATION_CHECK}
     return CHECKS
@@ -468,26 +514,25 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
     now = now or datetime.now(timezone.utc)
     require(now.utcoffset() is not None, "now requires timezone")
     plan_hash = digest(plan)
-    p = fields(
-        plan,
-        {
-            "version",
-            "recovery_mode",
-            "forward_only_authorization",
-            "created_at",
-            "approved_candidate_sha",
-            "pre_change_sha",
-            "pre_schema",
-            "target_schema",
-            "post_schema_fallback_sha",
-            "source_images",
-            "recovery_point",
-            "validation_job",
-            "expected_fenced_inventory",
-            "rollback",
-        },
-        "plan",
-    )
+    plan_fields = {
+        "version",
+        "recovery_mode",
+        "forward_only_authorization",
+        "created_at",
+        "approved_candidate_sha",
+        "pre_change_sha",
+        "pre_schema",
+        "target_schema",
+        "post_schema_fallback_sha",
+        "source_images",
+        "recovery_point",
+        "validation_job",
+        "expected_fenced_inventory",
+        "rollback",
+    }
+    if type(plan) is dict and type(plan.get("version")) is int and plan["version"] == 4:
+        plan_fields.add("resume_from")
+    p = fields(plan, plan_fields, "plan")
     profile = plan_profile(p["version"])
     require(
         p["recovery_mode"] == "forward_only_no_database_restore",
@@ -514,6 +559,34 @@ def validate_plan(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
         p["post_schema_fallback_sha"] == profile["post_schema_fallback_sha"],
         "unapproved post-schema fallback",
     )
+    if p["version"] == 4:
+        require(
+            p["approved_candidate_sha"] != p["post_schema_fallback_sha"],
+            "074 candidate must differ from the prospective fallback",
+        )
+        original = fields(
+            p["resume_from"],
+            {
+                "marker_sha256",
+                "plan_sha256",
+                "candidate_sha",
+                "prepared_sha256",
+                "runtime_state_sha256",
+            },
+            "original 069 activation",
+        )
+        token(original["candidate_sha"], r"[0-9a-f]{40}", "original candidate")
+        require(
+            original["candidate_sha"] != p["approved_candidate_sha"],
+            "074 candidate must replace the original 069 candidate",
+        )
+        for key in (
+            "marker_sha256",
+            "plan_sha256",
+            "prepared_sha256",
+            "runtime_state_sha256",
+        ):
+            token(original[key], r"[0-9a-f]{64}", key)
     require(p["pre_change_sha"] == PRE_CHANGE_SHA, "unapproved pre-change release")
     images = fields(
         p["source_images"],
@@ -654,6 +727,7 @@ def validate_evidence(
     """
     now = now or datetime.now(timezone.utc)
     result = validate_plan(plan, now=now)
+    require(plan["version"] != 4, "schema-074 rehearsal evidence is not qualified")
     profile = plan_profile(plan["version"])
     digest(receipt)
     r = fields(
@@ -1042,7 +1116,7 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def prepare_validation(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
     """Preflight only; current measured rehearsal and root review remain required."""
     profile = plan_profile(plan.get("version") if type(plan) is dict else None)
-    return {
+    result = {
         **validate_plan(plan, now=now),
         "plan_version": plan["version"],
         "required_checks": sorted(checks_for_version(plan["version"])),
@@ -1064,6 +1138,14 @@ def prepare_validation(plan: Any, *, now: datetime | None = None) -> dict[str, A
         "incompatible_revisions": list(profile["incompatible_revisions"]),
         "restore_gate": "not_applicable_forward_only_restore_untested",
     }
+    if plan["version"] == 4:
+        result.update(
+            profile_status="review_only_no_074_runner_or_continuation",
+            original_marker_verified=False,
+            fallback_qualified=False,
+            restore_gate="unqualified_restore_purge_and_session_reconciliation_required",
+        )
+    return result
 
 
 def _validate_container_facts(

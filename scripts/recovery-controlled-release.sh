@@ -88,7 +88,9 @@ resume continues a prior activation only from either its exact fenced state
 pre-fence container/restart-policy/listener snapshot at the reviewed pre-schema.
 In the latter case, it re-establishes the fence under both locks before migration.
 It preserves the prior marker before binding the exact new reviewed plan; it never
-clears a pending activation.
+clears a pending activation. Saved host-unit definitions are checked and retained.
+The schema-074 profile is review-only: no operator build, evidence validation,
+activation or 069-to-074 continuation is enabled.
 Activate performs fencing and activation in one lock-holding process. Any failure
 after maintenance starts retains the lock and maintenance until operator review.
 Activation requirements and sequence:
@@ -343,6 +345,56 @@ def create_pending_activation_marker(plan, result, resume=False):
             require(stat.S_IMODE(PENDING_MARKER.stat().st_mode) == 0o600,
                     'activation marker mode is not protected')
 
+def preserve_resume_unit_backups(prior_stage, stage, previous_state):
+    """Verify and carry owned host-unit definitions before rebinding a plan."""
+    records = previous_state.get('unit_masks', {})
+    require(type(records) is dict, 'invalid saved host unit mask records')
+    allowed = {'alphatrade-' + job + suffix for job in HOST_JOBS
+               for suffix in ('.service', '.timer')}
+    local_backups = {}
+    for name, record in records.items():
+        require(name in allowed and type(record) is dict and
+                record.get('kind') in {'local', 'runtime'},
+                'invalid saved host unit mask record')
+        if record['kind'] != 'local':
+            continue
+        checksum = record.get('sha256')
+        require(type(checksum) is str and re.fullmatch(r'[0-9a-f]{64}', checksum) is not None,
+                'invalid saved host unit backup checksum')
+        directory = protected(prior_stage / 'host-unit-definitions', directory=True)
+        require(stat.S_IMODE(directory.stat().st_mode) == 0o700,
+                'host unit backup directory must be mode 0700')
+        source = protected(directory / (name + '.unit'))
+        require(stat.S_IMODE(source.stat().st_mode) == 0o600,
+                'host unit backup must be private mode 0600')
+        contents = source.read_bytes()
+        require(hashlib.sha256(contents).hexdigest() == checksum,
+                'host unit backup checksum mismatch')
+        local_backups[name] = contents
+    if not local_backups:
+        return
+
+    destination = stage / 'host-unit-definitions'
+    if destination.exists() or destination.is_symlink():
+        protected(destination, directory=True)
+        require(stat.S_IMODE(destination.stat().st_mode) == 0o700,
+                'host unit backup directory must be mode 0700')
+        for name, contents in local_backups.items():
+            target = destination / (name + '.unit')
+            if target.exists() or target.is_symlink():
+                protected(target)
+                require(stat.S_IMODE(target.stat().st_mode) == 0o600 and
+                        target.read_bytes() == contents,
+                        'staged host unit backup differs from original')
+    else:
+        destination.mkdir(mode=0o700)
+        protected(destination, directory=True)
+        sync_directory(stage)
+    for name, contents in local_backups.items():
+        target = destination / (name + '.unit')
+        if not target.exists() and not target.is_symlink():
+            write_private_file_once(target, contents)
+
 def prepare_activation_resume(plan, result, stage):
     """Resume only a fenced, still-pre-schema activation after exact validation."""
     global STATE_FILE
@@ -434,15 +486,20 @@ def prepare_activation_resume(plan, result, stage):
 
     protected(stage, directory=True)
     state_path = stage / 'runtime-state.json'
-    if state_path.exists() or state_path.is_symlink():
+    state_exists = state_path.exists() or state_path.is_symlink()
+    if state_exists:
         current_state = read_protected(state_path)
-        require(all(current_state.get(key) == previous_state.get(key)
-                    for key in ('db', 'listener', 'containers')),
+        require((same_attempt and all(current_state.get(key) == previous_state.get(key)
+                                     for key in ('db', 'listener', 'containers'))) or
+                (not same_attempt and current_state == previous_state),
                 'resumed runtime snapshot conflicts with the original activation')
-    elif previous_state_path != state_path:
+    # Host-unit mask records refer to plan-local backup files. Keep those files
+    # with the copied snapshot, including on a retry after an interrupted copy.
+    preserve_resume_unit_backups(prior_stage, stage, previous_state)
+    if not state_exists and previous_state_path != state_path:
         write_private_file_once(
             state_path, (json.dumps(previous_state, sort_keys=True) + '\n').encode())
-    else:
+    elif not state_exists:
         require(state_path.is_file(), 'resume runtime snapshot is unavailable')
 
     if not same_attempt:
@@ -521,6 +578,8 @@ def hold_mirror_lock():
 
 def activation_gate(plan, result):
     global NGINX
+    require(plan.get('version') != 4,
+            'schema-074 profile is review-only; activation is not qualified')
     require(plan.get('recovery_mode') == 'forward_only_no_database_restore',
             'only the explicitly approved forward-only recovery mode is supported')
     # Existing authenticated root custody establishes provenance. Hashes prevent
