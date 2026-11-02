@@ -152,6 +152,64 @@ async def seed_legacy(db):
     return admin, buyer, task, history
 
 
+def preservation_measurement(
+    old, revision, columns, before, after, seq_before, seq_after
+):
+    """Hash synthetic pre-existing rows without emitting their contents."""
+    excluded = ["rehearsal_074_guard"]
+    if revision == "072_promotion_approvals":
+        excluded = ["campaign_jobs", "rehearsal_074_guard", "system_settings"]
+    if not set(excluded) <= set(columns):
+        raise RuntimeError("expected preservation exclusions are missing")
+    compared_columns = {
+        key: value for key, value in columns.items() if key not in excluded
+    }
+    before_compared = {key: before[key] for key in compared_columns}
+    after_compared = {key: after[key] for key in compared_columns}
+    before_ids = sorted(row["id"] for row in before["products"])
+    after_ids = sorted(row["id"] for row in after["products"])
+    before_refs = sorted(
+        (row["order_id"], row["product_id"])
+        for row in before["order_items"]
+        if row["product_id"] is not None
+    )
+    after_refs = sorted(
+        (row["order_id"], row["product_id"])
+        for row in after["order_items"]
+        if row["product_id"] is not None
+    )
+    return {
+        "excluded_tables": excluded,
+        "preexisting_table_count": len(columns),
+        "compared_table_count": len(compared_columns),
+        "preexisting_row_count": sum(map(len, before.values())),
+        "compared_row_count": sum(map(len, before_compared.values())),
+        "preexisting_sequence_count": len(seq_before),
+        "sequence_count_after": len(seq_after),
+        "sequences_nonregressing": old.sequences_nonregressing(seq_before, seq_after),
+        "before_rows_sha256": old.sha(before_compared),
+        "after_rows_sha256": old.sha(after_compared),
+        "before_manifest_sha256": old.sha(
+            old.table_manifest(compared_columns, before_compared)
+        ),
+        "after_manifest_sha256": old.sha(
+            old.table_manifest(compared_columns, after_compared)
+        ),
+        "before_sequence_sha256": old.sha(seq_before),
+        "after_sequence_sha256": old.sha({key: seq_after[key] for key in seq_before}),
+        "sequence_values_before": seq_before,
+        "sequence_values_after": {key: seq_after[key] for key in seq_before},
+        "product_count_before": len(before_ids),
+        "product_count_after": len(after_ids),
+        "product_ids_before_sha256": old.sha(before_ids),
+        "product_ids_after_sha256": old.sha(after_ids),
+        "order_refs_count_before": len(before_refs),
+        "order_refs_count_after": len(after_refs),
+        "order_refs_before_sha256": old.sha(before_refs),
+        "order_refs_after_sha256": old.sha(after_refs),
+    }
+
+
 async def upgrade():
     sys.path.insert(0, "/rehearsal")
     preservation = importlib.import_module("scripts.recovery_preservation_070_to_073")
@@ -165,6 +223,7 @@ async def upgrade():
     spec.loader.exec_module(old)
     db = await guarded_connection()
     results = {}
+    measurements = {}
     try:
         if (
             await db.fetchval("SELECT version_num FROM alembic_version")
@@ -288,6 +347,9 @@ async def upgrade():
                 "preexisting_rows": sum(map(len, before.values())),
                 "sequences_checked": len(seq_before),
             }
+            measurements[revision] = preservation_measurement(
+                old, revision, cols, before, after, seq_before, seq_after
+            )
         # Use only synthetic fixtures for the following runtime tests.
         await db.execute(
             "INSERT INTO auth_users(id,name,email,email_verified) VALUES('rehearsal-buyer','Synthetic buyer','buyer@example.test',true)"
@@ -324,7 +386,14 @@ async def upgrade():
             revision,
             admin,
         )
-        return {"revisions": results, "revision": revision}
+        return {
+            "revisions": results,
+            "preservation": {
+                "revision_order": list(REVISIONS),
+                "revisions": measurements,
+            },
+            "revision": revision,
+        }
     finally:
         await db.close()
 

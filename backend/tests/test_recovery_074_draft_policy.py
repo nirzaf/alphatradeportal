@@ -35,7 +35,7 @@ def test_draft_pins_distinct_074_source_and_all_required_check_categories(draft_
     profile = policy.plan_profile(4)
     result = policy.prepare_validation(draft_plan, now=existing.NOW)
 
-    assert profile["post_schema_fallback_sha"] == "7e2b89f514150c56aa5a42958e7398be0aab06bd"
+    assert profile["post_schema_fallback_sha"] == "a44f5e37a3360285de21307476cf0455c9e18fcf"
     assert draft_plan["approved_candidate_sha"] != profile["post_schema_fallback_sha"]
     assert profile["migration_chain"] == policy.MIGRATION_CHAIN_058_TO_074
     assert profile["migration_chain"][-1] == "074_promotion_attribution"
@@ -75,6 +75,7 @@ def test_draft_pins_distinct_074_source_and_all_required_check_categories(draft_
     [
         "same_fallback",
         "wrong_fallback",
+        "superseded_074_fallback",
         "same_original_candidate",
         "missing_marker_digest",
         "bad_prepared_digest",
@@ -91,6 +92,8 @@ def test_draft_rejects_incomplete_identity_or_bindings(draft_plan, damage):
         candidate["approved_candidate_sha"] = candidate["post_schema_fallback_sha"]
     elif damage == "wrong_fallback":
         candidate["post_schema_fallback_sha"] = policy.plan_profile(3)["post_schema_fallback_sha"]
+    elif damage == "superseded_074_fallback":
+        candidate["post_schema_fallback_sha"] = "7e2b89f514150c56aa5a42958e7398be0aab06bd"
     elif damage == "same_original_candidate":
         candidate["resume_from"]["candidate_sha"] = candidate["approved_candidate_sha"]
     elif damage == "missing_marker_digest":

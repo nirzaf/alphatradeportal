@@ -18,8 +18,8 @@ PRE_CHANGE_SHA = "fad70ddcd053b29f3bebcd4e4485e69707088bdb"
 PRE_SCHEMA = "058_explicit_fulfillment"
 TARGET_SCHEMA = "060_sales_reporting_targets"
 POST_SCHEMA_FALLBACK = "7748c2a2cb2333406a9d5c1a7a099024b0e9e6eb"
-# A prospective source for review, not a qualified application fallback.
-POST_SCHEMA_074_REVIEW_SOURCE = "7e2b89f514150c56aa5a42958e7398be0aab06bd"
+# A prospective source for review; hosted Gate and fallback qualification remain open.
+POST_SCHEMA_074_REVIEW_SOURCE = "a44f5e37a3360285de21307476cf0455c9e18fcf"
 
 # Version 3 is tied to an exact post-schema fallback ancestor. Every changed
 # source path between that fallback and its candidate must be reviewed here.
@@ -315,6 +315,7 @@ PLAN_PROFILES[4] = {
         "backend/tests/test_recovery_074_forward_rehearsal.py",
         "backend/tests/test_compose_otp_mailbox.py",
         "backend/tests/test_recovery_074_origin_records.py",
+        "backend/tests/test_recovery_074_preservation_review.py",
         "backend/tests/test_recovery_074_resume_binding.py",
         "backend/tests/test_recovery_074_release_boundaries.py",
         "backend/tests/test_recovery_controlled_release.py",
@@ -1270,6 +1271,182 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         require(key not in result, "duplicate JSON key")
         result[key] = value
     return result
+
+
+def inspect_074_preservation_measurements(
+    plan: Any, artifact: bytes, *, now: datetime | None = None
+) -> dict[str, Any]:
+    """Check a plan-bound synthetic supplement; never qualify a 074 receipt.
+
+    The 072 migration intentionally changes two legacy promotion tables. Their
+    content and consent/fallback behavior need separate evidence; this narrow
+    check covers the other pre-existing rows and synthetic catalog references.
+    """
+    result = validate_plan(plan, now=now)
+    require(plan["version"] == 4, "074 preservation inspection requires profile 4")
+    require(
+        type(artifact) is bytes and len(artifact) <= MAX_BYTES,
+        "invalid preservation artifact",
+    )
+    try:
+        payload = json.loads(artifact, object_pairs_hook=_unique_object)
+    except (ValueError, UnicodeError, RecursionError) as exc:
+        raise PlanError("malformed preservation artifact") from exc
+    envelope = fields(
+        payload,
+        {"check", "plan_sha256", "source_images_sha256", "observations"},
+        "074 preservation artifact",
+    )
+    require(
+        envelope["check"] == "074_unchanged_rows_synthetic_review"
+        and envelope["plan_sha256"] == result["plan_sha256"]
+        and envelope["source_images_sha256"] == digest(plan["source_images"]),
+        "074 preservation plan/image binding mismatch",
+    )
+    observed = fields(
+        envelope["observations"],
+        {"revision_order", "revisions"},
+        "074 preservation observations",
+    )
+    revisions = list(MIGRATION_CHAIN_058_TO_074[-5:])
+    require(
+        observed["revision_order"] == revisions,
+        "074 preservation revision order mismatch",
+    )
+    records = fields(
+        observed["revisions"], set(revisions), "074 preservation revisions"
+    )
+    record_fields = {
+        "excluded_tables",
+        "preexisting_table_count",
+        "compared_table_count",
+        "preexisting_row_count",
+        "compared_row_count",
+        "preexisting_sequence_count",
+        "sequence_count_after",
+        "sequences_nonregressing",
+        "before_rows_sha256",
+        "after_rows_sha256",
+        "before_manifest_sha256",
+        "after_manifest_sha256",
+        "before_sequence_sha256",
+        "after_sequence_sha256",
+        "sequence_values_before",
+        "sequence_values_after",
+        "product_count_before",
+        "product_count_after",
+        "product_ids_before_sha256",
+        "product_ids_after_sha256",
+        "order_refs_count_before",
+        "order_refs_count_after",
+        "order_refs_before_sha256",
+        "order_refs_after_sha256",
+    }
+    for revision in revisions:
+        measurement = fields(
+            records[revision], record_fields, revision + " measurements"
+        )
+        excluded = ["rehearsal_074_guard"]
+        if revision == "072_promotion_approvals":
+            excluded = ["campaign_jobs", "rehearsal_074_guard", "system_settings"]
+        require(
+            measurement["excluded_tables"] == excluded,
+            revision + " excluded table coverage mismatch",
+        )
+        for key in (
+            "preexisting_table_count",
+            "compared_table_count",
+            "preexisting_row_count",
+            "compared_row_count",
+            "preexisting_sequence_count",
+            "sequence_count_after",
+            "product_count_before",
+            "product_count_after",
+            "order_refs_count_before",
+            "order_refs_count_after",
+        ):
+            require(
+                type(measurement[key]) is int and measurement[key] >= 0,
+                revision + " invalid count",
+            )
+        require(
+            measurement["compared_table_count"] > 0
+            and measurement["preexisting_table_count"]
+            == measurement["compared_table_count"] + len(excluded)
+            and measurement["preexisting_row_count"]
+            >= measurement["compared_row_count"]
+            and measurement["preexisting_sequence_count"] > 0
+            and measurement["sequence_count_after"]
+            >= measurement["preexisting_sequence_count"]
+            and measurement["sequences_nonregressing"] is True,
+            revision + " incomplete table or sequence coverage",
+        )
+        for key in (
+            "before_rows_sha256",
+            "after_rows_sha256",
+            "before_manifest_sha256",
+            "after_manifest_sha256",
+            "before_sequence_sha256",
+            "after_sequence_sha256",
+            "product_ids_before_sha256",
+            "product_ids_after_sha256",
+            "order_refs_before_sha256",
+            "order_refs_after_sha256",
+        ):
+            token(measurement[key], r"[0-9a-f]{64}", revision + " " + key)
+        before_sequences = measurement["sequence_values_before"]
+        after_sequences = measurement["sequence_values_after"]
+        require(
+            type(before_sequences) is dict
+            and type(after_sequences) is dict
+            and set(before_sequences) == set(after_sequences)
+            and len(before_sequences) == measurement["preexisting_sequence_count"],
+            revision + " sequence values do not match coverage",
+        )
+        for name, previous in before_sequences.items():
+            token(name, r"public\.[A-Za-z_][A-Za-z0-9_]{0,62}", "sequence name")
+            current = after_sequences[name]
+            require(
+                (previous is None or type(previous) is int)
+                and (current is None or type(current) is int),
+                revision + " invalid sequence value",
+            )
+            if previous is not None:
+                require(
+                    current is not None and cast(int, current) >= cast(int, previous),
+                    revision + " sequence regressed",
+                )
+        require(
+            digest(before_sequences) == measurement["before_sequence_sha256"]
+            and digest(after_sequences) == measurement["after_sequence_sha256"],
+            revision + " sequence digest mismatch",
+        )
+        require(
+            measurement["before_rows_sha256"] == measurement["after_rows_sha256"]
+            and measurement["before_manifest_sha256"]
+            == measurement["after_manifest_sha256"]
+            and measurement["product_count_before"] > 0
+            and measurement["product_count_before"]
+            == measurement["product_count_after"]
+            and measurement["product_ids_before_sha256"]
+            == measurement["product_ids_after_sha256"]
+            and measurement["order_refs_count_before"] > 0
+            and measurement["order_refs_count_before"]
+            == measurement["order_refs_count_after"]
+            and measurement["order_refs_before_sha256"]
+            == measurement["order_refs_after_sha256"],
+            revision + " unchanged rows or synthetic product references differ",
+        )
+    return {
+        "status": "review_only_synthetic_preservation_measurements",
+        "activation_authorized": False,
+        "receipt_qualified": False,
+        "plan_sha256": result["plan_sha256"],
+        "source_images_sha256": digest(plan["source_images"]),
+        "artifact_sha256": hashlib.sha256(artifact).hexdigest(),
+        "scope": "unchanged_rows_and_synthetic_product_references_only",
+        "provenance": "caller_must_authenticate_runner",
+    }
 
 
 def prepare_validation(plan: Any, *, now: datetime | None = None) -> dict[str, Any]:
