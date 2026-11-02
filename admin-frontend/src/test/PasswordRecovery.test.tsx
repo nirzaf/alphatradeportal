@@ -77,7 +77,7 @@ describe("admin password recovery", () => {
     await waitFor(() =>
       expect(authMocks.login).toHaveBeenCalledWith("admin@example.com", "wrong-password"),
     );
-    expect(screen.getByRole("alert").textContent).toContain("Unable to sign in");
+    expect((await screen.findByRole("alert")).textContent).toContain("Unable to sign in");
   });
 
   it("validates the authenticator challenge with a six-digit code", async () => {
@@ -110,7 +110,7 @@ describe("admin password recovery", () => {
         redirectTo: `${window.location.origin}/reset-password`,
       }),
     );
-    expect(screen.getByText("passwordResetSentNotice")).toBeTruthy();
+    expect(await screen.findByText("passwordResetSentNotice")).toBeTruthy();
   });
 
   it("consumes the email token and sets a new password", async () => {
@@ -132,7 +132,7 @@ describe("admin password recovery", () => {
         token: "reset-token",
       }),
     );
-    expect(screen.getByText("passwordChangedSuccess")).toBeTruthy();
+    expect(await screen.findByText("passwordChangedSuccess")).toBeTruthy();
   });
 
   it("keeps the reset request safe when the link token is missing or passwords differ", async () => {
