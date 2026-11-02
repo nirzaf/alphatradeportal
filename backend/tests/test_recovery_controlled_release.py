@@ -691,7 +691,10 @@ def test_schema_068_runner_provenance_binds_candidate_and_installed_tools(
         operator.verify_v2_runner_provenance(code_hashes, candidate)
 
 
-def test_schema_069_runner_provenance_binds_the_exact_v3_toolchain(operator, tmp_path, monkeypatch):
+@pytest.mark.parametrize("version", [3, 4])
+def test_runner_provenance_binds_the_exact_transitive_toolchain(
+    operator, tmp_path, monkeypatch, version
+):
     candidate = tmp_path / "candidate"
     runner = tmp_path / "input" / "runner"
     installed = tmp_path / "installed"
@@ -708,6 +711,13 @@ def test_schema_069_runner_provenance_binds_the_exact_v3_toolchain(operator, tmp
         "recovery_release_plan.py",
         "recovery_writer_fence.py",
     )
+    if version == 4:
+        names += (
+            "recovery-forward-probe-058-to-074.py",
+            "recovery-forward-runtime-058-to-074.py",
+            "recovery_preservation_070_to_073.py",
+            "check_migration_safety.py",
+        )
     code_hashes = {}
     for name in names:
         content = ("schema-069-" + name).encode()
@@ -725,10 +735,21 @@ def test_schema_069_runner_provenance_binds_the_exact_v3_toolchain(operator, tmp
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(content)
 
-    operator.verify_runner_provenance(3, code_hashes, candidate)
+    operator.verify_runner_provenance(version, code_hashes, candidate)
+    for name in names:
+        incomplete = {key: value for key, value in code_hashes.items() if key != name}
+        with pytest.raises(ValueError, match="exact rehearsal and operator code set"):
+            operator.verify_runner_provenance(version, incomplete, candidate)
+    if version == 4:
+        helper = runner / "recovery_preservation_070_to_073.py"
+        original = helper.read_bytes()
+        helper.write_bytes(b"changed")
+        with pytest.raises(ValueError, match="not from the exact candidate"):
+            operator.verify_runner_provenance(version, code_hashes, candidate)
+        helper.write_bytes(original)
     code_hashes["unreviewed-helper.py"] = "0" * 64
     with pytest.raises(ValueError, match="exact rehearsal and operator code set"):
-        operator.verify_runner_provenance(3, code_hashes, candidate)
+        operator.verify_runner_provenance(version, code_hashes, candidate)
 
 
 @pytest.mark.parametrize(

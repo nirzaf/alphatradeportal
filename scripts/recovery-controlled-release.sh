@@ -718,7 +718,7 @@ def activation_gate(plan, result):
     return stage, prepared
 
 def verify_runner_provenance(plan_version, code_hashes, candidate_source):
-    suffix = {2: '068', 3: '069'}.get(plan_version)
+    suffix = {2: '068', 3: '069', 4: '074'}.get(plan_version)
     require(suffix is not None, 'unsupported recovery runner profile')
     expected_paths = {
         'recovery-controlled-release.sh': candidate_source / 'scripts/recovery-controlled-release.sh',
@@ -727,6 +727,11 @@ def verify_runner_provenance(plan_version, code_hashes, candidate_source):
         'recovery_release_plan.py': candidate_source / 'scripts/recovery_release_plan.py',
         'recovery_writer_fence.py': candidate_source / 'scripts/recovery_writer_fence.py',
     }
+    if plan_version == 4:
+        for name in ('recovery-forward-runtime-058-to-069.py',
+                     'recovery-forward-probe-058-to-069.py',
+                     'recovery_preservation_070_to_073.py', 'check_migration_safety.py'):
+            expected_paths[name] = candidate_source / 'scripts' / name
     require(set(code_hashes) == set(expected_paths),
             'schema-' + suffix + ' review must bind the exact rehearsal and operator code set')
     installed = {
