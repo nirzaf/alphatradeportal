@@ -1368,3 +1368,17 @@ and conflict handling. Disposable PostgreSQL probes exercised both delayed-grant
 orderings. Retry intent is now memory-only; a reload loses selective observation
 recovery, and withdrawal is the available account-wide cleanup. This does not
 establish full integrated acceptance, physical-device behavior or release readiness.
+
+### Password-reset race correction — local evidence, 2026-11-02
+
+The current old-password in-flight regression failed before the correction.
+Four private-schema PostgreSQL HTTP cases now pass across email/phone sign-in
+and email/SMS reset: each forces both pre-reset credential verification and
+session insertion between reset deletion and credential commit. Future-dated
+sessions are revoked, old credentials are rejected and new credentials work.
+The regression consumes the normal `AUTH_G1_TEST_DATABASE_URL` coverage fixture;
+its explicit local URL retains the disposable-database restriction. Local auth
+tests passed 122 cases with seven PostgreSQL-dependent skips; the separate four
+PostgreSQL race cases passed. These are focused results, not final release or
+production acceptance. The earlier dated open-race observations above remain
+historical evidence of the reproduced failure.

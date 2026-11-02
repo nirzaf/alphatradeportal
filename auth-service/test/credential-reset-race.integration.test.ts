@@ -5,180 +5,286 @@ import { serve } from "@hono/node-server";
 import { Pool } from "pg";
 import { createAuthService } from "../src/auth-factory.js";
 
-// This regression is deliberately opt-in: it creates Better Auth's schema and
-// currently fails until authentication in flight is fenced by password reset.
-const connectionString = process.env.AUTH_RESET_RACE_DATABASE_URL;
+// Each case owns a private schema. The normal PostgreSQL auth coverage gate
+// runs these cases too; the explicit local URL remains useful for focused work.
+const connectionString =
+  process.env.AUTH_RESET_RACE_DATABASE_URL ?? process.env.AUTH_G1_TEST_DATABASE_URL;
 
-test(
-  "a password proof started before reset cannot create a usable session after reset",
-  { skip: !connectionString, timeout: 30_000 },
-  async (t) => {
-    const url = new URL(connectionString!);
-    if (
-      !["postgres:", "postgresql:"].includes(url.protocol) ||
-      !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
-      !/^alphatrade_auth_race_[a-f0-9]{12,32}$/.test(url.pathname.slice(1)) ||
-      url.search
-    ) {
-      throw new Error(
-        "AUTH_RESET_RACE_DATABASE_URL must name a uniquely disposable local database",
-      );
-    }
-
-    const schema = `auth_reset_race_${randomUUID().replaceAll("-", "")}`;
-    const setup = new Pool({ connectionString });
-    await setup.query(`CREATE SCHEMA ${schema}`);
-    const database = new Pool({ connectionString, options: `-c search_path=${schema}`, max: 8 });
-    let resumeVerification = () => {};
-    const handler: { auth?: ReturnType<typeof createAuthService> } = {};
-    const server = serve({
-      hostname: "127.0.0.1",
-      port: 0,
-      fetch: (request) =>
-        handler.auth?.handler(request) ?? new Response("Not ready", { status: 503 }),
-    });
-    t.after(async () => {
-      resumeVerification();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-      await database.end();
-      await setup.query(`DROP SCHEMA ${schema} CASCADE`);
-      await setup.end();
-    });
-    await new Promise<void>((resolve, reject) => {
-      if (server.listening) resolve();
-      else {
-        server.once("listening", resolve);
-        server.once("error", reject);
+for (const [signInMethod, resetMethod] of [
+  ["email", "email"],
+  ["email", "phone-number"],
+  ["phone-number", "email"],
+  ["phone-number", "phone-number"],
+] as const) {
+  test(
+    `${signInMethod} sign-in / ${resetMethod} reset: password reset fences both credential/session race orderings`,
+    { skip: !connectionString, timeout: 30_000 },
+    async (t) => {
+      const url = new URL(connectionString!);
+      if (
+        process.env.AUTH_RESET_RACE_DATABASE_URL &&
+        (!["postgres:", "postgresql:"].includes(url.protocol) ||
+          !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
+          !/^alphatrade_auth_race_[a-f0-9]{12,32}$/.test(url.pathname.slice(1)) ||
+          url.search)
+      ) {
+        throw new Error(
+          "AUTH_RESET_RACE_DATABASE_URL must name a uniquely disposable local database",
+        );
       }
-    });
-    const address = server.address();
-    assert.ok(address && typeof address !== "string");
-    const baseUrl = `http://127.0.0.1:${address.port}`;
-    const headers = { "content-type": "application/json", origin: baseUrl };
-    const post = (path: string, body: object, cookie?: string) =>
-      fetch(`${baseUrl}/api/auth${path}`, {
-        method: "POST",
-        headers: { ...headers, ...(cookie ? { cookie } : {}) },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(10_000),
-      });
-    const getToken = (cookie: string) =>
-      fetch(`${baseUrl}/api/auth/token`, {
-        headers: { origin: baseUrl, cookie },
-        signal: AbortSignal.timeout(10_000),
-      });
 
-    let resetUrl = "";
-    const auth = createAuthService({
-      authDatabase: database,
-      portalDatabase: database,
-      secret: "disposable-reset-race-test-secret-at-least-32-characters",
-      baseUrl,
-      trustedOrigins: [baseUrl],
-      trustedProxies: [],
-      jwtIssuer: "disposable-reset-race",
-      jwtAudience: "disposable-reset-race",
-      smsGateway: { available: false, async sendOtp() {} },
-      async sendEmailOtp() {},
-      async sendVerificationMail() {},
-      async sendPasswordResetMail(_email, data) {
-        resetUrl = data.url;
-      },
-      async sendPasswordChangedMail() {},
-      rateLimit: { enabled: false },
-      secureCookies: false,
-    });
-    handler.auth = auth;
-    const context = await auth.$context;
-    await context.runMigrations();
-    await database.query(`CREATE TABLE portal_users (
+      const schema = `auth_reset_race_${randomUUID().replaceAll("-", "")}`;
+      const setup = new Pool({ connectionString });
+      await setup.query(`CREATE SCHEMA ${schema}`);
+      const database = new Pool({ connectionString, options: `-c search_path=${schema}`, max: 8 });
+      let resumeVerification = () => {};
+      let resumePasswordWrite = () => {};
+      const handler: { auth?: ReturnType<typeof createAuthService> } = {};
+      const server = serve({
+        hostname: "127.0.0.1",
+        port: 0,
+        fetch: (request) =>
+          handler.auth?.handler(request) ?? new Response("Not ready", { status: 503 }),
+      });
+      t.after(async () => {
+        resumeVerification();
+        resumePasswordWrite();
+        await new Promise<void>((resolve) => server.close(() => resolve()));
+        await database.end();
+        await setup.query(`DROP SCHEMA ${schema} CASCADE`);
+        await setup.end();
+      });
+      await new Promise<void>((resolve, reject) => {
+        if (server.listening) resolve();
+        else {
+          server.once("listening", resolve);
+          server.once("error", reject);
+        }
+      });
+      const address = server.address();
+      assert.ok(address && typeof address !== "string");
+      const baseUrl = `http://127.0.0.1:${address.port}`;
+      const headers = { "content-type": "application/json", origin: baseUrl };
+      const post = (path: string, body: object, cookie?: string) =>
+        fetch(`${baseUrl}/api/auth${path}`, {
+          method: "POST",
+          headers: { ...headers, ...(cookie ? { cookie } : {}) },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(10_000),
+        });
+      const getToken = (cookie: string) =>
+        fetch(`${baseUrl}/api/auth/token`, {
+          headers: { origin: baseUrl, cookie },
+          signal: AbortSignal.timeout(10_000),
+        });
+
+      let resetUrl = "";
+      let resetOtp = "";
+      const auth = createAuthService({
+        authDatabase: database,
+        portalDatabase: database,
+        secret: "disposable-reset-race-test-secret-at-least-32-characters",
+        baseUrl,
+        trustedOrigins: [baseUrl],
+        trustedProxies: [],
+        jwtIssuer: "disposable-reset-race",
+        jwtAudience: "disposable-reset-race",
+        smsGateway: {
+          available: true,
+          async sendOtp(_phone, code) {
+            resetOtp = code;
+          },
+        },
+        async sendEmailOtp() {},
+        async sendVerificationMail() {},
+        async sendPasswordResetMail(_email, data) {
+          resetUrl = data.url;
+        },
+        async sendPasswordChangedMail() {},
+        rateLimit: { enabled: false },
+        secureCookies: false,
+      });
+      handler.auth = auth;
+      const context = await auth.$context;
+      await context.runMigrations();
+      await database.query(`CREATE TABLE portal_users (
       id bigint GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
       auth_user_id text UNIQUE, role text, status text,
       password_change_required boolean DEFAULT false, sessions_valid_after timestamptz
     )`);
-    await database.query(
-      "CREATE FUNCTION access_effective_permissions(bigint) RETURNS text[] LANGUAGE sql AS $$ SELECT ARRAY[]::text[] $$",
-    );
+      await database.query(
+        "CREATE FUNCTION access_effective_permissions(bigint) RETURNS text[] LANGUAGE sql AS $$ SELECT ARRAY[]::text[] $$",
+      );
 
-    const email = "buyer@example.test";
-    const oldPassword = "Old-probe-234!";
-    const newPassword = "New-probe-987!";
-    assert.equal(
-      (await post("/sign-up/email", { name: "Test Buyer", email, password: oldPassword })).status,
-      200,
-    );
-    const user = (
-      await database.query<{ id: string }>(
-        "UPDATE auth_users SET email_verified=true WHERE email=$1 RETURNING id",
-        [email],
-      )
-    ).rows[0];
-    assert.ok(user);
-    await database.query(
-      "INSERT INTO portal_users(auth_user_id,role,status) VALUES($1,'buyer','active')",
-      [user.id],
-    );
-    const originalLogin = await post("/sign-in/email", { email, password: oldPassword });
-    assert.equal(originalLogin.status, 200);
-    const originalCookie = originalLogin.headers.get("set-cookie")?.split(";")[0];
-    assert.ok(originalCookie);
-    assert.equal((await post("/request-password-reset", { email })).status, 200);
-    assert.ok(resetUrl);
-    const resetToken = new URL(resetUrl).pathname.split("/").pop();
-    assert.ok(resetToken);
+      const email = "buyer@example.test";
+      const phoneNumber = "+94771234567";
+      const login = (password: string) =>
+        post(
+          `/sign-in/${signInMethod}`,
+          signInMethod === "email" ? { email, password } : { phoneNumber, password },
+        );
+      const requestReset = async () => {
+        if (resetMethod === "email") {
+          resetUrl = "";
+          assert.equal((await post("/request-password-reset", { email })).status, 200);
+          const token = new URL(resetUrl).pathname.split("/").pop();
+          assert.ok(token);
+          return token;
+        }
+        resetOtp = "";
+        assert.equal(
+          (await post("/phone-number/request-password-reset", { phoneNumber })).status,
+          200,
+        );
+        assert.ok(resetOtp);
+        return resetOtp;
+      };
+      const resetPassword = (token: string, newPassword: string) =>
+        resetMethod === "email"
+          ? post("/reset-password", { token, newPassword })
+          : post("/phone-number/reset-password", { phoneNumber, otp: token, newPassword });
+      const oldPassword = "Old-probe-234!";
+      const newPassword = "New-probe-987!";
+      assert.equal(
+        (await post("/sign-up/email", { name: "Test Buyer", email, password: oldPassword })).status,
+        200,
+      );
+      const user = (
+        await database.query<{ id: string }>(
+          "UPDATE auth_users SET email_verified=true, phone_number=$2, phone_number_verified=true WHERE email=$1 RETURNING id",
+          [email, phoneNumber],
+        )
+      ).rows[0];
+      assert.ok(user);
+      await database.query(
+        "INSERT INTO portal_users(auth_user_id,role,status) VALUES($1,'buyer','active')",
+        [user.id],
+      );
+      const originalLogin = await login(oldPassword);
+      assert.equal(originalLogin.status, 200);
+      const originalCookie = originalLogin.headers.get("set-cookie")?.split(";")[0];
+      assert.ok(originalCookie);
+      // Session timestamps ahead of the DB must not survive revocation.
+      await database.query(
+        "UPDATE auth_sessions SET created_at=clock_timestamp()+interval '1 day' WHERE user_id=$1",
+        [user.id],
+      );
+      const resetToken = await requestReset();
 
-    let reachedVerification = () => {};
-    const verificationStarted = new Promise<void>((resolve) => (reachedVerification = resolve));
-    const verificationMayContinue = new Promise<void>((resolve) => (resumeVerification = resolve));
-    const verifyPassword = context.password.verify;
-    let pauseOnce = true;
-    context.password.verify = async (args) => {
-      if (pauseOnce) {
-        pauseOnce = false;
-        reachedVerification();
-        await verificationMayContinue;
+      let reachedVerification = () => {};
+      const verificationStarted = new Promise<void>((resolve) => (reachedVerification = resolve));
+      const verificationMayContinue = new Promise<void>(
+        (resolve) => (resumeVerification = resolve),
+      );
+      const verifyPassword = context.password.verify;
+      let pauseOnce = true;
+      context.password.verify = async (args) => {
+        if (pauseOnce) {
+          pauseOnce = false;
+          reachedVerification();
+          await verificationMayContinue;
+        }
+        return verifyPassword(args);
+      };
+      const delayedLogin = login(oldPassword);
+      let timeout: ReturnType<typeof setTimeout> | undefined;
+      try {
+        await Promise.race([
+          verificationStarted,
+          delayedLogin.then((response) => {
+            throw new Error(`Sign-in ended before password verification (HTTP ${response.status})`);
+          }),
+          new Promise<never>((_resolve, reject) => {
+            timeout = setTimeout(
+              () => reject(new Error("Password verification did not start")),
+              5_000,
+            );
+          }),
+        ]);
+      } finally {
+        clearTimeout(timeout);
       }
-      return verifyPassword(args);
-    };
-    const delayedLogin = post("/sign-in/email", { email, password: oldPassword });
-    let timeout: ReturnType<typeof setTimeout> | undefined;
-    try {
+      assert.equal((await resetPassword(resetToken, newPassword)).status, 200);
+      assert.equal(
+        Number(
+          (
+            await database.query("SELECT count(*) AS n FROM auth_sessions WHERE user_id=$1", [
+              user.id,
+            ])
+          ).rows[0].n,
+        ),
+        0,
+      );
+      assert.equal((await getToken(originalCookie)).status, 401);
+      resumeVerification();
+      const delayed = await delayedLogin;
+      const delayedCookie = delayed.headers.get("set-cookie")?.split(";")[0];
+      const delayedTokenStatus = delayedCookie ? (await getToken(delayedCookie)).status : null;
+      assert.notEqual((await login(oldPassword)).status, 200);
+      assert.equal((await login(newPassword)).status, 200);
+      assert.ok(
+        delayed.status !== 200 || delayedTokenStatus !== 200,
+        "A password proof captured before reset created a usable session after reset",
+      );
+
+      // Complementary ordering: the reset transaction has deleted sessions but
+      // has not yet written/committed its new credential. A sign-in can still
+      // read the old committed hash. The post-commit sweep must revoke that row.
+      const secondToken = await requestReset();
+      let reachedPasswordWrite = () => {};
+      const passwordWriteStarted = new Promise<void>((resolve) => (reachedPasswordWrite = resolve));
+      const passwordWriteMayContinue = new Promise<void>(
+        (resolve) => (resumePasswordWrite = resolve),
+      );
+      const updatePassword = context.internalAdapter.updatePassword;
+      context.internalAdapter.updatePassword = async (...args) => {
+        reachedPasswordWrite();
+        await passwordWriteMayContinue;
+        return updatePassword(...args);
+      };
+      const secondReset = resetPassword(secondToken, "Final-probe-456!");
       await Promise.race([
-        verificationStarted,
-        delayedLogin.then((response) => {
-          throw new Error(`Sign-in ended before password verification (HTTP ${response.status})`);
-        }),
-        new Promise<never>((_resolve, reject) => {
-          timeout = setTimeout(
-            () => reject(new Error("Password verification did not start")),
-            5_000,
-          );
+        passwordWriteStarted,
+        secondReset.then((response) => {
+          throw new Error(`Reset ended before password write (HTTP ${response.status})`);
         }),
       ]);
-    } finally {
-      clearTimeout(timeout);
-    }
-    assert.equal((await post("/reset-password", { token: resetToken, newPassword })).status, 200);
-    assert.equal(
-      Number(
-        (
-          await database.query("SELECT count(*) AS n FROM auth_sessions WHERE user_id=$1", [
-            user.id,
-          ])
-        ).rows[0].n,
-      ),
-      0,
-    );
-    assert.equal((await getToken(originalCookie)).status, 401);
-    resumeVerification();
-    const delayed = await delayedLogin;
-    const delayedCookie = delayed.headers.get("set-cookie")?.split(";")[0];
-    const delayedTokenStatus = delayedCookie ? (await getToken(delayedCookie)).status : null;
-    assert.notEqual((await post("/sign-in/email", { email, password: oldPassword })).status, 200);
-    assert.equal((await post("/sign-in/email", { email, password: newPassword })).status, 200);
-    assert.ok(
-      delayed.status !== 200 || delayedTokenStatus !== 200,
-      "A password proof captured before reset created a usable session after reset",
-    );
-  },
-);
+      const duringReset = await login(newPassword);
+      assert.equal(duringReset.status, 200);
+      const duringCookie = duringReset.headers.get("set-cookie")?.split(";")[0];
+      assert.ok(duringCookie);
+      resumePasswordWrite();
+      assert.equal((await secondReset).status, 200);
+      assert.equal((await getToken(duringCookie)).status, 401);
+      assert.equal((await login("Final-probe-456!")).status, 200);
+
+      const countSessions = async () =>
+        Number(
+          (
+            await database.query("SELECT count(*) AS n FROM auth_sessions WHERE user_id=$1", [
+              user.id,
+            ])
+          ).rows[0].n,
+        );
+      const beforeReadFailure = await countSessions();
+      const findCredential = context.internalAdapter.findCredentialAccount;
+      let reads = 0;
+      context.internalAdapter.findCredentialAccount = async (...args) => {
+        reads += 1;
+        // Email's native handler reads joined accounts; phone uses this helper.
+        if (reads === (signInMethod === "email" ? 2 : 3)) {
+          throw new Error("Injected credential confirmation failure");
+        }
+        return findCredential(...args);
+      };
+      try {
+        const failedLogin = await login("Final-probe-456!");
+        assert.equal(failedLogin.status, 500);
+        assert.equal(failedLogin.headers.get("set-cookie"), null);
+        assert.equal(await countSessions(), beforeReadFailure);
+      } finally {
+        context.internalAdapter.findCredentialAccount = findCredential;
+      }
+    },
+  );
+}
