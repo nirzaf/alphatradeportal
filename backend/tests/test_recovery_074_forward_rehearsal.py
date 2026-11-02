@@ -29,6 +29,22 @@ runner = load("recovery_runtime_074", "recovery-forward-runtime-058-to-074.py")
 probe = load("recovery_probe_074", "recovery-forward-probe-058-to-074.py")
 
 
+def test_code_provenance_detects_changed_or_missing_transitive_helper(monkeypatch, tmp_path):
+    scripts = tmp_path / "scripts"
+    scripts.mkdir()
+    for name in runner.RUNNER_CODE_FILES:
+        (scripts / name).write_text("original " + name)
+    monkeypatch.setattr(runner, "ROOT", tmp_path)
+    initial = runner.runner_code_hashes()
+    assert len(initial) == 9
+    helper = scripts / "recovery_preservation_070_to_073.py"
+    helper.write_text("changed helper")
+    assert runner.runner_code_hashes() != initial
+    helper.unlink()
+    with pytest.raises(FileNotFoundError):
+        runner.runner_code_hashes()
+
+
 def database_facts():
     project = "recovery-rehearsal-" + "1" * 16
     network = project + "-net"

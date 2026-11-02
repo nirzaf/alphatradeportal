@@ -35,6 +35,24 @@ BASELINE_SHA = "dcbc23e5cf008e49a1fc05cb9c6ac027bc109506"
 FALLBACK_SHA = "a44f5e37a3360285de21307476cf0455c9e18fcf"
 PG_IMAGE = "postgres:18.4-alpine@sha256:9a8afca54e7861fd90fab5fdf4c42477a6b1cb7d293595148e674e0a3181de15"
 PREFLIGHT_OWNER = "recovery-image-probe-" + uuid4().hex[:16]
+RUNNER_CODE_FILES = (
+    "recovery-controlled-release.sh",
+    "recovery_release_plan.py",
+    "recovery_writer_fence.py",
+    "recovery-forward-runtime-058-to-069.py",
+    "recovery-forward-probe-058-to-069.py",
+    "recovery-forward-runtime-058-to-074.py",
+    "recovery-forward-probe-058-to-074.py",
+    "recovery_preservation_070_to_073.py",
+    "check_migration_safety.py",
+)
+
+
+def runner_code_hashes():
+    return {
+        name: hashlib.sha256((ROOT / "scripts" / name).read_bytes()).hexdigest()
+        for name in RUNNER_CODE_FILES
+    }
 
 
 class RehearsalPolicy(Protocol):
@@ -995,6 +1013,7 @@ def extend_074(
 
 
 def main():
+    initial_code_hashes = runner_code_hashes()
     parser = argparse.ArgumentParser(description=__doc__)
     for item in (
         "baseline-image",
@@ -1213,12 +1232,15 @@ def main():
                     policy, bound_plan, measured, values, args.candidate_sha
                 )
             )
+        if runner_code_hashes() != initial_code_hashes:
+            raise RuntimeError("rehearsal code changed during execution")
         print(
             json.dumps(
                 {
                     "status": "passed_synthetic_only",
                     "activation_authorized": False,
                     "profile4_evidence": "unqualified",
+                    "runner_code_sha256": initial_code_hashes,
                     "prospective_fallback_sha": FALLBACK_SHA,
                     "fallback_qualified": False,
                     "auth_migration_source_and_rebuild": "matches_prospective_fallback_source_only",

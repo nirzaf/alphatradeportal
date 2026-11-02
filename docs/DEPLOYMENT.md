@@ -95,6 +95,10 @@ revision, the writer fence and the unchanged product-ID digest, then writes a
 private checkpoint record. A failed migration, changed schema or product set,
 lost fence or unwritable record stops subsequent revisions. This implementation
 does not qualify profile 4 or permit replay of a partially committed attempt.
+The 074 runner records all nine operator, runner and transitive helper hashes
+and rejects code changes during execution. The operator's provenance review
+requires the same complete set to match candidate, captured and installed code;
+this check does not enable the guarded profile.
 The optional `--original-marker`, `--original-prepared` and
 `--original-runtime-state` inputs require a complete set with `--review-plan`.
 Their exact bytes must match the plan, and original pre-change image IDs must
